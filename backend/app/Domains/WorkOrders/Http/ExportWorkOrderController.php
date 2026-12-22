@@ -2,12 +2,14 @@
 
 namespace App\Domains\WorkOrders\Http;
 
+use App\Domains\Team\SensitiveData;
 use App\Domains\WorkOrders\WorkLog;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderData;
 use App\Domains\WorkOrders\WorkOrderHour;
 use App\Domains\WorkOrders\WorkOrderMaterial;
 use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -16,7 +18,7 @@ use Illuminate\Http\Response;
  */
 final class ExportWorkOrderController
 {
-    public function __invoke(WorkOrder $workOrder, WorkLog $log, XlsxWriter $writer): Response
+    public function __invoke(Request $request, WorkOrder $workOrder, WorkLog $log, XlsxWriter $writer): Response
     {
         $data = WorkOrderData::clean($workOrder->data);
         $customer = $workOrder->customer;
@@ -68,7 +70,7 @@ final class ExportWorkOrderController
             ['name' => 'Materiaalverbruik', 'header' => ['Datum', 'Medewerker', 'Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid'], 'rows' => $used],
         ];
 
-        return new Response($writer->build($sheets), 200, [
+        return new Response($writer->build(SensitiveData::sheets($sheets, [SensitiveData::CONTACT => ['Telefoon', 'E-mail']], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="werkorder-'.(string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $workOrder->number).'.xlsx"',
             'Cache-Control' => 'no-store',

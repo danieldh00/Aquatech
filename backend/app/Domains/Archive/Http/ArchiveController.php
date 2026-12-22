@@ -17,7 +17,7 @@ use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Throwable;
 
 /**
- * Beheer > Systeem > Archief (right `beheer`, ADR 0134): counts per kind, a preview and bulk archiving by filter, the
+ * Beheer > Systeem > Archief (right `systeem`, ADR 0134): counts per kind, a preview and bulk archiving by filter, the
  * archive list with restoring, and removing archived records for good (password, code of the authenticator app and the
  * word VERWIJDEREN needed). A record that something else still points to cannot be removed and is reported back.
  */

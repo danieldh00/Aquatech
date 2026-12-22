@@ -27,7 +27,7 @@ final class PlanDetailsTool implements McpTool
 
     public function rights(): array
     {
-        return ['plannen'];
+        return ['plannen.inzien'];
     }
 
     public function kind(): string

@@ -26,7 +26,7 @@ final class PlanRequestsTest extends TestCase
     private function drawer(): User
     {
         $role = new Role;
-        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen.bewerken'], 'locked' => false, 'is_default' => false])->save();
 
         return User::factory()->withRole('tekenaar')->create();
     }

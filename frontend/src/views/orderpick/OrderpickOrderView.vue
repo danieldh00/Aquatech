@@ -31,6 +31,7 @@ import OrderpickGoLabel from './OrderpickGoLabel.vue'
 import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
 import { refreshQueue, userId } from './useOrderpickQueue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './orderpick.css'
 
 /**
@@ -201,7 +202,7 @@ function submitScan(): void {
 }
 
 // Only someone with the right Voorraad may correct the stock; a picker can only report too little stock.
-const reasonOptions = can('voorraad')
+const reasonOptions = can('voorraad.correctie')
   ? [
       { value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' },
       { value: 'voorraad_klopte_niet', label: 'Voorraad klopte niet (voorraad corrigeren)' },
@@ -439,21 +440,23 @@ onBeforeUnmount(() => {
           Gepickt. Zonder verbinding: dit wordt verstuurd zodra er weer verbinding is. Pakbon en label maak je daarna in Picken.
         </UiAlert>
 
-        <OrderpickPickingBar
-          v-if="order.pickable && result === null && !queuedPick && offlineSince === null"
-          :order-id="order.id"
-          :status="order.picking"
-          @changed="onPickingChanged"
-        />
+        <UiEditArea v-if="order.pickable && result === null && !queuedPick && offlineSince === null" right="magazijn.bewerken" note>
+          <OrderpickPickingBar
+            :order-id="order.id"
+            :status="order.picking"
+            @changed="onPickingChanged"
+          />
+        </UiEditArea>
 
-        <OrderpickGoLabel
-          v-if="order.go?.available === true && order.picking?.status === 'picked' && !queuedPick"
-          :order-id="order.id"
-          :go="order.go"
-          :picked="pickedLines"
-          :ready="openCount === 0 && pickedLines.length > 0"
-          @registered="(reference: string) => (goReference = reference)"
-        />
+        <UiEditArea v-if="order.go?.available === true && order.picking?.status === 'picked' && !queuedPick" right="magazijn.labels">
+          <OrderpickGoLabel
+            :order-id="order.id"
+            :go="order.go"
+            :picked="pickedLines"
+            :ready="openCount === 0 && pickedLines.length > 0"
+            @registered="(reference: string) => (goReference = reference)"
+          />
+        </UiEditArea>
 
         <UiCard
           v-if="result !== null"
@@ -464,121 +467,123 @@ onBeforeUnmount(() => {
           </UiAlert>
         </UiCard>
 
-        <div
-        v-if="order.pickable && result === null && lines.length > 0"
-        class="op-scanbox"
-      >
-          <form
-            ref="scanInput"
-            class="op-scan"
-            @submit.prevent="submitScan"
-          >
-            <UiInput
-            v-model="scanText"
-            class="op-scaninput"
-            placeholder="Scan of typ de code en druk op Enter"
-            aria-label="Streepjescode"
-            autocomplete="off"
-            inputmode="text"
-          />
-          </form>
+        <UiEditArea v-if="order.pickable && result === null && lines.length > 0" right="magazijn.bewerken">
           <div
-            v-if="cameraSupported"
-            class="op-camera"
-          >
-            <UiButton
-              v-if="!cameraOn"
-              @click="startCamera"
-            >
-              Camera gebruiken
-            </UiButton>
-            <template v-else>
-              <video
-                ref="video"
-                class="op-video"
-                muted
-                playsinline
-                aria-label="Camerabeeld om streepjescodes te scannen"
-              />
-              <UiButton @click="stopCamera">
-                Camera stoppen
-              </UiButton>
-            </template>
-          </div>
-          <p
-            v-if="scanFeedback && !scanFeedback.ok"
-            class="op-scan-result"
-            :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
-            role="status"
-          >
-            {{ scanFeedback.text }}
-          </p>
-        </div>
-
-        <UiCard
-          v-if="order.pickable && result === null && current !== null"
-          class="op-current"
-          :class="{ 'op-current--ok': scanned[current.id] }"
+          class="op-scanbox"
         >
-          <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
-          <span class="op-name">{{ current.name }}</span>
-          <span class="op-sub">{{ current.code }}{{ current.packaging ? ` · verpakking van ${current.packaging.factor}` : '' }}</span>
-          <span class="op-sub">
-            Besteld {{ current.ordered }} {{ current.unit }}<template v-if="current.shipped > 0"> · eerder geleverd {{ current.shipped }} {{ current.unit }}</template>
-          </span>
-          <p
-            class="op-scan-state"
-            :class="{ 'op-scan-state--good': scanned[current.id] }"
+            <form
+              ref="scanInput"
+              class="op-scan"
+              @submit.prevent="submitScan"
+            >
+              <UiInput
+              v-model="scanText"
+              class="op-scaninput"
+              placeholder="Scan of typ de code en druk op Enter"
+              aria-label="Streepjescode"
+              autocomplete="off"
+              inputmode="text"
+            />
+            </form>
+            <div
+              v-if="cameraSupported"
+              class="op-camera"
+            >
+              <UiButton
+                v-if="!cameraOn"
+                @click="startCamera"
+              >
+                Camera gebruiken
+              </UiButton>
+              <template v-else>
+                <video
+                  ref="video"
+                  class="op-video"
+                  muted
+                  playsinline
+                  aria-label="Camerabeeld om streepjescodes te scannen"
+                />
+                <UiButton @click="stopCamera">
+                  Camera stoppen
+                </UiButton>
+              </template>
+            </div>
+            <p
+              v-if="scanFeedback && !scanFeedback.ok"
+              class="op-scan-result"
+              :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+              role="status"
+            >
+              {{ scanFeedback.text }}
+            </p>
+          </div>
+        </UiEditArea>
+
+        <UiEditArea v-if="order.pickable && result === null && current !== null" right="magazijn.bewerken">
+          <UiCard
+            class="op-current"
+            :class="{ 'op-current--ok': scanned[current.id] }"
           >
-            {{ scanned[current.id] ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
-          </p>
-          <div class="op-stepper">
-            <UiButton
-              aria-label="Eén minder"
-              @click="step(current, -1)"
+            <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
+            <span class="op-name">{{ current.name }}</span>
+            <span class="op-sub">{{ current.code }}{{ current.packaging ? ` · verpakking van ${current.packaging.factor}` : '' }}</span>
+            <span class="op-sub">
+              Besteld {{ current.ordered }} {{ current.unit }}<template v-if="current.shipped > 0"> · eerder geleverd {{ current.shipped }} {{ current.unit }}</template>
+            </span>
+            <p
+              class="op-scan-state"
+              :class="{ 'op-scan-state--good': scanned[current.id] }"
             >
-              −
-            </UiButton>
-            <input
-              class="op-stepper-input"
-              :value="quantities[current.id] ?? ''"
-              type="number"
-              inputmode="numeric"
-              min="0"
-              :max="current.ready"
-              aria-label="Gepickt aantal"
-              @input="setQuantity(current, ($event.target as HTMLInputElement).value)"
-            >
-            <UiButton
-              aria-label="Eén meer"
-              @click="step(current, 1)"
-            >
-              +
-            </UiButton>
-            <span class="op-sub">van {{ current.ready }} {{ current.unit }}</span>
-          </div>
-          <div class="op-actions-block">
-            <UiButton
-              variant="primary"
-              :disabled="!canConfirm"
-              @click="mark(current, 'ok')"
-            >
-              OK
-            </UiButton>
-            <UiButton
-              class="op-danger"
-              @click="mark(current, 'missing')"
-            >
-              Niet aanwezig
-            </UiButton>
-            <UiButton
-              v-if="!canConfirm"
-              @click="scanned = { ...scanned, [current.id]: true }"
-            >
-              Barcode werkt niet? Bevestig zonder scan
-            </UiButton>
-          </div>
-        </UiCard>
+              {{ scanned[current.id] ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
+            </p>
+            <div class="op-stepper">
+              <UiButton
+                aria-label="Eén minder"
+                @click="step(current, -1)"
+              >
+                −
+              </UiButton>
+              <input
+                class="op-stepper-input"
+                :value="quantities[current.id] ?? ''"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                :max="current.ready"
+                aria-label="Gepickt aantal"
+                @input="setQuantity(current, ($event.target as HTMLInputElement).value)"
+              >
+              <UiButton
+                aria-label="Eén meer"
+                @click="step(current, 1)"
+              >
+                +
+              </UiButton>
+              <span class="op-sub">van {{ current.ready }} {{ current.unit }}</span>
+            </div>
+            <div class="op-actions-block">
+              <UiButton
+                variant="primary"
+                :disabled="!canConfirm"
+                @click="mark(current, 'ok')"
+              >
+                OK
+              </UiButton>
+              <UiButton
+                class="op-danger"
+                @click="mark(current, 'missing')"
+              >
+                Niet aanwezig
+              </UiButton>
+              <UiButton
+                v-if="!canConfirm"
+                @click="scanned = { ...scanned, [current.id]: true }"
+              >
+                Barcode werkt niet? Bevestig zonder scan
+              </UiButton>
+            </div>
+          </UiCard>
+        </UiEditArea>
         <UiCard v-else-if="order.pickable && result === null && lines.length > 0">
           <span class="op-sub">Alle regels zijn behandeld. Controleer hieronder en meld de order af.</span>
         </UiCard>

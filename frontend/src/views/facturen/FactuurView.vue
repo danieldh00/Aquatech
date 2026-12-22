@@ -47,6 +47,7 @@ import { blankLine, newLineKey, type InvoiceForm, type LineForm } from './invoic
 import InvoiceLinesCard from './InvoiceLinesCard.vue'
 import InvoiceMailDialog from './InvoiceMailDialog.vue'
 import InvoiceTotalsCard from './InvoiceTotalsCard.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 import './invoices.css'
 
@@ -258,7 +259,7 @@ onBeforeUnmount(() => {
 const totals = computed(() => (isDraft.value ? preview.value : invoice.value))
 
 // Customer: the card searches, the picked customer is loaded here.
-const canSearchCustomers = computed(() => can('klanten'))
+const canSearchCustomers = computed(() => can('klanten.inzien'))
 
 async function pickCustomer(customer: Customer): Promise<void> {
   await acting.run(async () => {
@@ -381,7 +382,7 @@ async function send(): Promise<void> {
     <template #actions>
       <template v-if="isDraft">
         <UiButton
-          v-if="!isNew"
+          v-if="!isNew && can('facturen.volledig')"
           variant="danger"
           @click="confirmDelete = true"
         >
@@ -395,12 +396,14 @@ async function send(): Promise<void> {
           Voorbeeld-PDF
         </UiButton>
         <UiButton
+          v-if="can('facturen.bewerken')"
           :busy="saving.busy.value"
           @click="save"
         >
           Opslaan
         </UiButton>
         <UiButton
+          v-if="can('facturen.bewerken')"
           variant="primary"
           :busy="saving.busy.value || acting.busy.value"
           @click="finalize"
@@ -416,27 +419,28 @@ async function send(): Promise<void> {
               PDF
             </UiButton>
             <UiButton
+              v-if="can('facturen.bewerken')"
               :busy="acting.busy.value"
               @click="openMail"
             >
               {{ invoice.sent_to ? 'Opnieuw versturen' : 'Versturen' }}
             </UiButton>
             <UiButton
-              v-if="invoice.kind === 'factuur' && invoice.status === 'definitief'"
+              v-if="invoice.kind === 'factuur' && invoice.status === 'definitief' && can('facturen.bewerken')"
               :busy="acting.busy.value"
               @click="markPaid(true)"
             >
               Betaald
             </UiButton>
             <UiButton
-              v-else-if="invoice.kind === 'factuur'"
+              v-else-if="invoice.kind === 'factuur' && can('facturen.bewerken')"
               :busy="acting.busy.value"
               @click="markPaid(false)"
             >
               Weer openzetten
             </UiButton>
             <UiButton
-              v-if="invoice.kind === 'factuur' && invoice.credited_at === null"
+              v-if="invoice.kind === 'factuur' && invoice.credited_at === null && can('facturen.crediteren')"
               :busy="acting.busy.value"
               @click="credit"
             >
@@ -487,132 +491,136 @@ async function send(): Promise<void> {
 
     <!-- Draft: the form -->
     <template v-else-if="isDraft && !loadError">
-      <div class="iv-two">
-        <InvoiceCustomerCard
+      <UiEditArea right="facturen.bewerken" note>
+        <div class="iv-two">
+          <InvoiceCustomerCard
+            v-model:form="form"
+            :can-search="canSearchCustomers"
+            :field-error="saving.fieldError"
+            @pick="pickCustomer"
+            @clear="clearCustomer"
+          />
+
+        <UiCard title="Factuur">
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Factuurdatum"
+              :error="saving.fieldError('invoice_date')"
+            >
+              <UiInput
+                :id="id"
+                :model-value="form.invoice_date"
+                type="date"
+                :described-by="describedBy"
+                :invalid="invalid"
+                @update:model-value="setInvoiceDate"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Betaaltermijn (dagen)"
+              hint="Leeg = standaard"
+              :error="saving.fieldError('payment_days')"
+            >
+              <UiInput
+                :id="id"
+                :model-value="form.payment_days"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+                @update:model-value="setPaymentDays"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Vervaldatum"
+              hint="Leeg = factuurdatum + betaaltermijn"
+              :error="saving.fieldError('due_date')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.due_date"
+                type="date"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Betreft"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.reference"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Taal"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.language"
+                :described-by="describedBy"
+                :options="languageOptions"
+              />
+            </UiField>
+          </UiFormGrid>
+          <label class="iv-check">
+            <input
+              v-model="form.prices_incl"
+              type="checkbox"
+            >
+            Prijzen zijn inclusief btw
+          </label>
+          <label
+            v-if="reverseChargeAllowed"
+            class="iv-check"
+          >
+            <input
+              v-model="form.vat_reverse_charge"
+              type="checkbox"
+            >
+            Btw verlegd (klant met goedgekeurd buitenlands btw-nummer)
+          </label>
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst boven de regels"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.intro"
+                :described-by="describedBy"
+                :rows="2"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Opmerking onder de regels"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.notes"
+                :described-by="describedBy"
+                :rows="2"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+        </div>
+      </UiEditArea>
+
+      <UiEditArea right="facturen.bewerken">
+        <InvoiceLinesCard
+          v-model:lines="lines"
           v-model:form="form"
-          :can-search="canSearchCustomers"
+          :amounts="preview?.lines"
           :field-error="saving.fieldError"
-          @pick="pickCustomer"
-          @clear="clearCustomer"
         />
-
-      <UiCard title="Factuur">
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Factuurdatum"
-            :error="saving.fieldError('invoice_date')"
-          >
-            <UiInput
-              :id="id"
-              :model-value="form.invoice_date"
-              type="date"
-              :described-by="describedBy"
-              :invalid="invalid"
-              @update:model-value="setInvoiceDate"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Betaaltermijn (dagen)"
-            hint="Leeg = standaard"
-            :error="saving.fieldError('payment_days')"
-          >
-            <UiInput
-              :id="id"
-              :model-value="form.payment_days"
-              inputmode="numeric"
-              :described-by="describedBy"
-              :invalid="invalid"
-              @update:model-value="setPaymentDays"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Vervaldatum"
-            hint="Leeg = factuurdatum + betaaltermijn"
-            :error="saving.fieldError('due_date')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.due_date"
-              type="date"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Betreft"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.reference"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Taal"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.language"
-              :described-by="describedBy"
-              :options="languageOptions"
-            />
-          </UiField>
-        </UiFormGrid>
-        <label class="iv-check">
-          <input
-            v-model="form.prices_incl"
-            type="checkbox"
-          >
-          Prijzen zijn inclusief btw
-        </label>
-        <label
-          v-if="reverseChargeAllowed"
-          class="iv-check"
-        >
-          <input
-            v-model="form.vat_reverse_charge"
-            type="checkbox"
-          >
-          Btw verlegd (klant met goedgekeurd buitenlands btw-nummer)
-        </label>
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Tekst boven de regels"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.intro"
-              :described-by="describedBy"
-              :rows="2"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Opmerking onder de regels"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.notes"
-              :described-by="describedBy"
-              :rows="2"
-            />
-          </UiField>
-        </UiFormGrid>
-      </UiCard>
-      </div>
-
-      <InvoiceLinesCard
-        v-model:lines="lines"
-        v-model:form="form"
-        :amounts="preview?.lines"
-        :field-error="saving.fieldError"
-      />
+      </UiEditArea>
     </template>
 
     <!-- Final: read-only -->

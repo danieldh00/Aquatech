@@ -89,7 +89,7 @@ final class SuppliersTest extends TestCase
     public function test_a_new_supplier_gets_the_next_free_code_and_codes_stay_unique(): void
     {
         // Melding: TAK-0054: L0001 and L0002 exist (one typed by hand), the next one is L0003.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
         $input = static fn (string $name, string $code = ''): array => [...self::SUPPLIER, 'name' => $name, 'code' => $code, 'contacts' => []];
         $this->postJson('/api/suppliers', $input('Jilin Yicheng'))->assertCreated()->assertJsonPath('code', 'L0001');
         Supplier::query()->create([...Supplier::query()->firstOrFail()->only(['order_email', 'country', 'currency']), 'name' => 'Teruplast', 'code' => 'L0002']);
@@ -108,7 +108,7 @@ final class SuppliersTest extends TestCase
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0099'))->assertOk()->assertJsonPath('code', 'L0099');
 
         // Everyone else cannot change the code of an existing supplier, and a taken code they send is ignored, not refused.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'L0001'))->assertOk()->assertJsonPath('code', 'L0099');
         $this->putJson("/api/suppliers/{$third->id}", $input('Derde', 'ANDERS'))->assertOk()->assertJsonPath('code', 'L0099');
     }
@@ -194,7 +194,7 @@ final class SuppliersTest extends TestCase
 
     public function test_list_searches_filters_and_pages_without_query_per_row(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
         foreach (['Alfa', 'Beta', 'Gamma'] as $name) {
             $this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => $name, 'contacts' => []])->assertCreated();
         }
@@ -230,7 +230,7 @@ final class SuppliersTest extends TestCase
     {
         // First answer: valid; second: VIES is down.
         Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV'])->push('storing', 503)]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('inkoop.bewerken')->create());
         $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
         $with = $this->idOf($this->postJson('/api/suppliers', [...self::SUPPLIER, 'name' => 'Met btw', 'vat_no' => 'be 0123.456.789', 'contacts' => []]));
 

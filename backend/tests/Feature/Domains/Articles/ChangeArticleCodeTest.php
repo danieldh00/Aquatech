@@ -36,7 +36,7 @@ final class ChangeArticleCodeTest extends TestCase
         $this->postJson("/api/articles/{$id}/change-code", ['code' => 'X'])->assertUnauthorized();
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->loose('GAST-1');
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('artikelen.bewerken', 'artikelen.prijzen')->create());
         $this->postJson("/api/articles/{$id}/change-code", ['code' => 'X'])->assertForbidden();
     }
 

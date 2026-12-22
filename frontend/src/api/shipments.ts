@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNumber } from './sensitive'
 
 /**
  * Client for the shipments of purchase orders (domain Purchasing, ADR 0145, Melding: TAK-0033), under
@@ -105,7 +106,7 @@ const transportOrderSchema = z.object({
   supplier_id: z.guid(),
   supplier_name: z.string(),
   service: z.string(),
-  amount_cents: z.int(),
+  amount_cents: sensitiveNumber(),
   invoiced_cents: intOrNull,
   pickup_location: z.string(),
   pickup_times: z.string(),
@@ -118,12 +119,12 @@ const transportOrderSchema = z.object({
 export type TransportOrder = z.infer<typeof transportOrderSchema>
 
 const freightSchema = z.object({
-  total_cents: z.int(),
-  expected_cents: z.int(),
-  invoiced_cents: z.int(),
+  total_cents: sensitiveNumber(),
+  expected_cents: sensitiveNumber(),
+  invoiced_cents: sensitiveNumber(),
   orders: z.int(),
   received_layers: z.int(),
-  booked_cents: z.int(),
+  booked_cents: sensitiveNumber(),
 })
 export type ShipmentFreight = z.infer<typeof freightSchema>
 
@@ -330,7 +331,7 @@ export function transportOrderPdfUrl(id: string): string {
   return `${transportPath(id)}/pdf`
 }
 
-const appliedSchema = z.extend(shipmentDetailSchema, { applied: z.object({ layers: z.int(), amount_cents: z.int() }) })
+const appliedSchema = z.extend(shipmentDetailSchema, { applied: z.object({ layers: z.int(), amount_cents: sensitiveNumber() }) })
 
 /** Spreads the freight of the shipment over the received goods of its orders (cost price, TAK-0018). */
 export function applyShipmentFreight(shipmentId: string, client: ApiClient = api): Promise<z.infer<typeof appliedSchema>> {

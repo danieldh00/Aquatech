@@ -6,7 +6,7 @@ use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
 use App\Domains\Backups\Jobs\SyncDriveJob;
 use App\Domains\Invoices\GuestRetention;
-use App\Domains\Invoices\Payments\InvoicePayments;
+use App\Domains\Invoices\Payments\Jobs\ReconcileInvoicePaymentsJob;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Health\HealthLog;
@@ -16,7 +16,7 @@ use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
-use App\Domains\Purchasing\Shipments\Transport\Go\GoTracking;
+use App\Domains\Purchasing\Shipments\Transport\Go\Jobs\PollGoStatusJob;
 use App\Domains\Push\AttentionPush;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
@@ -25,18 +25,16 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\Orders\Jobs\ExpireUnpaidOrdersJob;
 use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\OrderReservations;
-use App\Domains\Webshop\Orders\PaymentProviderError;
 use App\Domains\Webshop\Orders\ShipmentMails;
-use App\Domains\Webshop\Orders\UnpaidOrders;
-use App\Domains\Webshop\Refunds\Refunds;
+use App\Domains\Webshop\Refunds\Jobs\ReconcileRefundsJob;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
-use Carbon\CarbonImmutable;
+use App\Support\ApiToken\ExpiredCacheFiles;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -60,6 +58,11 @@ Schedule::call(fn () => app(Monitor::class)->runRound())
 Schedule::call(fn () => app(SchedulerHeartbeat::class)->beat())->everyMinute()->name('health-hartslag');
 Schedule::call(fn () => app(HealthLog::class)->prune())->hourly()->name('health-logs-opruimen')->withoutOverlapping(30);
 
+// Expired files of the file cache (rate-limit counters of the health and pull API): Laravel only removes one when the
+// same key is read again, so calls from many addresses would slowly fill the storage volume (Melding: TAK-0335).
+Schedule::call(fn () => app(ExpiredCacheFiles::class)->prune())
+    ->hourly()->name('cachebestanden-opruimen')->withoutOverlapping(30);
+
 // Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
 Schedule::call(fn () => app(ShopSessions::class)->prune())
     ->name('webshop:sessies-opruimen')
@@ -74,11 +77,13 @@ Schedule::call(function (): void {
 })->name('webshop-inzichten-opruimen')->dailyAt('03:45')->timezone('Europe/Amsterdam')->withoutOverlapping();
 
 /*
- * Background rounds of the nieuwe stack. The `scheduler` container runs `schedule:work` (ops/compose.yaml); it may call
- * out (Mollie), the app container may not. Each round is named so it never overlaps with itself. Nothing here needs a
- * command from the beheerder.
+ * Background rounds of the new stack. The `scheduler` container runs `schedule:work` (ops/compose.yaml). Each round is
+ * named so it never overlaps with itself. A round that calls an outside service (Mollie, GO!, Drive) is a job on the
+ * queue for long work or a command in the background, never a closure here: closures run one after the other, so a slow
+ * service would hold up the rest (Melding: TAK-0337, ScheduleOrderTest). Only Bewaking calls out itself: it also has to
+ * report that the queue stands still. Nothing here needs a command from the beheerder.
  */
-Schedule::call(fn () => app(UnpaidOrders::class)->expire())
+Schedule::job(new ExpireUnpaidOrdersJob)
     ->hourly()->name('webshop-onbetaald-vervallen')->withoutOverlapping(30);
 
 Schedule::call(fn () => app(OrderReservations::class)->release())
@@ -94,7 +99,7 @@ Schedule::command('nieuws:versies-bijwerken')->hourly()->name('nieuws-versies-bi
 Schedule::call(fn () => app(Modules::class)->isOn('webshop-voorraadmelding') ? app(StockAlerts::class)->send() : 0)
     ->everyFifteenMinutes()->name('webshop-voorraadmelding')->withoutOverlapping(15);
 
-Schedule::call(fn () => app(Refunds::class)->reconcile())
+Schedule::job(new ReconcileRefundsJob)
     ->everyFifteenMinutes()->name('webshop-terugbetalingen-afstemmen')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(ShipmentMails::class)->send())
@@ -117,13 +122,8 @@ Schedule::call(fn () => app(PaymentReminders::class)->run())
 
 // Invoice payments the webhook never reported (TAK-0124): every hour Mollie is asked about the last 7 days, so a
 // payment started in the old app around the cutover, or a webhook that got lost, still marks the invoice paid.
-Schedule::call(function (): void {
-    try {
-        app(InvoicePayments::class)->reconcile(CarbonImmutable::now()->subDays(7));
-    } catch (PaymentProviderError $error) {
-        Log::warning('Invoice payments could not be reconciled', ['error' => $error->getMessage()]);
-    }
-})->hourly()->name('facturen-betalingen-afstemmen')->withoutOverlapping(60);
+Schedule::job(new ReconcileInvoicePaymentsJob)
+    ->hourly()->name('facturen-betalingen-afstemmen')->withoutOverlapping(60);
 
 // Quote follow-up (ADR 0133): every hour, the round decides itself which sent quotes without an answer are due.
 Schedule::call(fn () => app(QuoteFollowUps::class)->run())
@@ -160,7 +160,7 @@ Schedule::command('inkoop:schepen-volgen')
 
 // GO! Express status (TAK-0035): every hour registered transport orders ask GO! for their last status; a sales
 // shipment follows (track link, onderweg, afgeleverd with the customer mail of that moment). Nothing without the link.
-Schedule::call(fn () => app(GoTracking::class)->poll())
+Schedule::job(new PollGoStatusJob)
     ->hourly()->name('transport-go-status')->withoutOverlapping(30);
 
 // Purchase prices from a bulk change with an effective date (TAK-0092): every hour the prices that are due take effect.

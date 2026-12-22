@@ -82,6 +82,48 @@ final class RowLevelSecurityTest extends TestCase
         $this->assertSame($tenantId, DB::scalar("select current_setting('app.tenant_id', true)"));
     }
 
+    public function test_a_new_connection_needs_one_statement_to_set_its_organisation(): void
+    {
+        config(['database.connections.rls_new' => config('database.connections.pgsql')]);
+        $connection = DB::connection('rls_new');
+        try {
+            $connection->enableQueryLog();
+            $connection->select('select 1');
+            $connection->select('select 2');
+            $queries = array_column($connection->getQueryLog(), 'query');
+            $this->assertCount(3, $queries);
+            $this->assertStringContainsString("set_config('app.tenant_id'", $queries[0]);
+            $this->assertSame(['select 1', 'select 2'], array_slice($queries, 1));
+            $this->assertSame(
+                $connection->scalar('select id::text from tenants order by created_at limit 1'),
+                $connection->scalar("select current_setting('app.tenant_id', true)"),
+            );
+        } finally {
+            DB::purge('rls_new');
+        }
+    }
+
+    public function test_a_database_without_the_table_tenants_still_works_and_is_tried_again(): void
+    {
+        // An empty schema, as at the very first migrate: outside and inside a transaction no query may fail.
+        $config = config('database.connections.pgsql');
+        $this->assertIsArray($config);
+        config(['database.connections.rls_empty' => [...$config, 'search_path' => 'pg_temp']]);
+        $connection = DB::connection('rls_empty');
+        try {
+            $this->assertSame(1, $connection->scalar('select 1'));
+            $this->assertSame(2, $connection->transaction(fn (): mixed => $connection->scalar('select 2')));
+
+            $id = (string) Str::uuid();
+            $connection->statement('create temporary table tenants (id uuid, created_at timestamptz)');
+            $this->assertEmpty($connection->scalar("select current_setting('app.tenant_id', true)"));
+            $connection->statement('insert into tenants values (?, now())', [$id]);
+            $this->assertSame($id, $connection->scalar("select current_setting('app.tenant_id', true)"));
+        } finally {
+            DB::purge('rls_empty');
+        }
+    }
+
     public function test_a_rollback_that_undid_the_setting_sets_it_again(): void
     {
         $tenantId = app(Tenancy::class)->id();

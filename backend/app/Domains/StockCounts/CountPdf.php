@@ -22,8 +22,9 @@ final class CountPdf
      *
      * @param  list<Line>  $lines
      * @param  array<string, int>  $totals  from StockCounts::totals
+     * @param  bool  $withPrices  false leaves out the values, for a user who may not see cost prices
      */
-    public static function statement(FramedDocument $document, StockCount $count, array $lines, array $totals, bool $onlyDifferences): string
+    public static function statement(FramedDocument $document, StockCount $count, array $lines, array $totals, bool $onlyDifferences, bool $withPrices = true): string
     {
         $pdf = $document->pdf;
         $palette = $document->palette;
@@ -45,9 +46,11 @@ final class CountPdf
             ['Artikelregels', (string) $totals['lines']],
             ['Geteld', (string) $totals['counted']],
             ['Met verschil', (string) $totals['with_difference']],
-            ['Voorraadwaarde bij peildatum', self::money($totals['value_before_cents'])],
-            ['Waarde van de verschillen', self::money($totals['difference_cents'])],
         ];
+        if ($withPrices) {
+            $figures[] = ['Voorraadwaarde bij peildatum', self::money($totals['value_before_cents'])];
+            $figures[] = ['Waarde van de verschillen', self::money($totals['difference_cents'])];
+        }
         if ($totals['no_cost_lines'] > 0) {
             $figures[] = ['Regels met voorraad zonder prijs', (string) $totals['no_cost_lines']];
         }
@@ -76,10 +79,11 @@ final class CountPdf
 
         $columns = ['name' => $left + 4, 'expected' => 380.0, 'counted' => 435.0, 'difference' => 485.0, 'value' => $right - 4];
         $nameWidth = 330 - $columns['name'];
-        $tableHead = static function () use ($pdf, $palette, $left, $right, $columns, &$top): void {
+        $labels = ['expected' => 'Verwacht', 'counted' => 'Geteld', 'difference' => 'Verschil', ...($withPrices ? ['value' => 'Waarde'] : [])];
+        $tableHead = static function () use ($pdf, $palette, $left, $right, $columns, $labels, &$top): void {
             $pdf->rect($left, $top, $right - $left, 18, fill: $palette['greenSoft']);
             $pdf->text('Artikel', $columns['name'], $top + 5, 8.5, true, $palette['navy']);
-            foreach (['expected' => 'Verwacht', 'counted' => 'Geteld', 'difference' => 'Verschil', 'value' => 'Waarde'] as $column => $label) {
+            foreach ($labels as $column => $label) {
                 $pdf->text($label, $columns[$column], $top + 5, 8.5, true, $palette['navy'], 'right');
             }
             $top += 22;
@@ -112,7 +116,7 @@ final class CountPdf
             $pdf->text($counted, $columns['counted'], $top, 9, false, '#1d2733', 'right');
             $hasDifference = $line['difference'] !== null && $line['difference'] !== 0;
             $pdf->text($line['difference'] === null ? '' : self::signed($line['difference']), $columns['difference'], $top, 9, $hasDifference, '#1d2733', 'right');
-            $pdf->text($hasDifference ? self::money($line['difference_cents']) : '', $columns['value'], $top, 9, false, '#1d2733', 'right');
+            $pdf->text($hasDifference && $withPrices ? self::money($line['difference_cents']) : '', $columns['value'], $top, 9, false, '#1d2733', 'right');
             $top += $rowHeight;
             $pdf->line($left, $top - 3, $right, $top - 3, $palette['line'], 0.4);
             $drawn++;

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Tenancy\Tenancy;
@@ -47,9 +48,11 @@ final class ListOrdersController
         $search = $request->search();
         if ($search !== '') {
             $pattern = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(function (Builder $match) use ($pattern): void {
-                $match->whereLike('number', $pattern)->orWhereLike('name', $pattern)->orWhereLike('email', $pattern)
-                    ->orWhereIn('quote_id', DB::table('quotes')->select('id')->where('tenant_id', app(Tenancy::class)->id())->whereLike('number', $pattern));
+            $query->where(function (Builder $match) use ($pattern, $request): void {
+                foreach (SensitiveData::searchable(['number', 'name', 'email'], $request->user()) as $column) {
+                    $match->orWhereLike($column, $pattern);
+                }
+                $match->orWhereIn('quote_id', DB::table('quotes')->select('id')->where('tenant_id', app(Tenancy::class)->id())->whereLike('number', $pattern));
             });
         }
         $source = $request->source();

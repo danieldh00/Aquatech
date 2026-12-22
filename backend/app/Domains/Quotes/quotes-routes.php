@@ -32,10 +32,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 'module:offertes'])->prefix('quotes')->group(function (): void {
     Route::get('/', ListQuotesController::class)->name('quotes.index');
     Route::post('/', StoreQuoteController::class)->name('quotes.store');
-    Route::post('/preview', PreviewQuoteController::class)->name('quotes.preview');
+    Route::post('/preview', PreviewQuoteController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.preview');
     Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
-    Route::put('/settings', [QuoteSettingsController::class, 'update'])->name('quotes.settings.update');
+    Route::put('/settings', [QuoteSettingsController::class, 'update'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.settings.update');
     Route::get('/templates', [QuoteTemplatesController::class, 'index'])->name('quotes.templates');
     Route::put('/templates', [QuoteTemplatesController::class, 'save'])->middleware('module:offertesjablonen')->name('quotes.templates.save');
     Route::delete('/templates/{template}', [QuoteTemplatesController::class, 'destroy'])->middleware('module:offertesjablonen')->name('quotes.templates.destroy');
@@ -43,14 +43,14 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::get('/articles', [QuoteLookupController::class, 'articles'])->name('quotes.articles');
     Route::get('/{quote}', ShowQuoteController::class)->whereUuid('quote')->name('quotes.show');
     Route::put('/{quote}', UpdateQuoteController::class)->whereUuid('quote')->name('quotes.update');
-    Route::delete('/{quote}', DeleteQuoteController::class)->whereUuid('quote')->name('quotes.destroy');
+    Route::delete('/{quote}', DeleteQuoteController::class)->whereUuid('quote')->middleware('right:offertes.volledig')->name('quotes.destroy');
     Route::post('/{quote}/status', QuoteStatusController::class)->whereUuid('quote')->name('quotes.status');
     Route::post('/{quote}/copy', CopyQuoteController::class)->whereUuid('quote')->name('quotes.copy');
     Route::post('/{quote}/archive', ArchiveQuoteController::class)->whereUuid('quote')->name('quotes.archive');
-    Route::get('/{quote}/pdf', QuotePdfController::class)->whereUuid('quote')->name('quotes.pdf');
-    Route::post('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->name('quotes.share');
-    Route::delete('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->name('quotes.unshare');
-    Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->name('quotes.mail');
+    Route::get('/{quote}/pdf', QuotePdfController::class)->whereUuid('quote')->middleware(['right:gegevens.verkoopprijzen', 'right:gegevens.klantcontact'])->name('quotes.pdf');
+    Route::post('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.share');
+    Route::delete('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.unshare');
+    Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.mail');
     Route::post('/{quote}/invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.invoice');
     Route::post('/{quote}/deposit-invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.deposit-invoice');
     // Offerte omzetten naar bestelling (ADR 0129): reading with offertes, converting (POST) also needs beheer.
@@ -58,20 +58,20 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/{quote}/order', [QuoteOrderController::class, 'store'])->whereUuid('quote')->name('quotes.order');
 });
 
-// The follow-up of quotes without an answer (ADR 0133): Beheer > Instellingen, so the right `beheer`.
-Route::middleware(['auth:sanctum', 'throttle:60,1,offerte-opvolging', 'right:beheer'])->prefix('admin/quote-follow-up')->group(function (): void {
+// The follow-up of quotes without an answer (ADR 0133): Beheer > Instellingen, so the right `instellingen`.
+Route::middleware(['auth:sanctum', 'throttle:60,1,offerte-opvolging', 'right:instellingen'])->prefix('admin/quote-follow-up')->group(function (): void {
     Route::get('/', [QuoteFollowUpController::class, 'show'])->name('quotes.follow-up');
     Route::put('/', [QuoteFollowUpController::class, 'update'])->name('quotes.follow-up.update');
 });
 
 // The margin of the editor (ADR 0112): internal, so it needs `nacalculatie` as well and the module Nacalculatie.
-Route::middleware(['auth:sanctum', 'throttle:120,1,offertes-marge', 'right:offertes', 'right:nacalculatie', 'module:offertes', 'module:nacalculatie'])->prefix('quotes')->group(function (): void {
-    Route::post('/margin', QuoteMarginController::class)->name('quotes.margin');
+Route::middleware(['auth:sanctum', 'throttle:120,1,offertes-marge', 'right:offertes', 'right:gegevens.marges', 'module:offertes', 'module:nacalculatie'])->prefix('quotes')->group(function (): void {
+    Route::post('/margin', QuoteMarginController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.margin');
 });
 
 // Mail to a customer: a tight limit of its own, so the company address cannot be used to flood a mailbox.
 Route::middleware(['auth:sanctum', 'throttle:10,1,offertes-mail', 'right:offertes', 'module:offertes'])->prefix('quotes')->group(function (): void {
-    Route::post('/{quote}/send', SendQuoteController::class)->whereUuid('quote')->name('quotes.send');
+    Route::post('/{quote}/send', SendQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.send');
 });
 
 /*

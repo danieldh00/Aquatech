@@ -79,15 +79,13 @@ pass "only a stack with its own database and a known option"
 
 if run hub-test --installeren; then fail "install without key"; fi
 grep -q -- '--sleutel-zetten' "$WORK/out" || fail "key hint"
-grep -q '^BACKUP_HOME=' "$STACK_DIR/.env" || fail "BACKUP_HOME written"
-grep -q '^BACKUP_CHAIN=off$' "$STACK_DIR/.env" || fail "BACKUP_CHAIN written"
-grep -q '^KEEP_HUB_DUMPS=1$' "$STACK_DIR/.env" || fail "KEEP_HUB_DUMPS written"
-HOME_DIR="$(sed -n 's/^BACKUP_HOME=//p' "$STACK_DIR/.env")"
-KEY="$HOME_DIR/secrets/master-key"
-pass "--installeren writes the .env defaults and refuses without a master key"
+cmp -s "$WORK/env.eigen" "$STACK_DIR/.env" || fail "refused install leaves .env unchanged"
+KEY="$STACK_DIR/server/secrets/master-key"
+pass "--installeren refuses without a master key and leaves .env unchanged"
 
 key_input kort
 if run hub-test --sleutel-zetten; then fail "short key"; fi
+cmp -s "$WORK/env.eigen" "$STACK_DIR/.env" && [ ! -e "$KEY" ] || fail "a refused key leaves .env unchanged, so updates go on"
 key_input een-hoofdsleutel-van-minstens-tweeendertig-tekens
 run hub-test --sleutel-zetten || fail "set key"
 [ "$(stat -c %a "$KEY")" = 400 ] || fail "key 0400"
@@ -102,6 +100,9 @@ grep -q '0002 hub-test --force' "$WORK/out" || fail "spool mount hint"
 pass "refuses when the database has no /wal-spool mount yet"
 
 run hub-test --installeren || fail "install"
+HOME_DIR="$(sed -n 's/^BACKUP_HOME=//p' "$STACK_DIR/.env")"
+[ "$HOME_DIR" = "$STACK_DIR/server" ] || fail "BACKUP_HOME written"
+grep -q '^BACKUP_CHAIN=off$' "$STACK_DIR/.env" && grep -q '^KEEP_HUB_DUMPS=1$' "$STACK_DIR/.env" || fail "retention settings written"
 grep -q "ALTER SYSTEM SET archive_mode = on" "$FAKE_STATE/sql" || fail "archive_mode on"
 grep -q "archive_command = 'if \[ -f /wal-spool/%f \]" "$FAKE_STATE/sql" || fail "archive_command"
 grep -q "wal_recycle = off" "$FAKE_STATE/sql" || fail "wal_recycle off"

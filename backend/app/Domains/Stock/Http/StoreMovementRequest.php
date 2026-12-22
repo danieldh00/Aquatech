@@ -5,6 +5,7 @@ namespace App\Domains\Stock\Http;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockText;
+use App\Domains\Team\SensitiveData;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -73,8 +74,9 @@ final class StoreMovementRequest extends FormRequest
         return $this->string('note')->trim()->toString();
     }
 
+    /** Null (the known price of the article) for a user without the right for cost prices. */
     public function unitCost(): ?int
     {
-        return $this->filled('unit_cost_cents') ? $this->integer('unit_cost_cents') : null;
+        return $this->filled('unit_cost_cents') && ! SensitiveData::hides(SensitiveData::PURCHASE, $this->user()) ? $this->integer('unit_cost_cents') : null;
     }
 }

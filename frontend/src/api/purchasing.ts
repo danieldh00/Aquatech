@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
 /**
  * Client for purchasing (domain Purchasing, ADR 0035), under /api/purchasing: purchase orders with receipts, the
@@ -48,15 +49,15 @@ export const orderSummarySchema = z.object({
   ordered_at: z.nullable(z.string()),
   closed_at: z.nullable(z.string()),
   line_count: z.int().check(z.nonnegative()),
-  total_cents: centsSchema,
+  total_cents: sensitiveNullable(z.int()),
   open_quantity: quantitySchema,
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
 const backupSchema = z.object({
   preferred_supplier_name: z.string(),
-  extra_per_unit_cents: centsSchema,
-  extra_cents: centsSchema,
+  extra_per_unit_cents: sensitiveNullable(z.int()),
+  extra_cents: sensitiveNullable(z.int()),
 })
 
 export const orderLineSchema = z.object({
@@ -72,8 +73,8 @@ export const orderLineSchema = z.object({
   quantity: quantitySchema,
   received_quantity: quantitySchema,
   open_quantity: quantitySchema,
-  unit_cost_cents: centsSchema,
-  amount_cents: centsSchema,
+  unit_cost_cents: sensitiveNullable(z.int()),
+  amount_cents: sensitiveNullable(z.int()),
   /** Freight share and cost incl. freight of a received line (TAK-0093); null while unknown. */
   freight_cents: z.optional(z.nullable(centsSchema)),
   cost_incl_freight_cents: z.optional(z.nullable(centsSchema)),
@@ -112,9 +113,9 @@ export const orderSchema = z.extend(orderSummarySchema, {
   mail_sent_to: z.optional(z.string()),
   /** What an order that was (partly) received carries in freight (ADR 0120); null before anything came in. */
   freight: z.optional(z.nullable(z.object({
-    declared_cents: z.nullable(z.int()),
+    declared_cents: sensitiveNullable(z.int()),
     note: z.nullable(z.string()),
-    amount_cents: z.int(),
+    amount_cents: sensitiveNumber(),
     sources: z.array(z.string()),
     invoices: z.array(z.string()),
   }))),
@@ -140,16 +141,16 @@ export const proposalItemSchema = z.object({
   incoming: quantitySchema,
   backorder: quantitySchema,
   backorder_orders: z.array(z.string()),
-  pack_plan: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_cents: z.int(), count: z.int() })),
+  pack_plan: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_cents: sensitiveNumber(), count: z.int() })),
   order_quantity: quantitySchema,
-  unit_cost_cents: centsSchema,
-  amount_cents: centsSchema,
+  unit_cost_cents: sensitiveNullable(z.int()),
+  amount_cents: sensitiveNullable(z.int()),
   supplier: z.nullable(supplierRefSchema),
   supplier_sku: z.nullable(z.string()),
 })
 export type ProposalItem = z.infer<typeof proposalItemSchema>
 
-export const proposalSchema = z.object({ items: z.array(proposalItemSchema), total_cents: centsSchema })
+export const proposalSchema = z.object({ items: z.array(proposalItemSchema), total_cents: sensitiveNullable(z.int()) })
 export type Proposal = z.infer<typeof proposalSchema>
 
 const dismissedSchema = z.object({ article_id: z.guid(), code: z.string(), name: z.string(), dismissed_at: z.string() })
@@ -190,7 +191,7 @@ const PRICE_LIST_STATUSES = ['nieuw', 'wijzigt', 'ongewijzigd', 'onbekend', 'fou
 
 export const priceListPreviewSchema = z.object({
   mapping: record(z.nullable(z.string())),
-  discount_pct: z.string(),
+  discount_pct: sensitiveText(),
   results: z.array(
     z.object({
       line: z.int(),
@@ -203,8 +204,8 @@ export const priceListPreviewSchema = z.object({
       changes: z.array(z.object({ label: z.string(), from: z.nullable(z.string()), to: z.nullable(z.string()) })),
       article_id: z.nullable(z.guid()),
       article_code: z.nullable(z.string()),
-      old_cost_price_cents: centsSchema,
-      new_cost_price_cents: centsSchema,
+      old_cost_price_cents: sensitiveNullable(z.int()),
+      new_cost_price_cents: sensitiveNullable(z.int()),
       old_sale_price_cents: centsSchema,
       new_sale_price_cents: centsSchema,
       /** The discount used for a gross price, with where it came from (artikel, categorie, lijst, leverancier). */
@@ -289,7 +290,7 @@ export function downloadProposalExport(client: ApiClient = api): Promise<{ blob:
   return client.download('/api/purchasing/proposal/export')
 }
 
-const supplierPackSchema = z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(centsSchema) })
+const supplierPackSchema = z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: sensitiveNullable(centsSchema) })
 export type SupplierPack = z.infer<typeof supplierPackSchema>
 
 /** The purchase packs of one article at a supplier, to offer when a line is added by hand (Melding: TAK-0030). */
@@ -506,8 +507,8 @@ const documentLineSchema = z.object({
   ean: z.string(),
   quantity: z.nullable(z.string()),
   unit: z.string(),
-  unit_cost_cents: z.nullable(z.int()),
-  discount_pct: z.nullable(z.string()),
+  unit_cost_cents: sensitiveNullable(z.int()),
+  discount_pct: sensitiveNullable(z.string()),
   article_id: z.nullable(z.guid()),
   article_code: z.nullable(z.string()),
   article_name: z.nullable(z.string()),
@@ -524,7 +525,7 @@ const documentProposalSchema = z.object({
     supplier_name: z.string(),
     document_number: z.string(),
     document_date: z.nullable(z.string()),
-    freight_cents: z.nullable(z.int()),
+    freight_cents: sensitiveNullable(z.int()),
     lines: z.array(documentLineSchema),
   }),
 })

@@ -20,7 +20,7 @@ final class MovementsExportTest extends TestCase
     public function test_guest_401_and_without_right_403_and_bad_filter_422(): void
     {
         $this->getJson('/api/stock/movements/export')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock/movements/export')->assertForbidden();
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/stock/movements/export?kind=onzin')->assertUnprocessable();

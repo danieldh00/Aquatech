@@ -128,7 +128,8 @@ export function useQuoteEditor() {
   const acting = useSubmit()
 
   const isNew = computed(() => route.params.id === 'nieuw')
-  const locked = computed(() => quote.value?.locked === true)
+  /** After an acceptance, and for a role that may only view: no preview, no autosave. */
+  const locked = computed(() => quote.value?.locked === true || !can('offertes.bewerken'))
   const title = computed(() => (isNew.value ? 'Nieuwe offerte' : `Offerte ${quote.value?.number ?? ''}`))
 
   const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
@@ -348,7 +349,7 @@ export function useQuoteEditor() {
 
   // Margin (ADR 0112): internal, calculated by the server in cents; only with right and module Nacalculatie.
   const margin = ref<QuoteMargin | null>(null)
-  const marginOn = computed(() => can('nacalculatie') && moduleOn('nacalculatie'))
+  const marginOn = computed(() => can('gegevens.marges') && moduleOn('nacalculatie'))
 
   /** Margin of a filled line as text: "marge 38%", or "geen kostprijs" when the cost is unknown. */
   function marginText(line: LineForm): string | null {
@@ -377,7 +378,7 @@ export function useQuoteEditor() {
   const templateSaveOpen = ref(false)
   const templatesOn = computed(() => moduleOn('offertesjablonen'))
   const templateOptions = computed(() => [{ value: '', label: 'Kies een sjabloon' }, ...templates.value.map((template) => ({ value: template.id, label: template.name }))])
-  const canManageTemplates = computed(() => can('beheer'))
+  const canManageTemplates = computed(() => can('instellingen.bewerken'))
   const templating = useSubmit()
 
   if (templatesOn.value) {
@@ -661,7 +662,7 @@ export function useQuoteEditor() {
   const newCustomerOpen = ref(false)
   const creatingCustomer = useSubmit()
   const newCustomer = reactive({ name: '', email: '', phone: '', address: '' })
-  const canCreateCustomer = computed(() => can('klanten'))
+  const canCreateCustomer = computed(() => can('klanten.bewerken'))
 
   function openNewCustomer(): void {
     Object.assign(newCustomer, { name: '', email: '', phone: '', address: '' })
@@ -887,7 +888,7 @@ export function useQuoteEditor() {
   }
 
   // Invoices
-  const canInvoice = computed(() => can('facturen'))
+  const canInvoice = computed(() => can('facturen.bewerken+offertes.bewerken'))
 
   async function invoice(deposit: boolean): Promise<void> {
     const current = quote.value

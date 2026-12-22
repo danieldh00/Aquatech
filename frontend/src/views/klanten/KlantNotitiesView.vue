@@ -10,7 +10,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
-import { refreshSession } from '@/session'
+import { can, refreshSession } from '@/session'
 
 /**
  * Klanten > Notities (Melding: TAK-0343): the inbox of the notes colleagues wrote about customers in the mobile app,
@@ -130,7 +130,7 @@ onMounted(() => {
       </template>
       <template #cell-action="{ row }">
         <UiButton
-          v-if="row.status === 'nieuw'"
+          v-if="row.status === 'nieuw' && can('klanten.bewerken')"
           :busy="busy === row.id"
           @click="handle(row)"
         >

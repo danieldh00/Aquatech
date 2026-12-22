@@ -27,12 +27,26 @@ const APP_PATHS = ['backend/', 'frontend/'];
 /**
  * The right keys of the app, read from the catalogue in the backend (App\Domains\Team\Rights, the single source).
  * @param {string} [file] Path of Rights.php.
- * @returns {Set<string>} The keys, such as voorraad and beheer.
+ * @returns {Set<string>} The keys, such as voorraad.inzien and beheer.
  */
 function rightKeys(file = RIGHTS_FILE) {
   const text = fs.readFileSync(file, 'utf8');
+  const block = (start) => (text.split(`const array ${start} = [`)[1] || '').split(/^ {4}\];/m)[0];
   const keys = new Set();
-  for (const match of text.matchAll(/^\s*'([a-z][a-z.]*)' => \['label'/gm)) keys.add(match[1]);
+  let domain = '';
+  for (const line of block('DOMAINS').split('\n')) {
+    const found = /^ {8}'([a-z]+)' => \['group'.*'mobile' => (true|false)/.exec(line);
+    const action = /^ {12}'([a-z]+)' => \[/.exec(line);
+    if (found) {
+      domain = found[1];
+      for (const level of ['inzien', 'bewerken', 'volledig']) keys.add(`${domain}.${level}`);
+      if (found[2] === 'true') keys.add(`mobiel.${domain}`);
+    } else if (action) keys.add(`${domain}.${action[1]}`);
+  }
+  for (const [, group] of block('SENSITIVE').matchAll(/^ {8}'([a-z]+)' => \[/gm)) keys.add(`gegevens.${group}`);
+  // Keys of before ADR 0168: notes that were written with them stay valid.
+  for (const [, former] of block('FORMER').matchAll(/^ {8}'([a-z.]+)' => '/gm)) keys.add(former);
+  if (keys.size) for (const key of ['mobiel.app', 'plannen', 'offertes.klant', 'portaal', 'beheer']) keys.add(key);
   if (!keys.size) throw new Error(`no rights found in ${path.relative(REPO_ROOT, file)}`);
   return keys;
 }

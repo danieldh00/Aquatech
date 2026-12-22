@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { fakeApi, owner, routeFetcher, type Routes, signIn } from '@/__tests__/fake-api'
 import { returnsPath } from '@/api/webshop-returns'
 import { refreshSession, resetSessionForTests } from '@/session'
 
@@ -207,6 +207,20 @@ describe('Retouren', () => {
     await flushPromises()
     const completion = requests.find((request) => request.key.startsWith('POST'))
     expect(completion?.body).toEqual({ restock: false, refund_cents: 2420 })
+  })
+
+  it('completes without a refund when the role may not pay back', async () => {
+    await signIn(['verkooporders.inzien', 'verkooporders.bewerken', 'verkooporders.retour'])
+    const requests = stubApi({
+      [`GET /api/webshop/returns/${RETURN_ID}`]: [200, detail('goedgekeurd')],
+      [`POST /api/webshop/returns/${RETURN_ID}/complete`]: [200, { return: webReturn('afgerond') }],
+    })
+    const wrapper = mount(RetourView, { attachTo: document.body, global: { plugins: [await router(`/retouren/${RETURN_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Terug te betalen')
+    await button(wrapper, 'Afronden').trigger('click')
+    await flushPromises()
+    expect(requests.find((request) => request.key.startsWith('POST'))?.body).toEqual({ restock: true, refund_cents: 0 })
   })
 
   it('refunds an order paid online and lists the refund', async () => {

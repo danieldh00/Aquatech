@@ -49,7 +49,7 @@ describe('visibleNavigation', () => {
 
   it('keeps the old group order and hides items without the right', () => {
     expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Verkoop', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
-    const visible = visibleBeheerMenu((right) => right === 'facturen', () => true)
+    const visible = visibleBeheerMenu((right) => right === 'facturen.volledig', () => true)
     expect(visible.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Visma eAccounting'])
     // Melding: TAK-0328: the search finds the Mollie connection under Koppelingen, next to Webshop > Betalen.
     expect(searchBeheerMenu(beheerMenu, 'mollie').map((group) => [group.title, group.items.map((item) => item.label)])).toEqual([['Webshop', ['Betalen']], ['Koppelingen', ['Mollie']]])

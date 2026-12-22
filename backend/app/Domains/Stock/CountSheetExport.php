@@ -6,6 +6,8 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\CategoryScope;
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
@@ -25,7 +27,7 @@ final class CountSheetExport
      * @param  string|null  $brandId  Only articles of this brand (main group).
      * @param  bool  $onlyWithStock  Only articles with stock on hand now.
      */
-    public function build(?string $categoryId, ?string $supplierId = null, ?string $brandId = null, bool $onlyWithStock = false): string
+    public function build(?string $categoryId, ?string $supplierId = null, ?string $brandId = null, bool $onlyWithStock = false, ?User $viewer = null): string
     {
         $paths = [];
         foreach (Category::query()->get(['id', 'parent_id', 'name']) as $category) {
@@ -67,7 +69,7 @@ final class CountSheetExport
             ];
         }
 
-        return $this->writer->build([['name' => 'Telling', 'header' => self::HEADER, 'rows' => $rows]]);
+        return $this->writer->build(SensitiveData::sheets([['name' => 'Telling', 'header' => self::HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Inkoopprijs', 'Inkoopdatum']], $viewer));
     }
 
     /**

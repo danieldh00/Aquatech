@@ -39,7 +39,7 @@ final class OrderTimelineTest extends TestCase
         $raw = $role->rights;
         $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
         $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'pwa', 'pwa.inkoop'], JSON_THROW_ON_ERROR)]);
+        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'mobiel.app', 'mobiel.inkoop'], JSON_THROW_ON_ERROR)]);
 
         return $this->stockUser();
     }

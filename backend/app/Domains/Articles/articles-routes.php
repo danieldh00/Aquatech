@@ -100,31 +100,31 @@ use Illuminate\Support\Facades\Route;
  * categories, brands, kinds, units and the price factor (ADR 0023). Everything needs the right `voorraad`, as in the
  * old application; changing the price settings needs `beheer`.
  */
-Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix('articles')->group(function (): void {
     Route::get('/', ListArticlesController::class)->name('articles.index');
     Route::get('/ids', ListArticleIdsController::class)->name('articles.ids');
-    Route::post('/bulk', BulkArticlesController::class)->name('articles.bulk');
-    Route::post('/bulk-image', BulkImageController::class)->middleware('throttle:30,1,articles-bulk-image')->name('articles.bulk-image');
-    Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->name('articles.bulk-prices.preview');
-    Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->name('articles.bulk-prices.apply');
+    Route::post('/bulk', BulkArticlesController::class)->middleware('right:artikelen.volledig')->name('articles.bulk');
+    Route::post('/bulk-image', BulkImageController::class)->middleware('throttle:30,1,articles-bulk-image')->middleware('right:artikelen.volledig')->name('articles.bulk-image');
+    Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.preview');
+    Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.bulk-prices.apply');
     Route::post('/', StoreArticleController::class)->name('articles.store');
     Route::get('/catalogue', CatalogueController::class)->name('articles.catalogue');
     Route::get('/merge-suggestions', SuggestMergesController::class)->name('articles.merge-suggestions');
-    Route::post('/merge', MergeArticlesController::class)->middleware('throttle:20,1,articles-merge')->name('articles.merge');
-    Route::post('/merge-groups', MergeGroupsController::class)->middleware('throttle:20,1,articles-merge-groups')->name('articles.merge-groups');
+    Route::post('/merge', MergeArticlesController::class)->middleware('throttle:20,1,articles-merge')->middleware('right:artikelen.volledig')->name('articles.merge');
+    Route::post('/merge-groups', MergeGroupsController::class)->middleware('throttle:20,1,articles-merge-groups')->middleware('right:artikelen.volledig')->name('articles.merge-groups');
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
     Route::get('/code-conversion', ListCodeConversionController::class)->name('articles.code-conversion');
-    Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->name('articles.code-conversion.apply');
+    Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->middleware('right:artikelen.volledig')->name('articles.code-conversion.apply');
     Route::get('/size-conversion', ListSizeConversionController::class)->name('articles.size-conversion');
-    Route::post('/size-conversion', ApplySizeConversionController::class)->middleware('throttle:10,1,articles-size-conversion')->name('articles.size-conversion.apply');
+    Route::post('/size-conversion', ApplySizeConversionController::class)->middleware('throttle:10,1,articles-size-conversion')->middleware('right:artikelen.volledig')->name('articles.size-conversion.apply');
 
     Route::get('/spec-lookup-run', ShowSpecLookupRunController::class)->name('articles.spec-lookup-run.show');
-    Route::post('/spec-lookup-run', StartSpecLookupRunController::class)->middleware('throttle:6,60,articles-spec-lookup-run')->name('articles.spec-lookup-run.start');
+    Route::post('/spec-lookup-run', StartSpecLookupRunController::class)->middleware('throttle:6,60,articles-spec-lookup-run')->middleware('right:artikelen.volledig')->name('articles.spec-lookup-run.start');
     Route::post('/spec-lookup-run/stop', StopSpecLookupRunController::class)->name('articles.spec-lookup-run.stop');
 
     Route::get('/{article}', ShowArticleController::class)->whereUuid('article')->name('articles.show');
     Route::put('/{article}', UpdateArticleController::class)->whereUuid('article')->name('articles.update');
-    Route::delete('/{article}', DeleteArticleController::class)->whereUuid('article')->name('articles.destroy');
+    Route::delete('/{article}', DeleteArticleController::class)->whereUuid('article')->middleware('right:artikelen.volledig')->name('articles.destroy');
     Route::post('/{article}/archive', ArchiveArticleController::class)->whereUuid('article')->name('articles.archive');
     Route::post('/{article}/restore', RestoreArticleController::class)->whereUuid('article')->name('articles.restore');
     Route::post('/{article}/sub-items', StoreSubItemController::class)->whereUuid('article')->name('articles.sub-items.store');
@@ -136,9 +136,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::post('/{article}/regroup', RegroupSubItemController::class)->whereUuid('article')->name('articles.regroup');
     Route::post('/{article}/specs/lookup', LookupSpecsController::class)->middleware('throttle:20,1,articles-specs-lookup')->whereUuid('article')->name('articles.specs.lookup');
     Route::post('/{article}/specs/drafts', DecideSpecDraftsController::class)->whereUuid('article')->name('articles.specs.drafts');
-    Route::post('/{article}/change-code', ChangeArticleCodeController::class)->whereUuid('article')->middleware('throttle:20,1,articles-change-code')->name('articles.change-code');
+    Route::post('/{article}/change-code', ChangeArticleCodeController::class)->whereUuid('article')->middleware('throttle:20,1,articles-change-code')->middleware('right:artikelen.volledig')->name('articles.change-code');
     Route::put('/{article}/aliases', UpdateAliasesController::class)->whereUuid('article')->name('articles.aliases.update');
-    Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->name('articles.suppliers.update');
+    Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->middleware('right:gegevens.inkoopprijzen')->name('articles.suppliers.update');
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
     Route::get('/{article}/delivery', ShowArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.show');
     Route::put('/{article}/delivery', UpdateArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.update');
@@ -159,75 +159,75 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
 
     Route::post('/categories', StoreCategoryController::class)->name('articles.categories.store');
     Route::put('/categories/{category}', UpdateCategoryController::class)->whereUuid('category')->name('articles.categories.update');
-    Route::delete('/categories/{category}', DeleteCategoryController::class)->whereUuid('category')->name('articles.categories.destroy');
+    Route::delete('/categories/{category}', DeleteCategoryController::class)->whereUuid('category')->middleware('right:artikelen.volledig')->name('articles.categories.destroy');
 
     Route::post('/brands', StoreBrandController::class)->name('articles.brands.store');
     Route::put('/brands/{brand}', UpdateBrandController::class)->whereUuid('brand')->name('articles.brands.update');
-    Route::delete('/brands/{brand}', DeleteBrandController::class)->whereUuid('brand')->name('articles.brands.destroy');
+    Route::delete('/brands/{brand}', DeleteBrandController::class)->whereUuid('brand')->middleware('right:artikelen.volledig')->name('articles.brands.destroy');
 
     Route::post('/kinds', StoreKindController::class)->name('articles.kinds.store');
     Route::put('/kinds/{kind}', UpdateKindController::class)->whereUuid('kind')->name('articles.kinds.update');
-    Route::delete('/kinds/{kind}', DeleteKindController::class)->whereUuid('kind')->name('articles.kinds.destroy');
+    Route::delete('/kinds/{kind}', DeleteKindController::class)->whereUuid('kind')->middleware('right:artikelen.volledig')->name('articles.kinds.destroy');
 
     Route::post('/units', StoreUnitController::class)->name('articles.units.store');
-    Route::delete('/units/{unit}', DeleteUnitController::class)->whereUuid('unit')->name('articles.units.destroy');
+    Route::delete('/units/{unit}', DeleteUnitController::class)->whereUuid('unit')->middleware('right:artikelen.volledig')->name('articles.units.destroy');
 
-    Route::get('/price-settings', ShowPriceSettingsController::class)->name('articles.price-settings.show');
-    Route::get('/price-overview', PriceOverviewController::class)->name('articles.price-overview');
-    Route::get('/price-overview/export', ExportPriceOverviewController::class)->name('articles.price-overview.export');
+    Route::get('/price-settings', ShowPriceSettingsController::class)->middleware('right:gegevens.inkoopprijzen')->name('articles.price-settings.show');
+    Route::get('/price-overview', PriceOverviewController::class)->middleware('right:gegevens.inkoopprijzen')->name('articles.price-overview');
+    Route::get('/price-overview/export', ExportPriceOverviewController::class)->middleware('right:gegevens.inkoopprijzen')->name('articles.price-overview.export');
 });
 
 // Price proposals (TAK-0165): the list "Prijzen na te kijken" and Overnemen/Negeren for one article or a selection.
-Route::middleware(['auth:sanctum', 'throttle:30,1,price-proposals', 'right:voorraad'])->prefix('articles/price-proposals')->group(function (): void {
-    Route::get('/', [PriceProposalsController::class, 'index'])->name('articles.price-proposals.index');
-    Route::post('/accept', [PriceProposalsController::class, 'accept'])->name('articles.price-proposals.accept');
-    Route::post('/dismiss', [PriceProposalsController::class, 'dismiss'])->name('articles.price-proposals.dismiss');
+Route::middleware(['auth:sanctum', 'throttle:30,1,price-proposals', 'right:artikelen'])->prefix('articles/price-proposals')->group(function (): void {
+    Route::get('/', [PriceProposalsController::class, 'index'])->middleware('right:gegevens.inkoopprijzen')->name('articles.price-proposals.index');
+    Route::post('/accept', [PriceProposalsController::class, 'accept'])->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.price-proposals.accept');
+    Route::post('/dismiss', [PriceProposalsController::class, 'dismiss'])->middleware(['right:artikelen.prijzen', 'right:gegevens.inkoopprijzen'])->name('articles.price-proposals.dismiss');
 });
 
 // Uploads are heavier than other calls and get a lower limit.
-Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix('articles')->group(function (): void {
     Route::put('/{article}/image/thumb', StoreThumbController::class)->whereUuid('article')->name('articles.image.thumb');
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
     Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
-    Route::put('/price-settings', UpdatePriceSettingsController::class)->name('articles.price-settings.update');
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen'])->prefix('articles')->group(function (): void {
+    Route::put('/price-settings', UpdatePriceSettingsController::class)->middleware(['right:instellingen', 'right:gegevens.inkoopprijzen'])->name('articles.price-settings.update');
     // Merging categories deletes the merged ones, so it needs `beheer` (Melding: TAK-0195).
-    Route::post('/categories/merge/preview', PreviewCategoryMergeController::class)->name('articles.categories.merge.preview');
-    Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->name('articles.categories.merge');
+    Route::post('/categories/merge/preview', PreviewCategoryMergeController::class)->middleware('right:artikelen.volledig')->name('articles.categories.merge.preview');
+    Route::post('/categories/merge', MergeCategoriesController::class)->middleware('throttle:10,1,articles-merge-categories')->middleware('right:artikelen.volledig')->name('articles.categories.merge');
     // Beheer > Specificaties (TAK-0160): the attributes and which categories have them.
-    Route::post('/spec-attributes', StoreSpecAttributeController::class)->name('articles.spec-attributes.store');
-    Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->name('articles.spec-attributes.update');
-    Route::delete('/spec-attributes/{specAttribute}', DeleteSpecAttributeController::class)->whereUuid('specAttribute')->name('articles.spec-attributes.destroy');
-    Route::put('/categories/{category}/specs', UpdateCategorySpecsController::class)->whereUuid('category')->name('articles.categories.specs.update');
+    Route::post('/spec-attributes', StoreSpecAttributeController::class)->middleware('right:artikelen.volledig')->name('articles.spec-attributes.store');
+    Route::put('/spec-attributes/{specAttribute}', UpdateSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.update');
+    Route::delete('/spec-attributes/{specAttribute}', DeleteSpecAttributeController::class)->whereUuid('specAttribute')->middleware('right:artikelen.volledig')->name('articles.spec-attributes.destroy');
+    Route::put('/categories/{category}/specs', UpdateCategorySpecsController::class)->whereUuid('category')->middleware('right:artikelen.volledig')->name('articles.categories.specs.update');
 });
 
 // Labels (ADR 0111): templates are read and labels printed with `voorraad`, the templates are changed with `beheer`.
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:voorraad', 'module:etiketten'])->prefix('articles')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:artikelen', 'module:etiketten'])->prefix('articles')->group(function (): void {
     Route::get('/label-templates', ShowLabelTemplatesController::class)->name('articles.label-templates.show');
-    Route::post('/labels', PrintLabelsController::class)->name('articles.labels.print');
+    Route::post('/labels', PrintLabelsController::class)->withoutMiddleware('right:artikelen')->middleware('right:artikelen.inzien')->name('articles.labels.print');
 });
-Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer', 'module:etiketten'])->prefix('articles')->group(function (): void {
-    Route::put('/label-templates', UpdateLabelTemplatesController::class)->name('articles.label-templates.update');
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:artikelen', 'module:etiketten'])->prefix('articles')->group(function (): void {
+    Route::put('/label-templates', UpdateLabelTemplatesController::class)->middleware('right:instellingen')->name('articles.label-templates.update');
 });
 
 // Excel in and out: the whole catalogue is read or written, so these have a limit of their own.
-Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voorraad'])->prefix('articles')->group(function (): void {
-    Route::get('/export', ExportArticlesController::class)->name('articles.export');
-    Route::get('/import/template', ImportTemplateController::class)->name('articles.import.template');
-    Route::post('/import', ImportArticlesController::class)->name('articles.import');
-    Route::get('/import-new/template', NewImportTemplateController::class)->name('articles.import-new.template');
-    Route::post('/import-new', ImportNewArticlesController::class)->name('articles.import-new');
-    Route::get('/specs/export', ExportSpecsController::class)->name('articles.specs.export');
-    Route::post('/specs/import', ImportSpecsController::class)->name('articles.specs.import');
+Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:artikelen'])->prefix('articles')->group(function (): void {
+    Route::get('/export', ExportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.export');
+    Route::get('/import/template', ImportTemplateController::class)->middleware('right:artikelen.importexport')->name('articles.import.template');
+    Route::post('/import', ImportArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.import');
+    Route::get('/import-new/template', NewImportTemplateController::class)->middleware('right:artikelen.importexport')->name('articles.import-new.template');
+    Route::post('/import-new', ImportNewArticlesController::class)->middleware('right:artikelen.importexport')->name('articles.import-new');
+    Route::get('/specs/export', ExportSpecsController::class)->middleware('right:artikelen.importexport')->name('articles.specs.export');
+    Route::post('/specs/import', ImportSpecsController::class)->middleware('right:artikelen.importexport')->name('articles.specs.import');
 });
 
 /** "Past bij" links between articles: only with the module on (Beheer > Modules). */
-Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad', 'module:gerelateerde-artikelen'])->prefix('articles')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen', 'module:gerelateerde-artikelen'])->prefix('articles')->group(function (): void {
     Route::get('/related-lookup-run', ShowRelatedLookupRunController::class)->name('articles.related-lookup-run.show');
-    Route::post('/related-lookup-run', StartRelatedLookupRunController::class)->middleware('throttle:6,60,articles-related-lookup-run')->name('articles.related-lookup-run.start');
+    Route::post('/related-lookup-run', StartRelatedLookupRunController::class)->middleware('throttle:6,60,articles-related-lookup-run')->middleware('right:artikelen.volledig')->name('articles.related-lookup-run.start');
     Route::post('/related-lookup-run/stop', StopRelatedLookupRunController::class)->name('articles.related-lookup-run.stop');
     Route::get('/{article}/related', ShowRelatedController::class)->whereUuid('article')->name('articles.related.show');
     Route::put('/{article}/related', UpdateRelatedController::class)->whereUuid('article')->name('articles.related.update');

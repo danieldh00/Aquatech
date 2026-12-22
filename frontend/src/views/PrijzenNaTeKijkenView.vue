@@ -15,6 +15,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
+import { can } from '@/session'
 
 /**
  * Artikelen > Prijzen na te kijken (Melding: TAK-0165): articles on "Kostprijs × factor" whose factor price differs
@@ -35,7 +36,7 @@ const columns = [
   { key: 'pick', label: 'Kies' },
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
-  { key: 'cost', label: 'Kostprijs', sortKey: 'cost_cents' },
+  { key: 'cost', label: 'Kostprijs', right: 'gegevens.inkoopprijzen', sortKey: 'cost_cents' },
   { key: 'current', label: 'Verkoop nu', sortKey: 'current_cents' },
   { key: 'proposed', label: 'Voorstel', sortKey: 'proposed_cents' },
   { key: 'difference', label: 'Verschil', sortKey: 'difference_pct' },
@@ -143,6 +144,7 @@ function formatDifference(pct: number | null): string {
         </label>
         <span class="count">{{ String(selected.length) }} van {{ String(rows.length) }} gekozen</span>
         <UiButton
+          v-if="can('artikelen.prijzen')"
           type="button"
           variant="primary"
           :busy="acting.busy.value"
@@ -153,6 +155,7 @@ function formatDifference(pct: number | null): string {
           Overnemen
         </UiButton>
         <UiButton
+          v-if="can('artikelen.prijzen')"
           type="button"
           :busy="acting.busy.value"
           :disabled="selected.length === 0"
@@ -197,6 +200,7 @@ function formatDifference(pct: number | null): string {
         <template #cell-actions="{ row }">
           <div class="row-actions">
             <UiButton
+              v-if="can('artikelen.prijzen')"
               type="button"
               variant="primary"
               :disabled="acting.busy.value"
@@ -205,6 +209,7 @@ function formatDifference(pct: number | null): string {
               Overnemen
             </UiButton>
             <UiButton
+              v-if="can('artikelen.prijzen')"
               type="button"
               :disabled="acting.busy.value"
               @click="decide([row.id], false)"

@@ -6,7 +6,7 @@ export const roleBeheerder = {
   name: 'Beheerder',
   description: 'Alles beheren.',
   kind: 'medewerker',
-  rights: ['plannen', 'beheer'],
+  rights: ['plannen.inzien', 'beheer'],
   locked: true,
   is_default: true,
   users_count: 1,
@@ -18,7 +18,7 @@ export const roleInstallateur = {
   name: 'Installateur',
   description: null,
   kind: 'medewerker',
-  rights: ['plannen', 'werkorders'],
+  rights: ['plannen.inzien', 'werkorders.inzien', 'werkorders.bewerken'],
   locked: false,
   is_default: true,
   users_count: 3,
@@ -30,7 +30,7 @@ export const roleOwn = {
   name: 'Werkvoorbereider',
   description: null,
   kind: 'medewerker',
-  rights: ['plannen'],
+  rights: ['plannen.inzien'],
   locked: false,
   is_default: false,
   users_count: 0,
@@ -50,16 +50,38 @@ export const roleKlant = {
 
 export const roles = [roleBeheerder, roleInstallateur, roleOwn, roleKlant]
 
+const staff = { kinds: ['medewerker'], locked: false }
+
+/** A small catalogue with every type of right: levels, extra actions, sensitive data, mobile, customer and locked. */
 export const rightsCatalogue = {
   data: [
-    { key: 'plannen', label: 'Beregeningsplanner', description: 'Plannen tekenen.', kinds: ['medewerker', 'klant'], locked: false, needs: [] },
-    { key: 'plannen.alle', label: 'Alle plannen', description: 'Alle plannen inzien.', kinds: ['medewerker'], locked: false, needs: ['plannen'] },
-    { key: 'plannen.goedkeuren', label: 'Plannen goedkeuren', description: 'Plannen goedkeuren.', kinds: ['medewerker'], locked: false, needs: ['plannen.alle'] },
-    { key: 'werkorders', label: 'Werkorders en klantdossiers', description: 'Werkorders.', kinds: ['medewerker'], locked: false, needs: [] },
-    { key: 'portaal', label: 'Klantportaal', description: 'Mijn portaal.', kinds: ['klant'], locked: false, needs: [] },
-    { key: 'beheer', label: 'Beheer', description: 'Gebruikers en rollen.', kinds: [], locked: true, needs: [] },
+    ...['plannen:Beregeningsplanner', 'werkorders:Werkorders', 'inkoop:Inkoop'].flatMap((entry) => {
+      const [domain = '', label = ''] = entry.split(':')
+      return ['inzien', 'bewerken', 'volledig'].map((level, index, levels) => ({
+        ...staff, key: `${domain}.${level}`, label: `${label}: ${level}`, description: label, type: 'niveau', domain,
+        needs: [
+          ...(index > 0 ? [`${domain}.${levels[index - 1] ?? ''}`] : []),
+          ...(domain === 'inkoop' && level === 'bewerken' ? ['gegevens.inkoopprijzen'] : []),
+        ],
+      }))
+    }),
+    { ...staff, key: 'plannen.alle', label: 'Beregeningsplanner: alle plannen', description: 'Alle plannen inzien.', needs: ['plannen.bewerken'], type: 'actie', domain: 'plannen' },
+    { ...staff, key: 'plannen.goedkeuren', label: 'Beregeningsplanner: goedkeuren', description: 'Plannen goedkeuren.', needs: ['plannen.alle'], type: 'actie', domain: 'plannen' },
+    { ...staff, key: 'gegevens.inkoopprijzen', label: 'Inkoopprijzen & kostprijs', description: 'Inkoopprijs en kostprijs.', needs: [], type: 'gegevens', domain: null },
+    { ...staff, key: 'mobiel.app', label: 'Mobiele app', description: 'De mobiele app.', needs: [], type: 'mobiel', domain: null },
+    { ...staff, key: 'mobiel.werkorders', label: 'Mobiele app: Werkorders', description: 'Werkorders in de app.', needs: ['mobiel.app', 'werkorders.inzien'], type: 'mobiel', domain: 'werkorders' },
+    { key: 'portaal', label: 'Klantportaal', description: 'Mijn portaal.', kinds: ['klant'], locked: false, needs: [], type: 'klant', domain: null },
+    { key: 'beheer', label: 'Gebruikers & rollen', description: 'Alleen Beheerder.', kinds: [], locked: true, needs: [], type: 'beheer', domain: null },
   ],
   kinds: { medewerker: 'Medewerker', klant: 'Klant' },
+  groups: { verkoop: 'Verkoop', logistiek: 'Logistiek', beheer: 'Beheer' },
+  levels: { inzien: 'Inzien', bewerken: 'Bewerken', volledig: 'Volledig' },
+  domains: [
+    { key: 'plannen', group: 'verkoop', label: 'Beregeningsplanner', description: 'Plannen tekenen.' },
+    { key: 'werkorders', group: 'verkoop', label: 'Werkorders', description: 'Werkorders.' },
+    { key: 'inkoop', group: 'logistiek', label: 'Inkoop', description: 'Inkooporders.' },
+  ],
+  templates: [{ key: 'monteur', label: 'Monteur', rights: ['werkorders.bewerken', 'mobiel.werkorders'] }],
 }
 
 export const userActive = {

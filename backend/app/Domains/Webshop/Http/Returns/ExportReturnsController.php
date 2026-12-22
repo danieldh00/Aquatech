@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Returns;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnLine;
@@ -81,7 +82,10 @@ final class ExportReturnsController
             $rows[] = array_pad(['Let op: alleen de nieuwste '.self::MAX_RETURNS.' retouren staan in dit bestand. Kies een status om te beperken.'], count(self::HEADER), null);
         }
 
-        return new Response($writer->build([['name' => 'Retouren', 'header' => self::HEADER, 'rows' => $rows]]), 200, [
+        return new Response($writer->build(SensitiveData::sheets([['name' => 'Retouren', 'header' => self::HEADER, 'rows' => $rows]], [
+            SensitiveData::SALES => ['Prijs excl. btw'],
+            SensitiveData::CONTACT => ['E-mail'],
+        ], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="webshop-retouren-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'no-store',

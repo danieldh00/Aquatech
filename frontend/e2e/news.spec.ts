@@ -27,7 +27,7 @@ test('opens Nieuws from the menu and places a message with mail', async ({ page 
 
 test('a user without the right reads but cannot post', async ({ page }) => {
   await mockApi(page)
-  await page.route('**/api/me', (route) => route.fulfill({ json: { ...owner, rights: ['plannen'] } }))
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ...owner, rights: ['plannen.inzien'] } }))
   await page.route(
     (url) => url.pathname.endsWith('/api/news'),
     (route) => route.fulfill({ json: { data: [], releases: [], seen_release: null, unread: 0, seen_at: '2026-12-10T08:00:00Z', can_post: false } }),

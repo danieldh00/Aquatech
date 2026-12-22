@@ -41,18 +41,18 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
     Route::get('/reservations', ListReservationsController::class)->name('stock.reservations.index');
     Route::get('/articles/{article}', ShowStockArticleController::class)->whereUuid('article')->name('stock.articles.show');
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
-    Route::put('/articles/{article}/layers/{layer}', UpdateLayerCostController::class)->whereUuid(['article', 'layer'])->name('stock.articles.layers.cost');
-    Route::post('/articles/{article}/movements', StoreMovementController::class)->whereUuid('article')->name('stock.articles.movements.store');
+    Route::put('/articles/{article}/layers/{layer}', UpdateLayerCostController::class)->whereUuid(['article', 'layer'])->middleware('right:gegevens.inkoopprijzen')->name('stock.articles.layers.cost');
+    Route::post('/articles/{article}/movements', StoreMovementController::class)->whereUuid('article')->middleware('right:voorraad.correctie')->name('stock.articles.movements.store');
 });
 
 // A count from Excel books many articles at once: a tight limit per user, as in the old application (30 per hour).
 Route::middleware(['auth:sanctum', 'throttle:30,60,stock-count-import', 'right:voorraad'])->prefix('stock')->group(function (): void {
-    Route::post('/count-import', CountImportController::class)->name('stock.count-import');
+    Route::post('/count-import', CountImportController::class)->middleware(['right:voorraad.correctie', 'right:gegevens.inkoopprijzen'])->name('stock.count-import');
 });
 
 // Many articles at once, check and book, for example the starting stock per category: 120 per hour per user.
 Route::middleware(['auth:sanctum', 'throttle:120,60,stock-bulk-book', 'right:voorraad'])->prefix('stock')->group(function (): void {
-    Route::post('/bulk-book', BulkBookController::class)->name('stock.bulk-book');
+    Route::post('/bulk-book', BulkBookController::class)->middleware('right:voorraad.correctie')->name('stock.bulk-book');
 });
 
 /*
@@ -60,29 +60,29 @@ Route::middleware(['auth:sanctum', 'throttle:120,60,stock-bulk-book', 'right:voo
  * and freight invoices on receipts. Reading and booking need `voorraad`, as in the old application.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock')->group(function (): void {
-    Route::get('/freight/settings', ShowFreightSettingsController::class)->name('stock.freight.settings.show');
-    Route::put('/freight/settings', UpdateFreightSettingsController::class)->middleware('right:beheer')->name('stock.freight.settings.update');
-    Route::get('/freight/layers', ListFreightLayersController::class)->name('stock.freight.layers.index');
-    Route::get('/freight/invoices', ListFreightInvoicesController::class)->name('stock.freight.invoices.index');
-    Route::get('/freight/invoices/{invoice}', ShowFreightInvoiceController::class)->whereUuid('invoice')->name('stock.freight.invoices.show');
-    Route::get('/articles/{subject}/freight', ShowFreightRuleController::class)->whereUuid('subject')->name('stock.articles.freight.show');
-    Route::put('/articles/{subject}/freight', UpdateFreightRuleController::class)->whereUuid('subject')->name('stock.articles.freight.update');
-    Route::get('/categories/{subject}/freight', ShowFreightRuleController::class)->whereUuid('subject')->name('stock.categories.freight.show');
-    Route::put('/categories/{subject}/freight', UpdateFreightRuleController::class)->whereUuid('subject')->name('stock.categories.freight.update');
+    Route::get('/freight/settings', ShowFreightSettingsController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.settings.show');
+    Route::put('/freight/settings', UpdateFreightSettingsController::class)->middleware('right:voorraad.volledig')->middleware(['right:instellingen', 'right:gegevens.inkoopprijzen'])->name('stock.freight.settings.update');
+    Route::get('/freight/layers', ListFreightLayersController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.layers.index');
+    Route::get('/freight/invoices', ListFreightInvoicesController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.invoices.index');
+    Route::get('/freight/invoices/{invoice}', ShowFreightInvoiceController::class)->whereUuid('invoice')->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.invoices.show');
+    Route::get('/articles/{subject}/freight', ShowFreightRuleController::class)->whereUuid('subject')->middleware('right:gegevens.inkoopprijzen')->name('stock.articles.freight.show');
+    Route::put('/articles/{subject}/freight', UpdateFreightRuleController::class)->whereUuid('subject')->middleware('right:gegevens.inkoopprijzen')->name('stock.articles.freight.update');
+    Route::get('/categories/{subject}/freight', ShowFreightRuleController::class)->whereUuid('subject')->middleware('right:gegevens.inkoopprijzen')->name('stock.categories.freight.show');
+    Route::put('/categories/{subject}/freight', UpdateFreightRuleController::class)->whereUuid('subject')->middleware('right:gegevens.inkoopprijzen')->name('stock.categories.freight.update');
 });
 
 // Spreading and booking a freight invoice: 30 per minute per user, as in the old application.
 Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('stock')->group(function (): void {
-    Route::post('/freight/preview', PreviewFreightInvoiceController::class)->name('stock.freight.preview');
-    Route::post('/freight/invoices', StoreFreightInvoiceController::class)->name('stock.freight.invoices.store');
+    Route::post('/freight/preview', PreviewFreightInvoiceController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.preview');
+    Route::post('/freight/invoices', StoreFreightInvoiceController::class)->middleware('right:gegevens.inkoopprijzen')->name('stock.freight.invoices.store');
 });
 
 /*
  * Warehouse locations in walking-route order (Melding: TAK-0049): everyone with `voorraad` reads, only `beheer` changes.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock/locations')->group(function (): void {
-    Route::get('/', [WarehouseLocationsController::class, 'index'])->name('stock.locations.index');
-    Route::middleware('right:beheer')->group(function (): void {
+    Route::get('/', [WarehouseLocationsController::class, 'index'])->withoutMiddleware('right:voorraad')->middleware('right:voorraad|artikelen|magazijn')->name('stock.locations.index');
+    Route::middleware('right:voorraad.volledig')->group(function (): void {
         Route::post('/', [WarehouseLocationsController::class, 'store'])->name('stock.locations.store');
         Route::put('/order', [WarehouseLocationsController::class, 'reorder'])->name('stock.locations.reorder');
         Route::put('/{location}', [WarehouseLocationsController::class, 'update'])->whereUuid('location')->name('stock.locations.update');

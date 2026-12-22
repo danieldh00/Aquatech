@@ -16,7 +16,9 @@ import { useSubmit } from '@/composables/useSubmit'
 
 /**
  * The back-up schedule (ADR 0156): a full backup once a week, an incremental one every other day, how many weeks are
- * kept, and "Nu back-up maken". The server reads the schedule at its next quarter-hour round.
+ * kept, and "Nu back-up maken". The server reads the schedule at its next quarter-hour round. A server with a WAL archive
+ * (ADR 0165, the VPS) makes no incremental backups and keeps only the newest full one: there only the moment of the
+ * full backup can be chosen, and the card explains what runs (Melding: TAK-0346).
  */
 
 const props = defineProps<{ host: BackupHostState }>()
@@ -39,6 +41,14 @@ watch(
 const STATE_TONES: Record<string, 'success' | 'warning' | 'danger'> = { geslaagd: 'success', overgeslagen: 'warning', mislukt: 'danger' }
 const STATE_LABELS: Record<string, string> = { geslaagd: 'Geslaagd', overgeslagen: 'Overgeslagen', mislukt: 'Mislukt' }
 const space = computed(() => props.host.backups.space)
+/** Set on a server with a WAL archive: no incremental chain there. */
+const wal = computed(() => props.host.wal ?? null)
+
+/** Minutes as "x minuten", "x uur" or "x dagen". */
+function waiting(minutes: number): string {
+  if (minutes < 120) return `${String(minutes)} minuten`
+  return minutes < 2880 ? `${String(Math.floor(minutes / 60))} uur` : `${String(Math.floor(minutes / 1440))} dagen`
+}
 
 const dayOptions = WEEKDAYS.map((label, index) => ({ value: String(index), label }))
 const keepOptions = Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: index === 0 ? '1 week' : `${String(index + 1)} weken` }))
@@ -96,7 +106,26 @@ function chainDate(id: string): string {
     @submit.prevent="submit"
   >
     <UiCard title="Back-upschema">
-      <p class="muted">
+      <template v-if="wal !== null">
+        <p class="muted">
+          Elke week één volledige back-up, elke nacht een extra dump en de hele dag door de wijzigingen (WAL, uiterlijk
+          elk kwartier). Zo kan de database terug naar elk moment sinds de volledige back-up. Op de server blijft
+          ongeveer één dag staan. Een ouder bestand gaat pas weg als het op Google Drive staat; van de nachtelijke dumps
+          blijven er zonder Google Drive hooguit drie.
+        </p>
+        <p
+          v-if="wal.not_on_drive > 0"
+          class="muted"
+        >
+          Nog niet op Google Drive: {{ wal.not_on_drive.toLocaleString('nl-NL') }}
+          {{ wal.not_on_drive === 1 ? 'bestand' : 'bestanden' }} (oudste {{ waiting(wal.not_on_drive_oldest_minutes) }}).
+          Die blijven op de server staan tot ze gekopieerd zijn.
+        </p>
+      </template>
+      <p
+        v-else
+        class="muted"
+      >
         Elke week één volledige back-up, de andere dagen alleen de wijzigingen (incrementeel). Samen vormen ze een
         week; elke back-up in de lijst kan worden teruggezet.
       </p>
@@ -113,12 +142,12 @@ function chainDate(id: string): string {
         {{ saving.error.value ?? starting.error.value }}
       </UiAlert>
       <UiAlert
-        v-if="!host.backups.summarize_wal && host.backups.checked_at !== ''"
+        v-if="wal === null && !host.backups.summarize_wal && host.backups.checked_at !== ''"
         tone="warning"
       >
         Dagelijkse (incrementele) back-ups staan op de server nog niet aan. Dan wordt elke back-up volledig gemaakt.
       </UiAlert>
-      <UiFormGrid :columns="4">
+      <UiFormGrid :columns="wal === null ? 4 : 2">
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Volledige back-up op"
@@ -147,6 +176,7 @@ function chainDate(id: string): string {
           />
         </UiField>
         <UiField
+          v-if="wal === null"
           v-slot="{ id, describedBy, invalid }"
           label="Dagelijkse back-up om"
           hint="Op de andere dagen."
@@ -161,6 +191,7 @@ function chainDate(id: string): string {
           />
         </UiField>
         <UiField
+          v-if="wal === null"
           v-slot="{ id, describedBy, invalid }"
           label="Bewaren"
           hint="Aantal weken."
@@ -175,6 +206,7 @@ function chainDate(id: string): string {
           />
         </UiField>
         <UiField
+          v-if="wal === null"
           v-slot="{ id, describedBy, invalid }"
           label="Wachtwoord"
           hint="Alleen nodig als je minder weken bewaart dan nu."
@@ -206,7 +238,7 @@ function chainDate(id: string): string {
         class="muted"
       >
         Schijf van de server: {{ space.free_mb.toLocaleString('nl-NL') }} MB vrij van {{ space.total_mb.toLocaleString('nl-NL') }} MB.
-        Volgende volledige back-up ongeveer {{ space.next_full_mb.toLocaleString('nl-NL') }} MB, incrementeel ongeveer {{ space.next_incremental_mb.toLocaleString('nl-NL') }} MB.
+        Volgende volledige back-up ongeveer {{ space.next_full_mb.toLocaleString('nl-NL') }} MB<template v-if="wal === null">, incrementeel ongeveer {{ space.next_incremental_mb.toLocaleString('nl-NL') }} MB</template>.
       </p>
       <p
         v-if="pending !== null"
@@ -216,6 +248,7 @@ function chainDate(id: string): string {
       </p>
       <div class="actions">
         <UiButton
+          v-if="wal === null"
           :busy="starting.busy.value"
           :disabled="pending !== null"
           @click="now('incrementeel')"
@@ -241,7 +274,7 @@ function chainDate(id: string): string {
         :columns="chainColumns"
         :rows="chains"
         :row-key="chainKey"
-        caption="Bewaarde weken"
+        :caption="wal === null ? 'Bewaarde weken' : 'Volledige back-up op de server'"
         empty="Nog geen volledige back-up gemaakt."
       >
         <template #cell-start="{ row }">

@@ -27,19 +27,19 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:facturen'])->prefix('invoices')->group(function (): void {
     Route::get('/', ListInvoicesController::class)->name('invoices.index');
     Route::post('/', StoreInvoiceController::class)->name('invoices.store');
-    Route::post('/preview', PreviewInvoiceController::class)->name('invoices.preview');
+    Route::post('/preview', PreviewInvoiceController::class)->withoutMiddleware('right:facturen')->middleware('right:facturen.inzien')->name('invoices.preview');
     Route::get('/settings', ShowInvoiceSettingsController::class)->name('invoices.settings');
-    Route::put('/settings', UpdateInvoiceSettingsController::class)->name('invoices.settings.update');
+    Route::put('/settings', UpdateInvoiceSettingsController::class)->middleware('right:facturen.volledig')->name('invoices.settings.update');
     // The article choice of the editor is the same search as in the quote editor, behind the right of invoices.
     Route::get('/articles', [QuoteLookupController::class, 'articles'])->name('invoices.articles');
-    Route::get('/export', ExportInvoicesController::class)->name('invoices.export');
-    Route::post('/export/mark', MarkExportedController::class)->name('invoices.export.mark');
+    Route::get('/export', ExportInvoicesController::class)->middleware('right:facturen.boekhouding')->name('invoices.export');
+    Route::post('/export/mark', MarkExportedController::class)->middleware('right:facturen.boekhouding')->name('invoices.export.mark');
     Route::get('/customer-profile/{customer}', CustomerProfileController::class)->whereUuid('customer')->name('invoices.customer-profile');
     Route::get('/{invoice}', ShowInvoiceController::class)->whereUuid('invoice')->name('invoices.show');
     Route::put('/{invoice}', UpdateInvoiceController::class)->whereUuid('invoice')->name('invoices.update');
-    Route::delete('/{invoice}', DeleteInvoiceController::class)->whereUuid('invoice')->name('invoices.destroy');
+    Route::delete('/{invoice}', DeleteInvoiceController::class)->whereUuid('invoice')->middleware('right:facturen.volledig')->name('invoices.destroy');
     Route::post('/{invoice}/finalize', FinalizeInvoiceController::class)->whereUuid('invoice')->name('invoices.finalize');
-    Route::post('/{invoice}/credit', CreditInvoiceController::class)->whereUuid('invoice')->name('invoices.credit');
+    Route::post('/{invoice}/credit', CreditInvoiceController::class)->whereUuid('invoice')->middleware('right:facturen.crediteren')->name('invoices.credit');
     Route::post('/{invoice}/paid', PaidInvoiceController::class)->whereUuid('invoice')->name('invoices.paid');
     Route::get('/{invoice}/pdf', InvoicePdfController::class)->whereUuid('invoice')->name('invoices.pdf');
     Route::get('/{invoice}/mail', InvoiceMailDraftController::class)->whereUuid('invoice')->name('invoices.mail');

@@ -91,10 +91,17 @@ export function markTwoFactorMissing(): void {
   }
 }
 
-/** Whether the signed-in user's role has this right. Only for showing and hiding: the API enforces rights itself. */
+/**
+ * Whether the signed-in user's role has this right: `a|b` asks for one of them, `a+b` for both. Only for showing and
+ * hiding: the API enforces rights itself.
+ */
 export function can(right: string): boolean {
-  return session.user?.rights.includes(right) === true
+  const rights = session.user?.rights ?? []
+  return right.split('+').every((part) => part.split('|').some((key) => rights.includes(key)))
 }
+
+/** Rights with which the block and the bell of open tasks can hold something (backend: Dashboard\OpenTasks). */
+export const TASK_RIGHTS = 'planning.inzien|verkooporders.inzien|facturen.inzien|inkoop.inzien|artikelen.inzien'
 
 /** Whether a module is on (Beheer > Modules). Only for showing and hiding: the API refuses writing itself. */
 export function moduleOn(key: string): boolean {

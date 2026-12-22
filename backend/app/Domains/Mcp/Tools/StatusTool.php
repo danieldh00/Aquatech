@@ -15,7 +15,7 @@ final class StatusTool implements McpTool
     private const array KINDS = ['offerte', 'werkorder', 'factuur', 'bestelling'];
 
     /** The right the app asks to see a kind of document (same as the modules). */
-    private const array RIGHTS = ['offerte' => 'offertes', 'werkorder' => 'werkorders', 'factuur' => 'facturen', 'bestelling' => 'beheer'];
+    private const array RIGHTS = ['offerte' => 'offertes.inzien', 'werkorder' => 'werkorders.inzien', 'factuur' => 'facturen.inzien', 'bestelling' => 'verkooporders.inzien'];
 
     /** Where the document opens in the app. */
     private const array PATHS = ['offerte' => '/app/offertes/', 'werkorder' => '/app/werkorders/', 'factuur' => '/app/facturen/', 'bestelling' => '/app/bestellingen/'];

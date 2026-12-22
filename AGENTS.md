@@ -17,11 +17,12 @@ Webshop = `/` (Laravel + Inertia SSR with Vue pages), the app = `/app/` (Vue SPA
 | `frontend/` | Vue 3 + TypeScript SPA (`src/api/`, `src/views/`, `src/components/`, `src/router/`) and the shop pages (`src/shop/`); rules in `frontend/CLAUDE.md` |
 | `ops/` | Docker images (app, web, edge), compose files, servertaken `ops/servertaken/` with tests; rules in `ops/CLAUDE.md`, runbook `ops/README.md` |
 | `deploy/apps01/` | host scripts on apps01 for the database container, backups, WAL and the fixed server command `pve/servertaken.sh`; tests in `deploy/apps01/tests/` |
+| `deploy/vps/` | the fixed server command of the VPS (`servertaken.sh`); test in `ops/servertaken/tests/vps-servertaken.test.sh` |
 | `scripts/release/` | `release-notes.js`: changes/ fragments to `VERSION`, `CHANGELOG.md`, `backend/resources/releases/releases.js` |
 | `changes/` | release-notes fragments (see `changes/README.md`) |
 | `docs/` | `features/` (one file per feature), `adr/`, `stand/` (status per PR), `omzetting/` (conversion records, frozen) |
 | `tests/smoke/` | Playwright smoke tests against the live site (`rooktests.yml`) |
-| `.github/workflows/` | `app-ci.yml`, `e2e.yml`, `guards.yml`, `semgrep.yml`, `images.yml`, `security.yml`, `version.yml`, `release.yml`, `rooktests.yml`, `claude-review.yml` |
+| `.github/workflows/` | `app-ci.yml`, `e2e.yml`, `guards.yml`, `semgrep.yml`, `images.yml`, `security.yml`, `version.yml`, `release.yml`, `rooktests.yml`, `claude-review.yml`, `codeql.yml`, `ghcr-opruimen.yml` |
 
 ## Commands
 ```sh
@@ -47,7 +48,7 @@ Docker is not available in the cloud sandbox. PostgreSQL is the only database (a
 - No model names/IDs in commits, PRs, code or docs. No secrets in repo or chat. Only `Melding: TAK-xxxx` in PRs, commits and code, never names or customer data.
 
 ## Server tasks
-If Daniël must do something on the server, **never give him a loose command**. Write the script in `ops/servertaken/` with a test (`/servertaak`) and add a numbered task to `deploy/apps01/pve/servertaken.sh` (`/servertaak-toevoegen`); Daniël runs the one fixed command on the PVE host, which runs every open task once (ledger `update/status/host-tasks.json`).
+If Daniël must do something on the server, **never give him a loose command**. Write the script in `ops/servertaken/` with a test (`/servertaak`) and add a numbered task to `deploy/apps01/pve/servertaken.sh` (`/servertaak-toevoegen`); Daniël runs the one fixed command on the PVE host, which runs every open task once (ledger `update/status/host-tasks.json`). For the VPS: a line in `backend/resources/servertaken/vps.txt` and a function in `deploy/vps/servertaken.sh`; its fixed command runs on the VPS itself.
 
 ## Business rules to remember
 - **Price order**: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount. 
@@ -58,10 +59,8 @@ If Daniël must do something on the server, **never give him a loose command**. 
 
 - **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit) and `graphify-guard.sh` points you to the graph on Grep/Read; docs: `graphify section "<heading>"`; see `CLAUDE.md`, section Graphify.
 
-- **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit); see `CLAUDE.md`, section Graphify.
-
 ## Deploy in brief
-Every master push builds `aquatech-app` and `aquatech-web` (`images.yml`, `:master` + `:<sha>`, signed, Trivy-scanned). On apps01 the stack `hub-prod` (`/opt/aquatech-hub/hub-prod`) pulls new images every 15 minutes with servertaak 0002 (backup and migration dry run first, rollback on a failed start). `release.yml` turns changes/ fragments into the version and news. The database runs in the container `aquatech-postgres` (schema `hub`; the old schema `aquatech` is dropped after a final dump by servertaak 0014, Melding: TAK-0205) with daily encrypted backups and WAL archiving; the tunnel points to `http://hub-web:8080`. Time zone Europe/Amsterdam.
+Every push to `master` and `develop` builds `aquatech-app` and `aquatech-web` (`images.yml`, Trivy-scanned). Published (`:<sha>` + the channel tag, signed): every `develop` push, and on `master` the run after the version commit or a push without `changes/` fragments. On apps01 the stack `hub-prod` (`/opt/aquatech-hub/hub-prod`) pulls new images every 15 minutes with servertaak 0002 (backup and migration dry run first, rollback on a failed start). `release.yml` turns changes/ fragments into the version and news. The database runs in the container `aquatech-postgres` (schema `hub`; the old schema `aquatech` is dropped after a final dump by servertaak 0014, Melding: TAK-0205) with daily encrypted backups and WAL archiving; the tunnel points to `http://hub-web:8080`. Time zone Europe/Amsterdam.
 
 ## Zuinig werken (economical working, fixed workflow, decision Daniël 2026-11-16)
 1. **Targeted task**: read only the named files and their direct dependencies; no broad greps; subagents and parallel agents may work on different files (see point 8). `CLAUDE.md` is large: search it in a targeted way (e.g. "Prijsfactor", "Orderpick") instead of reading the whole file.

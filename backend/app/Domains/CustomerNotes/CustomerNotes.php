@@ -167,10 +167,10 @@ final class CustomerNotes
         ];
     }
 
-    /** A colleague a note can be for: active, handles notes (`klanten`) and gets the push of the topic (`pwa.klanten`). */
+    /** A colleague a note can be for: active, handles notes (`klanten.bewerken`) and gets the push of the topic (`mobiel.klanten`). */
     private static function mayHandle(User $user): bool
     {
-        return ! $user->isDisabled() && $user->hasRight('klanten') && $user->hasRight('pwa.klanten');
+        return ! $user->isDisabled() && $user->hasRight('klanten.bewerken') && $user->hasRight('mobiel.klanten');
     }
 
     private static function customerName(Customer $customer): string

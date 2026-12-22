@@ -57,11 +57,11 @@ enum PushTopic: string
     public function right(): string
     {
         return match ($this) {
-            self::WorkOrders => 'pwa.werkbon',
-            self::Attention => 'pwa.inkoop',
-            self::ServiceRequests => 'werkorders',
-            self::CustomerNotes => 'pwa.klanten',
-            self::Test => 'pwa',
+            self::WorkOrders => 'mobiel.werkorders',
+            self::Attention => 'mobiel.inkoop',
+            self::ServiceRequests => 'werkorders.inzien',
+            self::CustomerNotes => 'mobiel.klanten',
+            self::Test => 'mobiel.app',
         };
     }
 }

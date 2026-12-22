@@ -16,6 +16,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Beheer > Mail-opmaak: logo, kop, kleuren and footer of every e-mail the app sends. Colours that stay empty follow
@@ -174,8 +175,8 @@ function reset(): void {
       Mailopmaak laden…
     </p>
 
+    <UiEditArea v-if="layout && !loadError" right="instellingen.bewerken" note>
     <form
-      v-if="layout && !loadError"
       id="mail-layout-form"
       class="stack"
       novalidate
@@ -422,8 +423,11 @@ function reset(): void {
         </UiButton>
       </div>
     </form>
+    </UiEditArea>
 
-    <MailTemplatesPanel v-if="!loadError" />
+    <UiEditArea v-if="!loadError" right="instellingen.bewerken">
+    <MailTemplatesPanel />
+    </UiEditArea>
   </div>
 </template>
 

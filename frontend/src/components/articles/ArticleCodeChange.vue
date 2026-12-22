@@ -58,7 +58,7 @@ async function confirm(): Promise<void> {
 <template>
   <div class="code-change">
     <UiButton
-      v-if="can('beheer')"
+      v-if="can('artikelen.volledig')"
       @click="open = true"
     >
       Code wijzigen

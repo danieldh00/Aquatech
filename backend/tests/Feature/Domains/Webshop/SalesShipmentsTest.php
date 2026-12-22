@@ -93,7 +93,7 @@ final class SalesShipmentsTest extends TestCase
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertUnauthorized();
         }
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertForbidden();
         }
@@ -186,7 +186,7 @@ final class SalesShipmentsTest extends TestCase
         $shipment = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order()])->assertCreated());
         $this->getJson("/api/webshop/sales-shipments/{$shipment}")->assertOk()->assertJsonStructure(['internal' => ['freight_cents']]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('verkooporders.bewerken')->create());
         $this->getJson("/api/webshop/sales-shipments/{$shipment}")->assertOk()->assertJsonMissingPath('internal');
         $this->putJson("/api/webshop/sales-shipments/{$shipment}", ['notes' => 'x'])->assertOk()->assertJsonMissingPath('internal');
     }

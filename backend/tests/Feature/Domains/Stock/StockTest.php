@@ -39,7 +39,7 @@ final class StockTest extends TestCase
 
     public function test_user_without_voorraad_gets_403_also_for_an_unknown_id(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $id = (string) Str::uuid7();
 
         $this->getJson('/api/stock')->assertForbidden();

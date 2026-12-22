@@ -28,7 +28,7 @@ final class InviteToAppController
         if ($user->isDisabled()) {
             throw ValidationException::withMessages(['user' => [TeamText::get('invite_disabled')]]);
         }
-        if (! $user->hasRight('pwa')) {
+        if (! $user->hasRight('mobiel.app')) {
             throw ValidationException::withMessages(['user' => [TeamText::get('app_invite_no_right')]]);
         }
 

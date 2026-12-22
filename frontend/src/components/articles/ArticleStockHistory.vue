@@ -46,7 +46,7 @@ const layerColumns = [
   { key: 'source', label: 'Bron' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'remaining', label: 'Over', align: 'right' as const },
-  { key: 'unit_cost_cents', label: 'Inkoopprijs', align: 'right' as const },
+  { key: 'unit_cost_cents', label: 'Inkoopprijs', right: 'gegevens.inkoopprijzen', align: 'right' as const },
 ]
 const reservationColumns = [
   { key: 'owner', label: 'Werkorder of bestelling' },

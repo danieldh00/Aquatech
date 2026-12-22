@@ -43,7 +43,7 @@ function stub(routes: Routes) {
 
 async function mountConversation(rights: string[], routes: Routes, query: Record<string, string> = {}) {
   resetSessionForTests()
-  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, ...rights], modules: {} }] }))
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights.filter((right) => !right.startsWith('mobiel.')), ...rights], modules: {} }] }))
   const stubbed = stub(routes)
   const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
   await router.push({ name: 'pwa-conversation', query })
@@ -67,7 +67,7 @@ describe('PwaConversationView', () => {
 
   it('takes a message shared from WhatsApp, proposes supplier, order and date, and saves it on the order', async () => {
     const { wrapper, router, bodies } = await mountConversation(
-      ['pwa', 'pwa.inkoop'],
+      ['mobiel.app', 'mobiel.inkoop'],
       {
         [recognizePath]: [200, { suppliers: [{ id: supplierId, name: 'Groothandel Noord', reasons: ['telefoon'], orders: [openOrder()] }] }],
         [savePath]: [201, { id: eventId, supplier_id: supplierId, purchase_order_id: orderId }],
@@ -99,7 +99,7 @@ describe('PwaConversationView', () => {
 
   it('saves on the supplier only when no order is chosen, without dates', async () => {
     const { wrapper, bodies } = await mountConversation(
-      ['pwa', 'pwa.inkoop'],
+      ['mobiel.app', 'mobiel.inkoop'],
       {
         [recognizePath]: [200, { suppliers: [{ id: supplierId, name: 'Groothandel Noord', reasons: ['naam'], orders: [openOrder(), openOrder({ id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', number: 'IO2026-0002' })] }] }],
         [savePath]: [201, { id: eventId, supplier_id: supplierId, purchase_order_id: null }],
@@ -119,7 +119,7 @@ describe('PwaConversationView', () => {
 
   it('opened from an order, the order and its supplier are chosen', async () => {
     const { wrapper, bodies } = await mountConversation(
-      ['pwa', 'pwa.inkoop'],
+      ['mobiel.app', 'mobiel.inkoop'],
       {
         [`GET /api/purchasing/orders/${orderId}`]: [200, orderDetail({ status: 'besteld' })],
         [recognizePath]: [200, { suppliers: [{ id: supplierId, name: 'Groothandel Noord', reasons: ['gekozen'], orders: [openOrder(), openOrder({ id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', number: 'IO2026-0002' })] }] }],
@@ -134,7 +134,7 @@ describe('PwaConversationView', () => {
   })
 
   it('without the right of the app part, it says so and asks nothing', async () => {
-    const { wrapper, calls } = await mountConversation(['pwa'], {}, { text: 'hoi' })
+    const { wrapper, calls } = await mountConversation(['mobiel.app'], {}, { text: 'hoi' })
 
     expect(wrapper.text()).toContain('geen toegang')
     expect(calls).toEqual([])

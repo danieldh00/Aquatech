@@ -638,13 +638,13 @@ ship_wal() {
   done < <(find "$WAL_SPOOL_DIR" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | sort)
 }
 
-# The WAL and base names the app last saw on Google Drive (request/drive-gekopieerd.json). Only names in the exact form
-# of this task count; anything else in the file is ignored.
+# The WAL, base and nightly dump names the app last saw on Google Drive (request/drive-gekopieerd.json). Only names in
+# the exact form of the backups count; anything else in the file is ignored.
 drive_copied() {
   [ -f "$DRIVE_ACK_FILE" ] && [ ! -L "$DRIVE_ACK_FILE" ] || return 0
   [ "$(stat -c %s "$DRIVE_ACK_FILE")" -le "$DRIVE_ACK_MAX_BYTES" ] || return 0
-  grep -oE '"(wal|base)-[0-9A-F.a-z-]+"' "$DRIVE_ACK_FILE" | tr -d '"' | while read -r name; do
-    [[ "$name" =~ $WAL_OUT_RE || "$name" =~ $BASE_OUT_RE ]] && printf '%s\n' "$name"
+  grep -oE '"(wal|base|hub)-[0-9A-F.a-z-]+"' "$DRIVE_ACK_FILE" | tr -d '"' | while read -r name; do
+    [[ "$name" =~ $WAL_OUT_RE || "$name" =~ $BASE_OUT_RE || "$name" =~ $DUMP_NAME_RE ]] && printf '%s\n' "$name"
   done | sort -u
 }
 

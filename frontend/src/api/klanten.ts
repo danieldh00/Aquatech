@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
 /**
  * Client for customers (`/api/customers`, right `klanten`) and debtors (`/api/debtors`, right `facturen`), ADR 0022.
@@ -17,8 +18,8 @@ export const customerSchema = z.object({
   id: z.guid(),
   name: z.string(),
   company_name: z.nullable(z.string()),
-  email: z.nullable(z.string()),
-  phone: z.nullable(z.string()),
+  email: sensitiveNullable(z.string()),
+  phone: sensitiveNullable(z.string()),
   address: z.nullable(z.string()),
   customer_group: z.enum(['particulier', 'zakelijk']),
   kvk_number: z.nullable(z.string()),
@@ -61,13 +62,13 @@ export type CustomerPage = z.infer<typeof customerPageSchema>
 
 const cardQuoteSchema = z.object({
   id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(),
-  total_cents: z.int(), date: z.nullable(z.string()),
+  total_cents: sensitiveNumber(), date: z.nullable(z.string()),
 })
 const cardWorkOrderSchema = z.object({
   id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), planned_date: z.nullable(z.string()),
 })
 const cardInvoiceSchema = z.object({
-  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: z.int(),
+  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: sensitiveNumber(),
   invoice_date: z.nullable(z.string()), due_date: z.nullable(z.string()),
 })
 export type CardQuote = z.infer<typeof cardQuoteSchema>
@@ -103,8 +104,8 @@ export const debtorSchema = z.object({
   name: z.string(),
   contact: z.nullable(z.string()),
   address: z.nullable(z.string()),
-  email: z.nullable(z.string()),
-  phone: z.nullable(z.string()),
+  email: sensitiveNullable(z.string()),
+  phone: sensitiveNullable(z.string()),
   vat_number: z.nullable(z.string()),
   customer_id: z.nullable(z.guid()),
   source: z.string(),
@@ -311,7 +312,7 @@ export const importPreviewSchema = z.object({
       line: z.int(),
       status: z.enum(IMPORT_STATUSES),
       name: z.string(),
-      email: z.string(),
+      email: sensitiveText(),
       matched_by: z.nullable(z.string()),
       problems: z.array(z.string()),
       changes: z.array(z.object({ field: z.string(), label: z.string(), from: z.string(), to: z.string() })),

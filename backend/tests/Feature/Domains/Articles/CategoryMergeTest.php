@@ -61,7 +61,7 @@ final class CategoryMergeTest extends TestCase
     public function test_guest_401_and_only_beheer_may_merge(): void
     {
         $this->postJson('/api/articles/categories/merge', $this->body())->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('artikelen.bewerken')->create());
         $this->postJson('/api/articles/categories/merge', $this->body())->assertForbidden();
         $this->postJson('/api/articles/categories/merge/preview', $this->body())->assertForbidden();
         $this->assertSame(4, Category::query()->count());

@@ -93,7 +93,7 @@ final class UserManagementTest extends TestCase
         $user = User::query()->where('email', 'bram@example.com')->sole();
         $this->assertSame($user->id, $response->json('id'));
         $this->assertTrue($user->must_change_password);
-        $this->assertTrue($user->hasRight('offertes'));
+        $this->assertTrue($user->hasRight('offertes.inzien'));
         $this->assertFalse(Hash::check('', (string) $user->getAuthPassword()));
         $this->assertTrue(AuditEntry::query()->where('event', 'team.user_created')->where('user_id', $admin->id)
             ->where('context->target', $user->id)->where('context->role', 'installateur')->exists());
@@ -162,7 +162,7 @@ final class UserManagementTest extends TestCase
         $fresh = User::query()->findOrFail($user->id);
         $this->assertSame('Cor Magazijn', $fresh->name);
         $this->assertNull($fresh->phone);
-        $this->assertTrue($fresh->hasRight('planning'));
+        $this->assertTrue($fresh->hasRight('planning.bewerken'));
         $this->assertTrue(AuditEntry::query()->where('event', 'team.user_updated')->where('user_id', $admin->id)
             ->where('context->target', $user->id)->where('context->role', 'planner')->exists());
     }

@@ -23,7 +23,7 @@ import { useDictation } from '../use-dictation'
 const props = defineProps<{ id: string }>()
 
 const router = useRouter()
-const allowed = computed(() => can('pwa.klanten') && can('klanten') && moduleOn('pwa-klantnotities'))
+const allowed = computed(() => can('mobiel.klanten+klanten.bewerken') && moduleOn('pwa-klantnotities'))
 const customer = ref<Customer | null>(null)
 const colleagues = ref<NoteColleagues>({ users: [], default_id: null })
 const kind = ref<NoteKind>('gesprek')

@@ -9,6 +9,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { can } from '@/session'
 
 /**
  * The notes about a customer on the customer card (Melding: TAK-0343): when, kind, text, who wrote it, who it is for and
@@ -72,7 +73,7 @@ async function handle(note: CustomerNote): Promise<void> {
       </template>
       <template #cell-action="{ row }">
         <UiButton
-          v-if="row.status === 'nieuw'"
+          v-if="row.status === 'nieuw' && can('klanten.bewerken')"
           :busy="busy === row.id"
           @click="handle(row)"
         >

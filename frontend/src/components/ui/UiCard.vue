@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, ref, watch } from 'vue'
 
-import { COLLAPSIBLE_CARDS } from './collapsible-cards'
+import { COLLAPSIBLE_CARDS, READ_ONLY } from './collapsible-cards'
 
 /**
  * Card with an optional title (h2) and an actions slot next to it. Below a screen that provides COLLAPSIBLE_CARDS a
@@ -12,6 +12,8 @@ const props = defineProps<{ title?: string, startOpen?: boolean }>()
 const collapsing = inject(COLLAPSIBLE_CARDS, null)
 const collapsible = collapsing !== null && collapsing.enabled && props.title !== undefined && props.title !== ''
 const open = ref(!collapsible || props.startOpen)
+// A disabled area switches off a real button, so there the title is a span that acts as one.
+const readOnly = inject(READ_ONLY, ref(false))
 const bodyId = `ui-card-${Math.random().toString(36).slice(2, 10)}`
 
 watch(() => collapsing?.openAllToken, () => {
@@ -35,20 +37,25 @@ defineSlots<{
         v-if="title"
         class="ui-card__title"
       >
-        <button
+        <component
+          :is="readOnly ? 'span' : 'button'"
           v-if="collapsible"
-          type="button"
+          :type="readOnly ? undefined : 'button'"
+          :role="readOnly ? 'button' : undefined"
+          :tabindex="readOnly ? 0 : undefined"
           class="ui-card__toggle"
           :aria-expanded="open"
           :aria-controls="bodyId"
           @click="open = !open"
+          @keydown.enter="readOnly && (open = !open)"
+          @keydown.space="readOnly && ($event.preventDefault(), open = !open)"
         >
           <span
             class="ui-card__chevron"
             aria-hidden="true"
           >{{ open ? '▾' : '▸' }}</span>
           {{ title }}
-        </button>
+        </component>
         <template v-else>
           {{ title }}
         </template>

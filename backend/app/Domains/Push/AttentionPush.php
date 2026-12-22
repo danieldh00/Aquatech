@@ -52,7 +52,7 @@ final class AttentionPush
         if ($new === []) {
             return 0;
         }
-        $recipients = $this->push->usersWithRights(['pwa', PushTopic::Attention->right()]);
+        $recipients = $this->push->usersWithRights(['mobiel.app', PushTopic::Attention->right()]);
         foreach ($new as $key => $item) {
             $this->push->notify($recipients, new PushMessage(
                 PushTopic::Attention,

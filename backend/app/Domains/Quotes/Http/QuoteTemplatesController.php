@@ -24,7 +24,7 @@ final class QuoteTemplatesController
     public function save(QuoteTemplateRequest $request, QuoteTemplates $templates, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::user($request);
-        if (! $user->hasRight('beheer')) {
+        if (! $user->hasRight('instellingen.bewerken')) {
             throw new AccessDeniedHttpException;
         }
         $result = $templates->save($request->template());
@@ -41,7 +41,7 @@ final class QuoteTemplatesController
     public function destroy(Request $request, string $template, QuoteTemplates $templates, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::user($request);
-        if (! $user->hasRight('beheer')) {
+        if (! $user->hasRight('instellingen.bewerken')) {
             throw new AccessDeniedHttpException;
         }
         $removed = $templates->remove($template);

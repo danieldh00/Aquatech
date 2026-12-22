@@ -19,7 +19,7 @@ use Carbon\CarbonImmutable;
 final class ExcelReportTool implements McpTool
 {
     /** Kinds of report and the right each one needs (same as the old application). */
-    private const array REPORT_RIGHTS = ['urenstaat' => 'werkorders', 'openstaande_facturen' => 'facturen', 'voorraadlijst' => 'voorraad'];
+    private const array REPORT_RIGHTS = ['urenstaat' => 'werkorders.inzien', 'openstaande_facturen' => 'facturen.inzien', 'voorraadlijst' => 'voorraad.inzien'];
 
     private const int MAX_ROWS = 5000;
 
@@ -44,7 +44,7 @@ final class ExcelReportTool implements McpTool
 
     public function rights(): array
     {
-        return ['werkorders', 'facturen', 'voorraad'];
+        return ['werkorders.inzien', 'facturen.inzien', 'voorraad.inzien'];
     }
 
     public function kind(): string
@@ -97,7 +97,7 @@ final class ExcelReportTool implements McpTool
                 return ToolResult::error('Geef een periode met van en tot (JJJJ-MM-DD) van hoogstens '.Timesheet::MAX_DAYS.' dagen.');
             }
             // With the right planning the lines of everyone, otherwise only the own lines (as in the app).
-            $result = $this->timesheet->build($from, $to, $call->can('planning') ? null : $call->user->id);
+            $result = $this->timesheet->build($from, $to, $call->can('planning.inzien') ? null : $call->user->id);
             $sheets = $result['sheets'];
             [$fileName, $summary, $truncated] = ['urenstaat-'.$from.'-'.$to, ['van' => $from, 'tot' => $to, 'uren' => $result['hours'], 'urenregels' => $result['hour_lines'], 'materiaalregels' => $result['material_lines']], $result['truncated']];
         } else {

@@ -82,6 +82,23 @@ bash "$TASK" hub-prod --uitvoeren >"$WORK/out" 2>&1 || fail "second run"
 grep -q 'te verwijderen: 0 bestanden' "$WORK/out" || fail "nothing left to remove"
 pass "a second run is a no-op"
 
+# KEEP_HUB_DUMPS=1 (the VPS): a dump only on this server is never the one that goes, unless there are three newer ones.
+ACK="$STACK_DIR/update/request/drive-gekopieerd.json"
+mkdir -p "$(dirname "$ACK")"
+dumps() { (cd "$DUMPS" && ls hub-*.dump.enc) | tr '\n' ' '; }
+KEEP_HUB_DUMPS=1 bash "$TASK" hub-prod --uitvoeren >"$WORK/out" 2>&1 || fail "keep 1 without Drive"
+[ "$(dumps)" = "hub-20261216-031500.dump.enc hub-20261217-031500.dump.enc hub-20261218-031500.dump.enc " ] || fail "without Drive the newest 3 stay: $(dumps)"
+grep -q 'LET OP: 2 dump(s).*niet op Google Drive' "$WORK/out" || fail "says why they stay"
+echo '{"names":["hub-20261216-031500.dump.enc","hub-../../x.dump.enc"],"at":"2026-12-18T05:00:00Z"}' >"$ACK"
+KEEP_HUB_DUMPS=1 bash "$TASK" hub-prod --uitvoeren >"$WORK/out" 2>&1 || fail "keep 1, one on Drive"
+[ "$(dumps)" = "hub-20261217-031500.dump.enc hub-20261218-031500.dump.enc " ] || fail "only the acknowledged dump goes: $(dumps)"
+[ ! -e "$STACK_DIR/backups/hub-20261216-031500.dump.enc" ] || fail "its mirror link goes too"
+echo '{"names":["hub-20261217-031500.dump.enc","hub-20261218-031500.dump.enc"]}' >"$ACK"
+KEEP_HUB_DUMPS=1 bash "$TASK" hub-prod --uitvoeren >"$WORK/out" 2>&1 || fail "keep 1, all on Drive"
+[ "$(dumps)" = "hub-20261218-031500.dump.enc " ] || fail "the newest always stays, also when it is on Drive: $(dumps)"
+grep -q 'niet op Google Drive' "$WORK/out" && fail "no warning when everything is on Drive"
+pass "KEEP_HUB_DUMPS=1 removes only dumps that are on Google Drive, and keeps at most three without it"
+
 export SYSTEMD_DIR="$WORK/units"; mkdir -p "$SYSTEMD_DIR"
 bash "$TASK" hub-prod --installeren >"$WORK/out" 2>&1 || fail "install"
 [ -f "$SYSTEMD_DIR/hub-schijfruimte.timer" ] || fail "timer unit"

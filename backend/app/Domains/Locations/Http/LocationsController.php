@@ -28,7 +28,7 @@ final class LocationsController
     public function show(Request $request, string $key): JsonResponse
     {
         $user = $request->user();
-        $dossier = $this->locations->get($key, null, $user instanceof User && $user->hasRight('offertes'));
+        $dossier = $this->locations->get($key, null, $user instanceof User && $user->hasRight('offertes.inzien'));
 
         return $dossier === null ? throw new NotFoundHttpException : new JsonResponse($dossier, 200, ['Cache-Control' => 'no-store']);
     }

@@ -67,7 +67,7 @@ final class QuoteStatusToolsTest extends TestCase
     private function quoteWriterWithoutAll(): User
     {
         $role = new Role;
-        $role->forceFill(['key' => 'offertes-eigen', 'name' => 'Offertes eigen', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['offertes', 'klanten']])->save();
+        $role->forceFill(['key' => 'offertes-eigen', 'name' => 'Offertes eigen', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['offertes.volledig', 'offertes.versturen', 'klanten.volledig']])->save();
 
         return User::factory()->withRole('offertes-eigen')->create();
     }

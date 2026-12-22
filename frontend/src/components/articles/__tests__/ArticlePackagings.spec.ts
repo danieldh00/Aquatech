@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Article } from '@/api/articles'
 
 import ArticlePackagings from '../ArticlePackagings.vue'
 import { article, ids, recordFetch } from './fixtures'
+import { signIn } from '@/__tests__/fake-api'
 
 const packaging = (extra: Record<string, unknown> = {}) => ({
   id: ids.packaging,
@@ -30,6 +31,8 @@ const saves = (requests: { method: string }[]) => requests.filter((request) => r
 function mountIt(packagings: unknown[] = [], extra: Record<string, unknown> = {}) {
   return mount(ArticlePackagings, { props: { article: article({ packagings, ...extra }) as unknown as Article }, attachTo: document.body })
 }
+
+beforeEach(() => signIn())
 
 describe('ArticlePackagings', () => {
   afterEach(() => {

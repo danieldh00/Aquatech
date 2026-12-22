@@ -2,6 +2,9 @@
 
 namespace App\Domains\Klanten;
 
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
+
 /**
  * Customer search for other domains (Offertes): active customers with every search word in name, company, e-mail,
  * phone or address, as plain arrays (ADR 0022, modulegrenzen). The VAT number only counts as checked when the last
@@ -16,16 +19,17 @@ final class CustomerFinder
     /**
      * @return list<FoundCustomer>
      */
-    public function search(string $search, int $limit): array
+    public function search(string $search, int $limit, ?User $user): array
     {
+        $columns = SensitiveData::searchable(self::SEARCHED, $user);
         $query = Customer::query()
             ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'payment_days', 'document_language', 'vat_number', 'vat_status'])
             ->whereNull('archived_at')
             ->whereNull('anonymized_at');
         foreach (array_slice(preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8) as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
-            $query->where(static function ($match) use ($pattern): void {
-                foreach (self::SEARCHED as $column) {
+            $query->where(static function ($match) use ($pattern, $columns): void {
+                foreach ($columns as $column) {
                     $match->orWhereLike($column, $pattern);
                 }
             });

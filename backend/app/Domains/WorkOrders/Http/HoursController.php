@@ -24,7 +24,7 @@ final class HoursController
     public function store(HoursRequest $request, WorkOrder $workOrder): JsonResponse
     {
         $user = self::user($request);
-        $canPlan = $user->hasRight('planning');
+        $canPlan = $user->hasRight('planning.bewerken');
         $result = $this->log->addHours($workOrder, $request->hoursInput(), $user, $canPlan);
         if (! $result['existing']) {
             $this->audit->record('uren_geboekt', $user->id, ['werkorder' => $workOrder->number, 'minuten' => $result['entry']->minutes]);
@@ -39,7 +39,7 @@ final class HoursController
     public function update(HoursRequest $request, WorkOrder $workOrder, string $entry): JsonResponse
     {
         $user = self::user($request);
-        $canPlan = $user->hasRight('planning');
+        $canPlan = $user->hasRight('planning.bewerken');
         $saved = $this->log->updateHours($workOrder, $entry, $request->hoursInput(), $user, $canPlan);
         $this->audit->record('uren_gewijzigd', $user->id, ['werkorder' => $workOrder->number, 'minuten' => $saved->minutes]);
 
@@ -52,7 +52,7 @@ final class HoursController
     public function destroy(Request $request, WorkOrder $workOrder, string $entry): Response
     {
         $user = self::user($request);
-        $this->log->removeHours($workOrder, $entry, $user, $user->hasRight('planning'));
+        $this->log->removeHours($workOrder, $entry, $user, $user->hasRight('planning.bewerken'));
         $this->audit->record('uren_verwijderd', $user->id, ['werkorder' => $workOrder->number]);
 
         return new Response(status: 204);

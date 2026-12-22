@@ -48,7 +48,11 @@ test.describe('screen: article group with Subartikelen', () => {
   })
 
   test('opens the ⋯ menu of a row without layout problems', async ({ page }) => {
-    await page.getByLabel('Acties voor WC-6401').click()
+    // The menu closes on scroll: bring the row into view first, so the scroll of the click cannot close it again.
+    const menu = page.getByLabel('Acties voor WC-6401')
+    await menu.scrollIntoViewIfNeeded()
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await menu.click()
     await expect(page.getByRole('button', { name: 'Losmaken' }).first()).toBeVisible()
     await page.evaluate(() => {
       window.scrollTo(0, 0)

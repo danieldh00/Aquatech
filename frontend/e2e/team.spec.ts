@@ -32,7 +32,7 @@ test('opens Gebruikers from the menu and invites a new colleague', async ({ page
 
 test('hides Beheer and sends a user without the right home', async ({ page }) => {
   await mockApi(page)
-  await page.route('**/api/me', (route) => route.fulfill({ json: { ...owner, rights: ['plannen'] } }))
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ...owner, rights: ['plannen.inzien'] } }))
   await page.goto('./beheer/gebruikers')
   await expect(page).toHaveURL(/\/app\/$/)
   await openMenu(page)
@@ -59,7 +59,7 @@ test('sets the first password from the invitation link and lands on the sign-in 
   expect(sent).toEqual({ token: 'e2e-token', email: 'nieuw@example.com', password: 'een heel lang wachtwoord', password_confirmation: 'een heel lang wachtwoord' })
 })
 
-test('lays out the edit dialogs of a user and a role without problems', async ({ page }) => {
+test('lays out the edit dialog of a user and the role editor without problems', async ({ page }) => {
   await mockApi(page)
   await page.goto('./beheer/gebruikers')
   await page.getByRole('button', { name: 'Anna de Vries bewerken' }).click()
@@ -67,12 +67,8 @@ test('lays out the edit dialogs of a user and a role without problems', async ({
   expect(await findLayoutProblems(page)).toEqual([])
 
   await page.goto('./beheer/rollen')
-  // The list sits below the rights matrix; the sticky top bar only overlaps the content once the page has scrolled.
   await page.getByRole('button', { name: 'Rol Installateur bewerken' }).click()
-  await page.evaluate(() => {
-    window.scrollTo(0, 0)
-  })
-  await expect(page.getByRole('dialog', { name: 'Rol Installateur bewerken' })).toBeVisible()
-  await expect(page.getByRole('dialog').getByRole('checkbox', { name: /Beregeningsplanner/ })).toBeChecked()
+  await expect(page.getByRole('heading', { name: 'Rol: Installateur' })).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: 'Niveau Beregeningsplanner' }).getByRole('radio', { name: 'Bewerken' })).toBeChecked()
   expect(await findLayoutProblems(page)).toEqual([])
 })

@@ -166,7 +166,7 @@ async function copy(url: string): Promise<void> {
             Link gemaakt {{ moment(share.shared_at) }}
           </template>
           <template v-if="share.sent_at">
-            · verstuurd naar <b>{{ share.sent_to }}</b> op {{ moment(share.sent_at) }}
+            · verstuurd<template v-if="share.sent_to"> naar <b>{{ share.sent_to }}</b></template> op {{ moment(share.sent_at) }}
           </template>
           · {{ share.viewed_at ? `geopend ${moment(share.viewed_at)}` : 'nog niet geopend' }}
         </p>

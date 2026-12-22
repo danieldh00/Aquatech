@@ -1,9 +1,11 @@
-# New stack: bouwt het app-image (Laravel) en het web-image (SPA) met buildx, draait de rooktest van de hele
-# stack (ops/smoke-test.sh met ops/compose.yaml) en scant beide images met Trivy. Na een merge op master pusht de job
-# `publiceren` beide images naar GHCR (tags `master` en de commit-SHA) voor hub-test, hub-proef en hub-prod
-# (ops/servertaken/0002, kanaal `master`; een push op develop publiceert kanaal `develop`, ADR 0167); op een PR wordt nooit gepusht. Een release (`stable`) komt later. Trivy volgt de regel van security.yml:
-# op een PR en op master alleen rapporteren, de wekelijkse run faalt op hoog/kritiek met een beschikbare oplossing.
-# De samenvattende job `images` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+# Builds the app image (Laravel) and the web image (SPA) with buildx, runs the smoke test of the whole stack
+# (ops/smoke-test.sh with ops/compose.yaml) and scans both images with Trivy. The job `publiceren` pushes both images to
+# GHCR (tag commit SHA plus the channel tag `master` or `develop`, ADR 0167) for servertaak 0002:
+# - develop: on every push;
+# - master: on the run release.yml starts after the version commit, and on a push without changes/ fragments. A push that
+#   still carries fragments is built and tested only, because its release follows (Melding: TAK-0336).
+# A pull request never publishes. Trivy only reports on a pull request and a push; the weekly run fails on high/critical
+# with a fix available. The summary job `images` is a required check in the ruleset. Actions are pinned to a commit SHA.
 name: Images
 
 on:
@@ -34,10 +36,11 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       stack: ${{ steps.delen.outputs.stack }}
+      release_volgt: ${{ steps.fragmenten.outputs.release_volgt }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -71,12 +74,22 @@ jobs:
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
           deel stack ops/docker/app/Dockerfile '^(backend|frontend|ops)/'
+      # A master push that still carries changes/ fragments gets its version within ~10 minutes from release.yml, which
+      # then starts this workflow again. Publishing now too would roll out every merge twice (Melding: TAK-0336).
+      # develop has no version bump, so it always publishes.
+      - name: Volgt er nog een release?
+        id: fragmenten
+        run: |
+          volgt=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/master ] \
+            && [ -n "$(find changes -maxdepth 1 -name '*.md' ! -name README.md 2>/dev/null)" ]; then volgt=true; fi
+          echo "release_volgt=$volgt" | tee -a "$GITHUB_OUTPUT"
 
   # Draait code uit de PR en krijgt daarom alleen leesrechten.
   bouwen:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.stack == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -120,13 +133,14 @@ jobs:
           done
           exit "$status"
 
-  # Alleen na een merge op master: bouwt beide images opnieuw (uit de cache van `bouwen`), pusht ze naar GHCR met de
+  # Alleen op master en develop (wanneer: zie de kop van dit bestand): bouwt beide images opnieuw (uit de cache van `bouwen`), pusht ze naar GHCR met de
   # commit-SHA, ondertekent ze en zet pas daarna de tag `master` (kanaal van hub-test en hub-proef, ops/servertaken/0002). Draait geen PR-code,
   # dus hier mag `packages: write`. Een release (`stable`) komt pas bij de overstap.
   publiceren:
-    needs: bouwen
+    needs: [wijzigingen, bouwen]
     # master and develop each publish their own channel tag (ADR 0167); the servers check the signing branch per channel.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    # Not for a push the version bump still follows: the run after the bump publishes (step `fragmenten`).
+    if: needs.wijzigingen.outputs.release_volgt != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0159)
     timeout-minutes: 30
     permissions:
@@ -155,6 +169,8 @@ jobs:
           platforms: linux/amd64
           tags: |
             ghcr.io/danieldh00/aquatech-app:${{ github.sha }}
+          # Servertaak 0002 only starts an app and a web image with the same commit (Melding: TAK-0336).
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           push: true
           cache-from: type=gha,scope=stack-app
       - name: Web-image pushen
@@ -166,6 +182,8 @@ jobs:
           platforms: linux/amd64
           tags: |
             ghcr.io/danieldh00/aquatech-web:${{ github.sha }}
+          # Servertaak 0002 only starts an app and a web image with the same commit (Melding: TAK-0336).
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           push: true
           cache-from: type=gha,scope=stack-web
       # Signed on digest, like release.yml does for the old app (B-03). Servertaak 0002 only starts images whose
@@ -202,7 +220,7 @@ jobs:
     name: images
     if: always()
     needs: [wijzigingen, bouwen, publiceren]
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

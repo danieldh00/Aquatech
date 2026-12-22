@@ -29,6 +29,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { rowKey } from '@/utils/row-key'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Inkoop > Vracht (ADR 0120): the default percentage and the freight units, booking a freight invoice on receipts with a
@@ -45,7 +46,7 @@ const booking = useSubmit()
 
 const defaultPct = ref('')
 const units = ref<{ label: string; ldm: string }[]>([])
-const canSave = computed(() => can('beheer'))
+const canSave = computed(() => can('voorraad.volledig+instellingen.bewerken'))
 
 const amount = ref('')
 const carrier = ref('')
@@ -326,192 +327,194 @@ async function book(): Promise<void> {
       </UiCard>
     </form>
 
-    <form
-      novalidate
-      @submit.prevent="book"
-    >
-      <UiCard title="Vrachtfactuur boeken">
-        <UiFormGrid :columns="4">
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Bedrag excl. btw"
-            :error="booking.fieldError('amount_cents')"
-          >
-            <UiInput
-              :id="id"
-              v-model="amount"
-              inputmode="decimal"
-              placeholder="bijv. 900,00"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Vervoerder"
-            :error="booking.fieldError('carrier')"
-          >
-            <UiInput
-              :id="id"
-              v-model="carrier"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Factuurnummer"
-            :error="booking.fieldError('invoice_number')"
-          >
-            <UiInput
-              :id="id"
-              v-model="invoiceNumber"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Factuurdatum"
-            hint="Leeg: vandaag."
-            :error="booking.fieldError('invoice_date')"
-          >
-            <UiInput
-              :id="id"
-              v-model="invoiceDate"
-              type="date"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-        </UiFormGrid>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Opmerking"
-          :error="booking.fieldError('note')"
-        >
-          <UiInput
-            :id="id"
-            v-model="note"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-
-        <div class="filters">
-          <UiInput
-            v-model="search"
-            type="search"
-            placeholder="Zoek ontvangst op artikel of opmerking"
-            autocomplete="off"
-          />
-          <label class="check">
-            <input
-              v-model="showAll"
-              type="checkbox"
-              class="pick"
+    <UiEditArea right="voorraad.bewerken">
+      <form
+        novalidate
+        @submit.prevent="book"
+      >
+        <UiCard title="Vrachtfactuur boeken">
+          <UiFormGrid :columns="4">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Bedrag excl. btw"
+              :error="booking.fieldError('amount_cents')"
             >
-            Ook ontvangsten met vrachtfactuur
-          </label>
-          <span class="muted">{{ chosenText }}</span>
-        </div>
-
-        <UiTable
-          :columns="layerColumns"
-          :rows="layers"
-          :row-key="(row) => row.layer_id"
-          caption="Ontvangsten"
-          empty="Geen ontvangsten gevonden."
-        >
-          <template #cell-pick="{ row }">
-            <input
-              type="checkbox"
-              class="pick"
-              :checked="chosen.includes(row.layer_id)"
-              :aria-label="`Ontvangst ${row.code} kiezen`"
-              @change="toggle(row.layer_id, ($event.target as HTMLInputElement).checked)"
+              <UiInput
+                :id="id"
+                v-model="amount"
+                inputmode="decimal"
+                placeholder="bijv. 900,00"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Vervoerder"
+              :error="booking.fieldError('carrier')"
             >
-          </template>
-          <template #cell-received_at="{ row }">
-            {{ formatDate(row.received_at) }}
-          </template>
-          <template #cell-article="{ row }">
-            {{ row.code }} {{ row.name }}
-          </template>
-          <template #cell-quantity="{ row }">
-            {{ row.quantity }}
-          </template>
-          <template #cell-unit_cost="{ row }">
-            {{ row.unit_cost_cents === null ? 'onbekend' : formatCents(row.unit_cost_cents) }}
-          </template>
-          <template #cell-freight="{ row }">
-            {{ row.freight_cents === null ? '–' : `${formatCents(row.freight_cents)} (${FREIGHT_SOURCES[row.freight_source] ?? row.freight_source})` }}
-          </template>
-          <template #cell-note="{ row }">
-            {{ [row.note, row.invoices === '' ? '' : `factuur ${row.invoices}`].filter(Boolean).join(' · ') }}
-          </template>
-        </UiTable>
-
-        <template v-if="plan">
-          <h3>Verdeling</h3>
-          <p class="muted">
-            {{ plan.basis === 'regels' ? 'Verdeeld volgens de vrachtregels.' : 'Verdeeld naar inkoopwaarde.' }}
-          </p>
-          <UiAlert
-            v-for="warning in plan.warnings"
-            :key="warning"
-            tone="info"
+              <UiInput
+                :id="id"
+                v-model="carrier"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Factuurnummer"
+              :error="booking.fieldError('invoice_number')"
+            >
+              <UiInput
+                :id="id"
+                v-model="invoiceNumber"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Factuurdatum"
+              hint="Leeg: vandaag."
+              :error="booking.fieldError('invoice_date')"
+            >
+              <UiInput
+                :id="id"
+                v-model="invoiceDate"
+                type="date"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Opmerking"
+            :error="booking.fieldError('note')"
           >
-            {{ warning }}
-          </UiAlert>
+            <UiInput
+              :id="id"
+              v-model="note"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+
+          <div class="filters">
+            <UiInput
+              v-model="search"
+              type="search"
+              placeholder="Zoek ontvangst op artikel of opmerking"
+              autocomplete="off"
+            />
+            <label class="check">
+              <input
+                v-model="showAll"
+                type="checkbox"
+                class="pick"
+              >
+              Ook ontvangsten met vrachtfactuur
+            </label>
+            <span class="muted">{{ chosenText }}</span>
+          </div>
+
           <UiTable
-            :columns="planColumns"
-            :rows="plan.lines"
+            :columns="layerColumns"
+            :rows="layers"
             :row-key="(row) => row.layer_id"
-            caption="Verdeling van de vrachtfactuur"
+            caption="Ontvangsten"
+            empty="Geen ontvangsten gevonden."
           >
+            <template #cell-pick="{ row }">
+              <input
+                type="checkbox"
+                class="pick"
+                :checked="chosen.includes(row.layer_id)"
+                :aria-label="`Ontvangst ${row.code} kiezen`"
+                @change="toggle(row.layer_id, ($event.target as HTMLInputElement).checked)"
+              >
+            </template>
+            <template #cell-received_at="{ row }">
+              {{ formatDate(row.received_at) }}
+            </template>
             <template #cell-article="{ row }">
               {{ row.code }} {{ row.name }}
             </template>
             <template #cell-quantity="{ row }">
               {{ row.quantity }}
             </template>
-            <template #cell-rule="{ row }">
-              {{ describeRule(row.rule, settings?.units ?? []) }}
+            <template #cell-unit_cost="{ row }">
+              {{ row.unit_cost_cents === null ? 'onbekend' : formatCents(row.unit_cost_cents) }}
             </template>
-            <template #cell-amount="{ row }">
-              {{ formatCents(row.amount_cents) }}
+            <template #cell-freight="{ row }">
+              {{ row.freight_cents === null ? '–' : `${formatCents(row.freight_cents)} (${FREIGHT_SOURCES[row.freight_source] ?? row.freight_source})` }}
+            </template>
+            <template #cell-note="{ row }">
+              {{ [row.note, row.invoices === '' ? '' : `factuur ${row.invoices}`].filter(Boolean).join(' · ') }}
             </template>
           </UiTable>
-        </template>
 
-        <UiAlert
-          v-if="bookingError"
-          tone="error"
-        >
-          {{ bookingError }}
-        </UiAlert>
-        <div class="actions">
-          <UiButton
-            :busy="booking.busy.value"
-            @click="preview"
+          <template v-if="plan">
+            <h3>Verdeling</h3>
+            <p class="muted">
+              {{ plan.basis === 'regels' ? 'Verdeeld volgens de vrachtregels.' : 'Verdeeld naar inkoopwaarde.' }}
+            </p>
+            <UiAlert
+              v-for="warning in plan.warnings"
+              :key="warning"
+              tone="info"
+            >
+              {{ warning }}
+            </UiAlert>
+            <UiTable
+              :columns="planColumns"
+              :rows="plan.lines"
+              :row-key="(row) => row.layer_id"
+              caption="Verdeling van de vrachtfactuur"
+            >
+              <template #cell-article="{ row }">
+                {{ row.code }} {{ row.name }}
+              </template>
+              <template #cell-quantity="{ row }">
+                {{ row.quantity }}
+              </template>
+              <template #cell-rule="{ row }">
+                {{ describeRule(row.rule, settings?.units ?? []) }}
+              </template>
+              <template #cell-amount="{ row }">
+                {{ formatCents(row.amount_cents) }}
+              </template>
+            </UiTable>
+          </template>
+
+          <UiAlert
+            v-if="bookingError"
+            tone="error"
           >
-            Verdeling tonen
-          </UiButton>
-          <UiButton
-            variant="primary"
-            type="submit"
-            :busy="booking.busy.value"
-          >
-            Factuur boeken
-          </UiButton>
-        </div>
-      </UiCard>
-    </form>
+            {{ bookingError }}
+          </UiAlert>
+          <div class="actions">
+            <UiButton
+              :busy="booking.busy.value"
+              @click="preview"
+            >
+              Verdeling tonen
+            </UiButton>
+            <UiButton
+              variant="primary"
+              type="submit"
+              :busy="booking.busy.value"
+            >
+              Factuur boeken
+            </UiButton>
+          </div>
+        </UiCard>
+      </form>
+    </UiEditArea>
 
     <UiCard title="Geboekte vrachtfacturen">
       <UiTable

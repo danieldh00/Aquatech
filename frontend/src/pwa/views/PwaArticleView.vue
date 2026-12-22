@@ -20,7 +20,7 @@ import { screenAllowed } from '../pwa-screens'
  */
 const props = defineProps<{ id: string }>()
 
-const allowed = computed(() => can('pwa.artikel') && moduleOn('voorraad') && moduleOn('pwa-voorraad'))
+const allowed = computed(() => can('mobiel.artikelen') && moduleOn('voorraad') && moduleOn('pwa-voorraad'))
 const article = ref<Article | null>(null)
 const incoming = ref<ArticleIncoming | null>(null)
 const failure = ref('')
@@ -88,7 +88,7 @@ onMounted(() => {
           <span>op voorraad</span>
         </div>
         <RouterLink
-          v-if="firstIncoming && can('pwa.inkoop')"
+          v-if="firstIncoming && can('mobiel.inkoop')"
           class="pwa-figure"
           :to="{ name: 'pwa-order', params: { id: firstIncoming.id } }"
         >

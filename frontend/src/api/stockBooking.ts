@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
 import { countImportDoneSchema, countImportPreviewSchema, type CountImportPreview } from './stockCountImport'
+import { sensitiveNullable } from './sensitive'
 
 /**
  * Client for "Voorraad boeken" (TAK-0322, domain Stock): the articles of a category or selection, booking a receipt,
@@ -27,9 +28,9 @@ export const bookLineSchema = z.object({
   group_code: z.string(),
   group_name: z.string(),
   on_hand: z.string(),
-  cost_price_cents: z.nullable(z.int()),
-  transport_cost_cents: z.nullable(z.int()),
-  landed_cents: z.nullable(z.int()),
+  cost_price_cents: sensitiveNullable(z.int()),
+  transport_cost_cents: sensitiveNullable(z.int()),
+  landed_cents: sensitiveNullable(z.int()),
 })
 export type BookLine = z.infer<typeof bookLineSchema>
 

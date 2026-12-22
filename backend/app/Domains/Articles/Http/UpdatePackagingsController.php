@@ -20,10 +20,15 @@ final class UpdatePackagingsController
         $actor = $request->user();
         $packagings = $request->packagings();
 
-        DB::transaction(function () use ($article, $packagings): void {
+        $mayPrice = ArticleFields::mayPrice($request);
+
+        DB::transaction(function () use ($article, $packagings, $mayPrice): void {
+            // Without the right to change prices every packaging keeps the prices it had (ADR 0168).
+            $kept = $mayPrice ? null : $article->packagings()->get(['id', 'code', 'sale_price_cents', 'business_price_cents'])->keyBy('code');
             $article->packagings()->delete();
             $ids = [];
             foreach ($packagings as $index => $row) {
+                $old = is_string($row['code']) ? $kept?->get($row['code']) : null;
                 $packaging = new ArticlePackaging;
                 $packaging->forceFill([
                     'article_id' => $article->id,
@@ -31,8 +36,8 @@ final class UpdatePackagingsController
                     'name' => $row['name'],
                     'parent_qty' => $row['parent_qty'],
                     'factor' => $row['factor'],
-                    'sale_price_cents' => $row['sale_price_cents'],
-                    'business_price_cents' => $row['business_price_cents'],
+                    'sale_price_cents' => $mayPrice ? $row['sale_price_cents'] : $old?->sale_price_cents,
+                    'business_price_cents' => $mayPrice ? $row['business_price_cents'] : $old?->business_price_cents,
                     'ean' => $row['ean'],
                     'audience' => $row['audience'],
                     'active' => $row['active'],

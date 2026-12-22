@@ -24,7 +24,7 @@ final class MaterialsController
     public function store(MaterialRequest $request, WorkOrder $workOrder): JsonResponse
     {
         $user = self::user($request);
-        $canPlan = $user->hasRight('planning');
+        $canPlan = $user->hasRight('planning.bewerken');
         $result = $this->log->addMaterial($workOrder, $request->materialInput(), $user, $canPlan);
         if (! $result['existing']) {
             $this->audit->record('materiaal_geboekt', $user->id, ['werkorder' => $workOrder->number, 'artikel' => $result['entry']->code, 'aantal' => $result['entry']->quantity_hundredths / 100]);
@@ -39,7 +39,7 @@ final class MaterialsController
     public function update(MaterialRequest $request, WorkOrder $workOrder, string $entry): JsonResponse
     {
         $user = self::user($request);
-        $canPlan = $user->hasRight('planning');
+        $canPlan = $user->hasRight('planning.bewerken');
         $saved = $this->log->updateMaterial($workOrder, $entry, $request->materialInput(), $user, $canPlan);
         $this->audit->record('materiaal_gewijzigd', $user->id, ['werkorder' => $workOrder->number, 'artikel' => $saved->code, 'aantal' => $saved->quantity_hundredths / 100]);
 
@@ -52,7 +52,7 @@ final class MaterialsController
     public function destroy(Request $request, WorkOrder $workOrder, string $entry): Response
     {
         $user = self::user($request);
-        $this->log->removeMaterial($workOrder, $entry, $user, $user->hasRight('planning'));
+        $this->log->removeMaterial($workOrder, $entry, $user, $user->hasRight('planning.bewerken'));
         $this->audit->record('materiaal_verwijderd', $user->id, ['werkorder' => $workOrder->number]);
 
         return new Response(status: 204);

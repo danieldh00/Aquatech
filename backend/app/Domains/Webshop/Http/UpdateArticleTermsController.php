@@ -36,6 +36,10 @@ final class UpdateArticleTermsController
             'min_qty' => (new WholesaleTerms($packSize, $request->integer('min_qty'), []))->minimum(),
             'price_tiers' => $request->tiers(),
         ];
+        // The temporary price change and the quantity discounts only change with the right for prices (ADR 0168).
+        if (! $actor->hasRight('artikelen.prijzen')) {
+            unset($values['promo_kind'], $values['promo_value'], $values['promo_from'], $values['promo_until'], $values['price_tiers']);
+        }
         // A request without these keys (an older screen) leaves them as they are.
         foreach (['brand', 'seo_title', 'seo_description', 'keywords'] as $field) {
             if ($request->has($field)) {

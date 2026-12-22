@@ -41,7 +41,7 @@ describe('PwaApp', () => {
   })
 
   it('says so when the role has no right Mobiele app', async () => {
-    const wrapper = await mountApp({ 'GET /api/me': [200, owner] })
+    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: ['artikelen.inzien'] }] })
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('Geen toegang tot de mobiele app')
     })
@@ -49,7 +49,7 @@ describe('PwaApp', () => {
   })
 
   it('says so when the module is off', async () => {
-    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'pwa'], modules: { pwa: false } }] })
+    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, modules: { pwa: false } }] })
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('Mobiele app staat uit')
     })
@@ -59,7 +59,7 @@ describe('PwaApp', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const article = '0193b3a0-0000-7000-8000-000000000001'
     const wrapper = await mountApp({
-      'GET /api/me': [200, { ...owner, rights: ['pwa', 'voorraad', 'pwa.inkoop', 'pwa.artikel', 'orderpick'], modules: {} }],
+      'GET /api/me': [200, { ...owner, rights: ['mobiel.app', 'mobiel.inkoop', 'mobiel.artikelen', 'inkoop.bewerken', 'mobiel.magazijn', 'mobiel.voorraad'], modules: {} }],
       'GET /api/purchasing/attention': [200, { attention: [], recent: [] }],
       'GET /api/search?q=dru': [200, { groups: [
         { key: 'artikelen', title: 'Artikelen', items: [{ id: article, title: 'Druppelslang', subtitle: '073018', href: `/artikelen/artikel/${article}` }] },
@@ -70,9 +70,9 @@ describe('PwaApp', () => {
       expect(wrapper.find('.pwa-tabs').exists()).toBe(true)
     })
     const menu = wrapper.get('.pwa-tabs')
-    expect(menu.findAll('a.pwa-tab').map((link) => link.text())).toEqual(['Start', 'Voorraad', 'Inkoop', 'Picken', 'Tellen'])
+    expect(menu.findAll('a.pwa-tab').map((link) => link.text())).toEqual(['Start', 'Voorraad', 'Inkoop', 'Picken'])
     expect(menu.findAll('a').every((link) => !(link.attributes('href') ?? '').startsWith('/app'))).toBe(true)
-    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Voorraad', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Tellen'])
+    expect(wrapper.findAll('.pwa-tile').map((tile) => tile.find('strong').text())).toEqual(['Voorraad', 'Gesprek vastleggen', 'Inkooporders', 'Picken', 'Ontvangen', 'Tellen', 'Notities'])
     expect(wrapper.get('a.brand').attributes('href')).toBe('/')
 
     await wrapper.get('.pwa-search-input').setValue('dru')
@@ -84,7 +84,7 @@ describe('PwaApp', () => {
 
   it('explains once how to put the app on the home screen', async () => {
     window.localStorage.removeItem('aquatech_pwa_install_tip_seen')
-    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: ['pwa'], modules: {} }] })
+    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: ['mobiel.app'], modules: {} }] })
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('Zet de app op je beginscherm')
     })
@@ -95,7 +95,7 @@ describe('PwaApp', () => {
   })
 
   it('opens the account popup with Uitloggen from the user name', async () => {
-    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'pwa'], modules: {} }] })
+    const wrapper = await mountApp({ 'GET /api/me': [200, { ...owner, modules: {} }] })
     await vi.waitFor(() => {
       expect(wrapper.find('.pwa-user').exists()).toBe(true)
     })

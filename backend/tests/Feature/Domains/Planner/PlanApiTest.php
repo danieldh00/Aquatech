@@ -36,7 +36,7 @@ final class PlanApiTest extends TestCase
     private function drawer(): User
     {
         $role = new Role;
-        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen.bewerken'], 'locked' => false, 'is_default' => false])->save();
 
         return User::factory()->withRole('tekenaar')->create();
     }
@@ -122,7 +122,7 @@ final class PlanApiTest extends TestCase
 
         // plannen.alle may open and change another's plan, but deleting stays with the owner or a beheerder.
         $role = new Role;
-        $role->forceFill(['key' => 'teamtekenaar', 'name' => 'Teamtekenaar', 'kind' => 'medewerker', 'rights' => ['plannen', 'plannen.alle'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'teamtekenaar', 'name' => 'Teamtekenaar', 'kind' => 'medewerker', 'rights' => ['plannen.bewerken', 'plannen.alle'], 'locked' => false, 'is_default' => false])->save();
         $this->actingAs(User::factory()->withRole('teamtekenaar')->create());
         $this->getJson("/api/plans/{$other->id}")->assertOk();
         $this->deleteJson("/api/plans/{$other->id}")->assertNotFound();
@@ -194,6 +194,22 @@ final class PlanApiTest extends TestCase
 
         $this->actingAs($account);
         $this->deleteJson("/api/plans/{$plan->id}")->assertOk();
+    }
+
+    public function test_the_timeline_and_purging_need_the_right_to_all_plans(): void
+    {
+        $this->actingAs($this->drawer());
+        $id = $this->postJson('/api/plans', ['data' => $this->drawing()])->assertCreated()->json('id');
+        $this->assertIsString($id);
+        $this->actingAs(User::factory()->withRights('plannen.volledig')->create());
+        foreach (['/api/admin/plan-requests', '/api/admin/plan-requests.xlsx', "/api/plans/{$id}/history"] as $uri) {
+            $this->getJson($uri)->assertForbidden();
+        }
+        $this->deleteJson("/api/plans/{$id}/purge")->assertForbidden();
+        $this->assertDatabaseHas('plans', ['id' => $id]);
+
+        $this->actingAs(User::factory()->withRights('plannen.volledig', 'plannen.alle')->create());
+        $this->getJson("/api/plans/{$id}/history")->assertOk();
     }
 
     public function test_beheer_sees_deleted_plans_the_timeline_a_copy_and_can_purge(): void

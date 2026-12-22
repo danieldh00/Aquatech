@@ -1,17 +1,18 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /** The sales report of the webshop: revenue, FIFO purchase value, profit and margin per period, article and category. */
 
 const bucketShape = {
   revenue_cents: z.int(),
-  cost_cents: z.int(),
+  cost_cents: sensitiveNumber(),
   known_revenue_cents: z.int(),
   qty: z.number(),
   unknown_qty: z.number(),
-  profit_cents: z.int(),
-  margin_pct: z.nullable(z.number()),
+  profit_cents: sensitiveNumber(),
+  margin_pct: sensitiveNullable(z.number()),
 }
 
 const reportSchema = z.object({
@@ -23,7 +24,7 @@ const reportSchema = z.object({
   series: z.array(z.object({ start: z.string(), ...bucketShape })),
   items: z.array(z.object({ article_id: z.nullable(z.string()), code: z.string(), name: z.string(), category: z.string(), ...bucketShape })),
   categories: z.array(z.object({ name: z.string(), ...bucketShape })),
-  stock: z.object({ value_cents: z.int(), unknown_items: z.int() }),
+  stock: z.object({ value_cents: sensitiveNumber(), unknown_items: z.int() }),
 })
 export type SalesReportData = z.infer<typeof reportSchema>
 

@@ -30,6 +30,7 @@ import { saveFile } from '@/utils/save-file'
 
 import { backupText } from './order-status'
 import PlainSection from './PlainSection.vue'
+import { can } from '@/session'
 
 /**
  * Inkoop > Bestelvoorstel: the automatic proposals (one concept per preferred supplier, never ordered without
@@ -52,8 +53,8 @@ const lineColumns = [
   { key: 'article', label: 'Artikel' },
   { key: 'sku', label: 'Art.nr. leverancier' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
-  { key: 'price', label: 'Prijs', align: 'right' as const },
-  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
+  { key: 'price', label: 'Prijs', right: 'gegevens.inkoopprijzen', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', right: 'gegevens.inkoopprijzen', sortKey: 'amount_cents', align: 'right' as const },
   { key: 'actions', label: 'Acties', align: 'right' as const },
 ]
 const dismissedColumns = [
@@ -68,7 +69,7 @@ const liveColumns = [
   { key: 'incoming', label: 'Onderweg', align: 'right' as const },
   { key: 'order', label: 'Bestellen', align: 'right' as const },
   { key: 'supplier', label: 'Leverancier' },
-  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', right: 'gegevens.inkoopprijzen', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 function errorText(error: unknown): string {
@@ -230,6 +231,7 @@ onMounted(async () => {
     >
       <template #actions>
         <UiButton
+          v-if="can('inkoop.bewerken')"
           :busy="busy"
           @click="refreshNow"
         >
@@ -296,6 +298,7 @@ onMounted(async () => {
           </template>
           <template #cell-actions="{ row }">
             <UiButton
+              v-if="can('inkoop.bewerken')"
               variant="ghost"
               :aria-label="`${row.code} afwijzen`"
               :busy="busy"
@@ -311,12 +314,14 @@ onMounted(async () => {
           </p>
           <div class="buttons">
             <UiButton
+              v-if="can('inkoop.bewerken')"
               :busy="busy"
               @click="dismissAll(proposal)"
             >
               Hele voorstel afwijzen
             </UiButton>
             <UiButton
+              v-if="can('inkoop.bewerken')"
               variant="primary"
               :busy="busy"
               @click="approve([proposal.id])"
@@ -348,6 +353,7 @@ onMounted(async () => {
         </template>
         <template #cell-actions="{ row }">
           <UiButton
+            v-if="can('inkoop.bewerken')"
             variant="ghost"
             :aria-label="`${row.code} terugzetten`"
             :busy="busy"
@@ -362,6 +368,7 @@ onMounted(async () => {
     <PlainSection title="Onder de minimumvoorraad">
       <template #actions>
         <UiButton
+          v-if="can('inkoop.bewerken')"
           variant="primary"
           :busy="busy"
           @click="makeConcepts"
@@ -369,6 +376,7 @@ onMounted(async () => {
           Concept-orders maken
         </UiButton>
         <UiButton
+          v-if="can('gegevens.inkoopprijzen')"
           :busy="busy"
           @click="exportLive"
         >

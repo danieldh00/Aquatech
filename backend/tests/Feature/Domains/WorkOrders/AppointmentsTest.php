@@ -193,7 +193,7 @@ final class AppointmentsTest extends TestCase
     private function worker(): User
     {
         $role = new Role;
-        $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
+        $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders.volledig', 'werkorders.uitvoerder']])->save();
 
         return User::factory()->create(['role_id' => $role->id]);
     }

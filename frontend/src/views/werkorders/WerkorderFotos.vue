@@ -19,6 +19,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { resizedImage } from '@/utils/resize-image'
+import { can } from '@/session'
 
 /**
  * Photos of a work order (ADR 0081): before, during and at delivery. The browser makes a photo smaller (2048 px) and
@@ -141,13 +142,14 @@ onMounted(() => {
       class="wo-photo-bar"
     >
       <UiButton
+        v-if="can('werkorders.bewerken')"
         variant="primary"
         :busy="uploading.busy.value"
         @click="cameraField?.click()"
       >
         {{ uploading.busy.value ? (progress ?? 'Bezig…') : 'Foto maken' }}
       </UiButton>
-      <UiButton @click="fileField?.click()">
+      <UiButton v-if="can('werkorders.bewerken')" @click="fileField?.click()">
         Foto's kiezen
       </UiButton>
       <UiField
@@ -273,6 +275,7 @@ onMounted(() => {
           <span>Klant ziet</span>
         </label>
         <UiButton
+          v-if="can('werkorders.bewerken')"
           variant="danger"
           :busy="changing.busy.value"
           @click="opened && remove(opened)"

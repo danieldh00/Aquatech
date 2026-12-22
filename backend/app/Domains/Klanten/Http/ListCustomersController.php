@@ -3,6 +3,7 @@
 namespace App\Domains\Klanten\Http;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Team\SensitiveData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -23,10 +24,11 @@ final class ListCustomersController
     {
         $query = Customer::query()->select(Customer::COLUMNS)->with('account');
 
+        $columns = SensitiveData::searchable(self::SEARCHED, $request->user());
         foreach ($request->words() as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
-            $query->where(function (Builder $match) use ($pattern): void {
-                foreach (self::SEARCHED as $column) {
+            $query->where(function (Builder $match) use ($pattern, $columns): void {
+                foreach ($columns as $column) {
                     $match->orWhereLike($column, $pattern);
                 }
             });

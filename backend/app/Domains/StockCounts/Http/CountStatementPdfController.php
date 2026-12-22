@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\StockCounts\CountPdf;
 use App\Domains\StockCounts\StockCounts;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use Illuminate\Http\Response;
 
@@ -18,7 +19,7 @@ final class CountStatementPdfController
     {
         $found = CountLookup::count($count);
         $lines = $counts->compute($found, $found->lines()->orderBy('location')->orderBy('code')->get());
-        $pdf = CountPdf::statement($frames->make('Telstaat '.$found->number), $found, $lines, $counts->totals($lines), $request->onlyDifferences());
+        $pdf = CountPdf::statement($frames->make('Telstaat '.$found->number), $found, $lines, $counts->totals($lines), $request->onlyDifferences(), ! SensitiveData::hides(SensitiveData::PURCHASE, $request->user()));
         /** @var User $actor */
         $actor = $request->user();
         $audit->record('stock_count.statement', $actor->id, ['count' => $found->number]);

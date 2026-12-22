@@ -22,7 +22,7 @@ final class FindArticlesTool implements McpTool
 
     public function rights(): array
     {
-        return ['offertes', 'voorraad', 'werkorders'];
+        return ['offertes.inzien', 'artikelen.inzien', 'werkorders.inzien'];
     }
 
     public function kind(): string

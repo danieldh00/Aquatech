@@ -31,6 +31,7 @@ import { saveFile } from '@/utils/save-file'
 
 import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
+import { can } from '@/session'
 
 /**
  * Inkoop > Inkooporders: the purchase orders, filtered and paged on the server. Open (concept, besteld, deels
@@ -72,7 +73,7 @@ const columns = [
   { key: 'created', label: 'Aangemaakt' },
   { key: 'expected', label: 'Verwacht', sortKey: 'expected_on' },
   { key: 'lines', label: 'Regels', align: 'right' as const },
-  { key: 'total', label: 'Totaal', align: 'right' as const },
+  { key: 'total', label: 'Totaal', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   { key: 'open', label: 'Nog open', align: 'right' as const },
 ]
 
@@ -240,6 +241,7 @@ function onDocumentPicked(event: Event): void {
       </label>
       <span class="spacer" />
       <UiButton
+        v-if="can('gegevens.inkoopprijzen')"
         :busy="exporting"
         title="Excel met de getoonde orders en een overzicht per leverancier"
         @click="exportExcel"
@@ -247,6 +249,7 @@ function onDocumentPicked(event: Event): void {
         Excel
       </UiButton>
       <UiButton
+        v-if="can('inkoop.bewerken+gegevens.inkoopprijzen')"
         title="Leest een PDF of foto van een offerte, orderbevestiging, pakbon of factuur van een leverancier met AI"
         @click="documentInput?.click()"
       >
@@ -260,11 +263,13 @@ function onDocumentPicked(event: Event): void {
         @change="onDocumentPicked"
       >
       <UiButton
+        v-if="can('inkoop.bewerken')"
         @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' }, query: { direct: '1' } })"
       >
         Ontvangst zonder order
       </UiButton>
       <UiButton
+        v-if="can('inkoop.bewerken')"
         variant="primary"
         @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' } })"
       >

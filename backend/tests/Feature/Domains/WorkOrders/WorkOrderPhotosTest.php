@@ -94,7 +94,7 @@ final class WorkOrderPhotosTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->workOrder();
         $role = new Role;
-        $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
+        $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders.volledig', 'werkorders.uitvoerder']])->save();
         $this->actingAs(User::factory()->create(['role_id' => $role->id]));
 
         $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])->assertCreated();

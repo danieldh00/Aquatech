@@ -32,7 +32,7 @@ final class BookMaterialTool implements McpTool
 
     public function rights(): array
     {
-        return ['werkorders'];
+        return ['werkorders.bewerken'];
     }
 
     public function kind(): string
@@ -106,7 +106,7 @@ final class BookMaterialTool implements McpTool
             $booked = $this->log->addMaterial($workOrder, [
                 'used_on' => $date, 'code' => $article['code'], 'quantity_hundredths' => $hundredths, 'note' => ToolInput::text($arguments['notitie'] ?? null, 500),
                 'client_id' => WorkOrderTarget::clientId($arguments, ['materiaal', $call->user->id, $workOrder->id, $date, $article['code'], $hundredths]),
-            ], $call->user, $call->can('planning'));
+            ], $call->user, $call->can('planning.bewerken'));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
         }

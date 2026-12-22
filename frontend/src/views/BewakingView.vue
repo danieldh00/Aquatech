@@ -29,6 +29,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Beheer > Systeem > Bewaking (ADR 0116), as in the old app (hub/frontend/beheer/bewaking.js): a summary, the open
@@ -288,12 +290,14 @@ function incidentKey(row: Incident): string {
         </ul>
         <div class="actions">
           <UiButton
+            v-if="can('systeem.bewerken')"
             :busy="testing.busy.value"
             @click="sendTest"
           >
             Testmelding versturen
           </UiButton>
           <UiButton
+            v-if="can('systeem.bewerken')"
             :busy="running.busy.value"
             @click="checkNow"
           >
@@ -331,6 +335,7 @@ function incidentKey(row: Incident): string {
         </UiCard>
       </div>
 
+      <UiEditArea right="systeem.bewerken" note>
       <form
         novalidate
         @submit.prevent="submit"
@@ -489,8 +494,11 @@ function incidentKey(row: Incident): string {
           </UiCard>
         </div>
       </form>
+      </UiEditArea>
 
+      <UiEditArea right="systeem.bewerken">
       <HealthApiCard />
+      </UiEditArea>
 
       <UiCard title="Geschiedenis">
         <template #actions>

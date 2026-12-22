@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
  * Sales orders entered by hand (TAK-0040), under /api/webshop: the searches of Nieuwe bestelling, the price preview
@@ -28,8 +29,8 @@ const customerHitSchema = z.object({
   id: z.guid(),
   name: z.string(),
   contact: z.nullable(z.string()),
-  email: z.nullable(z.string()),
-  phone: z.nullable(z.string()),
+  email: sensitiveNullable(z.string()),
+  phone: sensitiveNullable(z.string()),
   payment_days: z.nullable(z.int()),
   address: addressSchema,
   vat_number: z.nullable(z.string()),
@@ -53,11 +54,11 @@ const entryLineSchema = z.object({
   unit: z.string(),
   qty: z.int(),
   vat_rate: z.int(),
-  unit_excl_cents: z.int(),
-  unit_incl_cents: z.int(),
-  line_excl_cents: z.int(),
-  line_incl_cents: z.int(),
-  list_excl_cents: z.nullable(z.int()),
+  unit_excl_cents: sensitiveNumber(),
+  unit_incl_cents: sensitiveNumber(),
+  line_excl_cents: sensitiveNumber(),
+  line_incl_cents: sensitiveNumber(),
+  list_excl_cents: sensitiveNullable(z.int()),
   overridden: z.boolean(),
   price_source: z.nullable(z.string()),
   available: z.nullable(z.int()),
@@ -69,12 +70,12 @@ const entrySchema = z.object({
   business: z.boolean(),
   lines: z.array(entryLineSchema),
   totals: z.object({
-    excl_cents: z.int(),
-    vat_cents: z.int(),
-    incl_cents: z.int(),
-    shipping_excl_cents: z.int(),
-    shipping_vat_cents: z.int(),
-    by_rate: z.array(z.object({ rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })),
+    excl_cents: sensitiveNumber(),
+    vat_cents: sensitiveNumber(),
+    incl_cents: sensitiveNumber(),
+    shipping_excl_cents: sensitiveNumber(),
+    shipping_vat_cents: sensitiveNumber(),
+    by_rate: z.array(z.object({ rate: z.int(), excl_cents: sensitiveNumber(), vat_cents: sensitiveNumber() })),
   }),
 })
 export type Entry = z.infer<typeof entrySchema>

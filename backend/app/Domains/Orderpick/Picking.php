@@ -403,13 +403,13 @@ final class Picking
     }
 
     /**
-     * Only the picker who started an order, or someone with the right Voorraad, may cancel or finish its picking.
+     * Only the picker who started an order, or someone with the full level of Voorraad, may cancel or finish its picking.
      *
      * @throws ShipmentRefused
      */
     private static function requireOwner(PickOrder $order, User $actor): void
     {
-        if ($order->pickingStartedBy !== null && $order->pickingStartedBy !== $actor->id && ! $actor->hasRight('voorraad')) {
+        if ($order->pickingStartedBy !== null && $order->pickingStartedBy !== $actor->id && ! $actor->hasRight('voorraad.volledig')) {
             throw new ShipmentRefused(409, 'picking_not_yours');
         }
     }
@@ -594,8 +594,8 @@ final class Picking
         foreach ($order->lines as $line) {
             $names[$line->id] = ['code' => $line->code, 'name' => $line->name];
         }
-        // The picker works blind: stock numbers only go to someone with the right Voorraad.
-        $seeStock = (bool) auth()->user()?->hasRight('voorraad');
+        // The picker works blind: stock numbers only go to someone with the full level of Voorraad.
+        $seeStock = (bool) auth()->user()?->hasRight('voorraad.volledig');
         $log = [];
         foreach (BackorderEntry::query()->where('web_order_id', $order->id)->orderByDesc('created_at')->limit(100)->get() as $entry) {
             $log[] = [
@@ -635,7 +635,7 @@ final class Picking
             $after = null;
             if ($reason === BackorderEntry::REASON_WRONG && ! isset($corrected[$line->articleId])) {
                 // Correcting the stock is a stock action: the picker role alone may not do it.
-                if (! $actor->hasRight('voorraad')) {
+                if (! $actor->hasRight('voorraad.correctie')) {
                     throw new ShipmentRefused(403, 'stock_right');
                 }
                 $inShipment = 0;

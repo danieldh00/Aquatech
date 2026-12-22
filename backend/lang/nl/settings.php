@@ -5,6 +5,7 @@
  */
 return [
     'unknown' => 'Onbekende instelling.',
+    'admin_only' => 'Alleen een beheerder kan dit wijzigen.',
     'invalid' => 'Ongeldige waarde.',
     'bool' => 'Kies aan of uit.',
     'int' => 'Kies een geheel getal van :min tot :max.',

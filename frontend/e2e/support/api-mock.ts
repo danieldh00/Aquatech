@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { ALL_RIGHTS } from '../../src/__tests__/all-rights'
 import { mockFreight } from './freight-mock'
 
 export const owner = {
@@ -9,17 +10,14 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'nacalculatie', 'voorraad', 'orderpick', 'beheer'],
+  rights: [...ALL_RIGHTS],
 }
 
 /** Who the mocked API thinks is visiting. */
 export type Visitor = 'owner' | 'guest' | 'owner-without-2fa' | 'customer' | 'app-user'
 
-/** The owner with every right of the mobile app (/pwa, Melding: TAK-0036). */
-export const appUser = {
-  ...owner,
-  rights: [...owner.rights, 'pwa', 'pwa.inkoop', 'pwa.ontvangst', 'pwa.artikel', 'pwa.planning', 'pwa.werkbon', 'pwa.klanten', 'pwa.offerte', 'pwa.notities', 'pwa.facturen'],
-}
+/** A user of the mobile app (/pwa, Melding: TAK-0036): the owner, whose rights include every part of it. */
+export const appUser = owner
 
 /** A customer with an account (Mijn portaal, ADR 0083). */
 export const customerUser = {
@@ -157,22 +155,14 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
 }
 
 const staffRoles = [
-  { id: '0193a1c2-7d4e-7f00-8a00-00000000a001', key: 'beheerder', name: 'Beheerder', description: 'Alles beheren.', kind: 'medewerker', rights: ['plannen', 'beheer'], locked: true, is_default: true, users_count: 1 },
-  { id: '0193a1c2-7d4e-7f00-8a00-00000000a002', key: 'installateur', name: 'Installateur', description: null, kind: 'medewerker', rights: ['plannen', 'werkorders'], locked: false, is_default: true, users_count: 2 },
-  { id: '0193a1c2-7d4e-7f00-8a00-00000000a003', key: 'werkvoorbereider', name: 'Werkvoorbereider', description: null, kind: 'medewerker', rights: ['plannen'], locked: false, is_default: false, users_count: 0 },
+  { id: '0193a1c2-7d4e-7f00-8a00-00000000a001', key: 'beheerder', name: 'Beheerder', description: 'Alles beheren.', kind: 'medewerker', rights: [...ALL_RIGHTS], locked: true, is_default: true, users_count: 1 },
+  { id: '0193a1c2-7d4e-7f00-8a00-00000000a002', key: 'installateur', name: 'Installateur', description: null, kind: 'medewerker', rights: ['plannen.inzien', 'plannen.bewerken', 'werkorders.inzien', 'werkorders.bewerken', 'gegevens.klantcontact'], locked: false, is_default: true, users_count: 2 },
+  { id: '0193a1c2-7d4e-7f00-8a00-00000000a003', key: 'werkvoorbereider', name: 'Werkvoorbereider', description: null, kind: 'medewerker', rights: ['plannen.inzien'], locked: false, is_default: false, users_count: 0 },
   { id: '0193a1c2-7d4e-7f00-8a00-00000000a004', key: 'klant', name: 'Klant', description: null, kind: 'klant', rights: ['portaal'], locked: false, is_default: true, users_count: 0 },
 ]
 
-const rightsCatalogue = {
-  data: [
-    { key: 'plannen', label: 'Beregeningsplanner', description: 'Plannen tekenen en de eigen plannen inzien.', kinds: ['medewerker', 'klant'], locked: false, needs: [] },
-    { key: 'plannen.alle', label: 'Alle plannen', description: 'De plannen van de hele organisatie inzien en bewerken.', kinds: ['medewerker'], locked: false, needs: ['plannen'] },
-    { key: 'werkorders', label: 'Werkorders en klantdossiers', description: 'Werkorders inzien en bijwerken.', kinds: ['medewerker'], locked: false, needs: [] },
-    { key: 'portaal', label: 'Klantportaal', description: 'Mijn portaal.', kinds: ['klant'], locked: false, needs: [] },
-    { key: 'beheer', label: 'Beheer', description: 'Gebruikers, rollen, instellingen en historie.', kinds: [], locked: true, needs: [] },
-  ],
-  kinds: { medewerker: 'Medewerker', klant: 'Klant' },
-}
+/** The real catalogue (`GET /api/team/rights`), so the role editor is checked at its full size. */
+const rightsCatalogue: unknown = JSON.parse(readFileSync(new URL('./rights-catalogue.json', import.meta.url), 'utf8'))
 
 /** A staff account as /api/team/users returns it. */
 function teamUser(index: number, name: string, extra: Record<string, unknown> = {}) {

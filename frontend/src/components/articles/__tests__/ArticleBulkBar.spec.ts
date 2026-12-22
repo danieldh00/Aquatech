@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ArticleSummary, Catalogue } from '@/api/articles'
 
 import ArticleBulkBar from '../ArticleBulkBar.vue'
+import { signIn } from '@/__tests__/fake-api'
 
 const ids = ['0193a1c2-7d4e-7f00-8a00-0000000000d1', '0193a1c2-7d4e-7f00-8a00-0000000000d2', '0193a1c2-7d4e-7f00-8a00-0000000000d3']
 const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000000e1'
@@ -43,6 +44,8 @@ function button(wrapper: VueWrapper, label: string) {
   if (!found) throw new Error(`Geen knop "${label}"`)
   return found
 }
+
+beforeEach(() => signIn())
 
 describe('ArticleBulkBar', () => {
   beforeEach(() => {

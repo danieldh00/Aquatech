@@ -179,9 +179,21 @@ grep -q 'artisan migrate' "$FAKE_STATE/calls" && fail "no migration with an unsi
 printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" >"$FAKE_STATE/signed"; touch "$FAKE_STATE/pullfail"
 run --nu && fail "a failed pull must fail the dump test"
 grep -q 'artisan migrate' "$FAKE_STATE/calls" && fail "no migration with a local copy after a failed pull"
+grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1 | grep -q 'kon niet worden opgehaald.*servertaak 0011' || fail "a failed pull names servertaak 0011"
 rm "$FAKE_STATE/pullfail"
 printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" "ghcr.io/danieldh00/aquatech-app:$BUILD" >"$FAKE_STATE/signed"
 pass "only a signed app image pulled by digest migrates the restored dump; unsigned or unpullable fails the test"
+
+# APP_IMAGE names one image outright, as a tag or already as a digest; both are checked and pulled by verified digest.
+for ref in "registry.example:5000/aquatech-app:proef" "registry.example:5000/aquatech-app@$DIGEST"; do
+  echo "$ref" >"$FAKE_STATE/signed"
+  APP_IMAGE="$ref" run --nu || fail "run with APP_IMAGE=$ref"
+  grep -qF "cosign verify" "$FAKE_STATE/calls" && grep -qF " $ref" "$FAKE_STATE/calls" || fail "signature of $ref checked"
+  grep -qxF "docker pull -q registry.example:5000/aquatech-app@$DIGEST" "$FAKE_STATE/calls" || fail "$ref pulled by digest"
+  grep -qF "aquatech-app:$BUILD" "$FAKE_STATE/calls" && fail "APP_IMAGE replaces production's build"
+done
+printf '%s\n' "ghcr.io/danieldh00/aquatech-app:master" "ghcr.io/danieldh00/aquatech-app:$BUILD" >"$FAKE_STATE/signed"
+pass "APP_IMAGE works as repo:tag and as repo@sha256, also with a registry port"
 
 FAKE_MIGRATE_FAIL=1 run --nu && fail "failed migration must fail the run"
 grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1 | grep -q '"state":"mislukt".*kapot' || fail "migration failure reported"

@@ -51,12 +51,12 @@ const exporting = useSubmit()
 const overviewColumns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
-  { key: 'cost', label: 'Inkoop' },
+  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen' },
   { key: 'factor', label: 'Factor' },
   { key: 'source', label: 'Bron' },
   { key: 'sale', label: 'Verkoop nu' },
   { key: 'new', label: 'Verkoop nieuw', sortKey: 'new_price_cents' },
-  { key: 'margin', label: 'Marge nu / nieuw' },
+  { key: 'margin', label: 'Marge nu / nieuw', right: 'gegevens.marges' },
   { key: 'problem', label: 'Opmerking' },
 ]
 
@@ -73,7 +73,7 @@ async function exportOverview(): Promise<void> {
   })
 }
 
-const canSave = computed(() => can('beheer'))
+const canSave = computed(() => can('instellingen.bewerken'))
 
 /** Fills the form from the settings the server sent. */
 function fill(loaded: PriceSettings): void {

@@ -35,6 +35,8 @@ import { useSubmit } from '@/composables/useSubmit'
 
 import ShipmentExtrasCard from './ShipmentExtrasCard.vue'
 import TransportOrdersCard from './TransportOrdersCard.vue'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Inkoop > Zendingen > one shipment (Melding: TAK-0033). The planner types the lead times and any date that must
@@ -295,292 +297,294 @@ onMounted(async () => {
         </div>
       </UiCard>
 
-      <UiCard title="Levertijdplanning">
-        <UiFormGrid :columns="3">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Status"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.status"
-              :described-by="describedBy"
-              :options="statusOptions"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Start productie"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.productionStart"
-              type="date"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Productietijd (dagen)"
-            :error="submit.fieldError('production_days')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.productionDays"
-              inputmode="numeric"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Klaar op"
-            hint="Leeg laten = start productie plus productietijd."
-          >
-            <UiInput
-              :id="id"
-              v-model="form.ready"
-              type="date"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Vertrek op"
-            hint="Leeg laten = klaar op."
-          >
-            <UiInput
-              :id="id"
-              v-model="form.departure"
-              type="date"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Transporttijd (dagen)"
-            :error="submit.fieldError('transit_days')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.transitDays"
-              inputmode="numeric"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Verwachte aankomst (ETA)"
-            hint="Leeg laten = vertrek plus transporttijd. Een ingevulde datum wint altijd."
-          >
-            <UiInput
-              :id="id"
-              v-model="form.eta"
-              type="date"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Werkelijk aangekomen op"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.arrival"
-              type="date"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Afhandelmarge (dagen)"
-            hint="Dagen tussen aankomst en levering op ons magazijn."
-            :error="submit.fieldError('handling_days')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.handlingDays"
-              inputmode="numeric"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Free time (dagen)"
-            hint="Dagen na aankomst waarbinnen de container opgehaald moet zijn."
-            :error="submit.fieldError('free_time_days')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.freeTimeDays"
-              inputmode="numeric"
-              :described-by="describedBy"
-            />
-          </UiField>
-        </UiFormGrid>
-      </UiCard>
-
-      <UiCard title="Vervoer">
-        <UiFormGrid :columns="3">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Soort vervoer"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.transportType"
-              :described-by="describedBy"
-              :options="typeOptions"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Containernummer"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.containerNumber"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="BL / waybill"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.billOfLading"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Rederij"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.shippingLine"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Schip"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.vessel"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="IMO-nummer schip"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.vesselImo"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Laadhaven"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.loadPort"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Loshaven"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.dischargePort"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Verwacht gewicht (kg)"
-            :error="submit.fieldError('expected_weight_kg')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.weightKg"
-              inputmode="numeric"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Type producten"
-            class="full"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.productType"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Trackinglink"
-            hint="Een https-adres, bijvoorbeeld van de rederij."
-            class="full"
-            :error="submit.fieldError('tracking_url')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.trackingUrl"
-              type="url"
-              :described-by="describedBy"
-            />
-          </UiField>
-        </UiFormGrid>
-        <p
-          v-if="form.trackingUrl"
-          class="hint"
-        >
-          <a
-            :href="form.trackingUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-          >Zending volgen</a>
-        </p>
-      </UiCard>
-
-      <UiCard title="Inkooporders">
-        <p
-          v-if="linkedOrders.length === 0"
-          class="hint"
-        >
-          Nog geen inkooporders aan deze zending gekoppeld. Maak de zending vanuit een inkooporder met de knop "Zending maken".
-        </p>
-        <ul
-          v-else
-          class="orders"
-        >
-          <li
-            v-for="order in linkedOrders"
-            :key="order.id"
-          >
-            <RouterLink :to="{ name: 'purchase-order', params: { id: order.id } }">
-              {{ order.number }}
-            </RouterLink>
-            <span>{{ order.supplier_name }}</span>
-            <UiButton
-              variant="ghost"
-              :aria-label="`Inkooporder ${order.number} loskoppelen`"
-              @click="unlink(order.id)"
+      <UiEditArea right="inkoop.bewerken" note>
+        <UiCard title="Levertijdplanning">
+          <UiFormGrid :columns="3">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Status"
             >
-              Loskoppelen
-            </UiButton>
-          </li>
-        </ul>
-      </UiCard>
+              <UiSelect
+                :id="id"
+                v-model="form.status"
+                :described-by="describedBy"
+                :options="statusOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Start productie"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.productionStart"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Productietijd (dagen)"
+              :error="submit.fieldError('production_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.productionDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Klaar op"
+              hint="Leeg laten = start productie plus productietijd."
+            >
+              <UiInput
+                :id="id"
+                v-model="form.ready"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Vertrek op"
+              hint="Leeg laten = klaar op."
+            >
+              <UiInput
+                :id="id"
+                v-model="form.departure"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Transporttijd (dagen)"
+              :error="submit.fieldError('transit_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.transitDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Verwachte aankomst (ETA)"
+              hint="Leeg laten = vertrek plus transporttijd. Een ingevulde datum wint altijd."
+            >
+              <UiInput
+                :id="id"
+                v-model="form.eta"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Werkelijk aangekomen op"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.arrival"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Afhandelmarge (dagen)"
+              hint="Dagen tussen aankomst en levering op ons magazijn."
+              :error="submit.fieldError('handling_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.handlingDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Free time (dagen)"
+              hint="Dagen na aankomst waarbinnen de container opgehaald moet zijn."
+              :error="submit.fieldError('free_time_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.freeTimeDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Vervoer">
+          <UiFormGrid :columns="3">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Soort vervoer"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.transportType"
+                :described-by="describedBy"
+                :options="typeOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Containernummer"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.containerNumber"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="BL / waybill"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.billOfLading"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Rederij"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.shippingLine"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Schip"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.vessel"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="IMO-nummer schip"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.vesselImo"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Laadhaven"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.loadPort"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Loshaven"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.dischargePort"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Verwacht gewicht (kg)"
+              :error="submit.fieldError('expected_weight_kg')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.weightKg"
+                inputmode="numeric"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Type producten"
+              class="full"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.productType"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Trackinglink"
+              hint="Een https-adres, bijvoorbeeld van de rederij."
+              class="full"
+              :error="submit.fieldError('tracking_url')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.trackingUrl"
+                type="url"
+                :described-by="describedBy"
+              />
+            </UiField>
+          </UiFormGrid>
+          <p
+            v-if="form.trackingUrl"
+            class="hint"
+          >
+            <a
+              :href="form.trackingUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Zending volgen</a>
+          </p>
+        </UiCard>
+
+        <UiCard title="Inkooporders">
+          <p
+            v-if="linkedOrders.length === 0"
+            class="hint"
+          >
+            Nog geen inkooporders aan deze zending gekoppeld. Maak de zending vanuit een inkooporder met de knop "Zending maken".
+          </p>
+          <ul
+            v-else
+            class="orders"
+          >
+            <li
+              v-for="order in linkedOrders"
+              :key="order.id"
+            >
+              <RouterLink :to="{ name: 'purchase-order', params: { id: order.id } }">
+                {{ order.number }}
+              </RouterLink>
+              <span>{{ order.supplier_name }}</span>
+              <UiButton
+                variant="ghost"
+                :aria-label="`Inkooporder ${order.number} loskoppelen`"
+                @click="unlink(order.id)"
+              >
+                Loskoppelen
+              </UiButton>
+            </li>
+          </ul>
+        </UiCard>
+      </UiEditArea>
 
       <ShipmentExtrasCard
         v-if="shipment && !isNew"
@@ -588,29 +592,33 @@ onMounted(async () => {
         @changed="shipment = $event"
       />
 
-      <TransportOrdersCard
-        v-if="shipment && !isNew"
-        :shipment="shipment"
-        @changed="shipment = $event"
-      />
+      <UiEditArea v-if="shipment && !isNew" right="inkoop.bewerken">
+        <TransportOrdersCard
+          :shipment="shipment"
+          @changed="shipment = $event"
+        />
+      </UiEditArea>
 
-      <UiCard title="Notities">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Notities"
-          :error="submit.fieldError('notes')"
-        >
-          <UiTextarea
-            :id="id"
-            v-model="form.notes"
-            :described-by="describedBy"
-            :rows="4"
-          />
-        </UiField>
-      </UiCard>
+      <UiEditArea right="inkoop.bewerken">
+        <UiCard title="Notities">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Notities"
+            :error="submit.fieldError('notes')"
+          >
+            <UiTextarea
+              :id="id"
+              v-model="form.notes"
+              :described-by="describedBy"
+              :rows="4"
+            />
+          </UiField>
+        </UiCard>
+      </UiEditArea>
 
       <div class="form-actions">
         <UiButton
+          v-if="can('inkoop.bewerken')"
           variant="primary"
           :busy="submit.busy.value"
           @click="save"
@@ -618,7 +626,7 @@ onMounted(async () => {
           Opslaan
         </UiButton>
         <UiButton
-          v-if="!isNew && (form.status === 'gepland' || form.status === 'geannuleerd')"
+          v-if="(!isNew && (form.status === 'gepland' || form.status === 'geannuleerd')) && can('inkoop.volledig')"
           variant="danger"
           :busy="submit.busy.value"
           @click="remove"

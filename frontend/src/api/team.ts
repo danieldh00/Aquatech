@@ -20,6 +20,10 @@ export const rightSchema = z.object({
   locked: z.boolean(),
   /** Rights this one only works with; the server adds them itself. */
   needs: z.array(z.string()),
+  /** niveau (level of a domain), actie (extra action), gegevens (sensitive data), mobiel, klant or beheer. */
+  type: z.string(),
+  /** The domain of a level, an extra action or a mobile right. */
+  domain: z.nullable(z.string()),
 })
 export type Right = z.infer<typeof rightSchema>
 
@@ -27,6 +31,13 @@ const rightsCatalogueSchema = z.object({
   data: z.array(rightSchema),
   /** Kind key to Dutch label, e.g. `{ medewerker: 'Medewerker', klant: 'Klant' }`. */
   kinds: record(z.string()),
+  /** Heading per group of domains, in display order. */
+  groups: record(z.string()),
+  /** Level key to Dutch label, from low to high. */
+  levels: record(z.string()),
+  domains: z.array(z.object({ key: z.string(), group: z.string(), label: z.string(), description: z.string() })),
+  /** Starting points for a new role ("Begin vanaf sjabloon"). */
+  templates: z.array(z.object({ key: z.string(), label: z.string(), rights: z.array(z.string()) })),
 })
 export type RightsCatalogue = z.infer<typeof rightsCatalogueSchema>
 

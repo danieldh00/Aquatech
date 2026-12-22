@@ -67,6 +67,17 @@ final class McpServerTest extends TestCase
         }
     }
 
+    public function test_a_tool_leaves_contact_details_out_without_the_right(): void
+    {
+        (new Customer)->forceFill(['name' => 'Hoveniersbedrijf Groen', 'email' => 'groen@example.test', 'phone' => '0612345678'])->save();
+
+        $without = $this->tokensFor(User::factory()->withRights('klanten.inzien')->create())['access'];
+        $answer = (string) $this->callTool($without, 'zoek_klant', ['zoekterm' => 'groen'])->assertOk()->getContent();
+        $this->assertStringContainsString('Hoveniersbedrijf Groen', $answer);
+        $this->assertStringNotContainsString('groen@example.test', $answer);
+        $this->assertStringNotContainsString('0612345678', $answer);
+    }
+
     public function test_installer_cannot_call_a_tool_outside_the_role(): void
     {
         $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];

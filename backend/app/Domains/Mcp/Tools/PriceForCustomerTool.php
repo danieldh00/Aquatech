@@ -38,7 +38,7 @@ final class PriceForCustomerTool implements McpTool
 
     public function rights(): array
     {
-        return ['offertes'];
+        return ['offertes.inzien'];
     }
 
     public function kind(): string

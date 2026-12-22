@@ -14,6 +14,6 @@ Route::get('/release', ReleaseController::class)
     ->middleware(['auth:sanctum', 'throttle:60,1'])
     ->name('release');
 
-Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:systeem'])->prefix('admin')->group(function (): void {
     Route::get('/overname', ShowTakeoverController::class)->name('takeover.status');
 });

@@ -37,7 +37,7 @@ final class PlanMakenTool implements McpTool
 
     public function rights(): array
     {
-        return ['plannen'];
+        return ['plannen.bewerken'];
     }
 
     public function kind(): string
@@ -99,7 +99,7 @@ final class PlanMakenTool implements McpTool
         $address = ToolInput::text($arguments['adres'] ?? null, 200);
         $wantedId = ToolInput::text($arguments['klantId'] ?? null, 64);
         if ($wantedId !== '') {
-            if (! $call->can('klanten')) {
+            if (! $call->can('klanten.bewerken')) {
                 return ToolResult::error('Je mag in AquaTech geen klantgegevens opzoeken. Geef de klant als tekst op (klantNaam en adres) in plaats van klantId.');
             }
             $customer = $this->lookups->customer($wantedId);

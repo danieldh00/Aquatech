@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * DELETE /api/admin/workorders/{id}: wipes a work order for good, with photos, hours and material (right `beheer`).
+ * DELETE /api/admin/workorders/{id}: wipes a work order for good, with photos, hours and material (right `systeem.volledig`).
  * Also works on an already deleted work order. The number stays reserved.
  */
 final class PurgeWorkOrderController

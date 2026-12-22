@@ -241,9 +241,10 @@ final class BackupHost
     }
 
     /**
-     * Tells the host which WAL files and base backups are on Google Drive (request/drive-gekopieerd.json, ADR 0165):
-     * servertaak 0021 removes a local copy only when it is listed here and older than a day. Quietly does nothing on a
-     * host without the request directory.
+     * Tells the host which WAL files, base backups and nightly dumps are on Google Drive
+     * (request/drive-gekopieerd.json, ADR 0165): servertaak 0021 removes a local WAL file or base backup only when it is
+     * listed here and older than a day, servertaak 0010 keeps fewer than three dumps only when the older ones are listed
+     * (Melding: TAK-0335). Quietly does nothing on a host without the request directory.
      *
      * @param  list<string>  $names
      */
@@ -252,7 +253,7 @@ final class BackupHost
         if ($this->request() === '') {
             return;
         }
-        $valid = array_values(array_filter($names, static fn (string $name): bool => CloudArchive::kindOf($name) !== null));
+        $valid = array_values(array_filter($names, static fn (string $name): bool => CloudArchive::kindOf($name) !== null || preg_match(self::DUMP_NAME, $name) === 1));
         $this->write('drive-gekopieerd.json', ['names' => $valid, 'at' => now()->utc()->format('Y-m-d\TH:i:s\Z')]);
     }
 

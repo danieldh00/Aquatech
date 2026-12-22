@@ -33,9 +33,13 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.
 - `tests/Feature/Fundament/DatabaseConventionsTest.php` guards PostgreSQL, uuid and timestamptz.
 - Tests run on PostgreSQL (`app_test`), never SQLite; set `DB_*` or `DB_URL` via the environment.
 - Login and 2FA: Fortify headless under `/api/auth` (ADR 0013). The audit log is append-only.
-- Rights (ADR 0020): the list is in `app/Domains/Team/Rights.php`, roles are rows in `roles`.
-  A route with a right gets the middleware `right:<key>` (e.g. `right:beheer`); in code `$user->hasRight('<key>')`.
-  With multiple users preload the role (`with('role')`). 2FA is required for whoever has `beheer`.
+- Rights per domain (ADR 0020, 0168): the list is in `app/Domains/Team/Rights.php`, roles are rows in `roles`.
+  A route gets `right:<domain>`: reading then needs `<domain>.inzien`, any other method `<domain>.bewerken`. Deleting and
+  heavy actions add `right:<domain>.volledig` or an action (`right:voorraad.correctie`); `a|b` = one of them. In code
+  `$user->hasRight('<key>')`. `RouteRightsTest` fails on a route without a right and on a write with only `inzien`.
+  Cost prices, margins, sales amounts and customer contact details leave the server only with `gegevens.*`: a new field
+  of that kind goes in `Team/SensitiveData.php` (JSON) and is checked by hand in exports, PDF and MCP tools.
+  With multiple users preload the role (`with('role')`). 2FA is required with `beheer`, `instellingen.*` or `systeem.*`.
   Another domain looks up a role via `Team\RoleLookup`, not via the model.
 - Tests: `User::factory()->admin()` (admin with 2FA), `->withRole('<key>')`, `->disabled()`, `->invited()`.
 - Mail goes via the mailer `graph` and always via the queue (ADR 0019). Check: `php artisan mail:test`.

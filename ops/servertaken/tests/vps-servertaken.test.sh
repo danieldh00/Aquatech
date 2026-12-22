@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Tests the fixed command of a stand-alone server (deploy/vps/servertaken.sh, Melding: TAK-0335) with a fake `curl`
+# that serves files of this repository, fake server tasks and a fake `id` and `systemctl` on PATH.
+# Run: bash ops/servertaken/tests/vps-servertaken.test.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO_SRC="$(cd "$HERE/../../.." && pwd)"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+export HUB_ROOT="$WORK/root" APPS01_DIR="$WORK/apps01" FAKE_STATE="$WORK/state" FAKE_REPO="$WORK/github"
+STACK_DIR="$HUB_ROOT/hub-test"; LEDGER="$STACK_DIR/update/status/host-tasks.json"
+SHA=0123456789abcdef0123456789abcdef01234567
+mkdir -p "$WORK/bin" "$FAKE_STATE" "$FAKE_REPO/deploy/vps" "$FAKE_REPO/ops/servertaken" "$FAKE_REPO/backend/resources/servertaken"
+LIST="$REPO_SRC/backend/resources/servertaken/vps.txt"
+cp "$REPO_SRC/deploy/vps/servertaken.sh" "$FAKE_REPO/deploy/vps/"
+cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
+cp "$REPO_SRC/ops/servertaken/lib.sh" "$FAKE_REPO/ops/servertaken/"
+
+# Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
+for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving; do
+  cat >"$FAKE_REPO/ops/servertaken/$script.sh" <<'SH'
+#!/usr/bin/env bash
+name="$(basename "$0" .sh)"
+echo "${name%%-*} $*" >>"$FAKE_STATE/calls"
+echo "${name%%-*} ${REQUIRE_DISK_MIN_GB:-}" >>"$FAKE_STATE/disk"
+! grep -qx "${name%%-*}" "$FAKE_STATE/fail" 2>/dev/null || { echo "kapot"; exit 1; }
+case "$name $*" in
+  0001-*)
+    dir="$HUB_ROOT/$1"; mkdir -p "$dir/secrets" "$dir/repo/ops/servertaken"
+    cp "$FAKE_REPO"/ops/servertaken/*.sh "$dir/repo/ops/servertaken/"
+    [ -f "$dir/.env" ] || { printf 'APP_URL=%s\nAPP_DOMAIN=%s\nDB_MODE=%s\nINGRESS=%s\n' "$APP_URL" "$APP_DOMAIN" "$DB_MODE" "$INGRESS" >"$dir/.env"; : >"$dir/secrets/tunnel_token"; } ;;
+  0021-*sleutel-zetten) mkdir -p "$HUB_ROOT/$1/server/secrets"; cat >"$HUB_ROOT/$1/server/secrets/master-key" ;;
+esac
+SH
+done
+printf '#!/usr/bin/env bash\ncat "$FAKE_STATE/uid" 2>/dev/null || echo 0\n' >"$WORK/bin/id"
+printf '#!/usr/bin/env bash\n[ -e "$FAKE_STATE/units-active" ]\n' >"$WORK/bin/systemctl"
+cat >"$WORK/bin/curl" <<'SH'
+#!/usr/bin/env bash
+out=""; url=""
+while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; -m | -H) shift ;; http*) url="$1" ;; esac; shift; done
+echo "$url" >>"$FAKE_STATE/urls"
+[ ! -e "$FAKE_STATE/offline" ] || exit 22
+case "$url" in
+  https://api.github.com/repos/*/commits/master) printf '%s' 0123456789abcdef0123456789abcdef01234567 ;;
+  https://raw.githubusercontent.com/danieldh00/Aquatech/0123456789abcdef0123456789abcdef01234567/*) cp "$FAKE_REPO/${url#*/0123456789abcdef0123456789abcdef01234567/}" "$out" ;;
+  *) exit 22 ;;
+esac
+SH
+chmod +x "$WORK"/bin/*; export PATH="$WORK/bin:$PATH"
+printf 'tunnel%.0s' $(seq 1 12) >"$WORK/token"; echo een-hoofdsleutel-van-minstens-tweeendertig-tekens >"$WORK/key"
+export TUNNEL_TOKEN_FILE="$WORK/token" MASTER_KEY_FILE="$WORK/key"
+
+run() { : >"$FAKE_STATE/calls"; : >"$FAKE_STATE/urls"; env -u STACK -u TASKS_REF -u YES "${VARS[@]}" bash "$REPO_SRC/deploy/vps/servertaken.sh" "$@" </dev/null >"$WORK/out" 2>&1; }
+VARS=(APP_URL=https://hub.example.test)
+pass() { echo "ok - $*"; }
+fail() { echo "not ok - $*"; cat "$WORK/out" "$FAKE_STATE/calls"; exit 1; }
+calls() { cut -d' ' -f1 "$FAKE_STATE/calls" | tr '\n' ' '; }
+
+while IFS='|' read -r id title; do
+  [[ "$id" =~ ^[0-9]{3}-[a-z0-9-]+$ ]] && [ -n "$title" ] || fail "line of vps.txt: $id|$title"
+  grep -q "^vpstask_${id//-/_}()" "$REPO_SRC/deploy/vps/servertaken.sh" || fail "no function for $id"
+done <"$LIST"
+[ -z "$(cut -c1-3 "$LIST" | sort | uniq -d)" ] || fail "numbers in vps.txt are unique"
+pass "every task in vps.txt has the fixed form and its function"
+
+mkdir -p "$APPS01_DIR/pgdata"
+if run --yes; then fail "ran on apps01"; fi
+grep -q 'dit is apps01' "$WORK/out" || fail "apps01 message"
+rm -r "$APPS01_DIR/pgdata"; mkdir -p "$APPS01_DIR/secrets"
+run status || fail "a leftover key directory is not apps01"
+echo 1000 >"$FAKE_STATE/uid"; if run status; then fail "ran without root"; fi; rm "$FAKE_STATE/uid"
+touch "$FAKE_STATE/offline"; if run --yes; then fail "ran without GitHub"; fi
+grep -q 'servertaak 0011' "$WORK/out" || fail "private repository hint"; rm "$FAKE_STATE/offline"
+if run onzin; then fail "unknown action"; fi
+[ ! -e "$HUB_ROOT" ] || fail "nothing may be created"
+pass "refuses apps01, a normal user, an unknown action and an unreachable repository"
+
+run status || fail "status"
+[ "$(grep -c '\[ \]' "$WORK/out")" = "$(wc -l <"$LIST")" ] && [ ! -s "$FAKE_STATE/calls" ] || fail "status lists everything open and runs nothing"
+grep '^https://raw' "$FAKE_STATE/urls" | grep -qv "/$SHA/" && fail "raw files only at a fixed commit"
+if run; then :; fi
+[ ! -s "$FAKE_STATE/calls" ] || fail "nothing runs without a confirmation"
+pass "status changes nothing, a run needs a confirmation, every raw file is fetched at the commit"
+
+echo 0002 >"$FAKE_STATE/fail"
+if run --yes; then fail "a failing task must fail the run"; fi
+[ "$(calls)" = "0015 0001 0002 " ] || fail "stops at the failing task: $(calls)"
+grep -q '003-tunnel-token' "$LEDGER" || fail "earlier tasks recorded"
+grep -q '004-stack-starten' "$LEDGER" && fail "the failed task is not recorded"
+[ "$(cat "$STACK_DIR/secrets/tunnel_token")" = "$(cat "$WORK/token")" ] && [ "$(stat -c %a "$STACK_DIR/secrets/tunnel_token")" = 444 ] || fail "tunnel token stored 0444"
+grep -q "^0001 hub-test $SHA$" "$FAKE_STATE/calls" || fail "0001 at the commit"
+grep -q '^INGRESS=cloudflared$' "$STACK_DIR/.env" && grep -q '^APP_DOMAIN=hub.example.test$' "$STACK_DIR/.env" || fail "stand-alone stack settings"
+pass "a new server: tasks run in order, a failure stops the run and stays open"
+
+rm "$FAKE_STATE/fail"; VARS=()
+run --yes || fail "second run"
+[ "$(calls)" = "0001 0002 0006 0021 0021 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
+grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
+[ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
+node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 7 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
+grep -qF -e "$(cat "$WORK/token")" -e "$(cat "$WORK/key")" "$WORK/out" "$FAKE_STATE/calls" && fail "a secret was shown"
+run || fail "third run"
+grep -q 'Niets open' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "nothing left to do"
+pass "the next run finishes the open tasks; after that there is nothing to do"
+
+# The VPS as it was set up by hand before this command existed: no ledger, everything in place.
+rm "$LEDGER"; touch "$FAKE_STATE/units-active"; before="$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")"
+run --yes || fail "existing server"
+[ "$(calls)" = "0001 0015 0001 0002 0021 " ] || fail "existing server: $(calls)"
+[ "$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")" = "$before" ] || fail "settings and secrets unchanged"
+pass "a server that was set up by hand is taken over without touching its settings or secrets"
+
+run taak 0021 --diagnose || fail "taak"
+grep -qx '0021 hub-test --diagnose' "$FAKE_STATE/calls" || fail "taak passes the stack and the options"
+grep -qx "0001 hub-test $SHA" "$FAKE_STATE/calls" || fail "taak runs the newest version of the task"
+[ "$(tail -n2 "$FAKE_STATE/disk")" = "$(printf '0001 0\n0021 ')" ] || fail "the free-space limit is off for moving the checkout only"
+run taak 0011 --status || fail "taak without stack"
+grep -qx '0011 --status' "$FAKE_STATE/calls" || fail "0011 gets no stack"
+if run taak 0023 aan; then fail "a task for apps01"; fi
+if run taak ../x; then fail "not a number"; fi
+[ ! -s "$FAKE_STATE/calls" ] || fail "refused before anything ran"
+pass "taak runs one allowed server task on this stack, from the newest checkout"
+
+mkdir -p "$HUB_ROOT/hub-prod"
+if run status; then fail "two stacks"; fi
+VARS=(STACK=hub-prod); run status || fail "STACK chooses"
+sed -i 's/^DB_MODE=.*/DB_MODE=bestaand/' "$STACK_DIR/.env"; VARS=(STACK=hub-test)
+if run status; then fail "a stack on an existing database"; fi
+pass "two stacks need STACK; only a stack with its own database"
+echo "all vps-servertaken tests passed"

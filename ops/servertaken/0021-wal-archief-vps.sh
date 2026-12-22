@@ -42,7 +42,10 @@ env_default() { # <key> <value>
   printf '%s=%s\n' "$1" "$2" >>"$STACK_DIR/.env"
   log ".env: $1=$2"
 }
-if [ "$MODE" = --installeren ]; then
+# Without BACKUP_HOME in .env the key would land in the directory of apps01 (Melding: TAK-0335): use the stack's own.
+if [ -z "${OLD_APP_DIR:-}" ] && ! grep -qE '^BACKUP_HOME=' "$STACK_DIR/.env"; then OLD_APP_DIR="$STACK_DIR/server"; fi
+# Only once the key is there: 0002 reads BACKUP_HOME as "this stack has backups" and refuses to update without a key.
+if [ "$MODE" = --installeren ] && [ -s "${KEY_FILE:-${OLD_APP_DIR:-$(backup_home)}/secrets/master-key}" ]; then
   env_default BACKUP_HOME "$STACK_DIR/server"
   env_default BACKUP_CHAIN off
   env_default KEEP_HUB_DUMPS 1
@@ -62,8 +65,11 @@ set_key() {
   install -d -m 0700 "$OLD_APP_DIR" "$OLD_APP_DIR/secrets"
   local tmp
   tmp="$(mktemp "$OLD_APP_DIR/secrets/.sleutel-XXXXXX")"
-  log "plak de hoofdsleutel uit de wachtwoordkluis en sluit af met Ctrl-D"
-  head -c 4096 >"$tmp"
+  log "plak de hoofdsleutel uit de wachtwoordkluis (je ziet niets), druk op Enter en sluit af met Ctrl-D"
+  # Never on the screen: echo off while a terminal types the key, back on also after an interruption.
+  if [ -t 0 ]; then trap 'stty echo' EXIT; stty -echo; fi
+  head -c 4096 | tr -d '\r' >"$tmp"
+  if [ -t 0 ]; then stty echo; trap - EXIT; fi
   [ "$(tr -d '[:space:]' <"$tmp" | wc -c)" -ge 32 ] || { rm -f "$tmp"; die "sleutel te kort (minstens 32 tekens); niets opgeslagen"; }
   chmod 0400 "$tmp"; mv -f "$tmp" "$KEY_FILE"
   log "hoofdsleutel opgeslagen in $KEY_FILE (0400, alleen root); vingerafdruk $(sha256sum "$KEY_FILE" | cut -c1-12)"

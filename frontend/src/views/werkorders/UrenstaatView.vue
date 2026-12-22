@@ -22,7 +22,7 @@ import './workorders.css'
  * Excel download. Without the right `planning` the server only gives the own lines.
  */
 
-const canPlan = can('planning')
+const canPlan = can('planning.inzien')
 const from = ref(`${today().slice(0, 8)}01`)
 const to = ref(today())
 const userId = ref('')

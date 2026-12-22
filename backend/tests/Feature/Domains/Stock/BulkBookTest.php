@@ -30,7 +30,7 @@ final class BulkBookTest extends TestCase
         $this->getJson('/api/stock/book-sheet')->assertUnauthorized();
         $this->postJson('/api/stock/bulk-book', [])->assertUnauthorized();
 
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/stock/book-lines')->assertForbidden();
         $this->postJson('/api/stock/bulk-book', [])->assertForbidden();
     }

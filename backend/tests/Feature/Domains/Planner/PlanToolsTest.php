@@ -111,7 +111,7 @@ final class PlanToolsTest extends TestCase
         $plan->forceFill(['owner_id' => $owner->id, 'title' => 'Ander plan', 'data' => ['areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]])->save();
 
         $role = new Role;
-        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen'], 'locked' => false, 'is_default' => false])->save();
+        $role->forceFill(['key' => 'tekenaar', 'name' => 'Tekenaar', 'kind' => 'medewerker', 'rights' => ['plannen.bewerken'], 'locked' => false, 'is_default' => false])->save();
         $other = $this->tokensFor(User::factory()->withRole('tekenaar')->create())['access'];
         $this->callTool($other, 'plan_details', ['planId' => $plan->id])->assertOk()->assertJsonPath('result.isError', true);
         $this->app['auth']->forgetGuards();

@@ -24,7 +24,7 @@ final class FindCustomerTool implements McpTool
 
     public function rights(): array
     {
-        return ['offertes', 'klanten'];
+        return ['offertes.inzien', 'klanten.inzien'];
     }
 
     public function kind(): string
@@ -52,7 +52,7 @@ final class FindCustomerTool implements McpTool
             return ToolResult::error('Geef een zoekterm.');
         }
         $items = [];
-        foreach ($this->lookups->searchCustomers($search, self::RESULTS) as $customer) {
+        foreach ($this->lookups->searchCustomers($search, self::RESULTS, $call->user) as $customer) {
             $items[] = [
                 'id' => $customer->id, 'naam' => $customer->name, 'bedrijf' => $customer->company_name ?? '', 'email' => $customer->email ?? '',
                 'telefoon' => $customer->phone ?? '', 'adres' => self::address($customer->address),

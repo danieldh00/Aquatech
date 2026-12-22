@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Mcp\Tools\ToolInput;
 use App\Domains\Quotes\Quote;
+use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
@@ -36,13 +37,14 @@ final class McpLookups
      *
      * @return list<Customer>
      */
-    public function searchCustomers(string $search, int $limit): array
+    public function searchCustomers(string $search, int $limit, ?User $user): array
     {
+        $columns = SensitiveData::searchable(self::SEARCHED, $user);
         $query = Customer::query()->select(self::CUSTOMER_COLUMNS)->whereNull('archived_at')->whereNull('anonymized_at');
         foreach (array_slice(preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8) as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
-            $query->where(static function ($match) use ($pattern): void {
-                foreach (self::SEARCHED as $column) {
+            $query->where(static function ($match) use ($pattern, $columns): void {
+                foreach ($columns as $column) {
                     $match->orWhereLike($column, $pattern);
                 }
             });

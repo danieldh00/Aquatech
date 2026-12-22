@@ -107,9 +107,9 @@ const sorted = computed(() => {
   })
 })
 
-const canPlan = can('planning')
-const canLink = can('klanten')
-const canArchive = can('beheer')
+const canPlan = can('planning.bewerken')
+const canLink = can('klanten.bewerken+werkorders.bewerken')
+const canArchive = can('systeem.volledig')
 const ARCHIVE_OPTIONS = [
   { value: 'verberg', label: 'Archief verbergen' },
   { value: 'toon', label: 'Archief ook tonen' },
@@ -386,6 +386,7 @@ async function restore(id: string): Promise<void> {
         Koppel op naam
       </UiButton>
       <UiButton
+        v-if="can('werkorders.bewerken')"
         variant="primary"
         @click="router.push({ name: 'workorder', params: { id: 'nieuw' } })"
       >
@@ -419,7 +420,7 @@ async function restore(id: string): Promise<void> {
       <UiButton @click="router.push({ name: 'timesheet' })">
         Urenstaat
       </UiButton>
-      <UiButton @click="router.push({ name: 'planning' })">
+      <UiButton v-if="can('planning.inzien')" @click="router.push({ name: 'planning' })">
         Planning
       </UiButton>
     </div>

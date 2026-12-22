@@ -47,7 +47,7 @@ const defaultIndex = ref(0)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
-const canSave = computed(() => can('beheer'))
+const canSave = computed(() => can('instellingen.bewerken'))
 
 /** Fills the form from what the server stored. */
 function fill(config: LabelConfig): void {

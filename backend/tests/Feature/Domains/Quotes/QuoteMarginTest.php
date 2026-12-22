@@ -70,7 +70,7 @@ final class QuoteMarginTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->postJson('/api/quotes/margin', $this->draft())->assertForbidden();
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('offertes.bewerken')->create());
         $this->postJson('/api/quotes/margin', $this->draft())->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());

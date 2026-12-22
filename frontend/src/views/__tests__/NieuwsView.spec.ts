@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { stubFetch, type Routes } from '@/__tests__/fake-api'
+import { signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { newsFresh, newsPage, newsPinned } from '@/__tests__/news-fixtures'
 
 import NieuwsView from '../NieuwsView.vue'
@@ -26,6 +26,8 @@ function sentBody(fetchSpy: ReturnType<typeof vi.spyOn>, method: string): unknow
   const body = call?.[1]?.body
   return typeof body === 'string' ? JSON.parse(body) : null
 }
+
+beforeEach(() => signIn())
 
 describe('NieuwsView', () => {
   let restoreDialog: () => void

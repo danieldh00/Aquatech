@@ -3,6 +3,8 @@
 namespace App\Domains\StockCounts;
 
 use App\Domains\Stock\Quantity;
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
 use App\Support\Spreadsheet\XlsxWriter;
 
 /**
@@ -44,14 +46,14 @@ final class CountReport
     }
 
     /** The Excel file of a report. */
-    public function workbook(StockCount $count): string
+    public function workbook(StockCount $count, ?User $viewer = null): string
     {
         $report = $this->build($count);
         $totals = $report['totals'];
         $euro = static fn (int $cents): float => $cents / 100;
         $quantity = static fn (?int $units): ?float => $units === null ? null : $units / Quantity::SCALE;
 
-        return $this->writer->build([
+        return $this->writer->build(SensitiveData::sheets([
             ['name' => 'Samenvatting', 'header' => ['Onderdeel', 'Waarde'], 'rows' => [
                 ['Telling', $count->number],
                 ['Soort', $count->kind === StockCount::YEAR ? 'Jaartelling' : 'Tussentijdse telling'],
@@ -73,6 +75,8 @@ final class CountReport
                 ], $report['lines'])],
             ['name' => 'Ingaven', 'header' => ['Locatie', 'Artikelcode', 'Aantal', 'Tijdstip', 'Teller'],
                 'rows' => array_map(static fn (array $entry): array => [$entry['location'], $entry['code'], (float) $entry['quantity'], $entry['counted_at'], $entry['counted_by']], $report['entries'])],
-        ]);
+        ], [
+            SensitiveData::PURCHASE => ['Voorraadwaarde bij peildatum', 'Waarde van de verschillen', 'Prijs per eenheid', 'Waarde verschil'],
+        ], $viewer));
     }
 }

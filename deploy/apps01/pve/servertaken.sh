@@ -211,8 +211,10 @@ remote_ontwikkel_check() { # <aan|uit|testdata-opnieuw|testdata-weg>
   need_hub
   [[ -f "$(hub_task 0023-ontwikkelomgeving.sh)" ]] || { echo "FOUT: servertaak 0023 staat nog niet op de server; draai eerst: servertaken.sh openstaand" >&2; return 1; }
   local channel testdata
-  channel="$(grep -E '^IMAGE_CHANNEL=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2)"
-  testdata="$(grep -E '^TESTDATA=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2)"
+  # A stack that never set them has no IMAGE_CHANNEL/TESTDATA line: grep then exits 1, which under pipefail + set -e
+  # ended the script without a word. Missing means the defaults (master, uit).
+  channel="$(grep -E '^IMAGE_CHANNEL=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2 || true)"
+  testdata="$(grep -E '^TESTDATA=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2 || true)"
   echo "Nu: kanaal ${channel:-master}, testdata ${testdata:-uit}."
   case "${1:-}" in
     aan) [[ "$channel" == develop && "$testdata" == aan ]] && { echo "Staat al aan: niets te doen."; return 0; } ;;
@@ -224,7 +226,14 @@ remote_ontwikkel_check() { # <aan|uit|testdata-opnieuw|testdata-weg>
 }
 remote_ontwikkel_run() { # <aan|uit|testdata-opnieuw|testdata-weg>
   need_hub
-  bash "$(hub_task 0023-ontwikkelomgeving.sh)" "$HUB_STACK" "--${1:-}" || { echo "FOUT: servertaak 0023 --${1:-} mislukt (zie hierboven)." >&2; return 1; }
+  local option
+  case "${1:-}" in
+    aan) option=--aanzetten ;;
+    uit) option=--uitzetten ;;
+    testdata-opnieuw | testdata-weg) option="--$1" ;;
+    *) echo "FOUT: geef aan, uit, testdata-opnieuw of testdata-weg." >&2; return 1 ;;
+  esac
+  bash "$(hub_task 0023-ontwikkelomgeving.sh)" "$HUB_STACK" "$option" || { echo "FOUT: servertaak 0023 $option mislukt (zie hierboven)." >&2; return 1; }
 }
 
 # ---------- migraties ----------
@@ -309,6 +318,7 @@ HOST_TASK_IDS=(
   038-hersteltest-zonder-oude-app
   039-servertaken-audit-herstel
   040-servertaken-ontwikkelomgeving
+  041-servertaken-zelfde-commit
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -641,6 +651,12 @@ hosttask_039_servertaken_audit_herstel() {
 # 0023 arrives on the server. Only puts the servertaken of hub-prod on the fixed commit; switching apps01 to develop is a
 # separate, conscious step (`servertaken.sh ontwikkelomgeving aan`). Restarts nothing.
 hosttask_040_servertaken_ontwikkelomgeving() {
+  hosttask_039_servertaken_audit_herstel
+}
+
+# Task 041 (Melding: TAK-0336): servertaak 0002 only starts an app and a web image of the same commit. Only puts the
+# servertaken of hub-prod on the fixed commit. Restarts nothing.
+hosttask_041_servertaken_zelfde_commit() {
   hosttask_039_servertaken_audit_herstel
 }
 

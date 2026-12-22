@@ -116,7 +116,7 @@ final class BulkArticlesRequest extends FormRequest
 
     /**
      * The webshop terms to set (action `set`): the brand (`brand_clear` removes it) and the temporary price change in basis
-     * points, or `promo` = null to remove it. An absent key stays as it is.
+     * points, or `promo` = null to remove it (both only with the right for prices). An absent key stays as it is.
      *
      * @return array{brand?: string|null, promo?: array{kind: string, value: int, from: string|null, until: string|null}|null}
      */
@@ -127,6 +127,9 @@ final class BulkArticlesRequest extends FormRequest
             $terms['brand'] = null;
         } elseif ($this->filled('brand')) {
             $terms['brand'] = $this->string('brand')->trim()->toString();
+        }
+        if (! ArticleFields::mayPrice($this)) {
+            return $terms;
         }
         if ($this->boolean('promo_clear')) {
             $terms['promo'] = null;

@@ -2,11 +2,13 @@
 
 namespace App\Domains\Webshop\SalesShipments;
 
+use App\Domains\Team\SensitiveData;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Input of a sales shipment (Melding: TAK-0034); every field is optional on an update. The right `voorraad` is checked by the route.
+ * Input of a sales shipment (Melding: TAK-0034); every field is optional on an update. The right on `verkooporders` is checked by the route.
  */
 final class SalesShipmentRequest extends FormRequest
 {
@@ -24,7 +26,7 @@ final class SalesShipmentRequest extends FormRequest
         $time = ['sometimes', 'nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'];
         $create = $this->isMethod('POST');
 
-        return [
+        $rules = [
             'web_order_id' => [$create ? 'required_without:quote_id' : 'prohibited', 'nullable', 'uuid'],
             'quote_id' => [$create ? 'required_without:web_order_id' : 'prohibited', 'nullable', 'uuid'],
             'transport_mode' => ['sometimes', Rule::in(SalesShipment::MODES)],
@@ -48,6 +50,10 @@ final class SalesShipmentRequest extends FormRequest
             'mail_delivered' => ['sometimes', 'boolean'],
             'notes' => $short(4000),
         ];
+        $user = $this->user();
+
+        // What someone does not see (the phone number of the contact) is not written either, or saving would wipe it.
+        return SensitiveData::except($rules, $user instanceof User ? $user : null, 'webshop.sales-shipments.update');
     }
 
     /**

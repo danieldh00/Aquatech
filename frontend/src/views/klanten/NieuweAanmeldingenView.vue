@@ -10,6 +10,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { can } from '@/session'
 
 /**
  * Klanten > Nieuwe aanmeldingen (Prijsafspraken, ADR 0150): business sign-ups from the webshop with their VIES check.
@@ -152,6 +153,7 @@ onMounted(load)
       </template>
       <template #cell-action="{ row }">
         <UiButton
+          v-if="can('instellingen.bewerken')"
           variant="primary"
           :busy="busyId === row.id"
           @click="place(row)"

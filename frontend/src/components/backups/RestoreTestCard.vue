@@ -49,6 +49,8 @@ const historyColumns = [
   { key: 'message', label: 'Toelichting' },
 ]
 
+/** A server with a WAL archive (ADR 0165) has no room for the test: it runs on the Proxmox at home, on its own timer. */
+const remote = computed(() => (props.host?.wal ?? null) !== null)
 const steps = computed(() => props.run?.steps ?? [])
 const running = computed(() => props.run?.state === 'bezig')
 
@@ -96,7 +98,17 @@ function runKey(row: RestoreTestRun): string {
     @submit.prevent="submit"
   >
     <UiCard title="Hersteltest: van kaal tot live">
-      <p class="muted">
+      <p
+        v-if="remote"
+        class="muted"
+      >
+        De hersteltest draait elke zondag om 05:30 op de Proxmox, niet op deze server. Die haalt de nieuwste
+        back-ups op, zet ze terug in een los systeem zonder internet en meldt de uitslag hier.
+      </p>
+      <p
+        v-else
+        class="muted"
+      >
         De server zet de nieuwste back-up terug in een volledig los systeem (database, app, webserver en wachtrij) zonder
         internet, meet hoe lang het duurt tot alles gezond draait en controleert of inloggen en de winkel werken.
         Daarna wordt alles weer opgeruimd.
@@ -160,7 +172,7 @@ function runKey(row: RestoreTestRun): string {
       </p>
 
       <UiFormGrid
-        v-if="host !== null"
+        v-if="host !== null && !remote"
         :columns="3"
       >
         <label class="toggle">
@@ -201,7 +213,7 @@ function runKey(row: RestoreTestRun): string {
         </UiField>
       </UiFormGrid>
       <div
-        v-if="host !== null"
+        v-if="host !== null && !remote"
         class="actions"
       >
         <UiButton
@@ -246,6 +258,7 @@ function runKey(row: RestoreTestRun): string {
 <style scoped>
 .muted {
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .total {

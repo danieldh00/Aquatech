@@ -21,17 +21,17 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:visma'])->prefix('visma')->group(function (): void {
     Route::get('/', ShowVismaController::class)->name('visma.show');
     Route::get('/log', VismaLogController::class)->name('visma.log');
-    Route::put('/settings', UpdateVismaSettingsController::class)->name('visma.settings');
-    Route::put('/controls', UpdateVismaControlsController::class)->name('visma.controls');
-    Route::put('/app', UpdateVismaAppController::class)->name('visma.app');
+    Route::put('/settings', UpdateVismaSettingsController::class)->middleware('right:facturen.volledig')->name('visma.settings');
+    Route::put('/controls', UpdateVismaControlsController::class)->middleware('right:facturen.volledig')->name('visma.controls');
+    Route::put('/app', UpdateVismaAppController::class)->middleware('right:facturen.volledig')->name('visma.app');
     Route::get('/invoices/{invoice}', ShowVismaInvoiceController::class)->whereUuid('invoice')->name('visma.invoice');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:10,1,visma', 'right:facturen', 'module:visma'])->prefix('visma')->group(function (): void {
     Route::get('/options', VismaOptionsController::class)->name('visma.options');
-    Route::post('/connect', ConnectVismaController::class)->name('visma.connect');
-    Route::post('/callback', VismaCallbackController::class)->name('visma.callback');
-    Route::post('/disconnect', DisconnectVismaController::class)->name('visma.disconnect');
-    Route::post('/sync', SyncVismaController::class)->name('visma.sync');
-    Route::post('/invoices/{invoice}', PushVismaInvoiceController::class)->whereUuid('invoice')->name('visma.invoice.push');
+    Route::post('/connect', ConnectVismaController::class)->middleware('right:facturen.volledig')->name('visma.connect');
+    Route::post('/callback', VismaCallbackController::class)->middleware('right:facturen.volledig')->name('visma.callback');
+    Route::post('/disconnect', DisconnectVismaController::class)->middleware('right:facturen.volledig')->name('visma.disconnect');
+    Route::post('/sync', SyncVismaController::class)->middleware('right:facturen.boekhouding')->name('visma.sync');
+    Route::post('/invoices/{invoice}', PushVismaInvoiceController::class)->whereUuid('invoice')->middleware('right:facturen.boekhouding')->name('visma.invoice.push');
 });

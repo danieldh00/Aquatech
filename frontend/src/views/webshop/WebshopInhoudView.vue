@@ -11,6 +11,7 @@ import ImagesTab from './inhoud/ImagesTab.vue'
 import MenuEditor from './inhoud/MenuEditor.vue'
 import PagesTab from './inhoud/PagesTab.vue'
 import SiteForm from './inhoud/SiteForm.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './inhoud/content.css'
 
 /**
@@ -106,6 +107,7 @@ function choose(next: Tab): void {
       {{ notice.text }}
     </UiAlert>
 
+    <UiEditArea right="webshop.bewerken" :note="tab === 'menu'">
     <MenuEditor
       v-show="tab === 'menu'"
       :view="view"
@@ -113,13 +115,15 @@ function choose(next: Tab): void {
       @images="setImages"
       @notify="notify"
     />
+    </UiEditArea>
+    <UiEditArea v-if="tab === 'site'" right="webshop.bewerken" note>
     <SiteForm
-      v-if="tab === 'site'"
       :view="view"
       @adopt="adopt"
       @images="setImages"
       @notify="notify"
     />
+    </UiEditArea>
     <PagesTab
       v-else-if="tab === 'pages'"
       :view="view"

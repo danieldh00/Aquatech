@@ -31,6 +31,7 @@ import {
   type Milestone,
   type Timeline,
 } from '@/api/order-timeline'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /*
  * One purchase order in the mobile app (Melding: TAK-0036, screen proposal 2): the status buttons Bevestigd, Gereed
@@ -42,7 +43,7 @@ const props = defineProps<{ id: string }>()
 const MILESTONE_LABELS: Record<Milestone, string> = { bevestigd: 'Bevestigd', gereed: 'Gereed', verzonden: 'Verzonden' }
 const FIELD_OPTIONS = DATE_FIELDS.map((field) => ({ value: field, label: DATE_LABELS[field] }))
 
-const allowed = computed(() => can('pwa.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
+const allowed = computed(() => can('mobiel.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
 const order = ref<Order | null>(null)
 const timeline = ref<Timeline | null>(null)
 const failure = ref('')
@@ -179,100 +180,106 @@ onMounted(() => {
         Statusknoppen en datums zijn er alleen voor een besteld order dat nog niet helemaal binnen is.
       </UiAlert>
 
-      <UiCard title="Status">
-        <div
-          class="pwa-status"
-          role="group"
-          aria-label="Status"
-        >
-          <button
-            v-for="(milestone, index) in MILESTONES"
-            :key="milestone"
-            type="button"
-            class="pwa-status-button"
-            :class="{ 'is-reached': index <= reached }"
-            :aria-pressed="index <= reached"
-            :disabled="!active || busy !== ''"
-            @click="press(milestone)"
+      <UiEditArea right="inkoop.bewerken" note>
+        <UiCard title="Status">
+          <div
+            class="pwa-status"
+            role="group"
+            aria-label="Status"
           >
-            <strong>{{ MILESTONE_LABELS[milestone] }}</strong>
-            <span>{{ formatDate(timeline.dates[MILESTONE_FIELDS[milestone]]) }}</span>
-          </button>
-        </div>
-      </UiCard>
-
-      <UiCard
-        title="Datums"
-        start-open
-      >
-        <dl class="pwa-details">
-          <template
-            v-for="dateField in DATE_FIELDS"
-            :key="dateField"
-          >
-            <dt>{{ DATE_LABELS[dateField] }}</dt>
-            <dd>{{ formatDate(timeline.dates[dateField]) }}</dd>
-          </template>
-        </dl>
-        <form
-          v-if="editing"
-          class="pwa-form"
-          @submit.prevent="saveDate"
-        >
-          <UiField
-            v-slot="{ id: fieldId }"
-            label="Welke datum"
-          >
-            <UiSelect
-              :id="fieldId"
-              :model-value="field"
-              :options="FIELD_OPTIONS"
-              @update:model-value="onFieldChange"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId }"
-            label="Nieuwe datum"
-            hint="Leeg laten wist de datum."
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="day"
-              type="date"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId }"
-            label="Opmerking"
-            hint="Bijvoorbeeld wat de leverancier zei."
-          >
-            <UiTextarea
-              :id="fieldId"
-              v-model="note"
-              :maxlength="500"
-              :rows="3"
-            />
-          </UiField>
-          <div class="pwa-actions">
-            <UiButton
-              type="submit"
-              variant="primary"
-              :busy="busy === 'dates'"
+            <button
+              v-for="(milestone, index) in MILESTONES"
+              :key="milestone"
+              type="button"
+              class="pwa-status-button"
+              :class="{ 'is-reached': index <= reached }"
+              :aria-pressed="index <= reached"
+              :disabled="!active || busy !== ''"
+              @click="press(milestone)"
             >
-              Opslaan
-            </UiButton>
-            <UiButton @click="editing = false">
-              Annuleren
-            </UiButton>
+              <strong>{{ MILESTONE_LABELS[milestone] }}</strong>
+              <span>{{ formatDate(timeline.dates[MILESTONE_FIELDS[milestone]]) }}</span>
+            </button>
           </div>
-        </form>
-      </UiCard>
+        </UiCard>
+      </UiEditArea>
 
-      <OrderPhotosCard
-        :order-id="order.id"
-        base="order"
-        @added="reloadTimeline"
-      />
+      <UiEditArea right="inkoop.bewerken">
+        <UiCard
+          title="Datums"
+          start-open
+        >
+          <dl class="pwa-details">
+            <template
+              v-for="dateField in DATE_FIELDS"
+              :key="dateField"
+            >
+              <dt>{{ DATE_LABELS[dateField] }}</dt>
+              <dd>{{ formatDate(timeline.dates[dateField]) }}</dd>
+            </template>
+          </dl>
+          <form
+            v-if="editing"
+            class="pwa-form"
+            @submit.prevent="saveDate"
+          >
+            <UiField
+              v-slot="{ id: fieldId }"
+              label="Welke datum"
+            >
+              <UiSelect
+                :id="fieldId"
+                :model-value="field"
+                :options="FIELD_OPTIONS"
+                @update:model-value="onFieldChange"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId }"
+              label="Nieuwe datum"
+              hint="Leeg laten wist de datum."
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="day"
+                type="date"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId }"
+              label="Opmerking"
+              hint="Bijvoorbeeld wat de leverancier zei."
+            >
+              <UiTextarea
+                :id="fieldId"
+                v-model="note"
+                :maxlength="500"
+                :rows="3"
+              />
+            </UiField>
+            <div class="pwa-actions">
+              <UiButton
+                type="submit"
+                variant="primary"
+                :busy="busy === 'dates'"
+              >
+                Opslaan
+              </UiButton>
+              <UiButton @click="editing = false">
+                Annuleren
+              </UiButton>
+            </div>
+          </form>
+        </UiCard>
+      </UiEditArea>
+
+      <UiEditArea right="inkoop.bewerken">
+        <OrderPhotosCard
+          :order-id="order.id"
+          base="order"
+          @added="reloadTimeline"
+        />
+      </UiEditArea>
 
       <UiCard
         title="Logboek"

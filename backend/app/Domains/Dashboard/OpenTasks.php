@@ -31,17 +31,18 @@ final class OpenTasks
             return [];
         }
         $tasks = [];
-        if ($user->hasRight('planning') && $this->modules->isOn('planning')) {
+        if ($user->hasRight('planning.inzien') && $this->modules->isOn('planning')) {
             $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'open');
             $tasks[] = $this->task('in-te-plannen', 'Werkorders in te plannen', $query, '/planning', ['id', 'number', 'customer_name', 'title', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('beheer') && $this->modules->isOn('webshop')) {
+        if ($user->hasRight('verkooporders.inzien') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');
+            $amounts = $user->hasRight('gegevens.verkoopprijzen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro', 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('facturen') && $this->modules->isOn('webshop')) {
+        if ($user->hasRight('facturen.inzien') && $this->modules->isOn('webshop')) {
             // Orders on account (paid orders are invoiced at payment, so they are skipped) with a shipment older than 30 days that was never invoiced for real: still a concept or no invoice at all (TAK-0045).
             $query = $this->base('web_orders')->where('status', '!=', 'geannuleerd')->whereNull('paid_at')->whereExists(function (Builder $shipment): void {
                 $shipment->selectRaw('1')->from('web_order_shipments as s')->whereColumn('s.web_order_id', 'web_orders.id')->where('s.tenant_id', $this->tenancy->id())
@@ -56,17 +57,19 @@ final class OpenTasks
             $tasks[] = $this->task('nog-niet-gefactureerd', 'Geleverd, nog niet gefactureerd', $query, '/bestellingen', ['id', 'number', 'name', 'updated_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.substr(Cells::text($row, 'updated_at'), 0, 10), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('facturen') && $this->modules->isOn('facturen')) {
+        if ($user->hasRight('facturen.inzien') && $this->modules->isOn('facturen')) {
             // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
             $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'definitief')->whereNotNull('deposit')
                 ->whereNull('sent_at')->whereNull('paid_at')->whereNull('credited_at');
             $tasks[] = $this->task('aanbetaling-versturen', 'Aanbetalingsfacturen versturen', $query, '/facturen', ['id', 'number', 'customer_name', 'send_error'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => Cells::text($row, 'send_error') !== '' ? Cells::text($row, 'send_error') : 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('voorraad') && $this->modules->isOn('voorraad')) {
+        if ($user->hasRight('inkoop.inzien') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
+        }
+        if ($user->hasRight('artikelen.inzien') && $this->modules->isOn('voorraad')) {
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);
             $noSupplier = $this->base('articles')->whereIn('id', $this->stock->belowMinimumWithoutSupplier()->select('levels.article_id'));
             $tasks[] = $this->task('zonder-leverancier', 'Artikelen onder het minimum zonder voorkeursleverancier', $noSupplier, '/artikelen/voorraad?show=zonder-leverancier', [], null);

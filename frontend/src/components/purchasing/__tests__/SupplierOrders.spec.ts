@@ -1,8 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 import { orderDetail, orderId } from '@/__tests__/purchasing-fixtures'
 import { orderSchema } from '@/api/purchasing'
 
@@ -28,6 +28,8 @@ function router() {
     ],
   })
 }
+
+beforeEach(() => signIn())
 
 describe('SupplierOrderPanel', () => {
   afterEach(() => {
