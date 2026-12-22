@@ -255,6 +255,31 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   }
 
   /**
+   * What an open release pull request still misses, for example because an earlier run stopped halfway.
+   * @param {object} pull The pull request.
+   * @param {object} result Result of evaluate.
+   * @returns {string[]} Of 'label' and 'auto-merge'.
+   */
+  function missing(pull, result) {
+    const steps = [];
+    if (!result.hasNotes && !(pull.labels || []).some((label) => label.name === NO_NOTES_LABEL)) steps.push('label');
+    if (!result.workflows.length && !pull.auto_merge) steps.push('auto-merge');
+    return steps;
+  }
+
+  /**
+   * Adds the missing label and turns on auto-merge.
+   * @param {object} pull The pull request.
+   * @param {object} result Result of evaluate.
+   */
+  function settle(pull, result) {
+    const steps = missing(pull, result);
+    if (steps.includes('label')) api(`repos/${REPOSITORY}/issues/${pull.number}/labels`, { method: 'POST', body: { labels: [NO_NOTES_LABEL] } });
+    // REST has no public auto-merge call: this path exists only behind the GitHub proxy of the cloud sessions, where the hourly run runs.
+    if (steps.includes('auto-merge')) api(`repos/${REPOSITORY}/pulls/${pull.number}/ccr/auto_merge`, { method: 'PUT', body: { merge_method: 'merge' } });
+  }
+
+  /**
    * Opens the release pull request on a branch that stays on the checked commit, so later merges into develop wait.
    * @param {object} result Result of evaluate without blockers.
    * @returns {{number: number, url: string, auto: boolean}} The pull request; auto is false when the owner merges it.
@@ -265,10 +290,8 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     if (existing && existing.object.sha !== result.head) throw new Error(`branch ${branch} exists on another commit`);
     if (!existing) api(`repos/${REPOSITORY}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: result.head } });
     const pull = api(`repos/${REPOSITORY}/pulls`, { method: 'POST', body: { ...describe(result), head: branch, base: 'master' } });
-    if (!result.hasNotes) api(`repos/${REPOSITORY}/issues/${pull.number}/labels`, { method: 'POST', body: { labels: [NO_NOTES_LABEL] } });
-    const auto = !result.workflows.length;
-    if (auto) api(`repos/${REPOSITORY}/pulls/${pull.number}/ccr/auto_merge`, { method: 'PUT', body: { merge_method: 'merge' } });
-    return { number: pull.number, url: pull.html_url, auto };
+    settle(pull, result);
+    return { number: pull.number, url: pull.html_url, auto: !result.workflows.length };
   }
 
   /**
@@ -293,7 +316,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     return [...found].map(([code, version]) => ({ code, version }));
   }
 
-  return { evaluate, describe, openRelease, open, released, isAncestor };
+  return { evaluate, describe, openRelease, missing, settle, open, released, isAncestor };
 }
 
 /**
@@ -326,7 +349,17 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
   for (const change of result.changes.filter((entry) => !entry.codes.length)) print(`NO MELDING ${change.title}${change.mentions.length ? ` (mentions ${change.mentions.join(', ')})` : ''}`);
 
   if (current) {
+    if (!result.blockers.length && current.draft) {
+      print(`RELEASE PR ON HOLD (draft): ${current.html_url}`);
+      return 0;
+    }
     if (!result.blockers.length) {
+      const steps = gate.missing(current, result);
+      if (steps.length && !act) {
+        print(`RELEASE PR INCOMPLETE: ${current.html_url} misses ${steps.join(' and ')}; run again with --open`);
+        return 3;
+      }
+      gate.settle(current, result);
       print(`RELEASE PR OPEN: ${current.html_url} (${result.workflows.length ? 'the owner merges it: workflow files' : 'auto-merge'})`);
       return 0;
     }

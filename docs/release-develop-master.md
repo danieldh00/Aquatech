@@ -15,6 +15,10 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 2. `node scripts/release/release-gate.js --approvals open.json`. Says a line "status unknown"? Save the `get-request`
    answer of that melding too and add it with another `--approvals`.
 3. `READY`: run again with `--open`.
+4. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
+   (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
+
+To hold a release: set the release PR to draft. The gate leaves a draft alone.
 
 | Output | Action |
 |---|---|
@@ -22,6 +26,7 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 | `WAITS` | nothing; the tester or a builder is on it |
 | `REVERT TAK-x` | a builder reverts it, see below |
 | `MUST CLOSE` | run with `--open`; it closes the release PR |
+| `RELEASE PR INCOMPLETE` | run with `--open`; it adds the label or auto-merge that is missing |
 | `RELEASE PR OPEN` with a red check | a builder looks at it; fixes go through `develop`, then close this PR |
 | `SMOKE TEST FAILED` | report it to the owner right away |
 | `BLOCKED: ... conflicts with master` | a builder merges `master` into `develop` |

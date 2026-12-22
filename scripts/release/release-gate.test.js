@@ -204,13 +204,30 @@ test('an open release PR is checked on its own commit and closed when it loses i
   const world = makeWorld();
   const head = world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
   world.commit('develop', { 'd.txt': 'd' }, 'Twee', 'Melding: TAK-0002');
-  world.open.push({ number: 5, html_url: 'https://github.test/5', head: { ref: 'release/x', sha: head, repo: { full_name: 'danieldh00/Aquatech' } } });
+  world.open.push({ number: 5, auto_merge: {}, labels: [{ name: 'geen-releasenotes' }], html_url: 'https://github.test/5', head: { ref: 'release/x', sha: head, repo: { full_name: 'danieldh00/Aquatech' } } });
   assert.match(world.run([request('TAK-0001', 'te testen', LATER)], true).text, /RELEASE PR OPEN/);
   assert.deepStrictEqual(world.writes, []);
   assert.match(world.run([], true).text, /UNDECIDED/);
   assert.deepStrictEqual(world.writes, []);
   assert.strictEqual(world.run([request('TAK-0001', 'akkoord')], true).code, 3);
   assert.deepStrictEqual(world.writes, [['PATCH', 'pulls/5', { state: 'closed' }]]);
+});
+
+test('a release PR whose auto-merge call failed is reported and repaired by the next run; a draft is left alone', () => {
+  const world = makeWorld();
+  const head = world.commit('develop', { 'c.txt': 'c' }, 'Techniek', '');
+  const pull = { number: 5, html_url: 'https://github.test/5', labels: [], auto_merge: null, head: { ref: 'release/x', sha: head, repo: { full_name: 'danieldh00/aquatech' } } };
+  world.open.push(pull);
+  const dry = world.run([]);
+  assert.strictEqual(dry.code, 3);
+  assert.match(dry.text, /INCOMPLETE: .* misses label and auto-merge/);
+  assert.deepStrictEqual(world.writes, []);
+  pull.draft = true;
+  assert.match(world.run([], true).text, /ON HOLD/);
+  assert.deepStrictEqual(world.writes, []);
+  pull.draft = false;
+  assert.strictEqual(world.run([], true).code, 0);
+  assert.deepStrictEqual(world.writes.map(([, endpoint]) => endpoint), ['issues/5/labels', 'pulls/5/ccr/auto_merge']);
 });
 
 test('after the release the approved meldingen get the version; a failed smoke test is reported', () => {
