@@ -18,7 +18,7 @@ prerequisite. There is still exactly one organisation.
    backups, restore test) are outside it. **ENABLE without FORCE**: FORCE only matters for a role that owns the tables,
    which `app` never does; FORCE would put migrations and restores under the policy without protecting anything more.
 3. **How the organisation reaches PostgreSQL**: `App\Support\Tenancy\TenantDatabaseSession` registers a
-   `beforeExecuting` hook per connection and runs `set_config('app.tenant_id', <id>, false)` just before the first
+   `beforeExecuting` hook per connection and runs `set_config('app.tenant_id', <id>, false)` (since TAK-0337 one statement that also looks up the id) just before the first
    query of every new or re-established connection (web request, queue worker, scheduler, command). It is set again after
    a rollback that undid it (a `SET` inside a rolled-back transaction is rolled back by PostgreSQL). A connection that
    never queries (image build: `config:cache`, `route:cache`) never connects. Before `tenants` exists or has a row (a

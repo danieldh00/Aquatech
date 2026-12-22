@@ -103,8 +103,19 @@ resolve_or_die() {
   [ "$rc" -eq 0 ] || die "pull van $1:$IMAGE_CHANNEL mislukt"
   printf '%s' "$result"
 }
-new_app="$(resolve_or_die "$APP_IMAGE_REPO")" || exit 1
-new_web="$(resolve_or_die "$WEB_IMAGE_REPO")" || exit 1
+# images.yml moves the channel tag per image, seconds apart: a run in between would start a new API with an old SPA
+# (Melding: TAK-0336). Both images must come from the same commit; when they differ, look again
+# (3 attempts, HUB_PAIR_RETRY_DELAY seconds apart, default 20), then stop visibly without changing anything. An image
+# without a commit (built before images.yml set the label) is accepted.
+for attempt in 1 2 3; do
+  new_app="$(resolve_or_die "$APP_IMAGE_REPO")" || exit 1
+  new_web="$(resolve_or_die "$WEB_IMAGE_REPO")" || exit 1
+  app_commit="$(image_commit "$new_app")"; web_commit="$(image_commit "$new_web")"
+  if [ -z "$app_commit" ] || [ -z "$web_commit" ] || [ "$app_commit" = "$web_commit" ]; then break; fi
+  [ "$attempt" -lt 3 ] || die "app-image (${app_commit:0:7}) en web-image (${web_commit:0:7}) komen niet uit dezelfde commit; niets bijgewerkt, de volgende ronde kijkt opnieuw"
+  log "app-image (${app_commit:0:7}) en web-image (${web_commit:0:7}) komen niet uit dezelfde commit; opnieuw kijken over ${HUB_PAIR_RETRY_DELAY:-20}s"
+  sleep "${HUB_PAIR_RETRY_DELAY:-20}"
+done
 new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
 
 # Beheer > Systeem > Updates (servertaak 0006): what runs and what is available, as short build names (the commit the

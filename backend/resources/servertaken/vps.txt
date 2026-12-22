@@ -4,3 +4,4 @@
 004-stack-starten|Stack starten op de nieuwste versie
 005-updaten-vanuit-de-app|Updaten vanuit de app inrichten
 006-back-ups|Back-ups, WAL-archief en opruimen inrichten
+007-servertaken-zelfde-commit|Servertaken bijwerken: app en website altijd uit dezelfde versie
