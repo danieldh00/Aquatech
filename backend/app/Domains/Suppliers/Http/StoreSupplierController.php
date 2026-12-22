@@ -5,7 +5,6 @@ namespace App\Domains\Suppliers\Http;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Suppliers\SupplierCodes;
-use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;

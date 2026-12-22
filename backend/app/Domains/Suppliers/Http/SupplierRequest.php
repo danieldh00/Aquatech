@@ -6,7 +6,6 @@ use App\Domains\Suppliers\Supplier;
 use App\Domains\Suppliers\SupplierCodes;
 use App\Domains\Suppliers\SupplierContact;
 use App\Domains\Suppliers\SupplierText;
-use App\Domains\Team\Rights;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;

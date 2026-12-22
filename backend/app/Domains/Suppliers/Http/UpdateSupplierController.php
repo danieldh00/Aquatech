@@ -6,7 +6,6 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Suppliers\SupplierCodes;
-use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;

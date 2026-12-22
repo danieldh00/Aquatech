@@ -15,7 +15,7 @@ final class RightsPerDomainMigrationTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * @return array<string, array{list<string>, list<string>, list<string>}>  old rights, expected, never given
+     * @return array<string, array{list<string>, list<string>, list<string>}> old rights, expected, never given
      */
     public static function roles(): array
     {

@@ -6,7 +6,6 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\CodeChange\CodeChange;
-use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
