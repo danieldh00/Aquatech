@@ -38,7 +38,7 @@ final class SensitiveData
             'price_factor', 'default_factor', 'factor_price_cents',
         ],
         self::MARGIN => [
-            'margin_pct', 'margin_cents', 'margin_bp', 'new_margin_pct', 'profit_cents', 'after_freight_cents', 'after_freight_pct', 'min_margin_bp', 'below_cost',
+            'margin_pct', 'margin_cents', 'margin_bp', 'new_margin_pct', 'profit_cents', 'after_freight_cents', 'after_freight_pct', 'min_margin_bp', 'markup_bp', 'below_cost',
         ],
     ];
 
@@ -108,6 +108,30 @@ final class SensitiveData
     }
 
     /**
+     * An array without the fields this user does not see, for example the rules of a form: what someone does not see,
+     * that person cannot change either.
+     *
+     * @template TValue
+     *
+     * @param  array<string, TValue>  $values
+     * @return array<string, TValue>
+     */
+    public static function except(array $values, ?User $user, string $route): array
+    {
+        $hidden = self::hiddenFields($user, $route);
+
+        return array_filter($values, static fn (string $name): bool => ! self::matches($name, $hidden), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * @param  array<string, true>  $hidden
+     */
+    private static function matches(string $name, array $hidden): bool
+    {
+        return isset($hidden[$name]) || (isset($hidden[self::ANY_AMOUNT]) && str_ends_with($name, '_cents'));
+    }
+
+    /**
      * Removes the hidden fields from decoded JSON, at any depth.
      *
      * @param  array<string, true>  $hidden
@@ -127,7 +151,7 @@ final class SensitiveData
         }
         foreach (get_object_vars($data) as $name => $value) {
             $name = (string) $name;
-            if (isset($hidden[$name]) || (isset($hidden[self::ANY_AMOUNT]) && str_ends_with($name, '_cents'))) {
+            if (self::matches($name, $hidden)) {
                 unset($data->{$name});
             } elseif (is_array($value) || $value instanceof \stdClass) {
                 $data->{$name} = self::strip($value, $hidden);

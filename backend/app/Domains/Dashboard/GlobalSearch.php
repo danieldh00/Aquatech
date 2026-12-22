@@ -3,6 +3,7 @@
 namespace App\Domains\Dashboard;
 
 use App\Domains\Settings\Modules;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Query\Builder;
@@ -48,8 +49,10 @@ final class GlobalSearch
         $groups = [];
 
         if ($this->allowed($user, 'klanten.inzien', null)) {
-            $rows = $this->base('customers')->whereNull('archived_at')->tap(fn ($q) => $this->match($q, $words, ['name', 'company_name', 'email', 'phone']))
-                ->orderBy('name')->limit(self::PER_GROUP)->get(['id', 'name', 'company_name', 'email', 'phone']);
+            // Without the right on contact details they are not shown and not searched either (a hit would confirm them).
+            $contact = SensitiveData::hides(SensitiveData::CONTACT, $user) ? [] : ['email', 'phone'];
+            $rows = $this->base('customers')->whereNull('archived_at')->tap(fn ($q) => $this->match($q, $words, ['name', 'company_name', ...$contact]))
+                ->orderBy('name')->limit(self::PER_GROUP)->get(['id', 'name', 'company_name', ...$contact]);
             $this->push($groups, 'klanten', 'Klanten', $this->items($rows, '/klanten/', static fn (object $row): array => [Cells::text($row, 'name'), [Cells::text($row, 'company_name'), Cells::text($row, 'email'), Cells::text($row, 'phone')]]));
         }
         if ($this->allowed($user, 'offertes.inzien', 'offertes')) {
@@ -71,7 +74,8 @@ final class GlobalSearch
             $q = $this->base('invoices');
             $this->match($q, $words, ['number', 'customer_name']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('invoice_date')->limit(self::PER_GROUP)->get(['id', 'number', 'customer_name', 'status', 'total_cents']);
-            $this->push($groups, 'facturen', 'Facturen', $this->items($rows, '/facturen/', static fn (object $row): array => [Cells::text($row, 'number') !== '' ? Cells::text($row, 'number') : 'Concept', [Cells::text($row, 'customer_name'), Cells::text($row, 'status'), number_format(Cells::int($row, 'total_cents') / 100, 2, ',', '.')]]));
+            $amounts = ! SensitiveData::hides(SensitiveData::SALES, $user);
+            $this->push($groups, 'facturen', 'Facturen', $this->items($rows, '/facturen/', static fn (object $row): array => [Cells::text($row, 'number') !== '' ? Cells::text($row, 'number') : 'Concept', [Cells::text($row, 'customer_name'), Cells::text($row, 'status'), $amounts ? number_format(Cells::int($row, 'total_cents') / 100, 2, ',', '.') : '']]));
         }
         if ($this->allowed($user, 'artikelen.inzien', 'voorraad')) {
             $q = $this->base('articles')->whereNull('archived_at');

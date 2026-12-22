@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Route;
  * Orderpick (ADR 0055): the orders to pick, one order, the pick itself (one shipment), the packing slip and the label
  * of a shipment. Right `orderpick` (role Picker; beheerders have it too), module `orderpick`. The picker never gets
  * prices or the address in JSON; the address is only on the packing slip and the label.
- * DPD (ADR 0056): the connection in Beheer > Koppelingen, right `beheer`.
+ * DPD (ADR 0056): the connection in Beheer > Koppelingen, right `instellingen`.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick', 'right:magazijn', 'module:orderpick'])->prefix('orderpick')->group(function (): void {
     Route::get('/orders', ListPickOrdersController::class)->name('orderpick.orders.index');

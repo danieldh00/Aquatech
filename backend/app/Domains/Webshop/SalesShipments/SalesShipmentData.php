@@ -55,7 +55,7 @@ final class SalesShipmentData
     }
 
     /**
-     * Whether the signed-in user may see freight, revenue and margin: right `nacalculatie` and the module on.
+     * Whether the signed-in user may see freight, revenue and margin: right `gegevens.marges` and the module on.
      */
     private function mayShowInternal(): bool
     {

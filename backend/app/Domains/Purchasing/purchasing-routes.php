@@ -55,7 +55,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Purchasing (ADR 0035): purchase orders, receipts, the purchase proposal with automatic proposals and supplier price
- * lists. Everything needs the right `voorraad`, as in the old application.
+ * lists. Everything follows the domain `inkoop`.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:inkoop'])->prefix('purchasing')->group(function (): void {
     Route::get('/orders', ListOrdersController::class)->name('purchasing.orders.index');

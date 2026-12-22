@@ -16,7 +16,7 @@ bump: minor        (optional; only patch or minor, default patch)
 ---
 
 ## Nieuws
-- [voorraad, beheer] Wat een gebruiker merkt, in gewone taal. Tussen [..] de rechten die het punt mogen zien.
+- [voorraad.inzien, beheer] Wat een gebruiker merkt, in gewone taal. Tussen [..] de rechten die het punt mogen zien.
 - Zonder haakjes ziet iedereen het punt.
 
 ## Changelog
@@ -24,6 +24,6 @@ Technische beschrijving (markdown), komt onder "## <versie>" in CHANGELOG.md.
 ```
 
 - `## Nieuws` may be empty or missing (a change without a visible effect); `## Changelog` is required.
-- The rights between `[..]` are keys of `backend/app/Domains/Team/Rights.php`.
+- The rights between `[..]` are keys of `backend/app/Domains/Team/Rights.php`, usually `<domain>.inzien` (ADR 0168).
 - Docs or CI only, without effect on the app: give the PR the label `geen-releasenotes`; then no file is needed.
 - Only the owner raises a major version, by hand.

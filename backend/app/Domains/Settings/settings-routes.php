@@ -19,7 +19,7 @@ use App\Domains\Settings\Http\UpdateThemeController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Beheer > Instellingen, Modules, Kleuren, Documentopmaak and Captcha en spam: only with the right `beheer` (2FA mandatory with it).
+ * Beheer > Instellingen, Modules, Kleuren, Documentopmaak and Captcha en spam: only with the right `instellingen` (2FA mandatory with it).
  */
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('admin')->group(function (): void {
     Route::get('/settings', ShowSettingsController::class)->name('settings.index');
@@ -49,7 +49,7 @@ Route::middleware(['throttle:120,1,theme-css'])->group(function (): void {
     Route::get('/theme.css', ThemeCssController::class)->name('settings.theme-css');
 });
 
-/* AI-kosten: Beheer > Systeem > AI-kosten. Read only, right `beheer`. */
+/* AI-kosten: Beheer > Systeem > AI-kosten. Read only, right `instellingen`. */
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('admin/ai-usage')->group(function (): void {
     Route::get('/', ShowAiUsageController::class)->name('ai-usage.show');
     Route::get('/export', ExportAiUsageController::class)->name('ai-usage.export');

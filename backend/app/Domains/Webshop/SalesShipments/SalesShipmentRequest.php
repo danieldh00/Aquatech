@@ -6,7 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Input of a sales shipment (Melding: TAK-0034); every field is optional on an update. The right `voorraad` is checked by the route.
+ * Input of a sales shipment (Melding: TAK-0034); every field is optional on an update. The right on `verkooporders` is checked by the route.
  */
 final class SalesShipmentRequest extends FormRequest
 {

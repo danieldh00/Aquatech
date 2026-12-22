@@ -50,14 +50,14 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,go-express-orders', 'right:ink
     Route::post('/transport-orders/{transportOrder}/go/cancel', [GoController::class, 'cancel'])->whereUuid('transportOrder')->name('purchasing.transport-orders.go.cancel');
 });
 
-// Ship tracking by AIS (TAK-0088): the connection is set in Beheer > Koppelingen, so it needs the right `beheer`.
+// Ship tracking by AIS (TAK-0088): the connection is set in Beheer > Koppelingen, so it needs the right `instellingen`.
 Route::middleware(['auth:sanctum', 'throttle:30,1,ais-stream', 'right:instellingen'])->prefix('admin/ais-stream')->group(function (): void {
     Route::get('/', [AisStreamController::class, 'show'])->name('admin.ais-stream.show');
     Route::put('/', [AisStreamController::class, 'update'])->name('admin.ais-stream.update');
     Route::post('/test', [AisStreamController::class, 'test'])->middleware('throttle:5,1,ais-stream-test')->name('admin.ais-stream.test');
 });
 
-// GO! Express link (TAK-0035): set in Beheer > Koppelingen, so it needs the right `beheer`.
+// GO! Express link (TAK-0035): set in Beheer > Koppelingen, so it needs the right `instellingen`.
 Route::middleware(['auth:sanctum', 'throttle:30,1,go-express', 'right:instellingen'])->prefix('admin/go-express')->group(function (): void {
     Route::get('/', [GoController::class, 'settings'])->name('admin.go-express.show');
     Route::put('/', [GoController::class, 'saveSettings'])->name('admin.go-express.update');

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes\Http;
 
+use App\Domains\Team\SensitiveData;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -14,7 +15,7 @@ final class QuoteSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'number_prefix' => ['nullable', 'string', 'max:12', 'regex:/^[0-9A-Za-z._\/-]*$/'],
             'valid_days' => ['required', 'integer', 'min:1', 'max:365'],
             'hourly_rate_cents' => ['required', 'integer', 'min:0', 'max:10000000'],
@@ -29,5 +30,8 @@ final class QuoteSettingsRequest extends FormRequest
             'mail_text' => ['nullable', 'string', 'max:4000'],
             'deposit_invoice' => ['required', 'boolean'],
         ];
+
+        // Someone who does not see an amount cannot change it either: what is sent is not used, the stored value stays.
+        return SensitiveData::except($rules, $this->user(), 'quotes.settings');
     }
 }

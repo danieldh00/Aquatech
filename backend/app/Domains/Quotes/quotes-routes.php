@@ -35,7 +35,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/preview', PreviewQuoteController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.preview');
     Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
-    Route::put('/settings', [QuoteSettingsController::class, 'update'])->name('quotes.settings.update');
+    Route::put('/settings', [QuoteSettingsController::class, 'update'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.settings.update');
     Route::get('/templates', [QuoteTemplatesController::class, 'index'])->name('quotes.templates');
     Route::put('/templates', [QuoteTemplatesController::class, 'save'])->middleware('module:offertesjablonen')->name('quotes.templates.save');
     Route::delete('/templates/{template}', [QuoteTemplatesController::class, 'destroy'])->middleware('module:offertesjablonen')->name('quotes.templates.destroy');
@@ -58,7 +58,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/{quote}/order', [QuoteOrderController::class, 'store'])->whereUuid('quote')->name('quotes.order');
 });
 
-// The follow-up of quotes without an answer (ADR 0133): Beheer > Instellingen, so the right `beheer`.
+// The follow-up of quotes without an answer (ADR 0133): Beheer > Instellingen, so the right `instellingen`.
 Route::middleware(['auth:sanctum', 'throttle:60,1,offerte-opvolging', 'right:instellingen'])->prefix('admin/quote-follow-up')->group(function (): void {
     Route::get('/', [QuoteFollowUpController::class, 'show'])->name('quotes.follow-up');
     Route::put('/', [QuoteFollowUpController::class, 'update'])->name('quotes.follow-up.update');

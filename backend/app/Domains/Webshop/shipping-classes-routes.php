@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Shipping classes of the webshop (Melding: TAK-0080, ADR 0152): the classes, island postcodes and category defaults
- * in Beheer > Webshop > Verzenden (right `beheer`), and the class per article on the article screen (right `voorraad`,
+ * in Beheer > Webshop > Verzenden (right `instellingen`), and the class per article on the article screen (right `artikelen`,
  * like the rest of that screen). The module switches follow the paths (ModuleRoutes). The editors of quotes (right
- * `offertes`) and manual orders (right `beheer`, like that screen) calculate the class cost of their lines.
+ * `offertes`) and manual orders (right `verkooporders`, like that screen) calculate the class cost of their lines.
  */
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('webshop')->group(function (): void {
     Route::get('/shipping-classes', [ShippingClassesController::class, 'show'])->name('webshop.shipping-classes.show');
