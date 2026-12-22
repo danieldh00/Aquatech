@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.101.8',
+      date: '2026-12-22',
+      title: 'Testdata voor de ontwikkelomgeving',
+      items: [],
+    },
+    {
       version: '1.101.7',
       date: '2026-12-22',
       title: 'Scanner werkt op iPhone, etiketten met QR-code',
