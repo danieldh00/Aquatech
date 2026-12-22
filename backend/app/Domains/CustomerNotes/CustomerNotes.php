@@ -39,7 +39,7 @@ final class CustomerNotes
         if ($forUserId !== null) {
             $recipient = User::query()->with('role')->whereKey($forUserId)->first();
             if (! $recipient instanceof User || ! self::mayHandle($recipient)) {
-                throw ValidationException::withMessages(['for_user_id' => 'Deze collega kan klantnotities niet afhandelen.']);
+                throw ValidationException::withMessages(['for_user_id' => 'Deze collega kan geen klantnotities ontvangen.']);
             }
         }
         $note = new CustomerNote;
@@ -167,10 +167,10 @@ final class CustomerNotes
         ];
     }
 
-    /** A colleague who reads and handles customer notes: an active user whose role has the right `klanten`. */
+    /** A colleague a note can be for: active, handles notes (`klanten`) and gets the push of the topic (`pwa.klanten`). */
     private static function mayHandle(User $user): bool
     {
-        return ! $user->isDisabled() && $user->hasRight('klanten');
+        return ! $user->isDisabled() && $user->hasRight('klanten') && $user->hasRight('pwa.klanten');
     }
 
     private static function customerName(Customer $customer): string
