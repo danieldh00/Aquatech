@@ -23,4 +23,4 @@ container after a final backup.
 - Still open: drop the old schema `aquatech` (only after Daniël's OK, via a servertaak with a backup first).
 - Still open: old database scripts in `deploy/apps01/` (`local-db.sh`, `pitr-restore.sh`, `wal-setup.sh`, `runtime-role.sh`, `update.sh`, `setup-app-update.sh`) and the subcommands `update`/`migraties`/`status` of `pve/servertaken.sh` still target the old app; WAL/PITR checks still read schema `aquatech`. Needs a short design (retarget to `hub-prod` and schema `hub`, or retire), because WAL/PITR and the fixed command are live.
 - Still open: guard hooks in `.claude/hooks/` carry rules for hub/ paths (harmless, never match); changing hooks needs Daniël's OK.
-- Still open: `ops/docker/web/egress.proef.conf` stays until `ops/smoke-test.sh` stops checking it.
+- Done in TAK-0337: `ops/docker/web/egress.proef.conf` and its check in `ops/smoke-test.sh` removed.

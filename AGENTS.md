@@ -22,7 +22,7 @@ Webshop = `/` (Laravel + Inertia SSR with Vue pages), the app = `/app/` (Vue SPA
 | `changes/` | release-notes fragments (see `changes/README.md`) |
 | `docs/` | `features/` (one file per feature), `adr/`, `stand/` (status per PR), `omzetting/` (conversion records, frozen) |
 | `tests/smoke/` | Playwright smoke tests against the live site (`rooktests.yml`) |
-| `.github/workflows/` | `app-ci.yml`, `e2e.yml`, `guards.yml`, `semgrep.yml`, `images.yml`, `security.yml`, `version.yml`, `release.yml`, `rooktests.yml`, `claude-review.yml` |
+| `.github/workflows/` | `app-ci.yml`, `e2e.yml`, `guards.yml`, `semgrep.yml`, `images.yml`, `security.yml`, `version.yml`, `release.yml`, `rooktests.yml`, `claude-review.yml`, `codeql.yml`, `ghcr-opruimen.yml` |
 
 ## Commands
 ```sh
@@ -58,8 +58,6 @@ If Daniël must do something on the server, **never give him a loose command**. 
 - Never tokens or secrets in logs, audit or frontend.
 
 - **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit) and `graphify-guard.sh` points you to the graph on Grep/Read; docs: `graphify section "<heading>"`; see `CLAUDE.md`, section Graphify.
-
-- **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit); see `CLAUDE.md`, section Graphify.
 
 ## Deploy in brief
 Every master push builds `aquatech-app` and `aquatech-web` (`images.yml`, `:master` + `:<sha>`, signed, Trivy-scanned). On apps01 the stack `hub-prod` (`/opt/aquatech-hub/hub-prod`) pulls new images every 15 minutes with servertaak 0002 (backup and migration dry run first, rollback on a failed start). `release.yml` turns changes/ fragments into the version and news. The database runs in the container `aquatech-postgres` (schema `hub`; the old schema `aquatech` is dropped after a final dump by servertaak 0014, Melding: TAK-0205) with daily encrypted backups and WAL archiving; the tunnel points to `http://hub-web:8080`. Time zone Europe/Amsterdam.

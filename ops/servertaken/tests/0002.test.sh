@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TASK="$HERE/../0002-stack-bijwerken.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
-export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state" HUB_SIGN_RETRY_DELAY=0 OLD_APP_DIR="$WORK/old" READY_POLL_SEC=0
+export HUB_ROOT="$WORK/root" FAKE_STATE="$WORK/state" HUB_SIGN_RETRY_DELAY=0 HUB_PAIR_RETRY_DELAY=0 OLD_APP_DIR="$WORK/old" READY_POLL_SEC=0
 STACK_DIR="$HUB_ROOT/hub-test"
 mkdir -p "$STACK_DIR/repo/ops" "$STACK_DIR/secrets" "$WORK/bin" "$FAKE_STATE"
 for name in app_key db_migrate_password db_app_password; do echo secret >"$STACK_DIR/secrets/$name"; done
@@ -33,7 +33,17 @@ case "$1" in
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1
     [[ "${@: -1}" != *aquatech:* ]] || exit 9; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
-  image) echo "${@: -1}@sha256:$(cat "$FAKE_STATE/digest")" | sed 's/:master@/@/' ;;
+  image)
+    # The commit of an image (label or APP_VERSION): $FAKE_STATE/commit-app and commit-web; absent = no label. With
+    # commit-web-later the first answer is old and the next one is that file.
+    if [[ "$*" == *image.revision* ]]; then
+      case "${@: -1}" in
+        */app@*) echo; [ ! -e "$FAKE_STATE/commit-app" ] || echo "APP_VERSION=0.0.0-$(cat "$FAKE_STATE/commit-app")" ;;
+        *) cat "$FAKE_STATE/commit-web" 2>/dev/null; [ ! -e "$FAKE_STATE/commit-web-later" ] || mv "$FAKE_STATE/commit-web-later" "$FAKE_STATE/commit-web" ;;
+      esac
+      exit 0
+    fi
+    echo "${@: -1}@sha256:$(cat "$FAKE_STATE/digest")" | sed 's/:master@/@/' ;;
   network) case "$2" in inspect) grep -qx "$3" "$FAKE_STATE/networks" 2>/dev/null ;; *) exit 0 ;; esac ;;
   inspect) case "$*" in *Health*) echo healthy ;; *) echo postgres:17 ;; esac ;;
   exec)
@@ -265,4 +275,18 @@ set_env TESTDATA uit; : >"$FAKE_STATE/compose"; echo "$NEW2" >"$FAKE_STATE/diges
 if grep -q 'testdata:vullen' "$FAKE_STATE/compose"; then fail "TESTDATA=uit must skip the test data"; fi
 set_env IMAGE_CHANNEL master; sed -i '/^TESTDATA=/d' "$STACK_DIR/.env"
 pass "develop channel: own tag, develop or master signature, test data only with TESTDATA=aan"
+# App and web from different commits (Melding: TAK-0336): looked at again, then refused without any change.
+OLD_COMMIT=$(printf '1%.0s' {1..40}); NEW_COMMIT=$(printf '2%.0s' {1..40})
+echo "$NEW1" >"$FAKE_STATE/digest"; echo "$NEW_COMMIT" >"$FAKE_STATE/commit-app"; echo "$OLD_COMMIT" >"$FAKE_STATE/commit-web"
+n=$(ups); before="$(cat "$STACK_DIR/images.env")"
+if run --force; then fail "images of different commits must not start"; fi
+grep -q 'komen niet uit dezelfde commit; niets bijgewerkt' "$WORK/out" || fail "different commits reported"
+[ "$(ups)" = "$n" ] && [ "$(cat "$STACK_DIR/images.env")" = "$before" ] || fail "different commits must change nothing"
+if grep -q "$NEW1" "$STACK_DIR/images.failed.env" 2>/dev/null; then fail "different commits is not a failed image"; fi
+echo "$NEW_COMMIT" >"$FAKE_STATE/commit-web-later"
+run --force || fail "the web tag moved in the meantime: update"
+grep -q "$NEW1" "$STACK_DIR/images.env" || fail "same commit starts"
+rm "$FAKE_STATE/commit-web"; run --force || fail "an image without a commit label is accepted"
+rm "$FAKE_STATE/commit-app"
+pass "app and web must come from the same commit; a tag that is still moving is waited for"
 echo "all 0002 tests passed"

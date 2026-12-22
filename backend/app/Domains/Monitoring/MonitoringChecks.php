@@ -17,6 +17,7 @@ use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -366,7 +367,9 @@ final class MonitoringChecks
     }
 
     /**
-     * The queue worker runs when no job waits longer than the threshold (framework table `jobs`, no tenant column).
+     * The queue workers run when no job waits longer than the threshold (framework table `jobs`, no tenant column). A job
+     * on the queue for long work may wait longer while the worker of that queue is busy: a Drive copy or check takes up
+     * to an hour and the scheduled Mollie and GO! rounds line up behind it (Melding: TAK-0337).
      *
      * @param  MonitoringConfig  $config
      * @return Result
@@ -374,7 +377,13 @@ final class MonitoringChecks
     private function queue(array $config): array
     {
         $limit = $config['thresholds']['queue_max_minutes'];
-        $oldest = DB::table('jobs')->whereNull('reserved_at')->min('available_at');
+        $longQueue = config()->string('queue.connections.database_long.queue');
+        $longBusy = DB::table('jobs')->where('queue', $longQueue)
+            ->where('reserved_at', '>', CarbonImmutable::now()->getTimestamp() - config()->integer('queue.connections.database_long.retry_after'))
+            ->exists();
+        $oldest = DB::table('jobs')->whereNull('reserved_at')
+            ->when($longBusy, fn (Builder $query) => $query->where('queue', '!=', $longQueue))
+            ->min('available_at');
         if (! is_numeric($oldest)) {
             return self::ok();
         }

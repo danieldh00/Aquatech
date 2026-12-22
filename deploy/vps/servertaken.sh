@@ -155,6 +155,12 @@ vpstask_006_back_ups() {
   task 0021-wal-archief-vps.sh "$STACK" --installeren
 }
 
+# Newer server tasks on a stack that already runs. The run itself moved the checkout to TASKS_REF just before (0001); this
+# only checks that it arrived. A next change to a server task gets such a line in vps.txt too.
+vpstask_007_servertaken_zelfde_commit() { # Melding: TAK-0336: 0002 only starts an app and a web image of the same commit
+  grep -q 'image_commit' "$STACK_DIR/repo/ops/servertaken/lib.sh" || die "de servertaken van $STACK zijn niet bijgewerkt"
+}
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
