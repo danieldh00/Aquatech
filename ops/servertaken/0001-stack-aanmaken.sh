@@ -63,8 +63,10 @@ secret db_app_password 'openssl rand -hex 24'
 optional_secret graph_client_secret
 
 if [ ! -f "$STACK_DIR/.env" ]; then
-  channel=master; [ "$STACK" = hub-prod ] && channel=stable
-  # Overstap vóór de eerste release: de overstap-servertaak geeft IMAGE_CHANNEL=master mee.
+  # Every stack follows `master`: images.yml publishes no other channel yet (Melding: TAK-0329; a default of `stable`
+  # for hub-prod made a rebuild on a bare server fail on a tag that does not exist). IMAGE_CHANNEL=stable is still
+  # accepted for the day that channel is published.
+  channel=master
   case "${IMAGE_CHANNEL:-}" in master | stable) channel="$IMAGE_CHANNEL" ;; '') ;; *) die "IMAGE_CHANNEL moet master of stable zijn" ;; esac
   ( umask 077
     sed -e "s#^STACK_NAME=.*#STACK_NAME=$STACK#" \

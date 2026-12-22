@@ -88,7 +88,7 @@ pass "second run is idempotent: only the checkout moves, secrets and .env stay"
 run APP_URL=https://hub.example.test APP_DOMAIN=hub.example.test DB_MODE=bestaand DB_HOST=postgres \
   DB_NETWORK=oud_default OLD_APP_NETWORK=oud_default -- hub-prod "$SHA" || fail "bestaand run"
 PROD="$HUB_ROOT/hub-prod"
-for line in STACK_NAME=hub-prod IMAGE_CHANNEL=stable DB_MODE=bestaand DB_HOST=postgres DB_NETWORK=oud_default \
+for line in STACK_NAME=hub-prod IMAGE_CHANNEL=master DB_MODE=bestaand DB_HOST=postgres DB_NETWORK=oud_default \
   OLD_APP_NETWORK=oud_default; do
   grep -qx "$line" "$PROD/.env" || fail "prod .env line $line"
 done

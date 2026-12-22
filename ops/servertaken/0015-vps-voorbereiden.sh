@@ -18,8 +18,7 @@ MODE="${1:-}"
 case "$MODE" in '' | --controleren) ;; *) die "onbekende optie $MODE (gebruik --controleren of niets)" ;; esac
 CHECK_ONLY=0; [ "$MODE" = --controleren ] && CHECK_ONLY=1
 
-# Same fixed version and SHA-256 as host task 011 (deploy/apps01/pve/servertaken.sh). COSIGN_URL/COSIGN_SHA256/COSIGN_BIN only for tests.
-COSIGN_VERSION="v3.1.4"
+# cosign: fixed version and SHA-256 in lib.sh (install_cosign).
 # Docker's apt signing key (fingerprint published at docs.docker.com); the key file is refused when it differs.
 DOCKER_KEY_FPR="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
@@ -57,21 +56,6 @@ install_docker() {
 }
 step "Docker met compose-plugin" 'command -v docker >/dev/null && docker compose version >/dev/null 2>&1' install_docker
 
-install_cosign() {
-  local arch sha url dir bin="${COSIGN_BIN:-/usr/local/bin/cosign}"
-  case "$(uname -m)" in
-    x86_64 | amd64) arch=amd64; sha=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa ;;
-    aarch64 | arm64) arch=arm64; sha=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2 ;;
-    *) die "onbekende processorarchitectuur $(uname -m)" ;;
-  esac
-  url="${COSIGN_URL:-https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-$arch}"
-  sha="${COSIGN_SHA256:-$sha}"
-  dir="$(mktemp -d)"
-  curl -fsSL -m 300 "$url" -o "$dir/cosign" || { rm -rf "$dir"; die "ophalen van cosign mislukt"; }
-  [ "$(sha256sum "$dir/cosign" | cut -d' ' -f1)" = "$sha" ] || { rm -rf "$dir"; die "de SHA-256 van cosign klopt niet; niet geïnstalleerd"; }
-  install -m 755 "$dir/cosign" "$bin"; rm -rf "$dir"
-  "$bin" version >/dev/null 2>&1 || die "cosign start niet na de installatie"
-}
 step "cosign $COSIGN_VERSION" 'command -v cosign >/dev/null 2>&1 || [ -x "${COSIGN_BIN:-/nonexistent}" ]' install_cosign
 
 install_firewall() {

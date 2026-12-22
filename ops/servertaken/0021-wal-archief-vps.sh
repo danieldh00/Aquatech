@@ -167,7 +167,8 @@ case "$MODE" in
     for unit in hub-wal.timer hub-pg-dump.timer hub-back-ups.timer hub-back-up-aanvraag.path hub-back-ups-zichtbaar.path hub-schijfruimte.timer; do
       printf '  %-30s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
     done
-    echo "  hoofdsleutel: $([ -s "$KEY_FILE" ] && echo aanwezig || echo ONTBREEKT) ($KEY_FILE)"
+    # The fingerprint to compare with the Proxmox (0022 --diagnose) and the vault; never the key itself.
+    echo "  hoofdsleutel: $([ -s "$KEY_FILE" ] && echo "aanwezig, vingerafdruk $(sha256sum "$KEY_FILE" | cut -c1-12)" || echo ONTBREEKT) ($KEY_FILE)"
     echo "  archive_mode: $(prod_psql -c 'SHOW archive_mode' 2>/dev/null | head -n1)"
     echo "  archiver: $(prod_psql -c 'SELECT archived_count, failed_count, last_archived_wal, last_failed_wal FROM pg_stat_archiver' 2>/dev/null | head -n1)"
     echo "  spool: $(find "$WAL_SPOOL_DIR" -maxdepth 1 -type f 2>/dev/null | wc -l) bestanden"
