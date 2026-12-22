@@ -210,7 +210,8 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
    */
   function describe(result) {
     const line = (change) => `- ${change.title}${change.pull && !change.title.includes(`#${change.pull}`) ? ` (#${change.pull})` : ''}`;
-    const approved = result.verdicts.map((verdict) => `- ${verdict.code}: akkoord van ${verdict.by}${verdict.via ? ` via ${verdict.via}` : ''}`);
+    // Public repository: never the approver's name here, that stays in the dashboard.
+    const approved = result.verdicts.map((verdict) => `- ${verdict.code}: akkoord${verdict.via ? ` via ${verdict.via}` : ''}`);
     const technical = result.changes.filter((change) => !change.codes.length).map((change) => `${line(change)}${change.mentions.length ? ` (noemt ${change.mentions.join(', ')})` : ''}`);
     const codes = [...new Set(result.verdicts.flatMap((verdict) => [verdict.code, verdict.via]).filter(Boolean))];
     const block = (heading, items) => (items.length ? `\n## ${heading}\n${items.join('\n')}\n` : '');

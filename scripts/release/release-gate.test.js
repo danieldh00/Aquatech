@@ -99,7 +99,8 @@ test('everything approved: one PR on the frozen commit, merge commit, technical 
   const [ref, pull, merge] = world.writes;
   assert.deepStrictEqual([ref[1], ref[2].sha], ['git/refs', head]);
   assert.match(pull[2].head, /^release\/2026-12-22-/);
-  assert.match(pull[2].body, /release-codes: TAK-0001 -->[\s\S]*TAK-0001: akkoord van Tester[\s\S]*Techniek \(#101\) \(noemt TAK-0009\)/);
+  assert.match(pull[2].body, /release-codes: TAK-0001 -->[\s\S]*TAK-0001: akkoord\n[\s\S]*Techniek \(#101\) \(noemt TAK-0009\)/);
+  assert.doesNotMatch(pull[2].body, /Tester/); // public repository: no names
   assert.deepStrictEqual(merge, ['PUT', 'pulls/900/ccr/auto_merge', { merge_method: 'merge' }]);
 });
 
