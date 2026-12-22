@@ -34,10 +34,11 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       stack: ${{ steps.delen.outputs.stack }}
+      release_volgt: ${{ steps.fragmenten.outputs.release_volgt }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -71,12 +72,22 @@ jobs:
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
           deel stack ops/docker/app/Dockerfile '^(backend|frontend|ops)/'
+      # A master push that still carries changes/ fragments gets its version within ~10 minutes from release.yml, which
+      # then starts this workflow again. Publishing now too would roll out every merge twice (Melding: TAK-0336).
+      # develop has no version bump, so it always publishes.
+      - name: Volgt er nog een release?
+        id: fragmenten
+        run: |
+          volgt=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/master ] \
+            && [ -n "$(find changes -maxdepth 1 -name '*.md' ! -name README.md 2>/dev/null)" ]; then volgt=true; fi
+          echo "release_volgt=$volgt" | tee -a "$GITHUB_OUTPUT"
 
   # Draait code uit de PR en krijgt daarom alleen leesrechten.
   bouwen:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.stack == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -124,9 +135,10 @@ jobs:
   # commit-SHA, ondertekent ze en zet pas daarna de tag `master` (kanaal van hub-test en hub-proef, ops/servertaken/0002). Draait geen PR-code,
   # dus hier mag `packages: write`. Een release (`stable`) komt pas bij de overstap.
   publiceren:
-    needs: bouwen
+    needs: [wijzigingen, bouwen]
     # master and develop each publish their own channel tag (ADR 0167); the servers check the signing branch per channel.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    # Not for a push the version bump still follows: the run after the bump publishes (step `fragmenten`).
+    if: needs.wijzigingen.outputs.release_volgt != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0159)
     timeout-minutes: 30
     permissions:
@@ -155,6 +167,8 @@ jobs:
           platforms: linux/amd64
           tags: |
             ghcr.io/danieldh00/aquatech-app:${{ github.sha }}
+          # Servertaak 0002 only starts an app and a web image with the same commit (Melding: TAK-0336).
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           push: true
           cache-from: type=gha,scope=stack-app
       - name: Web-image pushen
@@ -166,6 +180,8 @@ jobs:
           platforms: linux/amd64
           tags: |
             ghcr.io/danieldh00/aquatech-web:${{ github.sha }}
+          # Servertaak 0002 only starts an app and a web image with the same commit (Melding: TAK-0336).
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           push: true
           cache-from: type=gha,scope=stack-web
       # Signed on digest, like release.yml does for the old app (B-03). Servertaak 0002 only starts images whose
@@ -202,7 +218,7 @@ jobs:
     name: images
     if: always()
     needs: [wijzigingen, bouwen, publiceren]
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

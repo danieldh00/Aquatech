@@ -25,7 +25,7 @@ jobs:
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       claude: ${{ steps.delen.outputs.claude }}
@@ -74,7 +74,7 @@ jobs:
   hooks:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.claude == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -93,7 +93,7 @@ jobs:
   ops:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.ops == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -114,7 +114,7 @@ jobs:
   deploy:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.deploy == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -123,7 +123,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      # The tests move out of hub/ in the main TAK-0201 PR; until it merges there is nothing here to run.
       - name: Tests van de hostscripts
         run: |
           shopt -s nullglob
@@ -135,7 +134,7 @@ jobs:
   release:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.release == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -144,14 +143,11 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      # The tooling moves out of hub/ in the main TAK-0201 PR; until it merges Hub CI's old checks are gone and this skips.
       - name: Tests van de release-tooling
         run: |
-          if [ ! -f scripts/release/release-notes.js ]; then echo "Nog geen scripts/release/."; exit 0; fi
           node --test scripts/release/*.test.js
       - name: Fragmenten en releasebestanden kloppen
         run: |
-          if [ ! -f scripts/release/release-notes.js ]; then echo "Nog geen scripts/release/."; exit 0; fi
           node scripts/release/release-notes.js --check
 
   # Workflow-only PRs skip the heavy jobs (tests, e2e, image build, Semgrep); this cheap lint is their check instead.
@@ -159,7 +155,7 @@ jobs:
   workflows:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.workflows == 'true'
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -175,7 +171,7 @@ jobs:
     name: guards
     if: always()
     needs: [wijzigingen, hooks, ops, deploy, release, workflows]
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs
