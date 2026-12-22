@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Composition;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Stock\Quantity;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Composed products (ADR 0174, Melding: TAK-0373): which articles one is made of, with the checks and the amounts for
@@ -101,7 +102,7 @@ final class Compositions
         if ($articleId !== null && in_array($articleId, $ids, true)) {
             return ArticleText::get('composition_self');
         }
-        if ($articleId !== null && ($users = $this->usedIn([$articleId])[$articleId] ?? []) !== []) {
+        if ($articleId !== null && ($users = $this->usedIn([$articleId], true)[$articleId] ?? []) !== []) {
             return ArticleText::get('composition_is_part', ['codes' => implode(', ', $users)]);
         }
         $articles = Article::query()->select(['id', 'code', 'is_group', 'archived_at'])->whereIn('id', $ids)->get()->keyBy('id');
@@ -126,18 +127,54 @@ final class Compositions
     }
 
     /**
-     * The codes of the active composed products each article is a part of; an article that is no part is left out.
+     * Why these articles cannot come out of the archive together: a composed product needs parts that are active (or come
+     * back in the same go) and that are not composed themselves. An article without a problem is left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, string>
+     */
+    public function restoreProblems(array $articleIds): array
+    {
+        $parts = $this->partsOf($articleIds);
+        $partIds = array_values(array_unique(array_column(array_merge(...array_values($parts)), 'article_id')));
+        if ($partIds === []) {
+            return [];
+        }
+        $composed = $this->partsOf($partIds);
+        $articles = Article::query()->select(['id', 'code', 'archived_at'])->whereIn('id', $partIds)->get()->keyBy('id');
+        $problems = [];
+        foreach ($parts as $articleId => $lines) {
+            foreach ($lines as $line) {
+                $part = $articles->get($line['article_id']);
+                $problem = match (true) {
+                    isset($composed[$line['article_id']]) => 'composition_nested',
+                    $part?->archived_at !== null && ! in_array($line['article_id'], $articleIds, true) => 'composition_restore_part',
+                    default => null,
+                };
+                if ($problem !== null) {
+                    $problems[$articleId] = ArticleText::get($problem, ['code' => $part->code ?? '']);
+                    break;
+                }
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * The codes of the active composed products each article is a part of, or also the archived ones; an article that is
+     * no part is left out.
      *
      * @param  list<string>  $articleIds
      * @return array<string, list<string>>
      */
-    public function usedIn(array $articleIds): array
+    public function usedIn(array $articleIds, bool $withArchived = false): array
     {
         if ($articleIds === []) {
             return [];
         }
         $rows = ArticleComponent::query()->whereIn('component_id', $articleIds)->get(['article_id', 'component_id']);
-        $codes = Article::query()->whereIn('id', $rows->pluck('article_id')->unique())->whereNull('archived_at')->orderBy('code')->pluck('code', 'id');
+        $codes = Article::query()->whereIn('id', $rows->pluck('article_id')->unique())->when(! $withArchived, static fn (Builder $query): Builder => $query->whereNull('archived_at'))->orderBy('code')->pluck('code', 'id');
         $used = [];
         foreach ($rows as $row) {
             $code = $codes->get($row->article_id);

@@ -693,7 +693,9 @@ final class Picking
         }
         $budget = new StockBudget($units, $parts);
         $progress = [];
-        foreach ($order->lines as $line) {
+        // Loose articles first, as the reservation and the shipment do (StockBudget::takeAll).
+        $composed = array_filter($order->lines, static fn (PickOrderLine $line): bool => isset($parts[$line->articleId ?? '']));
+        foreach (array_diff_key($order->lines, $composed) + $composed as $index => $line) {
             $done = $shipped[$line->id] ?? 0;
             $remaining = max(0, $line->qty - $done);
             // A line without a stock article (labour, discount, free code) books no stock and is always deliverable.
@@ -706,10 +708,11 @@ final class Picking
                     $assembled[$line->articleId] = max(0, $assembled[$line->articleId] - $remaining * $line->stockPer);
                 }
             }
-            $progress[] = ['shipped' => $done, 'remaining' => $remaining, 'ready' => $ready, 'to_make' => $toMake];
+            $progress[$index] = ['shipped' => $done, 'remaining' => $remaining, 'ready' => $ready, 'to_make' => $toMake];
         }
+        ksort($progress);
 
-        return $progress;
+        return array_values($progress);
     }
 
     /**

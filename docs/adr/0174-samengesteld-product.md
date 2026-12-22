@@ -10,7 +10,7 @@ the parts were never booked off, and the purchase proposal did not see that part
 ## Decision
 1. **An article is a composed product when it has rows in `article_components`**; there is no flag that can disagree with them. One
    level only: a part is an ordinary article, never a group or a composed product. A part of an active composed product cannot be
-   archived or deleted.
+   archived or deleted, and an archived composed product only comes back when its parts are active and not composed themselves.
 2. **The database keeps the prices.** Article prices are written in many places (form, bulk, import, price list, receipt,
    proposal), partly with query-builder updates. Triggers therefore set the cost price (always) and the sale price (price mode
    `onderdelen`: the parts plus `composition_fixed_cents`). Each part is rounded to cents, so the total is the sum of the lines on the

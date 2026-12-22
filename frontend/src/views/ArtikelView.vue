@@ -120,7 +120,7 @@ const form = ref<ArticleFormState>({
   parts: [],
   fixed: '',
 })
-const composition = useComposition(form)
+const composition = useComposition(form, () => article.value?.composition ?? null)
 const priceErrors = ref<Record<string, string>>({})
 const saving = useSubmit()
 const acting = useSubmit()

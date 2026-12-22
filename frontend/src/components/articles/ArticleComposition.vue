@@ -86,6 +86,7 @@ function remove(row: PartFormRow): void {
               v-model="row.quantity"
               inputmode="decimal"
               autocomplete="off"
+              :disabled="!can('artikelen.prijzen')"
               :aria-label="`Aantal ${row.code}`"
             />
             {{ row.unit }}
@@ -111,13 +112,17 @@ function remove(row: PartFormRow): void {
         </template>
       </UiTable>
       <ArticlePicker
+        v-if="can('artikelen.prijzen')"
         class="picker"
         kind="any"
         label="+ Artikel toevoegen (code of naam)"
         :exclude-ids="chosen"
         @pick="add"
       />
-      <div class="card-actions">
+      <div
+        v-if="can('artikelen.prijzen')"
+        class="card-actions"
+      >
         <UiButton
           type="submit"
           variant="primary"

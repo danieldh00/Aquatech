@@ -8,7 +8,9 @@ use App\Domains\Stock\ComponentDemand;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
+use App\Domains\Stock\StockOrderStock;
 use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\WebshopOn;
@@ -146,5 +148,34 @@ final class ComposedOrderTest extends TestCase
         $this->assertStringNotContainsString('composition', (string) $catalogue->getContent());
         $this->assertStringNotContainsString('to_make', (string) $catalogue->getContent());
         $this->assertSame(0, StockMovement::query()->where('article_id', $set->id)->where('kind', StockMovement::ISSUE)->count());
+    }
+
+    public function test_a_fraction_of_a_composed_product_counts_as_delivered_itself_and_a_cancel_returns_it_assembled(): void
+    {
+        ['set' => $set, 'a' => $a, 'b' => $b] = $this->set('0', '10', '10');
+        $order = WebOrder::query()->findOrFail($this->placeOrder([['code' => 'A', 'qty' => 1]]));
+        $stock = $this->app->make(StockOrderStock::class);
+
+        $stock->issueFractions($order, [['article_id' => $set->id, 'hundredths' => 150]]);
+        $this->assertSame([0.0, 7.0, 9.25], [$this->onHand($set), $this->onHand($a), $this->onHand($b)]);
+        $this->assertSame([$order->number => [$set->id => 150]], $stock->issuedFractions([$order->number]));
+
+        $stock->returnFractions($order);
+        $this->assertSame([1.5, 7.0, 9.25], [$this->onHand($set), $this->onHand($a), $this->onHand($b)]);
+        $this->assertSame([], $stock->issuedFractions([$order->number]));
+    }
+
+    public function test_the_pick_list_gives_a_shared_part_to_the_loose_line_first(): void
+    {
+        ['a' => $a] = $this->set('0', '4', '10');
+        $order = $this->placeOrder([['code' => 'SET', 'qty' => 1], ['code' => 'A', 'qty' => 2]]);
+        // Two of the four A are gone since the order.
+        StockLevel::query()->where('article_id', $a->id)->update(['on_hand' => 2]);
+
+        $lines = $this->getJson("/api/orderpick/orders/{$order}")->assertOk()->json('order.lines');
+        $this->assertIsArray($lines);
+        $ready = array_column($lines, 'ready', 'code');
+        ksort($ready);
+        $this->assertSame(['A' => 2, 'SET' => 0], $ready);
     }
 }

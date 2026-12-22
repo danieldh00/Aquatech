@@ -173,4 +173,47 @@ final class ArticleCompositionTest extends TestCase
         $this->postJson("/api/articles/{$id}/archive")->assertSuccessful();
         $this->postJson("/api/articles/{$part}/archive")->assertSuccessful();
     }
+
+    public function test_an_archived_composed_product_cannot_come_back_nested_or_without_its_parts(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $parts = $this->parts();
+        $id = $this->composed($parts);
+        $part = $parts[0]['article_id'];
+        $loose = $this->part('LOS', 100, 200);
+        $this->postJson("/api/articles/{$id}/archive")->assertSuccessful();
+
+        // Still a part of the archived product, so it cannot become composed itself.
+        $this->putJson("/api/articles/{$part}", $this->articleInput(['code' => 'KRAAN', 'components' => [['article_id' => $loose->id, 'quantity' => '1']]]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['components']);
+
+        $this->postJson("/api/articles/{$part}/archive")->assertSuccessful();
+        $this->postJson("/api/articles/{$id}/restore")->assertUnprocessable()->assertJsonValidationErrors(['article']);
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$id]])->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $id);
+        $this->assertNotNull(Article::query()->findOrFail($id)->archived_at);
+
+        // Together with the part, or after it, the product comes back.
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$id, $part]])->assertOk()->assertJsonPath('done', 2)->assertJsonPath('blocked', []);
+        $this->postJson("/api/articles/{$id}/archive")->assertSuccessful();
+        $this->postJson("/api/articles/{$id}/restore")->assertOk()->assertJsonPath('archived', false);
+    }
+
+    public function test_a_group_does_not_come_back_with_a_composed_sub_article_that_misses_a_part(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $part = $this->part('LOS', 100, 200);
+        $group = new Article;
+        $group->forceFill(['code' => 'GROEP', 'name' => 'Groep', 'unit' => 'st', 'is_group' => true])->save();
+        $sub = $this->part('SUB', null, null);
+        $sub->forceFill(['group_id' => $group->id])->save();
+        (new ArticleComponent)->forceFill(['article_id' => $sub->id, 'component_id' => $part->id, 'quantity' => '1', 'sort' => 1])->save();
+        $this->postJson("/api/articles/{$group->id}/archive")->assertSuccessful();
+        $this->postJson("/api/articles/{$part->id}/archive")->assertSuccessful();
+
+        $this->postJson("/api/articles/{$group->id}/restore")->assertUnprocessable();
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$group->id]])->assertOk()->assertJsonPath('blocked.0.id', $group->id);
+        $this->postJson("/api/articles/{$part->id}/restore")->assertOk();
+        $this->postJson("/api/articles/{$group->id}/restore")->assertOk();
+        $this->assertNull($sub->refresh()->archived_at);
+    }
 }

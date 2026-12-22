@@ -259,7 +259,7 @@ final class StockLedger
     }
 
     /**
-     * The parts looked up, in the order in which their stock rows are locked.
+     * The parts looked up, in the order of the composition. Whoever books more than one line calls lockArticles() first.
      *
      * @param  list<array{article_id: string, quantity: int}>  $parts
      * @return list<array{0: ArticleBrief, 1: int}>

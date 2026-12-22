@@ -122,6 +122,7 @@ return [
     'composition_unknown' => 'Een van de onderdelen bestaat niet (meer). Verwijder de regel en kies het artikel opnieuw.',
     'composition_part_group' => ':code is een artikelgroep: kies een subartikel.',
     'composition_nested' => ':code is zelf een samengesteld product en kan geen onderdeel zijn.',
+    'composition_restore_part' => 'Onderdeel :code is gearchiveerd. Zet dat artikel eerst terug.',
     'composition_part_archived' => ':code is gearchiveerd en kan geen onderdeel zijn.',
     'composition_needed' => 'Optellen uit de onderdelen kan alleen bij een samengesteld product.',
     'composition_in_use' => 'Dit artikel is een onderdeel van :codes. Haal het daar eerst uit de samenstelling.',

@@ -66,6 +66,8 @@ async function open(loaded: Record<string, unknown>) {
 
 const saved = () => bodies.find((call) => call.method === 'PUT' && call.url.endsWith(`/api/articles/${articleId}`))?.body as Record<string, unknown> | undefined
 
+const previews = () => bodies.filter((call) => call.url.includes('/composition/preview')).length
+
 describe('ArtikelView: samengesteld product', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
@@ -89,8 +91,12 @@ describe('ArtikelView: samengesteld product', () => {
     expect(values).toContain('€ 28,60')
     expect(values).toContain('€ 1,80')
     expect(wrapper.text()).not.toContain('Eigen factor')
+    // What is saved came with the article; only a change asks the server.
+    expect(previews()).toBe(0)
 
     await wrapper.get('input[aria-label="Aantal BUIS"]').setValue('1,25')
+    await vi.advanceTimersByTimeAsync(400)
+    expect(previews()).toBe(1)
     await wrapper.findAll('form').find((form) => form.text().includes('Samenstelling'))?.trigger('submit')
     await flushPromises()
     expect(saved()).toMatchObject({ price_mode: 'onderdelen', composition_fixed_cents: 2500, components: [{ article_id: partId, quantity: '1.25' }] })
@@ -115,6 +121,15 @@ describe('ArtikelView: samengesteld product', () => {
     await flushPromises()
     // It already had a sale price, so that stays until the user chooses to add up.
     expect(saved()).toMatchObject({ price_mode: 'vast', sale_price_cents: 250, components: [{ article_id: otherId, quantity: '1' }] })
+  })
+
+  it('only shows the parts to who may not change prices, without asking the server', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['artikelen.inzien', 'gegevens.artikelprijzen'] }] }))
+    const wrapper = await open(article({ price_mode: 'onderdelen', composition }))
+    expect(wrapper.text()).toContain('BUIS')
+    expect(wrapper.text().replace(/\s/g, ' ')).toContain('€ 3,60')
+    expect(wrapper.find('.picker').exists()).toBe(false)
+    expect(previews()).toBe(0)
   })
 
   it('makes it a normal article again when the checkbox goes off', async () => {

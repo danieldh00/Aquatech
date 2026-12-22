@@ -52,8 +52,10 @@ final class ShowStockArticleController
         foreach (StockReservation::query()->select(['id', 'article_id', 'work_order_id', 'web_order_id', 'quantity', 'updated_at'])->where('article_id', $found['id'])->orderBy('created_at')->get() as $reservation) {
             $reservations[] = ReservationData::of($reservation);
         }
-        foreach ($demand->ofPart($found['id']) as $held) {
-            $reservations[] = ReservationData::ofPart($held, $articles->codeOf($held['composed_id']) ?? '');
+        $holding = $demand->ofPart($found['id']);
+        $composed = $articles->byIds(array_values(array_unique(array_column($holding, 'composed_id'))));
+        foreach ($holding as $held) {
+            $reservations[] = ReservationData::ofPart($held, $composed[$held['composed_id']]['code'] ?? '');
         }
         $assembly = $stock->assembly($found['id']);
 

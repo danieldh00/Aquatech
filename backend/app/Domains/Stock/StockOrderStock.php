@@ -78,6 +78,8 @@ final class StockOrderStock implements OrderStock
         foreach ($lines as $line) {
             $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['hundredths'];
         }
+        // Making pieces books their parts too: lock those rows in a fixed order.
+        $this->ledger->lockArticles(array_keys($this->compositions->stockPartsOf(array_keys($wanted))));
         foreach ($wanted as $articleId => $hundredths) {
             try {
                 $this->ledger->book($articleId, -$hundredths * intdiv(Quantity::SCALE, 100), StockMovement::ISSUE, self::fractionSource($order), 'Offerte '.$order->number, null);
@@ -94,7 +96,7 @@ final class StockOrderStock implements OrderStock
 
     public function returnFractions(WebOrder $order): void
     {
-        $booked = StockMovement::query()->where('source', self::fractionSource($order))->groupBy('article_id')
+        $booked = StockMovement::query()->where('source', self::fractionSource($order))->where('kind', '<>', StockMovement::ASSEMBLY)->groupBy('article_id')
             ->selectRaw('article_id, sum(quantity) as moved')->get();
         foreach ($booked as $row) {
             $sum = $row->getAttribute('moved');
@@ -112,7 +114,8 @@ final class StockOrderStock implements OrderStock
             return [];
         }
         $out = [];
-        foreach (StockMovement::query()->whereIn('source', array_map(self::fractionSourceOf(...), $orderNumbers))->groupBy('source', 'article_id')->selectRaw('source, article_id, sum(quantity) as moved')->get() as $row) {
+        // Making a composed product for the order is not a delivery: only the product itself is (Melding: TAK-0373).
+        foreach (StockMovement::query()->whereIn('source', array_map(self::fractionSourceOf(...), $orderNumbers))->where('kind', '<>', StockMovement::ASSEMBLY)->groupBy('source', 'article_id')->selectRaw('source, article_id, sum(quantity) as moved')->get() as $row) {
             $sum = $row->getAttribute('moved');
             $source = $row->getAttribute('source');
             $article = $row->getAttribute('article_id');
