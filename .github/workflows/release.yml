@@ -35,6 +35,7 @@ jobs:
   # RELEASE_PUSH_TOKEN van een beheerder met schrijfrechten op de repository, en zet de rol *Repository admin*
   # als bypass in de ruleset van master (Settings > Rules > Rulesets). Zonder dat secret valt deze job
   # terug op GITHUB_TOKEN, en de push wordt dan door de ruleset geweigerd.
+  # The last step pushes master back into develop, so the ruleset of develop needs the same bypass.
   #
   # Environment `release` (Melding: TAK-0311, audit S-05): RELEASE_PUSH_TOKEN can live as an environment secret that
   # only runs from master can read (Settings > Environments > release > Deployment branches: master only). Until the
@@ -134,4 +135,6 @@ jobs:
             echo "Push mislukt (poging $attempt); opnieuw op de nieuwste develop."
             sleep $((attempt * 5))
           done
+          if [ "$BUMPED" != true ]; then echo "::warning::Push naar develop mislukt; controleer de bypass in de ruleset van develop."; exit 0; fi
+          echo "::error::Push naar develop mislukt; controleer de bypass in de ruleset van develop."
           exit 1
