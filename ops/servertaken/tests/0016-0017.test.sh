@@ -54,6 +54,14 @@ grep -q 'rm -f "\$ARCH" "\$KEYFILE"' "$HERE/../0020-productiebestanden-terugzett
 grep -q 'rm -f /v/app/private/\*-token.sha256' "$HERE/../0020-productiebestanden-terugzetten.sh" || fail "0020 drops copied token hashes"
 echo "ok - copy cannot mail through Graph, production tokens and grants are wiped, source files are removed"
 
+# Melding: TAK-0349. The new schema gets the default privileges of 10-roles.sh again, before the migrations run.
+for grant in 'SELECT, INSERT, UPDATE, DELETE ON TABLES' 'USAGE, SELECT, UPDATE ON SEQUENCES' 'EXECUTE ON FUNCTIONS'; do
+  grep -q "^ALTER DEFAULT PRIVILEGES FOR ROLE app_migrate IN SCHEMA :\"schema\" GRANT $grant TO app;" "$T17" \
+    || fail "0017 restores the default privileges: $grant"
+done
+grep -q '^REVOKE UPDATE, DELETE, TRUNCATE ON :"schema".audit_log FROM app;' "$T17" || fail "0017 keeps the audit log append-only"
+echo "ok - 0017 gives the app its rights on tables of later migrations"
+
 # lib.sh adds the closed-egress file only for EGRESS=dicht and refuses other values.
 OPS="$(cd "$HERE/../.." && pwd)"
 grep -q 'compose.uitgang-dicht.yaml' "$OPS/servertaken/lib.sh" || fail "lib.sh adds the closed-egress file"
