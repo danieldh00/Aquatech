@@ -22,3 +22,8 @@ got="$(printf '%s' "$JSON" | bash "$SCRIPT" select 1 | sort -n | tr '\n' ' ')"
 got="$(printf '%s' "$JSON" | bash "$SCRIPT" select 3 | tr '\n' ' ')"
 [ -z "${got// }" ] || { echo "FAIL: keep=3 must delete nothing, got '$got'" >&2; exit 1; }
 echo "ghcr-opruimen: ok"
+# ADR 0167: the `develop` channel tag is pinned like master: with tag develop on 1, keep=1 deletes nothing (was 1 2 3).
+DEV="${JSON/\"1.0.0\"]/\"1.0.0\",\"develop\"]}"
+got="$(printf '%s' "$DEV" | bash "$SCRIPT" select 1 | sort -n | tr '\n' ' ')"
+[ -z "${got// }" ] || { echo "FAIL: develop (1) with its signature (2) and child (3) must stay, got '$got'" >&2; exit 1; }
+echo "ghcr-opruimen develop: ok"

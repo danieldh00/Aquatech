@@ -1,7 +1,7 @@
 # New stack: bouwt het app-image (Laravel) en het web-image (SPA) met buildx, draait de rooktest van de hele
 # stack (ops/smoke-test.sh met ops/compose.yaml) en scant beide images met Trivy. Na een merge op master pusht de job
 # `publiceren` beide images naar GHCR (tags `master` en de commit-SHA) voor hub-test, hub-proef en hub-prod
-# (ops/servertaken/0002, kanaal `master`); op een PR wordt nooit gepusht. Een release (`stable`) komt later. Trivy volgt de regel van security.yml:
+# (ops/servertaken/0002, kanaal `master`; een push op develop publiceert kanaal `develop`, ADR 0167); op een PR wordt nooit gepusht. Een release (`stable`) komt later. Trivy volgt de regel van security.yml:
 # op een PR en op master alleen rapporteren, de wekelijkse run faalt op hoog/kritiek met een beschikbare oplossing.
 # De samenvattende job `images` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
 name: Images
@@ -10,7 +10,7 @@ on:
   merge_group:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, develop] # each branch publishes its own channel tag (ADR 0167)
   # Started by release.yml after it committed the version bump ([skip ci] commits start no push run), so the published
   # image carries the new version in /api/health and the news (Melding: TAK-0301). Manual runs on master publish too.
   workflow_dispatch:
@@ -125,7 +125,8 @@ jobs:
   # dus hier mag `packages: write`. Een release (`stable`) komt pas bij de overstap.
   publiceren:
     needs: bouwen
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'
+    # master and develop each publish their own channel tag (ADR 0167); the servers check the signing branch per channel.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest # secrets and signing: always GitHub-hosted (ADR 0159)
     timeout-minutes: 30
     permissions:
@@ -183,16 +184,17 @@ jobs:
       # Only now does the channel tag move, so `master` never points at an unsigned digest. Before this, the app's
       # `master` tag was pushed before the web build and the signing step: an update check in that window failed
       # with "handtekening ... niet bevestigd". A single-source retag keeps the digest; checked below anyway.
-      - name: Kanaal-tag master zetten
+      - name: Kanaal-tag zetten (master of develop)
         env:
+          CHANNEL: ${{ github.ref_name }}
           APP_DIGEST: ${{ steps.push-app.outputs.digest }}
           WEB_DIGEST: ${{ steps.push-web.outputs.digest }}
         run: |
           for pair in "aquatech-app=$APP_DIGEST" "aquatech-web=$WEB_DIGEST"; do
             image="ghcr.io/danieldh00/${pair%%=*}"; digest="${pair#*=}"
-            docker buildx imagetools create --tag "$image:master" "$image@$digest"
-            tagged="$(docker buildx imagetools inspect "$image:master" --format '{{json .Manifest.Digest}}' | tr -d '"')"
-            test "$tagged" = "$digest" || { echo "::error::$image:master wijst naar $tagged in plaats van $digest"; exit 1; }
+            docker buildx imagetools create --tag "$image:$CHANNEL" "$image@$digest"
+            tagged="$(docker buildx imagetools inspect "$image:$CHANNEL" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            test "$tagged" = "$digest" || { echo "::error::$image:$CHANNEL wijst naar $tagged in plaats van $digest"; exit 1; }
           done
 
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
