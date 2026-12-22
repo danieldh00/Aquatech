@@ -1,0 +1,365 @@
+#!/usr/bin/env node
+/**
+ * Release gate develop -> master (ADR 0169, Melding: TAK-0348). Lists what is on develop and not on master, checks that
+ * every melding in it is approved in the dashboard after its last change, and with --open opens one release pull request
+ * from a branch frozen on exactly the checked commit, with auto-merge (merge commit). It never merges by itself: the
+ * required checks and both Claude reviews decide that. Run by the hourly run; runbook: docs/release-develop-master.md.
+ *
+ * Usage: node scripts/release/release-gate.js --approvals <file.json> [--approvals <file.json>] [--open]
+ *   --approvals  raw JSON answer of the dashboard tools list-open-requests or get-request (repeatable)
+ *   --open       act: open the release PR, or close an open one that lost its approval. Without it nothing is written.
+ * Exit code: 0 = nothing to do or released/ready, 3 = blocked (the reasons are printed), 1 = error.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPOSITORY = 'danieldh00/aquatech';
+const BRANCH_PREFIX = 'release/';
+const WORKFLOWS = '.github/workflows/';
+/** The review action refuses to run when this file differs from master, so a release with it can never turn green. */
+const REVIEW_WORKFLOW = '.github/workflows/claude-review.yml';
+const MIGRATIONS = 'backend/database/migrations/';
+const NO_NOTES_LABEL = 'geen-releasenotes';
+const FRAGMENT = /^changes\/(?!README\.md$)[^/]+\.md$/i;
+/** Labels the dashboard shows for a status, mapped to the status keys its tools accept. */
+const STATUS_KEYS = {
+  akkoord: 'accepted', 'vraag open': 'question', 'in bouw': 'building', 'pr open': 'pr_open', 'te testen': 'testing', klaar: 'done', afgewezen: 'rejected',
+};
+
+/**
+ * All melding codes in a text, without duplicates.
+ * @param {string} text Any text.
+ * @returns {string[]} Codes such as TAK-0348.
+ */
+function codesIn(text) {
+  return [...new Set(String(text || '').match(/\bTAK-\d{4,}\b/g) || [])];
+}
+
+/**
+ * The meldingen a change belongs to: every code in the title and on a line that starts with "Melding:". A code mentioned
+ * elsewhere in the text is only a reference.
+ * @param {string} title First line of the commit or title of the pull request.
+ * @param {string} body The rest of the text.
+ * @returns {string[]} Codes.
+ */
+function meldingCodes(title, body) {
+  const lines = String(body || '').split(/\r?\n/).filter((line) => /^[\s*_>-]*melding(?:en)?\b[\s*_]*:/i.test(line));
+  return codesIn([title, ...lines].join('\n'));
+}
+
+/**
+ * Reads the answers of the dashboard tools into one record per melding.
+ * @param {object[]} answers Parsed answers of list-open-requests ({requests: []}) and get-request ({request: {}}).
+ * @returns {Map<string, {code: string, title: string, status: string, updatedAt: string, state: ?string, approvedBy: ?string, approvedAt: ?string}>} Per code.
+ */
+function readApprovals(answers) {
+  const records = new Map();
+  for (const answer of answers) {
+    const requests = answer.requests || (answer.request && [answer.request]);
+    if (!Array.isArray(requests)) throw new Error('an approvals file is no answer of list-open-requests or get-request');
+    if (answer.truncated) throw new Error('the list of requests is truncated; read it with a filter (status testing)');
+    for (const request of requests) {
+      const label = String(request.status || '').toLowerCase();
+      const approval = request.approval || {};
+      records.set(request.code, {
+        code: request.code,
+        title: request.title || '',
+        status: STATUS_KEYS[label] || label,
+        updatedAt: request.updated_at,
+        state: approval.state || null,
+        approvedBy: approval.approved_by || null,
+        approvedAt: approval.approved_at || null,
+      });
+    }
+  }
+  return records;
+}
+
+/**
+ * The moment one working day (Monday to Friday) after a given moment.
+ * @param {Date} from Start.
+ * @returns {Date} The same time on the next working day.
+ */
+function addWorkingDay(from) {
+  const result = new Date(from);
+  do result.setUTCDate(result.getUTCDate() + 1); while ([0, 6].includes(result.getUTCDay()));
+  return result;
+}
+
+/**
+ * Judges one melding.
+ * @param {string} code The melding.
+ * @param {Date} changedAt When its last change reached develop.
+ * @param {Map<string, object>} approvals Result of readApprovals.
+ * @param {Date} now The current moment.
+ * @returns {{approved: boolean, by?: string, via?: string, reason?: string, unknown?: boolean, revert?: boolean}} The verdict.
+ */
+function judge(code, changedAt, approvals, now) {
+  const own = approvals.get(code);
+  const isApproved = (record) => record && record.state === 'approved' && new Date(record.approvedAt) > changedAt;
+  if (isApproved(own)) return { approved: true, by: own.approvedBy };
+  // A test-round melding names the changes it stands for in its title: "... (covers TAK-0001, TAK-0002)".
+  for (const round of approvals.values()) {
+    const covers = /\bcovers\b(.*)$/i.exec(round.title);
+    if (covers && codesIn(covers[1]).includes(code) && isApproved(round)) return { approved: true, by: round.approvedBy, via: round.code };
+  }
+  if (!own) return { approved: false, unknown: true, reason: 'status unknown: add its get-request answer as an extra --approvals file' };
+  if (own.state === 'approved') return { approved: false, reason: `approved at ${own.approvedAt}, but changed on develop at ${changedAt.toISOString()}: set testing again` };
+  if (own.status === 'testing') return { approved: false, reason: 'waits for the tester' };
+  if (own.status === 'done') return { approved: false, reason: 'done without an approval: test it through a test-round melding' };
+  if (own.status === 'rejected') return { approved: false, revert: true, reason: 'rejected: revert it from develop' };
+  const overdue = now > addWorkingDay(new Date(own.updatedAt));
+  return { approved: false, revert: overdue, reason: `status ${own.status}${overdue ? ' for more than 1 working day: revert it from develop' : ': not offered for testing or not good yet'}` };
+}
+
+/**
+ * Makes the gate on a git repository and the GitHub API.
+ * @param {{cwd: string, api: function(string, object=): any, now?: Date, base?: string}} options Folder, API call (path, {method, body}), clock, base branch ref.
+ * @returns {object} The functions of the gate.
+ */
+function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
+  const git = (args, input) => execFileSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
+  const lines = (...args) => git(args).split('\n').filter(Boolean);
+  const isAncestor = (older, newer) => { try { git(['merge-base', '--is-ancestor', older, newer]); return true; } catch (error) { if (error.status === 1) return false; throw error; } };
+
+  /**
+   * Merges two commits without touching the working tree.
+   * @param {string} ours First parent.
+   * @param {string} theirs Second parent.
+   * @returns {?string} The tree of the merge, null on a conflict.
+   */
+  function mergeTree(ours, theirs) {
+    try { return git(['merge-tree', '--write-tree', ours, theirs]).trim(); } catch (error) { if (error.status === 1) return null; throw error; }
+  }
+
+  /**
+   * Fingerprint of the change between two commits, migrations excluded (an executed migration stays after a revert).
+   * @param {string} from Old side.
+   * @param {string} to New side.
+   * @returns {string} The patch-id, empty without a difference.
+   */
+  function patchId(from, to) {
+    const patch = git(['diff', '-U0', '--no-renames', '--binary', '--full-index', from, to, '--', '.', `:(exclude)${MIGRATIONS}`]);
+    return patch ? git(['patch-id', '--stable'], patch).split(' ')[0] : '';
+  }
+
+  /**
+   * What a commit brings to master, read from develop's own line of merges.
+   * @param {string} head Commit to release.
+   * @returns {{changes: object[], leftovers: string[]}} Live changes, oldest first, and migrations that stay behind after a revert.
+   */
+  function readChanges(head) {
+    const commits = lines('rev-list', '--first-parent', '--reverse', `${base}..${head}`).map((sha) => {
+      const [parents, date, ...message] = git(['show', '-s', '--format=%P%n%cI%n%B', sha]).split('\n');
+      const [parent, second] = parents.split(' ');
+      return { sha, parent, second, date: new Date(date), title: message[0], body: message.slice(1).join('\n'), files: lines('diff', '--name-only', '--no-renames', parent, sha) };
+    });
+    const differs = new Set(lines('diff', '--name-only', '--no-renames', base, head));
+    let live = commits.filter((commit) => {
+      // master merged back into develop by release.yml: only skipped when it is exactly the automatic merge.
+      if (commit.second && isAncestor(commit.second, base) && mergeTree(commit.parent, commit.second) === git(['rev-parse', `${commit.sha}^{tree}`]).trim()) return false;
+      return commit.files.some((file) => differs.has(file)); // otherwise master already has it (a hotfix brought to both)
+    });
+    const leftovers = [];
+    const target = (commit) => (/This reverts commit ([0-9a-f]{40})/.exec(commit.body) || [])[1];
+    for (const revert of live.filter(target)) {
+      const original = live.find((commit) => commit.sha === target(revert) && !target(commit));
+      if (!original || patchId(original.sha, original.parent) !== patchId(revert.parent, revert.sha)) continue;
+      leftovers.push(...original.files.filter((file) => file.startsWith(MIGRATIONS) && differs.has(file)));
+      live = live.filter((commit) => commit !== original && commit !== revert);
+    }
+    const changes = live.map((commit) => {
+      // Throws when GitHub does not answer: a change whose pull request is unknown must not pass as work without a melding.
+      const pull = api(`repos/${REPOSITORY}/commits/${commit.sha}/pulls`).find((candidate) => candidate.merge_commit_sha === commit.sha);
+      const own = meldingCodes(commit.title, commit.body);
+      const codes = [...new Set([...own, ...(pull ? meldingCodes(pull.title, pull.body) : [])])];
+      return { sha: commit.sha, date: commit.date, title: commit.title, pull: pull ? pull.number : null, codes, mentions: codes.length ? [] : codesIn(`${commit.body}\n${pull ? pull.body : ''}`) };
+    });
+    return { changes, leftovers };
+  }
+
+  /**
+   * Decides whether a commit may go to master.
+   * @param {string} head Commit to release.
+   * @param {Map<string, object>} approvals Result of readApprovals.
+   * @returns {object} The changes, the verdict per melding and the reasons that block (empty = may go).
+   */
+  function evaluate(head, approvals) {
+    const { changes, leftovers } = readChanges(head);
+    const lastChange = new Map();
+    for (const change of changes) for (const code of change.codes) lastChange.set(code, new Date(Math.max(change.date, lastChange.get(code) || 0)));
+    const verdicts = [...lastChange].map(([code, changedAt]) => ({ code, ...judge(code, changedAt, approvals, now) }));
+    const blockers = verdicts.filter((verdict) => !verdict.approved).map((verdict) => `${verdict.code}: ${verdict.reason}`);
+    const tree = mergeTree(base, head);
+    const files = tree ? lines('diff', '--name-only', '--no-renames', base, tree) : [];
+    if (!tree) blockers.push('develop conflicts with master: merge master into develop first');
+    if (files.includes(REVIEW_WORKFLOW)) blockers.push(`${REVIEW_WORKFLOW} differs from master, so the Claude reviews cannot run: the owner first merges that file to master in its own pull request`);
+    return {
+      head, changes, leftovers, verdicts, blockers,
+      workflows: files.filter((file) => file.startsWith(WORKFLOWS)),
+      hasNotes: tree ? lines('ls-tree', '--name-only', tree, 'changes/').some((file) => FRAGMENT.test(file)) : false,
+    };
+  }
+
+  /**
+   * Text of the release pull request (Dutch: the owner reads it).
+   * @param {object} result Result of evaluate.
+   * @returns {{title: string, body: string}} Title and body.
+   */
+  function describe(result) {
+    const line = (change) => `- ${change.title}${change.pull && !change.title.includes(`#${change.pull}`) ? ` (#${change.pull})` : ''}`;
+    const approved = result.verdicts.map((verdict) => `- ${verdict.code}: akkoord van ${verdict.by}${verdict.via ? ` via ${verdict.via}` : ''}`);
+    const technical = result.changes.filter((change) => !change.codes.length).map((change) => `${line(change)}${change.mentions.length ? ` (noemt ${change.mentions.join(', ')})` : ''}`);
+    const codes = [...new Set(result.verdicts.flatMap((verdict) => [verdict.code, verdict.via]).filter(Boolean))];
+    const block = (heading, items) => (items.length ? `\n## ${heading}\n${items.join('\n')}\n` : '');
+    const shown = result.verdicts.map((verdict) => verdict.code);
+    return {
+      title: `Release develop naar master${shown.length ? ` (${shown.slice(0, 6).join(', ')}${shown.length > 6 ? ' en meer' : ''})` : ''}`,
+      body: `<!-- release-codes: ${codes.join(', ')} -->\nVastgezet op develop-commit ${result.head}. Mergen met een merge-commit, nooit squash (ADR 0169).\n`
+        + block('Goedgekeurd in de test', approved)
+        + block('Wijzigingen', result.changes.filter((change) => change.codes.length).map(line))
+        + block('Zonder melding (technisch, niet apart getest)', technical)
+        + block('Achtergebleven migraties van teruggedraaide wijzigingen', result.leftovers.map((file) => `- \`${file}\``))
+        + block('Workflow-bestanden: de eigenaar merget deze PR zelf', result.workflows.map((file) => `- \`${file}\``))
+        + '\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n',
+    };
+  }
+
+  /**
+   * The release pull request that is still open.
+   * @returns {?object} The pull request.
+   */
+  function openRelease() {
+    const pulls = api(`repos/${REPOSITORY}/pulls?state=open&base=master&per_page=100`);
+    return pulls.find((pull) => pull.head.ref.startsWith(BRANCH_PREFIX) && pull.head.repo && pull.head.repo.full_name.toLowerCase() === REPOSITORY) || null;
+  }
+
+  /**
+   * Opens the release pull request on a branch that stays on the checked commit, so later merges into develop wait.
+   * @param {object} result Result of evaluate without blockers.
+   * @returns {{number: number, url: string, auto: boolean}} The pull request; auto is false when the owner merges it.
+   */
+  function open(result) {
+    const branch = `${BRANCH_PREFIX}${now.toISOString().slice(0, 10)}-${result.head.slice(0, 9)}`;
+    const existing = api(`repos/${REPOSITORY}/git/matching-refs/heads/${branch}`).find((ref) => ref.ref === `refs/heads/${branch}`);
+    if (existing && existing.object.sha !== result.head) throw new Error(`branch ${branch} exists on another commit`);
+    if (!existing) api(`repos/${REPOSITORY}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: result.head } });
+    const pull = api(`repos/${REPOSITORY}/pulls`, { method: 'POST', body: { ...describe(result), head: branch, base: 'master' } });
+    if (!result.hasNotes) api(`repos/${REPOSITORY}/issues/${pull.number}/labels`, { method: 'POST', body: { labels: [NO_NOTES_LABEL] } });
+    const auto = !result.workflows.length;
+    if (auto) api(`repos/${REPOSITORY}/pulls/${pull.number}/ccr/auto_merge`, { method: 'PUT', body: { merge_method: 'merge' } });
+    return { number: pull.number, url: pull.html_url, auto };
+  }
+
+  /**
+   * Meldingen of merged releases that the dashboard does not show as done yet.
+   * @param {Map<string, object>} approvals Result of readApprovals.
+   * @param {Set<string>} pending Codes with changes that are not on master yet.
+   * @returns {{code: string, version: ?string}[]} Codes with their version; null while release.yml still has to set it.
+   */
+  function released(approvals, pending) {
+    const found = new Map();
+    const pulls = api(`repos/${REPOSITORY}/pulls?state=closed&base=master&sort=updated&direction=desc&per_page=50`);
+    for (const pull of pulls.filter((candidate) => candidate.merged_at && candidate.head.ref.startsWith(BRANCH_PREFIX))) {
+      for (const code of codesIn((/<!-- release-codes: (.*?) -->/.exec(pull.body || '') || [])[1])) {
+        const record = approvals.get(code);
+        if (!record || record.status !== 'testing' || pending.has(code) || found.has(code)) continue;
+        if (!(new Date(record.approvedAt || NaN) < new Date(pull.merged_at))) continue; // offered again after this release
+        const waits = lines('ls-tree', '--name-only', pull.merge_commit_sha, 'changes/').some((file) => FRAGMENT.test(file));
+        const bump = waits ? lines('log', '--first-parent', '--reverse', '--format=%H %s', `${pull.merge_commit_sha}..${base}`).find((entry) => /^\S+ Release \d+\.\d+\.\d+ /.test(entry)) : pull.merge_commit_sha;
+        found.set(code, bump ? git(['show', `${bump.split(' ')[0]}:VERSION`]).trim() : null);
+      }
+    }
+    return [...found].map(([code, version]) => ({ code, version }));
+  }
+
+  return { evaluate, describe, openRelease, open, released, isAncestor };
+}
+
+/**
+ * Calls the GitHub REST API with the signed-in gh.
+ * @param {string} endpoint Path.
+ * @param {{method?: string, body?: object}} [options] Method and JSON body.
+ * @returns {any} The parsed answer, null when empty.
+ */
+function ghApi(endpoint, { method = 'GET', body } = {}) {
+  const args = ['api', endpoint, '-X', method, ...(body ? ['--input', '-'] : [])];
+  const answer = execFileSync('gh', args, { encoding: 'utf8', input: body ? JSON.stringify(body) : undefined, maxBuffer: 1 << 28 });
+  return answer.trim() ? JSON.parse(answer) : null;
+}
+
+/**
+ * One run of the gate.
+ * @param {{gate: object, api: function(string, object=): any, approvals: Map<string, object>, head: string, act: boolean, print: function(string): void, base?: string}} options What to run with.
+ * @returns {number} Exit code.
+ */
+function run({ gate, api, approvals, head, act, print, base = 'origin/master' }) {
+  const current = gate.openRelease();
+  const result = gate.evaluate(current ? current.head.sha : head, approvals);
+  const pending = new Set(result.verdicts.map((verdict) => verdict.code));
+  for (const { code, version } of gate.released(approvals, pending)) print(version ? `SET DONE ${code} version ${version}` : `RELEASED ${code}, waits for its version number`);
+  for (const issue of api(`repos/${REPOSITORY}/issues?labels=rooktest&state=open&per_page=20`)) print(`SMOKE TEST FAILED: ${issue.html_url}`);
+  if (!gate.isAncestor(base, head)) print('NOTE master is not merged back into develop yet (release.yml does that after a release)');
+  for (const verdict of result.verdicts) {
+    print(verdict.approved ? `APPROVED ${verdict.code} by ${verdict.by}${verdict.via ? ` via ${verdict.via}` : ''}` : `${verdict.revert ? 'REVERT' : 'WAITS'} ${verdict.code}: ${verdict.reason}`);
+  }
+  for (const change of result.changes.filter((entry) => !entry.codes.length)) print(`NO MELDING ${change.title}${change.mentions.length ? ` (mentions ${change.mentions.join(', ')})` : ''}`);
+
+  if (current) {
+    if (!result.blockers.length) {
+      print(`RELEASE PR OPEN: ${current.html_url} (${result.workflows.length ? 'the owner merges it: workflow files' : 'auto-merge'})`);
+      return 0;
+    }
+    // Missing input is no withdrawn approval: never close a release over it.
+    if (result.verdicts.some((verdict) => verdict.unknown)) {
+      print(`UNDECIDED RELEASE PR ${current.html_url}: ${result.blockers.join('; ')}`);
+      return 3;
+    }
+    if (act) api(`repos/${REPOSITORY}/pulls/${current.number}`, { method: 'PATCH', body: { state: 'closed' } });
+    print(`${act ? 'CLOSED' : 'MUST CLOSE'} RELEASE PR ${current.html_url}: ${result.blockers.join('; ')}`);
+    return 3;
+  }
+  if (!result.changes.length) {
+    print('NOTHING TO RELEASE');
+    return 0;
+  }
+  if (result.blockers.length) {
+    print(`BLOCKED: ${result.blockers.join('; ')}`);
+    return 3;
+  }
+  if (!act) {
+    print(`READY: ${result.changes.length} change(s) on ${result.head}; run again with --open`);
+    return 0;
+  }
+  const pull = gate.open(result);
+  print(`RELEASE PR OPENED: ${pull.url} (${pull.auto ? 'auto-merge on' : 'workflow files: the owner merges it'})`);
+  return 0;
+}
+
+if (require.main === module) {
+  try {
+    const args = process.argv.slice(2);
+    const files = [];
+    let act = false;
+    while (args.length) {
+      const argument = args.shift();
+      if (argument === '--open') act = true;
+      else if (argument === '--approvals' && args.length) files.push(args.shift());
+      else throw new Error(`unknown argument: ${argument}`);
+    }
+    if (!files.length) throw new Error('--approvals <file.json> is required');
+    const git = (...parts) => execFileSync('git', parts, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+    const shallow = git('rev-parse', '--is-shallow-repository') === 'true';
+    git('fetch', '--quiet', ...(shallow ? ['--unshallow'] : []), 'origin', '+refs/heads/master:refs/remotes/origin/master', '+refs/heads/develop:refs/remotes/origin/develop', `+refs/heads/${BRANCH_PREFIX}*:refs/remotes/origin/${BRANCH_PREFIX}*`);
+    const approvals = readApprovals(files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8'))));
+    const gate = createGate({ cwd: REPO_ROOT, api: ghApi });
+    process.exitCode = run({ gate, api: ghApi, approvals, head: git('rev-parse', 'origin/develop'), act, print: console.log });
+  } catch (error) {
+    console.error(`ERROR: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { codesIn, meldingCodes, readApprovals, addWorkingDay, judge, createGate, run };
