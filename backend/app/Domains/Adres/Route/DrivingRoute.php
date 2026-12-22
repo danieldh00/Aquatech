@@ -86,7 +86,7 @@ final class DrivingRoute
         if ($question === null) {
             throw new RouteUnavailable($notFound);
         }
-        $key = 'route-punt:'.sha1(mb_strtolower($question['query']));
+        $key = 'route-punt:'.hash('sha256', mb_strtolower($question['query']));
         $cached = Cache::get($key);
         if (is_string($cached)) {
             return $cached;
