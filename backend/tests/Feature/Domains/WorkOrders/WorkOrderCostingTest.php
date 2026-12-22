@@ -121,10 +121,16 @@ final class WorkOrderCostingTest extends TestCase
         $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.total_cents', 5300);
         $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 0, 'lines' => $lines])->assertOk()->assertJsonPath('cost.total_cents', $total)->assertJsonPath('revision', 1)->assertJsonPath('lines.1.edited', true);
 
+        // The lines of a screen that was opened before a registration are refused: that material would count as not used.
+        $basis = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->json('basis');
+        $this->postJson('/api/workorders/'.$id.'/costing/preview', ['basis' => $basis, 'lines' => $lines])->assertOk()->assertJsonPath('basis', $basis);
+
         // An untouched line of a concept follows a later registration; a changed one stays as the administrator left it.
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated();
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-06', 'minutes' => 60])->assertCreated();
         $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('lines.0.actual_hundredths', 500)->assertJsonPath('lines.1.actual_hundredths', 200);
+        $this->postJson('/api/workorders/'.$id.'/costing/preview', ['basis' => $basis, 'lines' => $lines])->assertConflict()->assertJsonPath('code', 'costing_changed');
+        $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 1, 'basis' => $basis, 'lines' => $lines])->assertConflict()->assertJsonPath('code', 'costing_changed');
 
         // Final freezes the cost prices.
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();

@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * The lines of a nacalculatie as the screen has them: every line with its key and the actual quantity. A line that is
- * left out was not used. `revision` is the one the screen started from.
+ * left out was not used. `revision` and `basis` are those the screen started from.
  *
  * @phpstan-import-type CostingLineInput from WorkOrderCosting
  */
@@ -22,6 +22,7 @@ final class CostingRequest extends FormRequest
     {
         return [
             'revision' => [$this->routeIs('*.preview') ? 'sometimes' : 'required', 'integer', 'min:0'],
+            'basis' => ['nullable', 'string', 'max:64'],
             'lines' => [$this->routeIs('*.finalize') ? 'sometimes' : 'present', 'array', 'max:2000'],
             'lines.*' => ['array:key,kind,article_id,description,unit,actual_hundredths,unit_cost_cents'],
             'lines.*.key' => ['required', 'string', 'max:700', 'distinct:strict'],
@@ -32,6 +33,11 @@ final class CostingRequest extends FormRequest
             'lines.*.actual_hundredths' => ['required', 'integer', 'min:0', 'max:10000000'],
             'lines.*.unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:'.WorkOrderData::MAX_PRICE_CENTS],
         ];
+    }
+
+    public function basis(): ?string
+    {
+        return $this->filled('basis') ? $this->string('basis')->toString() : null;
     }
 
     /**

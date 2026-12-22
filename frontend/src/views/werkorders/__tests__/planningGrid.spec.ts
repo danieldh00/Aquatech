@@ -7,7 +7,7 @@ import { fitHours, layoutBlocks, minuteAt, timeRange, toMinutes, toTime, weekNum
 function item(start: string | null, end: string | null, hours = 0): WorkOrderItem {
   return {
     id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-1', status: 'gepland', status_label: 'Gepland', title: 'Aanleg', customer_name: null,
-    address: null, customer_id: null, quote_id: null, quote_number: null, assignee_id: null, assignee_name: null, planned_date: '2026-12-14',
+    address: null, customer_id: null, quote_id: null, quote_number: null, web_order_id: null, web_order_number: null, assignee_id: null, assignee_name: null, planned_date: '2026-12-14',
     start_time: start, end_time: end, days: 1, summary: '', progress: { steps: 0, done: 0, pct: 0, hours, actual_hours: 0, materials: 0, picked: 0 },
     logged: { minutes: 0, materials: 0 }, revision: 1, updated_at: null, deleted_at: null,
   }

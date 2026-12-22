@@ -33,7 +33,7 @@ final class CostingController
      */
     public function preview(CostingRequest $request, WorkOrder $workOrder, WorkOrderCosting $costing, Modules $modules): JsonResponse
     {
-        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing->preview($workOrder, $request->lines() ?? [])) : self::moduleOff();
+        return $modules->isOn('nacalculatie') ? self::answer($workOrder, $costing->preview($workOrder, $request->lines() ?? [], $request->basis())) : self::moduleOff();
     }
 
     /**
@@ -79,7 +79,7 @@ final class CostingController
         }
         /** @var User $user */
         $user = $request->user();
-        $costing->save($workOrder, $request->lines(), $request->integer('revision'), $final, $user);
+        $costing->save($workOrder, $request->lines(), $request->integer('revision'), $final, $user, $request->basis());
         $audit->record($final ? 'nacalculatie_definitief' : 'nacalculatie_opgeslagen', $user->id, ['werkorder' => $workOrder->number]);
 
         return self::answer($workOrder, $costing->of($workOrder));

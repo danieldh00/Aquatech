@@ -5,18 +5,20 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import { RouterLink } from 'vue-router'
+import { can } from '@/session'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Planning of the work order: dates, times, executors and status. */
-const { canPlan, fill, form, saving, staffOptions, workOrder } = useWorkOrderEditorContext()
+const { canPlan, fill, form, isNew, saving, staffOptions, workOrder } = useWorkOrderEditorContext()
 </script>
 
 <template>
   <UiCard title="Planning">
     <div class="wo-fields">
       <UiField
+        v-if="!isNew"
         v-slot="{ id: fieldId, describedBy, invalid }"
-        label="Omschrijving"
+        label="Titel"
         :error="saving.fieldError('title')"
       >
         <UiInput
@@ -112,13 +114,27 @@ const { canPlan, fill, form, saving, staffOptions, workOrder } = useWorkOrderEdi
         </UiField>
       </div>
       <p
-        v-if="workOrder && (workOrder.quote_id || workOrder.plan_id)"
+        v-if="workOrder && (workOrder.quote_id || workOrder.web_order_id || workOrder.plan_id)"
         class="wo-sub"
       >
         <template v-if="workOrder.quote_id">
           Uit offerte <RouterLink :to="{ name: 'quote', params: { id: workOrder.quote_id } }">
             {{ workOrder.quote_number }}
           </RouterLink>
+        </template>
+        <template v-if="workOrder.web_order_id">
+          {{ workOrder.quote_id ? '· uit' : 'Uit' }} bestelling <RouterLink
+            v-if="can('verkooporders.inzien')"
+            :to="{ name: 'order', params: { id: workOrder.web_order_id } }"
+          >
+            {{ workOrder.web_order_number }}
+          </RouterLink>
+          <template v-else>
+            {{ workOrder.web_order_number }}
+          </template>
+          <template v-if="!workOrder.order_material">
+            (de bestelling levert en factureert het materiaal zelf)
+          </template>
         </template>
         <template v-if="workOrder.plan_id">
           · plan {{ workOrder.plan_title }}

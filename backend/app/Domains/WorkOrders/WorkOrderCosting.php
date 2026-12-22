@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-type CostingLineInput array{key: string, kind: string, article_id?: string|null, description?: string, unit?: string, actual_hundredths: int, unit_cost_cents?: int|null}
  * @phpstan-type CostedLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool, cost_cents: int|null}
  * @phpstan-type Costs array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int}
- * @phpstan-type Costing array{status: string, revision: int, finalized_at: string|null, finalized_by: string, blockers: list<string>, lines: list<CostedLine>, planned: Costs, cost: array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int, complete: bool}, invoiced: array{amount_cents: int, count: int, concepts: int, numbers: list<string>}, revenue_cents: int, revenue_source: key-of<self::REVENUE_LABELS>, margin_cents: int, margin_bp: int|null, warnings: list<string>}
+ * @phpstan-type Costing array{status: string, revision: int, basis: string, finalized_at: string|null, finalized_by: string, blockers: list<string>, lines: list<CostedLine>, planned: Costs, cost: array{materials_cents: int, labour_cents: int, other_cents: int, total_cents: int, complete: bool}, invoiced: array{amount_cents: int, count: int, concepts: int, numbers: list<string>}, revenue_cents: int, revenue_source: key-of<self::REVENUE_LABELS>, margin_cents: int, margin_bp: int|null, warnings: list<string>}
  */
 final class WorkOrderCosting
 {
@@ -84,11 +84,10 @@ final class WorkOrderCosting
         $out = [];
         foreach ($workOrders as $workOrder) {
             $record = $records->get($workOrder->id);
-            $found = $record !== null && $record->status === WorkOrderCostingRecord::FINAL
-                ? self::stored($record)
-                : self::withChanges($lines[$workOrder->id], $record === null ? [] : self::stored($record));
+            $base = $lines[$workOrder->id] ?? ($record === null ? [] : self::stored($record));
+            $found = $record === null || $record->status === WorkOrderCostingRecord::FINAL ? $base : self::withChanges($base, self::stored($record));
             $mine = array_values($extras->get($workOrder->id, new Collection)->all());
-            $out[$workOrder->id] = $this->result($workOrder, $record, $found, $mine, $invoices[$workOrder->id] ?? []);
+            $out[$workOrder->id] = $this->result($workOrder, $record, $base, $found, $mine, $invoices[$workOrder->id] ?? []);
         }
 
         return $out;
@@ -96,15 +95,16 @@ final class WorkOrderCosting
 
     /**
      * Saves the changes of the administrator as a concept, or makes the nacalculatie final. `$revision` is the one the
-     * screen started from. Null lines: as it stands now (taking everything over).
+     * screen started from and `$basis` the lines it showed: material or hours registered since then would otherwise count as
+     * not used. Null lines: as it stands now (taking everything over).
      *
      * @param  list<CostingLineInput>|null  $lines
      *
      * @throws WorkOrderRefused
      */
-    public function save(WorkOrder $workOrder, ?array $lines, int $revision, bool $final, User $actor): void
+    public function save(WorkOrder $workOrder, ?array $lines, int $revision, bool $final, User $actor, ?string $basis = null): void
     {
-        DB::transaction(function () use ($workOrder, $lines, $revision, $final, $actor): void {
+        DB::transaction(function () use ($workOrder, $lines, $revision, $final, $actor, $basis): void {
             $locked = $this->book->lock($workOrder->id);
             $record = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->where('work_order_id', $locked->id)->lockForUpdate()->first();
             if ($revision !== ($record->revision ?? 0)) {
@@ -123,6 +123,7 @@ final class WorkOrderCosting
             }
             $stored = $record === null ? [] : self::stored($record);
             $base = $wasFinal ? $stored : $this->live([$locked], $extras->groupBy('work_order_id'))[$locked->id];
+            self::refuseOtherBasis($base, $basis);
             $now = $lines === null ? ($wasFinal ? $base : self::withChanges($base, $stored)) : $this->changed($base, $lines);
             $record ??= (new WorkOrderCostingRecord)->forceFill(['work_order_id' => $locked->id, 'revision' => 0]);
             $record->revision++;
@@ -144,13 +145,14 @@ final class WorkOrderCosting
      *
      * @throws WorkOrderRefused
      */
-    public function preview(WorkOrder $workOrder, array $lines): array
+    public function preview(WorkOrder $workOrder, array $lines, ?string $basis = null): array
     {
         $record = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->where('work_order_id', $workOrder->id)->first();
         $extras = WorkOrderExtra::query()->select(WorkOrderExtra::COLUMNS)->where('work_order_id', $workOrder->id)->orderBy('created_at')->orderBy('id')->get();
         $base = $record?->status === WorkOrderCostingRecord::FINAL ? self::stored($record) : $this->live([$workOrder], $extras->groupBy('work_order_id'))[$workOrder->id];
+        self::refuseOtherBasis($base, $basis);
 
-        return $this->result($workOrder, $record, $this->changed($base, $lines), array_values($extras->all()), $this->invoices([$workOrder])[$workOrder->id] ?? []);
+        return $this->result($workOrder, $record, $base, $this->changed($base, $lines), array_values($extras->all()), $this->invoices([$workOrder])[$workOrder->id] ?? []);
     }
 
     /**
@@ -426,12 +428,37 @@ final class WorkOrderCosting
     }
 
     /**
+     * What the lines were filled from: changes as soon as a planned or registered quantity does.
+     *
+     * @param  list<CostingLine>  $base
+     */
+    private static function basis(array $base): string
+    {
+        $parts = array_map(static fn (array $line): array => [$line['key'], $line['planned_hundredths'], $line['actual_hundredths']], $base);
+
+        return hash('xxh128', json_encode($parts, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
+    /**
+     * @param  list<CostingLine>  $base
+     *
+     * @throws WorkOrderRefused
+     */
+    private static function refuseOtherBasis(array $base, ?string $basis): void
+    {
+        if ($basis !== null && $basis !== self::basis($base)) {
+            throw WorkOrderRefused::because('costing_changed');
+        }
+    }
+
+    /**
+     * @param  list<CostingLine>  $base
      * @param  list<CostingLine>  $lines
      * @param  list<WorkOrderExtra>  $extras
      * @param  list<array{number: string|null, status: string, excl_cents: int}>  $invoices
      * @return Costing
      */
-    private function result(WorkOrder $workOrder, ?WorkOrderCostingRecord $record, array $lines, array $extras, array $invoices): array
+    private function result(WorkOrder $workOrder, ?WorkOrderCostingRecord $record, array $base, array $lines, array $extras, array $invoices): array
     {
         $final = $record?->status === WorkOrderCostingRecord::FINAL;
         $planned = self::costs($lines, 'planned_hundredths');
@@ -472,6 +499,7 @@ final class WorkOrderCosting
         return [
             'status' => $final ? WorkOrderCostingRecord::FINAL : WorkOrderCostingRecord::CONCEPT,
             'revision' => $record->revision ?? 0,
+            'basis' => self::basis($base),
             'finalized_at' => $record?->finalized_at?->toIso8601String(),
             'finalized_by' => $record->finalized_by_name ?? '',
             'blockers' => $blockers,
