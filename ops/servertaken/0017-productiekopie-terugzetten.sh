@@ -73,6 +73,11 @@ DROP SCHEMA IF EXISTS :"schema" CASCADE;
 CREATE SCHEMA :"schema" AUTHORIZATION app_migrate;
 REVOKE ALL ON SCHEMA :"schema" FROM PUBLIC;
 GRANT USAGE ON SCHEMA :"schema" TO app;
+-- Dropping the schema dropped these too (10-roles.sh sets them once): without them the app cannot read a table that a
+-- later migration creates (Melding: TAK-0349).
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrate IN SCHEMA :"schema" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrate IN SCHEMA :"schema" GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO app;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrate IN SCHEMA :"schema" GRANT EXECUTE ON FUNCTIONS TO app;
 SQL
 docker cp "$WORK/kopie.dump" "$(compose ps -q db)":/tmp/kopie.dump
 # The dump holds a CREATE SCHEMA entry; the schema is made above (owner app_migrate, no CREATE right on the database
@@ -85,6 +90,8 @@ psql_pg -v schema="$SCHEMA" <<'SQL'
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA :"schema" TO app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA :"schema" TO app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA :"schema" TO app;
+-- The audit log stays append-only for the app (migration 0006).
+REVOKE UPDATE, DELETE, TRUNCATE ON :"schema".audit_log FROM app;
 SQL
 
 log "geheimen, sessies en wachtrij uit de kopie wissen"
