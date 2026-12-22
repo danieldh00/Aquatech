@@ -37,6 +37,7 @@ export const screens: Screen[] = [
   { name: 'workorders', path: './werkorders', view: 'src/views/werkorders/WerkordersView.vue' },
   { name: 'workorder', path: './werkorders/0193a1c2-7d4e-7f00-8a00-0000000b0001', view: 'src/views/werkorders/WerkorderView.vue' },
   { name: 'workorder-new', path: './werkorders/nieuw', view: 'src/views/werkorders/WerkorderView.vue' },
+  { name: 'project-results', path: './werkorders/resultaten', view: 'src/views/werkorders/ProjectResultatenView.vue' },
   { name: 'timesheet', path: './werkorders/urenstaat', view: 'src/views/werkorders/UrenstaatView.vue' },
   { name: 'planning', path: './planning', view: 'src/views/werkorders/PlanningView.vue' },
   { name: 'klantdossier', path: './klantdossiers/l-aaaaaaaaaaaaaaaa', view: 'src/views/klantdossiers/KlantdossierView.vue' },

@@ -252,7 +252,7 @@ final class WorkOrdersTest extends TestCase
 
         // The final nacalculatie sets the stock right; then there is nothing left to report.
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $this->postJson('/api/workorders/'.$id.'/costing/finalize', ['revision' => 0])->assertOk();
+        $this->postJson('/api/workorders/'.$id.'/costing/finalize', ['revision' => 0, 'returns' => [['article_id' => $article->id, 'book' => true]]])->assertOk();
         $this->assertSame(8.0, $this->onHand($article->id));
         $this->assertSame([], app(DoubleBookedStock::class)->list());
     }
