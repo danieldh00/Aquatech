@@ -1,0 +1,53 @@
+# ADR 0170: Work order material leaves stock only in the final nacalculatie, and Meerwerk needs approval
+
+Status: accepted (2026-12-22), advised option of the builder (ADR 0018). Melding: TAK-0353, TAK-0354, TAK-0356, TAK-0357.
+Replaces the stock part of ADR 0080 (usage and Gereed booked stock) and the calculation of ADR 0084 (value at sale price).
+
+## Context
+Three moments booked work order material off (a registered line, Gereed, a correction), and registered extra material went
+onto the invoice of a quote by itself. A sales order could not become a work order. The same article could be reserved,
+booked or invoiced by two documents.
+
+## Decision
+One owner per question, across order, work order and nacalculatie:
+
+| Question | Owner |
+|---|---|
+| Who reserves? | The order, or its work order once it has taken the material over; never both |
+| Who books off? | An order: its shipment. A work order: only the final nacalculatie |
+| What is invoiced? | The agreement (quote, else sales order, else the lines of the work order) plus approved Meerwerk |
+
+1. **Order to work order.** `work_orders.web_order_id`, one live work order per order (unique index and advisory lock; a
+   second attempt returns the existing one). An untouched order on account (new, not picked, printed, shipped, paid or invoiced, not from
+   a quote) hands its material over: status `werkorder`, reservation released, the work order reserves. Every place
+   that picks, ships, invoices, edits or cancels an order asks for `nieuw`, so all of them stop. Any other order is only
+   linked: customer and address are copied, material and invoice stay with the order. Cancelling or deleting the work order gives
+   the order back (`nieuw`, reserves what is free); refused while an invoice of the work order counts.
+2. **Reservation.** Per article: the larger of planned and registered, plus Meerwerk, minus what is already booked off.
+   It stays through registering, Gereed and a concept nacalculatie, and ends with the final one, cancelling or deleting.
+3. **Booking off.** Making the nacalculatie final locks the work order and its articles and books, per article,
+   `actual - already booked` (source `nacalculatie:<number>`). "Already booked" is minus the sum of every stock movement
+   of the work order, so a repeat books nothing, a correction books only the difference, and work orders that booked by
+   registration or Gereed before this change are not booked twice.
+4. **Nacalculatie** (`work_order_costings`). No row or a concept: planned, registered, Meerwerk and other costs are read live
+   and only the changes of the administrator are stored, so an untouched line follows a later registration. Final: the lines are frozen
+   with the cost price of that moment. After final nobody registers on the work order; the administrator corrects in the
+   nacalculatie. It is never the basis of an invoice. Requires status Gereed and no open Meerwerk.
+5. **Meerwerk** (`work_order_extras`): `concept`, `verstuurd`, then `goedgekeurd` or `niet_doorberekend`. The article price
+   is that of the customer (Prijsafspraken). Hours carry no rate until the administrator decides, so nothing has to be hidden. A line remembers its
+   invoice (`invoice_id`): it is billed once; deleting the draft or crediting the invoice frees it. The automatic draft at Gereed waits
+   for the decision. Approved after the invoice was made: a separate draft with only the Meerwerk (source `meerwerk`).
+6. **Invoice without a quote or order**: registered material, else planned, at the price on the line, else the sale price; hours;
+   other costs; approved Meerwerk. On a quote or order the other costs count in the nacalculatie only, and registered
+   extra material is not billed: that is Meerwerk.
+7. **Result per project** uses the same calculation per work order as the nacalculatie (one loader), so figures cannot differ.
+8. **Rights.** Deciding, the nacalculatie and the result: `gegevens.nacalculatie`. Project amounts are fields
+   `*_cents`, removed by the server; `article_price_cents` and `article_amount_cents` are article prices and stay visible.
+   Whoever cannot see a price cannot change it either: the server keeps the stored value.
+
+## Consequences
+- Stock on hand is higher than what lies on the shelf until the nacalculatie is final; "free" stock is right all the time.
+  The dashboard lists finished work orders without a final nacalculatie.
+- A work order that was double booked before and corrected by hand gets the correction back when made final (the movements
+  of the correction carry no work order). Check those in Bewaking first.
+- The old comparison at sale prices is gone; planned next to actual is now in quantities and cost.
