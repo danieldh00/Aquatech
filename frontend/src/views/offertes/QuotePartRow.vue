@@ -152,17 +152,12 @@ function split(): void {
         :customer-id="form.customer_id"
         @pick="linkArticle(part, $event)"
       />
-      <UiField
-        v-slot="{ id }"
+      <UiInput
+        v-model="part.note"
         class="qt-part__note"
-        label="Interne notitie"
-      >
-        <UiInput
-          :id="id"
-          v-model="part.note"
-          placeholder="Interne notitie"
-        />
-      </UiField>
+        aria-label="Interne notitie"
+        placeholder="Interne notitie"
+      />
       <template v-if="!locked">
         <UiSelect
           v-if="targets.length > 0"

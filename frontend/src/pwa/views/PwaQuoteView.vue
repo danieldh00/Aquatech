@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { DEFAULT_KIND, fetchArticleFacts, QUOTE_KIND_LABELS, QUOTE_KINDS, type QuoteKind } from '@/api/quote-installation'
 import {
   createQuote,
   fetchQuoteSettings,
@@ -21,6 +22,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
@@ -30,9 +32,11 @@ import { screenAllowed } from '../pwa-screens'
 /*
  * Snelle offerte in the mobile app (Melding: TAK-0036): pick a customer, add articles (at the customer's price) and
  * hours, and save it as a concept. The total comes from the API preview; finishing, the PDF and sending stay on the pc.
+ * Hours only fit an Installatie quote (Melding: TAK-0360); the kind also decides the article prices.
  * `?klant=<id>&naam=<name>` (from the customer screen) picks the customer straight away.
  */
 const PAUSE_MS = 300
+const KINDS = QUOTE_KINDS.map((value) => ({ value, label: QUOTE_KIND_LABELS[value] }))
 const route = useRoute()
 const allowed = computed(() => screenAllowed('/offerte', can, moduleOn))
 
@@ -40,6 +44,7 @@ const settings = ref<QuoteSettings | null>(null)
 const customer = ref<CustomerHit | null>(null)
 const customerText = ref('')
 const customerHits = ref<CustomerHit[]>([])
+const kind = ref<QuoteKind>(DEFAULT_KIND)
 const title = ref('')
 const lines = ref<DraftLine[]>([])
 const articleText = ref('')
@@ -70,8 +75,38 @@ function onCustomerInput(): void {
   }, PAUSE_MS)
 }
 
-function pickCustomer(hit: CustomerHit): void {
+/** The customer and the kind both decide the price of an article: the lines follow. */
+async function refreshPrices(): Promise<void> {
+  const ids = lines.value.flatMap((line) => (line.article_id ? [line.article_id] : []))
+  const wanted = `${kind.value} ${customer.value?.id ?? ''}`
+  try {
+    const facts = await fetchArticleFacts(ids, customer.value?.id ?? null, kind.value)
+    if (wanted !== `${kind.value} ${customer.value?.id ?? ''}`) return
+    for (const line of lines.value) {
+      const fact = line.article_id ? facts.get(line.article_id) : undefined
+      if (fact !== undefined) line.unit_price_cents = fact.unit_price_cents
+    }
+  } catch (error) {
+    failure.value = messageOf(error, 'De prijzen konden niet worden bijgewerkt.')
+  }
+}
+
+function setKind(value: string): void {
+  kind.value = value === 'installatie' ? 'installatie' : 'handel'
+  if (kind.value === 'handel') lines.value = lines.value.filter((line) => line.section !== 'arbeid')
+  articleHits.value = []
+  void refreshPrices()
+}
+
+/** Takes the customer, and its usual kind as long as nothing is on the quote yet. */
+function chooseCustomer(hit: CustomerHit): void {
   customer.value = hit
+  if (lines.value.length === 0) kind.value = hit.quote_kind ?? DEFAULT_KIND
+  else void refreshPrices()
+}
+
+function pickCustomer(hit: CustomerHit): void {
+  chooseCustomer(hit)
   customerHits.value = []
   customerText.value = ''
 }
@@ -84,7 +119,7 @@ function onArticleInput(): void {
       articleHits.value = []
       return
     }
-    searchQuoteArticles(query, customer.value?.id ?? null).then((hits) => { articleHits.value = hits }).catch(() => { articleHits.value = [] })
+    searchQuoteArticles(query, customer.value?.id ?? null, undefined, undefined, kind.value).then((hits) => { articleHits.value = hits }).catch(() => { articleHits.value = [] })
   }, PAUSE_MS)
 }
 
@@ -117,6 +152,7 @@ function removeLine(index: number): void {
 
 const draft = computed<Draft>(() => ({
   customer_id: customer.value?.id ?? null,
+  kind: kind.value,
   title: title.value.trim() || null,
   customer: customer.value === null ? undefined : {
     name: customer.value.company_name ?? customer.value.name,
@@ -166,6 +202,7 @@ async function save(): Promise<void> {
 function again(): void {
   saved.value = null
   customer.value = null
+  kind.value = DEFAULT_KIND
   title.value = ''
   lines.value = []
 }
@@ -182,7 +219,7 @@ onMounted(async () => {
   if (id === '' || name.length < 2) return
   // The customer screen passes id and name; the quote search finds the customer by name, the id picks the right one.
   const hit = (await searchQuoteCustomers(name).catch(() => [])).find((found) => found.id === id)
-  if (hit !== undefined) customer.value = hit
+  if (hit !== undefined) chooseCustomer(hit)
 })
 
 onBeforeUnmount(() => {
@@ -274,6 +311,18 @@ onBeforeUnmount(() => {
         <div class="pwa-form">
           <UiField
             v-slot="field"
+            label="Soort"
+            :hint="kind === 'handel' ? 'Alleen artikelen. Kies Installatie voor uren.' : undefined"
+          >
+            <UiSelect
+              v-bind="field"
+              :model-value="kind"
+              :options="KINDS"
+              @update:model-value="setKind"
+            />
+          </UiField>
+          <UiField
+            v-slot="field"
             label="Titel (optioneel)"
           >
             <UiInput
@@ -345,7 +394,7 @@ onBeforeUnmount(() => {
             </li>
           </ul>
           <form
-            v-if="settings !== null"
+            v-if="settings !== null && kind === 'installatie'"
             class="pwa-hours"
             @submit.prevent="addHours"
           >

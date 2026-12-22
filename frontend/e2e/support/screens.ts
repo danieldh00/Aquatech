@@ -27,6 +27,7 @@ export const screens: Screen[] = [
   { name: 'quotes', path: './offertes', view: 'src/views/offertes/OffertesView.vue' },
   { name: 'quote', path: './offertes/0193a1c2-7d4e-7f00-8a00-0000000b0001', view: 'src/views/offertes/OfferteView.vue' },
   { name: 'quote-draft', path: './offertes/0193a1c2-7d4e-7f00-8a00-0000000b0002', view: 'src/views/offertes/OfferteView.vue' },
+  { name: 'quote-installation', path: './offertes/0193a1c2-7d4e-7f00-8a00-0000000b0003', view: 'src/views/offertes/OfferteView.vue' },
   { name: 'quote-settings', path: './offertes/instellingen', view: 'src/views/offertes/OfferteInstellingenView.vue' },
   { name: 'public-quote', path: './offerte#t=e2e-token', view: 'src/views/offertes/OpenbareOfferteView.vue', visitor: 'guest' },
   { name: 'invoices', path: './facturen', view: 'src/views/facturen/FacturenView.vue' },

@@ -46,6 +46,7 @@ function sector(head: PlanDrawing['heads'][number]): string {
       :viewBox="box.viewBox"
       role="img"
       :aria-label="summary"
+      data-layout-ignore
     >
       <polygon
         v-for="(area, index) in drawing.areas"
