@@ -5,6 +5,7 @@ use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
 use App\Domains\Backups\Jobs\SyncDriveJob;
+use App\Domains\Invoices\GuestRetention;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
@@ -22,7 +23,6 @@ use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
-use App\Domains\Webshop\GuestOrderData;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\OrderPaymentReminders;
@@ -183,7 +183,7 @@ Schedule::call(fn () => app(Retention::class)->apply())
 
 // Shipped or cancelled orders of webshop guests (no customer card) are anonymised after guestOrderRetentionDays; final
 // invoices stay (fiscal retention). Melding: TAK-0334.
-Schedule::call(fn () => app(GuestOrderData::class)->applyRetention(app(Settings::class)->int('guestOrderRetentionDays')))
+Schedule::call(fn () => app(GuestRetention::class)->run(app(Settings::class)->int('guestOrderRetentionDays')))
     ->dailyAt('03:40')->timezone('Europe/Amsterdam')->name('bewaartermijn-gastbestellingen')->withoutOverlapping(30);
 
 // Ended AI-connector consents and unused codes (OAuthGrant::prunable) and expired invitation and password links. The

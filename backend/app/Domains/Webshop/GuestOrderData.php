@@ -62,8 +62,8 @@ final class GuestOrderData implements GuestDataSource
 
     /**
      * Anonymises the guest orders that are past the retention period (setting `guestOrderRetentionDays`; 0 = never).
-     * Final invoices stay as they are (fiscal retention); draft invoices of these orders are anonymised by the
-     * Invoices domain through the tagged sources of the caller.
+     * Final invoices stay as they are (fiscal retention); the draft invoices of these orders are scrubbed first by
+     * `Invoices\GuestRetention`, which is what the daily task calls.
      *
      * @return array<string, int>
      */

@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Domains\Klanten;
 
+use App\Domains\Invoices\GuestRetention;
 use App\Domains\Klanten\PersonData\PersonDataService;
 use App\Domains\Settings\Settings;
-use App\Domains\Webshop\GuestOrderData;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -112,14 +112,16 @@ final class GuestPrivacyTest extends TestCase
         $this->guestEverywhere();
         DB::table('web_orders')->whereIn('number', ['WEB-GAST-1', 'WEB-GAST-2', 'WEB-KLANT-1'])->update(['created_at' => now()->subDays(800)]);
         DB::table('web_orders')->where('number', 'WEB-ANDER-1')->update(['created_at' => now()->subDays(10)]);
-        $orders = app(GuestOrderData::class);
 
-        $this->assertSame([], $orders->applyRetention(0));
+        $this->assertSame([], app(GuestRetention::class)->run(0));
         $this->assertSame(self::NAME, DB::table('web_orders')->where('number', 'WEB-GAST-1')->value('name'));
 
-        $counts = $orders->applyRetention(app(Settings::class)->int('guestOrderRetentionDays'));
+        $counts = app(GuestRetention::class)->run(app(Settings::class)->int('guestOrderRetentionDays'));
 
         $this->assertSame(2, $counts['web_orders']);
+        // The draft invoice of an old guest order is anonymised too; the final one is kept.
+        $this->assertSame(1, $counts['invoices']);
+        $this->assertSame(0, DB::table('invoices')->where('status', 'concept')->where('customer_name', self::NAME)->count());
         $this->assertNotSame(self::NAME, DB::table('web_orders')->where('number', 'WEB-GAST-1')->value('name'));
         $this->assertSame(0, DB::table('web_order_slips')->count());
         $this->assertSame('Andere Gast', DB::table('web_orders')->where('number', 'WEB-ANDER-1')->value('name'));
