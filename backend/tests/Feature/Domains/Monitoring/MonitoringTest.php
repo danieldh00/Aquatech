@@ -372,10 +372,34 @@ final class MonitoringTest extends TestCase
         return app(Monitor::class)->withUptime(fn (): ?float => null);
     }
 
+    /** A waiting long job is no incident while the long worker is busy; the normal queue keeps its threshold. */
+    public function test_a_long_job_may_wait_while_the_worker_for_long_work_is_busy(): void
+    {
+        $this->stuckJob('long');
+        $running = CarbonImmutable::now()->subMinutes(35)->getTimestamp();
+        DB::table('jobs')->insert(['queue' => 'long', 'payload' => '{}', 'attempts' => 1, 'reserved_at' => $running, 'available_at' => $running, 'created_at' => $running]);
+        $monitor = $this->monitor();
+        $monitor->runRound(force: true);
+        $this->assertSame(0, MonitorIncident::query()->where('check_key', 'wachtrij')->count(), 'a Drive copy is running');
+
+        // A busy worker for long work says nothing about the normal queue.
+        $this->stuckJob();
+        $monitor->runRound(force: true);
+        $this->assertSame(1, MonitorIncident::query()->where('check_key', 'wachtrij')->where('state', 'open')->count());
+        DB::table('jobs')->where('queue', 'default')->delete();
+        $monitor->runRound(force: true);
+        $this->assertSame(0, MonitorIncident::query()->where('check_key', 'wachtrij')->where('state', 'open')->count());
+
+        // Nothing is running any more (or the worker died with a job in hand): the waiting job is reported.
+        DB::table('jobs')->whereNotNull('reserved_at')->update(['reserved_at' => CarbonImmutable::now()->subMinutes(70)->getTimestamp()]);
+        $monitor->runRound(force: true);
+        $this->assertSame(1, MonitorIncident::query()->where('check_key', 'wachtrij')->where('state', 'open')->count());
+    }
+
     /** A job that has waited 30 minutes: the queue worker is not running. */
-    private function stuckJob(): void
+    private function stuckJob(string $queue = 'default'): void
     {
         $at = CarbonImmutable::now()->subMinutes(30)->getTimestamp();
-        DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => $at, 'created_at' => $at]);
+        DB::table('jobs')->insert(['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => $at, 'created_at' => $at]);
     }
 }

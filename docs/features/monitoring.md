@@ -10,3 +10,5 @@ Check `containers` (Melding: TAK-0311): the update timer (servertaak 0002, every
 Scheduler order (Melding: TAK-0311): the `bewaking` round is the first schedule in routes/console.php, so a slow round in the same minute never delays the checks and the heartbeat (ScheduleOrderTest).
 
 Health API (Melding: TAK-0314): the card **Health-API (statusmonitor)** on this screen makes or replaces the bearer token of `/health` and `/health/logs` for the owner's dashboard; open Bewaking errors make `/health` `degraded`. See docs/features/health-api.md.
+
+Check `wachtrij`: a job that waits longer than the threshold is an error. A job on the queue for long work may wait longer while that worker is busy (a Drive copy takes up to an hour); it is reported once nothing there has been picked up within retry_after (Melding: TAK-0337).

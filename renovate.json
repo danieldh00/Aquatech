@@ -3,6 +3,7 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "timezone": "Europe/Amsterdam",
   "schedule": ["before 9am on monday"],
+  "ignorePaths": ["**/node_modules/**", "**/vendor/**"],
   "dependencyDashboard": true,
   "automerge": false,
   "prConcurrentLimit": 3,

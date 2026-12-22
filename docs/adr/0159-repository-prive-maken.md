@@ -36,6 +36,12 @@ without a credential. Daniël takes GitHub Pro (private rulesets, auto-merge, 30
    the Claude review secret survived; run the server update once (`0002 --controleren`).
 6. Rollback: repository public again, unset `RUNS_ON`.
 
+## While the repository is public (Melding: TAK-0336)
+- Keep `RUNS_ON` empty and no self-hosted runner registered (Settings > Actions > Runners). The workflows send a pull
+  request from a fork to a hosted runner even when `RUNS_ON` is set, but a fork can change the workflow file in its own
+  pull request, so that rule only prevents accidents. What really protects: no registered runner, or Settings > Actions >
+  General > *Require approval for all external contributors*.
+
 ## Consequences
 - The `ci` user on the runner VM has passwordless sudo and is in the docker group (Playwright `--with-deps` and setup-php need root). The docker group is root on the VM anyway, so removing sudo would add no real isolation. The VM is the boundary: it holds no secrets (jobs with secrets or signing run on hosted runners), has no route to the LAN (firewall written by `0012`) and can be rebuilt in minutes. Do not put a secret or a credential on it.
 - Jobs with secrets (`release`, `images` publish, `rooktests`, `ghcr-opruimen`, Claude reviews) stay on `ubuntu-latest`; the VM holds no secrets. The one-hour registration token is removed from the VM after setup (setup script and cloud-init's user-data copies); it exists until then and expires after an hour; it also stays readable on the cloud-init seed drive until it expires. The firewall rules are IPv4 only and SSH into the VM is closed (use `qm terminal`).
