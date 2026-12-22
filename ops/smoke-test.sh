@@ -206,6 +206,10 @@ for word in proxy_pass old_app_upstream old_shop 'listen 8082' X-Accel; do
   if has "$conf" "$word"; then fail "nginx config still holds '$word' (old app or storefront)"; fi
 done
 ok "nginx has no upstream but PHP-FPM: no proxy_pass, no @old_shop, no :8082"
+# Backup downloads are streamed, not spooled to /tmp/fastcgi (Melding: TAK-0345).
+block="$(compose exec -T web nginx -T 2>/dev/null | awk '/location \^~ \/api\/backups\/files\/ \{/,/^        \}/')"
+has "$block" 'fastcgi_buffering off;' || fail "/api/backups/files/ is buffered by nginx: a base backup breaks off"
+ok "backup downloads are unbuffered"
 # Every other address on / is the shop's, answered by Laravel (Melding: TAK-0183): its 404 page, the redirects of old app
 # addresses and of addresses without slash and /sw.js.
 for path in /bestaat-niet/ /bestaat/niet /winkelwagen /contact /groothandel /afrekenen /planner /kennisbank /bestelling/abc /bestelling/abc/betalen /bestelling/abc/retour/ /bestelling/abc/account/ /winkel/product/x/ /admin /login /sw.js /manifest.json; do
