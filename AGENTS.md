@@ -17,6 +17,7 @@ Webshop = `/` (Laravel + Inertia SSR with Vue pages), the app = `/app/` (Vue SPA
 | `frontend/` | Vue 3 + TypeScript SPA (`src/api/`, `src/views/`, `src/components/`, `src/router/`) and the shop pages (`src/shop/`); rules in `frontend/CLAUDE.md` |
 | `ops/` | Docker images (app, web, edge), compose files, servertaken `ops/servertaken/` with tests; rules in `ops/CLAUDE.md`, runbook `ops/README.md` |
 | `deploy/apps01/` | host scripts on apps01 for the database container, backups, WAL and the fixed server command `pve/servertaken.sh`; tests in `deploy/apps01/tests/` |
+| `deploy/vps/` | the fixed server command of the VPS (`servertaken.sh`); test in `ops/servertaken/tests/vps-servertaken.test.sh` |
 | `scripts/release/` | `release-notes.js`: changes/ fragments to `VERSION`, `CHANGELOG.md`, `backend/resources/releases/releases.js` |
 | `changes/` | release-notes fragments (see `changes/README.md`) |
 | `docs/` | `features/` (one file per feature), `adr/`, `stand/` (status per PR), `omzetting/` (conversion records, frozen) |
@@ -47,7 +48,7 @@ Docker is not available in the cloud sandbox. PostgreSQL is the only database (a
 - No model names/IDs in commits, PRs, code or docs. No secrets in repo or chat. Only `Melding: TAK-xxxx` in PRs, commits and code, never names or customer data.
 
 ## Server tasks
-If Daniël must do something on the server, **never give him a loose command**. Write the script in `ops/servertaken/` with a test (`/servertaak`) and add a numbered task to `deploy/apps01/pve/servertaken.sh` (`/servertaak-toevoegen`); Daniël runs the one fixed command on the PVE host, which runs every open task once (ledger `update/status/host-tasks.json`).
+If Daniël must do something on the server, **never give him a loose command**. Write the script in `ops/servertaken/` with a test (`/servertaak`) and add a numbered task to `deploy/apps01/pve/servertaken.sh` (`/servertaak-toevoegen`); Daniël runs the one fixed command on the PVE host, which runs every open task once (ledger `update/status/host-tasks.json`). For the VPS: a line in `backend/resources/servertaken/vps.txt` and a function in `deploy/vps/servertaken.sh`; its fixed command runs on the VPS itself.
 
 ## Business rules to remember
 - **Price order**: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount. 

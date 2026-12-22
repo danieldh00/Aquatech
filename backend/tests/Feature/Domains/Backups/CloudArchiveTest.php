@@ -107,11 +107,18 @@ final class CloudArchiveTest extends TestCase
         $this->onDrive('map-wal', 'wal-000000010000000000000003.gz.enc');
         $this->onDrive('map-wal', 'wal-000000010000000000000011.gz.enc');
         $this->onDrive('map-wal', 'wal-00000002.history.gz.enc');
+        // Nightly dumps: one still to upload, one on Drive, one on Drive without its .hmac (does not count as copied).
+        file_put_contents($this->directory.'/hub-20261221-013000.dump.enc', 'dump');
+        file_put_contents($this->directory.'/hub-20261221-013000.dump.enc.hmac', 'hmac');
+        $this->onDrive('map-1', 'hub-20261220-013000.dump.enc');
+        $this->onDrive('map-1', 'hub-20261219-013000.dump.enc');
+        unset($this->drive['id-hub-20261219-013000.dump.enc.hmac']);
         $this->fakeGoogle();
 
         app(DriveBackup::class)->sync('handmatig');
 
         $this->assertEqualsCanonicalizing([
+            'hub-20261221-013000.dump.enc', 'hub-20261221-013000.dump.enc.hmac',
             self::BASE_NEW, self::BASE_NEW.'.hmac',
             'wal-000000010000000000000021.gz.enc', 'wal-000000010000000000000021.gz.enc.hmac',
             'wal-000000010000000000000022.gz.enc', 'wal-000000010000000000000022.gz.enc.hmac',
@@ -130,8 +137,21 @@ final class CloudArchiveTest extends TestCase
         $this->assertIsArray($names);
         $this->assertContains(self::BASE_NEW, $names);
         $this->assertContains('wal-000000010000000000000022.gz.enc', $names);
+        $this->assertContains('hub-20261221-013000.dump.enc', $names);
+        $this->assertContains('hub-20261220-013000.dump.enc', $names);
+        $this->assertNotContains('hub-20261219-013000.dump.enc', $names, 'without its .hmac it does not count');
         $this->assertNotContains(self::BASE_OLD, $names);
         $this->assertNotContains('wal-000000010000000000000003.gz.enc', $names);
+    }
+
+    public function test_the_overview_says_whether_the_server_has_a_wal_archive(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('host.wal', null);
+
+        $this->walStatus(['not_on_drive' => 4, 'not_on_drive_oldest_minutes' => 400]);
+        $this->getJson('/api/admin/backups')->assertOk()
+            ->assertJsonPath('host.wal', ['not_on_drive' => 4, 'not_on_drive_oldest_minutes' => 400, 'checked_at' => '2026-12-21T20:58:00Z']);
     }
 
     public function test_the_pull_api_needs_its_own_token(): void

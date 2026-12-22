@@ -8,28 +8,28 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 1. **Cloudflare (once, already done by Claude 2026-12-21).** Tunnel `hub-develop` (remote config) with public hostname
    `<host>` → `http://hub-web:8080` and a proxied CNAME `<host>` → the tunnel. The record is new, nothing was replaced.
    Roll back: delete that CNAME and the tunnel. Token: Zero Trust > Networks > Tunnels > `hub-develop` > Configure.
-2. **Prepare the VPS** (as root, from a fixed commit `<sha>` of master):
+2. **Private repository only (ADR 0159):** the repository is public now, so skip this. Once it is private, server task
+   0011 comes first: copy `ops/servertaken/0011-github-toegang.sh` from your own checkout to the VPS and run
+   `sudo bash 0011-github-toegang.sh`. Without it no script, clone or image can be fetched. The home VM of the restore
+   test needs it too, before 0022.
+3. **The one fixed command**, as root on the VPS (also shown in Beheer > Systeem > Updates of the app):
    ```sh
-   git clone https://github.com/danieldh00/Aquatech.git /tmp/hub && git -C /tmp/hub checkout <sha>
-   sudo /tmp/hub/ops/servertaken/0015-vps-voorbereiden.sh --controleren   # report only
-   sudo /tmp/hub/ops/servertaken/0015-vps-voorbereiden.sh
+   if [ -x /usr/local/sbin/aquatech-servertaken ]; then /usr/local/sbin/aquatech-servertaken; else REF=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danieldh00/Aquatech/commits/master) && T=$(mktemp) && trap 'rm -f "$T"' EXIT && curl -fsSL "https://raw.githubusercontent.com/danieldh00/Aquatech/$REF/deploy/vps/servertaken.sh" -o "$T" && bash -n "$T" && install -m 755 -o root -g root "$T" /usr/local/sbin/aquatech-servertaken && TASKS_REF="$REF" /usr/local/sbin/aquatech-servertaken; fi
    ```
-3. **Create the stack:**
-   ```sh
-   sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=eigen INGRESS=cloudflared \
-     /tmp/hub/ops/servertaken/0001-stack-aanmaken.sh hub-test <sha>
-   ```
-4. **Tunnel token:** `sudo sh -c 'umask 077; cat > /opt/aquatech-hub/hub-test/secrets/tunnel_token'` (paste, Ctrl-D),
-   then `sudo chmod 0444` on it (same mode as the other secrets).
-5. **First start:** `sudo /opt/aquatech-hub/hub-test/repo/ops/servertaken/0002-stack-bijwerken.sh hub-test`.
-   It verifies the image signature (cosign), migrates, starts, checks health.
-6. **Timer:** run `0015-vps-voorbereiden.sh` once more now that `hub-test/.env` exists; it installs
-   `hub-test-bijwerken.timer` (every quarter hour, follows master).
-7. **Check:** `sudo docker compose -p hub-test ps` (all healthy, `tunnel` too), then `https://<host>/up` and the login page.
+   It installs itself as `aquatech-servertaken`, fetches the newest tasks of master at a fixed commit, shows what is open
+   and runs it after a `ja`: prepare the server (0015), create the stack (0001, asks for the address), tunnel token
+   (asks, hidden), first start (0002), updating from the app (0006) and back-ups (0021, asks for the master key from the
+   vault, the same key as on the Proxmox). A failed task stops the run; run the same command again after fixing it.
+   Later the same command runs only what is new. On a VPS that was set up by hand it takes over what is there: existing
+   settings and secrets never change.
+4. **Check:** `sudo docker compose -p hub-test ps` (all healthy, `tunnel` too), then `https://<host>/up` and the login page.
    First admin user: `php artisan` in the `app` container, as for any fresh stack (see `docs/noodherstel-nieuwe-stack.md`).
 
 ## Notes
-- Changing ops files later: `0001` again on the new SHA moves the checkout, then `0002 hub-test --force`.
+- Loose server tasks run through the same command: `aquatech-servertaken taak <nnnn> [options]`, for example
+  `aquatech-servertaken taak 0021 --diagnose`; `aquatech-servertaken status` only shows the list. The stack name is added.
+- A change in `ops/` that the VPS needs = a new line in `backend/resources/servertaken/vps.txt` plus a function in
+  `deploy/vps/servertaken.sh`; before it runs, the command moves the checkout to the newest commit.
 - Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).
 - Roll back: `docker compose -p hub-test down` stops it; the tunnel can be paused in Cloudflare.
 - Not covered here: DNS switch of the production hostname. Backups: see below (ADR 0165).
@@ -40,7 +40,7 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 ## Copy of production on develop (0016 + 0017)
 Develop starts empty. To test with real data: on apps01 `sudo ops/servertaken/0016-productiekopie-maken.sh hub-prod --verzenden root@<vps>`
 (scp asks for the VPS password), then on the VPS
-`sudo ops/servertaken/0017-productiekopie-terugzetten.sh hub-test ~/hub-kopie/<file>.dump.enc ~/hub-kopie/<file>.sleutel`.
+`aquatech-servertaken taak 0017 <home>/hub-kopie/<file>.dump.enc <home>/hub-kopie/<file>.sleutel`.
 The copy is made safe first: no way out to the internet (`EGRESS=dicht`), mail on the log mailer and the copied mail
 settings switched off (`MAIL_SETTINGS_WIN=false`, and the closed-egress compose file does the same), every stored secret,
 session, shop session, token, OAuth grant and queued job deleted, also the tokens of the health API and the back-up pull
@@ -52,28 +52,26 @@ deletes the archive and the key; running 0017 again with a new copy replaces eve
 
 The database copy alone is not 1-to-1: 2FA secrets and encrypted files need the production `app_key`, and photos and
 documents live in the `storage` volume. Run 0017 with `--geheimen-houden` to keep the service keys (inert while egress is closed). Run `0019` on apps01 (after 0016; same folder), copy `*.bestanden.enc` next to
-the other two files, then `0020 hub-test <bestanden.enc> <sleutel>` on the VPS. Develop then holds the production key:
+the other two files, then `aquatech-servertaken taak 0020 <bestanden.enc> <sleutel>` on the VPS. Develop then holds the production key:
 keep it closed (egress `dicht`, no real mail) and treat the VPS like production for access.
 
 ## Backups on the VPS and the restore test at home (ADR 0165)
 
 The VPS keeps one day of backups; everything older is on Google Drive; the restore test runs on the home Proxmox.
-Run from a fixed commit `<sha>` of master that holds servertaken 0021/0022.
 
-On the VPS (as root):
-1. Put the checkout on `<sha>` and restart the stack on it, so the database gets the `/wal-spool` mount and the app the
-   `/backups` mount: `0001-stack-aanmaken.sh hub-test <sha>`, then `0002-stack-bijwerken.sh hub-test --force`.
-2. Master key: `0021-wal-archief-vps.sh hub-test --sleutel-zetten`, paste the master key from the vault (the same key
-   goes on the Proxmox). Only once; it is never overwritten.
-3. `0021-wal-archief-vps.sh hub-test --installeren`: archiving on (the database restarts once, a few seconds), dump
-   and WAL timers, and 0005/0008/0009/0010 for this stack. Check with `--diagnose`.
-4. In the app (Beheer > Systeem > Back-ups): connect Google Drive (tab Google Drive) and make the token in the tab
-   Hersteltest ("Hersteltest op de Proxmox").
+On the VPS the fixed command does the server part (task "Back-ups, WAL-archief en opruimen inrichten"; check with
+`aquatech-servertaken taak 0021 --diagnose`). Then in the app (Beheer > Systeem > Back-ups): connect Google Drive (tab
+Google Drive) and make the token in the tab Hersteltest ("Hersteltest op de Proxmox").
+
+Without Google Drive nothing is lost: WAL files and full backups stay on the VPS until they are on Drive, and of the
+nightly dumps the newest three stay instead of one (0010). The disk then fills slowly. The Back-ups page shows how many
+files are waiting and Bewaking warns (`wal-archief`, `schijf`).
 
 On a small Debian VM with Docker on the Proxmox (outbound HTTPS only):
-1. `git clone` the repository and check out `<sha>`.
-2. `0022-hersteltest-proxmox.sh --instellen https://<host>` and paste the token; `0022 --sleutel-zetten` and paste the
+1. Private repository only: `0011-github-toegang.sh` first (see step 2 above).
+2. `git clone` the repository and check out a fixed commit `<sha>` of master.
+3. `0022-hersteltest-proxmox.sh --instellen https://<host>` and paste the token; `0022 --sleutel-zetten` and paste the
    master key.
-3. `0022-hersteltest-proxmox.sh --installeren`: weekly timer (Sunday 05:30) and a first run. The result shows in the
+4. `0022-hersteltest-proxmox.sh --installeren`: weekly timer (Sunday 05:30) and a first run. The result shows in the
    Hersteltest tab; Bewaking warns when it is older than 9 days. `--installeren` also installs cosign: the test only
    runs an app image with a valid signature, the build production runs when the pull API names it, else `master`.

@@ -19,7 +19,8 @@
 #              --installeren               weekly timer hub-hersteltest-proxmox.timer (Sunday 05:30) and one run
 #              --nu                        one run now (both tests)
 #              --diagnose                  read only: settings present, timer, last log lines
-# Vereist:   root on a Debian/Ubuntu VM on the Proxmox with Docker, curl, openssl, gzip, tar; cosign (--installeren
+# Vereist:   when the repository or its images are private (ADR 0159): servertaak 0011 on this VM first, otherwise the
+#            clone and the image pull are refused. Further: root on a Debian/Ubuntu VM on the Proxmox with Docker, curl, openssl, gzip, tar; cosign (--installeren
 #            installs it at a fixed version); outbound HTTPS to the production host and ghcr.io / mirror.gcr.io; free
 #            disk of three times the database size. IMAGE_SIGNATURE=off in the environment skips the signature check
 #            (emergency only, logged).
@@ -36,6 +37,7 @@ WORK_ROOT="${WORK_ROOT:-/var/lib/aquatech-hersteltest}"
 UNITS="${SYSTEMD_DIR:-/etc/systemd/system}"
 APP_IMAGE_REPO="${APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech-app}"
 IMAGE_SIGNATURE="${IMAGE_SIGNATURE:-required}"
+ACCESS_HINT="Zijn de images afgeschermd, draai dan eerst servertaak 0011 op deze VM."
 # The pull API allows 60 calls a minute and answers 429 with Retry-After beyond that (a week of WAL is hundreds of
 # files): wait and retry instead of failing (Melding: TAK-0329). API_RETRIES attempts per call, each wait capped.
 API_RETRIES="${API_RETRIES:-20}"
@@ -163,7 +165,7 @@ resolve_app_image() {
     for ref in "${refs[@]}"; do
       if docker pull -q "$ref" >/dev/null 2>&1; then RUN_IMAGE="$ref"; return 0; fi
     done
-    IMAGE_ERROR="Het app-image ${refs[0]} kon niet worden opgehaald."; return 1
+    IMAGE_ERROR="Het app-image ${refs[0]} kon niet worden opgehaald. $ACCESS_HINT"; return 1
   fi
   command -v cosign >/dev/null 2>&1 || { IMAGE_ERROR="cosign ontbreekt op de hersteltest-VM (draai 0022 --installeren); zonder handtekeningcontrole draait er geen app-image."; return 1; }
   for ref in "${refs[@]}"; do
@@ -173,7 +175,7 @@ resolve_app_image() {
     if docker pull -q "$base@$digest" >/dev/null 2>&1; then RUN_IMAGE="$base@$digest"; return 0; fi
     log "ophalen van $base@$digest mislukt"
   done
-  IMAGE_ERROR="Het app-image (${refs[*]}) heeft geen bevestigde handtekening of kon niet worden opgehaald."; return 1
+  IMAGE_ERROR="Het app-image (${refs[*]}) heeft geen bevestigde handtekening of kon niet worden opgehaald. $ACCESS_HINT"; return 1
 }
 
 # Checks the .hmac of a downloaded file; a missing or wrong one stops the test.

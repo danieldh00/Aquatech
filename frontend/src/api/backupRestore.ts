@@ -55,6 +55,8 @@ export const hostSchema = z.object({
     summarize_wal: z.boolean(),
     checked_at: z.string(),
   }),
+  /** Only on a server with a WAL archive (ADR 0165): nightly dump + WAL + weekly full backup, no incremental chain. */
+  wal: z.optional(z.nullable(z.object({ not_on_drive: z.int(), not_on_drive_oldest_minutes: z.int(), checked_at: z.string() }))),
   pending: pendingSchema,
   restore: z.nullable(fullRestoreSchema),
 })

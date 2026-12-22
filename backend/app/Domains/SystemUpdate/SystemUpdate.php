@@ -87,6 +87,7 @@ final class SystemUpdate
             'auto' => $this->auto(),
             'window' => $this->window(),
             'checking' => $checking,
+            'host_tasks' => $this->hostTasks(),
         ];
     }
 
@@ -260,6 +261,31 @@ final class SystemUpdate
         }
 
         return $containers;
+    }
+
+    /**
+     * The numbered server tasks of a stand-alone server (the VPS, Melding: TAK-0335): the list ships with the app
+     * (resources/servertaken/vps.txt, the same file the starter deploy/vps/servertaken.sh reads), the starter records
+     * what is done in `host-tasks.json`. Null on a server next to a Proxmox host (apps01): its ledger is not shared
+     * with the app. A stand-alone server is recognised by that ledger or by its WAL archive (`wal.json`, ADR 0165).
+     *
+     * @return list<array{id: string, title: string, done_at: ?string}>|null
+     */
+    public function hostTasks(): ?array
+    {
+        $ledger = $this->read($this->status(), 'host-tasks.json');
+        if ($ledger === null && $this->read($this->status(), 'wal.json') === null) {
+            return null;
+        }
+        $done = is_array($ledger['done'] ?? null) ? $ledger['done'] : [];
+        $tasks = [];
+        foreach (explode("\n", File::get(resource_path('servertaken/vps.txt'))) as $line) {
+            if (preg_match('/^(\d{3}-[a-z0-9-]+)\|(.+)$/', trim($line), $match) === 1) {
+                $tasks[] = ['id' => $match[1], 'title' => $match[2], 'done_at' => $this->time($done[$match[1]] ?? null)?->toIso8601String()];
+            }
+        }
+
+        return $tasks;
     }
 
     /**

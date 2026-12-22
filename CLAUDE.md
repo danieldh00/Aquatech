@@ -49,7 +49,7 @@ Simplicity is not code golf: names, comments and readability stay per the code s
 
 ## Server work
 
-Daniël never gets a loose server command. Server work is a script in `ops/servertaken/` (skill `/servertaak`) plus a numbered task in the fixed command `deploy/apps01/pve/servertaken.sh` (skill `/servertaak-toevoegen`). Raw GitHub files always at a fixed commit SHA. Never `pkill -f` in the cloud sandbox; stop a process by its PID.
+Daniël never gets a loose server command. Server work is a script in `ops/servertaken/` (skill `/servertaak`) plus a numbered task in the fixed command `deploy/apps01/pve/servertaken.sh` (skill `/servertaak-toevoegen`); for the VPS in `deploy/vps/servertaken.sh` + `backend/resources/servertaken/vps.txt`. Raw GitHub files always at a fixed commit SHA. Never `pkill -f` in the cloud sandbox; stop a process by its PID.
 
 ## Graphify (code graph for threads, decision Daniël 2026-12-11)
 Exception to "no third-party tools": Graphify (`graphifyy`, pinned version in `.claude/hooks/graphify-start.sh`) builds a knowledge graph of the code. It runs only as a session aid (SessionStart hook, ~25 s, no model, no key; the install fetches uv and graphifyy from PyPI, pinned version, no hash check; the hook skips CI (`GITHUB_ACTIONS`)); it is not in the image or the app.

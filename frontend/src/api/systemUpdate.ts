@@ -48,6 +48,8 @@ const viewSchema = z.object({
   auto: z.optional(z.boolean()),
   window: z.optional(windowSchema),
   checking: z.optional(z.boolean()),
+  /** The numbered server tasks of a stand-alone server (the VPS); null next to a Proxmox host. */
+  host_tasks: z.optional(z.nullable(z.array(z.object({ id: z.string(), title: z.string(), done_at: z.nullable(z.string()) })))),
 })
 export type SystemUpdateView = z.infer<typeof viewSchema>
 export type UpdateWindow = z.infer<typeof windowSchema>

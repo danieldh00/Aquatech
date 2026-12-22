@@ -106,9 +106,11 @@ final class DriveBackup
                 if (! in_array($backup['name'], $onDrive, true)) {
                     $driveId = $this->client->upload($path, $backup['name'], $folderId)['drive_id'];
                 }
+                $onDrive[] = $backup['name'];
                 $hmac = $this->backups->path($backup['name'].'.hmac');
                 if ($hmac !== null && ! in_array($backup['name'].'.hmac', $onDrive, true)) {
                     $this->client->upload($hmac, $backup['name'].'.hmac', $folderId);
+                    $onDrive[] = $backup['name'].'.hmac';
                 }
                 $uploaded[] = $backup['name'];
                 $state = $this->settings->state();
@@ -120,7 +122,10 @@ final class DriveBackup
             }
             $removed = $this->prune($folderId, $since);
             // WAL files and base backups of a stack with its own database (ADR 0165); nothing on apps01.
-            $archive = $this->archive->sync($folderId, $keepDays);
+            // The host may drop a local dump only when Drive holds it with its .hmac (Melding: TAK-0335).
+            $copied = array_values(array_filter($onDrive, static fn (string $name): bool => ! str_ends_with($name, '.hmac')
+                && in_array($name.'.hmac', $onDrive, true) && ! in_array($name, $removed, true)));
+            $archive = $this->archive->sync($folderId, $keepDays, $copied);
             if ($archive['uploaded'] !== []) {
                 $count = count($archive['uploaded']);
                 $this->settings->record(true, 'upload', $count.' WAL- en basisback-upbestand'.($count === 1 ? '' : 'en').' geüpload', $source);

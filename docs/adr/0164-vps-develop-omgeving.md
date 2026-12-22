@@ -19,6 +19,8 @@ Docker, no tunnel, no database. `ops/` already knows a stand-alone stack (`hub-t
 3. `0015-vps-voorbereiden.sh` prepares a bare Debian/Ubuntu VPS (Docker, cosign at the version of host task 011,
    ufw, unattended-upgrades, swap on a small machine, quarter-hour update timer for `hub-test`). It refuses to run on
    apps01. It is run directly on the VPS from a fixed commit SHA: there is no Proxmox host to carry a numbered host task.
+   Amended 2026-12-22 (Melding: TAK-0335): the VPS has its own fixed command with numbered tasks and a ledger,
+   `deploy/vps/servertaken.sh`; loose commands are no longer needed.
 4. The develop stack gets no real mail (`MAIL_MAILER=log`, or `MAIL_ALWAYS_TO` once Graph is configured), is
    `noindex` like the rest until go-live, and holds test data only (amended by ADR 0166: a 1-to-1 production copy is allowed on Daniël's decision). No production data is copied until the cutover plan
    exists (separate decision; the restore path is `0009 --noodherstel`).

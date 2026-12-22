@@ -42,7 +42,8 @@ env_default() { # <key> <value>
   printf '%s=%s\n' "$1" "$2" >>"$STACK_DIR/.env"
   log ".env: $1=$2"
 }
-if [ "$MODE" = --installeren ]; then
+# Also before the key is stored: without BACKUP_HOME it would land in the directory of apps01 (Melding: TAK-0335).
+if [ "$MODE" = --installeren ] || [ "$MODE" = --sleutel-zetten ]; then
   env_default BACKUP_HOME "$STACK_DIR/server"
   env_default BACKUP_CHAIN off
   env_default KEEP_HUB_DUMPS 1

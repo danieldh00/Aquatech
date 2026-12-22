@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# Fixed server tasks for AquaTech on a stand-alone server (the VPS, ADR 0164), run as root ON THAT SERVER. The
+# counterpart of deploy/apps01/pve/servertaken.sh, which drives apps01 from the Proxmox host (Melding: TAK-0335).
+#
+#   aquatech-servertaken                      runs every open task in order and records which ones are done
+#   aquatech-servertaken status               shows the list; changes nothing
+#   aquatech-servertaken taak <nnnn> [...]    one server task by hand, e.g. `taak 0021 --diagnose` or `taak 0009 --diagnose`
+#   aquatech-servertaken help                 this help
+#
+# The command to install it is in the app (Beheer > Systeem > Updates) and in docs/vps-develop.md. Once installed as
+# /usr/local/sbin/aquatech-servertaken it first fetches the newest version of itself from master at a fixed commit
+# (TASKS_REF), so it never has to be installed again.
+#
+# Tasks: `id|title` per line in backend/resources/servertaken/vps.txt (the app shows the same list) and a function
+# vpstask_<id with underscores> here. A new task = one line there and one function here; never change the id of a task
+# that was released. What is done is in <stack>/update/status/host-tasks.json, readable by the app.
+#
+# Options:   --yes (or YES=1)  no confirmation question
+# Settings (environment, all optional): STACK (hub-test or hub-prod; default the stack on this server, else hub-test),
+#   APP_URL (https://<host>, for a new stack; asked otherwise), TASKS_REF (full commit), HUB_ROOT,
+#   TUNNEL_TOKEN_FILE / MASTER_KEY_FILE (read the secret from a file instead of the terminal).
+# Secrets are read from the terminal or such a file, never from an argument, and never shown.
+set -euo pipefail
+
+REPO="danieldh00/Aquatech"
+HUB_ROOT="${HUB_ROOT:-/opt/aquatech-hub}"
+APPS01_DIR="${APPS01_DIR:-/opt/apps/aquatech}"
+LEDGER="host-tasks.json"
+# Server tasks `taak` may start: those that make sense on a stand-alone server.
+TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 "
+TAAK_WITHOUT_STACK=" 0011 0015 "
+
+log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+die() { log "FOUT: $*" >&2; exit 1; }
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+ARGS=()
+for argument in "$@"; do
+  case "$argument" in --yes) YES=1 ;; *) ARGS+=("$argument") ;; esac
+done
+ACTION="${ARGS[0]:-openstaand}"
+case "$ACTION" in
+  openstaand | status | taak) ;;
+  help | --help | -h) usage; exit 0 ;;
+  *) die "onbekende actie: $ACTION (openstaand, status, taak of help)" ;;
+esac
+[ "$(id -u)" = 0 ] || die "draai als root"
+if [ -d "$APPS01_DIR/pgdata" ] || [ -f "$APPS01_DIR/compose.yml" ]; then
+  die "dit is apps01: daar draai je het vaste commando op de Proxmox-host, niet dit script"
+fi
+command -v curl >/dev/null 2>&1 || die "'curl' ontbreekt"
+
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+fetch() { # <path in the repository> <file>
+  curl -fsSL -m 60 "https://raw.githubusercontent.com/$REPO/$TASKS_REF/$1" -o "$2" \
+    || die "ophalen van $1 mislukt (is de repository afgeschermd, richt dan eerst servertaak 0011 in; zie docs/vps-develop.md)"
+}
+
+# ---------- the newest version of this script, at a fixed commit ----------
+if [ -z "${TASKS_REF:-}" ]; then
+  TASKS_REF="$(curl -fsSL -m 30 -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$REPO/commits/master")" \
+    || die "de nieuwste commit van master is niet op te halen (netwerk, of de repository is afgeschermd: servertaak 0011)"
+fi
+[[ "$TASKS_REF" =~ ^[0-9a-f]{40}$ ]] || die "TASKS_REF moet een volledige commit van 40 tekens zijn"
+export TASKS_REF
+if [ "${SERVERTAKEN_FETCHED:-}" != "$TASKS_REF" ]; then
+  fetch deploy/vps/servertaken.sh "$WORK/servertaken.sh"
+  bash -n "$WORK/servertaken.sh" || die "het opgehaalde script is beschadigd; niets uitgevoerd"
+  status=0
+  SERVERTAKEN_FETCHED="$TASKS_REF" YES="${YES:-}" bash "$WORK/servertaken.sh" ${ARGS[@]+"${ARGS[@]}"} || status=$?
+  exit "$status"
+fi
+
+# ---------- which stack ----------
+if [ -z "${STACK:-}" ]; then
+  if [ -d "$HUB_ROOT/hub-test" ] && [ -d "$HUB_ROOT/hub-prod" ]; then
+    die "er staan twee stacks op deze server; geef STACK=hub-test of STACK=hub-prod mee"
+  elif [ -d "$HUB_ROOT/hub-prod" ]; then STACK=hub-prod
+  else STACK=hub-test; fi
+fi
+[[ "$STACK" =~ ^hub-(test|prod)$ ]] || die "STACK moet hub-test of hub-prod zijn"
+STACK_DIR="$HUB_ROOT/$STACK"
+ENV_FILE="$STACK_DIR/.env"
+STATUS_DIR="$STACK_DIR/update/status"
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -n1 | tr -d '"'; }
+if [ -f "$ENV_FILE" ] && [ "$(env_value DB_MODE)" != eigen ]; then
+  die "$STACK heeft geen eigen database (DB_MODE=eigen); dit script is alleen voor een losse server"
+fi
+
+# A server task from the stack's checkout.
+task() { # <script> [arguments]
+  local script="$STACK_DIR/repo/ops/servertaken/$1"
+  [ -f "$script" ] || die "$1 staat niet in de checkout van $STACK; draai eerst de openstaande taken"
+  bash "$script" "${@:2}"
+}
+# Before there is a checkout (and to move it): lib.sh and one server task at TASKS_REF in the work directory.
+fetched_task() { # <script> [arguments]
+  mkdir -p "$WORK/ops"
+  [ -f "$WORK/ops/lib.sh" ] || fetch ops/servertaken/lib.sh "$WORK/ops/lib.sh"
+  [ -f "$WORK/ops/$1" ] || fetch "ops/servertaken/$1" "$WORK/ops/$1"
+  bash "$WORK/ops/$1" "${@:2}"
+}
+
+# ---------- tasks ----------
+vpstask_001_vps_voorbereiden() { fetched_task 0015-vps-voorbereiden.sh; }
+
+# New stack: asks for the hostname. Existing stack: only moves the checkout to TASKS_REF (0001 never changes .env).
+vpstask_002_stack_aanmaken() {
+  local url="${APP_URL:-}"
+  if [ ! -f "$ENV_FILE" ] && [ -z "$url" ]; then
+    printf 'Adres van de app (https://<hostnaam>): ' >&2
+    { read -r url </dev/tty; } 2>/dev/null || die "geen terminal om het adres te typen; geef APP_URL=https://<hostnaam> mee"
+  fi
+  APP_URL="$url" APP_DOMAIN="${url#https://}" DB_MODE=eigen INGRESS=cloudflared \
+    fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"
+}
+
+vpstask_003_tunnel_token() {
+  local file="$STACK_DIR/secrets/tunnel_token" token=""
+  if [ "$(env_value INGRESS)" != cloudflared ]; then log "geen eigen tunnel (INGRESS): niets te doen"; return 0; fi
+  if [ -s "$file" ]; then log "tunnel-token staat er al"; return 0; fi
+  if [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then
+    token="$(tr -d '[:space:]' <"$TUNNEL_TOKEN_FILE")"
+  else
+    printf 'Token van de Cloudflare-tunnel (Zero Trust > Networks > Tunnels; je ziet niets tijdens het plakken): ' >&2
+    { read -rs token </dev/tty; } 2>/dev/null || die "geen terminal om het token te plakken; geef TUNNEL_TOKEN_FILE=<bestand> mee"
+    echo >&2
+  fi
+  [[ "$token" =~ ^[A-Za-z0-9+/=_-]{50,}$ ]] || die "dat is geen geldig tunnel-token; niets opgeslagen"
+  # Written in place, never replaced: a tunnel container that already runs has this exact file mounted.
+  printf '%s' "$token" >"$file"
+  chmod 0444 "$file"
+  log "tunnel-token opgeslagen"
+}
+
+vpstask_004_stack_starten() { HUB_UPDATE_WAIT=900 task 0002-stack-bijwerken.sh "$STACK" --force; }
+
+vpstask_005_updaten_vanuit_de_app() {
+  if systemctl is-active --quiet "$STACK-aanvraag.path"; then log "updaten vanuit de app is al ingericht"; return 0; fi
+  task 0006-updaten-vanuit-de-app.sh "$STACK" --installeren
+}
+
+vpstask_006_back_ups() {
+  local home
+  home="$(env_value BACKUP_HOME)"
+  if [ ! -s "${home:-$STACK_DIR/server}/secrets/master-key" ]; then
+    if [ -n "${MASTER_KEY_FILE:-}" ]; then
+      task 0021-wal-archief-vps.sh "$STACK" --sleutel-zetten <"$MASTER_KEY_FILE"
+    else
+      { : </dev/tty; } 2>/dev/null || die "geen terminal om de hoofdsleutel te plakken; geef MASTER_KEY_FILE=<bestand> mee"
+      task 0021-wal-archief-vps.sh "$STACK" --sleutel-zetten </dev/tty
+    fi
+  fi
+  task 0021-wal-archief-vps.sh "$STACK" --installeren
+}
+
+# ---------- list and ledger ----------
+fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
+mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
+(( ${#TASK_LINES[@]} > 0 )) || die "de takenlijst is leeg"
+
+done_at() { # <id>
+  grep -oE "\"$1\":\"[0-9TZ:-]+\"" "$STATUS_DIR/$LEDGER" 2>/dev/null | head -n1 | cut -d'"' -f4 || true
+}
+# Records <id> as done in one go (temporary file + mv). Only ids of the list are kept.
+record_done() { # <id>
+  local entries="" line id at now tmp
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  for line in "${TASK_LINES[@]}"; do
+    id="${line%%|*}"; at="$(done_at "$id")"
+    [ "$id" != "$1" ] || at="$now"
+    [ -z "$at" ] || entries+="${entries:+,}\"$id\":\"$at\""
+  done
+  [ -d "$STACK_DIR" ] || install -d -m 0750 "$STACK_DIR"
+  [ -d "$STATUS_DIR" ] || install -d -m 0755 "$STACK_DIR/update" "$STATUS_DIR"
+  tmp="$(mktemp "$STATUS_DIR/.tmp.XXXXXX")"
+  printf '{"done":{%s},"checkedAt":"%s"}\n' "$entries" "$now" >"$tmp"
+  chmod 644 "$tmp"; mv -f "$tmp" "$STATUS_DIR/$LEDGER"
+}
+
+OPEN=()
+show_list() {
+  local line at
+  printf 'Servertaken voor %s (commit %s)\n' "$STACK" "${TASKS_REF:0:7}"
+  for line in "${TASK_LINES[@]}"; do
+    at="$(done_at "${line%%|*}")"
+    if [ -n "$at" ]; then printf '  [x] %s (%s)\n' "${line#*|}" "$at"; else printf '  [ ] %s\n' "${line#*|}"; OPEN+=("$line"); fi
+  done
+}
+
+case "$ACTION" in
+  status) show_list ;;
+  openstaand)
+    show_list
+    if (( ${#OPEN[@]} == 0 )); then echo "Niets open."; exit 0; fi
+    if [ "${YES:-}" != 1 ]; then
+      printf 'De open taken nu uitvoeren? De app kan daarbij even herstarten. Typ ja: ' >&2
+      answer=""; { read -r answer </dev/tty; } 2>/dev/null || die "geen terminal voor de bevestiging; geef --yes mee"
+      [ "$answer" = ja ] || { echo "Niets uitgevoerd."; exit 0; }
+    fi
+    for line in "${OPEN[@]}"; do
+      declare -F "vpstask_$(tr - _ <<<"${line%%|*}")" >/dev/null || die "taak ${line%%|*} kent dit script niet; niets uitgevoerd"
+    done
+    # Open tasks run from the newest server tasks, also on a stack that was made earlier.
+    if [ -f "$ENV_FILE" ]; then fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"; fi
+    for line in "${OPEN[@]}"; do
+      id="${line%%|*}"
+      log "== ${line#*|} =="
+      # A subshell with its own `set -e` stops at the first error of the task; `if` or `||` would switch that off.
+      set +e; ( set -e; "vpstask_${id//-/_}" ); status=$?; set -e
+      (( status == 0 )) || die "'${line#*|}' is mislukt; eerdere taken zijn vastgelegd. Los de fout hierboven op en draai hetzelfde commando opnieuw"
+      record_done "$id"
+    done
+    # The first run of 0015 skips the quarter-hour timer (no stack yet); 0006 installs it.
+    log "klaar: alle servertaken zijn gedaan"
+    ;;
+  taak)
+    number="${ARGS[1]:-}"
+    [[ "$number" =~ ^[0-9]{4}$ ]] || die "geef een nummer van vier cijfers, bijvoorbeeld: taak 0021 --diagnose"
+    script="$(find "$STACK_DIR/repo/ops/servertaken" -maxdepth 1 -name "$number-*.sh" -printf '%f\n' 2>/dev/null | head -n1)"
+    if [[ "$TAAK_WITH_STACK" == *" $number "* ]]; then
+      [ -n "$script" ] || die "servertaak $number staat niet in de checkout van $STACK; draai eerst de openstaande taken"
+      task "$script" "$STACK" "${ARGS[@]:2}"
+    elif [[ "$TAAK_WITHOUT_STACK" == *" $number "* ]]; then
+      [ -n "$script" ] || die "servertaak $number staat niet in de checkout van $STACK; draai eerst de openstaande taken"
+      task "$script" "${ARGS[@]:2}"
+    else
+      die "servertaak $number hoort niet op een losse server"
+    fi
+    ;;
+esac
