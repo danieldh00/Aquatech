@@ -226,7 +226,14 @@ remote_ontwikkel_check() { # <aan|uit|testdata-opnieuw|testdata-weg>
 }
 remote_ontwikkel_run() { # <aan|uit|testdata-opnieuw|testdata-weg>
   need_hub
-  bash "$(hub_task 0023-ontwikkelomgeving.sh)" "$HUB_STACK" "--${1:-}" || { echo "FOUT: servertaak 0023 --${1:-} mislukt (zie hierboven)." >&2; return 1; }
+  local option
+  case "${1:-}" in
+    aan) option=--aanzetten ;;
+    uit) option=--uitzetten ;;
+    testdata-opnieuw | testdata-weg) option="--$1" ;;
+    *) echo "FOUT: geef aan, uit, testdata-opnieuw of testdata-weg." >&2; return 1 ;;
+  esac
+  bash "$(hub_task 0023-ontwikkelomgeving.sh)" "$HUB_STACK" "$option" || { echo "FOUT: servertaak 0023 $option mislukt (zie hierboven)." >&2; return 1; }
 }
 
 # ---------- migraties ----------
