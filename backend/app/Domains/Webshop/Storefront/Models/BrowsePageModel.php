@@ -106,6 +106,7 @@ final class BrowsePageModel
                     $groupPrice[$groupCode] = isset($groupPrice[$groupCode]) ? ($high ? max($groupPrice[$groupCode], $price) : min($groupPrice[$groupCode], $price)) : $price;
                 }
             }
+            /** @param array<string, mixed> $card */
             $keyOf = static fn (array $card): float => $groupPrice[JsValue::string($card['variantGroup'] ?? null)] ?? self::shownPrice($shop, $card);
             usort($ordered, static fn (array $left, array $right): int => ($high ? $keyOf($right) <=> $keyOf($left) : $keyOf($left) <=> $keyOf($right))
                 ?: strcmp(JsValue::string($left['variantGroup'] ?? null), JsValue::string($right['variantGroup'] ?? null))

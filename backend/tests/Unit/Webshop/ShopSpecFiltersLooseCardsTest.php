@@ -64,7 +64,9 @@ final class ShopSpecFiltersLooseCardsTest extends TestCase
         $result = ShopSpecFilters::apply(self::products(), self::specs(), self::articles(), []);
 
         $this->assertSame(['SL', 'LOS'], array_column($result['products'], 'code'));
-        $this->assertCount(3, $result['products'][0]['subItems'] ?? []);
+        $subItems = $result['products'][0]['subItems'] ?? [];
+        $this->assertIsArray($subItems);
+        $this->assertCount(3, $subItems);
         $this->assertNotNull($result['model']);
         $this->assertSame(2, $result['model']['resultCount']);
     }

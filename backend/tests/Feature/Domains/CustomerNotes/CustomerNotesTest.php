@@ -98,11 +98,12 @@ final class CustomerNotesTest extends TestCase
         $this->getJson('/api/customer-notes/counts')->assertOk()->assertJsonPath('mine', 1)->assertJsonPath('open', 1);
         $this->getJson('/api/customer-notes?filter=mine')->assertOk()->assertJsonCount(1, 'notes');
 
-        $this->postJson("/api/customer-notes/{$id}/handle")->assertOk()->assertJsonPath('status', 'afgehandeld')->assertJsonPath('handled_by_name', $colleague->name);
+        $noteId = is_string($id) ? $id : '';
+        $this->postJson("/api/customer-notes/{$noteId}/handle")->assertOk()->assertJsonPath('status', 'afgehandeld')->assertJsonPath('handled_by_name', $colleague->name);
         $this->getJson('/api/customer-notes?filter=mine')->assertJsonCount(0, 'notes')->assertJsonPath('counts.mine', 0);
         $this->getJson('/api/customer-notes?filter=handled')->assertJsonCount(1, 'notes')->assertJsonPath('notes.0.status_label', 'Afgehandeld');
         // Handling again changes nothing.
-        $this->postJson("/api/customer-notes/{$id}/handle")->assertOk()->assertJsonPath('handled_by_name', $colleague->name);
+        $this->postJson("/api/customer-notes/{$noteId}/handle")->assertOk()->assertJsonPath('handled_by_name', $colleague->name);
         $this->postJson('/api/customer-notes/'.Str::uuid7().'/handle')->assertNotFound();
     }
 
@@ -172,7 +173,8 @@ final class CustomerNotesTest extends TestCase
 
         $this->getJson("/api/customers/{$customer->id}/notes")->assertNotFound();
         $this->postJson("/api/customers/{$customer->id}/notes", ['kind' => 'gesprek', 'body' => 'x'])->assertNotFound();
-        $this->postJson("/api/customer-notes/{$id}/handle")->assertNotFound();
+        $noteId = is_string($id) ? $id : '';
+        $this->postJson("/api/customer-notes/{$noteId}/handle")->assertNotFound();
         $this->getJson('/api/customer-notes?filter=open')->assertOk()->assertJsonPath('notes', []);
     }
 }

@@ -42,6 +42,6 @@ final class CustomerNotePersonData implements PersonDataSource
 
     public function anonymize(Customer $customer): array
     {
-        return ['customer_notes' => CustomerNote::query()->where('customer_id', $customer->id)->delete()];
+        return ['customer_notes' => (int) CustomerNote::query()->where('customer_id', $customer->id)->delete()];
     }
 }
