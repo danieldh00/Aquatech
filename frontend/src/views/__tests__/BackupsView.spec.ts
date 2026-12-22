@@ -79,6 +79,13 @@ describe('BackupsView', () => {
     expect(wrapper.text()).toContain('3 uur geleden')
   })
 
+  it('does not present the last copy as current when Google Drive is not connected (TAK-0346)', async () => {
+    const drive = { connected: false, enabled: false, needs_reconnect: false, last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', failing: false }
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, { ...overview(), drive }] })
+    expect(wrapper.text()).toContain('Er gaat nu geen kopie naar Google Drive.')
+    expect(wrapper.text()).not.toContain('Laatst gelukt:')
+  })
+
   it('splits the page into tabs and opens the Google Drive tab from the hash (TAK-0316)', async () => {
     const { wrapper, router } = await mountWith({
       'GET /api/admin/backups': [200, overview()],

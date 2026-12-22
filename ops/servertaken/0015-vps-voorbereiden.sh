@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Servertaak 0015 — VPS voorbereiden (ADR 0164).
 # Doel:      a fresh Debian/Ubuntu VPS gets what a stand-alone stack (hub-test, DB_MODE=eigen, INGRESS=cloudflared) needs:
-#            Docker + compose plugin, cosign (signature check of 0002), firewall that only lets SSH in, automatic
+#            Docker + compose plugin, git, openssl, cosign (signature check of 0002), firewall that only lets SSH in, automatic
 #            security updates, a swap file on a small machine, and a quarter-hour timer that keeps hub-test on master.
 #            Starts no stack and touches no existing stack, secret or database.
 # Gebruik:   sudo ops/servertaken/0015-vps-voorbereiden.sh [--controleren]
@@ -35,7 +35,8 @@ step() { # step <name> <present-test> <do-function>
 
 [ "$(id -u)" = 0 ] || die "draai als root"
 [ "$CHECK_ONLY" = 1 ] || { require_cmd curl systemctl apt-get; }
-if [ -d /opt/apps/aquatech ]; then die "dit lijkt apps01 (productie): deze taak is alleen voor een nieuwe VPS"; fi
+# apps01 is recognised by its database (a master key alone can also be in that directory on a VPS, from an early 0021).
+if [ -d /opt/apps/aquatech/pgdata ] || [ -f /opt/apps/aquatech/compose.yml ]; then die "dit lijkt apps01 (productie): deze taak is alleen voor een nieuwe VPS"; fi
 
 install_docker() {
   . /etc/os-release
@@ -55,6 +56,9 @@ install_docker() {
   systemctl enable --now docker
 }
 step "Docker met compose-plugin" 'command -v docker >/dev/null && docker compose version >/dev/null 2>&1' install_docker
+
+install_tools() { apt-get install -y -qq git openssl; }
+step "git en openssl" 'command -v git >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1' install_tools
 
 step "cosign $COSIGN_VERSION" 'command -v cosign >/dev/null 2>&1 || [ -x "${COSIGN_BIN:-/nonexistent}" ]' install_cosign
 

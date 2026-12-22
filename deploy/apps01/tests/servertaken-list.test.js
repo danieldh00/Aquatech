@@ -158,3 +158,52 @@ test('task 040 only puts the servertaken on the fixed commit; switching to devel
   assert.match(source, /ontwikkelomgeving\) *\n *case "\$\{ARGS\[1\]:-\}" in/);
   assert.match(source, /two_step ontwikkelomgeving "\$question" "\$\{ARGS\[1\]\}"/);
 });
+
+test('ontwikkelomgeving-check works on a stack .env without IMAGE_CHANNEL and TESTDATA', () => {
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'servertaken-'));
+  const tasks = path.join(root, 'hub', 'hub-prod', 'repo', 'ops', 'servertaken');
+  fs.mkdirSync(tasks, { recursive: true });
+  fs.writeFileSync(path.join(root, 'hub', 'hub-prod', '.env'), 'DB_MODE=bestaand\n');
+  for (const name of ['0002-stack-bijwerken.sh', '0023-ontwikkelomgeving.sh']) fs.writeFileSync(path.join(tasks, name), '');
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const run = spawnSync('bash', [SCRIPT, 'ontwikkelomgeving-check', 'aan'], {
+    encoding: 'utf8',
+    env: { ...process.env, SERVERTAKEN_REMOTE: '1', APP_DIR: root, HUB_ROOT: path.join(root, 'hub'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.strictEqual(run.status, 10, run.stderr);
+  assert.match(run.stdout, /Nu: kanaal master, testdata uit\./);
+});
+
+test('ontwikkelomgeving-run passes only options that servertaak 0023 accepts', () => {
+  const os = require('node:os');
+  const task = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'ops', 'servertaken', '0023-ontwikkelomgeving.sh'), 'utf8');
+  const accepted = /"\$MODE" =~ \^\(([^)]*)\)\$/.exec(task);
+  assert.ok(accepted, 'option check missing in 0023');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'servertaken-'));
+  const tasks = path.join(root, 'hub', 'hub-prod', 'repo', 'ops', 'servertaken');
+  fs.mkdirSync(tasks, { recursive: true });
+  fs.writeFileSync(path.join(root, 'hub', 'hub-prod', '.env'), 'DB_MODE=bestaand\n');
+  fs.writeFileSync(path.join(tasks, '0002-stack-bijwerken.sh'), '');
+  fs.writeFileSync(path.join(tasks, '0023-ontwikkelomgeving.sh'), 'echo "args: $*"\n');
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const expected = { aan: '--aanzetten', uit: '--uitzetten', 'testdata-opnieuw': '--testdata-opnieuw', 'testdata-weg': '--testdata-weg' };
+  try {
+    for (const [word, option] of Object.entries(expected)) {
+      const run = spawnSync('bash', [SCRIPT, 'ontwikkelomgeving-run', word], {
+        encoding: 'utf8',
+        env: { ...process.env, SERVERTAKEN_REMOTE: '1', APP_DIR: root, HUB_ROOT: path.join(root, 'hub'), PATH: `${bin}:${process.env.PATH}` },
+      });
+      assert.strictEqual(run.status, 0, run.stderr);
+      assert.strictEqual(run.stdout.trim(), `args: hub-prod ${option}`);
+      assert.ok(accepted[1].split('|').includes(option), `0023 does not accept ${option}`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

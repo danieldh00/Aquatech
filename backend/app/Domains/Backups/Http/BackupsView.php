@@ -46,9 +46,27 @@ final class BackupsView
                 'configured' => $host->configured(),
                 'schedule' => $host->schedule(),
                 'backups' => $host->backups(),
+                // Only a stack with its own database (ADR 0165): dump + WAL + weekly full backup instead of the chains.
+                'wal' => self::wal($host),
                 'pending' => $host->pending(),
                 'restore' => $host->restore(),
             ],
+        ];
+    }
+
+    /**
+     * What is waiting for Google Drive on a stack with a WAL archive, or null on a host with incremental chains.
+     *
+     * @return array{not_on_drive: int, not_on_drive_oldest_minutes: int, checked_at: string}|null
+     */
+    private static function wal(BackupHost $host): ?array
+    {
+        $wal = $host->walArchive();
+
+        return $wal === null ? null : [
+            'not_on_drive' => $wal['not_on_drive'],
+            'not_on_drive_oldest_minutes' => $wal['not_on_drive_oldest_minutes'],
+            'checked_at' => $wal['checked_at'],
         ];
     }
 

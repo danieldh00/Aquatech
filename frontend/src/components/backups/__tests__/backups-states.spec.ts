@@ -276,4 +276,38 @@ describe('back-up card states', () => {
     await flushPromises()
     wrapper.unmount()
   })
+
+  it('explains the WAL back-ups and hides what has no effect there (TAK-0346)', () => {
+    const wal = { not_on_drive: 12, not_on_drive_oldest_minutes: 400, checked_at: '2026-12-22T07:00:00Z' }
+    const backups = { ...host().backups, checked_at: '2026-12-22T07:00:00Z' }
+    const wrapper = mount(BackupScheduleCard, { props: { host: host({ wal, backups }) } })
+    expect(wrapper.text()).toContain('elke nacht een extra dump')
+    expect(wrapper.text()).toContain('Nog niet op Google Drive: 12 bestanden (oudste 6 uur).')
+    expect(wrapper.text()).not.toContain('staan op de server nog niet aan')
+    expect(wrapper.text()).not.toContain('Dagelijkse back-up om')
+    expect(wrapper.text()).not.toContain('Aantal weken')
+    expect(wrapper.text()).toContain('Volledige back-up op')
+
+    const chains = mount(BackupScheduleCard, { props: { host: host({ backups }) } })
+    expect(chains.text()).toContain('staan op de server nog niet aan')
+    expect(chains.text()).toContain('Dagelijkse back-up om')
+  })
+
+  it('writes how long files wait for Google Drive in minutes, hours or days', () => {
+    const text = (count: number, minutes: number) => mount(BackupScheduleCard, {
+      props: { host: host({ wal: { not_on_drive: count, not_on_drive_oldest_minutes: minutes, checked_at: '' } }) },
+    }).text()
+    expect(text(1, 15)).toContain('1 bestand (oudste 15 minuten)')
+    expect(text(900, 4320)).toContain('900 bestanden (oudste 3 dagen)')
+    expect(text(0, 0)).not.toContain('Nog niet op Google Drive')
+  })
+
+  it('has no restore test form on a server whose test runs on the Proxmox', () => {
+    const wal = { not_on_drive: 0, not_on_drive_oldest_minutes: 0, checked_at: '' }
+    const wrapper = mount(RestoreTestCard, { props: { run: run(), host: host({ wal }), history: [] } })
+    expect(wrapper.text()).toContain('elke zondag om 05:30 op de Proxmox')
+    expect(wrapper.text()).toContain('Alles werkt.')
+    expect(wrapper.findAll('button[type="submit"]')).toHaveLength(0)
+    expect(wrapper.findAll('input')).toHaveLength(0)
+  })
 })
