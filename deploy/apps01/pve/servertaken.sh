@@ -211,8 +211,10 @@ remote_ontwikkel_check() { # <aan|uit|testdata-opnieuw|testdata-weg>
   need_hub
   [[ -f "$(hub_task 0023-ontwikkelomgeving.sh)" ]] || { echo "FOUT: servertaak 0023 staat nog niet op de server; draai eerst: servertaken.sh openstaand" >&2; return 1; }
   local channel testdata
-  channel="$(grep -E '^IMAGE_CHANNEL=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2)"
-  testdata="$(grep -E '^TESTDATA=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2)"
+  # A stack that never set them has no IMAGE_CHANNEL/TESTDATA line: grep then exits 1, which under pipefail + set -e
+  # ended the script without a word. Missing means the defaults (master, uit).
+  channel="$(grep -E '^IMAGE_CHANNEL=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2 || true)"
+  testdata="$(grep -E '^TESTDATA=' "$HUB_DIR/.env" | tail -n1 | cut -d= -f2 || true)"
   echo "Nu: kanaal ${channel:-master}, testdata ${testdata:-uit}."
   case "${1:-}" in
     aan) [[ "$channel" == develop && "$testdata" == aan ]] && { echo "Staat al aan: niets te doen."; return 0; } ;;
