@@ -139,6 +139,13 @@ return [
 
     'setup_code' => env('SETUP_CODE'),
 
+    /*
+    | Test data (ADR 0167): `php artisan testdata:vullen` only runs where the stack's .env says TESTDATA=aan. Only the
+    | development environment on apps01 gets it (host task); the VPS stack that follows master never does.
+    */
+
+    'testdata' => env('TESTDATA') === 'aan',
+
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),

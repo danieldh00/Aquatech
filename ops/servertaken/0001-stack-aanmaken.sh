@@ -67,7 +67,7 @@ if [ ! -f "$STACK_DIR/.env" ]; then
   # for hub-prod made a rebuild on a bare server fail on a tag that does not exist). IMAGE_CHANNEL=stable is still
   # accepted for the day that channel is published.
   channel=master
-  case "${IMAGE_CHANNEL:-}" in master | stable) channel="$IMAGE_CHANNEL" ;; '') ;; *) die "IMAGE_CHANNEL moet master of stable zijn" ;; esac
+  case "${IMAGE_CHANNEL:-}" in master | stable | develop) channel="$IMAGE_CHANNEL" ;; '') ;; *) die "IMAGE_CHANNEL moet master, stable of develop zijn" ;; esac
   ( umask 077
     sed -e "s#^STACK_NAME=.*#STACK_NAME=$STACK#" \
         -e "s#^IMAGE_CHANNEL=.*#IMAGE_CHANNEL=$channel#" \

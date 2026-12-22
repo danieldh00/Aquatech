@@ -149,3 +149,12 @@ test('task 039 only puts the servertaken on the fixed commit (Melding: TAK-0329,
   assert.match(body, /0001-stack-aanmaken\.sh" hub-prod "\$TASKS_REF"/);
   assert.doesNotMatch(body, /0002-stack-bijwerken/);
 });
+
+test('task 040 only puts the servertaken on the fixed commit; switching to develop is its own action (ADR 0167)', () => {
+  assert.ok(taskIds().includes('040-servertaken-ontwikkelomgeving'));
+  const body = /^hosttask_040_servertaken_ontwikkelomgeving\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  assert.match(body, /hosttask_039_servertaken_audit_herstel/);
+  assert.doesNotMatch(body, /0023-ontwikkelomgeving|0002-stack-bijwerken/);
+  assert.match(source, /ontwikkelomgeving\) *\n *case "\$\{ARGS\[1\]:-\}" in/);
+  assert.match(source, /two_step ontwikkelomgeving "\$question" "\$\{ARGS\[1\]\}"/);
+});

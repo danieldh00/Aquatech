@@ -203,10 +203,19 @@ backup_home() {
 
 # The digest (sha256:...) of <repo:tag> when it carries a cosign signature of images.yml on master (B-03). Prints
 # nothing and returns 1 when the signature is not confirmed. Used by 0002 (update) and 0022 (restore test).
-cosign_digest() { # <repo:tag>
+# The signer must be images.yml on the branch of the channel (ADR 0167): a `master` or `stable` stack only accepts
+# images built from master, so a build of `develop` can never start on the VPS, whatever tag it was given. A `develop`
+# stack accepts both (develop is master plus newer work).
+cosign_identity() { # <channel>
+  case "$1" in
+    develop) printf '%s' '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/(develop|master)$' ;;
+    *) printf '%s' '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' ;;
+  esac
+}
+cosign_digest() { # <repo:tag> [channel]
   local output digest
   output="$(cosign verify \
-    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/(nieuw-)?images\.yml@refs/heads/master$' \
+    --certificate-identity-regexp "$(cosign_identity "${2:-master}")" \
     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1" 2>/dev/null)" || return 1
   digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
