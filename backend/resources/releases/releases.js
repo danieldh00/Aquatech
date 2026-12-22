@@ -13,6 +13,33 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.103.0',
+      date: '2026-12-22',
+      title: 'Rechten per domein',
+      items: [
+        { text: 'Per rol stel je nu per domein in wat iemand mag: Geen, Inzien, Bewerken of Volledig, met extra acties zoals Terugbetalen of Correctie boeken (Beheer > Rollen). Begin eventueel vanaf een sjabloon, zoals Picker / Magazijn.', for: ['beheer'] },
+        { text: 'Inkoopprijzen, marges, nacalculatie, verkoopprijzen en contactgegevens van klanten zet je per rol apart aan of uit. Uit betekent echt weg: ook in exports, pdf\'s, de mobiele app en de AI-koppeling.', for: ['beheer'] },
+        { text: 'Bestaande rollen houden alles wat ze konden. Loop ze na en zet lager wat niet nodig is.', for: ['beheer'] },
+        { text: 'Mag je iets alleen inzien, dan zie je het scherm zonder knoppen om te wijzigen.' },
+      ],
+    },
+    {
+      version: '1.102.2',
+      date: '2026-12-22',
+      title: 'Achtergrondtaken lopen elkaar niet meer in de weg',
+      items: [],
+    },
+    {
+      version: '1.102.1',
+      date: '2026-12-22',
+      title: 'Back-upscherm klopt op elke server',
+      items: [
+        { text: 'Beheer > Systeem > Back-ups: een lange bestandsnaam valt niet meer buiten het vak. Het scherm vertelt nu hoe de back-ups op jouw server echt werken en toont geen instellingen die daar niets doen.', for: ['beheer'] },
+        { text: 'Is Google Drive niet gekoppeld, dan zegt het scherm dat er geen kopie wordt gemaakt en hoeveel bestanden nog wachten.', for: ['beheer'] },
+        { text: 'Beheer > Systeem > Updates: op een losse server zie je welke servertaken klaar en open zijn, met één vast commando.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.102.0',
       date: '2026-12-22',
       title: 'Menu weer zichtbaar na een teruggezette kopie',
