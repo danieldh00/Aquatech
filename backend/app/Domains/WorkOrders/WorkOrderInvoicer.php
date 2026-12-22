@@ -158,7 +158,9 @@ final class WorkOrderInvoicer
     public function expectedCents(WorkOrder $workOrder, array $extras): int
     {
         $warnings = [];
-        $excl = $this->invoices->preview($this->draft($workOrder, $extras, $warnings))['excl_cents'];
+        $draft = $this->draft($workOrder, $extras, $warnings);
+        $draft['lines'] = array_values(array_filter($draft['lines'] ?? [], static fn (array $line): bool => ! ($line['is_deposit'] ?? false)));
+        $excl = $this->invoices->preview($draft)['excl_cents'];
 
         return is_int($excl) ? $excl : 0;
     }

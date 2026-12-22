@@ -48,6 +48,14 @@ interface OrderSource
     public function delivered(array $workOrders): array;
 
     /**
+     * Which of these quotes have a sales order that is not cancelled: that order invoices everything but the labour.
+     *
+     * @param  list<string>  $quoteIds
+     * @return list<string>
+     */
+    public function quotesWithOrder(array $quoteIds): array;
+
+    /**
      * The invoice of the order as it was agreed (lines, prices, shipping, VAT), or null when the order is gone.
      *
      * @return Draft|null

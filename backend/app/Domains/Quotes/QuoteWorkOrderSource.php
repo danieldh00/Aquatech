@@ -77,9 +77,11 @@ final class QuoteWorkOrderSource implements QuoteSource
             return null;
         }
         $quote = $this->book->fresh($quoteId);
+        // Next to a sales order only the labour is left, without the discount: the rest is cost and revenue of that order (as in QuoteInvoicer).
+        $ordered = $this->orders->hasLiveOrder($quote->id);
         $lines = [];
         foreach ($quote->lines as $line) {
-            if ($line->counts()) {
+            if ($line->counts() && (! $ordered || $line->section === 'arbeid')) {
                 $lines[] = [
                     'section' => $line->section, 'code' => $line->code, 'description' => $line->description, 'unit' => $line->unit,
                     'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->netUnitPriceCents(), 'amount_cents' => $line->amount_cents,
@@ -88,8 +90,8 @@ final class QuoteWorkOrderSource implements QuoteSource
         }
 
         return [
-            'id' => $quote->id, 'number' => $quote->number, 'discount_type' => $quote->discount_type, 'discount_bp' => $quote->discount_bp,
-            'discount_cents' => $quote->discount_cents, 'discount_note' => $quote->discount_note ?? '', 'lines' => $lines,
+            'id' => $quote->id, 'number' => $quote->number, 'discount_type' => $quote->discount_type, 'discount_bp' => $ordered ? 0 : $quote->discount_bp,
+            'discount_cents' => $ordered ? 0 : $quote->discount_cents, 'discount_note' => $quote->discount_note ?? '', 'lines' => $lines,
         ];
     }
 }

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Domains\WorkOrders;
 
+use App\Domains\Orderpick\OrderShipped;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Role;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -251,6 +253,56 @@ final class WorkOrderCostingTest extends TestCase
         $this->assertIsString($invoice);
         $this->assertSame(0, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('description', 'like', 'Meerwerk%')->count());
         $this->assertSame(1, DB::table('invoice_lines')->where('invoice_id', $invoice)->count());
+    }
+
+    public function test_next_to_a_sales_order_only_the_labour_and_its_part_of_the_deposit_count(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false, 'facturen' => true]])->assertOk();
+        $this->receive($this->article('KBI.20.12'), '10', 100);
+        // Without a deposit, with one that the work order invoice deducts, and with one that the order deducted before.
+        foreach ([[0, false], [5000, false], [5000, true]] as [$deposit, $orderFirst]) {
+            $quote = $this->id($this->postJson('/api/quotes', [
+                'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
+                ...($deposit === 0 ? [] : ['deposit' => ['on' => true, 'type' => 'amount', 'bp' => 0, 'cents' => $deposit]]),
+                'lines' => [
+                    ['code' => 'KBI.20.12', 'description' => 'Knie', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
+                    ['description' => 'Huur graafmachine', 'quantity' => '1', 'unit' => 'dag', 'unit_price_cents' => 50000, 'vat_rate' => 21, 'section' => 'overig'],
+                    ['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+                ],
+            ])->assertCreated());
+            $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+            if ($deposit > 0 && DB::table('invoices')->where('quote_id', $quote)->doesntExist()) {
+                $this->postJson('/api/quotes/'.$quote.'/deposit-invoice')->assertCreated();
+            }
+            foreach (DB::table('invoices')->where('quote_id', $quote)->where('status', 'concept')->pluck('id') as $open) {
+                $this->assertIsString($open);
+                $this->postJson('/api/invoices/'.$open.'/finalize')->assertOk();
+            }
+            $this->assertSame($deposit === 0 ? 0 : 1, DB::table('invoices')->where('quote_id', $quote)->whereNotNull('deposit')->where('status', 'definitief')->count());
+            $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+            $this->assertIsString($order);
+            $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+            if ($orderFirst) {
+                WebOrder::query()->whereKey($order)->update(['status' => WebOrder::SHIPPED]);
+                OrderShipped::dispatch($order);
+                $this->assertSame(1, DB::table('invoice_lines')->whereIn('invoice_id', DB::table('invoices')->select('id')->where('web_order_id', $order))->where('is_deposit', true)->count());
+            }
+
+            // Revenue is the labour of 55,00 before the invoice, with a draft and once it is final; the order has the rest.
+            $check = function (string $source) use ($id): void {
+                $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('revenue_source', $source)->assertJsonPath('revenue_cents', 5500)->assertJsonPath('cost.other_cents', 0);
+                $this->assertNotContains('Huur graafmachine', array_column($this->listOf($costing->json('lines')), 'description'));
+            };
+            $check('offerte');
+            $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+            $this->assertIsString($invoice);
+            $this->assertSame($deposit === 0 || $orderFirst ? 0 : 1, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('is_deposit', true)->count());
+            $check('offerte');
+            $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
+            $check('factuur');
+        }
     }
 
     /**

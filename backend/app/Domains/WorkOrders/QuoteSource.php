@@ -47,7 +47,8 @@ interface QuoteSource
     public function finalInvoiceDraft(string $quoteId): ?array;
 
     /**
-     * The counting lines of the quote with their prices and the discount, for the costing (ADR 0084), or null.
+     * The counting lines of the quote with their prices and the discount, for the costing (ADR 0170), or null. Next to a sales
+     * order of the quote only the labour, without the discount.
      *
      * @return CostingQuote|null
      */

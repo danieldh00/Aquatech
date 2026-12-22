@@ -166,6 +166,7 @@ async function save(final: boolean): Promise<void> {
     } catch (error) {
       // Material that comes back and was not on the screen yet: fetch it, so there is something to choose.
       if (error instanceof ApiError && error.code === 'costing_returns') changed()
+      if (error instanceof ApiError && error.code === 'costing_changed') outdated.value = true
       throw error
     }
   })

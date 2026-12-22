@@ -25,6 +25,8 @@ One owner per question, across order, work order and nacalculatie:
    counts there only beyond what the order (or an order of the same quote) delivers: for the reservation, the nacalculatie
    and the invoice. Cancelling or deleting the work order gives
    the order back (`nieuw`, reserves what is free); refused while an invoice of the work order counts.
+   The order keeps `werkorder` when the job is finished; it counts as closed (erasing, guest retention, archive) once its work
+   order is Gereed or gone (`WebOrder::unfinished()` / `finished()`).
 2. **Reservation.** Per article: the larger of planned and registered, plus Meerwerk, minus what is already booked off.
    It stays through registering, Gereed and a concept nacalculatie, and ends with the final one, cancelling or deleting.
 3. **Booking off.** Making the nacalculatie final locks the work order and its articles and books, per article,
@@ -35,7 +37,8 @@ One owner per question, across order, work order and nacalculatie:
    and only the changes of the administrator are stored, so an untouched line follows a later registration. What the administrator saw has a fingerprint (`basis`); hours or material
    registered after the screen was opened give 409 `costing_changed` instead of counting as "not used". Final: the lines are frozen
    with the cost price of that moment. After final nobody registers on the work order; the administrator corrects in the
-   nacalculatie. It is never the basis of an invoice. Requires status Gereed and no open Meerwerk.
+   nacalculatie. Next to a sales order of the same quote only the labour and the deposit deducted here
+   count as revenue, and the other quote lines are no cost here. It is never the basis of an invoice. Requires status Gereed and no open Meerwerk.
 5. **Meerwerk** (`work_order_extras`): `concept`, `verstuurd`, then `goedgekeurd` or `niet_doorberekend` (the decision `opslaan` changes a price without deciding). The article price
    is that of the customer (Prijsafspraken). Hours carry no rate until the administrator decides, so nothing has to be hidden. A line remembers its
    invoice (`invoice_id`): it is billed once; deleting the draft or crediting the invoice frees it. The automatic draft at Gereed waits

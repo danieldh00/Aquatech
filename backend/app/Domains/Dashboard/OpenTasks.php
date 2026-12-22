@@ -39,7 +39,7 @@ final class OpenTasks
         if ($user->hasRight('gegevens.nacalculatie') && $this->modules->isOn('werkorders') && $this->modules->isOn('nacalculatie')) {
             // Material only leaves stock with a final nacalculatie (ADR 0170), so a finished work order without one is open work.
             $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'gereed')
-                ->whereNotExists(static fn (Builder $costing): Builder => $costing->selectRaw('1')->from('work_order_costings as c')->whereColumn('c.work_order_id', 'work_orders.id')->where('c.status', 'definitief'));
+                ->whereNotExists(fn (Builder $costing): Builder => $costing->selectRaw('1')->from('work_order_costings as c')->whereColumn('c.work_order_id', 'work_orders.id')->where('c.tenant_id', $this->tenancy->id())->where('c.status', 'definitief'));
             $tasks[] = $this->task('nacalculatie', 'Nacalculaties definitief maken', $query, '/werkorders?status=gereed', ['id', 'number', 'customer_name', 'title'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : Cells::text($row, 'title')), 'meta' => 'Voorraad nog niet afgeboekt', 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }

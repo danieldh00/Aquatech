@@ -2,8 +2,10 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\WorkOrders\WorkOrder;
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -177,5 +179,36 @@ final class WebOrder extends Model
     public static function hashToken(string $token): string
     {
         return hash('sha256', $token);
+    }
+
+    /**
+     * Orders that still have to be handled: new, or handed over to a work order that is not done yet. An order at a work order
+     * keeps its status when the job is finished, so everything that asks "is this order closed?" uses this scope (ADR 0170).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeUnfinished(Builder $query): void
+    {
+        $query->where(static fn (Builder $open): Builder => $open->where('status', self::NEW)
+            ->orWhere(static fn (Builder $handed): Builder => $handed->where('status', self::WORK_ORDER)->whereIn('id', self::runningWorkOrders())));
+    }
+
+    /**
+     * The opposite: shipped, cancelled, or its work order is done, cancelled or gone.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeFinished(Builder $query): void
+    {
+        $query->where('status', '!=', self::NEW)
+            ->where(static fn (Builder $done): Builder => $done->where('status', '!=', self::WORK_ORDER)->orWhereNotIn('id', self::runningWorkOrders()));
+    }
+
+    /**
+     * @return Builder<WorkOrder>
+     */
+    private static function runningWorkOrders(): Builder
+    {
+        return WorkOrder::query()->select('web_order_id')->whereNotNull('web_order_id')->whereNull('deleted_at')->whereNotIn('status', [WorkOrder::DONE, WorkOrder::CANCELLED]);
     }
 }

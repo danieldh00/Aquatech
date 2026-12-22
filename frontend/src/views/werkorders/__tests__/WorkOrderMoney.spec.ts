@@ -192,6 +192,19 @@ describe('money of a work order', () => {
     expect(wrapper.findAll('button').find((button) => button.text() === 'Definitief maken')?.attributes('disabled')).toBeDefined()
   })
 
+  it('offers to reload when saving finds a newer nacalculatie', async () => {
+    stub({
+      [`GET /api/workorders/${ID}/costing`]: [200, costing],
+      [`POST /api/workorders/${ID}/costing/finalize`]: [409, { message: 'De nacalculatie is intussen gewijzigd. Laad hem opnieuw.', code: 'costing_changed' }],
+    })
+    const wrapper = mount(WerkorderNacalculatie, { attachTo: document.body, props: { workOrderId: ID, version: '1' } })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Opnieuw laden')
+    await wrapper.findAll('button').find((button) => button.text() === 'Definitief maken')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Opnieuw laden')
+  })
+
   it('makes a work order from an order with one click, or an empty one with a title', async () => {
     const calls = stub({
       'GET /api/workorder-staff': [200, { data: [] }],

@@ -82,7 +82,7 @@ final class ArchiveKind
             self::CUSTOMERS => $query->whereNull('user_id')->whereNull('anonymized_at'),
             // An open final invoice stays visible (debtors, reminders, Visma); a new web order still holds stock.
             self::INVOICES => $query->where(static fn (Builder $open) => $open->where('status', '!=', Invoice::FINAL)->orWhereNotNull('credited_at')),
-            self::WEB_ORDERS => $query->whereNotIn('status', [WebOrder::NEW, WebOrder::WORK_ORDER]),
+            self::WEB_ORDERS => WebOrder::query()->whereNull('archived_at')->finished(),
             default => $query,
         };
     }

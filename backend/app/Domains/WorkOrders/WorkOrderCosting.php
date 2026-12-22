@@ -4,11 +4,13 @@ namespace App\Domains\WorkOrders;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Stock\Quantity;
 use App\Models\User;
+use App\Support\Money;
 use App\Support\Spreadsheet\XlsxWriter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -22,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * only the difference. It never changes an invoice.
  *
  * Revenue is what was invoiced definitively (credit notes count negative, deposit invoices of the quote count once the
- * work order itself has an invoice), and until then what the invoice will be.
+ * work order itself has an invoice), and until then what the invoice will be. Next to a sales order of the same quote only the
+ * part of the deposit that was deducted here counts: the rest was deducted on the invoice of that order.
  *
  * @phpstan-type CostingLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool}
  * @phpstan-type CostingLineInput array{key: string, kind: string, article_id?: string|null, description?: string, unit?: string, actual_hundredths: int, unit_cost_cents?: int|null}
@@ -528,7 +531,7 @@ final class WorkOrderCosting
             'amount_cents' => array_sum(array_column($billed, 'excl_cents')), 'count' => count($billed), 'concepts' => $concepts,
             'numbers' => array_values(array_filter(array_column($billed, 'number'), static fn (?string $number): bool => $number !== null && $number !== '')),
         ];
-        [$revenue, $source] = $billed !== [] ? [$invoiced['amount_cents'], 'factuur'] : $this->expected($workOrder, $extras);
+        [$revenue, $source] = $billed !== [] ? [$invoiced['amount_cents'], 'factuur'] : $this->expected($workOrder, $extras, $invoices);
         $margin = $revenue - $cost['total_cents'];
 
         $warnings = [];
@@ -576,12 +579,14 @@ final class WorkOrderCosting
     }
 
     /**
-     * The revenue before anything is invoiced: what the invoice will be, with every approved Meerwerk line.
+     * The revenue before anything is invoiced: the draft invoice when there is one, else what the invoice will be; with every
+     * approved Meerwerk line.
      *
      * @param  list<WorkOrderExtra>  $extras
+     * @param  list<array{number: string|null, status: string, excl_cents: int}>  $invoices  only drafts at this point
      * @return array{0: int, 1: 'offerte'|'bestelling'|'schatting'}
      */
-    private function expected(WorkOrder $workOrder, array $extras): array
+    private function expected(WorkOrder $workOrder, array $extras, array $invoices): array
     {
         $approved = array_values(array_filter($extras, static fn (WorkOrderExtra $extra): bool => $extra->status === WorkOrderExtra::APPROVED));
         $source = match (true) {
@@ -589,23 +594,19 @@ final class WorkOrderCosting
             $workOrder->order_material => 'bestelling',
             default => 'schatting',
         };
+        if ($invoices !== []) {
+            return [array_sum(array_column($invoices, 'excl_cents')) + self::extrasCents(array_filter($approved, static fn (WorkOrderExtra $extra): bool => $extra->invoice_id === null)), $source];
+        }
         try {
-            $amount = $this->invoicer->expectedCents($workOrder, $approved);
+            return [$this->invoicer->expectedCents($workOrder, $approved), $source];
         } catch (QuoteRefused|InvoiceRefused) {
             // The quote was invoiced outside the work order: then the quote itself says what it brings in.
             $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
             $subtotal = array_sum(array_column($quote['lines'] ?? [], 'amount_cents'));
             $discount = $quote === null ? 0 : ($quote['discount_type'] === 'amount' ? min($quote['discount_cents'], max(0, $subtotal)) : (int) round($subtotal * $quote['discount_bp'] / 10000));
-            $amount = $subtotal - $discount + array_sum(array_map(static fn (WorkOrderExtra $extra): int => self::times($extra->quantity_hundredths, $extra->unit_price_cents ?? 0), $approved));
 
-            return [$amount, $source];
+            return [$subtotal - $discount + self::extrasCents($approved), $source];
         }
-        if ($workOrder->quote_id !== null) {
-            // The draft leaves out the deposit that was invoiced before.
-            $amount += (int) Invoice::query()->where('quote_id', $workOrder->quote_id)->whereNotNull('deposit')->where('status', '<>', Invoice::DRAFT)->sum('excl_cents');
-        }
-
-        return [$amount, $source];
     }
 
     /**
@@ -640,37 +641,72 @@ final class WorkOrderCosting
                 $byQuote[$workOrder->quote_id] = $workOrder->id;
             }
         }
+        $columns = ['id', 'number', 'status', 'excl_cents', 'prices_incl', 'vat_reverse_charge', 'work_order_id', 'quote_id', 'deposit'];
+        $own = Invoice::query()->select($columns)->whereIn('work_order_id', array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders))->orderBy('created_at')->get();
+        $ofQuote = Invoice::query()->select($columns)->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->orderBy('created_at')->get();
+        $deducted = self::deducted($own->concat($ofQuote));
+        $ordered = array_flip($this->orders->quotesWithOrder(array_keys($byQuote)));
+        $quoteOf = array_flip($byQuote);
         $rows = [];
         $billed = [];
-        foreach (Invoice::query()->select(['number', 'status', 'excl_cents', 'work_order_id'])->whereIn('work_order_id', array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders))->orderBy('created_at')->get() as $invoice) {
-            $rows[(string) $invoice->work_order_id][] = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
-            if ($invoice->status !== Invoice::DRAFT) {
-                $billed[(string) $invoice->work_order_id] = true;
-            }
-        }
         $deposits = [];
-        foreach (Invoice::query()->select(['number', 'status', 'excl_cents', 'quote_id', 'deposit'])->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->orderBy('created_at')->get() as $invoice) {
-            $id = $byQuote[(string) $invoice->quote_id];
+        foreach ($own->concat($ofQuote) as $invoice) {
+            $id = $invoice->work_order_id ?? $byQuote[(string) $invoice->quote_id];
+            $draft = $invoice->status === Invoice::DRAFT;
             $row = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
             if ($invoice->deposit !== null) {
-                $deposits[$id][] = $row;
-            } else {
-                $rows[$id][] = $row;
-                $billed[$id] = isset($billed[$id]) || $invoice->status !== Invoice::DRAFT;
+                if (! $draft && ! isset($ordered[$quoteOf[$id] ?? ''])) {
+                    $deposits[$id][] = $row;
+                }
+
+                continue;
             }
+            if ($draft || isset($ordered[$quoteOf[$id] ?? ''])) {
+                // The deposit invoice itself is not in the list then, so what it paid of this invoice counts here.
+                $row['excl_cents'] += $deducted[$invoice->id] ?? 0;
+            }
+            $rows[$id][] = $row;
+            $billed[$id] = ($billed[$id] ?? false) || ! $draft;
         }
         foreach ($deposits as $id => $found) {
             if ($billed[$id] ?? false) {
-                $rows[$id] = [...($rows[$id] ?? []), ...array_values(array_filter($found, static fn (array $row): bool => $row['status'] !== Invoice::DRAFT))];
+                $rows[$id] = [...$rows[$id] ?? [], ...$found];
             }
         }
 
         return $rows;
     }
 
+    /**
+     * What was deducted as deposit on these invoices, excl. VAT (negative on a credit note).
+     *
+     * @param  Collection<int, Invoice>  $invoices
+     * @return array<string, int>
+     */
+    private static function deducted(Collection $invoices): array
+    {
+        $byId = $invoices->keyBy('id');
+        $out = [];
+        foreach ($byId->isEmpty() ? [] : InvoiceLine::query()->select(['invoice_id', 'amount_cents', 'vat_rate'])->whereIn('invoice_id', $byId->keys())->where('is_deposit', true)->get() as $line) {
+            $invoice = $byId->get($line->invoice_id);
+            $vat = $invoice?->prices_incl === true && ! $invoice->vat_reverse_charge ? Money::vatInside($line->amount_cents, $line->vat_rate) : 0;
+            $out[$line->invoice_id] = ($out[$line->invoice_id] ?? 0) - ($line->amount_cents - $vat);
+        }
+
+        return $out;
+    }
+
     private function hourCost(): int
     {
         return $this->settings->get()['hourly_cost_cents'];
+    }
+
+    /**
+     * @param  array<int, WorkOrderExtra>  $extras
+     */
+    private static function extrasCents(array $extras): int
+    {
+        return array_sum(array_map(static fn (WorkOrderExtra $extra): int => self::times($extra->quantity_hundredths, $extra->unit_price_cents ?? 0), $extras));
     }
 
     /** Quantity in hundredths × price in cents, rounded to whole cents. */

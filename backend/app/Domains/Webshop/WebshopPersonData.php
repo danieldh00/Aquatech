@@ -59,7 +59,7 @@ final class WebshopPersonData implements PersonDataSource
 
     public function blockers(Customer $customer): array
     {
-        $numbers = PersonScrub::strings($this->orders($customer)->whereIn('status', [WebOrder::NEW, WebOrder::WORK_ORDER])->orderBy('number')->pluck('number')->all());
+        $numbers = PersonScrub::strings($this->orders($customer)->unfinished()->orderBy('number')->pluck('number')->all());
 
         return $numbers === [] ? [] : ['Webshopbestelling nog niet verzonden of geannuleerd: '.implode(', ', $numbers)];
     }

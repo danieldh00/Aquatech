@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Domains\WorkOrders;
 
+use App\Domains\Archive\ArchiveKind;
 use App\Domains\Articles\Article;
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
+use App\Domains\Webshop\GuestOrderData;
+use App\Domains\Webshop\WebshopPersonData;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderInvoicer;
@@ -410,6 +414,50 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->postJson('/api/workorders', ['order_id' => $order])->assertCreated()->assertJsonPath('quote_id', $quote);
     }
 
+    public function test_a_quantity_the_order_booked_off_at_once_is_not_booked_again(): void
+    {
+        $quote = $this->acceptedQuote('2,5');
+        $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $this->assertSame(7.5, $this->onHand());
+        $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => 250])->assertCreated();
+        $this->assertReserved(0.0);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.materials_cents', 0);
+        $this->finalize($id, 0)->assertOk();
+        $this->assertSame(7.5, $this->onHand());
+    }
+
+    public function test_an_order_is_closed_once_its_work_order_is_done(): void
+    {
+        $order = $this->order(4);
+        $customer = Customer::query()->sole();
+        $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $data = app(WebshopPersonData::class);
+        $guests = app(GuestOrderData::class);
+        $archivable = static fn (): bool => ArchiveKind::archivable(ArchiveKind::WEB_ORDERS)->whereKey($order)->exists();
+        DB::table('web_orders')->where('id', $order)->update(['created_at' => now()->subDays(800)]);
+
+        $this->assertCount(1, $data->blockers($customer));
+        $this->assertFalse($archivable());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame([], $data->blockers($customer));
+        $this->assertTrue($archivable());
+
+        // The same for an order of a guest, also for the retention period.
+        DB::table('web_orders')->where('id', $order)->update(['customer_id' => null, 'email' => 'gast@example.nl']);
+        $this->assertSame([], $guests->blockers('gast@example.nl'));
+        $this->assertSame(1, $guests->retention(730)->count());
+        DB::table('work_orders')->where('id', $id)->update(['status' => 'bezig']);
+        $this->assertCount(1, $guests->blockers('gast@example.nl'));
+        $this->assertSame(0, $guests->retention(730)->count());
+
+        // Without its work order nothing is left to do either.
+        DB::table('work_orders')->where('id', $id)->update(['deleted_at' => now()]);
+        $this->assertSame([], $guests->blockers('gast@example.nl'));
+        $this->assertTrue($archivable());
+    }
+
     private function order(int $quantity): string
     {
         $customer = $this->customer('particulier', ['name' => 'Jan Tuin', 'email' => Str::random(8).'@example.nl', 'phone' => '0612345678', 'address' => "Dorpsstraat 1\n8071AA Nunspeet"])->id;
@@ -419,12 +467,12 @@ final class WorkOrderMaterialFlowTest extends TestCase
         ])->assertCreated());
     }
 
-    private function acceptedQuote(): string
+    private function acceptedQuote(string $quantity = '2'): string
     {
         $quote = $this->idOf($this->postJson('/api/quotes', [
             'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
             'lines' => [
-                ['article_id' => $this->article->id, 'code' => 'KOP-25', 'description' => 'Kop', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 400, 'vat_rate' => 21, 'section' => 'materiaal'],
+                ['article_id' => $this->article->id, 'code' => 'KOP-25', 'description' => 'Kop', 'quantity' => $quantity, 'unit' => 'st', 'unit_price_cents' => 400, 'vat_rate' => 21, 'section' => 'materiaal'],
                 ['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
             ],
         ])->assertCreated());
