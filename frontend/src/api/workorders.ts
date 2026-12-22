@@ -3,6 +3,8 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { planDrawingSchema } from './plan-drawing'
+import { POST_KINDS } from './quote-installation'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -70,6 +72,7 @@ const stepSchema = z.object({
   hours: z.number(),
   actual_hours: z.nullable(z.number()),
   done: z.boolean(),
+  post_id: z._default(z.string(), ''),
 })
 export type WorkOrderStep = z.infer<typeof stepSchema>
 
@@ -85,6 +88,9 @@ const plannedMaterialSchema = z.object({
   vat_rate: z._default(z.nullable(z.int()), null),
   from_order: z._default(z.boolean(), false),
   picked: z.boolean(),
+  /** The installation post it belongs to (ADR 0172), empty for none; only for our own people. */
+  post_id: z._default(z.string(), ''),
+  note: z._default(z.string(), ''),
 })
 export type PlannedMaterial = z.infer<typeof plannedMaterialSchema>
 
@@ -95,8 +101,46 @@ const otherCostSchema = z.object({
   quantity_hundredths: z.int(),
   unit_price_cents: sensitiveNumber(),
   vat_rate: z.int(),
+  post_id: z._default(z.string(), ''),
 })
 export type OtherCost = z.infer<typeof otherCostSchema>
+
+/** An installation post of the quote (ADR 0172): what to do, in which situation and in how many hours; never an amount. */
+const workPostSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(POST_KINDS),
+  situation: z.string(),
+  situation_text: z.string(),
+  note: z.string(),
+  normal_hours: z.number(),
+  expected_hours: z.number(),
+  reason: z.string(),
+  no_material: z.boolean(),
+})
+export type WorkPost = z.infer<typeof workPostSchema>
+
+/** "Gazon · klinkers · verwacht 8 u, normaal 6 u (veel wortels)": the situation and the hours of a post. */
+export function postSummary(post: WorkPost): string {
+  const text = (hours: number): string => `${hours.toLocaleString('nl-NL')} u`
+  const hours = post.expected_hours === post.normal_hours
+    ? text(post.expected_hours)
+    : `verwacht ${text(post.expected_hours)}, normaal ${text(post.normal_hours)}${post.reason === '' ? '' : ` (${post.reason})`}`
+  return [post.situation, post.situation_text, post.expected_hours > 0 ? hours : ''].filter((part) => part !== '').join(' · ')
+}
+
+/** Who comes along on which day; what it costs only for whoever sees the nacalculatie. */
+const crewMemberSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['hulp', 'bedrijf']),
+  name: z.string(),
+  days: z.array(z.int()),
+  tempo_pct: z._default(z.int(), 0),
+  cost_rate_cents: sensitiveNullable(z.int()),
+  hours_hundredths: z.int(),
+  hired_cents: sensitiveNullable(z.int()),
+})
+export type CrewMember = z.infer<typeof crewMemberSchema>
 
 const hourSchema = z.object({
   id: z.guid(),
@@ -204,8 +248,13 @@ export const workOrderSchema = z.extend(itemSchema, {
     steps: z.array(stepSchema),
     materials: z.array(plannedMaterialSchema),
     other_costs: z._default(z.array(otherCostSchema), []),
+    posts: z._default(z.array(workPostSchema), []),
+    /** Travel of the quote; only its presence matters here: such a job has a crew per day. */
+    travel: z._default(z.nullable(z.object({ km_hundredths: z.int(), minutes_hundredths: z.int() })), null),
+    crew_days: z._default(z.array(crewMemberSchema), []),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),
   }),
+  drawing: z._default(z.nullable(planDrawingSchema), null),
   locked: z.boolean(),
   /** Whether the sales order handed its material over; if not, that order delivers and invoices it. */
   order_material: z._default(z.boolean(), false),
@@ -277,7 +326,7 @@ export interface WorkOrderInput {
   instructions?: string | null
   site_notes?: string | null
   internal_note?: string | null
-  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; report?: WorkOrder['data']['report'] }
+  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; posts?: WorkPost[]; crew_days?: CrewMember[]; report?: WorkOrder['data']['report'] }
   revision?: number
 }
 

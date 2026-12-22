@@ -228,6 +228,16 @@ final class WorkOrderData
         return $data;
     }
 
+    /**
+     * Whether a customer may see this planned material: what stands behind an installation post is internal (ADR 0172).
+     *
+     * @param  array<array-key, mixed>  $material
+     */
+    public static function customerSees(array $material): bool
+    {
+        return ($material['post_id'] ?? '') === '';
+    }
+
     /** A price in cents within the limits. */
     public static function price(int $cents): int
     {

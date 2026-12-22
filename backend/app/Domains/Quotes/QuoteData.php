@@ -4,6 +4,7 @@ namespace App\Domains\Quotes;
 
 use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Planner\Plan;
+use App\Domains\Planner\PlanDrawing;
 use App\Domains\Planner\PlanSummary;
 use App\Domains\Quotes\Installation\InstallationInput;
 
@@ -13,6 +14,7 @@ use App\Domains\Quotes\Installation\InstallationInput;
  * prices of the fixed lines.
  *
  * @phpstan-import-type QuoteInvoice from \App\Domains\Invoices\QuoteInvoices
+ * @phpstan-import-type Drawing from PlanDrawing
  * @phpstan-import-type Post from InstallationInput
  * @phpstan-import-type Part from InstallationInput
  */
@@ -231,10 +233,11 @@ final class QuoteData
     }
 
     /**
-     * The design line of the public quote: title, lawn area, sprinklers and zones of the linked plan, nothing else of the
-     * plan (no drawing, address or customer). Null without a plan or when the plan is gone.
+     * The design line of the public quote: title, lawn area, sprinklers and zones of the linked plan, never the address or
+     * the customer of the plan. The drawing only comes along once the quote was accepted (Melding: TAK-0366). Null without
+     * a plan or when the plan is gone.
      *
-     * @return array{title: string|null, lawn_m2: float, sprinklers: int, zones: int}|null
+     * @return array{title: string|null, lawn_m2: float, sprinklers: int, zones: int, drawing: Drawing|null}|null
      */
     private static function planInfo(Quote $quote): ?array
     {
@@ -247,7 +250,7 @@ final class QuoteData
         }
         $summary = PlanSummary::ofData($plan->data);
 
-        return ['title' => $quote->plan_title, 'lawn_m2' => $summary['m2ByType']['lawn'] ?? 0.0, 'sprinklers' => $summary['sprinklers'], 'zones' => $summary['zones']];
+        return ['title' => $quote->plan_title, 'lawn_m2' => $summary['m2ByType']['lawn'] ?? 0.0, 'sprinklers' => $summary['sprinklers'], 'zones' => $summary['zones'], 'drawing' => $quote->status === Quote::ACCEPTED ? PlanDrawing::of($plan->data) : null];
     }
 
     /**

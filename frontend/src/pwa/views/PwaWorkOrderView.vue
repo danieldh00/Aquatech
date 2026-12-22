@@ -8,10 +8,12 @@ import {
   fetchPhotos,
   fetchWorkOrder,
   photoUrl,
+  postSummary,
   PHOTO_KINDS,
   updateWorkOrder,
   uploadPhoto,
   type PhotoKind,
+  type PlannedMaterial,
   type WorkOrder,
   type WorkOrderPhoto,
 } from '@/api/workorders'
@@ -32,6 +34,7 @@ import { dayLabel, todayIso } from '../dates'
 import { usePwaActions } from '../in-pwa'
 import PwaSignaturePad from '../PwaSignaturePad.vue'
 import { screenAllowed } from '../pwa-screens'
+import PlanDrawing from '@/components/plan/PlanDrawing.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /*
@@ -77,6 +80,11 @@ const mapsUrl = computed(() => {
   return address === '' ? '' : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
 })
 const phone = computed(() => order.value?.customer.phone ?? '')
+
+/** The planned material of an installation post. */
+function materialOf(postId: string): PlannedMaterial[] {
+  return order.value?.data.materials.filter((line) => line.post_id === postId) ?? []
+}
 
 // Steps: a tap ticks a step off or on.
 const savingStep = ref(false)
@@ -330,6 +338,50 @@ watch(() => props.id, () => {
           >
             {{ order.site_notes }}
           </p>
+        </UiCard>
+
+        <UiCard
+          v-if="order.data.posts.length > 0"
+          title="Per post"
+        >
+          <section
+            v-for="post in order.data.posts"
+            :key="post.id"
+           
+          >
+            <h3>{{ post.name }}</h3>
+            <p
+              v-if="postSummary(post) !== ''"
+              class="pwa-muted"
+            >
+              {{ postSummary(post) }}
+            </p>
+            <p
+              v-if="post.note"
+              class="pwa-pre"
+            >
+              {{ post.note }}
+            </p>
+            <ul
+              v-if="materialOf(post.id).length > 0"
+              class="pwa-lines"
+            >
+              <li
+                v-for="line in materialOf(post.id)"
+                :key="line.id"
+              >
+                <span>{{ line.description }}<template v-if="line.note"> · {{ line.note }}</template></span>
+                <strong>{{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }}</strong>
+              </li>
+            </ul>
+          </section>
+        </UiCard>
+
+        <UiCard
+          v-if="order.drawing"
+          title="Tekening"
+        >
+          <PlanDrawing :drawing="order.drawing" />
         </UiCard>
 
         <UiEditArea v-if="order.data.steps.length > 0" right="werkorders.bewerken">

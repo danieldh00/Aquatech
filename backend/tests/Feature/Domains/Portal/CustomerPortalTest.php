@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Portal;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Locations\Locations;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\WorkOrders\WorkOrder;
@@ -107,14 +108,20 @@ final class CustomerPortalTest extends TestCase
         $stored = DB::table('work_orders')->where('id', $id)->value('data');
         $data = (array) json_decode(is_string($stored) ? $stored : '{}', true);
         $data['design'] = ['lawn_m2' => 120, 'sprinklers' => 8, 'cost_price' => 987654321, 'internal_note' => 'geheim'];
-        $data['materials'] = [['code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity_hundredths' => 400, 'unit' => 'st', 'cost_price' => 5]];
-        DB::table('work_orders')->where('id', $id)->update(['data' => json_encode($data)]);
+        $data['materials'] = [['code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity_hundredths' => 400, 'unit' => 'st', 'cost_price' => 5],
+            // Behind an installation post: the customer only knows the post (ADR 0172).
+            ['code' => 'ACHTER.POST', 'description' => 'Sproeier', 'quantity_hundredths' => 400, 'unit' => 'st', 'post_id' => 'p1', 'note' => 'geheim']];
+        DB::table('work_orders')->where('id', $id)->update(['data' => json_encode($data), 'address' => 'Dorpsstraat 1, 1234 AB Ede']);
 
         $this->actingAs($user);
         $dossier = $this->getJson('/api/portal/workorders/'.$id)->assertOk()
             ->assertJsonPath('design.lawn_m2', 120)->assertJsonMissingPath('design.cost_price')->assertJsonMissingPath('design.internal_note')
             ->assertJsonPath('materials.0.code', 'KBI.20.12')->assertJsonMissingPath('materials.0.cost_price');
         $this->assertStringNotContainsString('987654321', (string) $dossier->getContent());
+        $this->assertStringNotContainsString('ACHTER.POST', (string) $dossier->getContent());
+        $location = $this->getJson('/api/portal/locations/'.Locations::keyOf('Dorpsstraat 1, 1234 AB Ede'))->assertOk();
+        $this->assertStringContainsString('KBI.20.12', (string) $location->getContent());
+        $this->assertStringNotContainsString('ACHTER.POST', (string) $location->getContent());
         $overview = $this->getJson('/api/portal')->assertOk();
         $this->assertArrayHasKey('progress', $this->rows($overview, 'work_orders')[0]);
     }

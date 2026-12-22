@@ -137,6 +137,30 @@ final class QuoteFromPlanTest extends TestCase
         }
     }
 
+    public function test_the_drawing_goes_to_the_customer_after_acceptance_and_always_to_the_work_order(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $id = $this->idOf($this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated(), 'id');
+        $this->putJson('/api/quotes/'.$id, ['kind' => 'installatie', 'plan_id' => $planId, 'plan_title' => 'Tuin Jansen', 'customer' => ['name' => 'Jansen'], 'installation' => ['unplaced' => []], 'lines' => [
+            ['description' => 'Beregening', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'post', 'post' => ['kind' => 'werk', 'amount_cents' => 500000]],
+        ]])->assertOk();
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+        $token = substr($url, (int) strpos($url, '#t=') + 3);
+        $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()->assertJsonPath('plan.title', 'Tuin Jansen')->assertJsonPath('plan.drawing', null);
+
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $drawing = $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()
+            ->assertJsonPath('plan.drawing.areas.0.type', 'lawn')->assertJsonPath('plan.drawing.areas.0.points.1', [12, 0])->json('plan.drawing');
+        $this->assertIsArray($drawing);
+        $this->assertNotEmpty($drawing['heads'] ?? null);
+        $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated()->assertJsonPath('drawing', $drawing);
+    }
+
     public function test_the_planner_button_needs_the_rights_and_a_visible_plan(): void
     {
         $owner = User::factory()->admin()->create();

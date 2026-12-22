@@ -548,7 +548,7 @@ final class QuotesTest extends TestCase
         $this->app['auth']->forgetGuards();
         $public = $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()
             ->assertJsonPath('reference', 'Achtertuin Jansen')
-            ->assertJsonPath('plan', ['title' => 'Achtertuin', 'lawn_m2' => 100, 'sprinklers' => 3, 'zones' => 1]);
+            ->assertJsonPath('plan', ['title' => 'Achtertuin', 'lawn_m2' => 100, 'sprinklers' => 3, 'zones' => 1, 'drawing' => null]);
         $this->assertStringNotContainsString('Geheimstraat', (string) $public->getContent());
     }
 

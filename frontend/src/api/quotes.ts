@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { planDrawingSchema } from './plan-drawing'
 import { helperSchema, installationSchema, lineWorkShape, postCalcSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
@@ -647,7 +648,7 @@ export const publicQuoteSchema = z.object({
   customer: customerSchema,
   delivery_address: z.nullable(z.string()),
   reference: z.optional(z.nullable(z.string())),
-  plan: z.optional(z.nullable(z.object({ title: z.nullable(z.string()), lawn_m2: z.number(), sprinklers: z.int(), zones: z.int() }))),
+  plan: z.optional(z.nullable(z.object({ title: z.nullable(z.string()), lawn_m2: z.number(), sprinklers: z.int(), zones: z.int(), drawing: z._default(z.nullable(planDrawingSchema), null) }))),
   intro: z.nullable(z.string()),
   terms: z.nullable(z.string()),
   layout: z.enum(['specificatie', 'totaal']),

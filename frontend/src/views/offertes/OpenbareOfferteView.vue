@@ -15,6 +15,7 @@ import {
   type QuotePreview,
   type QuoteSource,
 } from '@/api/quotes'
+import PlanDrawing from '@/components/plan/PlanDrawing.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -328,6 +329,10 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
         >
           <strong>Ontwerp{{ quote.plan?.title ? ` ${quote.plan.title}` : '' }}:</strong> {{ designLine }}
         </p>
+        <PlanDrawing
+          v-if="quote.plan?.drawing"
+          :drawing="quote.plan.drawing"
+        />
 
         <table class="qt-doc-table">
           <thead>
