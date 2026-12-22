@@ -233,6 +233,28 @@ test('a release PR whose auto-merge call failed is reported and repaired by the 
   assert.deepStrictEqual(world.writes.map(([, endpoint]) => endpoint), ['issues/5/labels', 'pulls/5/ccr/auto_merge']);
 });
 
+test('a frozen release PR is replaced when develop has a later fix or revert of what is in it', () => {
+  const world = makeWorld();
+  const head = world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  const pull = { number: 5, html_url: 'https://github.test/5', draft: true, labels: [], auto_merge: null, head: { ref: 'release/x', sha: head, repo: { full_name: 'danieldh00/aquatech' } } };
+  world.open.push(pull);
+  world.commit('develop', { 'c.txt': 'fixed' }, 'Herstel', 'Melding: TAK-0001');
+  const approved = [request('TAK-0001', 'te testen', LATER)];
+  assert.match(world.run(approved, true).text, /ON HOLD.*changed on develop after this release PR/);
+  pull.draft = false;
+  assert.match(world.run(approved, true).text, /CLOSED RELEASE PR/);
+  assert.deepStrictEqual(world.writes, [['PATCH', 'pulls/5', { state: 'closed' }]]);
+  world.open.length = 0;
+  assert.match(world.run(approved, true).text, /RELEASE PR OPENED/);
+  assert.strictEqual(world.writes[1][2].sha, world.git('rev-parse', 'develop'));
+
+  const other = makeWorld();
+  const technical = other.commit('develop', { 'c.txt': 'c' }, 'Techniek', '');
+  other.commit('develop', { 'c.txt': null }, `Terug\n\nThis reverts commit ${technical}.`, '');
+  other.open.push({ ...pull, head: { ...pull.head, sha: technical } });
+  assert.match(other.run([], true).text, /CLOSED.*Techniek: reverted on develop/);
+});
+
 test('after the release the approved meldingen get the version; a failed smoke test is reported', () => {
   const world = makeWorld();
   world.commit('develop', { 'c.txt': 'c', 'changes/c.md': 'x' }, 'Een', 'Melding: TAK-0001');

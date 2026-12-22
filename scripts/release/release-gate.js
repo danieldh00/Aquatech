@@ -349,6 +349,12 @@ function run({ gate, api, approvals, head, act, print, base = 'origin/master' })
   for (const change of result.changes.filter((entry) => !entry.codes.length)) print(`NO MELDING ${change.title}${change.mentions.length ? ` (mentions ${change.mentions.join(', ')})` : ''}`);
 
   if (current) {
+    // The PR is frozen: an approval given for a later fix on develop says nothing about this older commit.
+    const latest = gate.evaluate(head, approvals).changes;
+    const newer = new Set(latest.filter((change) => !gate.isAncestor(change.sha, current.head.sha)).flatMap((change) => change.codes));
+    for (const code of newer) if (pending.has(code)) result.blockers.push(`${code}: changed on develop after this release PR`);
+    const kept = new Set(latest.map((change) => change.sha));
+    for (const change of result.changes) if (gate.isAncestor(change.sha, head) && !kept.has(change.sha)) result.blockers.push(`${change.title}: reverted on develop after this release PR`);
     // A draft cannot merge. It stays open also with blockers: closing it would let a later run open a new one and lose the hold.
     if (current.draft) {
       print(`RELEASE PR ON HOLD (draft): ${current.html_url}${result.blockers.length ? `; blocked: ${result.blockers.join('; ')}` : ''}`);

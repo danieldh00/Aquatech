@@ -18,7 +18,7 @@ enough to release, without the owner.
 4. **No bypass.** All required checks and both Claude reviews run on the release PR. With workflow files in it the
    owner merges. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to
    `master` first in its own PR.
-5. **Approval lost** while the release PR is open: the next run closes it. Between two runs the merge can win.
+5. **Approval lost, or a later fix or revert on `develop`** of something in the open release PR: the next run closes it. Between two runs the merge can win.
 6. **Reverts.** An exact `git revert` cancels its change, unless it adds or edits a migration. Executed migrations stay (they only add) and are listed.
    Rejected, or not good for more than 1 working day: revert. A change that only waits for the tester is not reverted.
 7. **Changes that were done before "te testen" existed** need a test-round melding: title ending in
