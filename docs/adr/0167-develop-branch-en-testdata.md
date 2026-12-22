@@ -8,9 +8,10 @@ switch of apps01 to `develop` is a separate step Daniël takes once real work ha
 
 ## Decision
 1. **Branches.** Builder PRs target `develop`. CI, Claude code and security review and the version check run on PRs to
-   `develop` and `master` alike. Version bumps (`release.yml`) happen on `develop`; a `develop` -> `master` PR carries
-   the bumped `VERSION`, `CHANGELOG.md` and `releases.js` and is the only PR allowed to change them. Workflow files are
-   a separate PR the owner merges (project rule).
+   `develop` and `master` alike. `release.yml` stays on `master` only: its admin push token
+   must never be in scope for a workflow run from `develop` (the YAML comes from the pushed ref). `changes/` fragments
+   collect on `develop` and are bumped on `master` after the `develop` -> `master` merge; `develop` shows the last
+   `master` version until `master` is merged back. Workflow files are a separate PR the owner merges (project rule).
 2. **Images per branch.** `images.yml` publishes on a push to `develop` the tag `develop` and on `master` the tag
    `master` (plus the commit SHA), both signed by images.yml on that branch.
 3. **Signature per channel.** `lib.sh cosign_identity`: a `master` (or `stable`) stack only accepts images signed by
