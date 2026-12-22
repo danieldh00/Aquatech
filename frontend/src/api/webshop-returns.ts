@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNumber, sensitiveText } from './sensitive'
 
 /**
  * Returns and refunds of webshop orders in the app (ADR 0057, 0058): list, detail, decide, complete, and refunding an
@@ -64,7 +65,7 @@ export const REFUND_STATUSES = ['aangevraagd', 'bezig', 'terugbetaald', 'mislukt
 const refundSchema = z.object({
   id: z.guid(),
   return_id: z.nullable(z.guid()),
-  amount_cents: z.int(),
+  amount_cents: sensitiveNumber(),
   status: z.enum(REFUND_STATUSES),
   note: z.nullable(z.string()),
   error: z.nullable(z.string()),
@@ -79,19 +80,19 @@ const returnDetailSchema = z.object({
     id: z.guid(),
     number: z.string(),
     name: z.string(),
-    email: z.string(),
+    email: sensitiveText(),
     payment_method: z.enum(['online', 'rekening']),
     pay_status: z.nullable(z.enum(['open', 'betaald', 'mislukt', 'verlopen'])),
-    total_incl_cents: z.int(),
+    total_incl_cents: sensitiveNumber(),
   }),
-  refundable_cents: z.int().check(z.nonnegative()),
-  suggested_refund_cents: z.int().check(z.nonnegative()),
+  refundable_cents: sensitiveNumber(),
+  suggested_refund_cents: sensitiveNumber(),
   refunds: z.array(refundSchema),
 })
 export type ReturnDetail = z.infer<typeof returnDetailSchema>
 
 const orderRefundsSchema = z.object({
-  refundable_cents: z.int().check(z.nonnegative()),
+  refundable_cents: sensitiveNumber(),
   refunds: z.array(refundSchema),
 })
 export type OrderRefunds = z.infer<typeof orderRefundsSchema>
@@ -158,7 +159,7 @@ export function refundOrder(orderId: string, refund: { amount_cents: number; not
   return client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/refunds`, {
     method: 'POST',
     body: refund,
-    schema: z.object({ refund: refundSchema, refundable_cents: z.int().check(z.nonnegative()) }),
+    schema: z.object({ refund: refundSchema, refundable_cents: sensitiveNumber() }),
   })
 }
 

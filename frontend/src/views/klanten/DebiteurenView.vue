@@ -64,7 +64,7 @@ async function exportExcel(): Promise<void> {
   }
 }
 
-const mayOpenCustomer = computed(() => can('klanten'))
+const mayOpenCustomer = computed(() => can('klanten.inzien'))
 
 const columns = [
   { key: 'number', label: 'Nummer' },
@@ -292,7 +292,7 @@ async function submitEdit(): Promise<void> {
             {{ invoiceDate(row.last_invoice ?? null) || '–' }}
           </template>
           <template #cell-actions="{ row }">
-            <UiButton @click="openEdit(row)">
+            <UiButton v-if="can('facturen.bewerken')" @click="openEdit(row)">
               Wijzigen
             </UiButton>
           </template>

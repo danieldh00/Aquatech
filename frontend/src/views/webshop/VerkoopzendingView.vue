@@ -35,6 +35,8 @@ import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 
 import SalesTransportCard from './SalesTransportCard.vue'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Verkoop > Bestellingen > order > Zending (Melding: TAK-0034). A sales order that does not go by courier: an external
@@ -247,7 +249,7 @@ onMounted(async () => {
           <span v-if="shipment.customer_name">Klant {{ shipment.customer_name }}</span>
           <span v-if="shipment.planned_on">Geplande levering {{ formatDate(shipment.planned_on) }}</span>
           <UiButton
-            v-if="nextStatus"
+            v-if="nextStatus && can('verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken')"
             variant="primary"
             :busy="submit.busy.value"
             @click="advance"
@@ -257,182 +259,184 @@ onMounted(async () => {
         </div>
       </UiCard>
 
-      <UiCard title="Vervoer en aflevergegevens">
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Soort vervoer"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.transportMode"
-              :described-by="describedBy"
-              :options="modeOptions"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Formaat en gewicht"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.sizeWeight"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Laadadres"
-            :error="submit.fieldError('pickup_address')"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.pickupAddress"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Afleveradres"
-            :error="submit.fieldError('delivery_address')"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.deliveryAddress"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Contact ter plaatse"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.contactName"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Telefoon contact"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.contactPhone"
-              inputmode="tel"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Aflevertijden en -dagen"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.deliveryTimes"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <fieldset class="unload">
-            <legend>Losmogelijkheid</legend>
-            <label><input
-              v-model="form.tailLift"
-              type="checkbox"
-            > Laadklep</label>
-            <label><input
-              v-model="form.crane"
-              type="checkbox"
-            > Kraan</label>
-            <label><input
-              v-model="form.forklift"
-              type="checkbox"
-            > Heftruck</label>
-          </fieldset>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Geplande datum"
-            :error="submit.fieldError('planned_on')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.plannedOn"
-              type="date"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <div class="window">
+      <UiEditArea right="verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken" note>
+        <UiCard title="Vervoer en aflevergegevens">
+          <UiFormGrid :columns="2">
             <UiField
               v-slot="{ id, describedBy }"
-              label="Tijdvak van"
-              :error="submit.fieldError('window_from')"
+              label="Soort vervoer"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.transportMode"
+                :described-by="describedBy"
+                :options="modeOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Formaat en gewicht"
             >
               <UiInput
                 :id="id"
-                v-model="form.windowFrom"
-                type="time"
+                v-model="form.sizeWeight"
                 :described-by="describedBy"
               />
             </UiField>
             <UiField
               v-slot="{ id, describedBy }"
-              label="tot"
-              :error="submit.fieldError('window_to')"
+              label="Laadadres"
+              :error="submit.fieldError('pickup_address')"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.pickupAddress"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Afleveradres"
+              :error="submit.fieldError('delivery_address')"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.deliveryAddress"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Contact ter plaatse"
             >
               <UiInput
                 :id="id"
-                v-model="form.windowTo"
-                type="time"
+                v-model="form.contactName"
                 :described-by="describedBy"
               />
             </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Telefoon contact"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.contactPhone"
+                inputmode="tel"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Aflevertijden en -dagen"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.deliveryTimes"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <fieldset class="unload">
+              <legend>Losmogelijkheid</legend>
+              <label><input
+                v-model="form.tailLift"
+                type="checkbox"
+              > Laadklep</label>
+              <label><input
+                v-model="form.crane"
+                type="checkbox"
+              > Kraan</label>
+              <label><input
+                v-model="form.forklift"
+                type="checkbox"
+              > Heftruck</label>
+            </fieldset>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Geplande datum"
+              :error="submit.fieldError('planned_on')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.plannedOn"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <div class="window">
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Tijdvak van"
+                :error="submit.fieldError('window_from')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.windowFrom"
+                  type="time"
+                  :described-by="describedBy"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="tot"
+                :error="submit.fieldError('window_to')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.windowTo"
+                  type="time"
+                  :described-by="describedBy"
+                />
+              </UiField>
+            </div>
+            <UiField
+              v-if="!own"
+              v-slot="{ id, describedBy }"
+              label="Trackinglink (optioneel)"
+              :error="submit.fieldError('tracking_url')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.trackingUrl"
+                inputmode="url"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Interne notitie"
+              class="full"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.notes"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+          </UiFormGrid>
+          <div class="form-actions">
+            <UiButton
+              variant="primary"
+              :busy="submit.busy.value"
+              :disabled="final"
+              @click="save()"
+            >
+              Opslaan
+            </UiButton>
+            <UiButton
+              v-if="shipment && shipment.status === 'ingepland' && !shipment.transport_orders.some((order) => order.kind === 'opdracht' && (order.mail_sent_at !== null || order.status !== 'concept'))"
+              variant="ghost"
+              :busy="submit.busy.value"
+              @click="remove"
+            >
+              Zending verwijderen
+            </UiButton>
           </div>
-          <UiField
-            v-if="!own"
-            v-slot="{ id, describedBy }"
-            label="Trackinglink (optioneel)"
-            :error="submit.fieldError('tracking_url')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.trackingUrl"
-              inputmode="url"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Interne notitie"
-            class="full"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.notes"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-        </UiFormGrid>
-        <div class="form-actions">
-          <UiButton
-            variant="primary"
-            :busy="submit.busy.value"
-            :disabled="final"
-            @click="save()"
-          >
-            Opslaan
-          </UiButton>
-          <UiButton
-            v-if="shipment && shipment.status === 'ingepland' && !shipment.transport_orders.some((order) => order.kind === 'opdracht' && (order.mail_sent_at !== null || order.status !== 'concept'))"
-            variant="ghost"
-            :busy="submit.busy.value"
-            @click="remove"
-          >
-            Zending verwijderen
-          </UiButton>
-        </div>
-      </UiCard>
+        </UiCard>
+      </UiEditArea>
 
       <UiCard
         v-if="shipment"
@@ -475,11 +479,12 @@ onMounted(async () => {
         </div>
       </UiCard>
 
-      <SalesTransportCard
-        v-if="shipment"
-        :shipment="shipment"
-        @changed="transportChanged"
-      />
+      <UiEditArea v-if="shipment" right="verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken">
+        <SalesTransportCard
+          :shipment="shipment"
+          @changed="transportChanged"
+        />
+      </UiEditArea>
     </template>
   </div>
 </template>

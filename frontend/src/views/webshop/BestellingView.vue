@@ -42,6 +42,7 @@ import { saveFile } from '@/utils/save-file'
 
 import OrderEditBlock from './OrderEditBlock.vue'
 import OrderShipLines from './OrderShipLines.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './web-orders.css'
 
 /**
@@ -101,7 +102,7 @@ const invoiceMaking = useSubmit()
 
 async function loadInvoice(id: string): Promise<void> {
   invoices.value = []
-  if (!can('facturen')) return
+  if (!can('facturen.inzien')) return
   try {
     invoices.value = await fetchOrderInvoices(id)
   } catch {
@@ -215,7 +216,7 @@ const shipmentColumns = [
 /** The shipments load next to the order; an order that cannot be picked and has none just shows no block. */
 async function loadPick(id: string): Promise<void> {
   pick.value = null
-  if (!can('orderpick')) return
+  if (!can('magazijn.inzien')) return
   try {
     pick.value = await fetchPickOrder(id)
     trackingDraft.value = Object.fromEntries(pick.value.shipments.map((shipment) => [shipment.id, shipment.tracking_code ?? '']))
@@ -366,6 +367,7 @@ async function confirmRefund(): Promise<void> {
             · {{ order.vat_check.name }}
           </template>. De bestelling is met 21% btw berekend.
           <UiButton
+            v-if="can('verkooporders.bewerken')"
             :busy="vatChecking.busy.value"
             @click="recheckVat"
           >
@@ -446,7 +448,7 @@ async function confirmRefund(): Promise<void> {
             Openstaand: {{ formatCents(openInvoiceCents(invoices)) }}
           </li>
         </ul>
-        <template v-else-if="can('facturen') && order.status !== 'geannuleerd' && (order.paid_at || order.status === 'verzonden')">
+        <template v-else-if="can('facturen.bewerken') && order.status !== 'geannuleerd' && (order.paid_at || order.status === 'verzonden')">
           <UiButton
             :busy="invoiceMaking.busy.value"
             @click="makeInvoice"
@@ -473,7 +475,7 @@ async function confirmRefund(): Promise<void> {
           <input
             type="checkbox"
             :checked="order.allow_partial"
-            :disabled="partial.busy.value"
+            :disabled="partial.busy.value || !can('verkooporders.bewerken')"
             @change="togglePartial(($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)"
           >
           Deellevering toestaan
@@ -531,6 +533,7 @@ async function confirmRefund(): Promise<void> {
               :aria-label="`Volgcode van zending ${row.number}`"
             />
             <UiButton
+              v-if="can('magazijn.bewerken')"
               :busy="trackingSaving.busy.value"
               @click="saveTracking(row.id)"
             >
@@ -553,6 +556,7 @@ async function confirmRefund(): Promise<void> {
       </p>
       <div v-if="pick.pickable">
         <UiButton
+          v-if="can('magazijn.bewerken')"
           :busy="slipBusy.busy.value"
           @click="makeSlip"
         >
@@ -573,11 +577,12 @@ async function confirmRefund(): Promise<void> {
       >
         {{ slipBusy.error.value }}
       </p>
-      <OrderShipLines
-        v-if="pick.pickable && pick.lines.some((line) => line.remaining > 0)"
-        :order="pick"
-        @shipped="order && load(order.id)"
-      />
+      <UiEditArea v-if="pick.pickable && pick.lines.some((line) => line.remaining > 0)" right="magazijn.bewerken">
+        <OrderShipLines
+          :order="pick"
+          @shipped="order && load(order.id)"
+        />
+      </UiEditArea>
     </UiCard>
 
     <UiCard title="Regels">
@@ -619,19 +624,20 @@ async function confirmRefund(): Promise<void> {
       </p>
     </UiCard>
 
-    <OrderEditBlock
-      v-if="detail && order"
-      :detail="detail"
-      @changed="load(order.id)"
-    />
+    <UiEditArea v-if="detail && order" right="verkooporders.bewerken">
+      <OrderEditBlock
+        :detail="detail"
+        @changed="load(order.id)"
+      />
+    </UiEditArea>
 
     <OrderSalesShipments
-      v-if="order && can('voorraad')"
+      v-if="order"
       :order-id="order.id"
     />
 
     <SupplierOrdersBlock
-      v-if="order && can('voorraad')"
+      v-if="order && can('inkoop.inzien')"
       :web-order-id="order.id"
     />
 

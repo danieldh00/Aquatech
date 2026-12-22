@@ -20,6 +20,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { can } from '@/session'
 
 /**
  * Inkoop > Zendingen: the physical transports behind purchase orders, soonest expected arrival first. Melding: TAK-0033.
@@ -97,6 +98,7 @@ onMounted(load)
       />
       <span class="spacer" />
       <UiButton
+        v-if="can('inkoop.bewerken')"
         variant="primary"
         @click="router.push({ name: 'shipment', params: { id: 'nieuw' } })"
       >

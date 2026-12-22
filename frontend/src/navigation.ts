@@ -17,6 +17,8 @@ export interface NavItem {
   readonly icon?: string
   /** Only shown to a user whose role has this right (the route checks it too). */
   readonly right?: string
+  /** Hidden for a user who has this right, because that user reaches the screen another way. */
+  readonly unless?: string
   /** Only shown while this module is switched on (Beheer > Modules); the server checks it too. */
   readonly module?: string
   /**
@@ -49,6 +51,9 @@ export interface NavGroup {
   readonly items: readonly NavItem[]
 }
 
+/** Whoever may open at least one screen of Beheer sees the entry; the screens are in beheer-menu.ts. */
+const BEHEER_RIGHTS = 'instellingen.inzien|systeem.inzien|webshop.inzien|plannen.volledig|artikelen.volledig|voorraad.volledig|facturen.volledig|beheer'
+
 /**
  * The sidebar of the app. A converted domain adds its screens here, in the group it had in the old app.
  * An item with `right` is only shown with that right; a group without visible items is hidden.
@@ -60,73 +65,75 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Overzicht', to: { name: 'home' }, icon: 'home' },
       { label: 'Mijn portaal', to: { name: 'portal' }, icon: 'user', right: 'portaal', module: 'portaal' },
-      { label: 'Nieuws', to: { name: 'news' }, icon: 'news', module: 'nieuws', count: 'news_unread' },
+      { label: 'Nieuws', to: { name: 'news' }, icon: 'news', right: 'nieuws.inzien', module: 'nieuws', count: 'news_unread' },
     ],
   },
   {
     title: 'Verkoop',
     icon: 'tag',
     items: [
-      { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes', module: 'offertes' },
-      { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'beheer', module: 'webshop' },
-      { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
-      { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders', module: 'klantdossier' },
-      { label: 'Facturen', to: { name: 'invoices' }, under: ['/facturen'], icon: 'invoice', right: 'facturen', module: 'facturen' },
-      { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
+      { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes.inzien', module: 'offertes' },
+      { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'verkooporders.inzien', module: 'webshop' },
+      // The reports sit as tabs under Bestellingen; whoever may not see the orders reaches them here.
+      { label: 'Verkooprapport', to: { name: 'webshop-report' }, icon: 'table', right: 'rapportages.inzien+gegevens.verkoopprijzen', unless: 'verkooporders.inzien', module: 'webshop' },
+      { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten.inzien' },
+      { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders.inzien', module: 'klantdossier' },
+      { label: 'Facturen', to: { name: 'invoices' }, under: ['/facturen'], icon: 'invoice', right: 'facturen.inzien', module: 'facturen' },
+      { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen.inzien', module: 'facturen' },
     ],
   },
   {
     title: 'Magazijn',
     icon: 'box',
-    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'orderpick', module: 'orderpick', device: 'phone' }],
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'magazijn.inzien', module: 'orderpick', device: 'phone' }],
   },
   {
     title: 'Artikelen',
     icon: 'box',
     items: [
-      { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'voorraad', module: 'voorraad' },
-      { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
-      { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
-      { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
-      { label: 'Backorders', to: { name: 'backorders' }, icon: 'truck', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
-      { label: 'Voorraad boeken', to: { name: 'stock-booking' }, icon: 'box', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
-      { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad', section: 'Voorraad', module: 'voorraadtelling' },
-      { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
-      { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
-      { label: 'Prijzen na te kijken', to: { name: 'price-proposals' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
-      { label: 'Samenvoegen', to: { name: 'merge-articles' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
-      { label: 'Omzetten', to: { name: 'convert-codes' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
-      { label: 'Import en export', to: { name: 'import-export' }, icon: 'truck', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
+      { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'artikelen.inzien', module: 'voorraad' },
+      { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Backorders', to: { name: 'backorders' }, icon: 'truck', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Voorraad boeken', to: { name: 'stock-booking' }, icon: 'box', right: 'voorraad.correctie', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraadtelling' },
+      { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'artikelen.inzien', section: 'Beheer', module: 'voorraad' },
+      { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'artikelen.inzien+gegevens.inkoopprijzen', section: 'Beheer', module: 'voorraad' },
+      { label: 'Prijzen na te kijken', to: { name: 'price-proposals' }, icon: 'tag', right: 'artikelen.inzien+gegevens.inkoopprijzen', section: 'Beheer', module: 'voorraad' },
+      { label: 'Samenvoegen', to: { name: 'merge-articles' }, icon: 'tag', right: 'artikelen.volledig', section: 'Beheer', module: 'voorraad' },
+      { label: 'Omzetten', to: { name: 'convert-codes' }, icon: 'tag', right: 'artikelen.volledig', section: 'Beheer', module: 'voorraad' },
+      { label: 'Import en export', to: { name: 'import-export' }, icon: 'truck', right: 'artikelen.importexport', section: 'Beheer', module: 'voorraad' },
     ],
   },
   {
     title: 'Inkoop',
     icon: 'truck',
     items: [
-      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'voorraad', module: 'voorraad' },
-      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'voorraad', module: 'voorraad' },
-      { label: 'Zendingen', to: { name: 'shipments' }, icon: 'truck', right: 'voorraad', module: 'voorraad' },
-      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad', module: 'voorraad' },
-      { label: 'Vracht', to: { name: 'freight' }, icon: 'tag', right: 'voorraad', module: 'voorraad' },
+      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'inkoop.inzien', module: 'voorraad' },
+      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'inkoop.inzien', module: 'voorraad' },
+      { label: 'Zendingen', to: { name: 'shipments' }, icon: 'truck', right: 'inkoop.inzien', module: 'voorraad' },
+      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'inkoop.inzien', module: 'voorraad' },
+      { label: 'Vracht', to: { name: 'freight' }, icon: 'tag', right: 'voorraad.inzien+gegevens.inkoopprijzen', module: 'voorraad' },
     ],
   },
   {
     title: 'Planner & werk',
     icon: 'sprinkler',
     items: [
-      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen', module: 'beregening' },
-      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen', module: 'plannen' },
-      { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders', module: 'werkorders' },
-      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning', module: 'planning' },
-      { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders', module: 'werkorders' },
-      { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders', module: 'meldingen' },
+      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
+      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
+      { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders.inzien', module: 'werkorders' },
+      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning.inzien', module: 'planning' },
+      { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders.inzien', module: 'werkorders' },
+      { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders.inzien', module: 'meldingen' },
     ],
   },
   {
     // One entry like in the old app; the groups and screens of Beheer sit in the menu column of the page (beheer-menu.ts).
     title: null,
     place: 'single',
-    items: [{ label: 'Beheer', to: { name: 'plan-requests' }, under: ['/beheer'], icon: 'shield', right: 'beheer' }],
+    items: [{ label: 'Beheer', to: { name: 'beheer' }, under: ['/beheer'], icon: 'shield', right: BEHEER_RIGHTS }],
   },
   {
     title: null,
@@ -152,6 +159,7 @@ export function visibleNavigation(
       ...group,
       items: group.items.filter((item) =>
         (item.right === undefined || can(item.right))
+        && (item.unless === undefined || !can(item.unless))
         && (item.module === undefined || isOn(item.module))
         && item.device !== 'phone'),
     }))

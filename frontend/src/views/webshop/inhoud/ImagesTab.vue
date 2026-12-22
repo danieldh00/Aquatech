@@ -6,6 +6,7 @@ import { contentImageUrl, deleteContentImage, type ContentImage, type ContentVie
 import UiButton from '@/components/ui/UiButton.vue'
 
 import ImagePicker from './ImagePicker.vue'
+import { can } from '@/session'
 
 /** Tab "Afbeeldingen": the uploaded pictures as a gallery; a picture still used in a block or page cannot be deleted. */
 defineProps<{ view: ContentView }>()
@@ -36,7 +37,7 @@ function uploaded(images: ContentImage[]): void {
   <p class="sc-muted sc-small">
     Afbeeldingen die je in blokken en pagina's gebruikt (JPEG, PNG of WebP, hoogstens 4 MB). Een afbeelding in gebruik kan niet worden verwijderd.
   </p>
-  <div class="sc-toolbar">
+  <div v-if="can('webshop.bewerken')" class="sc-toolbar">
     <ImagePicker
       model-value=""
       :images="[]"
@@ -60,6 +61,7 @@ function uploaded(images: ContentImage[]): void {
         <b>{{ image.name }}</b>
         <span class="sc-muted sc-small">{{ image.width }}×{{ image.height }} · {{ Math.round(image.size / 1024) }} kB</span>
         <UiButton
+          v-if="can('webshop.volledig')"
           variant="danger"
           :busy="deleting === image.id"
           @click="remove(image.id)"

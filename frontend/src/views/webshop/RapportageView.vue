@@ -16,7 +16,7 @@ import { saveFile } from '@/utils/save-file'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { type PeriodPreset, PERIOD_PRESETS, presetRange } from './report-periods'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -174,7 +174,7 @@ const itemColumns = [
   <SalesTabs
     label="Webshopbestellingen"
     current="report"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
 
   <div class="sl-filters">

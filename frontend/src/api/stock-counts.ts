@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
  * Client for stock counts (domain StockCounts, ADR 0030), under /api/stock-counts. Managing needs the right
@@ -34,9 +35,9 @@ const totalsSchema = z.object({
   recount: z.int(),
   with_difference: z.int(),
   recount_needed: z.int(),
-  value_before_cents: z.int(),
-  value_counted_cents: z.int(),
-  difference_cents: z.int(),
+  value_before_cents: sensitiveNumber(),
+  value_counted_cents: sensitiveNumber(),
+  difference_cents: sensitiveNumber(),
   no_cost_lines: z.int(),
 })
 export type CountTotals = z.infer<typeof totalsSchema>
@@ -67,7 +68,7 @@ export const countLineSchema = z.object({
   unit: z.string(),
   location: z.string(),
   expected_qty: z.string(),
-  unit_cost_cents: z.nullable(z.int()),
+  unit_cost_cents: sensitiveNullable(z.int()),
   cost_source: z.string(),
   counted_qty: z.nullable(z.string()),
   counted_at: z.nullable(z.string()),
@@ -77,9 +78,9 @@ export const countLineSchema = z.object({
   expected_at_count: z.nullable(z.string()),
   moved_since: z.nullable(z.string()),
   difference: z.nullable(z.string()),
-  difference_cents: z.int(),
-  value_before_cents: z.int(),
-  value_counted_cents: z.int(),
+  difference_cents: sensitiveNumber(),
+  value_before_cents: sensitiveNumber(),
+  value_counted_cents: sensitiveNumber(),
   recount_needed: z.boolean(),
 })
 export type CountLine = z.infer<typeof countLineSchema>

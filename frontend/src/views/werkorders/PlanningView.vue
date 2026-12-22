@@ -24,6 +24,7 @@ import { saveFile } from '@/utils/save-file'
 import { HOUR_PX, layoutBlocks, lengthOf, minuteAt, timeRange, toMinutes, toPixels, toTime, weekNumber } from './planningGrid'
 import './workorders.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
+import { can } from '@/session'
 
 /**
  * Planning (ADR 0081): the agenda like the old app: a time grid per day (installers as columns) or work week, a month
@@ -535,7 +536,7 @@ onMounted(() => {
                 :to="{ name: 'workorder', params: { id: item.id } }"
                 class="pg-chip"
                 :style="{ borderLeftColor: colorOf(item.assignee_id) }"
-                draggable="true"
+                :draggable="can('planning.bewerken')"
                 @dragstart="onDragStart($event, item.id)"
                 @click.stop
               >
@@ -584,7 +585,7 @@ onMounted(() => {
                 class="pg-block"
                 :class="{ 'pg-block--done': block.workOrder.status === 'gereed' }"
                 :style="blockStyle(block)"
-                draggable="true"
+                :draggable="can('planning.bewerken')"
                 @dragstart="onDragStart($event, block.workOrder.id)"
                 @click.stop
               >
@@ -633,7 +634,7 @@ onMounted(() => {
               class="pl-card pl-card--compact"
               :class="{ 'pl-card--done': item.status === 'gereed' }"
               :style="{ borderLeftColor: colorOf(item.assignee_id) }"
-              draggable="true"
+              :draggable="can('planning.bewerken')"
               @dragstart="onDragStart($event, item.id)"
               @click.stop
             >
@@ -707,7 +708,7 @@ onMounted(() => {
               :key="item.id"
               class="pl-item"
               :class="{ 'pl-item--picked': picked === item.id }"
-              draggable="true"
+              :draggable="can('planning.bewerken')"
               @dragstart="onDragStart($event, item.id)"
             >
               <RouterLink
@@ -721,6 +722,7 @@ onMounted(() => {
                 class="wo-sub"
               >{{ item.customer_name }}</span>
               <UiButton
+                v-if="can('planning.bewerken')"
                 :aria-pressed="picked === item.id"
                 @click="picked = picked === item.id ? null : item.id"
               >

@@ -23,7 +23,7 @@ import { screenAllowed } from '../pwa-screens'
  * order or plan one from "In te plannen". The API checks the same rights. A tap opens the werkbon when that part is on.
  */
 const allowed = computed(() => screenAllowed('/planning', can, moduleOn))
-const mayPlan = computed(() => can('planning'))
+const mayPlan = computed(() => can('planning.bewerken'))
 const mayOpen = computed(() => screenAllowed('/werkbonnen', can, moduleOn))
 
 const mode = ref<'dag' | 'week'>('dag')

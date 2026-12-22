@@ -39,6 +39,7 @@ import { centsToInput, inputToCents } from '@/utils/money'
 
 import { countryOptions } from './supplier-countries'
 import { rowKey } from '@/utils/row-key'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
@@ -241,7 +242,7 @@ const form = ref<SupplierForm>(emptyForm())
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
 /** Only an admin may choose or change the supplier code; everyone else gets the next free number (Melding: TAK-0054). */
-const canEditCode = computed(() => can('beheer'))
+const canEditCode = computed(() => can('inkoop.volledig'))
 /** Set once the admin has seen the warning about a changed code and saves again. */
 const codeChangeConfirmed = ref(false)
 const confirmDelete = ref(false)
@@ -466,6 +467,7 @@ async function onDelete(): Promise<void> {
   >
     <template #actions>
       <UiButton
+        v-if="can('inkoop.bewerken')"
         variant="primary"
         @click="openNew"
       >
@@ -570,333 +572,338 @@ async function onDelete(): Promise<void> {
 
   <UiDialog
     v-model:open="dialogOpen"
-    :title="editing ? `${editing.name} bewerken` : 'Nieuwe leverancier'"
+    :title="editing ? can('inkoop.bewerken') ? `${editing.name} bewerken` : editing.name : 'Nieuwe leverancier'"
   >
-    <form
-      id="supplier-form"
-      novalidate
-      @submit.prevent="submit"
-    >
-      <UiFormGrid>
-        <UiField
-          v-for="field in TEXT_FIELDS"
-          :key="field.key"
-          v-slot="{ id, describedBy, invalid }"
-          :class="{ full: field.full }"
-          :label="field.label"
-          :required="REQUIRED_FIELDS.includes(field.key)"
-          :error="errorOf(field.key)"
-        >
-          <UiSelect
-            v-if="field.key === 'country'"
-            :id="id"
-            v-model="form.text.country"
-            :described-by="describedBy"
-            :options="countryOptions(form.text.country)"
-          />
-          <UiInput
-            v-else
-            :id="id"
-            v-model="form.text[field.key]"
-            :type="field.type"
-            :described-by="describedBy"
-            :invalid="invalid"
-            :disabled="field.key === 'code' && !canEditCode"
-            :placeholder="field.key === 'code' && editing === null ? 'Wordt automatisch ingevuld' : undefined"
-            autocomplete="off"
-          />
-        </UiField>
-        <div class="full vat-check">
-          <UiButton
-            variant="secondary"
-            :busy="vatBusy"
-            :disabled="form.text.vat_no.trim() === ''"
-            @click="checkVat"
+    <UiEditArea right="inkoop.bewerken" note>
+      <form
+        id="supplier-form"
+        novalidate
+        @submit.prevent="submit"
+      >
+        <UiFormGrid>
+          <UiField
+            v-for="field in TEXT_FIELDS"
+            :key="field.key"
+            v-slot="{ id, describedBy, invalid }"
+            :class="{ full: field.full }"
+            :label="field.label"
+            :required="REQUIRED_FIELDS.includes(field.key)"
+            :error="errorOf(field.key)"
           >
-            Btw-nummer controleren (VIES)
-          </UiButton>
-          <p
-            v-if="vatError"
-            class="vat-note"
-            role="alert"
-          >
-            {{ vatError }}
-          </p>
-          <p
-            v-else-if="vatNote"
-            class="vat-note"
-          >
-            {{ vatNote }}
-          </p>
-        </div>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Taal van de inkooporder"
-          hint="PDF en mail aan de leverancier."
-          :error="errorOf('language')"
-        >
-          <UiSelect
-            :id="id"
-            v-model="form.language"
-            :described-by="describedBy"
-            :options="languageOptions"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Betaaltermijn (dagen)"
-          :error="errorOf('payment_days')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.paymentDays"
-            inputmode="numeric"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Standaardkorting (%)"
-          hint="Korting op de brutoprijslijst van deze leverancier."
-          :error="errorOf('default_discount_pct')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.discount"
-            inputmode="decimal"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Minimale orderwaarde (€)"
-          :error="errorOf('min_order_amount_cents')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.minOrder"
-            inputmode="decimal"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Franco vanaf (€)"
-          :error="errorOf('franco_amount_cents')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.franco"
-            inputmode="decimal"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Vooruitbetaling"
-          :error="errorOf('prepayment')"
-        >
-          <UiSelect
-            :id="id"
-            v-model="form.prepayment"
-            :described-by="describedBy"
-            :options="prepaymentOptions"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Aanbetaling (%)"
-          :error="errorOf('deposit_pct')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.depositPct"
-            inputmode="decimal"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Productietijd (dagen)"
-          :error="errorOf('production_days')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.productionDays"
-            inputmode="numeric"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Transporttijd (dagen)"
-          :error="errorOf('transport_days')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.transportDays"
-            inputmode="numeric"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Incoterm"
-          :error="errorOf('incoterm')"
-        >
-          <UiSelect
-            :id="id"
-            v-model="form.incoterm"
-            :described-by="describedBy"
-            :options="incotermOptions"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          class="full"
-          label="Notities"
-          :error="errorOf('notes')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.notes"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
-
-        <fieldset class="full contacts">
-          <legend>Contactpersonen</legend>
-          <div
-            v-for="(contact, index) in form.contacts"
-            :key="rowKey(contact)"
-            class="contact"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Naam"
-            >
-              <UiInput
-                :id="id"
-                v-model="contact.name"
-                :described-by="describedBy"
-                autocomplete="off"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Functie"
-            >
-              <UiSelect
-                :id="id"
-                v-model="contact.role"
-                :described-by="describedBy"
-                :options="roleOptions"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="E-mailadres"
-            >
-              <UiInput
-                :id="id"
-                v-model="contact.email"
-                type="email"
-                :described-by="describedBy"
-                autocomplete="off"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Telefoon direct"
-            >
-              <UiInput
-                :id="id"
-                v-model="contact.phone"
-                type="tel"
-                :described-by="describedBy"
-                autocomplete="off"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Mobiel"
-            >
-              <UiInput
-                :id="id"
-                v-model="contact.mobile"
-                type="tel"
-                :described-by="describedBy"
-                autocomplete="off"
-              />
-            </UiField>
+            <UiSelect
+              v-if="field.key === 'country'"
+              :id="id"
+              v-model="form.text.country"
+              :described-by="describedBy"
+              :options="countryOptions(form.text.country)"
+            />
+            <UiInput
+              v-else
+              :id="id"
+              v-model="form.text[field.key]"
+              :type="field.type"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :disabled="field.key === 'code' && !canEditCode"
+              :placeholder="field.key === 'code' && editing === null ? 'Wordt automatisch ingevuld' : undefined"
+              autocomplete="off"
+            />
+          </UiField>
+          <div class="full vat-check">
             <UiButton
-              variant="ghost"
-              :aria-label="`Contactpersoon ${index + 1} verwijderen`"
-              @click="removeContact(index)"
+              variant="secondary"
+              :busy="vatBusy"
+              :disabled="form.text.vat_no.trim() === ''"
+              @click="checkVat"
             >
-              Weghalen
+              Btw-nummer controleren (VIES)
+            </UiButton>
+            <p
+              v-if="vatError"
+              class="vat-note"
+              role="alert"
+            >
+              {{ vatError }}
+            </p>
+            <p
+              v-else-if="vatNote"
+              class="vat-note"
+            >
+              {{ vatNote }}
+            </p>
+          </div>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Taal van de inkooporder"
+            hint="PDF en mail aan de leverancier."
+            :error="errorOf('language')"
+          >
+            <UiSelect
+              :id="id"
+              v-model="form.language"
+              :described-by="describedBy"
+              :options="languageOptions"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Betaaltermijn (dagen)"
+            :error="errorOf('payment_days')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.paymentDays"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Standaardkorting (%)"
+            hint="Korting op de brutoprijslijst van deze leverancier."
+            :error="errorOf('default_discount_pct')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.discount"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Minimale orderwaarde (€)"
+            :error="errorOf('min_order_amount_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.minOrder"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Franco vanaf (€)"
+            :error="errorOf('franco_amount_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.franco"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Vooruitbetaling"
+            :error="errorOf('prepayment')"
+          >
+            <UiSelect
+              :id="id"
+              v-model="form.prepayment"
+              :described-by="describedBy"
+              :options="prepaymentOptions"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Aanbetaling (%)"
+            :error="errorOf('deposit_pct')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.depositPct"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Productietijd (dagen)"
+            :error="errorOf('production_days')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.productionDays"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Transporttijd (dagen)"
+            :error="errorOf('transport_days')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.transportDays"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Incoterm"
+            :error="errorOf('incoterm')"
+          >
+            <UiSelect
+              :id="id"
+              v-model="form.incoterm"
+              :described-by="describedBy"
+              :options="incotermOptions"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            class="full"
+            label="Notities"
+            :error="errorOf('notes')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.notes"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+
+          <fieldset class="full contacts">
+            <legend>Contactpersonen</legend>
+            <div
+              v-for="(contact, index) in form.contacts"
+              :key="rowKey(contact)"
+              class="contact"
+            >
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Naam"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="contact.name"
+                  :described-by="describedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Functie"
+              >
+                <UiSelect
+                  :id="id"
+                  v-model="contact.role"
+                  :described-by="describedBy"
+                  :options="roleOptions"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="E-mailadres"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="contact.email"
+                  type="email"
+                  :described-by="describedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Telefoon direct"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="contact.phone"
+                  type="tel"
+                  :described-by="describedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Mobiel"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="contact.mobile"
+                  type="tel"
+                  :described-by="describedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+              <UiButton
+                variant="ghost"
+                :aria-label="`Contactpersoon ${index + 1} verwijderen`"
+                @click="removeContact(index)"
+              >
+                Weghalen
+              </UiButton>
+            </div>
+            <UiButton @click="addContact">
+              + Contactpersoon
+            </UiButton>
+          </fieldset>
+
+          <UiAlert
+            v-if="confirmDelete"
+            class="full"
+            tone="warning"
+          >
+            De leverancier wordt definitief verwijderd. Klik nogmaals om te bevestigen.
+          </UiAlert>
+          <UiAlert
+            v-if="generalError"
+            class="full"
+            tone="error"
+          >
+            {{ generalError }}
+          </UiAlert>
+          <div
+            v-if="editing"
+            class="full buttons"
+          >
+            <UiButton
+              v-if="can('inkoop.bewerken')"
+              :busy="saving.busy.value"
+              @click="toggleArchive"
+            >
+              {{ editing.archived ? 'Terugzetten' : 'Archiveren' }}
+            </UiButton>
+            <UiButton
+              v-if="can('inkoop.volledig')"
+              :variant="confirmDelete ? 'danger' : 'secondary'"
+              :busy="saving.busy.value"
+              @click="onDelete"
+            >
+              {{ confirmDelete ? 'Ja, verwijderen' : 'Verwijderen' }}
             </UiButton>
           </div>
-          <UiButton @click="addContact">
-            + Contactpersoon
-          </UiButton>
-        </fieldset>
-
-        <UiAlert
-          v-if="confirmDelete"
-          class="full"
-          tone="warning"
-        >
-          De leverancier wordt definitief verwijderd. Klik nogmaals om te bevestigen.
-        </UiAlert>
-        <UiAlert
-          v-if="generalError"
-          class="full"
-          tone="error"
-        >
-          {{ generalError }}
-        </UiAlert>
-        <div
-          v-if="editing"
-          class="full buttons"
-        >
-          <UiButton
-            :busy="saving.busy.value"
-            @click="toggleArchive"
-          >
-            {{ editing.archived ? 'Terugzetten' : 'Archiveren' }}
-          </UiButton>
-          <UiButton
-            :variant="confirmDelete ? 'danger' : 'secondary'"
-            :busy="saving.busy.value"
-            @click="onDelete"
-          >
-            {{ confirmDelete ? 'Ja, verwijderen' : 'Verwijderen' }}
-          </UiButton>
-        </div>
-      </UiFormGrid>
-    </form>
-    <SupplierDiscountRules
-      v-if="editing"
-      :key="editing.id"
-      :supplier-id="editing.id"
-    />
+        </UiFormGrid>
+      </form>
+    </UiEditArea>
+    <UiEditArea v-if="editing && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
+      <SupplierDiscountRules
+        :key="editing.id"
+        :supplier-id="editing.id"
+      />
+    </UiEditArea>
     <SupplierLogbook
       v-if="editing"
       :key="`log-${editing.id}`"
@@ -907,6 +914,7 @@ async function onDelete(): Promise<void> {
         Annuleren
       </UiButton>
       <UiButton
+        v-if="can('inkoop.bewerken')"
         variant="primary"
         type="submit"
         form="supplier-form"

@@ -27,6 +27,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 import './web-orders.css'
 
@@ -258,112 +259,114 @@ async function complete(): Promise<void> {
       </UiTable>
     </UiCard>
 
-    <UiCard
-      v-if="webReturn.status === 'aangevraagd'"
-      title="Beslissen"
-    >
-      <UiFormGrid>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          class="full"
-          label="Toelichting voor de klant"
-          hint="Verplicht als je afwijst of minder goedkeurt dan gevraagd."
-          :error="deciding.fieldError('note')"
-        >
-          <UiTextarea
-            :id="id"
-            v-model="decisionNote"
-            :described-by="describedBy"
-            :invalid="invalid"
-            :rows="3"
-            :maxlength="1000"
-          />
-        </UiField>
-      </UiFormGrid>
-      <UiAlert
-        v-if="formError || deciding.error.value"
-        tone="error"
+    <UiEditArea v-if="webReturn.status === 'aangevraagd'" right="verkooporders.retour" note>
+      <UiCard
+        title="Beslissen"
       >
-        {{ formError ?? deciding.error.value }}
-      </UiAlert>
-      <div class="wo-actions">
-        <UiButton
-          variant="primary"
-          :busy="deciding.busy.value"
-          @click="decide(true)"
+        <UiFormGrid>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            class="full"
+            label="Toelichting voor de klant"
+            hint="Verplicht als je afwijst of minder goedkeurt dan gevraagd."
+            :error="deciding.fieldError('note')"
+          >
+            <UiTextarea
+              :id="id"
+              v-model="decisionNote"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :rows="3"
+              :maxlength="1000"
+            />
+          </UiField>
+        </UiFormGrid>
+        <UiAlert
+          v-if="formError || deciding.error.value"
+          tone="error"
         >
-          Goedkeuren
-        </UiButton>
-        <UiButton
-          variant="danger"
-          :busy="deciding.busy.value"
-          @click="decide(false)"
-        >
-          Afwijzen
-        </UiButton>
-      </div>
-    </UiCard>
+          {{ formError ?? deciding.error.value }}
+        </UiAlert>
+        <div class="wo-actions">
+          <UiButton
+            variant="primary"
+            :busy="deciding.busy.value"
+            @click="decide(true)"
+          >
+            Goedkeuren
+          </UiButton>
+          <UiButton
+            variant="danger"
+            :busy="deciding.busy.value"
+            @click="decide(false)"
+          >
+            Afwijzen
+          </UiButton>
+        </div>
+      </UiCard>
+    </UiEditArea>
 
-    <UiCard
-      v-if="webReturn.status === 'goedgekeurd'"
-      title="Afronden"
-    >
-      <p class="wo-muted">
-        Rond de retour af als de artikelen binnen zijn.
-      </p>
-      <UiFormGrid>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Voorraad"
-          :error="completing.fieldError('restock')"
-        >
-          <UiSelect
-            :id="id"
-            v-model="restock"
-            :described-by="describedBy"
-            :invalid="invalid"
-            :options="restockOptions"
-          />
-        </UiField>
-        <UiField
-          v-if="detail.refundable_cents > 0"
-          v-slot="{ id, describedBy, invalid }"
-          label="Terug te betalen (incl. btw)"
-          :hint="`Voorstel ${formatCents(detail.suggested_refund_cents)}, hoogstens ${formatCents(detail.refundable_cents)}. Leeg of 0 betaalt niets terug.`"
-          :error="completing.fieldError('refund_cents')"
-        >
-          <UiInput
-            :id="id"
-            v-model="refundAmount"
-            :described-by="describedBy"
-            :invalid="invalid"
-            inputmode="decimal"
-            autocomplete="off"
-          />
-        </UiField>
-      </UiFormGrid>
-      <p
-        v-if="detail.refundable_cents === 0"
-        class="wo-muted"
+    <UiEditArea v-if="webReturn.status === 'goedgekeurd'" right="verkooporders.retour">
+      <UiCard
+        title="Afronden"
       >
-        Er is geen online betaling om terug te betalen.
-      </p>
-      <UiAlert
-        v-if="formError || completing.error.value"
-        tone="error"
-      >
-        {{ formError ?? completing.error.value }}
-      </UiAlert>
-      <div class="wo-actions">
-        <UiButton
-          variant="primary"
-          :busy="completing.busy.value"
-          @click="complete"
+        <p class="wo-muted">
+          Rond de retour af als de artikelen binnen zijn.
+        </p>
+        <UiFormGrid>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Voorraad"
+            :error="completing.fieldError('restock')"
+          >
+            <UiSelect
+              :id="id"
+              v-model="restock"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :options="restockOptions"
+            />
+          </UiField>
+          <UiField
+            v-if="detail.refundable_cents > 0"
+            v-slot="{ id, describedBy, invalid }"
+            label="Terug te betalen (incl. btw)"
+            :hint="`Voorstel ${formatCents(detail.suggested_refund_cents)}, hoogstens ${formatCents(detail.refundable_cents)}. Leeg of 0 betaalt niets terug.`"
+            :error="completing.fieldError('refund_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="refundAmount"
+              :described-by="describedBy"
+              :invalid="invalid"
+              inputmode="decimal"
+              autocomplete="off"
+            />
+          </UiField>
+        </UiFormGrid>
+        <p
+          v-if="detail.refundable_cents === 0"
+          class="wo-muted"
         >
-          Afronden
-        </UiButton>
-      </div>
-    </UiCard>
+          Er is geen online betaling om terug te betalen.
+        </p>
+        <UiAlert
+          v-if="formError || completing.error.value"
+          tone="error"
+        >
+          {{ formError ?? completing.error.value }}
+        </UiAlert>
+        <div class="wo-actions">
+          <UiButton
+            variant="primary"
+            :busy="completing.busy.value"
+            @click="complete"
+          >
+            Afronden
+          </UiButton>
+        </div>
+      </UiCard>
+    </UiEditArea>
 
     <UiCard
       v-if="detail.refunds.length > 0"

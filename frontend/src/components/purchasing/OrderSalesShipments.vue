@@ -9,6 +9,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+import { can } from '@/session'
 
 /**
  * The shipments of a sales order that do not go by courier (Melding: TAK-0034): external carrier or own transport.
@@ -33,7 +34,7 @@ onMounted(async () => {
 <template>
   <UiCard title="Zendingen (transporteur of eigen transport)">
     <template #actions>
-      <UiButton @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
+      <UiButton v-if="can('verkooporders.bewerken|magazijn.bewerken|inkoop.bewerken')" @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
         Zending maken
       </UiButton>
     </template>

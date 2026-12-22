@@ -16,6 +16,8 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 import BetalingsherinneringenCard from './BetalingsherinneringenCard.vue'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 import './invoices.css'
 
@@ -121,6 +123,7 @@ async function save(): Promise<void> {
   >
     <template #actions>
       <UiButton
+        v-if="can('facturen.volledig')"
         variant="primary"
         :busy="submit.busy.value"
         :disabled="!ready"
@@ -158,210 +161,212 @@ async function save(): Promise<void> {
     </UiAlert>
 
     <template v-if="ready">
-      <UiCard title="Nummering en betaling">
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Voorvoegsel factuurnummer"
-            hint="Bijvoorbeeld F geeft F2026-0001."
-            :error="submit.fieldError('settings.prefix')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.prefix"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Standaard betaaltermijn (dagen)"
-            :error="submit.fieldError('settings.payment_days')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.payment_days"
-              inputmode="numeric"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Eerste debiteurnummer"
-            hint="Nieuwe debiteuren krijgen het hoogste nummer plus één, maar minstens dit nummer."
-            :error="submit.fieldError('settings.debtor_start')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.debtor_start"
-              inputmode="numeric"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Betaaltekst op de factuur"
-            hint="Invulvelden: {dagen}, {iban}, {nummer}."
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.payment_text"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Voettekst"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.footer"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-        </UiFormGrid>
-      </UiCard>
-
-      <UiCard title="Mail">
-        <label class="iv-check">
-          <input
-            v-model="form.auto_send"
-            type="checkbox"
-          >
-          Factuur automatisch mailen zodra hij definitief is
-        </label>
-        <label class="iv-check">
-          <input
-            v-model="form.draft_on_done"
-            type="checkbox"
-          >
-          Conceptfactuur klaarzetten zodra een werkorder op Gereed gaat (uren en materiaal; je controleert hem zelf)
-        </label>
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Onderwerp"
-            :error="submit.fieldError('settings.mail_subject')"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.mail_subject"
-              :described-by="describedBy"
-              :invalid="invalid"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Tekst"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.mail_text"
-              :described-by="describedBy"
-              :rows="6"
-            />
-          </UiField>
-        </UiFormGrid>
-      </UiCard>
-
-      <UiCard title="Webshop">
-        <label class="iv-check">
-          <input
-            v-model="form.web_orders"
-            type="checkbox"
-          >
-          Betaalde webshopbestellingen krijgen vanzelf een factuur
-        </label>
-        <label class="iv-check">
-          <input
-            v-model="form.web_orders_finalize"
-            type="checkbox"
-            :disabled="!form.web_orders"
-          >
-          Die factuur meteen definitief en betaald maken (anders een concept)
-        </label>
-        <label class="iv-check">
-          <input
-            v-model="form.web_credit_on_approval"
-            type="checkbox"
-            :disabled="!form.web_orders"
-          >
-          Creditfactuur van een retour direct bij goedkeuren maken (anders pas bij Afronden)
-        </label>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Betaallink op bijfactuur vanaf (€)"
-          hint="Bijfactuur van een toegevoegd artikel op een betaalde bestelling: altijd met QR-code, een betaallink pas vanaf dit bedrag. Leeg = nooit."
-          :error="submit.fieldError('settings.supplement_pay_link_from_cents')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.supplement_pay_link_from_cents"
-            inputmode="decimal"
-            :described-by="describedBy"
-            :invalid="invalid"
-            :disabled="!form.web_orders"
-          />
-        </UiField>
-      </UiCard>
-
-      <UiCard title="Omzetcategorieën">
-        <p class="iv-sub">
-          Per soort en btw-tarief een naam en grootboekrekening voor de export.
-        </p>
-        <UiFormGrid :columns="2">
-          <template
-            v-for="category in categories"
-            :key="category.key"
-          >
+      <UiEditArea right="facturen.volledig" note>
+        <UiCard title="Nummering en betaling">
+          <UiFormGrid :columns="2">
             <UiField
-              v-slot="{ id, describedBy }"
-              :label="`${category.label}: naam`"
+              v-slot="{ id, describedBy, invalid }"
+              label="Voorvoegsel factuurnummer"
+              hint="Bijvoorbeeld F geeft F2026-0001."
+              :error="submit.fieldError('settings.prefix')"
             >
               <UiInput
                 :id="id"
-                v-model="category.name"
+                v-model="form.prefix"
                 :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Standaard betaaltermijn (dagen)"
+              :error="submit.fieldError('settings.payment_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.payment_days"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Eerste debiteurnummer"
+              hint="Nieuwe debiteuren krijgen het hoogste nummer plus één, maar minstens dit nummer."
+              :error="submit.fieldError('settings.debtor_start')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.debtor_start"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
               />
             </UiField>
             <UiField
               v-slot="{ id, describedBy }"
-              :label="`${category.label}: grootboek`"
+              label="Betaaltekst op de factuur"
+              hint="Invulvelden: {dagen}, {iban}, {nummer}."
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.payment_text"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Voettekst"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.footer"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Mail">
+          <label class="iv-check">
+            <input
+              v-model="form.auto_send"
+              type="checkbox"
+            >
+            Factuur automatisch mailen zodra hij definitief is
+          </label>
+          <label class="iv-check">
+            <input
+              v-model="form.draft_on_done"
+              type="checkbox"
+            >
+            Conceptfactuur klaarzetten zodra een werkorder op Gereed gaat (uren en materiaal; je controleert hem zelf)
+          </label>
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Onderwerp"
+              :error="submit.fieldError('settings.mail_subject')"
             >
               <UiInput
                 :id="id"
-                v-model="category.account"
+                v-model="form.mail_subject"
                 :described-by="describedBy"
+                :invalid="invalid"
               />
             </UiField>
-          </template>
-        </UiFormGrid>
-      </UiCard>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.mail_text"
+                :described-by="describedBy"
+                :rows="6"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
 
-      <UiCard title="Bedrijfsgegevens op de factuur">
-        <UiFormGrid :columns="3">
+        <UiCard title="Webshop">
+          <label class="iv-check">
+            <input
+              v-model="form.web_orders"
+              type="checkbox"
+            >
+            Betaalde webshopbestellingen krijgen vanzelf een factuur
+          </label>
+          <label class="iv-check">
+            <input
+              v-model="form.web_orders_finalize"
+              type="checkbox"
+              :disabled="!form.web_orders"
+            >
+            Die factuur meteen definitief en betaald maken (anders een concept)
+          </label>
+          <label class="iv-check">
+            <input
+              v-model="form.web_credit_on_approval"
+              type="checkbox"
+              :disabled="!form.web_orders"
+            >
+            Creditfactuur van een retour direct bij goedkeuren maken (anders pas bij Afronden)
+          </label>
           <UiField
-            v-for="field in PROFILE_FIELDS"
-            :key="field.key"
             v-slot="{ id, describedBy, invalid }"
-            :label="field.label"
-            :error="submit.fieldError(`profile.${field.key}`)"
+            label="Betaallink op bijfactuur vanaf (€)"
+            hint="Bijfactuur van een toegevoegd artikel op een betaalde bestelling: altijd met QR-code, een betaallink pas vanaf dit bedrag. Leeg = nooit."
+            :error="submit.fieldError('settings.supplement_pay_link_from_cents')"
           >
             <UiInput
               :id="id"
-              v-model="profile[field.key]"
+              v-model="form.supplement_pay_link_from_cents"
+              inputmode="decimal"
               :described-by="describedBy"
               :invalid="invalid"
+              :disabled="!form.web_orders"
             />
           </UiField>
-        </UiFormGrid>
-      </UiCard>
+        </UiCard>
 
-      <BetalingsherinneringenCard />
+        <UiCard title="Omzetcategorieën">
+          <p class="iv-sub">
+            Per soort en btw-tarief een naam en grootboekrekening voor de export.
+          </p>
+          <UiFormGrid :columns="2">
+            <template
+              v-for="category in categories"
+              :key="category.key"
+            >
+              <UiField
+                v-slot="{ id, describedBy }"
+                :label="`${category.label}: naam`"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="category.name"
+                  :described-by="describedBy"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                :label="`${category.label}: grootboek`"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="category.account"
+                  :described-by="describedBy"
+                />
+              </UiField>
+            </template>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Bedrijfsgegevens op de factuur">
+          <UiFormGrid :columns="3">
+            <UiField
+              v-for="field in PROFILE_FIELDS"
+              :key="field.key"
+              v-slot="{ id, describedBy, invalid }"
+              :label="field.label"
+              :error="submit.fieldError(`profile.${field.key}`)"
+            >
+              <UiInput
+                :id="id"
+                v-model="profile[field.key]"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <BetalingsherinneringenCard />
+      </UiEditArea>
     </template>
   </div>
 </template>

@@ -31,6 +31,7 @@ import { dayLabel, todayIso } from '../dates'
 import { usePwaActions } from '../in-pwa'
 import PwaSignaturePad from '../PwaSignaturePad.vue'
 import { screenAllowed } from '../pwa-screens'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /*
  * Werkbon afmelden in the mobile app (Melding: TAK-0036): what to do and where, tick off the steps, book hours and
@@ -329,266 +330,275 @@ watch(() => props.id, () => {
           </p>
         </UiCard>
 
-        <UiCard
-          v-if="order.data.steps.length > 0"
-          title="Werkstappen"
-        >
-          <ul class="pwa-checks">
-            <li
-              v-for="step in order.data.steps"
-              :key="step.id"
-            >
-              <label>
-                <input
-                  type="checkbox"
-                  :checked="step.done"
-                  :disabled="closed || savingStep"
-                  @change="toggleStep(step.id)"
-                >
-                <span>{{ step.title }}</span>
-              </label>
-            </li>
-          </ul>
-        </UiCard>
-
-        <UiCard title="Uren">
-          <ul
-            v-if="order.hours.length > 0"
-            class="pwa-lines"
+        <UiEditArea v-if="order.data.steps.length > 0" right="werkorders.bewerken">
+          <UiCard
+            title="Werkstappen"
           >
-            <li
-              v-for="line in order.hours"
-              :key="line.id"
-            >
-              <span>{{ line.user_name }} · {{ dayLabel(line.work_date) }}</span>
-              <strong>{{ minutesLabel(line.minutes) }}</strong>
-            </li>
-          </ul>
-          <form
-            v-if="!closed"
-            class="pwa-form"
-            @submit.prevent="bookHours"
-          >
-            <UiField
-              v-slot="field"
-              label="Datum"
-            >
-              <UiInput
-                v-bind="field"
-                v-model="hours.date"
-                type="date"
-              />
-            </UiField>
-            <div class="pwa-row2">
-              <UiField
-                v-slot="field"
-                label="Van"
+            <ul class="pwa-checks">
+              <li
+                v-for="step in order.data.steps"
+                :key="step.id"
               >
-                <UiInput
-                  v-bind="field"
-                  v-model="hours.start"
-                  type="time"
-                />
-              </UiField>
-              <UiField
-                v-slot="field"
-                label="Tot"
-              >
-                <UiInput
-                  v-bind="field"
-                  v-model="hours.end"
-                  type="time"
-                />
-              </UiField>
-            </div>
-            <UiField
-              v-slot="field"
-              label="Pauze (minuten)"
-            >
-              <UiInput
-                v-bind="field"
-                v-model="hours.pause"
-                inputmode="numeric"
-              />
-            </UiField>
-            <UiButton
-              type="submit"
-              variant="primary"
-              :busy="savingHours"
-            >
-              Uren boeken
-            </UiButton>
-          </form>
-        </UiCard>
+                <label>
+                  <input
+                    type="checkbox"
+                    :checked="step.done"
+                    :disabled="closed || savingStep"
+                    @change="toggleStep(step.id)"
+                  >
+                  <span>{{ step.title }}</span>
+                </label>
+              </li>
+            </ul>
+          </UiCard>
+        </UiEditArea>
 
-        <UiCard title="Materiaal">
-          <ul
-            v-if="order.materials.length > 0"
-            class="pwa-lines"
-          >
-            <li
-              v-for="line in order.materials"
-              :key="line.id"
+        <UiEditArea right="werkorders.bewerken" note>
+          <UiCard title="Uren">
+            <ul
+              v-if="order.hours.length > 0"
+              class="pwa-lines"
             >
-              <span>{{ line.description }}</span>
-              <strong>{{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }}</strong>
-            </li>
-          </ul>
-          <template v-if="!closed">
-            <p
-              v-if="order.data.materials.length > 0"
-              class="pwa-muted"
-            >
-              Gepland, tik om als gebruikt te boeken:
-            </p>
-            <div class="pwa-chips">
-              <button
-                v-for="line in order.data.materials"
+              <li
+                v-for="line in order.hours"
                 :key="line.id"
-                type="button"
-                class="pwa-chip"
-                :disabled="savingMaterial"
-                @click="useMaterial({ article_id: line.article_id, code: line.code, description: line.description, unit: line.unit, quantity_hundredths: line.quantity_hundredths })"
               >
-                {{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }} {{ line.description }}
-              </button>
-            </div>
+                <span>{{ line.user_name }} · {{ dayLabel(line.work_date) }}</span>
+                <strong>{{ minutesLabel(line.minutes) }}</strong>
+              </li>
+            </ul>
             <form
+              v-if="!closed"
               class="pwa-form"
-              @submit.prevent="addFreeMaterial"
+              @submit.prevent="bookHours"
             >
               <UiField
                 v-slot="field"
-                label="Ander materiaal"
+                label="Datum"
               >
                 <UiInput
                   v-bind="field"
-                  v-model="material.description"
-                  placeholder="Omschrijving"
+                  v-model="hours.date"
+                  type="date"
                 />
               </UiField>
               <div class="pwa-row2">
                 <UiField
                   v-slot="field"
-                  label="Aantal"
+                  label="Van"
                 >
                   <UiInput
                     v-bind="field"
-                    v-model="material.quantity"
-                    inputmode="decimal"
+                    v-model="hours.start"
+                    type="time"
                   />
                 </UiField>
                 <UiField
                   v-slot="field"
-                  label="Eenheid"
+                  label="Tot"
                 >
                   <UiInput
                     v-bind="field"
-                    v-model="material.unit"
+                    v-model="hours.end"
+                    type="time"
                   />
                 </UiField>
               </div>
+              <UiField
+                v-slot="field"
+                label="Pauze (minuten)"
+              >
+                <UiInput
+                  v-bind="field"
+                  v-model="hours.pause"
+                  inputmode="numeric"
+                />
+              </UiField>
               <UiButton
                 type="submit"
-                :busy="savingMaterial"
+                variant="primary"
+                :busy="savingHours"
               >
-                Materiaal boeken
+                Uren boeken
               </UiButton>
             </form>
-          </template>
-        </UiCard>
+          </UiCard>
+        </UiEditArea>
 
-        <UiCard title="Foto's">
-          <div
-            v-if="photos.length > 0"
-            class="pwa-photos"
-          >
-            <a
-              v-for="photo in photos"
-              :key="photo.id"
-              :href="photoUrl(order.id, photo.id, false)"
-              target="_blank"
-              rel="noopener"
+        <UiEditArea right="werkorders.bewerken">
+          <UiCard title="Materiaal">
+            <ul
+              v-if="order.materials.length > 0"
+              class="pwa-lines"
             >
-              <img
-                :src="photoUrl(order.id, photo.id, true)"
-                :alt="photo.caption || PHOTO_KINDS[photo.kind as PhotoKind] || 'Foto'"
-                loading="lazy"
+              <li
+                v-for="line in order.materials"
+                :key="line.id"
               >
-            </a>
-          </div>
-          <div
-            v-if="!closed"
-            class="pwa-form"
-          >
-            <UiField
-              v-slot="field"
-              label="Soort foto"
-            >
-              <UiSelect
-                v-bind="field"
-                v-model="photoKind"
-                :options="kindOptions"
-              />
-            </UiField>
-            <label class="pwa-file">
-              {{ uploading ? 'Bezig…' : 'Foto maken' }}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                :disabled="uploading"
-                @change="addPhoto"
+                <span>{{ line.description }}</span>
+                <strong>{{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }}</strong>
+              </li>
+            </ul>
+            <template v-if="!closed">
+              <p
+                v-if="order.data.materials.length > 0"
+                class="pwa-muted"
               >
-            </label>
-          </div>
-        </UiCard>
+                Gepland, tik om als gebruikt te boeken:
+              </p>
+              <div class="pwa-chips">
+                <button
+                  v-for="line in order.data.materials"
+                  :key="line.id"
+                  type="button"
+                  class="pwa-chip"
+                  :disabled="savingMaterial"
+                  @click="useMaterial({ article_id: line.article_id, code: line.code, description: line.description, unit: line.unit, quantity_hundredths: line.quantity_hundredths })"
+                >
+                  {{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }} {{ line.description }}
+                </button>
+              </div>
+              <form
+                class="pwa-form"
+                @submit.prevent="addFreeMaterial"
+              >
+                <UiField
+                  v-slot="field"
+                  label="Ander materiaal"
+                >
+                  <UiInput
+                    v-bind="field"
+                    v-model="material.description"
+                    placeholder="Omschrijving"
+                  />
+                </UiField>
+                <div class="pwa-row2">
+                  <UiField
+                    v-slot="field"
+                    label="Aantal"
+                  >
+                    <UiInput
+                      v-bind="field"
+                      v-model="material.quantity"
+                      inputmode="decimal"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="field"
+                    label="Eenheid"
+                  >
+                    <UiInput
+                      v-bind="field"
+                      v-model="material.unit"
+                    />
+                  </UiField>
+                </div>
+                <UiButton
+                  type="submit"
+                  :busy="savingMaterial"
+                >
+                  Materiaal boeken
+                </UiButton>
+              </form>
+            </template>
+          </UiCard>
+        </UiEditArea>
 
-        <UiCard title="Afmelden">
-          <p v-if="closed && order.data.report.completed_on">
-            Afgemeld op {{ dayLabel(order.data.report.completed_on) }}<template v-if="order.data.report.signed_by">
-              , getekend door {{ order.data.report.signed_by }}
-            </template>.
-          </p>
-          <form
-            v-if="!closed"
-            class="pwa-form"
-            @submit.prevent="close"
-          >
-            <UiField
-              v-slot="field"
-              label="Opmerkingen voor het werkrapport"
+        <UiEditArea right="werkorders.bewerken">
+          <UiCard title="Foto's">
+            <div
+              v-if="photos.length > 0"
+              class="pwa-photos"
             >
-              <UiTextarea
-                v-bind="field"
-                v-model="report.notes"
-                :rows="3"
-                grow
+              <a
+                v-for="photo in photos"
+                :key="photo.id"
+                :href="photoUrl(order.id, photo.id, false)"
+                target="_blank"
+                rel="noopener"
+              >
+                <img
+                  :src="photoUrl(order.id, photo.id, true)"
+                  :alt="photo.caption || PHOTO_KINDS[photo.kind as PhotoKind] || 'Foto'"
+                  loading="lazy"
+                >
+              </a>
+            </div>
+            <div
+              v-if="!closed"
+              class="pwa-form"
+            >
+              <UiField
+                v-slot="field"
+                label="Soort foto"
+              >
+                <UiSelect
+                  v-bind="field"
+                  v-model="photoKind"
+                  :options="kindOptions"
+                />
+              </UiField>
+              <label class="pwa-file">
+                {{ uploading ? 'Bezig…' : 'Foto maken' }}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  :disabled="uploading"
+                  @change="addPhoto"
+                >
+              </label>
+            </div>
+          </UiCard>
+        </UiEditArea>
+
+        <UiEditArea right="werkorders.bewerken">
+          <UiCard title="Afmelden">
+            <p v-if="closed && order.data.report.completed_on">
+              Afgemeld op {{ dayLabel(order.data.report.completed_on) }}<template v-if="order.data.report.signed_by">
+                , getekend door {{ order.data.report.signed_by }}
+              </template>.
+            </p>
+            <form
+              v-if="!closed"
+              class="pwa-form"
+              @submit.prevent="close"
+            >
+              <UiField
+                v-slot="field"
+                label="Opmerkingen voor het werkrapport"
+              >
+                <UiTextarea
+                  v-bind="field"
+                  v-model="report.notes"
+                  :rows="3"
+                  grow
+                />
+              </UiField>
+              <UiField
+                v-slot="field"
+                label="Naam van wie tekent"
+              >
+                <UiInput
+                  v-bind="field"
+                  v-model="report.signedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+              <PwaSignaturePad
+                ref="signature"
+                @change="signChanged($event)"
               />
-            </UiField>
-            <UiField
-              v-slot="field"
-              label="Naam van wie tekent"
-            >
-              <UiInput
-                v-bind="field"
-                v-model="report.signedBy"
-                autocomplete="off"
-              />
-            </UiField>
-            <PwaSignaturePad
-              ref="signature"
-              @change="signChanged($event)"
-            />
-            <UiButton
-              type="submit"
-              variant="primary"
-              :busy="closing"
-            >
-              Werkbon afmelden
-            </UiButton>
-          </form>
-        </UiCard>
+              <UiButton
+                type="submit"
+                variant="primary"
+                :busy="closing"
+              >
+                Werkbon afmelden
+              </UiButton>
+            </form>
+          </UiCard>
+        </UiEditArea>
       </template>
     </template>
   </div>

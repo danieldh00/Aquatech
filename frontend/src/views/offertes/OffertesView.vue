@@ -373,16 +373,17 @@ async function closeSelected(): Promise<void> {
       Van alle gebruikers
     </label>
     <UiButton
+      v-if="can('offertes.bewerken+plannen.inzien')"
       variant="primary"
       :busy="startingPlan.busy.value"
       @click="openPlanPicker"
     >
       Nieuwe offerte uit plan
     </UiButton>
-    <UiButton @click="router.push({ name: 'quote', params: { id: 'nieuw' } })">
+    <UiButton v-if="can('offertes.bewerken')" @click="router.push({ name: 'quote', params: { id: 'nieuw' } })">
       Lege offerte
     </UiButton>
-    <UiButton @click="router.push({ name: 'quote-settings' })">
+    <UiButton v-if="can('instellingen.inzien')" @click="router.push({ name: 'quote-settings' })">
       Bedrijfsgegevens
     </UiButton>
     <UiButton
@@ -415,6 +416,7 @@ async function closeSelected(): Promise<void> {
       {{ mailable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(mailable.length)})` }}
     </UiButton>
     <UiButton
+      v-if="can('offertes.bewerken')"
       class="small"
       :disabled="closable.length === 0"
       :busy="bulkBusy"

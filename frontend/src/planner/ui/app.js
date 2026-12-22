@@ -1888,7 +1888,7 @@ export function install(window) {
           <button id="btn-export-png" class="btn">Plan als PNG</button>
           <button id="btn-print" class="btn">Afdrukken</button>
         </div>
-        ${this._serverAvailable() && this._can('offertes') ? (this.review && this.review.status !== 'goedgekeurd'
+        ${this._serverAvailable() && this._can('offertes.bewerken') ? (this.review && this.review.status !== 'goedgekeurd'
           ? '<button id="btn-quote" class="btn" disabled>Offerte maken van dit plan</button><p class="hint small">Een offerte kan pas als het plan is goedgekeurd (knop bovenaan het paneel).</p>'
           : '<button id="btn-quote" class="btn">Offerte maken van dit plan</button>') : ''}
         <h3>Beregeningsschema</h3>
@@ -1904,8 +1904,8 @@ export function install(window) {
           ${rows.map((row) => `<tr title="${escapeHtml(row.code)}${row.sku ? ' / ' + escapeHtml(row.sku) : ''}${row.notes ? ' – ' + escapeHtml(row.notes) : ''}"><td>${row.url ? `<a href="${escapeHtml(row.url)}" target="_blank" rel="noopener">${escapeHtml(row.name)}</a>` : escapeHtml(row.name)}</td><td class="num">${row.qty} ${escapeHtml(row.unit)}</td><td class="num">${formatEuro(row.total)}</td></tr>`).join('')}
           <tr class="total"><td>Totaal excl. btw${rows.every((row) => row.url) ? '' : ' (indicatief)'}</td><td></td><td class="num">${formatEuro(total)}</td></tr>
         </table>` : '<p class="hint">Nog geen onderdelen – plaats sproeiers en deel zones in.</p>'}
-        ${missing.length && (this._can('offertes') || this._can('voorraad')) ? `<h3>Niet in je assortiment (${missing.length})</h3>
-          <p class="hint small">Deze onderdelen zijn nodig, maar staan niet als artikel in Artikelen of de webshop. Ze tellen niet mee in de stuklijst en de offerte.${this._can('voorraad') ? ' <a href="../artikelen/">Artikel toevoegen</a>' : ''}</p>
+        ${missing.length && (this._can('offertes.bewerken') || this._can('artikelen.bewerken')) ? `<h3>Niet in je assortiment (${missing.length})</h3>
+          <p class="hint small">Deze onderdelen zijn nodig, maar staan niet als artikel in Artikelen of de webshop. Ze tellen niet mee in de stuklijst en de offerte.${this._can('artikelen.bewerken') ? ' <a href="../artikelen/">Artikel toevoegen</a>' : ''}</p>
           <table class="list bom missing">${missing.map((row) => `<tr title="${escapeHtml(row.code)}"><td>${escapeHtml(row.name)} <span class="small">(${escapeHtml(row.code)})</span></td><td class="num">${row.qty} ${escapeHtml(row.unit)}</td></tr>`).join('')}</table>` : ''}
         ${this._cartForm(rows)}
         ${this._shopStatus(rows)}
@@ -1954,8 +1954,8 @@ export function install(window) {
      */
     _shopStatus(rows) {
       const info = window.ShopCatalog && window.ShopCatalog.info;
-      const admin = this._can('beheer') ? ' <a href="../beheer/#webshop">Webshop koppelen</a>' : '';
-      const own = window.ShopCatalog && window.ShopCatalog.assortment && (this._can('offertes') || this._can('voorraad'));
+      const admin = this._can('webshop.inzien') ? ' <a href="../beheer/#webshop">Webshop koppelen</a>' : '';
+      const own = window.ShopCatalog && window.ShopCatalog.assortment && (this._can('offertes.bewerken') || this._can('artikelen.bewerken'));
       const ownText = own ? `<p class="hint small">De planner gebruikt alleen de ${window.ShopCatalog.assortment.length} artikelen uit je eigen assortiment (Artikelen en webshop).${window.ShopCatalog.unknownCodes ? ` ${window.ShopCatalog.unknownCodes} artikelen hebben een code die de planner niet kent en worden niet gebruikt.` : ''}</p>` : '';
       if (!info) return ownText || (this._serverAvailable() ? `<p class="hint small">Prijzen zijn indicatief.${admin}</p>` : '');
       const linked = rows.filter((row) => row.url).length;

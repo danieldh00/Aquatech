@@ -52,6 +52,8 @@ import { rowOf, type LineRow } from './order-lines'
 import OrderLinesTable from './OrderLinesTable.vue'
 import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const OrderTimelineCard = defineAsyncComponent(() => import('@/components/purchasing/OrderTimelineCard.vue'))
@@ -494,163 +496,167 @@ onMounted(() => {
     </UiAlert>
 
     <template v-if="isNew || order">
-      <UiCard title="Gegevens">
-        <div
-          v-if="order"
-          class="facts"
-        >
-          <UiPill :tone="statusTone(order.status)">
-            {{ STATUS_LABELS[order.status] }}
-          </UiPill>
-          <span>Herkomst: {{ ORIGIN_LABELS[order.origin] }}</span>
-          <span>Aangemaakt: {{ formatDate(order.created_at) }}</span>
-          <span v-if="order.ordered_at">Besteld: {{ formatDate(order.ordered_at) }}</span>
-          <span v-if="order.closed_at">Afgerond: {{ formatDate(order.closed_at) }}</span>
-        </div>
-        <UiFormGrid>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Leverancier"
-            :required="editable"
-          >
-            <UiSelect
-              :id="id"
-              v-model="supplierId"
-              :described-by="describedBy"
-              :options="supplierChoices"
-              :disabled="!editable"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Verwacht op"
-          >
-            <UiInput
-              :id="id"
-              v-model="expectedOn"
-              type="date"
-              :described-by="describedBy"
-              :disabled="!editable"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Referentie leverancier"
-            hint="Bijvoorbeeld het ordernummer of de pakbon van de leverancier."
-          >
-            <UiInput
-              :id="id"
-              v-model="reference"
-              :described-by="describedBy"
-              :disabled="!editable"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            class="full"
-            label="Notitie"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="notes"
-              :described-by="describedBy"
-              :disabled="!editable"
-            />
-          </UiField>
-        </UiFormGrid>
-        <OrderDocumentFields
-          v-model:freight="freight"
-          v-model:freight-note="freightNote"
-          :direct="direct"
-          :order="order"
-          :reading-busy="reading.busy.value"
-          :reading-error="reading.error.value"
-          :storing-busy="storing.busy.value"
-          :storing-error="storing.error.value"
-          :document-notice="documentNotice"
-          @document="onDocument"
-          @keep="onKeepDocument"
-        />
-      </UiCard>
-
-      <UiCard title="Regels">
-        <div class="stack">
-          <OrderLinesTable
-            v-model:rows="lines"
-            :columns="columns"
-            @remove="removeLine"
-          />
-
-          <p
+      <UiEditArea right="inkoop.bewerken" note>
+        <UiCard title="Gegevens">
+          <div
             v-if="order"
-            class="total"
+            class="facts"
           >
-            Totaal: <strong>{{ formatCents(order.total_cents) }}</strong>
-          </p>
-
-          <OrderArticleAdd
-            v-if="editable"
-            :taken="isTaken"
-            @add="addArticle"
-            @error="localError = $event"
-          />
-
-          <template v-if="receiving">
-            <UiAlert
-              v-if="overReceived"
-              tone="warning"
+            <UiPill :tone="statusTone(order.status)">
+              {{ STATUS_LABELS[order.status] }}
+            </UiPill>
+            <span>Herkomst: {{ ORIGIN_LABELS[order.origin] }}</span>
+            <span>Aangemaakt: {{ formatDate(order.created_at) }}</span>
+            <span v-if="order.ordered_at">Besteld: {{ formatDate(order.ordered_at) }}</span>
+            <span v-if="order.closed_at">Afgerond: {{ formatDate(order.closed_at) }}</span>
+          </div>
+          <UiFormGrid>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Leverancier"
+              :required="editable"
             >
-              {{ overReceived }}
-              <div class="buttons">
-                <UiButton
-                  variant="primary"
-                  :busy="receiveBusy"
-                  @click="onReceive(true)"
-                >
-                  Ja, toch ontvangen
-                </UiButton>
-                <UiButton @click="overReceived = null">
-                  Nee, aanpassen
-                </UiButton>
-              </div>
-            </UiAlert>
+              <UiSelect
+                :id="id"
+                v-model="supplierId"
+                :described-by="describedBy"
+                :options="supplierChoices"
+                :disabled="!editable"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Verwacht op"
+            >
+              <UiInput
+                :id="id"
+                v-model="expectedOn"
+                type="date"
+                :described-by="describedBy"
+                :disabled="!editable"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Referentie leverancier"
+              hint="Bijvoorbeeld het ordernummer of de pakbon van de leverancier."
+            >
+              <UiInput
+                :id="id"
+                v-model="reference"
+                :described-by="describedBy"
+                :disabled="!editable"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              class="full"
+              label="Notitie"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="notes"
+                :described-by="describedBy"
+                :disabled="!editable"
+              />
+            </UiField>
+          </UiFormGrid>
+          <OrderDocumentFields
+            v-model:freight="freight"
+            v-model:freight-note="freightNote"
+            :direct="direct"
+            :order="order"
+            :reading-busy="reading.busy.value"
+            :reading-error="reading.error.value"
+            :storing-busy="storing.busy.value"
+            :storing-error="storing.error.value"
+            :document-notice="documentNotice"
+            @document="onDocument"
+            @keep="onKeepDocument"
+          />
+        </UiCard>
+      </UiEditArea>
+
+      <UiEditArea right="inkoop.bewerken">
+        <UiCard title="Regels">
+          <div class="stack">
+            <OrderLinesTable
+              v-model:rows="lines"
+              :columns="columns"
+              @remove="removeLine"
+            />
+
+            <p
+              v-if="order"
+              class="total"
+            >
+              Totaal: <strong>{{ formatCents(order.total_cents) }}</strong>
+            </p>
+
+            <OrderArticleAdd
+              v-if="editable"
+              :taken="isTaken"
+              @add="addArticle"
+              @error="localError = $event"
+            />
+
+            <template v-if="receiving">
+              <UiAlert
+                v-if="overReceived"
+                tone="warning"
+              >
+                {{ overReceived }}
+                <div class="buttons">
+                  <UiButton
+                    variant="primary"
+                    :busy="receiveBusy"
+                    @click="onReceive(true)"
+                  >
+                    Ja, toch ontvangen
+                  </UiButton>
+                  <UiButton @click="overReceived = null">
+                    Nee, aanpassen
+                  </UiButton>
+                </div>
+              </UiAlert>
+              <UiAlert
+                v-if="receiveError"
+                tone="error"
+              >
+                {{ receiveError }}
+              </UiAlert>
+            </template>
+
             <UiAlert
-              v-if="receiveError"
+              v-if="localError"
               tone="error"
             >
-              {{ receiveError }}
+              {{ localError }}
             </UiAlert>
-          </template>
-
-          <UiAlert
-            v-if="localError"
-            tone="error"
-          >
-            {{ localError }}
-          </UiAlert>
-          <UiAlert
-            v-for="message in messages"
-            :key="message"
-            tone="error"
-          >
-            {{ message }}
-          </UiAlert>
-          <OrderActions
-            :order="order"
-            :direct="direct"
-            :editable="editable"
-            :receiving="receiving"
-            :confirming="confirming"
-            :save-busy="saving.busy.value"
-            :receive-busy="receiveBusy"
-            @save="onSave"
-            @place="onPlace"
-            @confirm="onConfirmed"
-            @receive="onReceive()"
-          />
-        </div>
-      </UiCard>
+            <UiAlert
+              v-for="message in messages"
+              :key="message"
+              tone="error"
+            >
+              {{ message }}
+            </UiAlert>
+            <OrderActions
+              :order="order"
+              :direct="direct"
+              :editable="editable"
+              :receiving="receiving"
+              :confirming="confirming"
+              :save-busy="saving.busy.value"
+              :receive-busy="receiveBusy"
+              @save="onSave"
+              @place="onPlace"
+              @confirm="onConfirmed"
+              @receive="onReceive()"
+            />
+          </div>
+        </UiCard>
+      </UiEditArea>
 
       <OrderShipmentsBlock
         v-if="order && !isNew"
@@ -662,22 +668,24 @@ onMounted(() => {
         :order-id="order.id"
       />
 
-      <OrderFreightPanel
-        v-if="order && !isNew"
-        :order="order"
-        @changed="show"
-      />
+      <UiEditArea v-if="order && !isNew && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
+        <OrderFreightPanel
+          :order="order"
+          @changed="show"
+        />
+      </UiEditArea>
 
       <SupplierOrderPanel
         v-if="order && !isNew"
         :order="order"
         @changed="show"
       />
-      <OrderInvoiceCard
-        v-if="order && !isNew && (order.status === 'ontvangen' || order.status === 'deels_ontvangen')"
-        :order="order"
-        @changed="show"
-      />
+      <UiEditArea v-if="(order && !isNew && (order.status === 'ontvangen' || order.status === 'deels_ontvangen')) && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
+        <OrderInvoiceCard
+          :order="order"
+          @changed="show"
+        />
+      </UiEditArea>
     </template>
   </div>
 </template>

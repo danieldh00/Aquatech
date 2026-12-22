@@ -33,6 +33,7 @@ import { saveFile } from '@/utils/save-file'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quantity'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Artikelen > Voorraad: stock per article with location and minimum, the KPI's (in stock, below minimum, shortage,
@@ -393,146 +394,150 @@ function dateTime(value: string): string {
         {{ formatQuantity(detail.available) }} beschikbaar. Waarde {{ formatCents(detail.value_cents) }}.
       </p>
 
-      <form
-        id="stock-settings-form"
-        novalidate
-        @submit.prevent="saveSettings"
-      >
-        <UiFormGrid :columns="3">
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Locatie"
-            :error="errorOf('location')"
-          >
-            <UiInput
-              :id="id"
-              v-model="settings.location"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Minimum"
-            :error="errorOf('min_qty')"
-          >
-            <UiInput
-              :id="id"
-              v-model="settings.min"
-              inputmode="decimal"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Bestellen tot"
-            hint="Leeg = 2× het minimum."
-            :error="errorOf('reorder_qty')"
-          >
-            <UiInput
-              :id="id"
-              v-model="settings.reorder"
-              inputmode="decimal"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <div class="full buttons">
-            <UiButton
-              type="submit"
-              :busy="saving.busy.value"
+      <UiEditArea right="voorraad.bewerken" note>
+        <form
+          id="stock-settings-form"
+          novalidate
+          @submit.prevent="saveSettings"
+        >
+          <UiFormGrid :columns="3">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Locatie"
+              :error="errorOf('location')"
             >
-              Instellingen opslaan
-            </UiButton>
-          </div>
-        </UiFormGrid>
-      </form>
+              <UiInput
+                :id="id"
+                v-model="settings.location"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Minimum"
+              :error="errorOf('min_qty')"
+            >
+              <UiInput
+                :id="id"
+                v-model="settings.min"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Bestellen tot"
+              hint="Leeg = 2× het minimum."
+              :error="errorOf('reorder_qty')"
+            >
+              <UiInput
+                :id="id"
+                v-model="settings.reorder"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <div class="full buttons">
+              <UiButton
+                type="submit"
+                :busy="saving.busy.value"
+              >
+                Instellingen opslaan
+              </UiButton>
+            </div>
+          </UiFormGrid>
+        </form>
+      </UiEditArea>
 
-      <form
-        id="stock-booking-form"
-        novalidate
-        @submit.prevent="book"
-      >
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Soort boeking"
-          >
-            <UiSelect
-              :id="id"
-              :model-value="booking.kind"
-              :described-by="describedBy"
-              :options="kindOptions"
-              @update:model-value="booking.kind = $event as ManualKind"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            :label="quantityLabel"
-            :error="errorOf('quantity')"
-          >
-            <UiInput
-              :id="id"
-              v-model="booking.quantity"
-              inputmode="decimal"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-if="booking.kind === 'ontvangst'"
-            v-slot="{ id, describedBy, invalid }"
-            label="Inkoopprijs per eenheid (€)"
-            hint="Leeg = huidige inkoopprijs."
-            :error="errorOf('unit_cost_cents')"
-          >
-            <UiInput
-              :id="id"
-              v-model="booking.cost"
-              inputmode="decimal"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            :class="{ full: booking.kind !== 'ontvangst' }"
-            :label="booking.kind === 'correctie' ? 'Reden' : 'Notitie'"
-            :required="booking.kind === 'correctie'"
-            :error="errorOf('note')"
-          >
-            <UiInput
-              :id="id"
-              v-model="booking.note"
-              :described-by="describedBy"
-              :invalid="invalid"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiAlert
-            v-if="saving.error.value"
-            class="full"
-            tone="error"
-          >
-            {{ saving.error.value }}
-          </UiAlert>
-          <div class="full buttons">
-            <UiButton
-              variant="primary"
-              type="submit"
-              :busy="saving.busy.value"
+      <UiEditArea right="voorraad.correctie">
+        <form
+          id="stock-booking-form"
+          novalidate
+          @submit.prevent="book"
+        >
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Soort boeking"
             >
-              Boeken
-            </UiButton>
-          </div>
-        </UiFormGrid>
-      </form>
+              <UiSelect
+                :id="id"
+                :model-value="booking.kind"
+                :described-by="describedBy"
+                :options="kindOptions"
+                @update:model-value="booking.kind = $event as ManualKind"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              :label="quantityLabel"
+              :error="errorOf('quantity')"
+            >
+              <UiInput
+                :id="id"
+                v-model="booking.quantity"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-if="booking.kind === 'ontvangst'"
+              v-slot="{ id, describedBy, invalid }"
+              label="Inkoopprijs per eenheid (€)"
+              hint="Leeg = huidige inkoopprijs."
+              :error="errorOf('unit_cost_cents')"
+            >
+              <UiInput
+                :id="id"
+                v-model="booking.cost"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              :class="{ full: booking.kind !== 'ontvangst' }"
+              :label="booking.kind === 'correctie' ? 'Reden' : 'Notitie'"
+              :required="booking.kind === 'correctie'"
+              :error="errorOf('note')"
+            >
+              <UiInput
+                :id="id"
+                v-model="booking.note"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiAlert
+              v-if="saving.error.value"
+              class="full"
+              tone="error"
+            >
+              {{ saving.error.value }}
+            </UiAlert>
+            <div class="full buttons">
+              <UiButton
+                variant="primary"
+                type="submit"
+                :busy="saving.busy.value"
+              >
+                Boeken
+              </UiButton>
+            </div>
+          </UiFormGrid>
+        </form>
+      </UiEditArea>
 
       <section aria-label="Laatste mutaties">
         <h2 class="section-title">

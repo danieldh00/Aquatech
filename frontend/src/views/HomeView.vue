@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { can, moduleOn, session } from '@/session'
+import { can, moduleOn, session, TASK_RIGHTS } from '@/session'
 
 import NieuwsMelding from './dashboard/NieuwsMelding.vue'
 import TakenBlok from './dashboard/TakenBlok.vue'
@@ -11,15 +11,15 @@ import './dashboard/dashboard.css'
 
 // Block Vandaag (ADR 0081) in its own chunk: only installers and planners with module Werkorders load it.
 const TodayBlock = defineAsyncComponent(() => import('./werkorders/VandaagBlok.vue'))
-const showToday = can('werkorders') && moduleOn('werkorders')
+const showToday = can('werkorders.inzien') && moduleOn('werkorders')
 
 // Block KPI's (ADR 0119) in its own chunk: only administrators with the module dashboard-cijfers load it.
 const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
-const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
-const showTasks = (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken')
+const showKpis = can('rapportages.inzien') && moduleOn('dashboard-cijfers')
+const showTasks = can(TASK_RIGHTS) && moduleOn('dashboard-taken')
 
 const MijnPlannenBlok = defineAsyncComponent(() => import('./dashboard/MijnPlannenBlok.vue'))
-const showPlans = can('plannen') && moduleOn('plannen')
+const showPlans = can('plannen.inzien') && moduleOn('plannen')
 
 /** The first visit of the overview in a tab goes to the start page of Mijn profiel, once per tab (like the old app). */
 const router = useRouter()

@@ -12,6 +12,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 import { toSort } from './indeling-sort'
+import { can } from '@/session'
 
 /**
  * Dialog of Artikelen > Indeling to add, change or delete a kind (soort). `editing` is the kind being changed (null =
@@ -175,7 +176,7 @@ async function remove(): Promise<void> {
     </form>
     <template #actions>
       <UiButton
-        v-if="editing && !editing.in_use"
+        v-if="editing && !editing.in_use && can('artikelen.volledig')"
         :variant="confirm ? 'danger' : 'secondary'"
         :busy="save.busy.value"
         @click="remove"

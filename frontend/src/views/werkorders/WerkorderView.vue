@@ -21,6 +21,8 @@ import WorkOrderStockCard from './WorkOrderStockCard.vue'
 import WorkOrderBookingsCard from './WorkOrderBookingsCard.vue'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
 import { useWorkOrderEditor, WORK_ORDER_EDITOR } from './useWorkOrderEditor'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { can } from '@/session'
 import './workorders.css'
 
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
@@ -52,6 +54,7 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
         v-model="form.status"
         aria-label="Status"
         :options="statusOptions"
+        :disabled="!can('werkorders.bewerken')"
       />
     </label>
     <UiButton
@@ -101,7 +104,7 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
             Plan openen in de planner
           </button>
         </li>
-        <li v-if="workOrder.plan_id">
+        <li v-if="workOrder.plan_id && can('werkorders.bewerken')">
           <button
             type="button"
             @click="menuOpen = false; reZones()"
@@ -109,7 +112,7 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
             Zones en afstelling opnieuw uit het plan
           </button>
         </li>
-        <li v-if="workOrder.quote_id">
+        <li v-if="workOrder.quote_id && can('werkorders.bewerken')">
           <button
             type="button"
             @click="menuOpen = false; confirmMaterials = true"
@@ -125,7 +128,7 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
             Offerte openen
           </button>
         </li>
-        <li>
+        <li v-if="can('werkorders.volledig')">
           <button
             type="button"
             class="wo-menu__danger"
@@ -206,63 +209,65 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
     </p>
 
     <template v-else-if="isNew || workOrder">
-      <div class="wo-cols">
-        <WorkOrderCustomerCard />
-        <WorkOrderPlanningCard />
-      </div>
-
-      <div class="wo-cols">
-        <UiCard title="Werkinstructies">
-          <UiTextarea
-            v-model="form.instructions"
-            aria-label="Werkinstructies"
-            :rows="4"
-            :maxlength="4000"
-            placeholder="Wat moet de ploeg weten over de uitvoering: afwijkingen van het plan, afspraken met de klant, volgorde."
-          />
-        </UiCard>
-        <UiCard title="Bijzonderheden locatie">
-          <UiTextarea
-            v-model="form.siteNotes"
-            aria-label="Bijzonderheden locatie"
-            :rows="4"
-            :maxlength="2000"
-            placeholder="Bereikbaarheid, parkeren, sleutel, honden, kabels en leidingen, grondsoort."
-          />
-        </UiCard>
-      </div>
-
-      <UiCard title="Interne notitie">
-        <UiTextarea
-          v-model="form.internalNote"
-          aria-label="Interne notitie"
-          :rows="3"
-          :maxlength="2000"
-          placeholder="Alleen voor het kantoor (nooit zichtbaar voor de klant)."
-        />
-        <UiAlert
-          v-if="saving.error.value"
-          tone="error"
-        >
-          {{ saving.error.value }}
-          <UiButton
-            v-if="isConflict"
-            variant="ghost"
-            @click="reload"
-          >
-            Opnieuw laden
-          </UiButton>
-        </UiAlert>
-        <div class="wo-actions">
-          <UiButton
-            variant="primary"
-            :busy="saving.busy.value"
-            @click="save"
-          >
-            {{ isNew ? 'Werkorder maken' : 'Opslaan' }}
-          </UiButton>
+      <UiEditArea right="werkorders.bewerken" note>
+        <div class="wo-cols">
+          <WorkOrderCustomerCard />
+          <WorkOrderPlanningCard />
         </div>
-      </UiCard>
+
+        <div class="wo-cols">
+          <UiCard title="Werkinstructies">
+            <UiTextarea
+              v-model="form.instructions"
+              aria-label="Werkinstructies"
+              :rows="4"
+              :maxlength="4000"
+              placeholder="Wat moet de ploeg weten over de uitvoering: afwijkingen van het plan, afspraken met de klant, volgorde."
+            />
+          </UiCard>
+          <UiCard title="Bijzonderheden locatie">
+            <UiTextarea
+              v-model="form.siteNotes"
+              aria-label="Bijzonderheden locatie"
+              :rows="4"
+              :maxlength="2000"
+              placeholder="Bereikbaarheid, parkeren, sleutel, honden, kabels en leidingen, grondsoort."
+            />
+          </UiCard>
+        </div>
+
+        <UiCard title="Interne notitie">
+          <UiTextarea
+            v-model="form.internalNote"
+            aria-label="Interne notitie"
+            :rows="3"
+            :maxlength="2000"
+            placeholder="Alleen voor het kantoor (nooit zichtbaar voor de klant)."
+          />
+          <UiAlert
+            v-if="saving.error.value"
+            tone="error"
+          >
+            {{ saving.error.value }}
+            <UiButton
+              v-if="isConflict"
+              variant="ghost"
+              @click="reload"
+            >
+              Opnieuw laden
+            </UiButton>
+          </UiAlert>
+          <div class="wo-actions">
+            <UiButton
+              variant="primary"
+              :busy="saving.busy.value"
+              @click="save"
+            >
+              {{ isNew ? 'Werkorder maken' : 'Opslaan' }}
+            </UiButton>
+          </div>
+        </UiCard>
+      </UiEditArea>
 
       <template v-if="workOrder">
 
@@ -318,51 +323,53 @@ const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmM
           </UiTable>
         </UiCard>
 
-        <WorkOrderStepsCard />
+        <UiEditArea right="werkorders.bewerken">
+          <WorkOrderStepsCard />
 
-        <WorkOrderMaterialsCard />
+          <WorkOrderMaterialsCard />
 
-        <WorkOrderStockCard />
+          <WorkOrderStockCard />
 
-        <WorkOrderBookingsCard />
+          <WorkOrderBookingsCard />
 
-        <UiCard title="Oplevering">
-          <UiFormGrid :columns="2">
-            <UiField
-              v-slot="{ id: fieldId, describedBy }"
-              label="Opmerkingen na uitvoering"
-              class="full"
-            >
-              <UiTextarea
-                :id="fieldId"
-                v-model="reportForm.notes"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id: fieldId, describedBy }"
-              label="Opgeleverd op"
-            >
-              <UiInput
-                :id="fieldId"
-                v-model="reportForm.completedOn"
-                type="date"
-                :described-by="describedBy"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id: fieldId, describedBy }"
-              label="Afgetekend door (klant)"
-            >
-              <UiInput
-                :id="fieldId"
-                v-model="reportForm.signedBy"
-                :described-by="describedBy"
-              />
-            </UiField>
-          </UiFormGrid>
-        </UiCard>
+          <UiCard title="Oplevering">
+            <UiFormGrid :columns="2">
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Opmerkingen na uitvoering"
+                class="full"
+              >
+                <UiTextarea
+                  :id="fieldId"
+                  v-model="reportForm.notes"
+                  :described-by="describedBy"
+                  :rows="3"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Opgeleverd op"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="reportForm.completedOn"
+                  type="date"
+                  :described-by="describedBy"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Afgetekend door (klant)"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="reportForm.signedBy"
+                  :described-by="describedBy"
+                />
+              </UiField>
+            </UiFormGrid>
+          </UiCard>
+        </UiEditArea>
 
         <WerkorderFotos :work-order-id="workOrder.id" />
 

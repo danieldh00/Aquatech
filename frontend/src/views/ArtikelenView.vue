@@ -289,7 +289,7 @@ onMounted(async () => {
   }
 })
 onMounted(async () => {
-  if (!can('voorraad')) return
+  if (!can('voorraad.inzien')) return
   try {
     stockKpis.value = (await fetchStock({ perPage: 1 })).kpis
   } catch {

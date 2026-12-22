@@ -4,6 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveText } from './sensitive'
 
 /**
  * Werkorders (ADR 0080): list, detail, change and plan, booked hours and used material, the invoice from a work order
@@ -543,7 +544,7 @@ const myDayItemSchema = z.extend(itemSchema, {
   day_number: z.int(),
   total_days: z.int(),
   contact: z.string(),
-  phone: z.string(),
+  phone: sensitiveText(),
   instructions: z.nullable(z.string()),
   site_notes: z.nullable(z.string()),
   photos: z.int(),

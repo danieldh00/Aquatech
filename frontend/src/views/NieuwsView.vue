@@ -16,7 +16,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { clearNewsUnread } from '@/session'
+import { can, clearNewsUnread } from '@/session'
 import { boldParts, isNewRelease } from '@/utils/release-log'
 
 /**
@@ -400,7 +400,7 @@ async function remove(): Promise<void> {
     </form>
     <template #actions>
       <UiButton
-        v-if="editing"
+        v-if="editing && can('nieuws.volledig')"
         :variant="confirmDelete ? 'danger' : 'secondary'"
         :busy="saving.busy.value"
         @click="remove"

@@ -59,6 +59,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { centsToInput, inputToCents, inputToFactor } from '@/utils/money'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
 // (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
@@ -246,7 +247,7 @@ async function loadStock(source: Article): Promise<void> {
   const mine = stockRequest
   stockLine.value = null
   stockError.value = null
-  if (source.is_group || !can('voorraad')) return
+  if (source.is_group || !can('voorraad.inzien')) return
   try {
     const line = await fetchStockArticle(source.id)
     // A slower answer for an earlier article must not overwrite the current one.
@@ -664,12 +665,14 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         </UiButton>
         <template v-else>
           <UiButton
+            v-if="can('artikelen.bewerken')"
             :busy="acting.busy.value"
             @click="toggleArchive"
           >
             {{ article.archived ? 'Terugzetten' : 'Archiveren' }}
           </UiButton>
           <UiButton
+            v-if="can('artikelen.volledig')"
             variant="danger"
             :busy="acting.busy.value"
             @click="onDelete"
@@ -744,73 +747,81 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           Opnieuw proberen
         </UiButton>
       </UiAlert>
-      <ArticleStockHead
-        v-if="stockLine"
-        :stock="stockLine"
-        @booked="loadStock(article)"
-      />
+      <UiEditArea v-if="stockLine" right="voorraad.correctie">
+        <ArticleStockHead
+          :stock="stockLine"
+          @booked="loadStock(article)"
+        />
+      </UiEditArea>
 
 
       <div class="detail-grid">
         <div class="detail-col">
-          <ArticleBasisCard
-            v-model:form="form"
-            v-model:new-meta="newMeta"
-            :article="article"
-            :is-new="isNew"
-            :is-group="isGroup"
-            :parent-group="parentGroup"
-            :proposal="proposal"
-            :rebuilding="rebuilding"
-            :categories="catalogue.categories"
-            :kind-options="kindOptions"
-            :unit-choices="unitChoices"
-            :category-options="categoryOptions"
-            :vat-options="vatOptions"
-            :price-errors="priceErrors"
-            :field-error="saving.fieldError"
-            :busy="saving.busy.value"
-            @submit="saveForm"
-            @category-created="onCategoryCreated"
-            @code-changed="replaceFromBlock($event, 'De code is gewijzigd.')"
-          />
-          <ArticleStockSettings
-            v-if="hasId && !isGroup && article.stock_managed && can('voorraad')"
-            :article-id="article.id"
-          />
+          <UiEditArea right="artikelen.bewerken" note>
+            <ArticleBasisCard
+              v-model:form="form"
+              v-model:new-meta="newMeta"
+              :article="article"
+              :is-new="isNew"
+              :is-group="isGroup"
+              :parent-group="parentGroup"
+              :proposal="proposal"
+              :rebuilding="rebuilding"
+              :categories="catalogue.categories"
+              :kind-options="kindOptions"
+              :unit-choices="unitChoices"
+              :category-options="categoryOptions"
+              :vat-options="vatOptions"
+              :price-errors="priceErrors"
+              :field-error="saving.fieldError"
+              :busy="saving.busy.value"
+              @submit="saveForm"
+              @category-created="onCategoryCreated"
+              @code-changed="replaceFromBlock($event, 'De code is gewijzigd.')"
+            />
+          </UiEditArea>
+          <UiEditArea v-if="hasId && !isGroup && article.stock_managed && can('voorraad.inzien')" right="voorraad.bewerken">
+            <ArticleStockSettings
+              :article-id="article.id"
+            />
+          </UiEditArea>
           <ArticlePendingCard
-            v-else-if="pending && !isGroup && form.stockManaged && can('voorraad')"
+            v-else-if="pending && !isGroup && form.stockManaged && can('voorraad.inzien')"
             title="Voorraad en locatie"
             :message="pendingMessage"
           />
         </div>
         <div class="detail-col">
-          <ArticlePriceCard
-            v-model:form="form"
-            :article="article"
-            :is-group="isGroup"
-            :transport-hint="transportHint"
-            :price-errors="priceErrors"
-            :field-error="saving.fieldError"
-            :busy="saving.busy.value"
-            :acting-busy="acting.busy.value"
-            @submit="saveForm"
-            @decide="decideProposal"
-          />
-          <ArticleSpecDrafts
-            v-if="hasId && (article.specification_drafts?.length ?? 0) > 0"
-            :article-id="article.id"
-            :drafts="article.specification_drafts ?? []"
-            @decided="article = { ...article, specifications: $event.specifications, specification_drafts: $event.drafts }"
-          />
-          <component
-            :is="mediaCard"
-            v-if="mediaCard && hasId"
-            :article-id="article.id"
-            :specifications="article.specifications"
-            @specifications="article = { ...article, specifications: $event }"
-            @drafts="article = { ...article, specification_drafts: $event }"
-          />
+          <UiEditArea right="artikelen.prijzen">
+            <ArticlePriceCard
+              v-model:form="form"
+              :article="article"
+              :is-group="isGroup"
+              :transport-hint="transportHint"
+              :price-errors="priceErrors"
+              :field-error="saving.fieldError"
+              :busy="saving.busy.value"
+              :acting-busy="acting.busy.value"
+              @submit="saveForm"
+              @decide="decideProposal"
+            />
+          </UiEditArea>
+          <UiEditArea v-if="hasId && (article.specification_drafts?.length ?? 0) > 0" right="artikelen.bewerken">
+            <ArticleSpecDrafts
+              :article-id="article.id"
+              :drafts="article.specification_drafts ?? []"
+              @decided="article = { ...article, specifications: $event.specifications, specification_drafts: $event.drafts }"
+            />
+          </UiEditArea>
+          <UiEditArea v-if="mediaCard && hasId" right="artikelen.bewerken">
+            <component
+              :is="mediaCard"
+              :article-id="article.id"
+              :specifications="article.specifications"
+              @specifications="article = { ...article, specifications: $event }"
+              @drafts="article = { ...article, specification_drafts: $event }"
+            />
+          </UiEditArea>
           <ArticlePendingCard
             v-else-if="pending"
             title="Afbeelding en PDF's"
@@ -818,111 +829,124 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           />
         </div>
       </div>
-      <ArticlePackagings
-        v-if="hasId && !isGroup"
-        :article="article"
-        @saved="replaceFromBlock($event, 'De verpakkingen zijn opgeslagen.')"
-      />
+      <UiEditArea v-if="hasId && !isGroup" right="artikelen.bewerken">
+        <ArticlePackagings
+          :article="article"
+          @saved="replaceFromBlock($event, 'De verpakkingen zijn opgeslagen.')"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && !isGroup"
         title="Verpakkingen"
         :message="pendingMessage"
       />
-      <ArticleShopTextCard
-        v-model:form="form"
-        :is-group="isGroup"
-        :price-errors="priceErrors"
-        :field-error="saving.fieldError"
-        :busy="saving.busy.value"
-        @submit="saveForm"
-      />
-      <ArticleSpecifications
-        v-if="hasId && article.group_id === null"
-        :key="`${article.id}-${article.category_id ?? ''}`"
-        :article-id="article.id"
-      />
+      <UiEditArea right="artikelen.bewerken">
+        <ArticleShopTextCard
+          v-model:form="form"
+          :is-group="isGroup"
+          :price-errors="priceErrors"
+          :field-error="saving.fieldError"
+          :busy="saving.busy.value"
+          @submit="saveForm"
+        />
+      </UiEditArea>
+      <UiEditArea v-if="hasId && article.group_id === null" right="artikelen.bewerken">
+        <ArticleSpecifications
+          :key="`${article.id}-${article.category_id ?? ''}`"
+          :article-id="article.id"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && !isSub"
         title="Specificaties"
         :message="pendingMessage"
       />
-      <ArticleShopTerms
-        v-if="hasId && !isGroup"
-        :article-id="article.id"
-      />
+      <UiEditArea v-if="hasId && !isGroup" right="artikelen.bewerken">
+        <ArticleShopTerms
+          :article-id="article.id"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && !isGroup"
         title="Webshop"
         :message="pendingMessage"
       />
-      <ArticleDelivery
-        v-if="hasId"
-        :article-id="article.id"
-        :inherits-from-group="article.group_id !== null"
-      />
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
+        <ArticleDelivery
+          :article-id="article.id"
+          :inherits-from-group="article.group_id !== null"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending"
         title="Levermethode en levertijd"
         :message="pendingMessage"
       />
-      <ArticleShippingClass
-        v-if="hasId"
-        :article-id="article.id"
-      />
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
+        <ArticleShippingClass
+          :article-id="article.id"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending"
         title="Verzending (webshop)"
         :message="pendingMessage"
       />
-      <ArticleShipping
-        v-if="hasId"
-        :article-id="article.id"
-      />
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
+        <ArticleShipping
+          :article-id="article.id"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending"
         title="Verzendgegevens"
         :message="pendingMessage"
       />
-      <ArticleSuppliers
-        v-if="hasId && !isGroup"
-        :article="article"
-        :catalogue="catalogue"
-        @saved="replaceFromBlock($event, 'De leveranciers zijn opgeslagen.')"
-      />
+      <UiEditArea v-if="hasId && !isGroup" right="artikelen.bewerken+gegevens.inkoopprijzen">
+        <ArticleSuppliers
+          :article="article"
+          :catalogue="catalogue"
+          @saved="replaceFromBlock($event, 'De leveranciers zijn opgeslagen.')"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && !isGroup"
         title="Leveranciers"
         :message="pendingMessage"
       />
-      <ArticlePriceHistory
-        v-if="hasId && !isGroup && article.suppliers.length > 0"
-        :article="article"
-        @added="load(article.id, false)"
-      />
-      <ArticleStockHistory
-        v-if="stockLine"
-        :stock="stockLine"
-        @saved="loadStock(article)"
-      />
+      <UiEditArea v-if="hasId && !isGroup && article.suppliers.length > 0 && can('inkoop.inzien+gegevens.inkoopprijzen')" right="inkoop.bewerken">
+        <ArticlePriceHistory
+          :article="article"
+          @added="load(article.id, false)"
+        />
+      </UiEditArea>
+      <UiEditArea v-if="stockLine" right="voorraad.bewerken+gegevens.inkoopprijzen">
+        <ArticleStockHistory
+          :stock="stockLine"
+          @saved="loadStock(article)"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && !isGroup"
         title="Inkoopprijs en voorraadlagen (FIFO)"
         :message="pendingMessage"
       />
-      <ArticleAliases
-        v-if="hasId"
-        :article="article"
-        @saved="replaceFromBlock($event, 'De oude nummers zijn opgeslagen.')"
-      />
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
+        <ArticleAliases
+          :article="article"
+          @saved="replaceFromBlock($event, 'De oude nummers zijn opgeslagen.')"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending"
         title="Oude nummers"
         :message="pendingMessage"
       />
-      <ArticleRelated
-        v-if="hasId && article.group_id === null && moduleOn('gerelateerde-artikelen')"
-        :article-id="article.id"
-      />
+      <UiEditArea v-if="hasId && article.group_id === null && moduleOn('gerelateerde-artikelen')" right="artikelen.bewerken">
+        <ArticleRelated
+          :article-id="article.id"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && !isSub && moduleOn('gerelateerde-artikelen')"
         title="Past bij"
@@ -937,21 +961,23 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         title="Etiketten"
         :message="pendingMessage"
       />
-      <FreightRuleCard
-        v-if="hasId"
-        subject="articles"
-        :subject-id="article.id"
-      />
+      <UiEditArea v-if="hasId && can('voorraad.inzien+gegevens.inkoopprijzen')" right="voorraad.bewerken">
+        <FreightRuleCard
+          subject="articles"
+          :subject-id="article.id"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending"
         title="Vracht"
         :message="pendingMessage"
       />
-      <ArticleSubItems
-        v-if="hasId && isGroup"
-        :group="article"
-        @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
-      />
+      <UiEditArea v-if="hasId && isGroup" right="artikelen.bewerken">
+        <ArticleSubItems
+          :group="article"
+          @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
+        />
+      </UiEditArea>
       <ArticlePendingCard
         v-else-if="pending && isGroup"
         title="Subartikelen"

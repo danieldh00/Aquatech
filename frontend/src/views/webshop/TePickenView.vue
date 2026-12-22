@@ -12,7 +12,8 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
 import SalesTabs from '../sales/SalesTabs.vue'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
+import { can } from '@/session'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -104,7 +105,7 @@ onMounted(async () => {
   <SalesTabs
     label="Webshopbestellingen"
     current="to-pick"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
 
   <UiAlert
@@ -128,6 +129,7 @@ onMounted(async () => {
       Alle klare kiezen
     </UiButton>
     <UiButton
+      v-if="can('magazijn.bewerken')"
       variant="primary"
       :disabled="selected.length === 0"
       :busy="slipBusy"
@@ -144,6 +146,7 @@ onMounted(async () => {
       rel="noopener"
     >Pakbonnen openen</a>
     <UiButton
+      v-if="can('magazijn.inzien')"
       @click="router.push({ name: 'orderpick' })"
     >
       Naar Orderpick

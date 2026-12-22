@@ -73,7 +73,7 @@ async function exportOverview(): Promise<void> {
   })
 }
 
-const canSave = computed(() => can('beheer'))
+const canSave = computed(() => can('instellingen.bewerken'))
 
 /** Fills the form from the settings the server sent. */
 function fill(loaded: PriceSettings): void {

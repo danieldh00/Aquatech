@@ -8,7 +8,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { refreshSession } from '@/session'
+import { can, refreshSession } from '@/session'
 
 /**
  * Beheer > Modules: switch modules and their parts on or off. A card per category; parts sit under their module.
@@ -235,6 +235,7 @@ async function submit(): Promise<void> {
         </div>
         <span class="md-count"><b>{{ counts.active }}</b> van {{ counts.total }} aan</span>
         <UiButton
+          v-if="can('instellingen.bewerken')"
           variant="primary"
           type="submit"
           :busy="saving.busy.value"
@@ -278,6 +279,7 @@ async function submit(): Promise<void> {
           <span class="md-small">{{ group.modules.filter(({ module }) => worksNow(module.key)).length }} van {{ group.modules.length }} aan</span>
           <span class="md-rule" />
           <button
+            v-if="can('instellingen.bewerken')"
             type="button"
             class="md-all"
             @click="setAll(group, !categoryAnyOn(group))"
@@ -301,6 +303,7 @@ async function submit(): Promise<void> {
                   :name="module.key"
                   :aria-label="module.label"
                   :checked="flags[module.key] === true"
+                  :disabled="!can('instellingen.bewerken')"
                   @change="toggle(module.key, $event)"
                 >
                 <span aria-hidden="true" />
@@ -352,7 +355,7 @@ async function submit(): Promise<void> {
                     :name="part.key"
                     :aria-label="`${module.label}: ${part.label}`"
                     :checked="flags[part.key] === true"
-                    :disabled="flags[module.key] !== true"
+                    :disabled="flags[module.key] !== true || !can('instellingen.bewerken')"
                     @change="toggle(part.key, $event)"
                   >
                   <span aria-hidden="true" />

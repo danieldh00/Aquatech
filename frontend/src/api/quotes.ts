@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
  * Quotes (ADR 0070): list, draft, share link, mail, status, copy, archive, invoices and settings, plus the public
@@ -33,8 +34,8 @@ const summarySchema = z.object({
   quote_date: z.string(),
   valid_until: z.nullable(z.string()),
   expired: z.boolean(),
-  excl_cents: z.int(),
-  total_cents: z.int(),
+  excl_cents: sensitiveNumber(),
+  total_cents: sensitiveNumber(),
   owner: z.nullable(z.object({ id: z.guid(), name: z.string() })),
   sent_at: z.nullable(z.string()),
   viewed_at: z.nullable(z.string()),
@@ -66,13 +67,13 @@ const lineSchema = z.object({
   description: z.string(),
   quantity: z.string(),
   unit: z.nullable(z.string()),
-  unit_price_cents: z.int(),
+  unit_price_cents: sensitiveNumber(),
   /** Discount per unit on this line (Melding: TAK-0079): `pct` in basis points or `amount` in cents; the unit price stays gross. */
   discount_type: z.optional(z.enum(['pct', 'amount'])),
   discount_bp: z.optional(z.int()),
   discount_cents: z.optional(z.int()),
   net_unit_price_cents: z.optional(z.int()),
-  amount_cents: z.int(),
+  amount_cents: sensitiveNumber(),
   vat_rate: z.int(),
   optional: z.boolean(),
   selected: z.boolean(),
@@ -81,8 +82,8 @@ const lineSchema = z.object({
 })
 export type QuoteLine = z.infer<typeof lineSchema>
 
-const vatRowSchema = z.object({ rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })
-const sectionTotalSchema = z.object({ section: z.string(), label: z.string(), amount_cents: z.int() })
+const vatRowSchema = z.object({ rate: z.int(), excl_cents: sensitiveNumber(), vat_cents: sensitiveNumber() })
+const sectionTotalSchema = z.object({ section: z.string(), label: z.string(), amount_cents: sensitiveNumber() })
 
 const depositSchema = z.object({ on: z.boolean(), type: z.enum(['pct', 'amount']), bp: z.int(), cents: z.int() })
 
@@ -102,7 +103,7 @@ const acceptanceSchema = z.object({
   via: z.string(),
   signature: z.nullable(z.string()),
   reason: z.nullable(z.string()),
-  total_cents: z.int(),
+  total_cents: sensitiveNumber(),
   options: z.array(z.string()),
 })
 
@@ -116,19 +117,19 @@ export const quoteSchema = z.extend(summarySchema, {
   internal_note: z.nullable(z.string()),
   discount_type: z.enum(['pct', 'amount']),
   discount_bp: z.int(),
-  discount_cents: z.int(),
+  discount_cents: sensitiveNumber(),
   discount_note: z.nullable(z.string()),
   payment_days: z.nullable(z.int()),
   language: z.string(),
   vat_reverse_charge: z.boolean(),
   layout: z.enum(['specificatie', 'totaal']),
   deposit: depositSchema,
-  deposit_amount_cents: z.int(),
+  deposit_amount_cents: sensitiveNumber(),
   plan_id: z.nullable(z.string()),
   plan_title: z.nullable(z.string()),
-  subtotal_cents: z.int(),
-  discount_total_cents: z.int(),
-  vat_cents: z.int(),
+  subtotal_cents: sensitiveNumber(),
+  discount_total_cents: sensitiveNumber(),
+  vat_cents: sensitiveNumber(),
   vat: z.array(vatRowSchema),
   sections: z.array(sectionTotalSchema),
   lines: z.array(lineSchema),
@@ -137,14 +138,14 @@ export const quoteSchema = z.extend(summarySchema, {
   send_error: z.nullable(z.string()),
   acceptance: z.nullable(acceptanceSchema),
   locked: z.boolean(),
-  invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), deposit: z.boolean() })),
+  invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: sensitiveNumber(), deposit: z.boolean() })),
   can_invoice: z.boolean(),
   can_deposit_invoice: z.boolean(),
 })
 export type Quote = z.infer<typeof quoteSchema>
 
 /** The figures above the overview, over everything the filters select. */
-const statsSchema = z.object({ open_cents: z.int(), open_count: z.int(), won_cents: z.int(), won_count: z.int() })
+const statsSchema = z.object({ open_cents: sensitiveNumber(), open_count: z.int(), won_cents: sensitiveNumber(), won_count: z.int() })
 export type QuoteStats = z.infer<typeof statsSchema>
 
 const pageSchema = z.object({
@@ -157,15 +158,15 @@ const pageSchema = z.object({
 export type QuotePage = z.infer<typeof pageSchema>
 
 const previewSchema = z.object({
-  subtotal_cents: z.int(),
-  discount_total_cents: z.int(),
-  excl_cents: z.int(),
-  vat_cents: z.int(),
-  total_cents: z.int(),
+  subtotal_cents: sensitiveNumber(),
+  discount_total_cents: sensitiveNumber(),
+  excl_cents: sensitiveNumber(),
+  vat_cents: sensitiveNumber(),
+  total_cents: sensitiveNumber(),
   vat: z.array(vatRowSchema),
   sections: z.array(sectionTotalSchema),
-  deposit_amount_cents: z.int(),
-  lines: z.array(z.object({ amount_cents: z.int() })),
+  deposit_amount_cents: sensitiveNumber(),
+  lines: z.array(z.object({ amount_cents: sensitiveNumber() })),
 })
 export type QuotePreview = z.infer<typeof previewSchema>
 
@@ -177,8 +178,8 @@ const customerHitSchema = z.object({
   name: z.string(),
   company_name: z.nullable(z.string()),
   contact: z.nullable(z.string()),
-  email: z.nullable(z.string()),
-  phone: z.nullable(z.string()),
+  email: sensitiveNullable(z.string()),
+  phone: sensitiveNullable(z.string()),
   address: z.nullable(z.string()),
   payment_days: z.nullable(z.int()),
   language: z.nullable(z.string()),
@@ -192,7 +193,7 @@ const articleHitSchema = z.object({
   code: z.nullable(z.string()),
   name: z.string(),
   unit: z.nullable(z.string()),
-  unit_price_cents: z.int(),
+  unit_price_cents: sensitiveNumber(),
   vat_rate: z.int(),
 })
 export type ArticleHit = z.infer<typeof articleHitSchema>
@@ -200,12 +201,12 @@ export type ArticleHit = z.infer<typeof articleHitSchema>
 export const settingsSchema = z.object({
   number_prefix: z.string(),
   valid_days: z.int(),
-  hourly_rate_cents: z.int(),
-  hourly_cost_cents: z.nullable(z.int()),
-  min_margin_bp: z.nullable(z.int()),
-  markup_bp: z.int(),
+  hourly_rate_cents: sensitiveNumber(),
+  hourly_cost_cents: sensitiveNullable(z.int()),
+  min_margin_bp: sensitiveNullable(z.int()),
+  markup_bp: sensitiveNumber(),
   vat_rate: z.int(),
-  call_out_cents: z.int(),
+  call_out_cents: sensitiveNumber(),
   intro: z.nullable(z.string()),
   terms: z.nullable(z.string()),
   mail_subject: z.nullable(z.string()),
@@ -402,7 +403,7 @@ const templateSchema = z.object({
     description: z.string(),
     quantity: z.string(),
     unit: z.nullable(z.string()),
-    unit_price_cents: z.int(),
+    unit_price_cents: sensitiveNumber(),
     vat_rate: z.int(),
     section: z.enum(SECTIONS),
     optional: z.boolean(),
@@ -435,16 +436,16 @@ export async function deleteQuoteTemplate(id: string, client: ApiClient = api): 
 
 const marginLineSchema = z.object({
   counted: z.boolean(),
-  margin: z.nullable(z.object({ cost_cents: z.int(), margin_cents: z.int(), margin_bp: z.nullable(z.int()), low: z.boolean() })),
+  margin: z.nullable(z.object({ cost_cents: sensitiveNumber(), margin_cents: sensitiveNumber(), margin_bp: sensitiveNullable(z.int()), low: z.boolean() })),
 })
 const marginSchema = z.object({
   lines: z.array(marginLineSchema),
   unknown: z.array(z.string()),
-  revenue_cents: z.int(),
-  cost_cents: z.int(),
-  margin_cents: z.int(),
-  margin_bp: z.nullable(z.int()),
-  min_margin_bp: z.int(),
+  revenue_cents: sensitiveNumber(),
+  cost_cents: sensitiveNumber(),
+  margin_cents: sensitiveNumber(),
+  margin_bp: sensitiveNullable(z.int()),
+  min_margin_bp: sensitiveNumber(),
   low: z.boolean(),
   known_lines: z.int(),
 })
@@ -550,12 +551,12 @@ const publicLineSchema = z.object({
   description: z.string(),
   quantity: z.string(),
   unit: z.nullable(z.string()),
-  unit_price_cents: z.nullable(z.int()),
+  unit_price_cents: sensitiveNullable(z.int()),
   discount_type: z.optional(z.nullable(z.enum(['pct', 'amount']))),
   discount_bp: z.optional(z.nullable(z.int())),
   discount_cents: z.optional(z.nullable(z.int())),
   net_unit_price_cents: z.optional(z.nullable(z.int())),
-  amount_cents: z.nullable(z.int()),
+  amount_cents: sensitiveNullable(z.int()),
   vat_rate: z.int(),
   optional: z.boolean(),
   selected: z.boolean(),
@@ -574,8 +575,8 @@ export const publicQuoteSchema = z.object({
   company: z.object({
     name: z.nullable(z.string()),
     address: z.nullable(z.string()),
-    email: z.nullable(z.string()),
-    phone: z.nullable(z.string()),
+    email: sensitiveNullable(z.string()),
+    phone: sensitiveNullable(z.string()),
     website: z.nullable(z.string()),
     kvk: z.nullable(z.string()),
     vat_number: z.nullable(z.string()),
@@ -593,18 +594,18 @@ export const publicQuoteSchema = z.object({
   discount_type: z.string(),
   discount_bp: z.int(),
   discount_note: z.nullable(z.string()),
-  subtotal_cents: z.int(),
-  discount_total_cents: z.int(),
-  excl_cents: z.int(),
-  vat_cents: z.int(),
-  total_cents: z.int(),
+  subtotal_cents: sensitiveNumber(),
+  discount_total_cents: sensitiveNumber(),
+  excl_cents: sensitiveNumber(),
+  vat_cents: sensitiveNumber(),
+  total_cents: sensitiveNumber(),
   vat: z.array(vatRowSchema),
   vat_reverse_charge: z.boolean(),
-  deposit_amount_cents: z.int(),
+  deposit_amount_cents: sensitiveNumber(),
   payment_days: z.nullable(z.int()),
   version: z.string(),
   can_respond: z.boolean(),
-  acceptance: z.nullable(z.object({ answer: z.string(), name: z.string(), at: z.string(), reason: z.nullable(z.string()), total_cents: z.int() })),
+  acceptance: z.nullable(z.object({ answer: z.string(), name: z.string(), at: z.string(), reason: z.nullable(z.string()), total_cents: sensitiveNumber() })),
 })
 export type PublicQuote = z.infer<typeof publicQuoteSchema>
 

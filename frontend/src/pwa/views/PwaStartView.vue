@@ -62,13 +62,13 @@ function onInput(): void {
 const PHOTO_LABELS: Record<string, string> = { pakbon: 'Pakbon', cmr: 'CMR', schade: 'Schade' }
 const timeFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-const purchasing = computed(() => can('pwa.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
+const purchasing = computed(() => can('mobiel.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
 const overview = ref<AttentionOverview | null>(null)
 
 /** A search hit of an article or purchase order opens in the mobile app when the role has that part; else empty (the hit is left out). */
 function pwaPath(href: string): string {
   const article = /^\/artikelen\/artikel\/([0-9a-f-]{36})$/i.exec(href)
-  if (article !== null && can('pwa.artikel') && moduleOn('voorraad') && moduleOn('pwa-voorraad')) return `/artikelen/${article[1] ?? ''}`
+  if (article !== null && can('mobiel.artikelen') && moduleOn('voorraad') && moduleOn('pwa-voorraad')) return `/artikelen/${article[1] ?? ''}`
   const order = /^\/inkooporders\/([0-9a-f-]{36})$/i.exec(href)
   if (order !== null && purchasing.value) return `/inkooporders/${order[1] ?? ''}`
   return ''

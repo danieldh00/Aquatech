@@ -12,7 +12,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 
 import SalesTabs from '../sales/SalesTabs.vue'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -85,7 +85,7 @@ onMounted(() => void load())
   <SalesTabs
     label="Webshopbestellingen"
     current="funnel"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
 
   <UiAlert

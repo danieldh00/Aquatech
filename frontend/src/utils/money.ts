@@ -5,14 +5,14 @@
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' })
 
-/** "€ 12,34"; an empty price shows as a dash. */
+/** "€ 12,34"; an empty price and an amount the user may not see (NaN, api/sensitive.ts) show as a dash. */
 export function formatCents(cents: number | null | undefined): string {
-  return cents === null || cents === undefined ? '–' : euro.format(cents / 100)
+  return cents === null || cents === undefined || Number.isNaN(cents) ? '–' : euro.format(cents / 100)
 }
 
 /** The amount for an input field: "12,34", or empty for no price. */
 export function centsToInput(cents: number | null | undefined): string {
-  if (cents === null || cents === undefined) return ''
+  if (cents === null || cents === undefined || Number.isNaN(cents)) return ''
   const sign = cents < 0 ? '-' : ''
   const absolute = Math.abs(cents)
   return `${sign}${String(Math.floor(absolute / 100))},${String(absolute % 100).padStart(2, '0')}`

@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
+import { sensitiveText } from './sensitive'
 
 /**
  * Meldingen (ADR 0100): a customer reports a fault, asks for maintenance or asks a question in Mijn portaal, with
@@ -40,8 +41,8 @@ const detailSchema = z.object({
   ...summarySchema.shape,
   description: z.string(),
   address: z.string(),
-  phone: z.string(),
-  email: z.string(),
+  phone: sensitiveText(),
+  email: sensitiveText(),
   preferred: z.string(),
   installation_id: z.nullable(z.string()),
   reply: z.string(),

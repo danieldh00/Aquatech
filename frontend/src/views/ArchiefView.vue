@@ -26,6 +26,8 @@ import UiPager from '@/components/ui/UiPager.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
  * Beheer > Systeem > Archief (ADR 0134): oude plannen, offertes, werkorders, klanten, facturen en webshopbestellingen naar het archief, terughalen en
@@ -233,6 +235,7 @@ onMounted(() => {
       </p>
     </UiCard>
 
+    <UiEditArea right="systeem.bewerken" note>
     <UiCard title="Archiveren">
       <p class="muted">
         Kies wat naar het archief mag. Een offerte moet akkoord of afgewezen zijn, een werkorder gereed of geannuleerd, een klant zonder inlog.
@@ -307,6 +310,7 @@ onMounted(() => {
         {{ archiving.error.value }}
       </UiAlert>
     </UiCard>
+    </UiEditArea>
 
     <UiCard title="In het archief">
       <form
@@ -345,6 +349,7 @@ onMounted(() => {
               Zoeken
             </UiButton>
             <UiButton
+              v-if="can('systeem.bewerken')"
               :disabled="selected.length === 0"
               :busy="restoring.busy.value"
               @click="restore"
@@ -352,6 +357,7 @@ onMounted(() => {
               Terughalen
             </UiButton>
             <UiButton
+              v-if="can('systeem.volledig')"
               variant="danger"
               :disabled="selected.length === 0"
               @click="openPurge"

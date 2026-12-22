@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
+import { sensitiveNullable } from './sensitive'
 
 /**
  * Prijsafspraken (ADR 0150): price groups and the matrix of discounts and surcharges per group and article category,
@@ -134,9 +135,9 @@ const checkSchema = z.object({
     source: z.string(),
     source_label: z.string(),
     surcharge: z.boolean(),
-    cost_cents: z.nullable(z.int()),
-    margin_bp: z.nullable(z.int()),
-    below_cost: z.boolean(),
+    cost_cents: sensitiveNullable(z.int()),
+    margin_bp: sensitiveNullable(z.int()),
+    below_cost: z._default(z.boolean(), false),
   })),
   missing: z.array(z.string()),
 })

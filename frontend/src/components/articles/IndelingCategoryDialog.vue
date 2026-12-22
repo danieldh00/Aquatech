@@ -13,6 +13,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 import { toSort } from './indeling-sort'
+import { can } from '@/session'
 
 /**
  * Dialog of Artikelen > Indeling to add, change or delete a category (five levels). `editing` is the category being
@@ -167,7 +168,7 @@ async function remove(): Promise<void> {
     />
     <template #actions>
       <UiButton
-        v-if="editing"
+        v-if="editing && can('artikelen.volledig')"
         :variant="confirm ? 'danger' : 'secondary'"
         :busy="save.busy.value"
         @click="remove"

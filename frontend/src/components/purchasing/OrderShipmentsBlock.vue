@@ -9,6 +9,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+import { can } from '@/session'
 
 /**
  * The shipments an order hangs on and when the goods are expected at the warehouse (Melding: TAK-0033). The button
@@ -33,7 +34,7 @@ onMounted(async () => {
 <template>
   <UiCard title="Zendingen">
     <template #actions>
-      <UiButton @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { order: orderId } })">
+      <UiButton v-if="can('inkoop.bewerken')" @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { order: orderId } })">
         Zending maken
       </UiButton>
     </template>

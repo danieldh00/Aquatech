@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import { can } from '@/session'
 
 /**
  * Card "Maten omzetten" (TAK-0141): sizes made of a diameter and a thread size become "<diameter> x <thread>"
@@ -141,6 +142,7 @@ async function apply(): Promise<void> {
       </div>
       <div class="actions">
         <UiButton
+          v-if="can('artikelen.volledig')"
           variant="primary"
           :busy="busy"
           :disabled="count === 0"

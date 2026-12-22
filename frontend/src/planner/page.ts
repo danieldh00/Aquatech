@@ -112,7 +112,7 @@ async function loadMe(): Promise<OldMe | null> {
   }
   if (!response.ok) return null
   const me = (await response.json()) as Me
-  if (!me.rights.includes('plannen')) {
+  if (!me.rights.includes('plannen.inzien')) {
     window.location.replace('/app/')
     return null
   }

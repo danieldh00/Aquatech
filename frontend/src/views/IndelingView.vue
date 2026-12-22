@@ -68,7 +68,7 @@ const statusPill = (archived: boolean): { label: string; tone: 'success' | 'neut
   archived ? { label: 'Gearchiveerd', tone: 'neutral' } : { label: 'Actief', tone: 'success' }
 
 // Merging categories (TAK-0195): only for beheer, because the merged categories are deleted.
-const canMerge = computed(() => can('beheer'))
+const canMerge = computed(() => can('artikelen.volledig'))
 const mergeIds = ref<string[]>([])
 const mergeOpen = ref(false)
 const mergeRows = computed(() => categories.value.filter((category) => mergeIds.value.includes(category.id)))
@@ -193,6 +193,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
             </template>
           </UiButton>
           <UiButton
+            v-if="can('artikelen.bewerken')"
             variant="primary"
             @click="openCategory(null)"
           >
@@ -228,6 +229,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
         </template>
         <template #cell-actions="{ row }">
           <UiButton
+            v-if="can('artikelen.bewerken')"
             variant="ghost"
             :aria-label="`${row.name} bewerken`"
             @click="openCategory(row)"
@@ -256,7 +258,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
 
       <div class="card-head sub">
         <h3>Merken</h3>
-        <UiButton @click="openBrand(null)">
+        <UiButton v-if="can('artikelen.bewerken')" @click="openBrand(null)">
           + Merk
         </UiButton>
       </div>
@@ -274,6 +276,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
         </template>
         <template #cell-actions="{ row }">
           <UiButton
+            v-if="can('artikelen.bewerken')"
             variant="ghost"
             :aria-label="`Merk ${row.name} bewerken`"
             @click="openBrand(row)"
@@ -285,7 +288,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
 
       <div class="card-head sub">
         <h3>Soorten</h3>
-        <UiButton @click="openKind(null)">
+        <UiButton v-if="can('artikelen.bewerken')" @click="openKind(null)">
           + Soort
         </UiButton>
       </div>
@@ -306,6 +309,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
         </template>
         <template #cell-actions="{ row }">
           <UiButton
+            v-if="can('artikelen.bewerken')"
             variant="ghost"
             :aria-label="`Soort ${row.name} bewerken`"
             @click="openKind(row)"
@@ -331,6 +335,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
         >
           <span class="unit-name">{{ unit.name }}</span>
           <button
+            v-if="can('artikelen.volledig')"
             type="button"
             class="unit-remove"
             :class="{ confirm: unitConfirm === unit.id }"

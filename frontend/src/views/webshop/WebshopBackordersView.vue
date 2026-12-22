@@ -16,7 +16,7 @@ import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 import { saveFile } from '@/utils/save-file'
 
 import SalesTabs from '../sales/SalesTabs.vue'
-import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -93,7 +93,7 @@ onMounted(async () => {
   <SalesTabs
     label="Webshopbestellingen"
     current="backorders"
-    :items="WEBSHOP_TABS"
+    :items="webshopTabs()"
   />
 
   <UiAlert
@@ -153,5 +153,5 @@ onMounted(async () => {
     </UiTable>
   </div>
 
-  <BackorderSupplierOrders v-if="can('voorraad')" />
+  <BackorderSupplierOrders v-if="can('inkoop.inzien')" />
 </template>
