@@ -63,8 +63,11 @@ set_key() {
   install -d -m 0700 "$OLD_APP_DIR" "$OLD_APP_DIR/secrets"
   local tmp
   tmp="$(mktemp "$OLD_APP_DIR/secrets/.sleutel-XXXXXX")"
-  log "plak de hoofdsleutel uit de wachtwoordkluis en sluit af met Ctrl-D"
+  log "plak de hoofdsleutel uit de wachtwoordkluis (je ziet niets), druk op Enter en sluit af met Ctrl-D"
+  # Never on the screen: echo off while a terminal types the key, back on also after an interruption.
+  if [ -t 0 ]; then trap 'stty echo' EXIT; stty -echo; fi
   head -c 4096 >"$tmp"
+  if [ -t 0 ]; then stty echo; trap - EXIT; fi
   [ "$(tr -d '[:space:]' <"$tmp" | wc -c)" -ge 32 ] || { rm -f "$tmp"; die "sleutel te kort (minstens 32 tekens); niets opgeslagen"; }
   chmod 0400 "$tmp"; mv -f "$tmp" "$KEY_FILE"
   log "hoofdsleutel opgeslagen in $KEY_FILE (0400, alleen root); vingerafdruk $(sha256sum "$KEY_FILE" | cut -c1-12)"
