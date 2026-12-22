@@ -44,6 +44,9 @@ final class BulkBooking
 
     public const int MAX_ROWS = 5000;
 
+    /** Source of a movement of a batch: `bulk-boeken:<batch key>` (the column is 80 long). */
+    public const string SOURCE_PREFIX = 'bulk-boeken:';
+
     public function __construct(
         private readonly ArticleDirectory $articles,
         private readonly BookArticles $lines,
@@ -102,23 +105,34 @@ final class BulkBooking
     }
 
     /**
-     * Books every article with status "wijzigt", one transaction per article. Returns how many were booked and which failed.
+     * Books every article with status "wijzigt", one transaction per article. Returns how many were booked and which
+     * failed. With a batch key (Melding: TAK-0333) every movement gets the source `bulk-boeken:<key>` and an article
+     * already booked under that key is skipped, so sending the same batch again after a broken request books each
+     * article once; `already_booked` lists the skipped ones.
      *
      * @param  list<Plan>  $plans
-     * @return array{updated: int, failed: list<array{line: int, code: string, message: string}>}
+     * @return array{updated: int, failed: list<array{line: int, code: string, message: string}>, booked: list<array{line: int, code: string}>, already_booked: list<array{line: int, code: string}>}
      */
-    public function apply(string $kind, string $reason, string $note, array $plans, User $actor): array
+    public function apply(string $kind, string $reason, string $note, array $plans, User $actor, ?string $batch = null): array
     {
         $updated = 0;
         $failed = [];
+        $booked = [];
+        $already = [];
+        $source = $batch === null || $batch === '' ? 'bulk-boeken' : self::SOURCE_PREFIX.$batch;
         $text = self::movementNote($kind, $reason, $note);
         foreach ($plans as $plan) {
             if ($plan['status'] !== CountImport::CHANGES || $plan['article'] === null) {
                 continue;
             }
             try {
-                DB::transaction(fn () => $this->book($kind, $plan, $text, $actor));
-                $updated++;
+                $done = DB::transaction(fn (): bool => $this->book($kind, $plan, $text, $actor, $source, $source !== 'bulk-boeken'));
+                if ($done) {
+                    $updated++;
+                    $booked[] = ['line' => $plan['line'], 'code' => $plan['code']];
+                } else {
+                    $already[] = ['line' => $plan['line'], 'code' => $plan['code']];
+                }
             } catch (StockException $error) {
                 $failed[] = ['line' => $plan['line'], 'code' => $plan['code'], 'message' => $error->getMessage()];
             } catch (Throwable $error) {
@@ -128,7 +142,7 @@ final class BulkBooking
             }
         }
 
-        return ['updated' => $updated, 'failed' => $failed];
+        return ['updated' => $updated, 'failed' => $failed, 'booked' => $booked, 'already_booked' => $already];
     }
 
     public static function movementNote(string $kind, string $reason, string $note): string
@@ -144,21 +158,27 @@ final class BulkBooking
 
     /**
      * @param  Plan  $plan
+     * @return bool false when the article was already booked under this batch key
      */
-    private function book(string $kind, array $plan, string $note, User $actor): void
+    private function book(string $kind, array $plan, string $note, User $actor, string $source, bool $once): bool
     {
         $article = $plan['article'];
         if ($article === null) {
-            return;
+            return false;
         }
         $brief = $this->articles->byIds([$article['id']])[$article['id']] ?? null;
         if ($brief === null) {
             throw new StockException(StockText::get('not_found'));
         }
+        // The lock on the stock row also serialises two requests with the same batch key.
+        $level = $this->ledger->lockedLevel($article['id']);
+        if ($once && StockMovement::query()->where('article_id', $article['id'])->where('source', $source)->exists()) {
+            return false;
+        }
         $delta = $plan['delta'];
         if ($plan['target'] !== null) {
             // A count sets the stock to the counted quantity: take the difference from the locked stock now, not from the check.
-            $delta = $plan['target'] - Quantity::parse($this->ledger->lockedLevel($article['id'])->on_hand);
+            $delta = $plan['target'] - Quantity::parse($level->on_hand);
         }
         if ($delta !== null && $delta !== 0) {
             $movementKind = match ($kind) {
@@ -166,12 +186,14 @@ final class BulkBooking
                 self::WRITE_OFF => StockMovement::CORRECTION,
                 default => StockMovement::COUNT,
             };
-            $this->ledger->bookFor($brief, $delta, $movementKind, 'bulk-boeken', $note, $actor, $plan['unit_cost_cents'] ?? false);
+            $this->ledger->bookFor($brief, $delta, $movementKind, $source, $note, $actor, $plan['unit_cost_cents'] ?? false);
         }
         if ($plan['unit_cost_cents'] !== null && $plan['unit_cost_cents'] !== $article['cost_price_cents']) {
             $this->articles->setCostPrice($article['id'], $plan['unit_cost_cents'], $actor->id, $kind === self::RECEIPT ? 'ontvangst' : 'telling');
         }
         $this->updateFields($article, $plan['fields'], $plan['link_id']);
+
+        return true;
     }
 
     /**

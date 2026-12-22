@@ -17,6 +17,7 @@ final class StockOrderStock implements OrderStock
 {
     public function __construct(
         private readonly Reservations $reservations,
+        private readonly StockLedger $ledger,
         private readonly StockDirectory $stock,
         private readonly Tenancy $tenancy,
     ) {}
@@ -66,8 +67,43 @@ final class StockOrderStock implements OrderStock
         return $short;
     }
 
+    public function issueFractions(WebOrder $order, array $lines): void
+    {
+        $wanted = [];
+        foreach ($lines as $line) {
+            $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['hundredths'];
+        }
+        foreach ($wanted as $articleId => $hundredths) {
+            try {
+                $this->ledger->book($articleId, -$hundredths * intdiv(Quantity::SCALE, 100), StockMovement::ISSUE, self::fractionSource($order), 'Offerte '.$order->number, null);
+            } catch (StockException) {
+                // An archived article or a group has no stock to book off; the quote is accepted all the same.
+            }
+        }
+    }
+
     public function release(WebOrder $order): void
     {
         $this->reservations->release(Reservations::WEB_ORDER, $order->id);
+    }
+
+    public function returnFractions(WebOrder $order): void
+    {
+        $booked = StockMovement::query()->where('source', self::fractionSource($order))->groupBy('article_id')
+            ->selectRaw('article_id, sum(quantity) as moved')->get();
+        foreach ($booked as $row) {
+            $sum = $row->getAttribute('moved');
+            $article = $row->getAttribute('article_id');
+            $moved = is_numeric($sum) ? Quantity::parse((string) $sum) : 0;
+            if ($moved < 0 && is_string($article)) {
+                $this->ledger->book($article, -$moved, StockMovement::RETURN, self::fractionSource($order), 'Order geannuleerd '.$order->number, null);
+            }
+        }
+    }
+
+    /** Source of the movements of the fractional quote lines of an order. */
+    private static function fractionSource(WebOrder $order): string
+    {
+        return 'offerte-order:'.$order->number;
     }
 }

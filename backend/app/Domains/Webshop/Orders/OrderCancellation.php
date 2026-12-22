@@ -35,6 +35,7 @@ final class OrderCancellation
                 ->update(['status' => WebOrder::CANCELLED, 'cancelled_at' => now(), 'updated_at' => now()]);
             if ($holding === 1) {
                 $this->stock->release($order);
+                $this->stock->returnFractions($order);
 
                 return 'cancelled';
             }

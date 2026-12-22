@@ -5,6 +5,7 @@ namespace App\Domains\Invoices;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\DebtorRegistry;
+use App\Domains\Quotes\QuoteStockOwner;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
@@ -25,6 +26,7 @@ final class InvoiceLifecycle
         private readonly DebtorRegistry $debtors,
         private readonly ArticleDirectory $articles,
         private readonly StockLedger $stock,
+        private readonly QuoteStockOwner $quoteStock,
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
     ) {}
@@ -292,13 +294,24 @@ final class InvoiceLifecycle
         return implode('|', [mb_strtoupper((string) $line->code), trim($line->description), $line->unit_price_cents, $line->vat_rate]);
     }
 
+    private function booksItself(Invoice $invoice): bool
+    {
+        if ($invoice->source === 'offerte') {
+            return $invoice->deposit === null && $invoice->quote_id !== null && $this->quoteStock->invoiceBooksStock($invoice->quote_id);
+        }
+
+        return $invoice->source === 'handmatig';
+    }
+
     /**
      * A loose sale takes its articles out of stock; a credit note books back only what its invoice booked. Invoices of
-     * webshop orders, quotes and work orders leave the stock alone: that happened at shipping or on the work order.
+     * webshop orders and work orders leave the stock alone: that happened at shipping or on the work order. So does the
+     * invoice of a quote that has a work order or a live sales order; a quote invoice without either books like a loose
+     * sale (Melding: TAK-0331), except a deposit invoice, which carries no articles.
      */
     private function bookStock(Invoice $invoice, ?Invoice $original, string $number, ?User $actor): bool
     {
-        if ($invoice->source !== 'handmatig' || ($invoice->isCredit() && ($original === null || ! $original->stock_booked))) {
+        if ($invoice->isCredit() ? ($original === null || ! $original->stock_booked) : ! $this->booksItself($invoice)) {
             return false;
         }
         $ids = array_values(array_unique(array_filter($invoice->lines->pluck('article_id')->all(), 'is_string')));

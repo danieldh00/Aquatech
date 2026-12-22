@@ -90,6 +90,43 @@ final class BulkBookTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'stock.bulk_booked')->where('user_id', $user->id)->exists());
     }
 
+    /** Melding: TAK-0333. The same batch key again (after a broken request) books each article once. */
+    public function test_the_same_batch_key_books_each_article_once(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->article('14-1', 100);
+        $second = $this->article('14-2', 100);
+        $batch = (string) Str::uuid7();
+        $one = ['code' => '14-1', 'quantity' => '5', 'cost_price' => ''];
+        $two = ['code' => '14-2', 'quantity' => '3', 'cost_price' => ''];
+
+        // The first request broke after article one.
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [$one], 'apply' => true, 'batch' => $batch])->assertOk()
+            ->assertJsonPath('updated', 1)->assertJsonPath('booked.0.code', '14-1')->assertJsonCount(0, 'already_booked');
+
+        // The user sends the whole list again.
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [$one, $two], 'apply' => true, 'batch' => $batch])->assertOk()
+            ->assertJsonPath('updated', 1)->assertJsonPath('booked.0.code', '14-2')->assertJsonPath('already_booked.0.code', '14-1');
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [$one, $two], 'apply' => true, 'batch' => $batch])->assertOk()
+            ->assertJsonPath('updated', 0)->assertJsonCount(2, 'already_booked');
+
+        $this->assertSame(5.0, $this->onHand($first->id));
+        $this->assertSame(3.0, $this->onHand($second->id));
+        $this->assertSame('bulk-boeken:'.$batch, StockMovement::query()->where('article_id', $first->id)->value('source'));
+
+        // Another key is a new booking.
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [$one], 'apply' => true, 'batch' => (string) Str::uuid7()])->assertOk()->assertJsonPath('updated', 1);
+        $this->assertSame(10.0, $this->onHand($first->id));
+        $this->postJson('/api/stock/bulk-book', ['kind' => 'ontvangst', 'rows' => [$one], 'apply' => true, 'batch' => 'x y'])->assertUnprocessable()->assertJsonValidationErrors('batch');
+    }
+
+    private function onHand(string $articleId): float
+    {
+        $onHand = StockLevel::query()->where('article_id', $articleId)->value('on_hand');
+
+        return is_numeric($onHand) ? (float) $onHand : 0.0;
+    }
+
     public function test_a_write_off_needs_a_reason_and_takes_stock_away_fifo(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

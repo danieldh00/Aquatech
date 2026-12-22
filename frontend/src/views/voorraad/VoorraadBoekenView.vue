@@ -15,12 +15,13 @@ import {
   WRITE_OFF_REASONS,
   type BookFilter,
   type BookKind,
+  type BookingDone,
   type BookLine,
   type BookOptions,
   type BookRowInput,
   type WriteOffReason,
 } from '@/api/stockBooking'
-import type { CountImportDone, CountImportPreview, CountImportStatus } from '@/api/stockCountImport'
+import type { CountImportPreview, CountImportStatus } from '@/api/stockCountImport'
 import CategoryPick from '@/components/stock/CategoryPick.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -59,7 +60,9 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const preview = ref<CountImportPreview | null>(null)
-const done = ref<CountImportDone | null>(null)
+const done = ref<BookingDone | null>(null)
+// Key of the booking attempt that is running or broke: sending it again books no article twice (TAK-0333).
+let batchKey: string | null = null
 const skipErrors = ref(false)
 const file = ref<File | null>(null)
 
@@ -198,7 +201,10 @@ function check(): Promise<void> {
 function book(): Promise<void> {
   return run(async () => {
     const chosen = file.value
-    const result = chosen === null ? await applyBooking(rows(), options()) : await applyBookingFile(chosen, options(), skipErrors.value)
+    batchKey ??= crypto.randomUUID()
+    const input = { ...options(), batch: batchKey }
+    const result = chosen === null ? await applyBooking(rows(), input) : await applyBookingFile(chosen, input, skipErrors.value)
+    batchKey = null
     file.value = null
     await load()
     done.value = result
@@ -538,6 +544,9 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
       data-test="book-done"
     >
       {{ done.updated }} artikelen geboekt, {{ done.unchanged }} ongewijzigd, {{ done.skipped }} overgeslagen. De mutaties staan bij Voorraad > Mutaties.
+      <p v-if="done.already_booked.length > 0">
+        Al eerder geboekt in deze poging en nu overgeslagen: {{ done.already_booked.map((item) => item.code).join(', ') }}.
+      </p>
       <ul v-if="done.failed.length > 0">
         <li
           v-for="item in done.failed"
