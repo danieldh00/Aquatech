@@ -87,6 +87,7 @@ final class ModuleRegistry
             new ModuleDefinition('pwa-planning', 'Planning in de app', partOf: 'pwa', needs: 'planning'),
             new ModuleDefinition('pwa-werkbon', 'Werkbon afmelden in de app', partOf: 'pwa', needs: 'werkorders'),
             new ModuleDefinition('pwa-klanten', 'Klant opzoeken in de app', partOf: 'pwa'),
+            new ModuleDefinition('pwa-klantnotities', 'Klantnotities (app en klantkaart)', partOf: 'pwa'),
             new ModuleDefinition('pwa-voorraad', 'Voorraadcheck en artikel in de app', partOf: 'pwa', needs: 'voorraad'),
             new ModuleDefinition('pwa-offerte', 'Snelle offerte in de app', partOf: 'pwa', needs: 'offertes'),
             new ModuleDefinition('pwa-notities', 'Taken en notities in de app', partOf: 'pwa'),
@@ -98,6 +99,7 @@ final class ModuleRegistry
             new ModuleDefinition('pwa-push-werkorders', 'Pushmelding: werkorder ingepland of verzet', partOf: 'pwa', needs: 'pwa-push'),
             new ModuleDefinition('pwa-push-aandacht', 'Pushmelding: nieuw bij Aandacht nodig (inkoop)', partOf: 'pwa', needs: 'pwa-push'),
             new ModuleDefinition('pwa-push-meldingen', 'Pushmelding: nieuwe klantmelding', partOf: 'pwa', needs: 'pwa-push'),
+            new ModuleDefinition('pwa-push-klantnotities', 'Pushmelding: klantnotitie voor mij', partOf: 'pwa', needs: 'pwa-push'),
         ];
         $modules = [];
         foreach ($list as $module) {

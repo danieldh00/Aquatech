@@ -134,7 +134,7 @@ final class Rights
 
     /**
      * What a right of the flat list of before ADR 0168 stands for now. Only for old release notes, whose audience is
-     * written with those keys; roles themselves were converted by migration 0652.
+     * written with those keys; roles themselves were converted by migration 0653.
      *
      * @var array<string, string>
      */

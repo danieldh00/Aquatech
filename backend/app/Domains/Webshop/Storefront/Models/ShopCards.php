@@ -84,8 +84,9 @@ final class ShopCards
     public static function listCard(array $entry, array $shop, array $packagings = []): array
     {
         $card = self::card($entry, $shop);
-        if (JsValue::truthy($entry['subItemsTotal'] ?? null)) {
-            $card['subItemsTotal'] = $entry['subItemsTotal'];
+        if (JsValue::truthy($entry['variantCode'] ?? null)) {
+            // A subartikel with an active specification filter: a card of its own that links to ?v=<code> (Melding: TAK-0340).
+            $card['variantCode'] = $entry['variantCode'];
         }
         if ($packagings === []) {
             return $card;

@@ -67,6 +67,8 @@ final class SettingsRegistry
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
             // Mobile app, Aandacht nodig (Melding: TAK-0036): days of warning before free time ends and of silence on an order.
             'pwaAttentionDays' => SettingDefinition::int(3, 1, 30),
+            // Customer notes (Melding: TAK-0343): the colleague a new note is for unless the writer picks another (user id; empty = nobody).
+            'customerNoteDefaultUser' => SettingDefinition::text(36, MailPatterns::GUID),
 
             // Mail via Microsoft Graph (ADR 0019, 0047): the app registration of the organisation, taken over from the old
             // app with `mail:import-oud`. Without all four the values from the server environment (GRAPH_*) apply.

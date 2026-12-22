@@ -8,7 +8,8 @@ use NumberFormatter;
  * Filters on technical specifications of the category and search pages (port of storefront-spec-filters.js, Melding:
  * TAK-0162, TAK-0183). The attributes and the filter settings per category come from the catalogue feed (specs), the
  * values per article from the feed article (spec_values, spec_category_id). Filtering is per variant: an artikelgroep
- * matches when one of its subartikelen matches all chosen filters, and its card then lists only those subartikelen.
+ * matches when one of its subartikelen matches all chosen filters, and each fitting subartikel then is a card of its own
+ * (Melding: TAK-0340).
  *
  * Address parameters: f-<key>=<value> (repeatable) for a list or a step class, f-<key>-van / f-<key>-tot for a range.
  *
@@ -110,15 +111,18 @@ final class ShopSpecFilters
             }
             $product = $entry['product'];
             $subItems = is_array($product['subItems'] ?? null) ? $product['subItems'] : [];
-            if ($subItems === [] || count($fit) === count($entry['variants'])) {
+            // Without a chosen filter, or for an article without subartikelen, the card stays as it is. With a filter
+            // each fitting subartikel is its own card, next to the others of its artikelgroep (Melding: TAK-0340).
+            if ($subItems === [] || $chosen === []) {
                 $result[] = $product;
 
                 continue;
             }
-            $keep = array_map(static fn (array $variant): mixed => $variant['item'], $fit);
-            $product['subItems'] = array_values(array_filter($subItems, static fn (mixed $subItem): bool => in_array($subItem, $keep, true)));
-            $product['subItemsTotal'] = count($subItems);
-            $result[] = $product;
+            foreach ($fit as $variant) {
+                if (is_array($variant['item'])) {
+                    $result[] = self::looseCard($product, $variant['item']);
+                }
+            }
         }
 
         $ordered = array_values($filters);
@@ -148,6 +152,32 @@ final class ShopSpecFilters
         }
 
         return ['products' => $result, 'params' => $params, 'model' => ['groups' => $groups, 'chips' => $chips, 'resultCount' => count($result)]];
+    }
+
+    /**
+     * One fitting subartikel as a card of its own: the artikelgroep's card without the choice of subartikel, with the
+     * name of the group plus the label, the data of the subartikel (price, stock, code) and `variantCode`, which makes
+     * the card link to /product/<slug>/?v=<code>. `variantGroup` is the group's code, to keep the cards together.
+     *
+     * @param  array<string, mixed>  $product  The artikelgroep.
+     * @param  array<array-key, mixed>  $subItem  The subartikel.
+     * @return array<string, mixed>
+     */
+    private static function looseCard(array $product, array $subItem): array
+    {
+        $card = $product;
+        unset($card['subItems']);
+        foreach ($subItem as $field => $value) {
+            if (is_string($field) && ! in_array($field, ['name', 'slug', 'attributeName'], true) && ! ($field === 'image' && ! JsValue::truthy($value))) {
+                $card[$field] = $value;
+            }
+        }
+        $label = JsValue::string($subItem['label'] ?? null);
+        $card['name'] = JsValue::string($product['name'] ?? null).($label !== '' ? ' '.$label : '');
+        $card['variantCode'] = JsValue::string($subItem['code'] ?? null);
+        $card['variantGroup'] = JsValue::string($product['code'] ?? null);
+
+        return $card;
     }
 
     /**

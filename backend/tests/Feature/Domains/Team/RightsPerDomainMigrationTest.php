@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-/** Migration 0652 (ADR 0168): the flat rights of a staff role become rights per domain, and nobody loses access. */
+/** Migration 0653 (ADR 0168): the flat rights of a staff role become rights per domain, and nobody loses access. */
 final class RightsPerDomainMigrationTest extends TestCase
 {
     use RefreshDatabase;
@@ -90,7 +90,7 @@ final class RightsPerDomainMigrationTest extends TestCase
 
     private function migrate(): void
     {
-        $migration = require database_path('migrations/0652_convert_roles_to_rights_per_domain.php');
+        $migration = require database_path('migrations/0653_convert_roles_to_rights_per_domain.php');
         $this->assertIsObject($migration);
         $this->assertTrue(method_exists($migration, 'up'));
         $migration->up();

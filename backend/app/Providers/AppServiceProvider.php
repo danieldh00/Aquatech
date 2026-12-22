@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domains\Auth\LegacyAwareHashManager;
+use App\Domains\CustomerNotes\CustomerNotePersonData;
 use App\Domains\Invoices\GuestInvoiceData;
 use App\Domains\Invoices\InvoicePersonData;
 use App\Domains\Klanten\PersonData\GuestDataSource;
@@ -49,7 +50,7 @@ class AppServiceProvider extends ServiceProvider
         // Every domain that holds personal data of a customer joins the access export and erasure (AVG, Melding: TAK-0188).
         $this->app->tag([
             QuotePersonData::class, WorkOrderPersonData::class, ServiceRequestPersonData::class, PlanPersonData::class,
-            WebshopPersonData::class, InvoicePersonData::class,
+            WebshopPersonData::class, InvoicePersonData::class, CustomerNotePersonData::class,
         ], PersonDataSource::TAG);
         // Guests without a customer card are found by e-mail address (Melding: TAK-0334).
         $this->app->tag([GuestOrderData::class, GuestInvoiceData::class], GuestDataSource::TAG);

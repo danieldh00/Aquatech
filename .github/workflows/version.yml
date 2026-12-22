@@ -8,7 +8,7 @@ name: Versie
 on:
   merge_group:
   pull_request:
-    branches: [master]
+    branches: [master, develop] # ADR 0167
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
@@ -29,8 +29,17 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
         # scripts/release/ once hub/ is gone (Melding: TAK-0201); hub/backend/tools/ until then.
+        # develop -> master (ADR 0167) carries many fragments at once, each already checked on its way into develop;
+        # release.yml bumps the version on master after that merge. Only from this repository's own develop branch.
         run: |
+          if [ "$BASE_REF" = master ] && [ "$HEAD_REF" = develop ] && [ "$HEAD_REPO" = "$THIS_REPO" ]; then
+            echo "develop -> master: versie en releasenotes komen van develop."; exit 0
+          fi
           script=scripts/release/release-notes.js
           [ -f "$script" ] || script=hub/backend/tools/release-notes.js
           node "$script" --pull-request "origin/${{ github.base_ref }}"

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Account;
 
+use App\Domains\CustomerNotes\CustomerNotes;
 use App\Domains\News\LastSeen;
 use App\Domains\Settings\Modules;
 use App\Models\User;
@@ -36,6 +37,8 @@ final class MeController
             'modules' => $modules->flags(),
             // Badge next to Nieuws in the sidebar: two small queries, none while the module is off.
             'news_unread' => $modules->isOn('nieuws') && $user->hasRight('nieuws.inzien') ? $lastSeen->unreadCount($user, $lastSeen->of($user)) : 0,
+            // Badge next to Klantnotities (Melding: TAK-0343): open notes for this user; one count query, none without the right.
+            'customer_notes_mine' => $modules->isOn('pwa-klantnotities') && $user->hasRight('klanten.inzien') ? CustomerNotes::mine($user) : 0,
         ]);
     }
 }

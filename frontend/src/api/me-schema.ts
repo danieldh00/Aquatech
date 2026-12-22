@@ -20,4 +20,6 @@ export const meSchema = z.object({
   modules: z.optional(record(z.boolean())),
   /** Unread news since the previous visit of Nieuws, for the badge in the sidebar; 0 while the module is off. */
   news_unread: z.optional(z.int().check(z.nonnegative())),
+  /** Open customer notes for this user (Melding: TAK-0343), for the badge next to Klantnotities; 0 without the right or while the part is off. */
+  customer_notes_mine: z.optional(z.int().check(z.nonnegative())),
 })

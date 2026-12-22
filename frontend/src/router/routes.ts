@@ -88,6 +88,7 @@ const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {
 const rightScreens: ([string, ScreenName, string] | [string, string, ScreenName, string])[] = [
   ['/klanten', 'customers', 'klanten.inzien'],
   ['/klanten/importeren', 'customer-import', 'customerImport', 'klanten.volledig'],
+  ['/klanten/notities', 'customer-notes', 'customerNotes', 'klanten.inzien'],
   ['/klanten/:id', 'customer', 'klanten.inzien'],
   ['/offertes', 'quotes', 'offertes.inzien'],
   ['/offertes/instellingen', 'quote-settings', 'quoteSettings', 'offertes.inzien'],

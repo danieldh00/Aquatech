@@ -8,7 +8,7 @@ on:
   merge_group:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, develop] # develop = development branch (ADR 0167)
   schedule:
     - cron: '0 2 * * *' # 03:00 Europe/Amsterdam (wintertijd)
   workflow_dispatch:

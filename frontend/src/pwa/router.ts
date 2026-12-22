@@ -13,6 +13,7 @@ export const pwaRoutes = [
   { path: '/werkbonnen/:id', name: 'pwa-workorder', component: () => import('./views/PwaWorkOrderView.vue'), props: true },
   { path: '/klanten', name: 'pwa-customers', component: () => import('./views/PwaCustomersView.vue') },
   { path: '/klanten/:id', name: 'pwa-customer', component: () => import('./views/PwaCustomerView.vue'), props: true },
+  { path: '/klanten/:id/notitie', name: 'pwa-customer-note', component: () => import('./views/PwaCustomerNoteView.vue'), props: true },
   { path: '/voorraad', name: 'pwa-stock', component: () => import('./views/PwaStockView.vue') },
   { path: '/offerte', name: 'pwa-quote', component: () => import('./views/PwaQuoteView.vue') },
   { path: '/notities', name: 'pwa-notes', component: () => import('./views/PwaNotesView.vue') },
