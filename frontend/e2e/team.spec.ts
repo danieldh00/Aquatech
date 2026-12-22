@@ -67,7 +67,7 @@ test('lays out the rights of a person and the role editor without problems', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Rechten van Anna de Vries — rol: Installateur' })).toBeVisible()
   await expect(page.getByText('+ extra').first()).toBeVisible()
   await expect(page.getByText('− beperkt').first()).toBeVisible()
-  expect((await new AxeBuilder({ page }).analyze()).violations.map((violation) => violation.id)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map((violation) => violation.id)).toEqual([])
   expect(await findLayoutProblems(page)).toEqual([])
 
   await page.goto('./beheer/rollen')

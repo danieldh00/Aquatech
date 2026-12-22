@@ -3,6 +3,7 @@
 namespace App\Domains\Dashboard;
 
 use App\Domains\Settings\Modules;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
@@ -36,7 +37,7 @@ final class DashboardKpis
             if ($kpi === null || ! $item['enabled'] || ! $this->modules->isOn($kpi->module) || ! array_all($kpi->rights, $user->hasRight(...))) {
                 continue;
             }
-            $tile = ['key' => $kpi->key, 'title' => $kpi->title, ...$this->values->compute($kpi, $setting['period'], $today), 'route' => $kpi->route];
+            $tile = ['key' => $kpi->key, 'title' => $kpi->title, ...$this->values->compute($kpi, $setting['period'], $today, ! SensitiveData::hides(SensitiveData::PROJECT, $user)), 'route' => $kpi->route];
             if ($kpi->periodic) {
                 $tile['period'] = KpiCatalog::PERIODS[$setting['period']];
             }

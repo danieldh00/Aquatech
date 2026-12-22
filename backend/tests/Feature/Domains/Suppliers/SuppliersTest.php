@@ -59,6 +59,18 @@ final class SuppliersTest extends TestCase
         $this->deleteJson("/api/suppliers/{$id}")->assertForbidden();
     }
 
+    public function test_without_inkoop_the_list_has_names_only_and_searches_only_those(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/suppliers', [...self::SUPPLIER, 'code' => 'ZZCODE'])->assertCreated()->json('id');
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->getJson('/api/suppliers')->assertOk()->assertExactJson(['data' => [['id' => $id, 'name' => self::SUPPLIER['name'], 'archived' => false]], 'total' => 1, 'page' => 1, 'per_page' => 50]);
+        $this->getJson('/api/suppliers?q=Bosta')->assertOk()->assertJsonPath('total', 1);
+        // The supplier code: a hit would confirm it.
+        $this->getJson('/api/suppliers?q=ZZCODE')->assertOk()->assertJsonPath('total', 0);
+    }
+
     public function test_unknown_supplier_is_404(): void
     {
         $this->actingAs(User::factory()->admin()->create());

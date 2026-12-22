@@ -43,11 +43,12 @@ final class KpiValues
     }
 
     /**
-     * The value, the unit (`cents` or `count`) and the explanation of a KPI.
+     * The value, the unit (`cents` or `count`) and the explanation of a KPI. Without `$amounts` a KPI that counts leaves
+     * the amount out of its explanation.
      *
      * @return array{value: int, unit: string, detail: string}
      */
-    public function compute(KpiDefinition $kpi, string $period, CarbonImmutable $today): array
+    public function compute(KpiDefinition $kpi, string $period, CarbonImmutable $today, bool $amounts): array
     {
         $range = self::rangeOf($period, $today);
         $label = mb_strtolower(KpiCatalog::PERIODS[$period] ?? '');
@@ -62,10 +63,10 @@ final class KpiValues
             'openstaand' => $this->openInvoices(),
             'vervallen' => $this->overdueInvoices($today->setTimezone(self::ZONE)->toDateString()),
             'omzet' => $this->invoiced($from, $to, $label),
-            'offertes' => $this->openQuotes(),
-            'offertes_akkoord' => $this->acceptedQuotes($fromAt, $toAt, $label),
+            'offertes' => $this->openQuotes($amounts),
+            'offertes_akkoord' => $this->acceptedQuotes($fromAt, $toAt, $label, $amounts),
             'werkorders_open' => $this->openWorkOrders(),
-            'webshop_nieuw' => $this->newWebOrders(),
+            'webshop_nieuw' => $this->newWebOrders($amounts),
             'webshop_omzet' => $this->webRevenue($fromAt, $toAt, $label),
             'winst', 'marge' => $this->profit($kpi->key, $from, $to, $label),
             'voorraad_minimum' => $this->belowMinimum(),
@@ -103,22 +104,22 @@ final class KpiValues
     }
 
     /** @return array{value: int, unit: string, detail: string} */
-    private function openQuotes(): array
+    private function openQuotes(bool $amounts): array
     {
         $row = DB::table('quotes')->where('tenant_id', $this->tenancy->id())->where('status', 'verzonden')->whereNull('deleted_at')->whereNull('archived_at')
             ->selectRaw('count(*) as count, coalesce(sum(excl_cents), 0) as amount')->first();
 
-        return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => self::euros($row?->amount).' excl. btw wacht op antwoord'];
+        return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => $amounts ? self::euros($row?->amount).' excl. btw wacht op antwoord' : 'wachten op antwoord'];
     }
 
     /** @return array{value: int, unit: string, detail: string} */
-    private function acceptedQuotes(CarbonImmutable $from, CarbonImmutable $to, string $label): array
+    private function acceptedQuotes(CarbonImmutable $from, CarbonImmutable $to, string $label, bool $amounts): array
     {
         $row = DB::table('quotes')->where('tenant_id', $this->tenancy->id())->where('status', 'akkoord')->whereNull('deleted_at')->whereNull('archived_at')
             ->where('responded_at', '>=', $from)->where('responded_at', '<', $to)
             ->selectRaw('count(*) as count, coalesce(sum(excl_cents), 0) as amount')->first();
 
-        return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => self::euros($row?->amount).' excl. btw ('.$label.')'];
+        return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => $amounts ? self::euros($row?->amount).' excl. btw ('.$label.')' : $label];
     }
 
     /** @return array{value: int, unit: string, detail: string} */
@@ -131,12 +132,12 @@ final class KpiValues
     }
 
     /** @return array{value: int, unit: string, detail: string} */
-    private function newWebOrders(): array
+    private function newWebOrders(bool $amounts): array
     {
         $row = DB::table('web_orders')->where('tenant_id', $this->tenancy->id())->where('status', 'nieuw')
             ->selectRaw('count(*) as count, coalesce(sum(total_incl_cents), 0) as amount')->first();
 
-        return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => self::euros($row?->amount).' incl. btw'];
+        return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => $amounts ? self::euros($row?->amount).' incl. btw' : 'nog te verzenden'];
     }
 
     /** @return array{value: int, unit: string, detail: string} */

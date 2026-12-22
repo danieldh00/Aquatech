@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Mcp;
 use App\Domains\Articles\Article;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
+use App\Domains\Mcp\ReportDownloads;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteLine;
 use App\Domains\Webshop\ShopArticleTerms;
@@ -192,6 +193,17 @@ final class McpServerTest extends TestCase
         $this->assertSame(5500, $lines[1]->unit_price_cents);
         $this->assertStringContainsString('Lengte geschat', (string) $lines[1]->note);
         $response->assertJsonPath('result.structuredContent.link', fn (mixed $link): bool => is_string($link) && str_ends_with($link, '/app/offertes/'.$id));
+    }
+
+    public function test_a_waiting_report_is_gone_once_the_rights_of_its_user_changed(): void
+    {
+        $user = User::factory()->withRights('voorraad.inzien', 'gegevens.artikelprijzen')->create();
+        $stored = app(ReportDownloads::class)->put($user, 'voorraadlijst', 'inhoud');
+        $this->assertNotNull($stored);
+
+        $this->actingAs($user)->get('/api/mcp-download/'.$stored['token'])->assertOk();
+        $user->forceFill(['right_changes' => ['added' => [], 'removed' => ['gegevens.artikelprijzen']]])->save();
+        $this->actingAs($user->refresh())->getJson('/api/mcp-download/'.$stored['token'])->assertNotFound();
     }
 
     public function test_catalogue_for_beheer_lists_the_tools(): void

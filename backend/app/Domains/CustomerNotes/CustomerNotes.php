@@ -136,7 +136,7 @@ final class CustomerNotes
     public function colleagues(): array
     {
         $users = [];
-        foreach (User::query()->with('role')->whereNull('disabled_at')->whereNotNull('role_id')->orderBy('name')->get(['id', 'name', 'role_id', 'disabled_at']) as $user) {
+        foreach (User::query()->with('role')->whereNull('disabled_at')->whereNotNull('role_id')->orderBy('name')->get(['id', 'name', 'role_id', 'right_changes', 'disabled_at']) as $user) {
             if (self::mayHandle($user)) {
                 $users[] = ['id' => $user->id, 'name' => $user->name];
             }

@@ -109,7 +109,7 @@ final class ExcelReportTool implements McpTool
             $sheets = SensitiveData::sheets([$sheet], self::SENSITIVE_COLUMNS, $call->user);
         }
 
-        $stored = $this->downloads->put($call->user->id, $fileName, $this->writer->build($sheets));
+        $stored = $this->downloads->put($call->user, $fileName, $this->writer->build($sheets));
         if ($stored === null) {
             return ToolResult::error('Het rapport is te groot om klaar te zetten. Kies een kleiner rapport.');
         }

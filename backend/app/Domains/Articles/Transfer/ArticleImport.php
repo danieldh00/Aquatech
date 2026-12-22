@@ -112,8 +112,8 @@ final class ArticleImport
     public function plan(string $bytes, ?User $viewer = null): ArticleImportPlan
     {
         $table = $this->reader->read($bytes);
-        SensitiveData::refuseMoneyColumns($table['headers'], $viewer);
         [$columns, $unknown, $missing] = $this->mapColumns($table['headers']);
+        SensitiveData::refuseMoneyColumns($table['headers'], $viewer, array_values(array_intersect_key($columns, array_flip(self::PRICE_FIELDS))));
         if ($missing !== []) {
             throw new SpreadsheetException(ArticleText::get('import_missing_columns', ['columns' => implode(', ', $missing)]));
         }

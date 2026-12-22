@@ -14,7 +14,7 @@ use App\Models\User;
 final class GrantUser
 {
     /** The user columns the checks and the tools after them need (no SELECT *). */
-    private const array USER_COLUMNS = ['id', 'tenant_id', 'name', 'email', 'phone', 'role_id', 'password', 'disabled_at', 'must_change_password', 'two_factor_confirmed_at'];
+    private const array USER_COLUMNS = ['id', 'tenant_id', 'name', 'email', 'phone', 'role_id', 'right_changes', 'password', 'disabled_at', 'must_change_password', 'two_factor_confirmed_at'];
 
     public function __construct(private readonly ConnectorSwitch $switch) {}
 

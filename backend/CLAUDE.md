@@ -39,6 +39,8 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.
   `$user->hasRight('<key>')`. `RouteRightsTest` fails on a route without a right and on a write with only `inzien`.
   Cost prices, margins, sales amounts and customer contact details leave the server only with `gegevens.*`: a new field
   of that kind goes in `Team/SensitiveData.php` (JSON) and is checked by hand in exports, PDF and MCP tools.
+  A person may differ from the role (`users.right_changes`, ADR 0171): always ask `$user->hasRight()`, never
+  the role. `Rights::ADMIN_ONLY` (inkoop, purchase prices, margins, costing) cannot be given to anyone but Beheerder.
   With multiple users preload the role (`with('role')`). 2FA is required with `beheer`, `instellingen.*` or `systeem.*`.
   Another domain looks up a role via `Team\RoleLookup`, not via the model.
 - Tests: `User::factory()->admin()` (admin with 2FA), `->withRole('<key>')`, `->disabled()`, `->invited()`.

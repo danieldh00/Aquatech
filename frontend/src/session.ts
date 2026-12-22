@@ -91,13 +91,14 @@ export function markTwoFactorMissing(): void {
   }
 }
 
-/**
- * Whether the signed-in user's role has this right: `a|b` asks for one of them, `a+b` for both. Only for showing and
- * hiding: the API enforces rights itself.
- */
-export function can(right: string): boolean {
-  const rights = session.user?.rights ?? []
+/** Whether a list of rights meets this demand: `a|b` asks for one of them, `a+b` for both. */
+export function meets(rights: readonly string[], right: string): boolean {
   return right.split('+').every((part) => part.split('|').some((key) => rights.includes(key)))
+}
+
+/** Whether the signed-in user has this right (see `meets`). Only for showing and hiding: the API enforces rights itself. */
+export function can(right: string): boolean {
+  return meets(session.user?.rights ?? [], right)
 }
 
 /** Rights with which the block and the bell of open tasks can hold something (backend: Dashboard\OpenTasks). */

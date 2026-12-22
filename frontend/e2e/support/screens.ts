@@ -33,6 +33,7 @@ export const screens: Screen[] = [
   { name: 'invoice', path: './facturen/0193a1c2-7d4e-7f00-8a00-0000000a0001', view: 'src/views/facturen/FactuurView.vue' },
   { name: 'invoice-draft', path: './facturen/0193a1c2-7d4e-7f00-8a00-0000000a0002', view: 'src/views/facturen/FactuurView.vue' },
   { name: 'invoice-settings', path: './facturen/instellingen', view: 'src/views/facturen/FactuurInstellingenView.vue' },
+  { name: 'installation', path: './installatie', view: 'src/views/werkorders/InstallatieView.vue' },
   { name: 'workorders', path: './werkorders', view: 'src/views/werkorders/WerkordersView.vue' },
   { name: 'workorder', path: './werkorders/0193a1c2-7d4e-7f00-8a00-0000000b0001', view: 'src/views/werkorders/WerkorderView.vue' },
   { name: 'workorder-new', path: './werkorders/nieuw', view: 'src/views/werkorders/WerkorderView.vue' },

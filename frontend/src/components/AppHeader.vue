@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect, type Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
@@ -113,9 +113,14 @@ function groupCount(group: NavGroup): number {
   return group.items.reduce((sum, item) => sum + countOf(item), 0)
 }
 
+/** Whether the start page of this group is open now. */
+function isStart(group: NavGroup): boolean {
+  return group.to !== undefined && router.resolve(group.to).path === route.path
+}
+
 /** The group that holds the open page, or the one the user opened last. Only one group is open at a time. */
 const chosenGroup = ref<string | null>(remembered(GROUP_KEY))
-const activeGroup = computed(() => sections.value.find((group) => group.items.some(isCurrent))?.title ?? null)
+const activeGroup = computed(() => sections.value.find((group) => isStart(group) || group.items.some(isCurrent))?.title ?? null)
 const openGroup = ref<string | null>(null)
 watch(
   [activeGroup, sections],
@@ -133,6 +138,16 @@ function toggleGroup(group: NavGroup): void {
     chosenGroup.value = openGroup.value
     remember(GROUP_KEY, openGroup.value ?? '')
   }
+}
+
+/** A click on a head: a group with a start page unfolds while its link opens that page; on that page, and without one, it toggles. */
+function onHead(group: NavGroup): void {
+  if (group.to === undefined || isStart(group) || openGroup.value !== group.title) toggleGroup(group)
+}
+
+/** The element of a group head: a link when the group has a start page, else a button. */
+function headTag(group: NavGroup): Component | string {
+  return group.to === undefined ? 'button' : RouterLink
 }
 
 /** Folds the rail in or out and remembers it, like the old app. */
@@ -457,11 +472,12 @@ async function onSignOut(): Promise<void> {
         class="at-nav-sec"
         :class="{ open: openGroup === group.title, 'has-active': activeGroup === group.title }"
       >
-        <button
-          type="button"
+        <component
+          :is="headTag(group)"
+          v-bind="group.to ? { to: group.to, title: group.title } : { type: 'button' }"
           class="at-nav-sec-head"
           :aria-expanded="openGroup === group.title"
-          @click="toggleGroup(group)"
+          @click="onHead(group)"
         >
           <span class="at-nav-ico"><NavIcon :name="group.icon" /></span>
           <span class="at-nav-label">{{ group.title }}</span>
@@ -477,7 +493,7 @@ async function onSignOut(): Promise<void> {
           >
             <path d="m6 9 6 6 6-6" />
           </svg>
-        </button>
+        </component>
         <div class="at-nav-list at-nav-sec-body">
           <template
             v-for="block in blocksOf(group.items)"

@@ -55,9 +55,23 @@ return new class extends Migration
         }
     }
 
-    /** The rights a role lost are not known any more; go back with the back-up that the update makes first. */
+    /**
+     * The one sales-prices right comes back for who has the amounts of jobs. The locked rights a role lost are not known
+     * any more: those come back only with the back-up that the update makes first.
+     */
     public function down(): void
     {
+        foreach (DB::table('roles')->where('kind', 'medewerker')->get(['id', 'rights']) as $role) {
+            $stored = is_string($role->rights) ? json_decode($role->rights, true, 512, JSON_THROW_ON_ERROR) : null;
+            if (! is_array($stored) || in_array('beheer', $stored, true)) {
+                continue;
+            }
+            $rights = array_values(array_diff(array_filter($stored, is_string(...)), ['gegevens.artikelprijzen', 'gegevens.projectbedragen']));
+            if (in_array('gegevens.projectbedragen', $stored, true)) {
+                $rights[] = 'gegevens.verkoopprijzen';
+            }
+            DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode($rights, JSON_THROW_ON_ERROR)]);
+        }
         Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('right_changes');
         });
