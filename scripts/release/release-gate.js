@@ -348,9 +348,9 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
    */
   function open(result) {
     const branch = `${BRANCH_PREFIX}${now.toISOString().slice(0, 10)}-${result.head.slice(0, 9)}`;
-    const existing = api(`repos/${REPOSITORY}/git/matching-refs/heads/${branch}`).find((ref) => ref.ref === `refs/heads/${branch}`);
-    if (existing && existing.object.sha !== result.head) throw new Error(`branch ${branch} exists on another commit`);
-    if (!existing) api(`repos/${REPOSITORY}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: result.head } });
+    // A plain push: the GitHub proxy of the cloud sessions refuses the REST call that makes a branch. Pushing again after a
+    // run that stopped halfway changes nothing, because the name holds the commit.
+    git(['push', '--quiet', 'origin', `${result.head}:refs/heads/${branch}`]);
     const pull = api(`repos/${REPOSITORY}/pulls`, { method: 'POST', body: { ...describe(result), head: branch, base: 'master' } });
     settle(pull, result);
     return { number: pull.number, url: pull.html_url, auto: !result.workflows.length };
@@ -366,7 +366,10 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     const found = new Map();
     const pulls = api(`repos/${REPOSITORY}/pulls?state=closed&base=master&sort=updated&direction=desc&per_page=50`);
     for (const pull of pulls.filter((candidate) => candidate.merged_at && candidate.head.ref.startsWith(BRANCH_PREFIX))) {
-      for (const code of codesIn((/<!-- release-codes: (.*?) -->/.exec(pull.body || '') || [])[1])) {
+      const codes = codesIn((/<!-- release-codes: (.*?) -->/.exec(pull.body || '') || [])[1]);
+      // A test round gets the version of the newest release with a change it covers, also when that one had its own approval.
+      const rounds = [...approvals.values()].filter((record) => coveredBy(record).some((code) => codes.includes(code))).map((record) => record.code);
+      for (const code of new Set([...codes, ...rounds])) {
         const record = approvals.get(code);
         if (!record || record.status !== 'testing' || pending.has(code) || found.has(code)) continue;
         if (!(new Date(record.approvedAt || NaN) < new Date(pull.merged_at))) continue; // offered again after this release

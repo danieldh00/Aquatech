@@ -35,6 +35,8 @@ function makeWorld() {
     if (body !== undefined) world.pulls.push({ number: 100 + world.pulls.length, title: message.split('\n')[0], body, merge_commit_sha: sha });
     return sha;
   };
+  /** The commit on the release branch that was pushed to the remote, '' without one. */
+  world.pushed = () => git('ls-remote', 'origin', 'refs/heads/release/*').split('\t')[0];
   world.wait = (minutes) => { clock += minutes * 60_000; };
   world.merge = (into, from, message) => { clock += 60_000; git('checkout', '-q', into); git('merge', '-q', '--no-ff', '-m', message, from); return git('rev-parse', 'HEAD'); };
   world.api = (endpoint, options = {}) => {
@@ -46,7 +48,6 @@ function makeWorld() {
     if (/commits\/\w+\/pulls$/.test(endpoint)) return world.pulls;
     if (endpoint.includes('pulls?state=open')) return world.open;
     if (endpoint.includes('pulls?state=closed')) return world.closed;
-    if (endpoint.includes('matching-refs')) return [];
     if (endpoint.includes('issues?labels=rooktest')) return world.issues;
     throw new Error(`unexpected call: ${endpoint}`);
   };
@@ -57,6 +58,9 @@ function makeWorld() {
     return { code, text: printed.join('\n') };
   };
   git('init', '-q', '-b', 'master');
+  const remote = path.join(cwd, '.git', 'remote.git');
+  git('init', '-q', '--bare', remote);
+  git('remote', 'add', 'origin', remote);
   world.commit('master', { VERSION: '1.0.0\n', 'a.txt': 'a\n', 'b.txt': '1\n2\n3\n4\n5\n6\n7\n8\n9\n' }, 'start');
   git('branch', 'develop');
   return world;
@@ -101,8 +105,8 @@ test('the approved oldest part is released while newer meldingen wait', () => {
   assert.strictEqual(dry.code, 0);
   assert.match(dry.text, /WAITS TAK-0002[\s\S]*PARTIAL: 2 of 4[\s\S]*READY: 2 change/);
   assert.strictEqual(world.run(requests, true).code, 0);
-  const [ref, pull] = world.writes;
-  assert.strictEqual(ref[2].sha, technical);
+  const [pull] = world.writes;
+  assert.strictEqual(world.pushed(), technical);
   assert.match(pull[2].body, /release-codes: TAK-0001 -->/);
   assert.doesNotMatch(pull[2].body, /TAK-0002|TAK-0003/);
 
@@ -121,7 +125,7 @@ test('a reverted melding that lands again holds back only what comes after it', 
   world.commit('develop', { 'c.txt': 'c' }, 'Opnieuw', 'Melding: TAK-0001');
   const result = world.run([request('TAK-0001', 'te testen'), request('TAK-0002', 'te testen', LATER)], true);
   assert.match(result.text, /PARTIAL: 1 of 2[\s\S]*RELEASE PR OPENED/);
-  assert.strictEqual(world.writes[0][2].sha, back);
+  assert.strictEqual(world.pushed(), back);
 });
 
 test('a test round is not done while a change it covers still waits on develop', () => {
@@ -138,6 +142,18 @@ test('a test round is not done while a change it covers still waits on develop',
   world.wait(240);
   world.commit('develop', { 'd.txt': 'd2' }, 'Herstel', 'Melding: TAK-0003');
   assert.doesNotMatch(world.run([round, request('TAK-0003', 'te testen')]).text, /SET DONE TAK-0009/);
+});
+
+test('a round split over two releases gets the version of the last one', () => {
+  const world = makeWorld();
+  for (const [code, version] of [['TAK-0001', '1.0.1'], ['TAK-0003', '1.0.2']]) {
+    world.commit('develop', { [`${code}.txt`]: code }, code, `Melding: ${code}`);
+    world.merge('master', 'develop', 'Release');
+    const merged = world.commit('master', { VERSION: `${version}\n` }, `Release ${version} [skip ci]`);
+    world.merge('develop', 'master', `Merge master ${version} into develop`);
+    world.closed.unshift({ merged_at: '2026-12-22T11:30:00Z', merge_commit_sha: merged, body: `<!-- release-codes: ${code}${code === 'TAK-0001' ? ', TAK-0009' : ''} -->`, head: { ref: 'release/x' } });
+  }
+  assert.match(world.run([request('TAK-0009', 'te testen', LATER, { title: 'Ronde (covers TAK-0001, TAK-0003)' })]).text, /SET DONE TAK-0009 version 1\.0\.2/);
 });
 
 test('no partial release of a melding that changed again or was reverted later, nor of technical work alone', () => {
@@ -170,8 +186,8 @@ test('everything approved: one PR on the frozen commit, merge commit, technical 
   assert.match(world.run(requests).text, /READY/);
   assert.deepStrictEqual(world.writes, []);
   assert.strictEqual(world.run(requests, true).code, 0);
-  const [ref, pull, merge] = world.writes;
-  assert.deepStrictEqual([ref[1], ref[2].sha], ['git/refs', head]);
+  const [pull, merge] = world.writes;
+  assert.strictEqual(world.pushed(), head);
   assert.match(pull[2].head, /^release\/2026-12-22-/);
   assert.match(pull[2].body, /release-codes: TAK-0001 -->[\s\S]*TAK-0001: akkoord\n[\s\S]*Techniek \(#101\) \(noemt TAK-0009\)/);
   assert.doesNotMatch(pull[2].body, /Tester/); // public repository: no names
@@ -216,7 +232,7 @@ test('a revert cancels its change; the executed migration stays and is listed', 
   const result = world.run([request('TAK-0002', 'te testen', LATER)], true);
   assert.strictEqual(result.code, 0);
   assert.doesNotMatch(result.text, /TAK-0001/);
-  assert.match(world.writes[1][2].body, /Achtergebleven migraties[\s\S]*0700_x\.php/);
+  assert.match(world.writes[0][2].body, /Achtergebleven migraties[\s\S]*0700_x\.php/);
 });
 
 test('a revert that brings its own migration still needs approval; one that removes the migration cancels', () => {
@@ -339,7 +355,7 @@ test('a frozen release PR is replaced when develop has a later fix or revert of 
   assert.deepStrictEqual(world.writes, [['PATCH', 'pulls/5', { state: 'closed' }]]);
   world.open.length = 0;
   assert.match(world.run(approved, true).text, /RELEASE PR OPENED/);
-  assert.strictEqual(world.writes[1][2].sha, world.git('rev-parse', 'develop'));
+  assert.strictEqual(world.pushed(), world.git('rev-parse', 'develop'));
 
   for (const back of [{ 'c.txt': null, 'd.txt': null }, { 'c.txt': 'inexact' }, { 'c.txt': null }]) { // exact, inexact, partial
     const other = makeWorld();
