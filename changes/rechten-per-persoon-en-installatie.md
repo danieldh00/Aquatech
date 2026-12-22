@@ -12,7 +12,7 @@ bump: minor
 - [plannen.inzien] In de Beregeningsplanner open je het hoofdmenu met de knop "Menu" linksboven. De tekening krijgt de volle breedte.
 
 ## Changelog
-- Rechten per persoon (ADR 0171, Melding: TAK-0350): `users.rights_added` en `users.rights_removed` (migratie 0655) naast de rol; rechtenpagina per gebruiker met dezelfde editor als Rollen.
+- Rechten per persoon (ADR 0171, Melding: TAK-0350): `users.right_changes` (migratie 0655) naast de rol; rechtenpagina per gebruiker met dezelfde editor als Rollen.
 - `Rights::ADMIN_ONLY`: domein Inkoop, inkoopprijzen, marges en nacalculatie alleen voor Beheerder, ook bij opslaan, bij bestaande rollen en in exports, imports, app en AI-koppeling. Sjabloon "Inkoper" vervalt.
 - `gegevens.verkoopprijzen` gesplitst in `gegevens.artikelprijzen` en `gegevens.projectbedragen`.
 - Ontvangst zonder prijs met `voorraad.bewerken`; prijskolommen in een import van een medewerker worden geweigerd.

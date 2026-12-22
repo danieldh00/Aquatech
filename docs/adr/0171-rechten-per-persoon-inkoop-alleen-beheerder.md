@@ -9,8 +9,8 @@ and margins could be switched on for any role, by accident too. One switch cover
 amounts of a project, so a fitter saw either everything or no article price at all.
 
 ## Decision
-1. **The role stays the basis; a person has only the differences.** `users.rights_added` and `users.rights_removed` (migration
-   0655) hold keys of the same catalogue. `Rights::ofPerson` = role + added − removed; a removed right takes the rights that
+1. **The role stays the basis; a person has only the differences.** `users.right_changes` (`added` and `removed`, migration
+   0655) holds keys of the same catalogue. `Rights::ofPerson` = role + added − removed; a removed right takes the rights that
    need it along, and removing wins. A later change of the role reaches everyone, the differences stay. Changing the role
    asks whether to keep them; an API call without `rights` keeps them.
 2. **Beheerder always has every right**, also rights added later. The list is not read from the row, so nothing can
@@ -20,8 +20,8 @@ amounts of a project, so a fitter saw either everything or no article price at a
    resolving the rights drops them even when a row still holds them, and migration 0655 removes them from existing roles.
 4. **Two switches instead of one**: `gegevens.artikelprijzen` (sales price of a single article) and `gegevens.projectbedragen`
    (contract sum, totals and line amounts of quotes, orders, work orders and invoices, and the hourly rate).
-5. **A receipt without a price**: `voorraad.bewerken` books a receipt at the current purchase price. A price sent along without
-   the right on purchase prices is refused, not ignored. Excel files of an employee have no price or value columns, and an
+5. **A receipt without a price**: `voorraad.bewerken` books a receipt at the current purchase price. A price sent along to
+   the API without the right on purchase prices has no effect. Excel files of an employee have no price or value columns, and an
    import that holds them is refused with a message.
 
 ## Consequences
