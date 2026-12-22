@@ -121,6 +121,7 @@ final class ShippingClassesTest extends TestCase
             ->assertJsonPath('data.classes.1.island_surcharge_cents', 0)
             ->assertJsonPath('data.classes.5.name', 'Koerier')
             ->assertJsonPath('data.islands.0.to', 1797)
+            ->assertJsonPath('data.categories.0.sort', 0)
             ->assertJsonPath('data.categories.0.shipping_class_id', $classes[1]['id']);
 
         $this->assertSame(0, $this->byName()['Lengtetransport']['sort']);

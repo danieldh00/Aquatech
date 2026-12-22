@@ -38,6 +38,16 @@ final class XlsxTest extends TestCase
         $this->assertStringContainsString('name="A B C"', (string) $this->inflated($bytes, 'xl/workbook.xml'));
     }
 
+    public function test_a_column_can_stay_narrow_by_its_heading(): void
+    {
+        $long = str_repeat('x', 40);
+        $bytes = (new XlsxWriter)->build([['name' => 'A', 'header' => ['Naam', 'Groep'], 'rows' => [[$long, $long]]]], ['Groep' => 20]);
+
+        $sheet = (string) $this->inflated($bytes, 'xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('<col min="1" max="1" width="42"', $sheet);
+        $this->assertStringContainsString('<col min="2" max="2" width="20"', $sheet);
+    }
+
     public function test_shared_strings_and_a_sheet_that_is_not_sheet1_are_read(): void
     {
         $zip = new ZipWriter;

@@ -380,8 +380,13 @@ export function fetchArticleIds(query: ArticleQuery = {}, client: ApiClient = ap
   return client.request(path, { schema: articleIdsSchema })
 }
 
-export function fetchCatalogue(client: ApiClient = api, signal?: AbortSignal): Promise<Catalogue> {
-  return client.request('/api/articles/catalogue', { schema: catalogueSchema, signal })
+/**
+ * The catalogue, with the categories in tree order (as in Indeling). Every category dropdown and list takes this order
+ * over by only filtering it; none of them sorts again (Melding: TAK-0368).
+ */
+export async function fetchCatalogue(client: ApiClient = api, signal?: AbortSignal): Promise<Catalogue> {
+  const catalogue = await client.request('/api/articles/catalogue', { schema: catalogueSchema, signal })
+  return { ...catalogue, categories: categoryTreeOrder(catalogue.categories) }
 }
 
 export function fetchArticle(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<Article> {
@@ -582,7 +587,7 @@ export function categoryLabels(categories: readonly Category[]): Map<string, str
 }
 
 /** The categories in tree order: every category followed by the ones below it, each level by sort and name. */
-export function categoryTreeOrder<T extends Category>(categories: readonly T[]): T[] {
+export function categoryTreeOrder<T extends Pick<Category, 'id' | 'parent_id' | 'sort' | 'name'>>(categories: readonly T[]): T[] {
   const children = new Map<string | null, T[]>()
   for (const category of categories) {
     const siblings = children.get(category.parent_id) ?? []

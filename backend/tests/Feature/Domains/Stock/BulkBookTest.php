@@ -212,15 +212,46 @@ final class BulkBookTest extends TestCase
 
         $response = $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk();
         $table = (new XlsxReader)->read((string) $response->getContent());
-        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'], $table['headers']);
+        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'], $table['headers']);
         $this->assertCount(1, $table['rows']);
         $cells = $table['rows'][0]['cells'];
         $this->assertSame('A.1', $cells[0]);
         $this->assertSame('FAB-1', $cells[9]);
         $this->assertSame('Bosta', $cells[13]);
+        $this->assertSame('', $cells[14] ?? '');
 
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('boeken.xlsx', (string) $response->getContent())], ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('counts.wijzigt', 0)->assertJsonPath('counts.fout', 0)->assertJsonPath('counts.overgeslagen', 1);
+    }
+
+    public function test_the_excel_shows_only_the_own_name_and_the_group_in_its_own_narrow_column(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [, $child] = $this->categories();
+        $group = $this->article('106', null, ['is_group' => true, 'name' => 'Unidelta PE eindkap tyleen koppeling', 'category_id' => $child->id]);
+        $this->article('1063', 100, ['group_id' => $group->id, 'name' => 'Unidelta PE eindkap 25 mm tyleen koppeling', 'category_id' => $child->id]);
+        $this->article('1062', 100, ['name' => 'Los artikel', 'category_id' => $child->id]);
+        $article = $this->article('1061', 100, ['group_id' => $group->id, 'name' => 'Unidelta PE eindkap 16 mm tyleen koppeling', 'category_id' => $child->id]);
+
+        $bytes = (string) $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk()->getContent();
+        $table = (new XlsxReader)->read($bytes);
+        $this->assertSame([
+            ['1061', 'Unidelta PE eindkap 16 mm tyleen koppeling', 'Unidelta PE eindkap tyleen koppeling'],
+            ['1063', 'Unidelta PE eindkap 25 mm tyleen koppeling', 'Unidelta PE eindkap tyleen koppeling'],
+            ['1062', 'Los artikel', ''],
+        ], array_map(static fn (array $row): array => [$row['cells'][0] ?? '', $row['cells'][1] ?? '', $row['cells'][14] ?? ''], $table['rows']));
+
+        // The same file with Aantal filled in still books the stock.
+        $rows = array_map(static function (array $row): array {
+            $cells = array_pad($row['cells'], 15, '');
+            $cells[4] = $cells[0] === '1061' ? '7' : '';
+
+            return array_values($cells);
+        }, $table['rows']);
+        $filled = (new XlsxWriter)->build([['name' => 'Voorraad boeken', 'header' => $table['headers'], 'rows' => $rows]]);
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'apply' => '1', 'file' => UploadedFile::fake()->createWithContent('boeken.xlsx', $filled)], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '7');
     }
 
     public function test_the_filled_in_file_books_stock_and_updates_the_article_fields(): void

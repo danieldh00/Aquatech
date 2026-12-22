@@ -14,8 +14,9 @@ final class XlsxWriter
 
     /**
      * @param  list<array{name: string, header: list<string>, rows: list<list<scalar|null>>, lists?: array<int, string>}>  $sheets
+     * @param  array<string, int>  $maxWidths  column heading => width it never exceeds, for a column that may stay narrow
      */
-    public function build(array $sheets): string
+    public function build(array $sheets, array $maxWidths = []): string
     {
         $zip = new ZipWriter;
         $zip->add('[Content_Types].xml', $this->contentTypes(count($sheets)));
@@ -28,7 +29,7 @@ final class XlsxWriter
         $zip->add('xl/styles.xml', $this->styles());
 
         foreach ($sheets as $index => $sheet) {
-            $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows'], $sheet['lists'] ?? []));
+            $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows'], $sheet['lists'] ?? [], $maxWidths));
         }
 
         return $zip->build();
@@ -93,8 +94,9 @@ final class XlsxWriter
      * @param  list<string>  $header
      * @param  list<list<scalar|null>>  $rows
      * @param  array<int, string>  $lists  column index => range with the choices
+     * @param  array<string, int>  $maxWidths  column heading => maximum width
      */
-    private function sheet(array $header, array $rows, array $lists = []): string
+    private function sheet(array $header, array $rows, array $lists = [], array $maxWidths = []): string
     {
         $columns = max(1, count($header));
         $widths = array_map(static fn (string $title): int => mb_strlen($title), $header);
@@ -109,7 +111,7 @@ final class XlsxWriter
             .'<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             .'<cols>';
         for ($index = 0; $index < $columns; $index++) {
-            $xml .= '<col min="'.($index + 1).'" max="'.($index + 1).'" width="'.min(self::MAX_WIDTH, max(10, ($widths[$index] ?? 10) + 2)).'" customWidth="1"/>';
+            $xml .= '<col min="'.($index + 1).'" max="'.($index + 1).'" width="'.min($maxWidths[$header[$index] ?? ''] ?? self::MAX_WIDTH, max(10, ($widths[$index] ?? 10) + 2)).'" customWidth="1"/>';
         }
         $xml .= '</cols><sheetData>'.$this->row(1, $header, 1);
         foreach ($rows as $index => $row) {
