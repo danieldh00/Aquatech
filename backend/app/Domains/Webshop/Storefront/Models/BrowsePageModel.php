@@ -96,26 +96,7 @@ final class BrowsePageModel
         $link = static fn (array $changes, array $withoutSpecs = []): string => self::link($state, $changes, $withoutSpecs);
         $ordered = $spec['products'];
         if ($sort === 'prijs-laag' || $sort === 'prijs-hoog') {
-            $high = $sort === 'prijs-hoog';
-            // Loose subartikel cards of one artikelgroep stay together: the group sorts by its cheapest (laag) or dearest (hoog) card.
-            $groupPrice = [];
-            foreach ($ordered as $card) {
-                $groupCode = JsValue::string($card['variantGroup'] ?? null);
-                if ($groupCode !== '') {
-                    $price = self::shownPrice($shop, $card);
-                    $groupPrice[$groupCode] = isset($groupPrice[$groupCode]) ? ($high ? max($groupPrice[$groupCode], $price) : min($groupPrice[$groupCode], $price)) : $price;
-                }
-            }
-            /** @param array<string, mixed> $card */
-            $keyOf = static fn (array $card): float => $groupPrice[JsValue::string($card['variantGroup'] ?? null)] ?? self::shownPrice($shop, $card);
-            /**
-             * @param  array<string, mixed>  $left
-             * @param  array<string, mixed>  $right
-             */
-            $compare = static fn (array $left, array $right): int => ($high ? $keyOf($right) <=> $keyOf($left) : $keyOf($left) <=> $keyOf($right))
-                ?: strcmp(JsValue::string($left['variantGroup'] ?? null), JsValue::string($right['variantGroup'] ?? null))
-                ?: ($high ? self::shownPrice($shop, $right) <=> self::shownPrice($shop, $left) : self::shownPrice($shop, $left) <=> self::shownPrice($shop, $right));
-            usort($ordered, $compare);
+            $ordered = self::sortByPrice($shop, $ordered, $sort === 'prijs-hoog');
         }
         $total = count($ordered);
         $pageCount = max(1, (int) ceil($total / self::PAGE_SIZE));
@@ -310,6 +291,32 @@ final class BrowsePageModel
     private static function productCount(mixed $count): string
     {
         return JsValue::string($count).' '.($count === 1 ? 'product' : 'producten');
+    }
+
+    /**
+     * Sorts by shown price. Loose subartikel cards of one artikelgroep stay together: the group sorts by its cheapest
+     * (laag) or dearest (hoog) card, then by group code, then by the card's own price.
+     *
+     * @param  array<string, mixed>  $shop
+     * @param  list<array<string, mixed>>  $cards
+     * @return list<array<string, mixed>>
+     */
+    private static function sortByPrice(array $shop, array $cards, bool $high): array
+    {
+        $groupPrice = [];
+        foreach ($cards as $card) {
+            $groupCode = JsValue::string($card['variantGroup'] ?? null);
+            if ($groupCode !== '') {
+                $price = self::shownPrice($shop, $card);
+                $groupPrice[$groupCode] = isset($groupPrice[$groupCode]) ? ($high ? max($groupPrice[$groupCode], $price) : min($groupPrice[$groupCode], $price)) : $price;
+            }
+        }
+        $keyOf = static fn (array $card): float => $groupPrice[JsValue::string($card['variantGroup'] ?? null)] ?? self::shownPrice($shop, $card);
+        usort($cards, static fn (array $left, array $right): int => ($high ? $keyOf($right) <=> $keyOf($left) : $keyOf($left) <=> $keyOf($right))
+            ?: strcmp(JsValue::string($left['variantGroup'] ?? null), JsValue::string($right['variantGroup'] ?? null))
+            ?: ($high ? self::shownPrice($shop, $right) <=> self::shownPrice($shop, $left) : self::shownPrice($shop, $left) <=> self::shownPrice($shop, $right)));
+
+        return $cards;
     }
 
     /**
