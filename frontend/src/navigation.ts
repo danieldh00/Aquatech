@@ -44,6 +44,8 @@ export interface NavBlock {
 /** A titled block of entries in the sidebar; a group without a title sits at the top. */
 export interface NavGroup {
   readonly title: string | null
+  /** Start page of the group: a click on the head opens it (and unfolds the group). Without one the head only unfolds. */
+  readonly to?: RouteLocationRaw
   /** Icon of the collapsible group head (old app: NAV_GROUPS). */
   readonly icon?: string
   /** Where the group sits: loose links at the top, collapsible groups, or the compact links at the bottom. */
@@ -121,13 +123,15 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Planner & werk',
-    icon: 'sprinkler',
+    // Everything about the installation work stays in this group (TAK-0351); the head opens the start page.
+    title: 'Installatie',
+    to: { name: 'installation' },
+    icon: 'wrench',
     items: [
-      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
-      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
       { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders.inzien', module: 'werkorders' },
       { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning.inzien', module: 'planning' },
+      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
+      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
       { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders.inzien', module: 'werkorders' },
       { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders.inzien', module: 'meldingen' },
     ],

@@ -284,7 +284,7 @@ table.list.missing td { color: var(--danger); }
   .tbtn { min-width: 40px; min-height: 40px; padding: 5px 8px; }
   .topbar .btn.icon { min-width: 40px; min-height: 40px; }
   /* De menuknop van de zijbalk staat hier naast de knoppen van 40 px: even hoog, zodat de kopbalk op één lijn staat. */
-  .topbar .at-nav-toggle { width: 40px; height: 40px; }
+  .topbar .at-nav-toggle { min-height: 40px; padding: 0 10px; }
   .step { min-height: 40px; }
   .step-nav .btn { min-height: 40px; }
   .tlbl { display: none; }
