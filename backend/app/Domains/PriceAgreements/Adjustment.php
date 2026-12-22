@@ -45,4 +45,10 @@ final readonly class Adjustment
     {
         return $this->percentBp !== null && $this->percentBp < 0;
     }
+
+    /** Whether this raises the price by a percentage: only for Installatie quotes (ADR 0172). */
+    public function isSurcharge(): bool
+    {
+        return $this->percentBp !== null && $this->percentBp > 0;
+    }
 }

@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Whether a sales order, work order or invoice is Handel or Installatie (ADR 0172). It is not stored on the document: it
+ * follows from the quote behind it, and without a quote from the document itself. Work on site is Installatie, the rest Handel.
+ */
+final class DocumentKind
+{
+    /** The SQL expression per table; plain text of our own, never user input. */
+    private const array SQL = [
+        'web_orders' => "coalesce((select q.kind from quotes q where q.tenant_id = web_orders.tenant_id and q.id = web_orders.quote_id), 'handel')",
+        'work_orders' => "coalesce((select q.kind from quotes q where q.tenant_id = work_orders.tenant_id and q.id = work_orders.quote_id), 'installatie')",
+        'invoices' => "case when invoices.work_order_id is not null then 'installatie' else coalesce((select q.kind from quotes q where q.tenant_id = invoices.tenant_id and q.id = "
+            ."coalesce(invoices.quote_id, (select o.quote_id from web_orders o where o.tenant_id = invoices.tenant_id and o.id = invoices.web_order_id))), 'handel') end",
+    ];
+
+    /**
+     * The expression that gives the kind of a row of this table.
+     *
+     * @param  key-of<self::SQL>  $table
+     * @return literal-string
+     */
+    public static function sql(string $table): string
+    {
+        return self::SQL[$table];
+    }
+
+    /**
+     * Keeps only the rows of one kind; nothing asked keeps all.
+     *
+     * @template T of Model
+     *
+     * @param  Builder<T>  $query
+     * @param  key-of<self::SQL>  $table
+     * @return Builder<T>
+     */
+    public static function filter(Builder $query, string $table, ?string $kind): Builder
+    {
+        return $kind === null || $kind === '' ? $query : $query->whereRaw(self::SQL[$table].' = ?', [$kind]);
+    }
+
+    /**
+     * Adds the kind to a list as `sales_kind`.
+     *
+     * @template T of Model
+     *
+     * @param  Builder<T>  $query
+     * @param  key-of<self::SQL>  $table
+     * @return Builder<T>
+     */
+    public static function select(Builder $query, string $table): Builder
+    {
+        return $query->selectRaw(self::SQL[$table].' as sales_kind');
+    }
+
+    /**
+     * The kind of a row that was read with `select`, for the answer of a list.
+     *
+     * @return array{sales_kind: string, sales_kind_label: string}
+     */
+    public static function of(Model $row): array
+    {
+        $kind = $row->getAttribute('sales_kind') === Quote::INSTALLATION ? Quote::INSTALLATION : Quote::TRADE;
+
+        return ['sales_kind' => $kind, 'sales_kind_label' => Quote::KINDS[$kind]];
+    }
+}

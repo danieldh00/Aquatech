@@ -75,6 +75,7 @@ final class QuotePartialOrderTest extends TestCase
         $this->postJson('/api/quotes/'.$id.'/order', ['lines' => [['line_id' => 'geen-uuid', 'quantity_hundredths' => 100]]])->assertUnprocessable();
         $this->assertSame(1, WebOrder::query()->where('quote_id', $id)->count());
 
+        DB::table('quotes')->where('id', $id)->update(['kind' => 'installatie']);
         // The rest in one go; the labour now goes to a work order (without material) and the customer gets the mail.
         $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => true]])->assertOk();
         $second = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->assertJsonPath('order.total_incl_cents', 13310)->json('order.id');
@@ -225,6 +226,8 @@ final class QuotePartialOrderTest extends TestCase
         $id = $this->postJson('/api/quotes', $draft)->assertCreated()->json('id');
         $this->assertIsString($id);
         $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        // Labour next to an order: a quote from before the kinds (ADR 0172), later marked Installatie by the migration.
+        DB::table('quotes')->where('id', $id)->update(['kind' => 'handel']);
 
         return $id;
     }

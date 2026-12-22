@@ -137,6 +137,8 @@ final class SettingsRegistry
             'dpd' => SettingDefinition::internal(),
             // Ship tracking by AIS (TAK-0088): on/off and the encrypted aisstream.io key, only via /api/admin/ais-stream.
             'aisStream' => SettingDefinition::internal(),
+            // Route service for travel time (TAK-0364): on/off and the encrypted key, only via /api/admin/route-service.
+            'routeService' => SettingDefinition::internal(),
             // GO! Express link (TAK-0035): account, pickup address and limits per service; the password is stored encrypted inside it.
             'goExpress' => SettingDefinition::internal(),
             // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
@@ -152,6 +154,8 @@ final class SettingsRegistry
             'quoting' => SettingDefinition::internal(),
             // Quote templates (ADR 0112): fixed texts and standard lines, chosen on a new quote.
             'quoteTemplates' => SettingDefinition::internal(),
+            // Templates of an installation post (ADR 0172, Melding: TAK-0361).
+            'installationTemplates' => SettingDefinition::internal(),
             // Layout of the e-mails (ADR 0113): logo, header, colours and footer.
             'mailLayout' => SettingDefinition::internal(),
             // Own subject and text per mail template (Beheer > Mail-opmaak); only the changed templates are stored.

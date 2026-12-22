@@ -9,7 +9,9 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\VatChecker;
 use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Klanten\VatNumber;
+use App\Domains\Planner\PlanStore;
 use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteText;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\RateLimiter;
@@ -48,8 +50,25 @@ final class SaveQuoteRequest extends QuoteRequest
         foreach ($stored as $field => [$own, $fromCustomer]) {
             $rules[$field][] = $this->verified($own, $fromCustomer);
         }
+        $rules['plan_id'][] = $this->visiblePlan($quote?->plan_id);
 
         return $rules;
+    }
+
+    /**
+     * A newly chosen plan must be one the user may see: the customer gets its drawing after acceptance (ADR 0172).
+     */
+    private function visiblePlan(?string $stored): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($stored): void {
+            $user = $this->user();
+            if (! is_string($value) || $value === $stored) {
+                return;
+            }
+            if (! $user instanceof User || ! $user->hasRight('plannen.inzien') || app(PlanStore::class)->find($user, $value) === null) {
+                $fail(QuoteText::get('plan_not_visible'));
+            }
+        };
     }
 
     /**

@@ -200,11 +200,15 @@ final class WorkOrderInvoicer
      * @param  list<string>  $warnings
      * @return Draft
      *
-     * @throws QuoteRefused|InvoiceRefused
+     * @throws QuoteRefused|InvoiceRefused|WorkOrderRefused
      */
     private function draft(WorkOrder $workOrder, array $extras, array &$warnings): array
     {
         $fromQuote = $workOrder->quote_id === null ? null : $this->quotes->finalInvoiceDraft($workOrder->quote_id);
+        if ($fromQuote === null && $workOrder->data['posts'] !== []) {
+            // The customer agreed on posts: what is behind them (material, hours, costs) is never on the invoice (ADR 0172).
+            throw WorkOrderRefused::because('posts_without_quote');
+        }
         $fromOrder = $fromQuote === null && $workOrder->order_material && $workOrder->web_order_id !== null ? $this->orders->invoiceDraft($workOrder->web_order_id) : null;
         $draft = $fromQuote['draft'] ?? $fromOrder ?? $this->customerOf($workOrder);
         $own = $fromQuote !== null ? [] : $this->ownLines($workOrder, $fromOrder !== null, $warnings);

@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 
 /**
@@ -27,6 +28,8 @@ const summarySchema = z.object({
   status_label: z.string(),
   kind: z.enum(['factuur', 'credit']),
   kind_label: z.string(),
+  /** Handel or Installatie, only in the list (ADR 0172). */
+  sales_kind: z.optional(z.enum(QUOTE_KINDS)),
   credit_of_id: z.nullable(z.guid()),
   customer_id: z.nullable(z.guid()),
   debtor_id: z.nullable(z.guid()),
@@ -240,6 +243,7 @@ export interface InvoiceQuery {
   search?: string
   status?: StatusFilter
   kind?: 'factuur' | 'credit' | ''
+  salesKind?: QuoteKind | ''
   from?: string
   to?: string
   /** A sortable column of the overview and its direction (default: newest first). */
@@ -257,6 +261,7 @@ export function invoicesPath(query: InvoiceQuery = {}): string {
   if (search !== '') params.set('q', search)
   if (query.status) params.set('status', query.status)
   if (query.kind) params.set('kind', query.kind)
+  if (query.salesKind) params.set('sales_kind', query.salesKind)
   if (query.from) params.set('from', query.from)
   if (query.to) params.set('to', query.to)
   if (query.sort !== undefined) {

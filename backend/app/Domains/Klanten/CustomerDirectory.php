@@ -131,4 +131,10 @@ final class CustomerDirectory
             'auto_invoice' => $customer->auto_invoice,
         ];
     }
+
+    /** The kind a new quote of this customer starts with (`handel` or `installatie`, Melding: TAK-0360). */
+    public function quoteKind(string $customerId): string
+    {
+        return Customer::query()->whereKey($customerId)->value('quote_kind') === 'installatie' ? 'installatie' : 'handel';
+    }
 }

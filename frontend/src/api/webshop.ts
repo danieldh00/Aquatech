@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -43,6 +44,8 @@ const orderSummarySchema = z.object({
   paid_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
   source: z.enum(ORDER_SOURCES),
+  /** Handel or Installatie, only in the list (ADR 0172). */
+  sales_kind: z.optional(z.enum(QUOTE_KINDS)),
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
@@ -154,6 +157,7 @@ export interface OrderQuery {
   search?: string
   status?: OrderStatus | ''
   source?: OrderSource | ''
+  salesKind?: QuoteKind | ''
   page?: number
   perPage?: number
 }
@@ -164,6 +168,7 @@ export function ordersPath(query: OrderQuery = {}): string {
   if (search !== '') params.set('q', search)
   if (query.status) params.set('status', query.status)
   if (query.source) params.set('source', query.source)
+  if (query.salesKind) params.set('sales_kind', query.salesKind)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `/api/webshop/orders?${params.toString()}`

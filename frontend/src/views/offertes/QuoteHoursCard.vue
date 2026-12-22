@@ -1,0 +1,81 @@
+<script setup lang="ts">
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import { computed } from 'vue'
+import { centsToInput, formatCents } from '@/utils/money'
+import { formatHours } from './installation-form'
+import { useQuoteEditorContext } from './useQuoteEditor'
+
+/** The hours of the job at a glance, with the rate and the correction on labour (Melding: TAK-0362). */
+const { installation, lines, totals } = useQuoteEditorContext()
+const { customerView, goToMissing, result, settings, work } = installation
+
+/** Typed amounts stay as they are when the labour is corrected. */
+const typedAmounts = computed(() => work.correction.trim() !== '' && lines.value.some((line) => line.post !== null && line.post.amount.trim() !== ''))
+</script>
+
+<template>
+  <UiCard title="Uren en arbeid">
+    <div
+      v-if="result"
+      class="qt-margin-cards"
+    >
+      <div>
+        <span>Normale uren</span>
+        <b>{{ formatHours(result.normal_minutes_hundredths) }}</b>
+      </div>
+      <div>
+        <span>Verwachte uren</span>
+        <b>{{ formatHours(result.expected_minutes_hundredths) }}</b>
+      </div>
+      <div>
+        <span>Klant betaalt excl. btw</span>
+        <b>{{ formatCents(totals?.excl_cents) }}</b>
+      </div>
+    </div>
+    <p v-if="result && result.missing > 0">
+      <button
+        type="button"
+        class="qt-textlink"
+        @click="goToMissing"
+      >
+        {{ result.missing }} {{ result.missing === 1 ? 'artikel' : 'artikelen' }} zonder installatietijd
+      </button>
+    </p>
+    <UiFormGrid :columns="3">
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Uurtarief hoofdmonteur"
+        hint="Alleen intern. Leeg = standaard."
+      >
+        <UiInput
+          :id="id"
+          v-model="work.hourly_rate"
+          inputmode="decimal"
+          :placeholder="centsToInput(settings?.hourly_rate_cents)"
+          :described-by="describedBy"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Correctie op totaal arbeid (%)"
+        :hint="typedAmounts ? 'Posten met een aangepast bedrag veranderen niet mee.' : 'Verandert alleen bedragen, geen uren.'"
+      >
+        <UiInput
+          :id="id"
+          v-model="work.correction"
+          placeholder="0"
+          :described-by="describedBy"
+        />
+      </UiField>
+    </UiFormGrid>
+    <div class="qt-actions">
+      <UiButton @click="customerView = true">
+        Wat de klant ziet
+      </UiButton>
+    </div>
+  </UiCard>
+</template>

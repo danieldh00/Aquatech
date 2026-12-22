@@ -38,13 +38,16 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
+import { DEFAULT_KIND } from '@/api/quote-installation'
 import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import { createCustomer } from '@/api/klanten'
+import { inputToNumber, newKey, postForm, postToSend, type PostForm } from './installation-form'
 import { quoteWorkbook } from './quote-excel'
+import { useInstallation } from './useInstallation'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
@@ -74,6 +77,13 @@ export interface LineForm {
   selected: boolean
   note: string
   note_checked: boolean
+  /** The price was typed, so another kind of quote or customer leaves it alone. */
+  price_manual: boolean
+  /** Installation time per unit in minutes (Melding: TAK-0362). */
+  minutes: string
+  time_manual: boolean
+  /** A labour or installation post with what is behind it; null for an ordinary line. */
+  post: PostForm | null
 }
 
 /** All state and actions of the quote screen: load, autosave, totals preview, shipping classes, search, status and dialogs. */
@@ -93,6 +103,7 @@ export function useQuoteEditor() {
   const notice = ref<string | null>(null)
 
   const form = reactive({
+    kind: DEFAULT_KIND,
     customer_id: null as string | null,
     name: '',
     contact: '',
@@ -126,6 +137,7 @@ export function useQuoteEditor() {
 
   const saving = useSubmit()
   const acting = useSubmit()
+  const SHIPPING_CODE = 'VERZENDKOSTEN'
 
   const isNew = computed(() => route.params.id === 'nieuw')
   /** After an acceptance, and for a role that may only view: no preview, no autosave. */
@@ -146,8 +158,8 @@ export function useQuoteEditor() {
 
   function blankLine(section: QuoteSection = 'materiaal'): LineForm {
     return {
-      id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
-      section, optional: false, selected: true, note: '', note_checked: false,
+      id: nextId++, key: newKey(), article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
+      section, optional: false, selected: true, note: '', note_checked: false, price_manual: false, minutes: '', time_manual: false, post: null,
     }
   }
 
@@ -156,6 +168,7 @@ export function useQuoteEditor() {
     resetClassShipping()
     const draft = draftOf(source)
     const customer = draft.customer ?? {}
+    form.kind = source.kind
     form.customer_id = draft.customer_id ?? null
     form.name = customer.name ?? ''
     form.contact = customer.contact ?? ''
@@ -203,7 +216,12 @@ export function useQuoteEditor() {
       selected: line.selected ?? true,
       note: line.note ?? '',
       note_checked: line.note_checked ?? false,
+      price_manual: line.price_manual ?? true,
+      minutes: numberToInput(line.minutes_hundredths),
+      time_manual: line.time_manual ?? false,
+      post: line.post ? postForm(line.post) : null,
     }))
+    installation.fillInstallation(source)
   }
 
   /** A line for a template: templates carry no line discount (the server refuses the fields). */
@@ -212,6 +230,11 @@ export function useQuoteEditor() {
     delete copy.discount_type
     delete copy.discount_bp
     delete copy.discount_cents
+    delete copy.key
+    delete copy.price_manual
+    delete copy.minutes_hundredths
+    delete copy.time_manual
+    delete copy.post
     return copy
   }
 
@@ -246,8 +269,8 @@ export function useQuoteEditor() {
     return negative ? -cents : cents
   }
 
-  /** Lines that have a description: only these go to the server. */
-  const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== ''))
+  /** The lines that go to the server: with a description, or a post, which would lose its parts and hours. */
+  const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== '' || line.post !== null))
 
   /** The form as a draft for the API; prices, discount and deposit as whole cents or basis points. */
   function draft(): Draft {
@@ -255,6 +278,8 @@ export function useQuoteEditor() {
     const deposit = Math.max(0, priceCents(form.deposit_value))
     const days = Number.parseInt(form.payment_days, 10)
     return {
+      kind: form.kind,
+      ...(form.kind === 'installatie' ? { installation: installation.draftInstallation() } : {}),
       customer_id: form.customer_id,
       title: form.title || null,
       quote_date: form.quote_date || null,
@@ -287,7 +312,7 @@ export function useQuoteEditor() {
         ...(line.key === '' ? {} : { key: line.key }),
         article_id: line.article_id,
         code: line.code || null,
-        description: line.description,
+        description: line.description.trim() === '' ? 'Post zonder naam' : line.description,
         quantity: inputToQuantity(line.quantity) ?? '0',
         unit: line.unit || null,
         unit_price_cents: priceCents(line.price),
@@ -298,11 +323,25 @@ export function useQuoteEditor() {
         selected: line.selected,
         note: line.note || null,
         note_checked: line.note_checked,
+        price_manual: line.price_manual,
+        ...(form.kind === 'installatie' ? {
+          minutes_hundredths: line.section === 'materiaal' ? inputToNumber(line.minutes) : null,
+          time_manual: line.time_manual,
+          post: line.post === null ? null : postToSend(line.post),
+        } : {}),
       })),
     }
   }
 
   let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+
+  const installation = useInstallation({
+    form, lines, filledLines, quote, preview, locked, notice, shippingCode: SHIPPING_CODE, blankLine, change,
+    saveNow: async () => {
+      clearTimeout(autosaveTimer)
+      await autosave()
+    },
+  })
 
   async function load(id: string): Promise<void> {
     // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
@@ -397,7 +436,9 @@ export function useQuoteEditor() {
     if (template === undefined) return
     if (form.intro === '') form.intro = template.intro
     if (form.terms === '') form.terms = template.terms
-    const added = template.lines.map((templateLine) => {
+    // A Handel quote takes article lines only (Melding: TAK-0360).
+    const fitting = template.lines.filter((line) => form.kind === 'installatie' || (line.section === 'materiaal' && line.code !== null))
+    const added = fitting.map((templateLine) => {
       const line = blankLine(templateLine.section)
       line.code = templateLine.code ?? ''
       line.description = templateLine.description
@@ -406,21 +447,26 @@ export function useQuoteEditor() {
       line.price = centsToInput(templateLine.unit_price_cents)
       line.vat_rate = String(templateLine.vat_rate)
       line.optional = templateLine.optional
+      line.price_manual = true
       return line
     })
     const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
     lines.value = empty ? added : [...lines.value, ...added]
-    notice.value = `Sjabloon "${template.name}" is toegevoegd.`
+    const skipped = template.lines.length - fitting.length
+    notice.value = `Sjabloon "${template.name}" is toegevoegd.${skipped === 0 ? '' : ` ${String(skipped)} regels zonder artikel passen niet op een offerte Handel en zijn overgeslagen.`}`
   }
 
   async function saveAsTemplate(): Promise<void> {
     const current = draft()
+    // Posts have their own templates (Beheer > Installatiesjablonen); here they would come back without their content.
+    const plain = current.lines.filter((line) => line.section !== 'post' && !line.post)
+    const skipped = current.lines.length - plain.length
     const ok = await templating.run(async () => {
-      templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines.map(templateLineOf) })
+      templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: plain.map(templateLineOf) })
     })
     if (ok) {
       templateSaveOpen.value = false
-      notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.`
+      notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.${skipped === 0 ? '' : ' De installatieposten staan er niet in; die hebben eigen sjablonen onder Beheer.'}`
       templateName.value = ''
     }
   }
@@ -462,7 +508,7 @@ export function useQuoteEditor() {
     }, PREVIEW_DELAY_MS)
   }
 
-  watch([form, lines], schedulePreview, { deep: true })
+  watch([form, lines, installation.work], schedulePreview, { deep: true })
 
   // Autosave like the old app: an existing, unlocked quote is saved a moment after the last change.
   /** The draft as last loaded or saved; a different draft means unsaved changes. */
@@ -509,7 +555,7 @@ export function useQuoteEditor() {
     scheduleAutosave()
   }
 
-  watch([form, lines], scheduleAutosave, { deep: true })
+  watch([form, lines, installation.work], scheduleAutosave, { deep: true })
 
   let customerTimer: ReturnType<typeof setTimeout> | undefined
   let articleTimer: ReturnType<typeof setTimeout> | undefined
@@ -518,6 +564,7 @@ export function useQuoteEditor() {
     const current = quote.value
     // Changes still waiting for the autosave are sent before the screen goes away.
     if (current !== null && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(current.id, draft()).catch(() => undefined)
+    installation.stopTravel()
     clearTimeout(previewTimer)
     clearTimeout(customerTimer)
     clearTimeout(articleTimer)
@@ -541,7 +588,6 @@ export function useQuoteEditor() {
   // Shipping classes (Melding: TAK-0080): the class cost of the article lines becomes the line "Verzendkosten" in
   // Overig. It follows the lines while nobody typed another price; a typed price stays and is marked "aangepast", and
   // "Opnieuw berekenen" puts the calculated amount back. A quote that is opened is not changed until its lines change.
-  const SHIPPING_CODE = 'VERZENDKOSTEN'
   const classQuote = ref<ClassQuote | null>(null)
   const classError = ref<string | null>(null)
   const classBusy = ref(false)
@@ -565,7 +611,8 @@ export function useQuoteEditor() {
 
   /** What the class cost depends on, or null when there is nothing to calculate yet. */
   const classInput = computed(() => {
-    if (locked.value || preview.value === null) return null
+    // Shipping costs are for a Handel quote; an installation has travel costs (Melding: TAK-0364).
+    if (locked.value || preview.value === null || form.kind !== 'handel') return null
     const articleLines = filledLines.value
       .filter((line) => line.code !== SHIPPING_CODE && line.code.trim() !== '' && line.section !== 'arbeid' && (!line.optional || line.selected))
       .map((line) => ({ code: line.code.trim(), qty: Math.max(1, Math.ceil(Number(inputToQuantity(line.quantity) ?? '0'))) }))
@@ -656,6 +703,7 @@ export function useQuoteEditor() {
     form.language = hit.language === 'en' ? 'en' : 'nl'
     reverseChargeAllowed.value = hit.vat_valid
     if (!hit.vat_valid) form.vat_reverse_charge = false
+    installation.followCustomer(hit.quote_kind)
   }
 
   // New customer from the quote, like the old app: made in the customer list and picked at once.
@@ -715,7 +763,7 @@ export function useQuoteEditor() {
       return
     }
     articleTimer = setTimeout(() => {
-      searchQuoteArticles(text.trim(), form.customer_id, undefined, leaveSignal)
+      searchQuoteArticles(text.trim(), form.customer_id, undefined, leaveSignal, form.kind)
         .then((hits) => {
           articleResults.value = hits
         })
@@ -733,6 +781,7 @@ export function useQuoteEditor() {
     line.unit = hit.unit ?? ''
     line.price = centsToInput(hit.unit_price_cents)
     line.vat_rate = String(hit.vat_rate)
+    line.minutes = numberToInput(hit.minutes_hundredths)
     const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
     lines.value = empty ? [line] : [...lines.value, line]
     articleSearch.value = ''
@@ -759,7 +808,12 @@ export function useQuoteEditor() {
   }
 
   function linesOf(section: QuoteSection): LineForm[] {
-    return lines.value.filter((line) => line.section === section)
+    return lines.value.filter((line) => line.section === section && line.post === null)
+  }
+
+  /** The posts of a section: labour posts in Arbeid, installation posts in Installatieposten. */
+  function postsOf(section: QuoteSection): LineForm[] {
+    return lines.value.filter((line) => line.section === section && line.post !== null)
   }
 
   function lineError(line: LineForm, field: string): string | undefined {
@@ -923,6 +977,7 @@ export function useQuoteEditor() {
   }
 
   return {
+    installation,
     route,
     router,
     quote,
@@ -1009,6 +1064,7 @@ export function useQuoteEditor() {
     setKind,
     removeLine,
     linesOf,
+    postsOf,
     lineError,
     change,
     pdf,

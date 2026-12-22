@@ -19,6 +19,8 @@ export const beheerScreens = {
   return: { load: () => import('../views/webshop/RetourView.vue') },
   seasonReminders: { load: () => import('../views/meldingen/SeizoensherinneringenView.vue'), data: ['/api/admin/season-reminders'] },
   'quote-follow-up': { load: () => import('../views/OfferteOpvolgingView.vue'), warm: () => undefined },
+  'installation-templates': { load: () => import('../views/offertes/InstallatiesjablonenView.vue'), data: ['/api/quotes/installation-templates'], warm: () => void import('@/api/quote-installation').then((quotes) => { quotes.installationTemplatesPreload.warm() }) },
+  'route-service': { load: () => import('../views/koppelingen/ReistijdView.vue'), warm: () => void import('@/api/routeService').then((route) => { route.routeServicePreload.warm() }) },
   captcha: { load: () => import('../views/CaptchaView.vue'), warm: () => void import('@/api/captcha').then((captcha) => { captcha.captchaPreload.warm() }) },
   'webshop-content': { load: () => import('../views/webshop/WebshopInhoudView.vue') },
   'webshop-delivery-rules': { load: () => import('../views/webshop/LevermethodesView.vue') },

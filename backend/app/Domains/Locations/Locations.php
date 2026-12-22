@@ -6,6 +6,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
 use App\Domains\ServiceRequests\ServiceRequest;
 use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderData;
 use App\Domains\WorkOrders\WorkOrderMaterial;
 use App\Domains\WorkOrders\WorkOrderPhotos;
 use App\Models\User;
@@ -182,7 +183,7 @@ final class Locations
             'plans' => self::plans($workOrders),
             'quotes' => $quotes,
             'requests' => $requests,
-            'materials' => $this->materials($workOrders, ! $forCustomer),
+            'materials' => $this->materials($workOrders, ! $forCustomer, $forCustomer),
         ];
         if (! $forCustomer) {
             $customers = [];
@@ -262,12 +263,13 @@ final class Locations
     }
 
     /**
-     * Placed material (from the work orders) and, for staff, used material (work log) per article, in hundredths.
+     * Placed material (from the work orders) and, for staff, used material (work log) per article, in hundredths. A
+     * customer never sees what stands behind an installation post.
      *
      * @param  list<WorkOrder>  $workOrders
      * @return list<array{code: string, description: string, unit: string, placed_hundredths: int, used_hundredths?: int}>
      */
-    private function materials(array $workOrders, bool $withUsage): array
+    private function materials(array $workOrders, bool $withUsage, bool $forCustomer = false): array
     {
         $lines = self::noLines();
         $add = static function (string $code, string $description, string $unit, int $quantity, bool $used) use (&$lines): void {
@@ -288,7 +290,7 @@ final class Locations
             $materials = $workOrder->data['materials'] ?? null;
             foreach (is_array($materials) ? $materials : [] as $material) {
                 $quantity = is_array($material) && is_int($material['quantity_hundredths'] ?? null) ? $material['quantity_hundredths'] : 0;
-                if (is_array($material) && $quantity > 0) {
+                if (is_array($material) && $quantity > 0 && (! $forCustomer || WorkOrderData::customerSees($material))) {
                     $add($text($material['code'] ?? null), $text($material['description'] ?? null), $text($material['unit'] ?? null), $quantity, false);
                 }
             }

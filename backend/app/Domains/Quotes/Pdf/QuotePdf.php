@@ -7,6 +7,7 @@ use App\Domains\Quotes\LineDiscount;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteLine;
+use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
 use App\Support\Pdf\PdfDocument;
@@ -43,7 +44,7 @@ final class QuotePdf
 
     private string $language = 'nl';
 
-    public function __construct(private readonly DocumentFrames $frames) {}
+    public function __construct(private readonly DocumentFrames $frames, private readonly QuoteSettings $settings) {}
 
     public static function fileName(Quote $quote): string
     {
@@ -53,7 +54,8 @@ final class QuotePdf
     public function render(Quote $quote): string
     {
         $this->language = $quote->language === 'en' ? 'en' : 'nl';
-        $title = $this->t('quote').' '.$quote->number;
+        // The title per kind (Beheer > Offerteteksten) is Dutch; an English document keeps the plain title.
+        $title = ($this->language === 'en' ? $this->t('quote') : QuoteSettings::texts($this->settings->get(), $quote->kind)['title']).' '.$quote->number;
         $this->frame = $this->frames->make($title);
         $this->pdf = $this->frame->pdf;
         $this->primary = $this->frame->palette['navy'];

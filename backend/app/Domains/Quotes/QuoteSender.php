@@ -35,7 +35,7 @@ final class QuoteSender
      */
     public function draft(Quote $quote, ?string $link = null): array
     {
-        $settings = $this->settings->get();
+        $settings = QuoteSettings::texts($this->settings->get(), $quote->kind);
         $company = $this->invoiceSettings->profile()['company_name'];
         $values = [
             'klant' => (string) ($quote->customer['contact'] ?? $quote->customer['name'] ?? $quote->customer_name),

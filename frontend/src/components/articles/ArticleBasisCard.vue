@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import type { Article, Category, CodeProposal } from '@/api/articles'
@@ -13,10 +14,12 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
+import { numberToInput } from '@/utils/money'
+
 import type { ArticleFormState, NewArticleMeta, SelectOption } from './article-form'
 
 /** The Basis card of the article screen: code and kind of a new article, name, unit, category, VAT, weight, stock flags and notes. */
-defineProps<{
+const props = defineProps<{
   article: Article
   isNew: boolean
   isGroup: boolean
@@ -35,6 +38,7 @@ defineProps<{
 const emit = defineEmits<{ submit: []; categoryCreated: [id: string]; codeChanged: [article: Article] }>()
 const form = defineModel<ArticleFormState>('form', { required: true })
 const newMeta = defineModel<NewArticleMeta>('newMeta', { required: true })
+const inheritedMinutes = computed(() => numberToInput(props.article.install_minutes_inherited))
 </script>
 
 <template>
@@ -289,6 +293,21 @@ const newMeta = defineModel<NewArticleMeta>('newMeta', { required: true })
             :described-by="describedBy"
             :invalid="invalid"
             autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Installatietijd per eenheid (min)"
+          :hint="inheritedMinutes === '' ? 'Voor de uren op een installatie-offerte.' : `Leeg = ${inheritedMinutes} min uit groep.`"
+          :error="priceErrors.installMinutes ?? fieldError('install_minutes_hundredths')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.installMinutes"
+            inputmode="decimal"
+            :placeholder="inheritedMinutes === '' ? undefined : `${inheritedMinutes} (uit groep)`"
+            :described-by="describedBy"
+            :invalid="invalid"
           />
         </UiField>
         <div class="full checkbox">

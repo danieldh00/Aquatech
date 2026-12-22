@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\Reminders\InvoiceReminder;
 use App\Domains\Invoices\Reminders\PaymentReminderSettings;
 use App\Domains\Invoices\Visma\VismaInvoice;
+use App\Domains\Quotes\DocumentKind;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -49,8 +50,10 @@ final class ListInvoicesController
             $query->where('invoice_date', '<=', $request->filter('to'));
         }
 
+        DocumentKind::filter($query, 'invoices', $request->filter('sales_kind'));
+
         $open = (clone $query)->where('status', Invoice::FINAL)->sum('total_cents');
-        $query->select(Invoice::LIST_COLUMNS);
+        DocumentKind::select($query->select(Invoice::LIST_COLUMNS), 'invoices');
         $column = $request->sortColumn();
         if ($column === null) {
             $query->orderByDesc('invoice_date')->orderByRaw('number_sequence desc nulls first')->orderByDesc('created_at')->orderByDesc('id');
@@ -74,6 +77,7 @@ final class ListInvoicesController
             $vismaRow = $visma->get($invoice->id);
             $data[] = [
                 ...InvoiceData::summary($invoice),
+                ...DocumentKind::of($invoice),
                 'send_error' => $invoice->send_error,
                 'reminder' => $reminders[$invoice->id] ?? null,
                 'visma' => $vismaRow === null ? null : ['number' => $vismaRow->visma_number, 'synced' => $vismaRow->visma_invoice_id !== null && $vismaRow->visma_invoice_id !== '', 'error' => $vismaRow->error],

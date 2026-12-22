@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -40,6 +41,8 @@ export const customerSchema = z.object({
   /** Payment term in days; null = the default of the invoice settings. */
   payment_days: z.nullable(z.int()),
   document_language: z.enum(['nl', 'en']),
+  /** The kind a new quote starts with (Melding: TAK-0360). */
+  quote_kind: z.optional(z.enum(QUOTE_KINDS)),
   reminders_off: z.boolean(),
   /** Orders of this customer are invoiced and mailed automatically; off = a concept invoice to check first. */
   auto_invoice: z.boolean(),
@@ -176,6 +179,7 @@ export interface CustomerInput {
   /** Whole days, or the text as typed when it is not a number: the server answers with its own message. */
   payment_days: number | string | null
   document_language: 'nl' | 'en'
+  quote_kind?: QuoteKind
 }
 
 /** Changing sends the whole card; group and wholesale only change with the right `beheer`. */

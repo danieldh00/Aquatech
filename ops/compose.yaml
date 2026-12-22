@@ -188,6 +188,7 @@ services:
           - login.microsoftonline.com
           - graph.microsoft.com
           - api.pdok.nl
+          - api.heigit.org
           - ec.europa.eu
           - identity.vismaonline.com
           - eaccountingapi.vismaonline.com

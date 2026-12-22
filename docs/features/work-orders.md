@@ -13,4 +13,6 @@ Nacalculatie (Melding: TAK-0356): right `gegevens.nacalculatie`, module Nacalcul
 
 Resultaat per project (Melding: TAK-0357): finished work orders grouped per quote or order with subtotal and total, filters on period, customer/number and status, Excel; same calculation as the nacalculatie (`GET /api/workorders-results`, `.xlsx`).
 
+From an Installatie quote (Melding: TAK-0361, TAK-0365, TAK-0366, ADR 0172): "Materialen per post" with situation, hours and internal note; "+ Uit voorraad" adds material to a post. Gereed is refused while a post with material has none; the administrator can tick "Geen materiaal nodig". "Ploeg per dag" (right `gegevens.nacalculatie`) says who comes along on which day; the nacalculatie then uses the cost of each person and the travel of the quote. The drawing of the plan is on the work order and on the Werkbon in the mobile app. The printed werkbon leaves material, situation and hours of posts out.
+
 Bewaking check `werkorder-dubbel-afgeboekt` (DoubleBookedStock, read-only, Melding: TAK-0185) names old work orders that Gereed booked off more than planned; book a Correctie on the article.

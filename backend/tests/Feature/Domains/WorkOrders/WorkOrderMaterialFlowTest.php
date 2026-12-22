@@ -210,7 +210,7 @@ final class WorkOrderMaterialFlowTest extends TestCase
     public function test_a_work_order_next_to_an_order_of_the_same_quote_is_only_the_labour(): void
     {
         $quote = $this->acceptedQuote();
-        $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $order = $this->orderFromOldQuote($quote);
         $this->assertIsString($order);
         $this->assertReserved(2.0);
         $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated()
@@ -419,7 +419,7 @@ final class WorkOrderMaterialFlowTest extends TestCase
         // The quote line only has a code; the order finds the article with it.
         $quote = $this->acceptedQuote('2,5', false);
         $this->assertSame(0, DB::table('quote_lines')->where('quote_id', $quote)->whereNotNull('article_id')->count());
-        $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $order = $this->orderFromOldQuote($quote);
         $this->assertSame(7.5, $this->onHand());
         $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => 250])->assertCreated();
@@ -544,5 +544,15 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    /** The sales order of a quote from before the kinds (ADR 0172): converted first, marked Installatie by the migration. */
+    private function orderFromOldQuote(string $quote): mixed
+    {
+        DB::table('quotes')->where('id', $quote)->update(['kind' => 'handel']);
+        $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        DB::table('quotes')->where('id', $quote)->update(['kind' => 'installatie']);
+
+        return $order;
     }
 }

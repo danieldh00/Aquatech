@@ -47,3 +47,8 @@ export function inputToFactor(text: string): string | null {
   const value = text.trim().replace(',', '.')
   return value === '' ? null : value
 }
+
+/** Whole hundredths that are not money (minutes, hours, kilometres) as short text: 1500 is "15", 750 is "7,5". */
+export function numberToInput(hundredths: number | null | undefined): string {
+  return centsToInput(hundredths).replace(/,00$/, '').replace(/(,\d)0$/, '$1')
+}

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -19,11 +20,11 @@ final class ListOrdersController
     {
         $query = self::filtered($request, WebOrder::query()->select(WebOrder::LIST_COLUMNS));
 
-        $page = $query->orderByDesc('created_at')->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
+        $page = DocumentKind::select($query, 'web_orders')->orderByDesc('created_at')->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
         $data = [];
         foreach ($page->items() as $order) {
-            $data[] = OrderData::summary($order);
+            $data[] = [...OrderData::summary($order), ...DocumentKind::of($order)];
         }
 
         return new JsonResponse([
@@ -64,7 +65,7 @@ final class ListOrdersController
             $query->where('status', $status);
         }
 
-        return $query;
+        return DocumentKind::filter($query, 'web_orders', $request->salesKind());
     }
 
     /**

@@ -73,7 +73,7 @@ function polygonArea(points) {
  * @param {object} plan Plangegevens.
  * @param {object} lib { Catalog, Hydraulics, BOM } uit de plannerkern.
  * @param {object} [profile] Bedrijfsprofiel in euro's: hourlyRate, markupPct, vatRate, callOutFee.
- * @returns {{lines: object[], summary: object, warnings: string[]}} De regels, een samenvatting van het plan en waarschuwingen.
+ * @returns {{lines: object[], summary: object, warnings: string[], missing: object[]}} De regels, een samenvatting van het plan, waarschuwingen en de onderdelen zonder eigen artikel.
  */
 export function fromPlan(plan, lib, profile = {}) {
   const { Catalog, Hydraulics, BOM } = lib;
@@ -138,19 +138,23 @@ export function fromPlan(plan, lib, profile = {}) {
    * Voegt een arbeidsregel toe (alleen bij meer dan 0 uur, afgerond op een kwartier).
    * @param {string} description Omschrijving.
    * @param {number} hours Aantal uren.
+   * @param {string} norm Fixed name of the norm, to recognise the row when the plan changes.
+   * @param {RegExp} [covers] Codes of the articles this work belongs to; their own installation time replaces the row.
    */
-  const labor = (description, hours) => {
-    if (hours > 0) lines.push({ id: nextId(), section: 'arbeid', code: '', description, qty: roundUpToQuarter(hours), unit: 'uur', price: rate, vat });
+  const labor = (description, hours, norm, covers) => {
+    if (!(hours > 0)) return;
+    const codes = covers ? rows.filter((row) => covers.test(row.code)).map((row) => row.code) : [];
+    lines.push({ id: nextId(), section: 'arbeid', code: '', description, qty: roundUpToQuarter(hours), unit: 'uur', price: rate, vat, norm, covers: codes });
   };
-  labor(`Sproeiers plaatsen, aansluiten en afstellen (${sprinklers} st)`, sprinklers * LABOR.sprinkler);
-  labor(`Sleuven graven, leidingen leggen en aanvullen (${formatNumber(pipeM)} m)`, pipeM * LABOR.trenchPerM);
-  labor(`Ventielkast plaatsen en ventielen aansluiten (${valves} ${valves === 1 ? 'ventiel' : 'ventielen'})`, boxes * LABOR.valveBox + valves * LABOR.valve);
-  if (valves) labor(`Beregeningscomputer plaatsen, stuurkabel aanleggen en programmeren (${formatNumber(cableM)} m kabel)`, LABOR.controller + cableM * LABOR.cablePerM);
-  labor(`Druppelslang leggen en vastzetten (${formatNumber(dripM)} m)`, dripM * LABOR.dripPerM);
-  labor(`Druppelaars met microbuis plaatsen (${drippers} st)`, drippers * LABOR.dripper);
-  if (valves) labor('Wateraansluiting met hoofdafsluiter, filter en terugstroombeveiliging', LABOR.connection);
-  labor(`Waterpunten plaatsen (${outlets} st)`, outlets * LABOR.outlet);
-  if (valves) labor('Inregelen, testen en oplevering met uitleg', LABOR.commissioning + valves * LABOR.commissioningPerZone);
+  labor(`Sproeiers plaatsen, aansluiten en afstellen (${sprinklers} st)`, sprinklers * LABOR.sprinkler, 'sprinkler', /^(SPR|ROT|TURB)-/);
+  labor(`Sleuven graven, leidingen leggen en aanvullen (${formatNumber(pipeM)} m)`, pipeM * LABOR.trenchPerM, 'trench', /^PE-/);
+  labor(`Ventielkast plaatsen en ventielen aansluiten (${valves} ${valves === 1 ? 'ventiel' : 'ventielen'})`, boxes * LABOR.valveBox + valves * LABOR.valve, 'valve', /^(VAL-24V|BOX-)/);
+  if (valves) labor(`Beregeningscomputer plaatsen, stuurkabel aanleggen en programmeren (${formatNumber(cableM)} m kabel)`, LABOR.controller + cableM * LABOR.cablePerM, 'controller', /^(CTRL-|CAB-(7|13)$)/);
+  labor(`Druppelslang leggen en vastzetten (${formatNumber(dripM)} m)`, dripM * LABOR.dripPerM, 'drip', /^DRIP-16$/);
+  labor(`Druppelaars met microbuis plaatsen (${drippers} st)`, drippers * LABOR.dripper, 'dripper', /^DRIPPER-/);
+  if (valves) labor('Wateraansluiting met hoofdafsluiter, filter en terugstroombeveiliging', LABOR.connection, 'connection');
+  labor(`Waterpunten plaatsen (${outlets} st)`, outlets * LABOR.outlet, 'outlet', /^OUTLET$/);
+  if (valves) labor('Inregelen, testen en oplevering met uitleg', LABOR.commissioning + valves * LABOR.commissioningPerZone, 'commissioning');
 
   const callOut = round2(clampNumber(profile.callOutFee, 0, 100000));
   if (callOut > 0) lines.push({ id: nextId(), section: 'overig', code: '', description: 'Voorrijkosten', qty: 1, unit: 'post', price: callOut, vat });
@@ -169,5 +173,6 @@ export function fromPlan(plan, lib, profile = {}) {
     zones: planState.calc ? planState.calc.zones.filter((zone) => !zone.empty).length : 0,
     level: level ? level.label : '',
   };
-  return { lines, summary, warnings };
+  const missing = (rows.missing || []).map((row) => ({ code: row.code, description: row.name, qty: row.qty, unit: row.unit }));
+  return { lines, summary, warnings, missing };
 }

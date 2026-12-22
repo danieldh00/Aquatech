@@ -17,7 +17,7 @@ use Illuminate\Container\Attributes\Bind;
  * @phpstan-import-type Draft from InvoiceBook
  * @phpstan-import-type Links from InvoiceBook
  *
- * @phpstan-type CostingQuote array{id: string, number: string, discount_type: string, discount_bp: int, discount_cents: int, discount_note: string, lines: list<array{section: string, code: string|null, description: string, unit: string|null, quantity_hundredths: int, unit_price_cents: int, amount_cents: int}>}
+ * @phpstan-type CostingQuote array{id: string, number: string, discount_type: string, discount_bp: int, discount_cents: int, discount_note: string, lines: list<array{key: string, section: string, code: string|null, description: string, unit: string|null, quantity_hundredths: int, unit_price_cents: int, amount_cents: int}>}
  */
 #[Bind(QuoteWorkOrderSource::class)]
 interface QuoteSource
@@ -48,7 +48,7 @@ interface QuoteSource
 
     /**
      * The counting lines of the quote with their prices and the discount, for the costing (ADR 0170), or null. Next to a sales
-     * order of the quote only the labour, without the discount.
+     * order of the quote only the labour and the posts, without the discount.
      *
      * @return CostingQuote|null
      */

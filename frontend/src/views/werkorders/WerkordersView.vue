@@ -23,6 +23,7 @@ import {
   type StatusFilter,
   type WorkOrderItem,
 } from '@/api/workorders'
+import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -51,6 +52,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<StatusFilter>('open_all')
+const salesKind = ref<QuoteKind | ''>('')
 const mine = ref(false)
 const includeFinished = ref(false)
 const unlinkedOnly = ref(false)
@@ -73,6 +75,7 @@ const baseColumns = [
   { key: 'customer', label: 'Klant en klus', sortable: true },
   { key: 'planned', label: 'Gepland', sortable: true },
   { key: 'assignee', label: 'Uitvoerder', sortable: true },
+  { key: 'kind', label: 'Soort' },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'progress', label: 'Voortgang', sortable: true },
   { key: 'hours', label: 'Uren', align: 'right' as const, sortable: true },
@@ -137,7 +140,7 @@ function statusQuery(): StatusFilter {
 }
 
 function currentQuery() {
-  return { search: search.value, status: statusQuery(), mine: mine.value, unlinked: unlinkedOnly.value, archive: archive.value }
+  return { search: search.value, status: statusQuery(), mine: mine.value, unlinked: unlinkedOnly.value, archive: archive.value, salesKind: salesKind.value }
 }
 
 // Only the answer of the newest request counts.
@@ -173,7 +176,7 @@ watch(search, () => {
     else page.value = 1
   }, SEARCH_DELAY_MS)
 })
-watch([status, mine, includeFinished, unlinkedOnly, archive], () => {
+watch([status, salesKind, mine, includeFinished, unlinkedOnly, archive], () => {
   selected.value = new Set()
   if (page.value === 1) void load()
   else page.value = 1
@@ -345,6 +348,12 @@ async function restore(id: string): Promise<void> {
         aria-label="Status"
         :options="STATUS_OPTIONS"
       />
+      <UiSelect
+        id="wo-kind"
+        v-model="salesKind"
+        aria-label="Soort"
+        :options="KIND_FILTERS"
+      />
       <label class="wo-check">
         <input
           v-model="mine"
@@ -495,6 +504,9 @@ async function restore(id: string): Promise<void> {
         </template>
         <template #cell-assignee="{ row }">
           {{ row.assignee_name || '–' }}
+        </template>
+        <template #cell-kind="{ row }">
+          {{ row.sales_kind ? QUOTE_KIND_LABELS[row.sales_kind] : '' }}
         </template>
         <template #cell-status="{ row }">
           <UiPill :tone="statusTone(row.status)">

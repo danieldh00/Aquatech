@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Team\SensitiveData;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
@@ -24,12 +25,12 @@ final class ExportOrdersController
     /** @var list<string> */
     public const array ORDER_HEADER = [
         'Nummer', 'Besteld', 'Status', 'Klant', 'Bedrijf', 'E-mail', 'Telefoon', 'Afleveradres', 'Postcode', 'Plaats', 'Factuuradres (indien afwijkend)',
-        'Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Klantgroep', 'Btw-nummer', 'Btw verlegd', 'Verzending', 'Verzendkosten', 'Opmerking', 'Levertijd bij bestellen', 'Volgcode',
+        'Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Klantgroep', 'Btw-nummer', 'Btw verlegd', 'Verzending', 'Verzendkosten', 'Opmerking', 'Levertijd bij bestellen', 'Volgcode', 'Soort',
     ];
 
     public function __invoke(ListOrdersRequest $request, XlsxWriter $writer): Response
     {
-        $orders = ListOrdersController::filtered($request, WebOrder::query()->select(WebOrder::COLUMNS))
+        $orders = DocumentKind::select(ListOrdersController::filtered($request, WebOrder::query()->select(WebOrder::COLUMNS)), 'web_orders')
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)->orderBy('position')])
             ->orderByDesc('created_at')->orderByDesc('number')->limit(self::LIMIT)->get();
 
@@ -56,7 +57,7 @@ final class ExportOrdersController
                 $order->customer_group, $order->vat_number ?? '', $order->vat_shifted ? 'ja' : '',
                 self::SHIPPING_LABELS[$order->shipping_method] ?? $order->shipping_method,
                 ($order->shipping_excl_cents + ($order->vat_shifted ? 0 : $order->shipping_vat_cents)) / 100,
-                $order->note ?? '', $order->eta['text'] ?? '', implode(', ', $codes[$order->id] ?? []),
+                $order->note ?? '', $order->eta['text'] ?? '', implode(', ', $codes[$order->id] ?? []), DocumentKind::of($order)['sales_kind_label'],
             ];
             foreach ($order->lines as $line) {
                 $lineRows[] = [$order->number, $line->code, $line->name, $line->qty, $line->unit_excl_cents / 100, $line->vat_rate, $line->unit_incl_cents / 100, $line->line_incl_cents / 100];

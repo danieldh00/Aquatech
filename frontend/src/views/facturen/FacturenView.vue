@@ -20,6 +20,7 @@ import {
   type InvoiceStats,
   type StatusFilter,
 } from '@/api/invoices'
+import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -63,6 +64,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<StatusFilter>('')
+const salesKind = ref<QuoteKind | ''>('')
 const from = ref('')
 const to = ref('')
 const page = ref(1)
@@ -83,6 +85,7 @@ const columns = [
   { key: 'number', label: 'Nummer', sortable: true },
   { key: 'date', label: 'Datum', sortable: true },
   { key: 'customer', label: 'Klant', sortable: true },
+  { key: 'kind', label: 'Soort' },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'due', label: 'Vervalt', sortable: true },
   { key: 'excl', label: 'Excl. btw', align: 'right' as const, sortable: true },
@@ -142,7 +145,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchInvoices({ search: search.value, status: status.value, from: from.value, to: to.value, sort: sort.value, page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
+    const result = await fetchInvoices({ search: search.value, status: status.value, salesKind: salesKind.value, from: from.value, to: to.value, sort: sort.value, page: page.value, perPage: pageSize.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     invoices.value = result.data
     total.value = result.total
@@ -167,7 +170,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, from, to, sort], () => {
+watch([status, salesKind, from, to, sort], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -219,7 +222,7 @@ async function exportList(): Promise<void> {
     const sheet = workbook.addWorksheet('Facturen')
     sheet.columns = [
       { header: 'Nummer', width: 16 }, { header: 'Datum', width: 12 }, { header: 'Klant', width: 30 }, { header: 'Status', width: 12 },
-      { header: 'Vervalt', width: 12 }, { header: 'Excl. btw', width: 14 }, { header: 'Totaal', width: 14 }, { header: 'Verstuurd', width: 12 },
+      { header: 'Vervalt', width: 12 }, { header: 'Excl. btw', width: 14 }, { header: 'Totaal', width: 14 }, { header: 'Verstuurd', width: 12 }, { header: 'Soort', width: 12 },
     ]
     sheet.getRow(1).font = { bold: true }
     sheet.views = [{ state: 'frozen', ySplit: 1 }]
@@ -227,6 +230,7 @@ async function exportList(): Promise<void> {
       sheet.addRow([
         invoice.number ?? 'Concept', invoice.invoice_date, invoice.customer_name, invoice.status_label, invoice.due_date,
         invoice.excl_cents / 100, invoice.total_cents / 100, invoice.sent_at === null ? '' : isoDay(invoice.sent_at),
+        invoice.sales_kind === undefined ? '' : QUOTE_KIND_LABELS[invoice.sales_kind],
       ])
     }
     saveBlob(new Blob([await workbook.xlsx.writeBuffer()], { type: XLSX_TYPE }), `facturen_${new Date().toISOString().slice(0, 10)}.xlsx`)
@@ -288,6 +292,13 @@ async function mailSelected(): Promise<void> {
         class="auto"
         aria-label="Status"
         :options="STATUS_FILTERS"
+      />
+      <UiSelect
+        id="f-kind"
+        v-model="salesKind"
+        class="auto"
+        aria-label="Soort"
+        :options="KIND_FILTERS"
       />
       <label>Van
         <UiInput
@@ -416,6 +427,9 @@ async function mailSelected(): Promise<void> {
         </template>
         <template #cell-customer="{ row }">
           <span class="sl-wrap">{{ row.customer_name || '–' }}</span>
+        </template>
+        <template #cell-kind="{ row }">
+          {{ row.sales_kind ? QUOTE_KIND_LABELS[row.sales_kind] : '' }}
         </template>
         <template #cell-status="{ row }">
           <UiPill :tone="statusTone(row)">

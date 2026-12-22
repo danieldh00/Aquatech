@@ -245,7 +245,7 @@ final class WorkOrderCostingTest extends TestCase
             ],
         ])->assertCreated());
         $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
-        $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated();
+        $this->orderFromOldQuote($quote);
         $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated();
 
@@ -281,7 +281,7 @@ final class WorkOrderCostingTest extends TestCase
                 $this->postJson('/api/invoices/'.$open.'/finalize')->assertOk();
             }
             $this->assertSame($deposit === 0 ? 0 : 1, DB::table('invoices')->where('quote_id', $quote)->whereNotNull('deposit')->where('status', 'definitief')->count());
-            $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+            $order = $this->orderFromOldQuote($quote);
             $this->assertIsString($order);
             $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
             if ($orderFirst) {
@@ -335,5 +335,15 @@ final class WorkOrderCostingTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    /** The sales order of a quote from before the kinds (ADR 0172): converted first, marked Installatie by the migration. */
+    private function orderFromOldQuote(string $quote): mixed
+    {
+        DB::table('quotes')->where('id', $quote)->update(['kind' => 'handel']);
+        $order = $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        DB::table('quotes')->where('id', $quote)->update(['kind' => 'installatie']);
+
+        return $order;
     }
 }

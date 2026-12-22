@@ -20,6 +20,7 @@ import WorkOrderMaterialsCard from './WorkOrderMaterialsCard.vue'
 import WorkOrderExtrasCard from './WorkOrderExtrasCard.vue'
 import WorkOrderOtherCostsCard from './WorkOrderOtherCostsCard.vue'
 import WorkOrderSourceCard from './WorkOrderSourceCard.vue'
+import WorkOrderCrewCard from './WorkOrderCrewCard.vue'
 import WorkOrderStockCard from './WorkOrderStockCard.vue'
 import WorkOrderBookingsCard from './WorkOrderBookingsCard.vue'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
@@ -32,6 +33,7 @@ import './workorders.css'
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 // Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
 const WerkorderPrint = defineAsyncComponent(() => import('./WerkorderPrint.vue'))
+const PlanDrawing = defineAsyncComponent(() => import('@/components/plan/PlanDrawing.vue'))
 const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 
 /** One work order (ADR 0080); the state lives in useWorkOrderEditor, the big blocks are their own components. */
@@ -287,6 +289,12 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
       </UiEditArea>
 
       <template v-if="workOrder">
+        <UiCard
+          v-if="workOrder.drawing"
+          title="Tekening"
+        >
+          <PlanDrawing :drawing="workOrder.drawing" />
+        </UiCard>
 
         <UiCard
           v-if="(workOrder.data.zones ?? []).length > 0 || workOrder.data.design"
@@ -346,6 +354,8 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
           <WorkOrderMaterialsCard />
 
           <WorkOrderOtherCostsCard />
+
+          <WorkOrderCrewCard />
 
           <WorkOrderStockCard />
 

@@ -8,6 +8,8 @@ export const beheerScreenModules: Readonly<Record<string, string>> = {
   dpd: 'orderpick',
   mollie: 'webshop',
   'quote-follow-up': 'offerte-opvolging',
+  'installation-templates': 'offertes',
+  'route-service': 'offertes',
   'label-templates': 'etiketten',
   kpis: 'dashboard-cijfers',
   'season-reminders': 'seizoensherinneringen',

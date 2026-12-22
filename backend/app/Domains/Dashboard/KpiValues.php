@@ -2,6 +2,7 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Webshop\Report\SalesReport;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderCosting;
@@ -12,6 +13,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Calculates the value of one KPI: one query each, always filtered on the organisation (amounts in whole cents, ADR
  * 0016). The tables of other domains are read here only for these counts and sums, never written.
+ *
+ * @phpstan-type KindFigure array{profit: int, revenue: int}
+ * @phpstan-type KindFigures array{kinds: array{handel: KindFigure, installatie: KindFigure}, unknown: list<string>}
  */
 final class KpiValues
 {
@@ -20,7 +24,7 @@ final class KpiValues
     /** Most work orders costed for one profit figure (each costing reads a few rows). */
     private const int PROFIT_WORK_ORDERS = 100;
 
-    /** @var array<string, array{profit: int, revenue: int, unknown: list<string>}> */
+    /** @var array<string, KindFigures> */
     private array $profitCache = [];
 
     public function __construct(private readonly Tenancy $tenancy) {}
@@ -98,9 +102,11 @@ final class KpiValues
     private function invoiced(string $from, string $to, string $label): array
     {
         $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->whereIn('status', ['definitief', 'betaald'])->whereBetween('invoice_date', [$from, $to])
-            ->selectRaw('coalesce(sum(excl_cents), 0) as amount, count(*) as count')->first();
+            ->selectRaw('coalesce(sum(excl_cents), 0) as amount, count(*) as count, coalesce(sum(excl_cents) filter (where '.DocumentKind::sql('invoices')." = 'installatie'), 0) as installation")->first();
+        $installation = self::cents($row?->installation);
 
-        return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => 'excl. btw, '.self::count($row?->count).' '.self::plural($row?->count, 'document', 'documenten').' ('.$label.')'];
+        return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => 'excl. btw, '.self::count($row?->count).' '.self::plural($row?->count, 'document', 'documenten')
+            .', handel '.self::euros(self::cents($row?->amount) - $installation).', installatie '.self::euros($installation).' ('.$label.')'];
     }
 
     /** @return array{value: int, unit: string, detail: string} */
@@ -162,22 +168,25 @@ final class KpiValues
      */
     private function profit(string $key, string $from, string $to, string $label): array
     {
-        ['profit' => $profit, 'revenue' => $revenue, 'unknown' => $unknown] = $this->profitFigures($from, $to);
+        ['kinds' => $kinds, 'unknown' => $unknown] = $this->profitFigures($from, $to);
+        $profit = $kinds['handel']['profit'] + $kinds['installatie']['profit'];
+        $revenue = $kinds['handel']['revenue'] + $kinds['installatie']['revenue'];
         $hint = $unknown === [] ? '' : ', niet meegeteld: '.implode(', ', $unknown);
         if ($key === 'marge') {
-            return ['value' => $revenue > 0 ? (int) round($profit * 10000 / $revenue) : 0, 'unit' => 'percent', 'detail' => ($revenue > 0 ? 'van de omzet met bekende kostprijs' : 'nog geen bekende kostprijs').$hint.' ('.$label.')'];
+            return ['value' => $revenue > 0 ? (int) round($profit * 10000 / $revenue) : 0, 'unit' => 'percent', 'detail' => ($revenue > 0 ? 'van de omzet met bekende kostprijs, handel '.self::percent($kinds['handel']).', installatie '.self::percent($kinds['installatie']) : 'nog geen bekende kostprijs').$hint.' ('.$label.')'];
         }
 
-        return ['value' => $profit, 'unit' => 'cents', 'detail' => 'excl. btw, zonder verzendkosten'.$hint.' ('.$label.')'];
+        return ['value' => $profit, 'unit' => 'cents', 'detail' => 'excl. btw, zonder verzendkosten, handel '.self::euros($kinds['handel']['profit']).', installatie '.self::euros($kinds['installatie']['profit']).$hint.' ('.$label.')'];
     }
 
     /**
-     * The profit, the revenue with a known cost price and the not-counted remarks of a period. Computed once per period
-     * for both tiles (the sales report is a heavy build).
+     * The profit and the revenue with a known cost price per kind (Handel = delivered orders, Installatie = work orders,
+     * ADR 0172) and the not-counted remarks of a period. Computed once per period for both tiles (the sales report is a
+     * heavy build); the Excel of "Resultaat per project" uses it too.
      *
-     * @return array{profit: int, revenue: int, unknown: list<string>}
+     * @return KindFigures
      */
-    private function profitFigures(string $from, string $to): array
+    public function profitFigures(string $from, string $to): array
     {
         if (isset($this->profitCache[$from.'|'.$to])) {
             return $this->profitCache[$from.'|'.$to];
@@ -188,8 +197,7 @@ final class KpiValues
         if ($report['truncated']) {
             $unknown[] = 'de webshoprapportage is afgekapt (te veel regels)';
         }
-        $profit = $web['profit_cents'];
-        $revenue = $web['known_revenue_cents'];
+        $installation = ['profit' => 0, 'revenue' => 0];
         if ($web['unknown_qty'] > 0) {
             $unknown[] = rtrim(rtrim(number_format($web['unknown_qty'], 3, ',', '.'), '0'), ',').' webshopstuks zonder inkoopprijs';
         }
@@ -208,8 +216,8 @@ final class KpiValues
 
                 continue;
             }
-            $profit += $result['margin_cents'];
-            $revenue += $result['revenue_cents'];
+            $installation['profit'] += $result['margin_cents'];
+            $installation['revenue'] += $result['revenue_cents'];
         }
         if ($incomplete > 0) {
             $unknown[] = $incomplete.' '.self::plural($incomplete, 'werkorder', 'werkorders').' zonder volledige kostprijs';
@@ -220,7 +228,9 @@ final class KpiValues
             $unknown[] = self::euros($other?->amount).' aan overige facturen zonder kostprijs';
         }
 
-        return $this->profitCache[$from.'|'.$to] = ['profit' => $profit, 'revenue' => $revenue, 'unknown' => $unknown];
+        return $this->profitCache[$from.'|'.$to] = [
+            'kinds' => ['handel' => ['profit' => $web['profit_cents'], 'revenue' => $web['known_revenue_cents']], 'installatie' => $installation], 'unknown' => $unknown,
+        ];
     }
 
     /** @return array{value: int, unit: string, detail: string} */
@@ -270,6 +280,16 @@ final class KpiValues
     private static function euros(mixed $cents): string
     {
         return '€ '.number_format(self::cents($cents) / 100, 2, ',', '.');
+    }
+
+    /**
+     * The margin of a kind as `12,5%`, or a dash without revenue.
+     *
+     * @param  KindFigure  $figure
+     */
+    private static function percent(array $figure): string
+    {
+        return $figure['revenue'] > 0 ? number_format($figure['profit'] * 100 / $figure['revenue'], 1, ',', '.').'%' : '–';
     }
 
     private static function plural(mixed $count, string $one, string $many): string

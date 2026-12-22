@@ -252,15 +252,15 @@ final class SensitiveDataTest extends TestCase
     public function test_quote_settings_keep_the_amounts_someone_does_not_see(): void
     {
         $settings = (array) $this->getJson('/api/quotes/settings')->assertOk()->json();
-        $this->putJson('/api/quotes/settings', ['hourly_cost_cents' => 4100, 'min_margin_bp' => 1500, 'markup_bp' => 700, 'hourly_rate_cents' => 6100] + $settings)->assertOk();
+        $this->putJson('/api/quotes/settings', ['hourly_cost_cents' => 4100, 'min_margin_bp' => 1500, 'markup_bp' => 700, 'hourly_rate_cents' => 6100, 'helpers' => [['name' => 'Hulp', 'cost_rate_cents' => 2000, 'tempo_pct' => 50]]] + $settings)->assertOk();
         $clerk = User::factory()->withRights('instellingen.bewerken', 'offertes.inzien')->withTwoFactor()->create();
         $this->actingAs($clerk);
 
         $seen = (array) $this->getJson('/api/quotes/settings')->assertOk()->json();
         $this->assertSame([], array_intersect(['hourly_cost_cents', 'min_margin_bp', 'markup_bp', 'hourly_rate_cents'], array_keys($seen)));
-        $this->putJson('/api/quotes/settings', ['valid_days' => 45, 'hourly_cost_cents' => 1] + $seen)->assertOk()->assertJsonMissingPath('hourly_cost_cents');
+        $this->putJson('/api/quotes/settings', ['valid_days' => 45, 'hourly_cost_cents' => 1, 'helpers' => [['name' => 'x', 'cost_rate_cents' => 0, 'tempo_pct' => 0]]] + $seen)->assertOk()->assertJsonMissingPath('hourly_cost_cents');
 
-        $this->actingAs($this->admin)->getJson('/api/quotes/settings')->assertOk()->assertJson(['valid_days' => 45, 'hourly_cost_cents' => 4100, 'min_margin_bp' => 1500, 'markup_bp' => 700, 'hourly_rate_cents' => 6100]);
+        $this->actingAs($this->admin)->getJson('/api/quotes/settings')->assertOk()->assertJson(['valid_days' => 45, 'hourly_cost_cents' => 4100, 'min_margin_bp' => 1500, 'markup_bp' => 700, 'hourly_rate_cents' => 6100, 'helpers' => [['name' => 'Hulp', 'cost_rate_cents' => 2000]]]);
     }
 
     /**

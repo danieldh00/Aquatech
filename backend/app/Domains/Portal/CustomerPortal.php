@@ -102,7 +102,7 @@ final class CustomerPortal
             'materials' => array_values(array_map(fn (array $material): array => [
                 'code' => (string) ($material['code'] ?? ''), 'description' => (string) ($material['description'] ?? ''),
                 'quantity_hundredths' => (int) ($material['quantity_hundredths'] ?? 0), 'unit' => (string) ($material['unit'] ?? ''),
-            ], array_filter($data['materials'] ?? [], fn (array $material): bool => (int) ($material['quantity_hundredths'] ?? 0) > 0))),
+            ], array_filter($data['materials'] ?? [], fn (array $material): bool => (int) ($material['quantity_hundredths'] ?? 0) > 0 && WorkOrderData::customerSees($material)))),
             'report' => [
                 'notes' => (string) ($data['report']['notes'] ?? ''),
                 'completed_on' => (string) ($data['report']['completed_on'] ?? ''),

@@ -417,6 +417,7 @@ final class WorkOrdersTest extends TestCase
                 'zones' => [['name' => 'Zone 1', 'kind' => 'Gazon', 'parts' => '3× Rotor', 'flow_lph' => 900, 'pipe_m' => 12.5, 'pressure_bar' => 3.1, 'required_bar' => 2.8, 'ok' => true]],
                 'heads' => [['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0]],
             ]);
+            $mock->shouldReceive('drawing')->andReturn(null);
         });
         $this->mock(QuoteSource::class, function (MockInterface $mock) use ($quoteId): void {
             $mock->shouldReceive('forWorkOrder')->andReturn([

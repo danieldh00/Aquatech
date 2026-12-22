@@ -3,9 +3,10 @@
 namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Articles\Article;
+use App\Domains\Invoices\Http\InvoiceRequest;
 use App\Domains\Planner\Plan;
+use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Quote;
-use App\Domains\Quotes\QuoteLine;
 use App\Domains\Settings\Modules;
 use App\Domains\Team\Role;
 use App\Domains\WorkOrders\WorkOrder;
@@ -51,16 +52,150 @@ final class QuoteFromPlanTest extends TestCase
         Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
 
         $made = $this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated()
-            ->assertJsonPath('status', 'concept')->assertJsonPath('plan_id', $planId)->assertJsonPath('title', 'Tuin Jansen');
+            ->assertJsonPath('status', 'concept')->assertJsonPath('plan_id', $planId)->assertJsonPath('title', 'Tuin Jansen')
+            // Everything waits in "Nog in te delen" (ADR 0172): the customer sees and pays nothing of it yet.
+            ->assertJsonPath('kind', 'installatie')->assertJsonPath('excl_cents', 0)->assertJsonPath('lines', []);
         $quote = Quote::query()->with('lines')->findOrFail($this->idOf($made, 'id'));
-        $material = $quote->lines->where('section', 'materiaal');
-        $labour = $quote->lines->where('section', 'arbeid');
+        $parts = collect(InstallationInput::block($quote->installation ?? [])['unplaced']);
+        $material = $parts->where('kind', 'artikel');
+        $labour = $parts->where('kind', 'arbeid');
         $this->assertNotEmpty($material);
         $this->assertNotEmpty($labour);
-        // Material keeps the price of the own article (cents, from PHP), labour gets the hourly rate of the settings.
-        $this->assertTrue($material->every(fn (QuoteLine $line): bool => $line->article_id !== null && $line->unit_price_cents === 1000));
-        $this->assertTrue($labour->every(fn (QuoteLine $line): bool => $line->unit_price_cents === 5500 && $line->quantity_hundredths % 25 === 0));
+        // Material keeps the price of the own article (cents, from PHP), work comes in hours; no call-out fee.
+        $this->assertTrue($material->every(fn (array $part): bool => $part['article_id'] !== null && $part['unit_price_cents'] === 1000));
+        $this->assertTrue($labour->every(fn (array $part): bool => $part['minutes_hundredths'] === 6000 && $part['quantity_hundredths'] % 25 === 0));
+        $this->assertCount(0, $parts->where('kind', 'kosten'));
+        $result = $made->json('installation.result.unplaced');
+        $this->assertIsArray($result);
+        $this->assertSame($parts->count(), $result['count']);
+        $this->assertGreaterThan(0, $result['amount_cents']);
         $this->assertDatabaseHas('audit_log', ['event' => 'offerte_uit_plan']);
+    }
+
+    public function test_work_with_a_time_on_its_article_does_not_come_twice(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $keys = fn (): array => array_column((array) $this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated()->json('installation.unplaced'), 'plan_key');
+        $this->assertContains('werk:trench', $keys());
+
+        Article::query()->where('code', 'like', 'PE-%')->update(['install_minutes_hundredths' => 600]);
+        $after = $keys();
+        $this->assertNotContains('werk:trench', $after);
+        // Work without an article always comes along.
+        $this->assertContains('werk:connection', $after);
+        $this->assertContains('werk:commissioning', $after);
+    }
+
+    public function test_a_time_on_some_articles_leaves_the_hours_of_the_others(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $make = fn (): TestResponse => $this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated();
+        $parts = fn (TestResponse $made): array => array_column(InstallationInput::block(Quote::query()->findOrFail($this->idOf($made, 'id'))->installation ?? [])['unplaced'], 'quantity_hundredths', 'plan_key');
+        $before = $parts($make());
+        // The work on valves and boxes; only the box gets a time, of 15 minutes.
+        $boxes = array_sum(array_filter($before, static fn (int|string $key): bool => str_starts_with((string) $key, 'artikel:BOX-'), ARRAY_FILTER_USE_KEY));
+        $this->assertGreaterThan(0, $boxes);
+        Article::query()->where('code', 'like', 'BOX-%')->update(['install_minutes_hundredths' => 1500]);
+
+        $made = $make();
+        $after = $parts($made);
+        $this->assertSame($before['werk:valve'] - intdiv($boxes, 4), $after['werk:valve'] ?? null);
+        $this->assertStringContainsString('Niet elk artikel bij dit werk heeft een installatietijd', (string) json_encode($made->json()));
+        Article::query()->where('code', 'like', 'VAL-24V%')->update(['install_minutes_hundredths' => 1500]);
+        $this->assertArrayNotHasKey('werk:valve', $parts($make()));
+    }
+
+    public function test_update_from_the_plan_keeps_the_grouping_and_puts_new_material_in_the_list(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $made = $this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated();
+        $id = $this->idOf($made, 'id');
+        $this->getJson('/api/quotes/'.$id.'/plan-update')->assertOk()->assertExactJson(['changes' => []]);
+
+        // Everything of the plan under one post with a typed amount, and an own post without articles.
+        $this->putJson('/api/quotes/'.$id, ['kind' => 'installatie', 'plan_id' => $planId, 'customer' => ['name' => 'Jansen'], 'installation' => ['unplaced' => []], 'lines' => [
+            ['description' => 'Beregening', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'post', 'post' => ['kind' => 'materiaal_werk', 'amount_cents' => 500000, 'parts' => $made->json('installation.unplaced')]],
+            ['description' => 'Grond- en straatwerk', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'post', 'post' => ['kind' => 'werk', 'expected_minutes_hundredths' => 48000, 'reason' => 'veel wortels']],
+        ]])->assertOk()->assertJsonPath('excl_cents', 500000 + 44000);
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'verzonden'])->assertOk();
+
+        // One sprinkler more in the plan.
+        $plan = Plan::query()->findOrFail($planId);
+        $data = $plan->data;
+        $data['zones'] = [];
+        $sprinklers = is_array($data['sprinklers'] ?? null) ? array_values($data['sprinklers']) : [];
+        $this->assertIsArray($sprinklers[0] ?? null);
+        $data['sprinklers'] = [...$sprinklers, [...$sprinklers[0], 'id' => 'extra', 'x' => 2, 'y' => 2]];
+        $plan->forceFill(['data' => $data])->save();
+
+        // Not without the right on quotes, nor with a plan of a colleague that this user may not see.
+        $this->actingAs(User::factory()->withRights('klanten')->create())->postJson('/api/quotes/'.$id.'/plan-update')->assertForbidden();
+        $seller = User::factory()->withRights('offertes.volledig', 'offertes.alle', 'plannen.inzien')->create();
+        foreach (['getJson', 'postJson'] as $call) {
+            $this->actingAs($seller)->{$call}('/api/quotes/'.$id.'/plan-update')->assertNotFound()->assertJsonPath('code', 'plan_gone');
+        }
+        $this->actingAs($seller)->postJson('/api/quotes', ['plan_id' => $planId, 'lines' => []])->assertUnprocessable()->assertJsonValidationErrorFor('plan_id');
+        $this->actingAs($admin);
+
+        $response = $this->getJson('/api/quotes/'.$id.'/plan-update')->assertOk();
+        $changes = $response->json('changes');
+        $this->assertIsArray($changes);
+        $this->assertNotEmpty($changes);
+        $updated = $this->postJson('/api/quotes/'.$id.'/plan-update')->assertOk()
+            ->assertJsonPath('status', 'concept')
+            ->assertJsonPath('lines.0.post.amount_cents', 500000)
+            ->assertJsonPath('lines.1.description', 'Grond- en straatwerk')
+            ->assertJsonPath('excl_cents', 500000 + 44000);
+        $this->getJson('/api/quotes/'.$id.'/plan-update')->assertOk()->assertExactJson(['changes' => []]);
+        // The quote now holds exactly what the plan asks, over the posts and the list together.
+        $total = [];
+        foreach ([...(array) $updated->json('lines.0.post.parts'), ...(array) $updated->json('installation.unplaced')] as $part) {
+            $clean = InstallationInput::part([...(array) $part, 'quantity_hundredths' => InvoiceRequest::hundredths(is_array($part) && is_string($part['quantity'] ?? null) ? $part['quantity'] : '0')]);
+            $total[(string) $clean['plan_key']] = ($total[(string) $clean['plan_key']] ?? 0) + $clean['quantity_hundredths'];
+        }
+        foreach (array_keys($changes) as $index) {
+            $key = $this->idOf($response, 'changes.'.$index.'.plan_key');
+            $this->assertSame(InvoiceRequest::hundredths($this->idOf($response, 'changes.'.$index.'.after')), $total[$key] ?? 0, $key);
+        }
+        foreach (['verzonden', 'akkoord'] as $status) {
+            $this->postJson('/api/quotes/'.$id.'/status', ['status' => $status])->assertOk();
+        }
+        $this->postJson('/api/quotes/'.$id.'/plan-update')->assertConflict()->assertJsonPath('code', 'locked');
+        $this->app->make('auth')->forgetGuards();
+        $this->postJson('/api/quotes/'.$id.'/plan-update')->assertUnauthorized();
+    }
+
+    public function test_the_drawing_goes_to_the_customer_after_acceptance_and_always_to_the_work_order(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $id = $this->idOf($this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated(), 'id');
+        $this->putJson('/api/quotes/'.$id, ['kind' => 'installatie', 'plan_id' => $planId, 'plan_title' => 'Tuin Jansen', 'customer' => ['name' => 'Jansen'], 'installation' => ['unplaced' => []], 'lines' => [
+            ['description' => 'Beregening', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'post', 'post' => ['kind' => 'werk', 'amount_cents' => 500000]],
+        ]])->assertOk();
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+        $token = substr($url, (int) strpos($url, '#t=') + 3);
+        $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()->assertJsonPath('plan.title', 'Tuin Jansen')->assertJsonPath('plan.drawing', null);
+
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $drawing = $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()
+            ->assertJsonPath('plan.drawing.areas.0.type', 'lawn')->assertJsonPath('plan.drawing.areas.0.points.1', [12, 0])->json('plan.drawing');
+        $this->assertIsArray($drawing);
+        $this->assertNotEmpty($drawing['heads'] ?? null);
+        $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated()->assertJsonPath('drawing', $drawing);
     }
 
     public function test_the_planner_button_needs_the_rights_and_a_visible_plan(): void
@@ -99,7 +234,8 @@ final class QuoteFromPlanTest extends TestCase
         // Not approved: the quote stands apart from the plan, the note says where it came from.
         $this->assertNull($quote->plan_id);
         $this->assertStringContainsString('Tuin Jansen', (string) $quote->internal_note);
-        $this->assertGreaterThan(0, $quote->excl_cents);
+        $this->assertSame('installatie', $quote->kind);
+        $this->assertGreaterThan(0, $made->json('result.structuredContent.nogInTeDelen'));
     }
 
     public function test_plan_omzetten_makes_a_work_order_with_steps_and_only_own_material(): void

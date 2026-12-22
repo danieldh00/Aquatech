@@ -41,6 +41,8 @@ final class CustomerRules
                 }
             }],
             'payment_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            // What a new quote starts with (Melding: TAK-0360); absent = unchanged.
+            'quote_kind' => ['sometimes', 'required', 'string', Rule::in(Customer::QUOTE_KINDS)],
             'document_language' => ['required', 'string', Rule::in(Customer::LANGUAGES)],
         ];
     }

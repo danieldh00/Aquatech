@@ -213,3 +213,9 @@ test('ontwikkelomgeving-run passes only options that servertaak 0023 accepts', (
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('task 042 restarts the stack with the new checkout, for the new allowed host (Melding: TAK-0364)', () => {
+  assert.ok(taskIds().includes('042-kaartdienst-toestaan'));
+  const body = /^hosttask_042_kaartdienst_toestaan\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  assert.match(body, /hosttask_036_queue_meer_geheugen/);
+});

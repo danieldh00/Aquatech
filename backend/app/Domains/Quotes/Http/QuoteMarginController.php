@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes\Http;
 
+use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteMargin;
 use Illuminate\Http\JsonResponse;
@@ -15,9 +16,8 @@ final class QuoteMarginController
 {
     public function __invoke(QuoteRequest $request, QuoteBook $book, QuoteMargin $margin): JsonResponse
     {
-        $draft = $request->draft();
-        $totals = $book->preview($draft);
+        ['quote' => $quote, 'lines' => $lines] = $book->work($request->draft());
 
-        return new JsonResponse($margin->of($draft['lines'] ?? [], $totals['subtotal_cents'], $totals['excl_cents']), 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse($margin->of($lines, $quote->subtotal_cents, $quote->excl_cents, InstallationCalculator::travelOf($quote->installation)), 200, ['Cache-Control' => 'no-store']);
     }
 }

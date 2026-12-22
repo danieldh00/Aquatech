@@ -59,7 +59,7 @@ final class WorkOrderOnAcceptance implements ShouldQueue
             return;
         }
         if ($labourOnly) {
-            $quote['lines'] = array_values(array_filter($quote['lines'], static fn (array $line): bool => $line['section'] === 'arbeid'));
+            $quote['lines'] = array_values(array_filter($quote['lines'], static fn (array $line): bool => in_array($line['section'], ['arbeid', 'post'], true)));
             if ($quote['lines'] === []) {
                 return;
             }

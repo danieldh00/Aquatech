@@ -30,6 +30,7 @@ import {
   updateWorkOrder,
   WORK_ORDER_STATUSES,
   workOrderDate,
+  type CrewMember,
   type OtherCost,
   type PlannedMaterial,
   type StaffMember,
@@ -40,6 +41,7 @@ import {
   type WorkOrder,
   type WorkOrderInput,
   type WorkOrderStep,
+  type WorkPost,
 } from '@/api/workorders'
 import type { ExtraArticle } from '@/api/workorder-extras'
 import type { SortState } from '@/components/ui/sort'
@@ -288,6 +290,10 @@ export function useWorkOrderEditor() {
   const stepList = ref<WorkOrderStep[]>([])
   const materialList = ref<PlannedMaterial[]>([])
   const otherCostList = ref<OtherCost[]>([])
+  const postList = ref<WorkPost[]>([])
+  const crewList = ref<CrewMember[]>([])
+  /** A post is ticked "geen materiaal" by the Beheerder only. */
+  const canTickPost = can('beheer')
   const PHASES = [
     { key: 'voorbereiding', label: 'Voorbereiding' },
     { key: 'uitvoering', label: 'Uitvoering' },
@@ -301,7 +307,7 @@ export function useWorkOrderEditor() {
 
   /** Adds an empty step to a phase. */
   function addStep(phase: string): void {
-    stepList.value.push({ id: crypto.randomUUID().slice(0, 8), phase, title: '', details: '', hours: 0, actual_hours: null, done: false })
+    stepList.value.push({ id: crypto.randomUUID().slice(0, 8), phase, title: '', details: '', hours: 0, actual_hours: null, done: false, post_id: '' })
   }
 
   /** Removes a step from the list (saved with Opslaan). */
@@ -315,16 +321,16 @@ export function useWorkOrderEditor() {
     return value.trim() === '' || !Number.isFinite(number) ? null : Math.max(0, number)
   }
 
-  /** Adds a planned material: an article (reserved after saving), or an empty line. */
-  function addPlannedMaterial(article?: ExtraArticle): void {
+  /** Adds a planned material: an article (reserved after saving), or an empty line; behind an installation post when one is given. */
+  function addPlannedMaterial(article?: ExtraArticle, postId = ''): void {
     materialList.value.push({
       id: crypto.randomUUID().slice(0, 8), article_id: article?.id ?? null, code: article?.code ?? '', description: article?.name ?? '', quantity_hundredths: 100,
-      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false,
+      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false, post_id: postId, note: '',
     })
   }
 
   function addOtherCost(): void {
-    otherCostList.value.push({ id: crypto.randomUUID().slice(0, 8), description: '', quantity_hundredths: 100, unit_price_cents: 0, vat_rate: 21 })
+    otherCostList.value.push({ id: crypto.randomUUID().slice(0, 8), description: '', quantity_hundredths: 100, unit_price_cents: 0, vat_rate: 21, post_id: '' })
   }
 
   /** Removes a line of other costs (saved with Opslaan). */
@@ -348,6 +354,8 @@ export function useWorkOrderEditor() {
     // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
     if (keepInput) return
     stepList.value = current.data.steps.map((step) => ({ ...step }))
+    postList.value = current.data.posts.map((post) => ({ ...post }))
+    crewList.value = current.data.crew_days.map((member) => ({ ...member, days: [...member.days] }))
     materialList.value = current.data.materials.map((material) => ({ ...material }))
     otherCostList.value = current.data.other_costs.map((cost) => ({ ...cost }))
     form.title = current.title
@@ -509,6 +517,8 @@ export function useWorkOrderEditor() {
       steps: stepList.value,
       materials: materialList.value,
       ...(canPrice ? { other_costs: otherCostList.value } : {}),
+      ...(canTickPost && postList.value.length > 0 ? { posts: postList.value } : {}),
+      ...(canCost && workOrder.value?.data.travel ? { crew_days: crewList.value } : {}),
       report: { notes: reportForm.notes, completed_on: reportForm.completedOn || null, signed_by: reportForm.signedBy },
     }
     if (canPlan) {
@@ -782,6 +792,9 @@ export function useWorkOrderEditor() {
   const isConflict = computed(() => saving.error.value !== null && saving.error.value.includes('gewijzigd'))
 
   return {
+    postList,
+    crewList,
+    canTickPost,
     route,
     router,
     id,

@@ -6,6 +6,7 @@ use App\Domains\Quotes\QuoteMargin;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
 
@@ -84,7 +85,11 @@ final class QuoteMarginTest extends TestCase
         $this->article('SP-01', 400);
         $this->actingAs(User::factory()->admin()->create());
         $created = $this->postJson('/api/quotes', $this->draft())->assertCreated();
-        $content = (string) $created->getContent();
+        // The crew with its own cost is a separate block for the right Nacalculatie (ADR 0172, SensitiveDataTest).
+        $quote = $created->json();
+        $this->assertIsArray($quote);
+        $quote = Arr::except($quote, ['installation.own_crew', 'installation.result.own_crew_result', 'installation.result.crew_prices']);
+        $content = (string) json_encode($quote);
 
         $this->assertStringNotContainsString('margin', $content);
         $this->assertStringNotContainsString('cost_', $content);

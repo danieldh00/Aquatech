@@ -185,7 +185,7 @@ final class DashboardKpisTest extends TestCase
         // This month, excl. VAT, credit subtracted: 100 + 200 - 50 + 25.
         $this->assertSame(27500, $tiles['omzet']['value']);
         $this->assertSame('Deze maand', $tiles['omzet']['period']);
-        $this->assertSame('excl. btw, 4 documenten (deze maand)', $tiles['omzet']['detail']);
+        $this->assertSame('excl. btw, 4 documenten, handel € 275,00, installatie € 0,00 (deze maand)', $tiles['omzet']['detail']);
         $this->assertSame(1, $tiles['offertes']['value']);
         $this->assertSame('€ 1.000,00 excl. btw wacht op antwoord', $tiles['offertes']['detail']);
         $this->assertSame('/facturen', $tiles['openstaand']['route']);

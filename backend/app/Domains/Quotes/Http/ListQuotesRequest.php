@@ -16,7 +16,7 @@ final class ListQuotesRequest extends FormRequest
 
     /** The sortable columns of the overview: the key of the screen and the database column behind it. */
     public const array SORTS = [
-        'number' => 'number', 'title' => 'title', 'status' => 'status', 'excl' => 'excl_cents', 'incl' => 'total_cents',
+        'number' => 'number', 'title' => 'title', 'status' => 'status', 'kind' => 'kind', 'excl' => 'excl_cents', 'incl' => 'total_cents',
         'valid' => 'valid_until', 'updated' => 'updated_at',
     ];
 
@@ -28,6 +28,7 @@ final class ListQuotesRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(array_keys(Quote::STATUSES))],
+            'kind' => ['nullable', Rule::in(array_keys(Quote::KINDS))],
             'source' => ['nullable', Rule::in([Quote::SOURCE_WEBSHOP])],
             'archived' => ['nullable', 'boolean'],
             'archive' => ['nullable', Rule::in(['verberg', 'toon', 'alleen'])],

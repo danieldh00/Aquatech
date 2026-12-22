@@ -8,6 +8,8 @@ export interface ArticleFormState {
   revenueGroup: string
   weight: string
   unitContent: string
+  /** Installation time per unit in minutes; empty = that of the group or category. */
+  installMinutes: string
   stockManaged: boolean
   supplierDelivers: boolean
   noCustomerDiscount: boolean

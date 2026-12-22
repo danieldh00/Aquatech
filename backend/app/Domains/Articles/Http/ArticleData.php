@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticlePackaging;
+use App\Domains\Articles\InstallationTimes;
 use App\Domains\Articles\PriceProposals;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\SubItems\SubItemLinks;
@@ -78,6 +79,9 @@ final class ArticleData
             'stock_managed' => $article->stock_managed,
             'supplier_delivers' => $article->supplier_delivers,
             'no_customer_discount' => $article->no_customer_discount,
+            'install_minutes_hundredths' => $article->install_minutes_hundredths,
+            // What applies without an own time: that of the article group or category (Melding: TAK-0362).
+            'install_minutes_inherited' => app(InstallationTimes::class)->inherited($article),
             'stock_display' => $article->stock_display,
             'stock_display_days' => $article->stock_display_days,
             'specifications' => $article->specifications,

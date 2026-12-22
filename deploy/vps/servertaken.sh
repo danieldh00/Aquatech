@@ -161,6 +161,10 @@ vpstask_007_servertaken_zelfde_commit() { # Melding: TAK-0336: 0002 only starts 
   grep -q 'image_commit' "$STACK_DIR/repo/ops/servertaken/lib.sh" || die "de servertaken van $STACK zijn niet bijgewerkt"
 }
 
+# Melding: TAK-0364: api.heigit.org is a new allowed host (alias in compose.yaml), so the stack restarts once with the new
+# checkout. The same step as 004.
+vpstask_008_kaartdienst_toestaan() { vpstask_004_stack_starten; }
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")

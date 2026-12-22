@@ -33,6 +33,10 @@ const designLine = computed(() => {
   return parts.filter((part) => part !== '').join(' · ')
 })
 
+/** Behind an installation post stands what the customer who signs this sheet never sees: material, situation and hours (ADR 0172). */
+const materials = computed(() => props.workOrder.data.materials.filter((material) => material.post_id === ''))
+const hasPosts = computed(() => props.workOrder.data.posts.length > 0)
+
 const plannedHours = computed(() => props.workOrder.data.steps.reduce((sum, step) => sum + step.hours, 0))
 
 /** The steps of one phase. */
@@ -78,7 +82,7 @@ function hoursText(value: number | null): string {
             <td>Ploeg</td>
             <td>{{ workOrder.crew }}</td>
           </tr>
-          <tr>
+          <tr v-if="!hasPosts">
             <td>Geplande uren</td>
             <td>{{ plannedHours.toLocaleString('nl-NL') }} u</td>
           </tr>
@@ -221,62 +225,64 @@ function hoursText(value: number | null): string {
             <td>
               {{ step.title }}
               <div
-                v-if="step.details"
+                v-if="step.details && step.post_id === ''"
                 class="wo-print__note"
               >
                 {{ step.details }}
               </div>
             </td>
             <td class="num">
-              {{ hoursText(step.hours) }}
+              {{ step.post_id === '' ? hoursText(step.hours) : '' }}
             </td>
             <td class="num">
-              {{ hoursText(step.actual_hours) }}
+              {{ step.post_id === '' ? hoursText(step.actual_hours) : '' }}
             </td>
           </tr>
         </template>
       </tbody>
     </table>
 
-    <h2>Materialen</h2>
-    <table class="wo-print__lines">
-      <thead>
-        <tr>
-          <th />
-          <th>Omschrijving</th>
-          <th class="num">
-            Aantal
-          </th>
-          <th>Eenh.</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="material in workOrder.data.materials"
-          :key="material.id"
-        >
-          <td class="wo-print__box">
-            <span>{{ material.picked ? '✓' : '' }}</span>
-          </td>
-          <td>
-            {{ material.description }}
-            <span
-              v-if="material.code"
-              class="wo-print__note"
-            >{{ material.code }}</span>
-          </td>
-          <td class="num">
-            {{ formatHundredths(material.quantity_hundredths) }}
-          </td>
-          <td>{{ material.unit }}</td>
-        </tr>
-        <tr v-if="workOrder.data.materials.length === 0">
-          <td colspan="4">
-            Geen materialen.
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <template v-if="!hasPosts || materials.length > 0">
+      <h2>Materialen</h2>
+      <table class="wo-print__lines">
+        <thead>
+          <tr>
+            <th />
+            <th>Omschrijving</th>
+            <th class="num">
+              Aantal
+            </th>
+            <th>Eenh.</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="material in materials"
+            :key="material.id"
+          >
+            <td class="wo-print__box">
+              <span>{{ material.picked ? '✓' : '' }}</span>
+            </td>
+            <td>
+              {{ material.description }}
+              <span
+                v-if="material.code"
+                class="wo-print__note"
+              >{{ material.code }}</span>
+            </td>
+            <td class="num">
+              {{ formatHundredths(material.quantity_hundredths) }}
+            </td>
+            <td>{{ material.unit }}</td>
+          </tr>
+          <tr v-if="materials.length === 0">
+            <td colspan="4">
+              Geen materialen.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </template>
 
     <div class="wo-print__end">
       <h2>Oplevering</h2>
