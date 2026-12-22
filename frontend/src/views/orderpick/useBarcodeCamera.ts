@@ -1,8 +1,10 @@
 import { nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
 
 /**
- * Reads barcodes with the camera where the browser has the Barcode Detection API (hand scanners keep working through the
- * text field). `onCode` gets every new code once; the same code in view is not repeated until another one (or none) is seen.
+ * Reads barcodes and QR codes with the camera (hand scanners keep working through the text field). Browsers with the
+ * Barcode Detection API (Chrome on Android) read natively; iOS Safari has none, so there the same API comes from a
+ * WebAssembly decoder that is loaded only when the camera is switched on (Melding: TAK-0342). `onCode` gets every new
+ * code once; the same code in view is not repeated until another one (or none) is seen.
  */
 
 interface DetectedBarcode {
@@ -12,6 +14,22 @@ interface BarcodeDetectorLike {
   detect(source: HTMLVideoElement): Promise<DetectedBarcode[]>
 }
 type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike
+
+/** Every format a label or product can carry: the old 1D stickers and the QR codes of the new labels. */
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
+
+/** The browser's own detector, or the WebAssembly one (own file, no CDN: the CSP only allows the own origin). */
+async function createDetector(): Promise<BarcodeDetectorLike> {
+  if ('BarcodeDetector' in window) {
+    return new (window as unknown as { BarcodeDetector: BarcodeDetectorConstructor }).BarcodeDetector({ formats: FORMATS })
+  }
+  const [{ BarcodeDetector, prepareZXingModule }, { default: wasmUrl }] = await Promise.all([
+    import('barcode-detector/ponyfill'),
+    import('zxing-wasm/reader/zxing_reader.wasm?url'),
+  ])
+  await prepareZXingModule({ overrides: { locateFile: (path, prefix) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) }, fireImmediately: true })
+  return new BarcodeDetector({ formats: FORMATS as never })
+}
 
 export interface BarcodeCamera {
   supported: boolean
@@ -23,7 +41,7 @@ export interface BarcodeCamera {
 }
 
 export function useBarcodeCamera(onCode: (code: string) => void): BarcodeCamera {
-  const supported = typeof window !== 'undefined' && 'BarcodeDetector' in window && typeof navigator !== 'undefined' && 'mediaDevices' in navigator
+  const supported = typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'mediaDevices' in navigator
   const on = ref(false)
   const video = ref<HTMLVideoElement | null>(null)
   const error = ref<string | null>(null)
@@ -31,9 +49,13 @@ export function useBarcodeCamera(onCode: (code: string) => void): BarcodeCamera 
   let timer: ReturnType<typeof setInterval> | undefined
   let lastCode = ''
 
+  /** A function, so a switch-off during an `await` is not narrowed away by the compiler. */
+  function cameraIsOn(): boolean {
+    return stream !== null
+  }
+
   async function start(): Promise<void> {
     if (!supported) return
-    const Detector = (window as unknown as { BarcodeDetector: BarcodeDetectorConstructor }).BarcodeDetector
     error.value = null
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
@@ -46,7 +68,15 @@ export function useBarcodeCamera(onCode: (code: string) => void): BarcodeCamera 
     if (video.value === null) return
     video.value.srcObject = stream
     await video.value.play().catch(() => undefined)
-    const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] })
+    let detector: BarcodeDetectorLike
+    try {
+      detector = await createDetector()
+    } catch {
+      stop()
+      error.value = 'De scanner kon niet worden geladen. Controleer de verbinding of gebruik de scanner.'
+      return
+    }
+    if (!cameraIsOn()) return // switched off while the decoder was loading
     timer = setInterval(() => {
       const element = video.value
       if (element === null || element.readyState < 2) return
