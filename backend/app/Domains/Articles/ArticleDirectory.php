@@ -483,6 +483,55 @@ final class ArticleDirectory
     }
 
     /**
+     * Ids by name of the articles that can be sold in this category and the ones below it; a sub-article without a category
+     * counts in that of its article group.
+     *
+     * @return list<string>
+     */
+    public function sellableIn(string $categoryId, int $limit): array
+    {
+        $wanted = CategoryScope::withChildren([$categoryId]) ?? [];
+        $query = Article::query()->where('is_group', false)->whereNull('archived_at')->whereNotNull('sale_price_cents')
+            ->where(static fn (Builder $scope): Builder => $scope->whereIn('category_id', $wanted)
+                ->orWhere(static fn (Builder $sub): Builder => $sub->whereNull('category_id')->whereIn('group_id', Article::query()->whereIn('category_id', $wanted)->select('id'))));
+
+        return array_values(array_filter($query->orderBy('name')->orderBy('code')->limit($limit)->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
+     * Per article which of $targets are in its "Past bij" list. The list is kept on the article group or a loose article, so
+     * a sub-article follows its group on both sides.
+     *
+     * @param  list<string>  $articleIds
+     * @param  list<string>  $targets
+     * @return array<string, list<string>>
+     */
+    public function fitting(array $articleIds, array $targets): array
+    {
+        if ($articleIds === [] || $targets === []) {
+            return [];
+        }
+        $groups = [];
+        foreach (Article::query()->whereIn('id', [...$articleIds, ...$targets])->get(['id', 'group_id']) as $article) {
+            $groups[$article->id] = $article->group_id ?? $article->id;
+        }
+        $links = [];
+        foreach (ArticleRelated::query()->whereIn('article_id', array_values(array_unique($groups)))->get(['article_id', 'related_id']) as $link) {
+            $links[$link->article_id][$link->related_id] = true;
+        }
+        $fits = [];
+        foreach ($articleIds as $id) {
+            foreach ($targets as $target) {
+                if (isset($groups[$id], $groups[$target], $links[$groups[$id]][$groups[$target]])) {
+                    $fits[$id][] = $target;
+                }
+            }
+        }
+
+        return $fits;
+    }
+
+    /**
      * Sets the internal transport cost per unit of an article (Melding: TAK-0007): only recorded, it changes no price.
      * Call inside the transaction of the caller.
      */

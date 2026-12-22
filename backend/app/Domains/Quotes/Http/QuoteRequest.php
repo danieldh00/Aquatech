@@ -129,7 +129,7 @@ class QuoteRequest extends FormRequest
             'lines.*.price_manual' => ['nullable', 'boolean'],
             'lines.*.minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationInput::MAX_MINUTES],
             'lines.*.time_manual' => ['nullable', 'boolean'],
-            'lines.*.post' => ['nullable', 'array:kind,situation,situation_text,quantity,unit,unit_minutes_hundredths,expected_minutes_hundredths,expected_basis_hundredths,reason,amount_cents,links,parts'],
+            'lines.*.post' => ['nullable', 'array:kind,situation,situation_text,quantity,unit,unit_minutes_hundredths,expected_minutes_hundredths,expected_basis_hundredths,reason,amount_cents,links,parts,choices,time_choice,rows'],
             'lines.*.post.kind' => ['nullable', Rule::in(['materiaal_werk', 'werk'])],
             'lines.*.post.situation' => ['nullable', Rule::in(array_keys(InstallationInput::SITUATIONS))],
             'lines.*.post.situation_text' => ['nullable', 'string', 'max:300'],
@@ -143,6 +143,11 @@ class QuoteRequest extends FormRequest
             'lines.*.post.links' => ['nullable', 'array', 'max:'.QuoteBook::MAX_LINES],
             'lines.*.post.links.*' => ['string', 'max:40'],
             ...self::partRules('lines.*.post.parts'),
+            ...self::choiceRules('lines.*.post'),
+            'lines.*.post.rows' => ['nullable', 'array', 'max:'.InstallationInput::MAX_ROWS],
+            'lines.*.post.rows.*' => ['array:key,quantity_hundredths'],
+            'lines.*.post.rows.*.key' => ['required', 'string', 'max:40'],
+            'lines.*.post.rows.*.quantity_hundredths' => ['required', 'integer', 'min:0', 'max:100000000'],
         ];
 
         // What someone does not see, that person does not change: the crew stays as it is stored.
@@ -158,7 +163,7 @@ class QuoteRequest extends FormRequest
     {
         return [
             $list => ['nullable', 'array', 'max:'.$max],
-            $list.'.*' => ['array:key,kind,article_id,code,description,quantity,unit,unit_price_cents,price_manual,minutes_hundredths,time_manual,note,plan_key'],
+            $list.'.*' => ['array:key,kind,article_id,code,description,quantity,unit,unit_price_cents,price_manual,minutes_hundredths,time_manual,note,plan_key,row,choice,per_unit_hundredths'],
             $list.'.*.key' => ['nullable', 'string', 'max:40'],
             $list.'.*.kind' => ['required', Rule::in(['artikel', 'kosten', 'arbeid'])],
             $list.'.*.article_id' => ['nullable', 'uuid'],
@@ -172,6 +177,32 @@ class QuoteRequest extends FormRequest
             $list.'.*.time_manual' => ['nullable', 'boolean'],
             $list.'.*.note' => ['nullable', 'string', 'max:300'],
             $list.'.*.plan_key' => ['nullable', 'string', 'max:80'],
+            $list.'.*.row' => ['nullable', 'string', 'max:40'],
+            $list.'.*.choice' => ['nullable', 'string', 'max:40'],
+            $list.'.*.per_unit_hundredths' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+        ];
+    }
+
+    /**
+     * The rules of the choice fields of a template, or of the post made with it (Melding: TAK-0367).
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function choiceRules(string $owner): array
+    {
+        $list = $owner.'.choices';
+
+        return [
+            $list => ['nullable', 'array', 'max:'.InstallationInput::MAX_CHOICES],
+            $list.'.*' => ['array:key,name,category_id,article_ids,default_article_id,quantity_hundredths'],
+            $list.'.*.key' => ['required', 'string', 'max:40'],
+            $list.'.*.name' => ['required', 'string', 'max:60'],
+            $list.'.*.category_id' => ['nullable', 'uuid'],
+            $list.'.*.article_ids' => ['nullable', 'array', 'max:'.InstallationInput::MAX_CHOICE_ARTICLES],
+            $list.'.*.article_ids.*' => ['uuid'],
+            $list.'.*.default_article_id' => ['nullable', 'uuid'],
+            $list.'.*.quantity_hundredths' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            $owner.'.time_choice' => ['nullable', 'string', 'max:40'],
         ];
     }
 

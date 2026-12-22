@@ -5,6 +5,7 @@ use App\Domains\Quotes\Http\ArticleFactsController;
 use App\Domains\Quotes\Http\CopyQuoteController;
 use App\Domains\Quotes\Http\DeleteQuoteController;
 use App\Domains\Quotes\Http\DocumentChainController;
+use App\Domains\Quotes\Http\InstallationChoicesController;
 use App\Domains\Quotes\Http\InstallationTemplatesController;
 use App\Domains\Quotes\Http\InvoiceQuoteController;
 use App\Domains\Quotes\Http\ListQuotesController;
@@ -50,6 +51,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::put('/installation-templates', [InstallationTemplatesController::class, 'save'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.installation-templates.save');
     Route::delete('/installation-templates/{template}', [InstallationTemplatesController::class, 'destroy'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.installation-templates.destroy');
     Route::post('/installation-templates/{template}/post', [InstallationTemplatesController::class, 'post'])->name('quotes.installation-templates.post');
+    Route::post('/installation-choices', InstallationChoicesController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.installation-choices');
     Route::post('/article-facts', ArticleFactsController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.article-facts');
     Route::put('/article-times/{article}', SaveInstallTimeController::class)->whereUuid('article')->middleware('right:artikelen.bewerken')->name('quotes.article-times');
     Route::post('/travel-time', TravelTimeController::class)->middleware('throttle:20,1,offerte-reistijd')->name('quotes.travel-time');

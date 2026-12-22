@@ -212,13 +212,29 @@ final class InstallationCalculator
             if ($post === null) {
                 continue;
             }
-            $normal = $post['unit_minutes_hundredths'] === null ? 0 : Money::mulDiv($post['quantity_hundredths'] ?? 100, $post['unit_minutes_hundredths'], 100);
+            $combined = $post['choices'] !== [];
+            $normal = $post['unit_minutes_hundredths'] === null || $combined ? 0 : Money::mulDiv($post['quantity_hundredths'] ?? 100, $post['unit_minutes_hundredths'], 100);
             $material = 0;
             $other = 0;
             $missing = 0;
             $calcs = [];
+            $waiting = array_column($post['rows'], 'quantity_hundredths', 'key');
             foreach ($post['parts'] as $part) {
                 $calcs[$part['key']] = self::partCalc($part);
+                if ($combined && $part['kind'] === 'artikel' && $part['row'] !== null) {
+                    // The set of a combination has one time: that of the article in the field the time depends on.
+                    $decides = $part['choice'] === $post['time_choice'] && isset($waiting[$part['row']]);
+                    $minutes = $decides ? Money::mulDiv($waiting[$part['row']], $part['minutes_hundredths'] ?? $post['unit_minutes_hundredths'] ?? 0, 100) : 0;
+                    if ($decides) {
+                        unset($waiting[$part['row']]);
+                        $missing += $part['minutes_hundredths'] === null ? 1 : 0;
+                    }
+                    $calcs[$part['key']]['minutes_hundredths'] = $minutes;
+                    $material += $calcs[$part['key']]['amount_cents'];
+                    $normal += $minutes;
+
+                    continue;
+                }
                 if ($part['kind'] === 'arbeid') {
                     $normal += $calcs[$part['key']]['minutes_hundredths'];
 
@@ -232,11 +248,13 @@ final class InstallationCalculator
                 }
                 $material += $cents;
                 // A post with its own time per unit (template) counts that time instead of the times of its articles.
-                if ($post['unit_minutes_hundredths'] === null) {
+                if ($combined || $post['unit_minutes_hundredths'] === null) {
                     $normal += $calcs[$part['key']]['minutes_hundredths'];
                     $missing += $part['minutes_hundredths'] === null ? 1 : 0;
                 }
             }
+            // A combination without a choice in that field yet counts the default time.
+            $normal += Money::mulDiv(array_sum($waiting), $post['unit_minutes_hundredths'] ?? 0, 100);
             $links = [];
             foreach ($post['links'] as $key) {
                 // Linked once: the first labour post that names a material line counts its time.

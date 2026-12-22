@@ -4,6 +4,7 @@ namespace App\Domains\Quotes\Http;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Quotes\Installation\ArticleFacts;
+use App\Domains\Quotes\Installation\InstallationChoices;
 use App\Domains\Quotes\Installation\InstallationTemplates;
 use App\Domains\Quotes\QuoteData;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +20,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class InstallationTemplatesController
 {
+    public function __construct(private readonly InstallationChoices $choices) {}
+
     public function index(InstallationTemplates $templates): JsonResponse
     {
         return $this->list($templates);
@@ -31,7 +34,8 @@ final class InstallationTemplatesController
         if ($found === null) {
             throw new NotFoundHttpException;
         }
-        $post = InstallationTemplates::post($found, $request->quantityHundredths());
+        $defaults = array_values(array_filter(array_column($found['choices'], 'default_article_id'), is_string(...)));
+        $post = InstallationTemplates::post($found, $request->quantityHundredths(), $facts->of($defaults, $request->customerId(), true));
         $post['parts'] = $facts->priced($post['parts'], $request->customerId());
 
         return new JsonResponse(['name' => $found['name'], 'post' => QuoteData::post($post)]);
@@ -65,6 +69,7 @@ final class InstallationTemplatesController
             'id' => $template['id'], 'name' => $template['name'], 'kind' => $template['kind'], 'unit' => $template['unit'],
             'unit_minutes_hundredths' => $template['unit_minutes_hundredths'], 'unit_amount_cents' => $template['unit_amount_cents'],
             'parts' => array_map(QuoteData::part(...), $template['parts']),
-        ], $templates->all())]))->header('Cache-Control', 'no-store');
+            'choices' => $template['choices'], 'time_choice' => $template['time_choice'],
+        ], $templates->all()), 'categories' => $this->choices->categories()]))->header('Cache-Control', 'no-store');
     }
 }
