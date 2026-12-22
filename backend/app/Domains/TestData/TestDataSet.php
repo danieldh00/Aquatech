@@ -148,9 +148,9 @@ final class TestDataSet
     }
 
     /**
-     * Webshop and sales orders: open (unpaid, paid, on account), shipped (return possible, return asked, return approved,
-     * return done and outside the period) and cancelled. Orders are on account or unpaid, so no test return ever asks
-     * Mollie for a refund, and they ship with own delivery, so no real DPD label is made by accident.
+     * Webshop and sales orders: open (unpaid online, on account), shipped (return possible, return asked, return approved,
+     * return done and outside the period) and cancelled. Orders are on account or unpaid (never paid online), so no
+     * test return ever asks Mollie for a refund, and they ship with own delivery, so no real DPD label is made by accident.
      *
      * @param  array<string, Customer>  $customers
      * @param  array<string, Article>  $articles
@@ -166,7 +166,7 @@ final class TestDataSet
         $specs = [
             'TEST-W-0001' => [$private, WebOrder::NEW, WebOrder::ONLINE, WebOrder::PAY_OPEN, null, null, ['TEST-SPR-10' => 6, 'TEST-PE-25' => 25]],
             'TEST-W-0002' => [$business, WebOrder::NEW, WebOrder::ON_ACCOUNT, null, null, null, ['TEST-KLEP-1' => 2, 'TEST-CTRL-6' => 1]],
-            'TEST-W-0003' => [$private, WebOrder::NEW, WebOrder::ONLINE, WebOrder::PAY_PAID, null, null, ['TEST-DRUP-16' => 50, 'TEST-KOP-25' => 4]],
+            'TEST-W-0003' => [$gardener, WebOrder::NEW, WebOrder::ON_ACCOUNT, null, null, null, ['TEST-DRUP-16' => 50, 'TEST-KOP-25' => 4]],
             'TEST-W-0004' => [$business, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 2, null, ['TEST-SPR-10' => 12, 'TEST-KOP-25' => 10]],
             'TEST-W-0005' => [$private, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 5, WebReturn::REQUESTED, ['TEST-CTRL-6' => 1, 'TEST-KLEP-1' => 1]],
             'TEST-W-0006' => [$gardener, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 8, WebReturn::APPROVED, ['TEST-PE-25' => 100, 'TEST-SPR-10' => 20]],

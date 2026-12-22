@@ -8,6 +8,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnApproved;
@@ -90,15 +91,23 @@ final class FillTestDataTest extends TestCase
         $approved = WebReturn::query()->where('status', WebReturn::APPROVED)->sole();
         $this->postJson('/api/webshop/returns/'.$approved->id.'/complete', ['restock' => true])->assertOk();
 
-        $this->command('testdata:vullen --weg')->assertSuccessful();
-        $this->assertSame(0, WebOrder::query()->count());
+        // A real order on a test article: order lines point at articles with SET NULL, so the real line stays without
+        // its article. Rows behind blocking keys (the stock movements of the test articles) go and are reported.
+        $realOrder = WebOrder::query()->where('number', 'TEST-W-0001')->sole()->replicate();
+        $realOrder->forceFill(['number' => 'WEB-2026-0001'])->save();
+        $realLine = WebOrderLine::query()->where('code', 'TEST-SPR-10')->firstOrFail()->replicate();
+        $realLine->forceFill(['web_order_id' => $realOrder->id])->save();
+
+        $this->command('testdata:vullen --weg')->expectsOutputToContain('stock_movements:')->assertSuccessful();
+        $this->assertNull(WebOrderLine::query()->findOrFail($realLine->id)->article_id);
+        $this->assertSame(['WEB-2026-0001'], WebOrder::query()->pluck('number')->all());
         $this->assertSame(0, Article::query()->count());
         $this->assertSame(0, Invoice::query()->count());
         $this->assertSame(['echt@example.com'], Customer::query()->pluck('email')->all());
         $this->assertNotNull($real->fresh());
 
         $this->command('testdata:vullen --opnieuw')->assertSuccessful();
-        $this->assertSame(8, WebOrder::query()->count());
+        $this->assertSame(8, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
     }
 
     private function command(string $command): PendingCommand

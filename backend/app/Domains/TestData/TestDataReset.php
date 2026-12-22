@@ -10,25 +10,31 @@ use Illuminate\Support\Facades\DB;
  * Removes the test data set (ADR 0167) together with everything that was made on top of it while testing: returns,
  * shipments, refunds, credit invoices, stock movements, reservations, order changes. It walks the foreign keys of the
  * database instead of a hand-kept list, so a table added later is covered too. Only keys that would block the delete
- * (NO ACTION / RESTRICT) are followed; CASCADE and SET NULL are left to PostgreSQL, so a real record that merely points
- * at a test article keeps its own row. Users and the organisation are never roots, so accounts stay as they are.
+ * (NO ACTION / RESTRICT) are followed; CASCADE and SET NULL are left to PostgreSQL. A row behind a blocking key goes
+ * too, also when it was not made from test data (for example a real order line on a TEST- article): on the development
+ * environment that is the intended trade-off, and `remove()` reports per table what went. Users and the organisation are
+ * never roots, so accounts stay as they are.
  */
 final class TestDataReset
 {
     /** @var array<string, true> table:id already handled, against cycles */
     private array $seen = [];
 
+    /** @var array<string, int> rows removed per table in the current run */
+    private array $removed = [];
+
     public function __construct(private readonly Tenancy $tenancy) {}
 
     /**
-     * @return int number of rows removed (including dependants)
+     * @return array<string, int> rows removed per table (including dependants)
      */
-    public function remove(): int
+    public function remove(): array
     {
         $this->seen = [];
+        $this->removed = [];
         $tenantId = $this->tenancy->id();
 
-        return DB::transaction(function () use ($tenantId): int {
+        return DB::transaction(function () use ($tenantId): array {
             $orders = $this->ids('web_orders', 'number', 'TEST-W-%');
             // Invoices have no foreign key to returns (migration 0411), so credit invoices of test returns are roots too.
             $invoiceIds = self::idList(DB::table('invoices')->where('tenant_id', $tenantId)
@@ -37,7 +43,6 @@ final class TestDataReset
                         ->orWhereIn('web_return_id', DB::table('web_returns')->where('tenant_id', $tenantId)->whereIn('web_order_id', $orders)->select('id'));
                 }));
 
-            $removed = 0;
             $roots = [
                 'invoices' => $invoiceIds,
                 'web_orders' => $orders,
@@ -48,10 +53,11 @@ final class TestDataReset
                 'customers' => self::idList(DB::table('customers')->where('tenant_id', $tenantId)->whereIn('email', array_keys(TestDataSet::CUSTOMERS))),
             ];
             foreach ($roots as $table => $ids) {
-                $removed += $this->delete($table, $ids);
+                $this->delete($table, $ids);
             }
+            ksort($this->removed);
 
-            return $removed;
+            return array_filter($this->removed);
         });
     }
 
@@ -72,30 +78,34 @@ final class TestDataReset
      *
      * @param  list<string>  $ids
      */
-    private function delete(string $table, array $ids): int
+    private function delete(string $table, array $ids): void
     {
         $ids = array_values(array_filter($ids, fn (string $id): bool => ! isset($this->seen[$table.':'.$id])));
         if ($ids === []) {
-            return 0;
+            return;
         }
         foreach ($ids as $id) {
             $this->seen[$table.':'.$id] = true;
         }
 
-        $removed = 0;
         foreach ($this->blockingReferences($table) as $reference) {
             $query = DB::table($reference->tbl)->whereIn($reference->col, $ids);
             if ($reference->has_tenant) {
                 $query->where('tenant_id', $this->tenancy->id());
             }
             if ($reference->has_id) {
-                $removed += $this->delete($reference->tbl, self::idList($query));
+                $this->delete($reference->tbl, self::idList($query));
             } else {
-                $removed += $query->delete();
+                $this->count($reference->tbl, $query->delete());
             }
         }
 
-        return $removed + DB::table($table)->where('tenant_id', $this->tenancy->id())->whereIn('id', $ids)->delete();
+        $this->count($table, DB::table($table)->where('tenant_id', $this->tenancy->id())->whereIn('id', $ids)->delete());
+    }
+
+    private function count(string $table, int $rows): void
+    {
+        $this->removed[$table] = ($this->removed[$table] ?? 0) + $rows;
     }
 
     /**
