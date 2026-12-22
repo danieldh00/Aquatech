@@ -108,9 +108,14 @@ final class BrowsePageModel
             }
             /** @param array<string, mixed> $card */
             $keyOf = static fn (array $card): float => $groupPrice[JsValue::string($card['variantGroup'] ?? null)] ?? self::shownPrice($shop, $card);
-            usort($ordered, static fn (array $left, array $right): int => ($high ? $keyOf($right) <=> $keyOf($left) : $keyOf($left) <=> $keyOf($right))
+            /**
+             * @param  array<string, mixed>  $left
+             * @param  array<string, mixed>  $right
+             */
+            $compare = static fn (array $left, array $right): int => ($high ? $keyOf($right) <=> $keyOf($left) : $keyOf($left) <=> $keyOf($right))
                 ?: strcmp(JsValue::string($left['variantGroup'] ?? null), JsValue::string($right['variantGroup'] ?? null))
-                ?: ($high ? self::shownPrice($shop, $right) <=> self::shownPrice($shop, $left) : self::shownPrice($shop, $left) <=> self::shownPrice($shop, $right)));
+                ?: ($high ? self::shownPrice($shop, $right) <=> self::shownPrice($shop, $left) : self::shownPrice($shop, $left) <=> self::shownPrice($shop, $right));
+            usort($ordered, $compare);
         }
         $total = count($ordered);
         $pageCount = max(1, (int) ceil($total / self::PAGE_SIZE));
