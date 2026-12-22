@@ -200,9 +200,16 @@ function isNeeded(right: Right): boolean {
 .rm-levels {
   display: grid;
   grid-template-columns: 58px 62px 86px 86px;
-  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: 8px;
+}
+
+.rm-levels label:first-child {
+  border-radius: 7px 0 0 7px;
+}
+
+.rm-levels label:last-child {
+  border-radius: 0 7px 7px 0;
 }
 
 .rm-levels label {

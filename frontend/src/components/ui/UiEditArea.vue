@@ -39,6 +39,11 @@ provide(READ_ONLY, computed(() => !allowed.value))
   display: contents;
 }
 
+/* What `.stack > *` and the like did before the area came in between: a wide table scrolls, the page does not. */
+.edit-area > :slotted(*) {
+  min-width: 0;
+}
+
 .edit-area:disabled :deep(.ui-button) {
   display: none;
 }
@@ -47,7 +52,7 @@ provide(READ_ONLY, computed(() => !allowed.value))
   margin: 0;
   padding: 8px 12px;
   border-radius: 6px;
-  background: var(--color-surface-muted, #eef2f6);
-  color: var(--color-muted, #5b6b7b);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
 }
 </style>
