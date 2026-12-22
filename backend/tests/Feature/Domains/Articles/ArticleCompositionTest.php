@@ -206,12 +206,25 @@ final class ArticleCompositionTest extends TestCase
         $group->forceFill(['code' => 'GROEP', 'name' => 'Groep', 'unit' => 'st', 'is_group' => true])->save();
         $sub = $this->part('SUB', null, null);
         $sub->forceFill(['group_id' => $group->id])->save();
+        $plain = $this->part('SUB-2', 100, 200);
+        $plain->forceFill(['group_id' => $group->id])->save();
         (new ArticleComponent)->forceFill(['article_id' => $sub->id, 'component_id' => $part->id, 'quantity' => '1', 'sort' => 1])->save();
         $this->postJson("/api/articles/{$group->id}/archive")->assertSuccessful();
         $this->postJson("/api/articles/{$part->id}/archive")->assertSuccessful();
 
         $this->postJson("/api/articles/{$group->id}/restore")->assertUnprocessable();
         $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$group->id]])->assertOk()->assertJsonPath('blocked.0.id', $group->id);
+        // Selected with its sub-articles nothing comes back either: no composed one without its part, no other one under an
+        // archived group.
+        foreach ([[$group->id, $sub->id], [$group->id, $plain->id], [$sub->id, $group->id, $plain->id]] as $ids) {
+            $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => $ids])->assertOk()
+                ->assertJsonPath('done', 0)->assertJsonCount(count($ids), 'blocked');
+        }
+        $this->assertSame(0, Article::query()->whereIn('id', [$group->id, $sub->id, $plain->id])->whereNull('archived_at')->count());
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$group->id, $sub->id, $part->id]])->assertOk()->assertJsonPath('done', 3);
+        $this->assertNull($plain->refresh()->archived_at);
+        $this->postJson("/api/articles/{$group->id}/archive")->assertSuccessful();
+        $this->postJson("/api/articles/{$part->id}/archive")->assertSuccessful();
         $this->postJson("/api/articles/{$part->id}/restore")->assertOk();
         $this->postJson("/api/articles/{$group->id}/restore")->assertOk();
         $this->assertNull($sub->refresh()->archived_at);
