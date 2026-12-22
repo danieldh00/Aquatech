@@ -1,17 +1,12 @@
 name: Rooktests
 
-# Na elke geslaagde Release: wacht tot de live omgeving de nieuwe versie draait (de server rolt binnen ~15 minuten
-# uit) en voer dan de Playwright-rooktests uit (tests/smoke, alleen lezen).
+# After every release: release.yml starts this workflow once it has committed a new version on master, never for a run
+# without a release (Melding: TAK-0336). It waits until the live environment runs the new version (the server rolls out
+# within ~15 minutes) and then runs the Playwright smoke tests (tests/smoke, read-only).
 # Bij een fout faalt de run en komt er een GitHub-issue met label `rooktest` (of een opmerking bij het open issue).
 # Secrets en uitleg: tests/smoke/README.md. Ingelogde tests worden overgeslagen zonder SMOKE_USERNAME/SMOKE_PASSWORD.
 
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
-    # The live environment follows one branch (ADR 0167): repository variable SMOKE_BRANCH (default master; develop
-    # once apps01 follows develop). A release on the other branch only gives a skipped run.
-    branches: [master, develop]
   workflow_dispatch:
     inputs:
       wait_for_version:
@@ -19,10 +14,9 @@ on:
         type: boolean
         default: true
 
-# Release runs that did not succeed only produce a skipped run here; keep them in their own group so they cannot
-# cancel a real run (manual dispatch or a successful release).
+# A newer release replaces a run that still waits for the previous version.
 concurrency:
-  group: rooktests-${{ github.event_name }}-${{ github.event.workflow_run.conclusion || 'manual' }}
+  group: rooktests
   cancel-in-progress: true
 
 permissions:
@@ -34,7 +28,6 @@ env:
 
 jobs:
   rooktests:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == (vars.SMOKE_BRANCH || 'master')) }}
     runs-on: ubuntu-latest # holds secrets: never on the self-hosted VM (ADR 0159)
     environment: rooktest
     timeout-minutes: 70
@@ -44,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ vars.SMOKE_BRANCH || 'master' }}
+          ref: master # the secrets of this job never meet code that is only on develop
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
@@ -52,13 +45,12 @@ jobs:
           cache-dependency-path: tests/smoke/package-lock.json
 
       - name: Verwachte versie bepalen
-        # The root VERSION file once hub/ is gone (Melding: TAK-0201); hub/backend/package.json until then.
         run: |
-          if [ -f ../../VERSION ]; then version=$(tr -d '[:space:]' <../../VERSION); else version=$(jq -r .version ../../hub/backend/package.json); fi
+          version=$(tr -d '[:space:]' <../../VERSION)
           echo "EXPECTED_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Wachten op de uitrol
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.wait_for_version }}
+        if: ${{ inputs.wait_for_version }}
         env:
           WAIT_TIMEOUT_MINUTES: "50" # image rebuild after the bump (~10 min) + update timer (15 min) + roll-out
           # Bearer token of the secured health API (/health, Melding: TAK-0314); without it the wait is skipped.

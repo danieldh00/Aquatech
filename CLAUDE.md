@@ -22,7 +22,7 @@
 
 - A PR never edits `VERSION`, `CHANGELOG.md` or `backend/resources/releases/releases.js`. Every PR that changes the app adds one fragment `changes/<name>.md` (format: `changes/README.md`); docs/CI-only PRs get the label `geen-releasenotes`.
 - After the merge `release.yml` runs `scripts/release/release-notes.js`: next version (patch + 1), updates the three files, removes the fragment and commits to master with `[skip ci]`. `version.yml` (`version-must-increase`) checks the PR. The app reads the news and its version (`/api/health`) from `releases.js`.
-- Images: `images.yml` builds `aquatech-app` and `aquatech-web` on every master push (`:master` + `:<sha>`); the server pulls them with servertaak 0002 (`hub-prod-bijwerken.timer`).
+- Images: `images.yml` builds `aquatech-app` and `aquatech-web` on every push; it publishes (`:<sha>` + the channel tag) every `develop` push, and on `master` the run after the version commit or a push without `changes/` fragments; the server pulls them with servertaak 0002 (`hub-prod-bijwerken.timer`).
 
 ## Meldingen van gebruikers (user reports)
 Reports (bugs and wishes, code TAK-xxx) do not come from the admin but from colleagues who phrase things functionally and sometimes vaguely. Before building, these rules apply:

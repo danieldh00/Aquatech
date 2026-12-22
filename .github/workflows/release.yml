@@ -4,7 +4,7 @@ name: Release
 # updates VERSION, CHANGELOG.md and backend/resources/releases/releases.js (news in the app, version in /api/health)
 # and commits that to master (with [skip ci], so no second run starts). See changes/README.md.
 # The images of the app are built and published by images.yml; the old app's image (ghcr.io/danieldh00/aquatech)
-# is no longer built (Melding: TAK-0201). Until hub/ is gone from master the old paths in hub/ are used.
+# is no longer built (Melding: TAK-0201).
 
 # Batched, without relying on the schedule alone (GitHub may delay or skip scheduled runs). A push to
 # master starts a run whose `prepare` job first sleeps 10 minutes and only then checks out master, so
@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-      actions: write # start images.yml after the bump
+      actions: write # start images.yml and rooktests.yml after the bump
     steps:
       - name: Wait so merges close together share one release
         if: ${{ github.event_name == 'push' }}
@@ -71,22 +71,13 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git -c "http.https://github.com/.extraheader=$auth_header" fetch origin master
             git reset --hard origin/master
-            # scripts/release/ once hub/ is gone from master (Melding: TAK-0201), the old place until then.
-            if [ -f scripts/release/release-notes.js ]; then
-              script=scripts/release/release-notes.js
-              files="changes VERSION CHANGELOG.md backend/resources/releases/releases.js"
-            else
-              script=hub/backend/tools/release-notes.js
-              files="changes hub/backend/package.json hub/CHANGELOG.md hub/frontend/nieuws/releases.js"
-            fi
-            node "$script"
+            node scripts/release/release-notes.js
             if git diff --quiet HEAD; then
               echo "Niets te bumpen."
               break
             fi
-            if [ -f VERSION ]; then version=$(tr -d '[:space:]' <VERSION); else version=$(jq -r .version hub/backend/package.json); fi
-            # shellcheck disable=SC2086 # $files is a list of paths
-            git add -A $files
+            version=$(tr -d '[:space:]' <VERSION)
+            git add -A changes VERSION CHANGELOG.md backend/resources/releases/releases.js
             git commit -m "Release $version [skip ci]"
             if git -c "http.https://github.com/.extraheader=$auth_header" push origin HEAD:master; then
               echo "bumped=true" >> "$GITHUB_OUTPUT"
@@ -96,11 +87,25 @@ jobs:
             [ "$attempt" = 5 ] && exit 1
             sleep $((attempt * 5))
           done
-      # The bump commit has [skip ci], so images.yml built the merge commit WITHOUT the new version: the server kept
-      # running an image that reports the previous version and the smoke tests waited for a version that never came
-      # (Melding: TAK-0301). Build and publish once more from the bump commit.
-      - name: Images opnieuw bouwen met de nieuwe versie
+      # The bump commit has [skip ci], so no push run starts for it. This run publishes the image of the release: images.yml
+      # does not publish a master push that still carries fragments, so the server rolls out once per release, with the
+      # new version in it (Melding: TAK-0301, TAK-0336).
+      - name: Images bouwen met de nieuwe versie
         if: ${{ steps.bump.outputs.bumped == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run images.yml --ref master
+        # A later run finds no fragments any more and skips this step, so retry here; otherwise the release stays unpublished.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref master && exit 0
+            sleep $((attempt * 10))
+          done
+          echo "::error::Images niet gestart na de versie-commit; start images.yml met de hand op master."
+          exit 1
+      # Only after a real release: the half-hourly run without fragments starts no smoke tests (Melding: TAK-0336). They
+      # wait themselves until the live environment runs this version.
+      - name: Rooktests starten
+        if: ${{ steps.bump.outputs.bumped == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run rooktests.yml --repo "$GITHUB_REPOSITORY" --ref master
