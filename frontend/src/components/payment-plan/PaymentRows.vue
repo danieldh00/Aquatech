@@ -47,9 +47,10 @@ function changed(): void {
 }
 
 function changeMoment(row: RowForm): void {
+  row.events = row.events.filter((event) => event.auto !== true)
   trimEvents(row, ownKeys.value.has(row.moment))
   // In an own schedule the request at the acceptance mails itself, unless someone removes the event.
-  if (!props.dates && row.moment === ACCEPTED && !row.events.some((event) => event.type === 'mail')) row.events.unshift({ type: 'mail', days: START_DAYS.mail })
+  if (!props.dates && row.moment === ACCEPTED && !row.events.some((event) => event.type === 'mail')) row.events.unshift({ type: 'mail', days: START_DAYS.mail, auto: true })
   changed()
 }
 

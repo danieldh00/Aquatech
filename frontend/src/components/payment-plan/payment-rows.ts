@@ -10,7 +10,8 @@ export interface RowForm {
   moment: string
   due_on: string
   description: string
-  events: { type: PlanEvent['type']; days: string }[]
+  /** `auto`: added by the choice of the moment, so another moment takes it away again. */
+  events: { type: PlanEvent['type']; days: string; auto?: boolean }[]
 }
 
 export interface PlanForm {
