@@ -274,6 +274,7 @@ export interface DraftLine {
   price_manual?: boolean
   minutes_hundredths?: number | null
   time_manual?: boolean
+  prefab?: boolean
   post?: Post | null
 }
 
@@ -560,6 +561,7 @@ export function draftOf(quote: Quote): Draft {
       installation: {
         hourly_rate_cents: installation.hourly_rate_cents,
         correction_bp: installation.correction_bp,
+        workshop_minutes_hundredths: installation.workshop_minutes_hundredths,
         travel: { ...installation.travel },
         ...(installation.own_crew === undefined ? {} : { own_crew: installation.own_crew }),
         unplaced: installation.unplaced,
@@ -606,6 +608,7 @@ export function draftOf(quote: Quote): Draft {
       price_manual: line.price_manual ?? true,
       minutes_hundredths: line.minutes_hundredths ?? null,
       time_manual: line.time_manual ?? false,
+      prefab: line.prefab ?? false,
       post: line.post ?? null,
     })),
   }

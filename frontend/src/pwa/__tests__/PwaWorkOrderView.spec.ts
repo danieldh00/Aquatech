@@ -64,6 +64,17 @@ describe('werkbon in the mobile app', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
   })
 
+  it('shows what to prepare in the workshop and how long the job takes on site', async () => {
+    const detail = workOrderDetail()
+    const data = { ...detail.data, workshop_hours: 1.5, travel: { km_hundredths: 0, minutes_hundredths: 6000, installers: 1 }, materials: [{ ...detail.data.materials[0], prefab: true }] }
+    serve({ ...base, [`GET ${one}`]: () => ({ ...detail, data }) })
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Voorbereiden in werkplaats (1,5 u)')
+    expect(wrapper.text()).toContain('4 × Koppeling')
+    expect(wrapper.text()).toMatch(/Op locatie\s*2,5 u/)
+    expect(wrapper.text()).toMatch(/Totaal voor de planning\s*3,5 u/)
+  })
+
   it('still shows why a step could not be saved after it loaded the steps again', async () => {
     const calls = serve({ ...base, [`PUT ${one}`]: noConnection })
     const wrapper = await mountView()

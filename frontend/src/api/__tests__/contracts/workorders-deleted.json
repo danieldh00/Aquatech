@@ -29,6 +29,7 @@
                 "materials": 0,
                 "picked": 0
             },
+            "day_hours": 0,
             "appointment_state": "geen",
             "appointment_reason": "",
             "logged": {

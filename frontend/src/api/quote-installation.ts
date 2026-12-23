@@ -58,6 +58,8 @@ export const partSchema = z.object({
   per_unit_hundredths: z._default(z.nullable(z.int()), null),
   /** Left out when the customer sees the contents of the post (Melding: TAK-0410). */
   hidden: z._default(z.boolean(), false),
+  /** Prepared in the workshop (Melding: TAK-0417): for the work order only, it calculates nothing. */
+  prefab: z._default(z.boolean(), false),
 })
 export type Part = z.infer<typeof partSchema>
 
@@ -124,6 +126,7 @@ export const lineWorkShape = {
   base_unit_price_cents: z.optional(z.int()),
   minutes_hundredths: z.optional(z.nullable(z.int())),
   time_manual: z.optional(z.boolean()),
+  prefab: z.optional(z.boolean()),
   post: z.optional(z.nullable(postSchema)),
   calc: z.optional(z.nullable(postCalcSchema)),
   contents: z._default(z.array(postContentSchema), []),
@@ -176,6 +179,10 @@ const resultSchema = z.object({
   /** Internal cost of the job: left out for whoever may not see the nacalculatie. */
   own_crew_result: z.optional(crewResultSchema),
   crew_prices: z.optional(z.array(z.object({ installers: z.int(), days: z.int(), price_cents: sensitiveNumber() }))),
+  /** The time on site and the travel of the job, for the planning only (Melding: TAK-0411, TAK-0417). */
+  planning: z._default(z.nullable(z.object({
+    onsite_minutes_hundredths: z.int(), travel_minutes_hundredths: z.int(), total_minutes_hundredths: z.int(), days: z.int(), installers: z.int(),
+  })), null),
 })
 export type InstallationResult = z.infer<typeof resultSchema>
 
@@ -192,6 +199,7 @@ const travelSchema = z.object({
 export const installationSchema = z.object({
   hourly_rate_cents: sensitiveNullable(z.int()),
   correction_bp: z.int(),
+  workshop_minutes_hundredths: z._default(z.nullable(z.int()), null),
   travel: travelSchema,
   own_crew: z.optional(crewSchema),
   unplaced: z.array(partSchema),
@@ -202,6 +210,7 @@ export type Installation = z.infer<typeof installationSchema>
 export interface DraftInstallation {
   hourly_rate_cents: number | null
   correction_bp: number
+  workshop_minutes_hundredths: number | null
   travel: z.infer<typeof travelSchema>
   own_crew?: z.infer<typeof crewSchema>
   unplaced: Part[]

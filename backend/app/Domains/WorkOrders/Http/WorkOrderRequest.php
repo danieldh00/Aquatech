@@ -27,7 +27,7 @@ final class WorkOrderRequest extends FormRequest
         return [
             'quote_id' => ['nullable', 'uuid'],
             'order_id' => ['nullable', 'uuid', 'prohibits:quote_id'],
-            'title' => ['sometimes', 'string', 'max:200'],
+            'title' => ['sometimes', 'nullable', 'string', 'max:200'],
             'customer' => ['sometimes', 'array:name,contact,address,email,phone'],
             'customer.*' => ['nullable', 'string', 'max:400'],
             'customer_id' => ['sometimes', 'nullable', 'uuid'],
@@ -44,6 +44,7 @@ final class WorkOrderRequest extends FormRequest
             'data' => ['sometimes', 'array'],
             'data.steps' => ['sometimes', 'array', 'max:200'],
             'data.materials' => ['sometimes', 'array', 'max:400'],
+            'data.workshop_hours' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'data.other_costs' => ['sometimes', 'array', 'max:'.WorkOrderData::MAX_OTHER_COSTS],
             'revision' => ['sometimes', 'nullable', 'integer', 'min:0'],
         ];

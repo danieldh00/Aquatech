@@ -3,6 +3,7 @@
 namespace App\Domains\WorkOrders\Http;
 
 use App\Domains\WorkOrders\Appointments;
+use App\Domains\WorkOrders\InstallationWork;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderData;
 use App\Domains\WorkOrders\WorkOrderHour;
@@ -22,6 +23,7 @@ final class WorkOrderJson
     public static function item(WorkOrder $workOrder, ?array $logged = null, ?string $assigneeName = null): array
     {
         $appointment = Appointments::stateOf($workOrder);
+        $data = WorkOrderData::clean($workOrder->data);
 
         return [
             'id' => $workOrder->id,
@@ -43,7 +45,9 @@ final class WorkOrderJson
             'end_time' => $workOrder->end_time,
             'days' => $workOrder->days,
             'summary' => WorkOrderData::summary($workOrder->instructions, $workOrder->data),
-            'progress' => WorkOrderData::progress(WorkOrderData::clean($workOrder->data)),
+            'progress' => WorkOrderData::progress($data),
+            // The time on site plus the travel of one working day: what the planning reserves on each day.
+            'day_hours' => InstallationWork::dayHours($data, $workOrder->days),
             // State of the appointment with the customer (geen, niet_gedeeld, wacht, bevestigd, ander_moment).
             'appointment_state' => $appointment['state'],
             // What the customer wrote when asking for another moment (the planning shows it next to the work order).

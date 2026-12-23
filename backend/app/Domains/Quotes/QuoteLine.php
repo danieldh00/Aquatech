@@ -34,7 +34,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $note_checked
  * @property int|null $base_unit_price_cents the price before the share of the travel costs; null = no share
  * @property bool $price_manual typed by hand, so a recalculation leaves it alone
- * @property array{post?: array<string, mixed>|null, calc?: array<string, int>|null, minutes_hundredths?: int|null, time_manual?: bool}|null $installation internal, never for the customer
+ * @property array{post?: array<string, mixed>|null, calc?: array<string, int>|null, minutes_hundredths?: int|null, time_manual?: bool, prefab?: bool}|null $installation internal, never for the customer
  */
 final class QuoteLine extends Model
 {

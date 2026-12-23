@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Part from InstallationInput
  * @phpstan-import-type Plan from PaymentSchedules
  *
- * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool, price_manual?: bool, minutes_hundredths?: int|null, time_manual?: bool, post?: array<array-key, mixed>|null}
+ * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool, price_manual?: bool, minutes_hundredths?: int|null, time_manual?: bool, prefab?: bool, post?: array<array-key, mixed>|null}
  * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
  * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, payment_plan?: Plan|null, plan_id?: string|null, plan_title?: string|null, source?: string|null, kind?: string|null, installation?: array<array-key, mixed>|null, lines?: list<DraftLine>}
  */
@@ -145,7 +145,7 @@ final class QuoteBook
                 'key' => $line->line_key, 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
                 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->basePriceCents(),
                 'price_manual' => $line->price_manual, 'minutes_hundredths' => $line->installation['minutes_hundredths'] ?? null,
-                'time_manual' => $line->installation['time_manual'] ?? false, 'post' => $line->installation['post'] ?? null,
+                'time_manual' => $line->installation['time_manual'] ?? false, 'prefab' => $line->installation['prefab'] ?? false, 'post' => $line->installation['post'] ?? null,
                 'discount_type' => $line->discount_type, 'discount_bp' => $line->discount_bp, 'discount_cents' => $line->discount_cents,
                 'vat_rate' => $line->vat_rate, 'section' => $line->section, 'optional' => $line->optional, 'selected' => $line->selected,
                 'note' => $line->note, 'note_checked' => $line->note_checked,
@@ -298,6 +298,7 @@ final class QuoteBook
         ], $this->checkedLines($this->draftOf($full)['lines'] ?? [], $full->kind));
         $block = InstallationInput::block($quote->installation);
         $block = [...$block, 'unplaced' => self::withFixedTimes($block['unplaced']), 'hourly_rate_cents' => is_int($stored['hourly_rate_cents'] ?? null) ? $stored['hourly_rate_cents'] : $block['hourly_rate_cents']];
+        $block['travel']['installers'] ??= InstallationCalculator::travelOf($quote->installation)['installers'] ?? null;
         $result = $this->installation->apply($lines, $block, $this->settings->get(), $full->discount_type, $full->discount_bp, $full->discount_cents)['result'];
         $price = $result['labour_cents'] + (InstallationCalculator::travelOf($quote->installation)['amount_cents'] ?? 0);
         $quote->forceFill(['installation' => [...$quote->installation, 'result' => [
@@ -515,8 +516,10 @@ final class QuoteBook
             return ['post' => $line['post'], 'calc' => $line['calc'] ?? null];
         }
 
+        $prefab = $line['prefab'] ? ['prefab' => true] : [];
+
         return $line['section'] === 'materiaal' && $line['article_id'] !== null
-            ? ['minutes_hundredths' => $line['minutes_hundredths'], 'time_manual' => $line['time_manual']] : null;
+            ? ['minutes_hundredths' => $line['minutes_hundredths'], 'time_manual' => $line['time_manual'], ...$prefab] : ($prefab === [] ? null : $prefab);
     }
 
     /**
@@ -593,6 +596,7 @@ final class QuoteBook
                 'price_manual' => (bool) ($line['price_manual'] ?? true),
                 'minutes_hundredths' => isset($line['minutes_hundredths']) ? max(0, min(InstallationInput::MAX_MINUTES, $line['minutes_hundredths'])) : null,
                 'time_manual' => (bool) ($line['time_manual'] ?? false),
+                'prefab' => $kind === Quote::INSTALLATION && $section === 'materiaal' && ($line['prefab'] ?? false),
                 'post' => $post,
             ];
         }

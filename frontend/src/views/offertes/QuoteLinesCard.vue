@@ -233,6 +233,17 @@ function heading(section: QuoteSection): string {
               >
               Nagekeken
             </label>
+            <label
+              v-if="isInstallation && section === 'materiaal'"
+              class="qt-check"
+            >
+              <input
+                v-model="line.prefab"
+                type="checkbox"
+                :aria-label="`${line.description} voorbereiden in de werkplaats`"
+              >
+              Prefab
+            </label>
             <div
               v-if="isInstallation && section === 'materiaal' && line.article_id !== null"
               class="qt-part__extra"
