@@ -56,13 +56,14 @@ final class WorkOrderInvoicer
      * Makes the draft invoice. When the work order already has one, only approved Meerwerk that is not billed yet makes
      * another; without that it is refused.
      *
+     * @param  list<string>|null  $only  the Meerwerk lines for that extra invoice; null is every approved one
      * @return array{invoice_id: string, warnings: list<string>}
      *
      * @throws WorkOrderRefused|InvoiceRefused|QuoteRefused
      */
-    public function invoice(WorkOrder $workOrder, ?User $actor, bool $skipEmpty = false): array
+    public function invoice(WorkOrder $workOrder, ?User $actor, bool $skipEmpty = false, ?array $only = null): array
     {
-        return DB::transaction(function () use ($workOrder, $actor, $skipEmpty): array {
+        return DB::transaction(function () use ($workOrder, $actor, $skipEmpty, $only): array {
             // The row as it is now, locked: cancelling or deleting at the same moment gives the material back to its order.
             $workOrder = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($workOrder->id)->whereNull('deleted_at')->lockForUpdate()->first() ?? throw WorkOrderRefused::because('not_found');
             if ($workOrder->status === WorkOrder::CANCELLED) {
@@ -72,6 +73,7 @@ final class WorkOrderInvoicer
             $warnings = [];
             $main = self::main($workOrder)->orderByDesc('created_at')->first();
             if ($main !== null) {
+                $extras = $only === null ? $extras : array_values(array_filter($extras, static fn (WorkOrderExtra $extra): bool => in_array($extra->id, $only, true)));
                 if ($extras === []) {
                     throw WorkOrderRefused::because('already_invoiced');
                 }
@@ -141,16 +143,19 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * After a decision on Meerwerk: approved lines of a work order that was invoiced before get their own draft at once; a
-     * finished work order that waited for the decision gets its invoice.
+     * After a decision on Meerwerk: the lines approved in it get their own draft at once when the work order was invoiced
+     * before (another line may still wait for its quantity and price); a finished work order that waited for the decision
+     * gets its invoice.
+     *
+     * @param  list<string>  $approved  the lines approved in this decision
      */
-    public function draftAfterDecision(WorkOrder $workOrder, ?User $actor): ?string
+    public function draftAfterDecision(WorkOrder $workOrder, ?User $actor, array $approved): ?string
     {
         if (! self::invoiced($workOrder)) {
             return $workOrder->status === WorkOrder::DONE ? $this->draftOnDone($workOrder, $actor) : null;
         }
 
-        return $this->modules->isOn('facturen') ? $this->quietly($workOrder, $actor) : null;
+        return $approved !== [] && $this->modules->isOn('facturen') ? $this->quietly($workOrder, $actor, $approved) : null;
     }
 
     /**
@@ -247,10 +252,13 @@ final class WorkOrderInvoicer
         return $rows;
     }
 
-    private function quietly(WorkOrder $workOrder, ?User $actor): ?string
+    /**
+     * @param  list<string>|null  $only
+     */
+    private function quietly(WorkOrder $workOrder, ?User $actor, ?array $only = null): ?string
     {
         try {
-            return $this->invoice($workOrder, $actor, true)['invoice_id'];
+            return $this->invoice($workOrder, $actor, true, $only)['invoice_id'];
         } catch (WorkOrderRefused|InvoiceRefused|QuoteRefused) {
             return null;
         }

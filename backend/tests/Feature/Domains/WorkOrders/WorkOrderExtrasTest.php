@@ -180,6 +180,27 @@ final class WorkOrderExtrasTest extends TestCase
         $this->assertSame(3, DB::table('invoices')->where('source', 'meerwerk')->count());
     }
 
+    public function test_a_decision_after_the_invoice_bills_only_its_own_lines(): void
+    {
+        $id = $this->workOrder(['steps' => [['title' => 'Aanleg', 'hours' => 1]]]);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->actingAs($this->installer);
+        $article = ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100];
+        $first = $this->postJson($this->url($id), $article)->assertCreated()->json('data.0.id');
+        $second = $this->postJson($this->url($id), $article)->assertCreated()->json('data.1.id');
+        $this->postJson($this->url($id).'/submit')->assertOk();
+        $this->actingAs($this->admin);
+        $own = $this->postJson($this->url($id), $article)->assertCreated()->assertJsonPath('data.2.to_bill', true)->json('data.2.id');
+
+        $this->decide($id, 'niet_doorberekenen', [['id' => $first]])->assertOk();
+        $this->assertSame(0, DB::table('invoices')->where('source', 'meerwerk')->count());
+        $this->decide($id, 'goedkeuren', [['id' => $second]])->assertOk()
+            ->assertJsonPath('data.1.invoiced', true)->assertJsonPath('data.2.invoiced', false)->assertJsonPath('data.2.to_bill', true);
+        $this->decide($id, 'opslaan', [['id' => $own, 'quantity_hundredths' => 500]])->assertOk();
+        $this->decide($id, 'goedkeuren', [['id' => $own]])->assertOk()->assertJsonPath('data.2.invoiced', true)->assertJsonPath('data.2.to_bill', false);
+        $this->assertSame(2400, DB::table('invoices')->where('source', 'meerwerk')->sole()->excl_cents);
+    }
+
     /** Adds an article as the administrator and presses "Goedkeuren, op de factuur" for it. */
     private function addAndApprove(string $id, int $quantity): void
     {
@@ -198,10 +219,8 @@ final class WorkOrderExtrasTest extends TestCase
         $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
         $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
         $this->postJson('/api/quotes/'.$quote.'/invoice', [])->assertSuccessful();
-        $this->actingAs($this->installer);
-        $added = $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 200])->assertCreated();
-        $this->postJson($this->url($id).'/submit')->assertOk();
-        $this->actingAs($this->admin);
+        // Also before Gereed the line says that it waits: the invoice on the quote counts.
+        $added = $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 200])->assertCreated()->assertJsonPath('data.0.to_bill', true);
         $this->decide($id, 'goedkeuren', [['id' => $this->lineOf($added, 'artikel')['id']]])->assertOk()->assertJsonPath('data.0.invoiced', true);
         $this->assertSame([5500, 800], DB::table('invoices')->orderBy('created_at')->orderByDesc('excl_cents')->pluck('excl_cents')->map(static fn (mixed $cents): int => is_numeric($cents) ? (int) $cents : 0)->all());
         $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');

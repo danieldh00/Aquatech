@@ -64,6 +64,15 @@ describe('werkbon in the mobile app', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
   })
 
+  it('still shows why a step could not be saved after it loaded the steps again', async () => {
+    const calls = serve({ ...base, [`PUT ${one}`]: noConnection })
+    const wrapper = await mountView()
+    await wrapper.get('input[type="checkbox"]').trigger('change')
+    await flushPromises()
+    expect(calls.filter((call) => call.path === one && call.method === 'GET')).toHaveLength(2)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  })
+
   it('keeps the typed report when hours are booked, and sends a retry with the same key', async () => {
     const calls = serve({ ...base, [`POST ${one}/hours`]: lostOnce(workOrderDetail().hours[0]) })
     const wrapper = await mountView()

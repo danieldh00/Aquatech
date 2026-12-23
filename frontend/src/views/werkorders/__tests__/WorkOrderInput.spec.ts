@@ -72,6 +72,15 @@ describe('typed input on a work order', () => {
     document.body.innerHTML = ''
   })
 
+  it('shows the sum of the planned hours rounded, with a comma', async () => {
+    const detail = workOrderDetail()
+    const step = (id: string, hours: number) => ({ id, phase: 'uitvoering', title: id, details: '', hours, actual_hours: null, done: false })
+    serve(workOrderServer({ data: { ...detail.data, steps: [step('s1', 0.5), step('s2', 0.42)] } }).routes)
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Gepland 0,92 u')
+    expect(wrapper.text()).toContain('van 0,92 gepland')
+  })
+
   it('takes over the status a ticked step brings, unless the user chose one', async () => {
     const server = workOrderServer()
     serve({ ...server.routes, [`PUT ${one}`]: (call) => server.save({ ...(call.body as object), status: 'bezig', status_label: 'Bezig' }) })

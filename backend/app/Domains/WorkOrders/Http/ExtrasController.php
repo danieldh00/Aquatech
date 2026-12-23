@@ -101,7 +101,8 @@ final class ExtrasController
         $this->extras->decide($workOrder, $decision, $request->decisions(), $user);
         $this->audit->record('meerwerk_besluit', $user->id, ['werkorder' => $workOrder->number, 'besluit' => $decision, 'regels' => count($request->decisions())]);
         if ($decision !== WorkOrderExtras::KEEP) {
-            if ($invoicer->draftAfterDecision($workOrder, $user) !== null) {
+            $approved = $decision === WorkOrderExtras::APPROVE ? array_column($request->decisions(), 'id') : [];
+            if ($invoicer->draftAfterDecision($workOrder, $user, $approved) !== null) {
                 $this->audit->record('factuur_concept_uit_werkorder', $user->id, ['werkorder' => $workOrder->number, 'automatisch' => true]);
             }
         }
@@ -118,6 +119,10 @@ final class ExtrasController
         $lines = [];
         $extras = $this->extras->of($workOrder->id);
         $billed = $this->extras->onInvoice($extras);
+        $isBilled = static fn (WorkOrderExtra $extra): bool => $extra->invoice_id !== null && isset($billed[$extra->invoice_id]);
+        // An approved line that comes on no invoice by itself any more: it waits for "Goedkeuren, op de factuur".
+        $waits = static fn (WorkOrderExtra $extra): bool => $extra->status === WorkOrderExtra::APPROVED && ! $isBilled($extra);
+        $afterwards = $decides && array_filter($extras, $waits) !== [] && ($workOrder->status === WorkOrder::DONE || WorkOrderInvoicer::invoiced($workOrder));
         foreach ($extras as $extra) {
             $article = $extra->kind === WorkOrderExtra::ARTICLE;
             $price = $extra->unit_price_cents ?? $rate;
@@ -128,7 +133,8 @@ final class ExtrasController
                 'id' => $extra->id, 'kind' => $extra->kind, 'status' => $extra->status, 'status_label' => WorkOrderExtra::STATUSES[$extra->status] ?? $extra->status,
                 'article_id' => $extra->article_id, 'code' => $extra->code, 'description' => $extra->description, 'unit' => $extra->unit, 'quantity_hundredths' => $extra->quantity_hundredths,
                 'created_by_name' => $extra->created_by_name, 'created_at' => $extra->created_at?->toIso8601String(), 'submitted_at' => $extra->submitted_at?->toIso8601String(),
-                'invoiced' => $extra->invoice_id !== null && isset($billed[$extra->invoice_id]),
+                'invoiced' => $isBilled($extra),
+                'to_bill' => $afterwards && $waits($extra),
                 'editable' => $open && $extra->status === WorkOrderExtra::DRAFT,
                 ...($article ? ['article_price_cents' => $price, 'article_amount_cents' => $amount] : []),
                 ...($decides ? ['unit_price_cents' => $price, 'amount_cents' => $amount] : []),

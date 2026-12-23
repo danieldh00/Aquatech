@@ -58,12 +58,6 @@ const drafts = computed(() => lines.value.filter((line) => line.status === 'conc
 const waiting = computed(() => lines.value.filter((line) => line.status === 'verstuurd').length)
 const seesPrices = can('gegevens.artikelprijzen')
 
-/** Approved on a work order that is done or invoiced, and on no invoice yet: it waits for "Goedkeuren, op de factuur". */
-function toBill(line: WorkOrderExtra): boolean {
-  const billed = props.workOrder.status === 'gereed' || (props.workOrder.invoices ?? []).some((invoice) => !invoice.credited)
-  return billed && line.status === 'goedgekeurd' && !line.invoiced
-}
-
 /**
  * Shows an answer of the server. Saving one line must not undo what the user did to the others in the meantime: a field with
  * other text than the server had keeps it, and a line that was unticked stays unticked.
@@ -78,8 +72,10 @@ function show(next: WorkOrderExtras): void {
   quantities.value = texts(quantities.value, (line) => numberToInput(line.quantity_hundredths))
   prices.value = texts(prices.value, (line) => centsToInput(line.unit_price_cents))
   // Whatever starts to wait for a decision is ticked, so approving everything is one click. The same for a line just added
-  // after the job: it is approved, but only comes on an invoice with the button.
-  const justAdded = (line: WorkOrderExtra): boolean => block.value !== null && !before.has(line.id) && toBill(line)
+  // after the job: it is approved, but only comes on an invoice with the button. Not next to lines of the installer that wait:
+  // the decision on those is another one.
+  const alone = !next.data.some((line) => line.status === 'verstuurd')
+  const justAdded = (line: WorkOrderExtra): boolean => alone && block.value !== null && !before.has(line.id) && line.to_bill
   const starts = (line: WorkOrderExtra): boolean => (line.status === 'verstuurd' ? before.get(line.id)?.status !== 'verstuurd' : justAdded(line))
   const stays = (line: WorkOrderExtra): boolean => ticked.value.has(line.id) && !line.invoiced && before.get(line.id)?.status === line.status
   ticked.value = new Set(next.data.filter((line) => starts(line) || stays(line)).map((line) => line.id))
@@ -260,7 +256,7 @@ function open(line: WorkOrderExtra): boolean {
                 {{ line.invoiced ? 'Op de factuur' : line.status_label }}
               </UiPill>
               <UiPill
-                v-if="decides && toBill(line)"
+                v-if="line.to_bill"
                 tone="warning"
               >
                 Nog niet op de factuur

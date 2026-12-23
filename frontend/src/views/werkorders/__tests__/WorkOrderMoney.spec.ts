@@ -42,7 +42,7 @@ const costing = {
 
 const extra = {
   id: EXTRA, kind: 'artikel', status: 'concept', status_label: 'Concept', article_id: ARTICLE, code: 'KBI.20.12', description: 'Knie', unit: 'st', quantity_hundredths: 100,
-  created_by_name: 'Installateur', created_at: '2026-12-22T09:00:00Z', submitted_at: null, invoiced: false, editable: true, article_price_cents: 250, article_amount_cents: 250,
+  created_by_name: 'Installateur', created_at: '2026-12-22T09:00:00Z', submitted_at: null, invoiced: false, to_bill: false, editable: true, article_price_cents: 250, article_amount_cents: 250,
 }
 const installerBlock = { data: [extra], article_amount_cents: 250, can_edit: true, can_decide: false }
 const officeBlock = {
@@ -128,7 +128,7 @@ describe('money of a work order', () => {
   })
 
   it('ticks a line the administrator adds after the job, and bills it with the quantity filled in afterwards', async () => {
-    const approved = { ...officeBlock.data[0], status: 'goedgekeurd', status_label: 'Goedgekeurd' }
+    const approved = { ...officeBlock.data[0], status: 'goedgekeurd', status_label: 'Goedgekeurd', to_bill: true }
     const changed = { ...officeBlock, data: [{ ...approved, quantity_hundredths: 1000 }] }
     const calls = stub({
       [`GET /api/workorders/${ID}/extras`]: [200, { ...officeBlock, data: [] }],
