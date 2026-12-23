@@ -4,7 +4,6 @@ namespace App\Domains\Quotes;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\CustomerDirectory;
-use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Installation\PostContents;
@@ -353,9 +352,7 @@ final class QuoteBook
         }
         $reverse = (bool) ($draft['vat_reverse_charge'] ?? false);
         if ($reverse) {
-            $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($profile['vat_number'] ?? '')));
-            $allowed = $profile !== null && $profile['vat_status'] === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL');
-            if (! $allowed) {
+            if ($profile === null || ! CustomerDirectory::foreignVatApproved($profile['vat_number'], $profile['vat_status'])) {
                 throw QuoteRefused::text('reverse_needs_customer', status: 422, field: 'vat_reverse_charge');
             }
             // The VAT number on the quote is always the checked one of the customer, never typed.

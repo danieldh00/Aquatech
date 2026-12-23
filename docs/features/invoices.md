@@ -11,4 +11,5 @@ ADR: 0050, 0052
 - "Markeren als geëxporteerd" works after downloading the Excel and marks only what was in that file (`X-Exported-At`, `exported_at`).
 - A second online payment on a paid invoice is logged (audit `factuur_dubbel_betaald`): refund it by hand.
 - Screen: a line with a price but no description is refused, not dropped; opening an online paid invoice again asks first; leaving with unsaved input asks first (also on a work order).
+- "Btw verlegd" shows on a draft while `reverse_charge_allowed` (approved foreign VAT number of the customer) is true, also after reopening (Melding: TAK-0434).
 - Debtors: two customers with the same name each get their own debtor.

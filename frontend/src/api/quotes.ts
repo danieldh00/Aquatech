@@ -129,6 +129,8 @@ export const quoteSchema = z.extend(summarySchema, {
   payment_days: z.nullable(z.int()),
   language: z.string(),
   vat_reverse_charge: z.boolean(),
+  /** The customer has an approved foreign VAT number, so the choice "Btw verlegd" shows (TAK-0434). */
+  reverse_charge_allowed: z.optional(z.boolean()),
   layout: z.enum(['specificatie', 'totaal']),
   deposit: depositSchema,
   deposit_amount_cents: sensitiveNumber(),

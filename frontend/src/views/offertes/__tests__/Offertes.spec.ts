@@ -133,6 +133,31 @@ describe('Offertes', () => {
     expect(wrapper.find('.qt-saved').text()).toBe('Opgeslagen')
   })
 
+  it.each([false, true])('shows "Btw verlegd" after reopening a draft while it is %s, and saves the choice (TAK-0434)', async (on) => {
+    vi.useFakeTimers()
+    const bodies: Record<string, unknown>[] = []
+    const reopened = { ...full, customer_id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', vat_reverse_charge: on, reverse_charge_allowed: true }
+    stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, reopened],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, reopened],
+    })
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body) as Record<string, unknown>)
+      return realFetch(input, init)
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const choice = wrapper.findAll('label').find((label) => label.text().startsWith('Btw verlegd'))
+    expect((choice?.get('input').element)?.checked).toBe(on)
+
+    await choice?.get('input').setValue(!on)
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(bodies[bodies.length - 1]?.vat_reverse_charge).toBe(!on)
+  })
+
   it('sends a discount per line as a percentage or an amount and shows it as typed (TAK-0079)', async () => {
     vi.useFakeTimers()
     const discounted = {

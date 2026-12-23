@@ -193,6 +193,30 @@ final class InvoicesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('vat_reverse_charge');
     }
 
+    /** Melding: TAK-0434. */
+    public function test_a_reopened_draft_keeps_the_reverse_charge_choice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Tuin GmbH', 'vat_number' => 'DE123456789', 'vat_status' => 'geldig'])->save();
+        $draft = [...$this->draft(), 'customer_id' => $customer->id];
+        $id = $this->id($this->postJson('/api/invoices', [...$draft, 'vat_reverse_charge' => true])->assertCreated());
+
+        $on = $this->getJson('/api/invoices/'.$id)->assertOk()
+            ->assertJsonPath('reverse_charge_allowed', true)->assertJsonPath('vat_reverse_charge', true)->assertJsonPath('vat_cents', 0);
+        $this->putJson('/api/invoices/'.$id, [...$draft, 'vat_reverse_charge' => $on->json('vat_reverse_charge')])->assertOk()->assertJsonPath('vat_cents', 0);
+
+        $this->putJson('/api/invoices/'.$id, [...$draft, 'vat_reverse_charge' => false])->assertOk();
+        $off = $this->getJson('/api/invoices/'.$id)->assertOk()
+            ->assertJsonPath('reverse_charge_allowed', true)->assertJsonPath('vat_reverse_charge', false);
+        $this->assertGreaterThan(0, $off->json('vat_cents'));
+
+        foreach ([['DE123456789', 'onbereikbaar'], ['NL123456789B01', 'geldig'], [null, null]] as [$number, $status]) {
+            $customer->forceFill(['vat_number' => $number, 'vat_status' => $status])->save();
+            $this->getJson('/api/invoices/'.$id)->assertOk()->assertJsonPath('reverse_charge_allowed', false);
+        }
+    }
+
     public function test_credit_note_never_goes_above_the_invoice(): void
     {
         $this->actingAs(User::factory()->admin()->create());

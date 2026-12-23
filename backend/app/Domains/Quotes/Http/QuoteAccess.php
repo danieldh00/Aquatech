@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes\Http;
 
 use App\Domains\Invoices\QuoteInvoices;
+use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteData;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class QuoteAccess
 {
-    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoices $invoices, private readonly QuoteLink $link) {}
+    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoices $invoices, private readonly QuoteLink $link, private readonly CustomerDirectory $customers) {}
 
     public static function user(Request $request): User
     {
@@ -76,7 +77,11 @@ final class QuoteAccess
         $quote = $this->book->fresh($id);
         $owner = $quote->owner_id === null ? null : (self::owners([$quote->owner_id])[$quote->owner_id] ?? null);
 
-        return QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $user->hasRight('offertes.versturen') ? $this->link->url($quote) : null);
+        return [
+            ...QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $user->hasRight('offertes.versturen') ? $this->link->url($quote) : null),
+            // The choice "Btw verlegd" stays on the screen, also while it is off (Melding: TAK-0434).
+            'reverse_charge_allowed' => $this->customers->reverseChargeAllowed($quote->customer_id),
+        ];
     }
 
     /** Whether an invoice (also a credited or draft one) hangs on the quote. */

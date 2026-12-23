@@ -96,6 +96,8 @@ export const invoiceSchema = z.extend(summarySchema, {
   notes: z.nullable(z.string()),
   prices_incl: z.boolean(),
   vat_reverse_charge: z.boolean(),
+  /** The customer has an approved foreign VAT number, so the choice "Btw verlegd" shows (TAK-0434). */
+  reverse_charge_allowed: z.optional(z.boolean()),
   discount_type: z.nullable(z.string()),
   discount_bp: z.int(),
   discount_cents: z.int(),

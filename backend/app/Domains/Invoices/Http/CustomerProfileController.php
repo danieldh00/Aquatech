@@ -4,7 +4,6 @@ namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\InvoiceText;
 use App\Domains\Klanten\CustomerDirectory;
-use App\Domains\Klanten\VatCheckResult;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -19,7 +18,6 @@ final class CustomerProfileController
         if ($profile === null) {
             return new JsonResponse(['message' => InvoiceText::get('unknown_customer')], 404);
         }
-        $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $profile['vat_number']));
 
         return new JsonResponse([
             'id' => $profile['id'],
@@ -33,7 +31,7 @@ final class CustomerProfileController
             ],
             'payment_days' => $profile['payment_days'],
             'language' => $profile['language'],
-            'reverse_charge_allowed' => $profile['vat_status'] === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL'),
+            'reverse_charge_allowed' => CustomerDirectory::foreignVatApproved($profile['vat_number'], $profile['vat_status']),
         ]);
     }
 }

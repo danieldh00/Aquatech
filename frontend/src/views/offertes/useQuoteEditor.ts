@@ -200,7 +200,7 @@ export function useQuoteEditor() {
     form.deposit_value = form.deposit_type === 'amount'
       ? (draft.deposit?.cents ? centsToInput(draft.deposit.cents) : '')
       : (draft.deposit?.bp ? centsToInput(draft.deposit.bp) : '')
-    reverseChargeAllowed.value = form.vat_reverse_charge
+    reverseChargeAllowed.value = form.vat_reverse_charge || source.reverse_charge_allowed === true
     lines.value = draft.lines.map((line) => ({
       id: nextId++,
       key: line.key ?? '',
