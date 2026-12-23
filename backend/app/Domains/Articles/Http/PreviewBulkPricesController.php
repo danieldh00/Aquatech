@@ -35,6 +35,7 @@ final class PreviewBulkPricesController
             'cost_effective_on' => $request->costEffectiveOn(),
             'scheduled' => BulkPrices::isLater($request->costEffectiveOn()),
             'unknown' => count($request->ids()) - count($plans),
+            'basis' => BulkPrices::basis($plans),
             'rows' => $rows,
             'deviating' => BulkPrices::deviating($plans),
         ]);

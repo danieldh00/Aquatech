@@ -126,6 +126,7 @@ return [
     'composition_part_archived' => ':code is gearchiveerd en kan geen onderdeel zijn.',
     'composition_needed' => 'Optellen uit de onderdelen kan alleen bij een samengesteld product.',
     'composition_in_use' => 'Dit artikel is een onderdeel van :codes. Haal het daar eerst uit de samenstelling.',
+    'bulkprice_changed' => 'De prijzen zijn sinds de controle gewijzigd; er is nu niets aangepast. Kies Terug en controleer opnieuw.',
     'bulkprice_none' => 'Kies minstens één wijziging.',
     'related_sub_item' => 'Een subartikel heeft geen eigen Past bij-lijst: gebruik de artikelgroep.',
     'related_self' => 'Een artikel past niet bij zichzelf.',

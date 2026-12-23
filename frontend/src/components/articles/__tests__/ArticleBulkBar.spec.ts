@@ -72,6 +72,13 @@ describe('ArticleBulkBar', () => {
     expect(labels).toEqual(['Bulk bewerken', 'Etiketten printen', 'Voorraad boeken', 'Onder hoofdproduct zetten', 'Groepen samenvoegen', 'Selectie wissen'])
   })
 
+  it('hides Groepen samenvoegen without the right for it (TAK-0391)', async () => {
+    await signIn(['artikelen.inzien', 'artikelen.bewerken'])
+    const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
+    const labels = wrapper.findAll('.article-bulk button').map((candidate) => candidate.text())
+    expect(labels).toEqual(['Etiketten printen', 'Onder hoofdproduct zetten', 'Selectie wissen'])
+  })
+
   it('emits clear', async () => {
     const wrapper = mount(ArticleBulkBar, { props: { selected: [row(ids[0] ?? '')], catalogue }, attachTo: document.body })
     await button(wrapper, 'Selectie wissen').trigger('click')

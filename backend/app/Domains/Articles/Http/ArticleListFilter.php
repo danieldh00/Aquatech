@@ -41,6 +41,12 @@ final class ArticleListFilter
         } elseif ($request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON) {
             $query->whereNull('group_id');
         }
+        if ($request->pick() !== '') {
+            $query->where('is_group', $request->pick() === ListArticlesRequest::PICK_GROUP);
+            if ($request->pick() === ListArticlesRequest::PICK_LOOSE) {
+                $query->whereNull('group_id');
+            }
+        }
         if ($request->category() !== '') {
             // The chosen category and every level below it (five levels at most, TAK-0140).
             $query->whereIn('category_id', self::withDescendants($request->category()));

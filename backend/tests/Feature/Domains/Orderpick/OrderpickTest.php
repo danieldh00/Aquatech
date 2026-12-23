@@ -663,4 +663,23 @@ final class OrderpickTest extends TestCase
 
         return $article;
     }
+
+    public function test_an_article_without_stock_keeping_is_ordered_and_picked_without_stock(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $free = $this->shopArticle('KIT-1', 1000, ['stock_managed' => false]);
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1], ['code' => 'KIT-1', 'qty' => 3]]);
+        $this->assertFalse(StockReservation::query()->where('article_id', $free->id)->exists());
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $detail = $this->getJson('/api/orderpick/orders/'.$order)->assertOk();
+        $lines = array_column((array) $detail->json('order.lines'), 'ready', 'code');
+        $this->assertSame(3, $lines['KIT-1']);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['shipment_count' => 0, 'lines' => [
+            ['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1], ['line_id' => $this->lineId($order, 'KIT-1'), 'qty' => 3],
+        ]])->assertCreated()->assertJsonPath('complete', true);
+
+        $this->assertFalse(StockMovement::query()->where('article_id', $free->id)->exists());
+        $this->assertFalse(StockReservation::query()->where('article_id', $free->id)->exists());
+    }
 }

@@ -13,6 +13,8 @@ import UiInput from '@/components/ui/UiInput.vue'
  * article (not in a group, not archived, not a group), or any article that can be in stock (`any`: also a sub-article). The choice goes out as `pick`; nothing is saved here.
  */
 const props = defineProps<{ kind: 'group' | 'loose' | 'any'; label: string; excludeIds?: readonly string[] }>()
+/** What the server lists per kind; it filters before the page is cut off at 25 (Melding: TAK-0391). */
+const PICKS = { group: 'groep', loose: 'los', any: 'artikel' } as const
 const emit = defineEmits<{ pick: [article: ArticleSummary] }>()
 
 const search = ref('')
@@ -27,8 +29,8 @@ async function find(): Promise<void> {
   busy.value = true
   error.value = null
   try {
-    const page = await fetchArticles({ search: search.value.trim(), perPage: 25 })
-    results.value = page.data.filter((row) => (props.kind === 'group' ? row.is_group : !row.is_group && (props.kind === 'any' || row.group_id === null)) && !row.archived && !(props.excludeIds ?? []).includes(row.id))
+    const page = await fetchArticles({ search: search.value.trim(), show: 'actief', pick: PICKS[props.kind], perPage: 25 })
+    results.value = page.data.filter((row) => !(props.excludeIds ?? []).includes(row.id))
     searched.value = true
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'

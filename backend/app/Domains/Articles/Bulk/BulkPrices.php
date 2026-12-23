@@ -58,7 +58,7 @@ final class BulkPrices
             $plan = ['article' => $article, 'before' => $before, 'after' => $before, 'patch' => [], 'skip' => null];
             $plan['skip'] = $this->skipReason($article) ?? (isset($composed[$id]) ? ArticleText::get('bulkprice_composed') : null);
             if ($plan['skip'] === null) {
-                $plan = $this->apply($plan, $changes, $current[$id]['factor'], $costLater);
+                $plan = $this->change($plan, $changes, $current[$id]['factor'], $costLater);
             }
             $plans[] = $plan;
         }
@@ -108,6 +108,38 @@ final class BulkPrices
         });
 
         return count($changed);
+    }
+
+    /**
+     * Applies the change to the prices as they are now, unless they differ from the ones in the preview. A repeat of a
+     * request whose answer got lost would otherwise raise the prices a second time (Melding: TAK-0391).
+     *
+     * @param  list<string>  $ids
+     * @param  array{cost?: array{mode: string, unit: string, value: string}, sale?: array{mode: string, unit: string, value: string}, factor?: array{mode: string, unit: string, value: string}}  $changes
+     * @param  string|null  $basis  the `basis` of the preview; null skips the comparison
+     * @return array{done: int, skipped: int}|null null when the prices changed since the preview
+     */
+    public function apply(array $ids, array $changes, ?string $actorId, ?string $costEffectiveOn, ?string $basis): ?array
+    {
+        return DB::transaction(function () use ($ids, $changes, $actorId, $costEffectiveOn, $basis): ?array {
+            Article::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+            $plans = $this->plan($ids, $changes, $costEffectiveOn);
+            if ($basis !== null && $basis !== self::basis($plans)) {
+                return null;
+            }
+
+            return ['done' => $this->commit($plans, $actorId, $costEffectiveOn), 'skipped' => count(array_filter($plans, static fn (array $plan): bool => $plan['skip'] !== null))];
+        });
+    }
+
+    /**
+     * A short mark of the prices a plan starts from.
+     *
+     * @param  list<array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}>  $plans
+     */
+    public static function basis(array $plans): string
+    {
+        return hash('sha256', json_encode(array_map(static fn (array $plan): array => [$plan['article']->id, $plan['before']], $plans), JSON_THROW_ON_ERROR));
     }
 
     /** Whether the effective date lies after today (Europe/Amsterdam). */
@@ -160,7 +192,7 @@ final class BulkPrices
      * @param  array<string, array{mode: string, unit: string, value: string}>  $changes
      * @return array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}
      */
-    private function apply(array $plan, array $changes, ?string $resolvedFactor, bool $costLater): array
+    private function change(array $plan, array $changes, ?string $resolvedFactor, bool $costLater): array
     {
         $article = $plan['article'];
         $cost = $plan['before']['cost'];

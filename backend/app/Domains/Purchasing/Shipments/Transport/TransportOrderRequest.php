@@ -28,6 +28,7 @@ final class TransportOrderRequest extends FormRequest
             'supplier_id' => [$create ? 'required' : 'sometimes', 'uuid'],
             // Only cancelling comes from the client; sent and invoiced follow from mailing and from entering the invoice amount.
             'status' => ['sometimes', Rule::in([TransportOrder::CANCELLED])],
+            'carrier_called' => ['sometimes', 'boolean'],
             // Only when making an order for a sales shipment: a price request instead of an order (TAK-0034).
             'kind' => ['sometimes', Rule::in([TransportOrder::KIND_ORDER, TransportOrder::KIND_QUOTE])],
             'service' => $short(200),
@@ -53,6 +54,10 @@ final class TransportOrderRequest extends FormRequest
             if (array_key_exists($key, $fields)) {
                 $fields[$key] = trim(is_string($fields[$key]) ? $fields[$key] : '');
             }
+        }
+        // Only means something when an existing order is cancelled.
+        if ($this->isMethod('POST')) {
+            unset($fields['carrier_called']);
         }
 
         return $fields;

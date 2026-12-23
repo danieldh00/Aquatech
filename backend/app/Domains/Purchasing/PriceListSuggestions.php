@@ -112,17 +112,19 @@ final class PriceListSuggestions
         if ($ids === []) {
             return [];
         }
-        $counts = $this->articles->supplierCounts($ids);
         $links = $this->articles->supplierLinks($ids);
         $vanished = [];
         foreach ($ids as $id) {
+            // The link with this supplier may be gone already, so the others are counted, never "all minus one".
             $sku = '';
+            $others = 0;
             foreach ($links[$id] ?? [] as $link) {
                 if ($link['supplier_id'] === $supplierId) {
                     $sku = $link['supplier_sku'];
+                } else {
+                    $others++;
                 }
             }
-            $others = max(0, ($counts[$id] ?? 0) - 1);
             $vanished[] = ['article_id' => $id, 'code' => $articles[$id]['code'], 'name' => $articles[$id]['name'], 'supplier_sku' => $sku, 'other_suppliers' => $others, 'can_archive' => $others === 0];
         }
         usort($vanished, static fn (array $left, array $right): int => strcmp($left['code'], $right['code']));

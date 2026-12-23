@@ -26,9 +26,6 @@ use Throwable;
  */
 final class GoShipments
 {
-    /** GO! cancels until this many hours before the pickup window opens. */
-    public const int CANCEL_HOURS = 2;
-
     /** `carrier_status` while GO! is being called; stays when the booking could not be confirmed. */
     public const string PENDING = 'aanmelden';
 
@@ -264,7 +261,7 @@ final class GoShipments
             throw new GoError('Deze transportopdracht is niet aangemeld bij GO!.');
         }
         if (! $this->cancellable($order)) {
-            throw new GoError('Annuleren bij GO! kan tot '.self::CANCEL_HOURS.' uur voor het ophalen. Bel GO! om de zending nog te stoppen.', 409, 'go_too_late');
+            throw new GoError('Annuleren bij GO! kan tot '.TransportOrder::CARRIER_CANCEL_HOURS.' uur voor het ophalen. Bel GO! om de zending nog te stoppen.', 409, 'go_too_late');
         }
         $this->client->cancel($order->carrier_reference);
         $order->forceFill(['status' => TransportOrder::CANCELLED, 'carrier_status' => 'geannuleerd', 'carrier_status_text' => 'Geannuleerd bij GO!', 'carrier_status_at' => now()])->save();
@@ -275,13 +272,7 @@ final class GoShipments
     /** A registered, not cancelled order whose pickup window opens more than two hours from now. */
     public function cancellable(TransportOrder $order): bool
     {
-        if ($order->carrier_reference === '' || $order->status === TransportOrder::CANCELLED || $order->carrier_pickup_on === null) {
-            return false;
-        }
-        $from = preg_match('/^\d{2}:\d{2}$/', $order->carrier_pickup_from) === 1 ? $order->carrier_pickup_from : '00:00';
-        $opens = CarbonImmutable::parse($order->carrier_pickup_on->toDateString().' '.$from, 'Europe/Amsterdam');
-
-        return CarbonImmutable::now('Europe/Amsterdam')->addHours(self::CANCEL_HOURS)->lessThan($opens);
+        return $order->cancellableAtCarrier();
     }
 
     /**

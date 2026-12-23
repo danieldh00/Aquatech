@@ -24,9 +24,10 @@ final class XlsxReader
      * The header row and the following non-empty rows; `line` is the Excel row number. `numbers` lists per line the columns
      * that Excel stored as a number: their text always has a decimal point ("1.125"), unlike a number typed as text.
      *
+     * @param  int  $maxRows  rows after the header; more is refused
      * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>, numbers: array<int, list<int>>}
      */
-    public function read(string $bytes): array
+    public function read(string $bytes, int $maxRows = self::MAX_ROWS): array
     {
         if (! str_starts_with($bytes, "PK\x03\x04")) {
             throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx). Sla het bestand op als Excel-werkmap.');
@@ -48,8 +49,8 @@ final class XlsxReader
         $line = 0;
         foreach ($rows as $row) {
             $line = (int) ($row['r'] ?? $line + 1);
-            if (count($table) > self::MAX_ROWS) {
-                throw new SpreadsheetException('Hoogstens '.self::MAX_ROWS.' regels per keer; splits het bestand.');
+            if (count($table) > $maxRows) {
+                throw new SpreadsheetException('Hoogstens '.$maxRows.' regels per keer; splits het bestand.');
             }
             $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared, $table === [])];
             $numbers[$line] = $this->numberColumns($row);

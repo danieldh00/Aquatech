@@ -91,12 +91,14 @@ function editDone(text: string): void {
       Voorraad boeken
     </UiButton>
     <UiButton
+      v-if="can('artikelen.bewerken')"
       :disabled="looseRows.length === 0"
       @click="groupOpen = true"
     >
       Onder hoofdproduct zetten
     </UiButton>
     <UiButton
+      v-if="can('artikelen.volledig')"
       :disabled="groupRows.length < 2"
       title="Kies minstens twee hoofdproducten in de lijst"
       @click="groupsOpen = true"
@@ -119,6 +121,7 @@ function editDone(text: string): void {
     :ids="ids"
     :catalogue="catalogue"
     @done="editDone"
+    @partial="emit('done')"
   />
   <ArticleToGroupDialog
     v-model:open="groupOpen"

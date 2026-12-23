@@ -64,7 +64,7 @@ final class StockData
             'kind' => $movement->kind,
             'quantity' => Quantity::format(Quantity::parse($movement->quantity)),
             'balance' => Quantity::format(Quantity::parse($movement->balance)),
-            'source' => $movement->source,
+            'source' => $movement->shownSource(),
             'note' => $movement->note,
             'user_name' => $movement->user_name,
             'created_at' => $movement->created_at->toIso8601String(),

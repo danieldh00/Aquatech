@@ -280,4 +280,34 @@ final class StockCountsTest extends TestCase
 
         $this->assertContract('stock-count-started', $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => now('Europe/Amsterdam')->toDateString()])->assertCreated());
     }
+
+    public function test_a_booking_right_after_the_start_counts_as_moved_since(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('A.1', 100);
+        $this->receive($article, '10', 100);
+        $count = $this->startCount();
+        $this->receive($article, '2', 100);
+
+        $this->postJson("/api/stock-counts/{$count}/lines/{$this->lineId($count)}/count", ['quantity' => '12', 'client_id' => 'client-0001'])
+            ->assertOk()->assertJsonPath('expected_at_count', '12')->assertJsonPath('difference', '0');
+    }
+
+    public function test_an_older_count_that_arrives_later_never_replaces_a_newer_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->receive($this->article('A.1', 100), '10', 100);
+        $count = $this->startCount();
+        $path = "/api/stock-counts/{$count}/lines/{$this->lineId($count)}/count";
+        $older = now()->addMinutes(5);
+        $this->travel(30)->minutes();
+        $this->postJson($path, ['quantity' => '9', 'client_id' => 'client-new1'])->assertOk()->assertJsonPath('counted_qty', '9');
+        StockCountLine::query()->where('count_id', $count)->update(['status' => StockCountLine::RECOUNT]);
+        $this->travel(30)->minutes();
+
+        $this->postJson($path, ['quantity' => '4', 'client_id' => 'client-old1', 'counted_at' => $older->toIso8601String()])
+            ->assertOk()->assertJsonPath('counted_qty', '9')->assertJsonPath('status', StockCountLine::RECOUNT);
+
+        $this->assertSame(2, DB::table('stock_count_entries')->where('count_id', $count)->count());
+    }
 }

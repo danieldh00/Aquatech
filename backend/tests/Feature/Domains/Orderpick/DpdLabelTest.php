@@ -230,4 +230,19 @@ final class DpdLabelTest extends TestCase
         $this->assertSame(self::LABEL, $this->post('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label')->assertOk()->getContent());
         Http::assertSentCount(2);
     }
+
+    public function test_the_weight_counts_an_archived_article_and_the_lock_outlives_a_slow_carrier(): void
+    {
+        Storage::fake('local');
+        [$order, $shipment] = $this->shippedOrder();
+        Article::query()->where('code', 'SPR-1')->update(['archived_at' => now(), 'sale_price_cents' => null, 'weight_grams' => 700]);
+        app(Settings::class)->set('dpd', ['enabled' => true, 'test' => true, 'delis_id' => 'abc123', 'depot' => '0522', 'sender' => $this->connection()['sender']]);
+        $this->withDpdPassword();
+        $this->fakeDpd();
+
+        $this->post('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label')->assertOk();
+
+        Http::assertSent(static fn (Request $request): bool => data_get($request->data(), 'storeOrders.order.0.parcels.0.weight') === 140);
+        $this->assertGreaterThan(DpdClient::MAX_SECONDS, ShippingLabels::LOCK_SECONDS);
+    }
 }

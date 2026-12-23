@@ -4,7 +4,7 @@ import { nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
  * Reads barcodes and QR codes with the camera (hand scanners keep working through the text field). Browsers with the
  * Barcode Detection API (Chrome on Android) read natively; iOS Safari has none, so there the same API comes from a
  * WebAssembly decoder that is loaded only when the camera is switched on (Melding: TAK-0342). `onCode` gets every new
- * code once; the same code in view is not repeated until another one (or none) is seen.
+ * code once; the same code is only repeated after it was really gone: a single missed frame is no new scan.
  */
 
 interface DetectedBarcode {
@@ -17,6 +17,9 @@ type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => Barc
 
 /** Every format a label or product can carry: the old 1D stickers and the QR codes of the new labels. */
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
+
+/** How long a code must be out of view before the same code counts as a new scan. */
+const GONE_AFTER_MS = 1500
 
 /** The browser's own detector, or the WebAssembly one (own file, no CDN: the CSP only allows the own origin). */
 async function createDetector(): Promise<BarcodeDetectorLike> {
@@ -48,6 +51,7 @@ export function useBarcodeCamera(onCode: (code: string) => void): BarcodeCamera 
   let stream: MediaStream | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let lastCode = ''
+  let lastSeen = 0
 
   /** A function, so a switch-off during an `await` is not narrowed away by the compiler. */
   function cameraIsOn(): boolean {
@@ -82,9 +86,12 @@ export function useBarcodeCamera(onCode: (code: string) => void): BarcodeCamera 
       if (element === null || element.readyState < 2) return
       void detector.detect(element).then((codes) => {
         const code = codes[0]?.rawValue ?? ''
-        if (code === lastCode) return
+        if (code === '') return
+        const now = Date.now()
+        const same = code === lastCode && now - lastSeen < GONE_AFTER_MS
         lastCode = code
-        if (code !== '') onCode(code)
+        lastSeen = now
+        if (!same) onCode(code)
       }).catch(() => undefined)
     }, 250)
   }

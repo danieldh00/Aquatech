@@ -45,6 +45,22 @@ final class ArticleDirectory
         return array_values(array_filter(Article::query()->pluck('id')->all(), is_string(...)));
     }
 
+    /**
+     * Weight in grams per article, also of archived or not orderable ones; articles without a weight are left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, int>
+     */
+    public function weights(array $articleIds): array
+    {
+        $weights = [];
+        foreach (Article::query()->select(['id', 'weight_grams'])->whereIn('id', $articleIds)->whereNotNull('weight_grams')->get() as $article) {
+            $weights[$article->id] = (int) $article->weight_grams;
+        }
+
+        return $weights;
+    }
+
     public function exists(string $articleId): bool
     {
         return Article::query()->whereKey($articleId)->exists();

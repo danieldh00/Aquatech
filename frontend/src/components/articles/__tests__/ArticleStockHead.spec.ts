@@ -81,6 +81,25 @@ describe('ArticleStockHead', () => {
     expect(wrapper.text()).toContain('De mutatie is geboekt.')
   })
 
+  it('sends a booking whose answer was lost again under the same key', async () => {
+    document.cookie = 'XSRF-TOKEN=test'
+    const keys: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      keys.push((JSON.parse(init?.body as string) as { client_id?: string }).client_id)
+      return Promise.reject(new TypeError('offline'))
+    }))
+    const wrapper = mount(ArticleStockHead, { props: { stock: stock() } })
+    const quantity = wrapper.findAll('input')[0]
+    for (const typed of ['3', '3', '4']) {
+      await quantity?.setValue(typed)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
   it('shows what a composed product can still make and assembles whole pieces (Melding: TAK-0373)', async () => {
     const calls = stubFetch({ [`POST /api/stock/articles/${articleId}/assemblies`]: [204, null] })
     const wrapper = mount(ArticleStockHead, { props: { stock: stock({ assembly: { makeable: 4, total: 14, limited_by: 'KRAAN' } }) } })

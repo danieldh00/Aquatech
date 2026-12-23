@@ -187,7 +187,12 @@ final class PurchasePrices
         }
         $link->save();
 
-        return $link->preferred;
+        if ($link->preferred) {
+            return true;
+        }
+        $leading = ArticleSupplier::query()->where('article_id', $articleId)->orderByDesc('preferred')->orderBy('created_at')->orderBy('id')->first(['id']);
+
+        return $leading?->id === $link->id;
     }
 
     /**
@@ -311,25 +316,6 @@ final class PurchasePrices
     public function archive(string $articleId): bool
     {
         return Article::query()->whereKey($articleId)->where('is_group', false)->whereNull('archived_at')->update(['archived_at' => now()]) === 1;
-    }
-
-    /**
-     * The number of suppliers per article, for the articles given.
-     *
-     * @param  list<string>  $articleIds
-     * @return array<string, int>
-     */
-    public function supplierCounts(array $articleIds): array
-    {
-        if ($articleIds === []) {
-            return [];
-        }
-        $counts = [];
-        foreach (ArticleSupplier::query()->select(['article_id'])->whereIn('article_id', $articleIds)->get() as $link) {
-            $counts[$link->article_id] = ($counts[$link->article_id] ?? 0) + 1;
-        }
-
-        return $counts;
     }
 
     /**
