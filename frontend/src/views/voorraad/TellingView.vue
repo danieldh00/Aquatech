@@ -33,6 +33,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity } from '@/utils/quantity'
 import { can } from '@/session'
+import { shortDay } from '@/utils/day'
 
 /**
  * Artikelen > Telling > one count: totals, the lines with expected quantity, counted quantity and difference (live
@@ -261,7 +262,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
 <template>
   <UiPageHeader
     :title="count ? `Telling ${count.number}` : 'Telling'"
-    :subtitle="count ? `Peildatum ${count.reference_date}${count.locations.length > 0 ? ` · ${count.locations.join(', ')}` : ''}` : undefined"
+    :subtitle="count ? `Peildatum ${shortDay(count.reference_date)}${count.locations.length > 0 ? ` · ${count.locations.join(', ')}` : ''}` : undefined"
   >
     <template #actions>
       <RouterLink :to="{ name: 'stock-counts' }">

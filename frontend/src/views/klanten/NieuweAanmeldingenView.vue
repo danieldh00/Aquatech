@@ -19,7 +19,7 @@ import { can } from '@/session'
 
 /** A date as dd-mm, as the screen proposal shows it. */
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Amsterdam' })
+  return new Date(iso).toLocaleDateString('nl-NL', { dateStyle: 'medium', timeZone: 'Europe/Amsterdam' })
 }
 
 const rows = ref<SignUp[]>([])

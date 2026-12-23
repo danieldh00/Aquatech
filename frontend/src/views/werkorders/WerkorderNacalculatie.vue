@@ -248,7 +248,7 @@ async function exportExcel(): Promise<void> {
         :disabled="costing === null || exporting.busy.value"
         @click="exportExcel"
       >
-        Excel
+        Exporteer naar Excel
       </UiButton>
     </template>
     <UiAlert

@@ -286,7 +286,7 @@ async function save(): Promise<void> {
         </template>
         <template #cell-actions="{ row }">
           <UiButton
-            variant="ghost"
+            variant="danger"
             @click="removeRow(row)"
           >
             Verwijderen

@@ -131,7 +131,7 @@ onMounted(async () => {
         :disabled="exporting.busy.value"
         @click="exportExcel"
       >
-        Excel
+        Exporteer naar Excel
       </UiButton>
     </div>
 

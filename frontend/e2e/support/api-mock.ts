@@ -48,7 +48,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   )
   await page.route('**/api/tasks', (route) =>
     route.fulfill({
-      json: { tasks: [{ key: 'bestellingen', title: 'Webshopbestellingen verwerken', count: 2, route: '/bestellingen', items: [{ label: 'WEB-2026-0001 · Jan Jansen', meta: '2026-12-12 · 12,10 euro', route: '/bestellingen/o1' }] }] },
+      json: { tasks: [{ key: 'bestellingen', title: 'Webshopbestellingen verwerken', count: 2, route: '/bestellingen', items: [{ label: 'WEB-2026-0001 · Jan Jansen', meta: '12 dec 2026 · € 12,10', route: '/bestellingen/o1' }] }] },
     }),
   )
   await page.route('**/api/search**', (route) =>

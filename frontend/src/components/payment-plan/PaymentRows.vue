@@ -200,7 +200,7 @@ function removeRow(index: number): void {
         </select>
         <UiButton
           v-if="!isFixed(row)"
-          variant="secondary"
+          variant="danger"
           :aria-label="`Termijn ${index + 1} verwijderen`"
           @click="removeRow(index)"
         >

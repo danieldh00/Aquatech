@@ -281,7 +281,7 @@ async function apply(): Promise<void> {
         :busy="exporting"
         @click="downloadExcel"
       >
-        Excel
+        Exporteer naar Excel
       </UiButton>
     </div>
   </UiCard>

@@ -91,6 +91,7 @@ const options = (): { value: string; label: string }[] => [{ value: '', label: '
       </UiField>
       <div class="category-row__remove">
         <UiButton
+          variant="danger"
           @click="remove(row.key)"
         >
           Verwijderen

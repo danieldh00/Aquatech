@@ -83,7 +83,6 @@ onMounted(async () => {
 
   <div class="sl-filters">
     <UiButton
-      variant="primary"
       :disabled="rows.length === 0"
       :busy="exporting.busy.value"
       @click="exportExcel"

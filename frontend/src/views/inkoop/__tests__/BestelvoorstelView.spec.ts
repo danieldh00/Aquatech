@@ -97,7 +97,7 @@ describe('BestelvoorstelView', () => {
     await flushPromises()
     expect(calls.filter((call) => call === `POST ${base}/proposals/refresh`)).toHaveLength(2)
     expect(wrapper.text()).toContain('De voorstellen zijn bijgewerkt.')
-    await button(wrapper, 'Excel-export').trigger('click')
+    await button(wrapper, 'Exporteer naar Excel').trigger('click')
     await flushPromises()
     expect(calls).toContain(`GET ${base}/proposal/export`)
     expect(saveFile).toHaveBeenCalled()

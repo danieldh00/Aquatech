@@ -180,8 +180,8 @@ function goBack(): void {
 
 .pwa-actionbar-slot .pwa-action--primary {
   color: var(--color-inverse-text);
-  background: var(--color-inverse-bg);
-  border-color: var(--color-inverse-bg);
+  background: var(--at-green);
+  border-color: var(--at-green);
 }
 
 .pwa-actionbar-slot .pwa-action:disabled {

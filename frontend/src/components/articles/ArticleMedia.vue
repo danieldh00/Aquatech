@@ -208,6 +208,7 @@ function size(bytes: number): string {
               Tonen op de productpagina
             </label>
             <UiButton
+              variant="danger"
               :busy="submit.busy.value"
               @click="removeDocument(document.id)"
             >

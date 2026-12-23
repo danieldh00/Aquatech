@@ -155,7 +155,7 @@ onMounted(async () => {
           :busy="exporting.busy.value"
           @click="exportReturns"
         >
-          Excel-export
+          Exporteer naar Excel
         </UiButton>
       </div>
 

@@ -27,6 +27,7 @@ import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { useSupplierOptions } from '../inkoop/supplier-options'
 import { can } from '@/session'
+import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * Transport orders and price requests of one sales shipment (Melding: TAK-0034). A price request ("Prijsaanvraag,
@@ -142,7 +143,7 @@ async function convert(order: SalesTransportOrder): Promise<void> {
 
 /** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
 async function cancel(order: SalesTransportOrder): Promise<boolean> {
-  if (order.carrier_booked && !window.confirm('Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.')) return false
+  if (order.carrier_booked && !await askConfirm({ title: 'Transportopdracht annuleren', text: 'Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.', confirm: 'Ja, geannuleerd', danger: true })) return false
   return run(() => updateSalesTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'Geannuleerd.')
 }
 
@@ -269,7 +270,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             </UiButton>
             <UiButton
               v-if="deletable(order) && can('inkoop.volledig')"
-              variant="ghost"
+              variant="danger"
               :busy="submit.busy.value"
               @click="remove(order)"
             >

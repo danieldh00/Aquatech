@@ -15,6 +15,8 @@ import PagesTab from './inhoud/PagesTab.vue'
 import SiteForm from './inhoud/SiteForm.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './inhoud/content.css'
+import { askConfirm } from '@/components/ui/ask-confirm'
+import UiTabs from '@/components/ui/UiTabs.vue'
 
 /**
  * Beheer > Webshop-inhoud (ADR 0138): the texts and pictures of the shop, as in the old screen. Every change stays a
@@ -56,8 +58,8 @@ function notify(text: string, error = false): void {
   notice.value = { text, error }
 }
 
-function choose(next: Tab): void {
-  if (editingPage.value && next !== 'pages' && !window.confirm('Je bewerkt een pagina. Niet-opgeslagen wijzigingen gaan verloren. Doorgaan?')) return
+async function choose(next: Tab): Promise<void> {
+  if (editingPage.value && next !== 'pages' && !await askConfirm({ title: 'Pagina verlaten', text: 'Je bewerkt een pagina. Niet-opgeslagen wijzigingen gaan verloren.', confirm: 'Doorgaan' })) return
   if (next !== 'pages') editingPage.value = false
   notice.value = null
   tab.value = next
@@ -88,22 +90,13 @@ function choose(next: Tab): void {
     <p class="sc-intro">
       Pas hier de teksten en afbeeldingen van de winkel (<code>/</code>) aan. Wijzigingen blijven een concept totdat je op <b>Publiceren</b> klikt; met <b>Voorbeeld bekijken</b> zie je het concept zoals bezoekers het straks zien.
     </p>
-    <div
+    <UiTabs
       class="sc-tabs"
-      role="tablist"
-      aria-label="Onderdelen van de webshop-inhoud"
-    >
-      <UiButton
-        v-for="[id, label] in TABS"
-        :key="id"
-        role="tab"
-        :variant="tab === id ? 'primary' : 'secondary'"
-        :aria-selected="tab === id"
-        @click="choose(id)"
-      >
-        {{ label }}
-      </UiButton>
-    </div>
+      label="Onderdelen van de webshop-inhoud"
+      :tabs="TABS"
+      :current="tab"
+      @choose="choose"
+    />
     <UiAlert
       v-if="notice"
       :tone="notice.error ? 'error' : 'success'"

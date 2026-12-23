@@ -140,7 +140,7 @@ describe('ArticleBulkEdit', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(bodies[0]).toContain('"cost_effective_on":"2027-02-01"')
-    expect(wrapper.text()).toContain('gaat in op 2027-02-01')
+    expect(wrapper.text()).toContain('gaat in op 1 feb 2027')
     await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
     await flushPromises()
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('prijzen: 1 ingepland op 2027-02-01')

@@ -111,7 +111,7 @@ async function submit(): Promise<void> {
           variant="primary"
           :busy="saving.busy.value"
         >
-          Zoekmachines opslaan
+          Opslaan
         </UiButton>
       </div>
     </form>

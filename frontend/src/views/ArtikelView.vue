@@ -141,7 +141,7 @@ function transportOrigin(source: string | null | undefined, at: string | null | 
   const label = TRANSPORT_SOURCES[source] ?? source
   if (at === null || at === undefined || at === '') return label
   const day = new Date(at)
-  return Number.isNaN(day.getTime()) ? label : `${label}, levering ${day.toLocaleDateString('nl-NL')}`
+  return Number.isNaN(day.getTime()) ? label : `${label}, levering ${day.toLocaleDateString('nl-NL', { dateStyle: 'medium' })}`
 }
 
 /** `/artikelen/artikel/nieuw` is this same screen with an empty article (TAK-0138): one component, so new and existing never drift apart. */

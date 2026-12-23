@@ -15,6 +15,7 @@ import { BULK_PRICE_LABELS, BULK_PRICE_MODES, BULK_PRICE_UNITS, useBulkPriceFiel
 import { formatCents, formatFactor } from '@/utils/money'
 import { readNumber } from '@/utils/number-input'
 import { resizedImage, thumbnailImage } from '@/utils/resize-image'
+import { shortDay } from '@/utils/day'
 
 /**
  * Dialog "Bulk bewerken" for the chosen articles (TAK-0014, TAK-0051): prices, offer, brand, category, unit, stock
@@ -557,7 +558,7 @@ function step(row: { before: number | string | null; after: number | string | nu
     <template v-else>
       <UiAlert tone="info">
         {{ changingText }}
-        <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ pricePreview.cost_effective_on }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
+        <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ shortDay(pricePreview.cost_effective_on) }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
         <template v-if="image !== null"> De afbeelding vervangt een bestaande afbeelding.</template>
       </UiAlert>
       <UiAlert

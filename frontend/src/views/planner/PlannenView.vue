@@ -379,11 +379,10 @@ async function exportExcel(): Promise<void> {
           v-model="withDeleted"
           type="checkbox"
         > Ook verwijderde plannen</label>
-        <UiButton v-if="can('plannen.bewerken')" @click="openNewPlan">
+        <UiButton v-if="can('plannen.bewerken')" variant="primary" @click="openNewPlan">
           Nieuw plan
         </UiButton>
         <UiButton
-          variant="primary"
           :busy="exporting"
           @click="exportExcel"
         >

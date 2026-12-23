@@ -107,7 +107,7 @@ function summaryText(item: { op: string; code: string; name: string; qty: number
 }
 
 function momentOf(iso: string): string {
-  return new Date(iso).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
+  return new Date(iso).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
 }
 </script>
 
@@ -137,7 +137,10 @@ function momentOf(iso: string): string {
               :aria-label="`Nieuw aantal ${line.code}`"
               :disabled="removed.has(line.id)"
             >
-            <UiButton @click="toggleRemove(line.id)">
+            <UiButton
+              :variant="removed.has(line.id) ? 'secondary' : 'danger'"
+              @click="toggleRemove(line.id)"
+            >
               {{ removed.has(line.id) ? 'Terugzetten' : 'Verwijderen' }}
             </UiButton>
           </template>

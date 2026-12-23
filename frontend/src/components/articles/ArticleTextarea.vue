@@ -23,9 +23,9 @@ const model = defineModel<string>({ default: '' })
 .article-textarea {
   width: 100%;
   min-width: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;

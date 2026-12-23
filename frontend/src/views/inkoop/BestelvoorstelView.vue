@@ -380,7 +380,7 @@ onMounted(async () => {
           :busy="busy"
           @click="exportLive"
         >
-          Excel-export
+          Exporteer naar Excel
         </UiButton>
       </template>
       <UiAlert

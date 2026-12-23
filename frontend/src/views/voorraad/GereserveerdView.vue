@@ -72,7 +72,7 @@ onMounted(async () => {
 })
 
 function date(value: string | null): string {
-  return value === null ? '–' : new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
+  return value === null ? '–' : new Date(value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
 }
 </script>
 

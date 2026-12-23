@@ -285,7 +285,7 @@ describe('Offertes', () => {
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
     await flushPromises()
     const labels = wrapper.findAll('button').map((button) => button.text())
-    expect(labels).toEqual(expect.arrayContaining(['PDF / afdrukken', 'Excel', 'Kopie maken', 'Archiveren', 'Verwijderen']))
+    expect(labels).toEqual(expect.arrayContaining(['PDF / afdrukken', 'Exporteer naar Excel', 'Kopie maken', 'Archiveren', 'Verwijderen']))
     const select = wrapper.find('.qt-status-select select')
     expect(select.findAll('option').map((option) => option.text())).toEqual(['Concept', 'Akkoord', 'Afgewezen', 'Verzonden'])
     await select.setValue('akkoord')

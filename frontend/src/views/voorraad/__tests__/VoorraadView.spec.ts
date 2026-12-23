@@ -119,7 +119,7 @@ describe('VoorraadView', () => {
     })
     await wrapper.findAll('select')[0]?.setValue('tekort')
     await flushPromises()
-    await button(wrapper, 'Excel-export').trigger('click')
+    await button(wrapper, 'Exporteer naar Excel').trigger('click')
     await flushPromises()
     expect(calls).toContain(exportRoute)
     expect(saveFile).toHaveBeenCalledTimes(1)

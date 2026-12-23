@@ -2,6 +2,7 @@ import { nextTick, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { runContentAction, type ContentView } from '@/api/webshop-content'
+import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * The buttons under a part of the webshop content, as in the old screen: saving stores the draft, publishing saves
@@ -33,7 +34,7 @@ export function usePartActions(options: {
   const error = ref<string | null>(null)
 
   async function act(action: PartAction): Promise<boolean> {
-    if (action === 'discard' && !window.confirm('Het concept weggooien? Je wijzigingen sinds de laatste publicatie gaan verloren.')) return false
+    if (action === 'discard' && !await askConfirm({ title: 'Concept weggooien', text: 'Je wijzigingen sinds de laatste publicatie gaan verloren.', confirm: 'Weggooien', danger: true })) return false
     error.value = null
     busy.value = true
     const tab = action === 'preview' ? window.open('about:blank', '_blank') : null

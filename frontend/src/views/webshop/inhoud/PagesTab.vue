@@ -9,6 +9,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { PAGE_TYPE_LABELS, pagePath, pageTypeOf, when, type PageType } from './content-model'
 import PageEditor from './PageEditor.vue'
 import { can } from '@/session'
+import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * Tab "Pagina's": the own pages of the shop (customer service, shipping & returns, …) with their state, and buttons to
@@ -72,7 +73,7 @@ function saved(slug: string): void {
 }
 
 async function remove(slug: string): Promise<void> {
-  if (!window.confirm('Deze pagina helemaal verwijderen, ook de versie die nu live staat?')) return
+  if (!await askConfirm({ title: 'Pagina verwijderen', text: 'Deze pagina helemaal verwijderen, ook de versie die nu live staat?', confirm: 'Verwijderen', danger: true })) return
   try {
     emit('adopt', await deletePage(slug))
     emit('notify', 'Pagina verwijderd')

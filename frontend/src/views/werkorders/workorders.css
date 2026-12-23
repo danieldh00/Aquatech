@@ -212,28 +212,6 @@
   align-items: start;
 }
 
-.pl-seg {
-  display: inline-flex;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.pl-seg__btn {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.pl-seg__btn[aria-pressed='true'] {
-  background: var(--at-navy);
-  color: var(--color-surface);
-}
-
 .pl-date {
   width: 170px;
 }
@@ -267,7 +245,7 @@
 
 .pl-panel h3 {
   margin: 0 0 8px;
-  font-size: 1rem;
+  font-size: 15px;
 }
 
 .pl-panel ul {
@@ -684,8 +662,6 @@
 
 .wo-head h1 {
   margin: 0;
-  color: var(--at-navy);
-  font-size: 1.5rem;
 }
 
 .wo-head__spacer {

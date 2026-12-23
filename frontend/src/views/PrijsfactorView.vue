@@ -334,7 +334,7 @@ async function save(): Promise<void> {
             :busy="exporting.busy.value"
             @click="exportOverview"
           >
-            Excel-export
+            Exporteer naar Excel
           </UiButton>
         </div>
       </UiCard>
@@ -375,6 +375,7 @@ async function save(): Promise<void> {
 
 h2 {
   margin: 0 0 12px;
+  font-size: 15px;
 }
 
 .kpi {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A flat section of a screen like the old app: an uppercase muted heading with optional actions on the right and the
+ * A flat section of a screen like the old app: a heading like a card title with optional actions on the right and the
  * content directly below, without a card around it.
  */
 defineProps<{ title: string }>()
@@ -36,11 +36,7 @@ defineProps<{ title: string }>()
 
 .plain__title {
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 15px;
 }
 
 .plain__actions {

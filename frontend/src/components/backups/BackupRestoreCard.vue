@@ -367,7 +367,7 @@ function stepKey(row: { name: string }): string {
         >
           {{ item.label || item.name }} ({{ fileSize(item.size) }}, {{ item.hmac ? 'met controlebestand' : 'zonder controlebestand' }})
           <UiButton
-            variant="ghost"
+            variant="danger"
             @click="forget(item.name)"
           >
             Verwijderen
