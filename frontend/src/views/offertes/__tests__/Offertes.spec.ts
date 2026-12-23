@@ -200,6 +200,25 @@ describe('Offertes', () => {
     expect(calls).not.toContain(`PUT /api/quotes/${other}`)
   })
 
+  it('saves again once the deposit with an unreadable number is switched off', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, { ...full, deposit: { on: true, type: 'pct', bp: 3000, cents: 0 } }],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '30')?.setValue('abc')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
+
+    await wrapper.findAll('label').find((label) => label.text().includes('Aanbetaling vragen'))?.get('input').setValue(false)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/quotes/${ID}`)
+  })
+
   it('does not save the quote it leaves while a discount text is unreadable', async () => {
     vi.useFakeTimers()
     const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'

@@ -31,9 +31,11 @@ function read(value: string): number | null | undefined {
 const text = ref(format(props.modelValue))
 const invalid = computed(() => read(text.value) === undefined)
 
-// A number that changes from outside (after saving, or another work order) replaces the text.
+// A number that changes from outside (after saving, or another work order) replaces the text. Some cards
+// pass 0 as empty, so those two count as the same number; otherwise the "0" of "0,5" would disappear while typing.
 watch(() => props.modelValue, (value) => {
-  if (read(text.value) !== value) text.value = format(value)
+  const shown = read(text.value)
+  if (shown === undefined || (shown ?? 0) !== (value ?? 0)) text.value = format(value)
 })
 
 watch(invalid, (wrong) => {

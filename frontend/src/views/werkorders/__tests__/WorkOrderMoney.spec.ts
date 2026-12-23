@@ -264,7 +264,11 @@ describe('money of a work order', () => {
     expect(puts()).toHaveLength(0)
     expect(wrapper.text()).toContain('Geen geldig getal')
 
-    await wrapper.get('input[aria-label="Geplande uren"]').setValue('2,5')
+    // The "0" of "0,5" stays in the field while typing.
+    const planned = wrapper.get<HTMLInputElement>('input[aria-label="Geplande uren"]')
+    await planned.setValue('0')
+    expect(planned.element.value).toBe('0')
+    await planned.setValue('2,5')
     await wrapper.get('input[aria-label="Aantal"]').setValue('1.250')
     await save?.trigger('click')
     await flushPromises()

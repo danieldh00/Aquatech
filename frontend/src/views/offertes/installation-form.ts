@@ -157,8 +157,9 @@ export function blankPart(kind: PartForm['kind']): PartForm {
 }
 
 /** Whether a part that is sent holds a number that cannot be read. */
-export function hasUnreadablePart(parts: PartForm[]): boolean {
-  return parts.some((part) => part.description.trim() !== '' && anyUnreadable([[part.quantity, 'quantity'], [part.price], [part.minutes]]))
+/** `timed` says whether the time of a part is on the screen; a hidden field never blocks saving. */
+export function hasUnreadablePart(parts: PartForm[], timed: (part: PartForm) => boolean = () => true): boolean {
+  return parts.some((part) => part.description.trim() !== '' && anyUnreadable([[part.quantity, 'quantity'], [part.price], [timed(part) ? part.minutes : '']]))
 }
 
 /** The parts to send: a part without a description is not filled in yet. */
@@ -223,8 +224,9 @@ export function hasOpenChoice(post: PostForm): boolean {
 }
 
 export function hasUnreadablePost(post: PostForm): boolean {
-  return anyUnreadable([[post.quantity, 'quantity'], [post.unit_minutes], [post.expected], [post.amount], ...post.rows.map((row): [string] => [row.quantity])])
-    || hasUnreadablePart(post.parts)
+  const counted = post.choices.length === 0 && (post.kind === 'werk' || post.unit_minutes !== '')
+  return anyUnreadable([[counted ? post.quantity : '', 'quantity'], [post.unit_minutes], [post.expected], [post.amount], ...post.rows.map((row): [string] => [row.quantity])])
+    || hasUnreadablePart(post.parts, (part) => countsTime(post, part))
 }
 
 export function postToSend(post: PostForm): Post {
@@ -297,7 +299,8 @@ export function installationForm(source: Installation | DraftInstallation | null
 }
 
 export function hasUnreadableInstallation(form: InstallationForm, withCrew: boolean): boolean {
-  return anyUnreadable([[form.hourly_rate], [form.correction, 'correction'], [form.km], [form.travel_hours], [form.installers, 'whole'], [form.days, 'whole'], [form.vans, 'whole']])
+  return anyUnreadable([[form.hourly_rate], [form.correction, 'correction']])
+    || (form.mode !== 'niet' && anyUnreadable([[form.km], [form.travel_hours], [form.installers, 'whole'], [form.days, 'whole'], [form.vans, 'whole']]))
     || hasUnreadablePart(form.unplaced)
     || (withCrew && (hasUnreadableHelper(form.helpers)
       || form.companies.some((company) => company.name.trim() !== '' && anyUnreadable([[company.amount], [company.hours], [company.travel]]))))

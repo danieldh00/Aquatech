@@ -8,7 +8,7 @@ import { signIn, stubFetch } from '@/__tests__/fake-api'
 
 import InstallatiesjablonenView from '../InstallatiesjablonenView.vue'
 import OfferteView from '../OfferteView.vue'
-import { hoursToInput, inputToHours, installationForm, installationToSend, partForm, partsToSend } from '../installation-form'
+import { hasUnreadableInstallation, hasUnreadablePost, hoursToInput, inputToHours, installationForm, installationToSend, partForm, partsToSend, postForm } from '../installation-form'
 
 const ID = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
 const ARTICLE = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
@@ -254,6 +254,21 @@ describe('installation form', () => {
     expect(inputToHours('1,5', 5751)).toBe(9000)
     expect(inputToHours('', 5751)).toBeNull()
     expect(partsToSend([partForm(part)])).toEqual([part])
+  })
+
+  it('lets only numbers that are on the screen stop saving', () => {
+    const work = installationForm({ ...quote.installation, unplaced: [], own_crew: null } as unknown as Parameters<typeof installationForm>[0])
+    work.km = 'abc'
+    work.mode = 'niet'
+    expect(hasUnreadableInstallation(work, true)).toBe(false)
+    work.mode = 'regel'
+    expect(hasUnreadableInstallation(work, true)).toBe(true)
+
+    const form = postForm({ ...post, choices: [], time_choice: null, rows: [] } as unknown as Parameters<typeof postForm>[0])
+    form.quantity = 'abc'
+    expect(hasUnreadablePost(form)).toBe(false)
+    form.kind = 'werk'
+    expect(hasUnreadablePost(form)).toBe(true)
   })
 
   it('reads a negative correction and sends the crew only when asked', () => {

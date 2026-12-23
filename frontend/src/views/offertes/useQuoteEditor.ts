@@ -535,13 +535,13 @@ export function useQuoteEditor() {
     autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
   }
 
-  /** True when a number cannot be read; saving would then turn the price into 0 or drop the discount. */
+  /** True when a number on the screen cannot be read; saving would then turn the price into 0 or drop the discount. A hidden field never counts. */
   function hasUnreadable(): boolean {
     if (inputToInt(form.payment_days) === undefined) return true
-    if (amountError(form.discount_value, form.discount_type) !== undefined || amountError(form.deposit_value, form.deposit_type) !== undefined) return true
+    if (amountError(form.discount_value, form.discount_type) !== undefined || (form.deposit_on && amountError(form.deposit_value, form.deposit_type) !== undefined)) return true
     if (form.kind === 'installatie' && installation.hasUnreadable()) return true
     return filledLines.value.some((line) => discountError(line) !== undefined || numberError(line.quantity, 'quantity') !== undefined || numberError(line.price, 'signed') !== undefined
-      || (form.kind === 'installatie' && (numberError(line.minutes) !== undefined || (line.post !== null && hasUnreadablePost(line.post)))))
+      || (form.kind === 'installatie' && ((line.section === 'materiaal' && line.article_id !== null && numberError(line.minutes) !== undefined) || (line.post !== null && hasUnreadablePost(line.post)))))
   }
 
   async function autosave(): Promise<void> {

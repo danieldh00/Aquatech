@@ -10,7 +10,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { centsToInput, numberToInput } from '@/utils/money'
 import {
-  blankInstallation, blankPart, blankPost, countsTime, hasUnreadableInstallation, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
+  blankInstallation, blankPart, blankPost, countsTime, hasUnreadableInstallation, hasUnreadablePost, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
   type InstallationForm, type PartForm, type PostForm,
 } from './installation-form'
 import type { LineForm } from './useQuoteEditor'
@@ -74,7 +74,9 @@ export function useInstallation(host: Host) {
 
   const openPosts = ref(new Set<number>())
 
+  /** A post with a number that cannot be read stays open, so the message at the field stays in sight. */
   function togglePost(line: LineForm): void {
+    if (openPosts.value.has(line.id) && line.post !== null && hasUnreadablePost(line.post)) return
     const next = new Set(openPosts.value)
     if (!next.delete(line.id)) next.add(line.id)
     openPosts.value = next

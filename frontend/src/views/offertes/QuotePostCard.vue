@@ -11,7 +11,7 @@ import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import QuoteCombinations from './QuoteCombinations.vue'
 import QuotePartRow from './QuotePartRow.vue'
-import { countsTime, formatHours, hasOpenChoice, hoursToInput, numberError, type PartForm } from './installation-form'
+import { countsTime, formatHours, hasOpenChoice, hasUnreadablePart, hoursToInput, numberError, type PartForm } from './installation-form'
 import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 
 /**
@@ -203,7 +203,7 @@ function toggleLink(key: string): void {
         class="qt-post__parts"
       >
         <summary v-if="combined">
-          Alle artikelen, uren en kosten ({{ post.parts.length }})
+          Alle artikelen, uren en kosten ({{ post.parts.length }})<template v-if="hasUnreadablePart(post.parts, timeCounts)"> · een getal is niet te lezen</template>
         </summary>
         <QuotePartRow
           v-for="part in post.parts"
