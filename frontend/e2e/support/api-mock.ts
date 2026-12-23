@@ -432,6 +432,16 @@ async function mockSettings(page: Page): Promise<void> {
     companyAddress: '',
     companyIban: '',
   }
+  const mailTemplate = (key: string, base: string, variant: string | null, group: string, name: string) => ({
+    key, base, variant, followsHandel: variant === 'Installatie', group, name, subject: 'Offerte {nummer}', body: 'Beste {klant},\n\n{link}',
+    defaultSubject: 'Offerte {nummer}', defaultBody: 'Beste {klant},\n\n{link}', custom: variant === 'Handel', required: [],
+    fields: [{ name: 'klant', explanation: 'De naam van de klant, bijvoorbeeld "Jan Jansen".' }],
+  })
+  await page.route('**/api/admin/mail-templates', (route) => route.fulfill({ json: { data: [
+    mailTemplate('quote_followup', 'quote_followup', 'Handel', 'Offertes', 'Opvolging van een offerte zonder reactie'),
+    mailTemplate('quote_followup_installatie', 'quote_followup', 'Installatie', 'Offertes', 'Opvolging van een offerte zonder reactie'),
+    mailTemplate('stock_alert', 'stock_alert', null, 'Webshop: overig', 'Artikel weer op voorraad'),
+  ] } }))
   await page.route(/\/api\/admin\/document-layout\?/, (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
   const mailLayout = {
     logoMode: 'document', logo: '', logoPosition: 'left', logoHeight: 40, headerStyle: 'band', headerColor: '', buttonColor: '', accentColor: '',
