@@ -97,6 +97,7 @@ function isCurrent(item: NavItem): boolean {
 /** Trail to the open screen (group > sub-heading > page > record), shown in the top bar; empty on the overview. */
 const crumbs = computed<Crumb[]>(() => {
   if (customerOnly.value) return [{ label: 'Mijn portaal' }]
+  if (route.name === 'guides') return [{ label: 'Handleidingen' }]
   const trail = route.path.startsWith('/beheer') ? currentBeheerTrail.value : null
   if (trail !== null) {
     return [{ label: 'Beheer', to: { name: 'plan-requests' } }, { label: trail.group }, { label: trail.page }]

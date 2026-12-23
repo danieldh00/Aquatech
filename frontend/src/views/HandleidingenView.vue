@@ -126,6 +126,7 @@ onMounted(async () => {
       </ol>
       <RouterLink
         v-if="guide.screens[0]"
+        class="open"
         :to="guide.screens[0]"
       >
         Open het scherm
@@ -161,5 +162,11 @@ onMounted(async () => {
 
 .guides ol {
   margin-bottom: 12px;
+}
+
+.open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 </style>
