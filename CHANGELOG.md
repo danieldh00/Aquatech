@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.103.0
+
+- Rechten per domein met niveaus en gevoelige gegevens (ADR 0168, Melding: TAK-0338): catalogus `Team\Rights`, middleware `right:<domein>` kiest het niveau op methode, `HideSensitiveFields` laat velden weg in elk JSON-antwoord, exports, pdf's en MCP-tools volgen dezelfde rechten.
+- Migratie 0653 zet bestaande rollen om zonder verlies van toegang.
+- Webshopbestellingen, retouren, webshop-inhoud, instellingen en systeem vragen niet langer het recht `beheer`, maar hun eigen domein.
+- Rol-editor met matrix, sjablonen en samenvatting; `UiEditArea` maakt een scherm alleen-lezen.
+
+## 1.102.2
+
+- Scheduled rounds that ask Mollie or GO! Express (unpaid orders, refunds, invoice payments, transport status) run as a job on the queue for long work, so a slow service no longer holds up the scheduler (Melding: TAK-0337).
+- One statement instead of three sets the organisation of a new database connection (Melding: TAK-0337).
+- Servertaak 0002 only starts an app and a web image of the same commit; host task 041 and VPS task 007 put it on the servers (Melding: TAK-0336).
+- Smoke tests on the Playwright version of the frontend (two known vulnerabilities gone) and included in Renovate (Melding: TAK-0336).
+- Remains of the old test environment removed: `egress.proef.conf` and its check (Melding: TAK-0337).
+
+## 1.102.1
+
+- Back-ups overview: `host.wal` for a server with a WAL archive, own explanation in the schedule and restore-test cards, long file names wrap, no "Laatst gelukt" without a Drive connection (Melding: TAK-0346).
+- Servertaak 0010: with `KEEP_HUB_DUMPS` below 3 only dumps on Google Drive (reported with their .hmac) are removed, otherwise the newest 3 stay (Melding: TAK-0335).
+- `deploy/vps/servertaken.sh`: fixed command with numbered tasks and ledger for a stand-alone server; list in `backend/resources/servertaken/vps.txt`, shown in Updates.
+- Servertaak 0015 installs git and openssl; 0021 `--sleutel-zetten` stores the key in the stack's own backup directory; 0022 names servertaak 0011 when an image cannot be pulled.
+- Expired rate-limit cache files are removed every hour.
+
+## 1.102.0
+
+- Migratie 0654 geeft de databaserol `app` opnieuw rechten op alle tabellen en op tabellen van latere migraties. Servertaak 0017 verwijderde die standaardrechten samen met het schema, waardoor `/api/me` een 500 gaf op `customer_notes` (Melding: TAK-0349).
+- Servertaak 0017 zet de standaardrechten zelf terug en houdt het auditlogboek alleen-toevoegen.
+
+## 1.101.9
+
+Melding: TAK-0343: tabel `customer_notes` (migratie 0652), domein `CustomerNotes`, pushonderwerp `klantnotities`, modulevakken `pwa-klantnotities` en `pwa-push-klantnotities`, instelling `customerNoteDefaultUser`, AVG-bron `CustomerNotePersonData`, `/api/me` kent `customer_notes_mine`, PWA-scherm `/pwa/klanten/:id/notitie`, klantkaart en Klanten > Notities op de pc.
+Melding: TAK-0340: `ShopSpecFilters::apply()` maakt bij een actief filter per passend subartikel een losse kaart (`variantCode`); sorteren op prijs houdt de kaarten van een groep bij elkaar; pariteitsfixture `winkelmodellen-zoeken.json` (3 gevallen) opnieuw uit PHP gegenereerd.
+
 ## 1.101.8
 
 - `php artisan testdata:vullen` (ADR 0167): herkenbare testdata (TEST-nummers, @example.test) met klanten, artikelen, bestellingen in elke status, retouren, offertes, werkorders en facturen; `--opnieuw` en `--weg` halen de set met alles wat er tijdens het testen bij kwam weg. Alleen met `TESTDATA=aan` in de stack.
