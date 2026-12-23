@@ -160,7 +160,7 @@ final class TestDataSet
             $article = new Article;
             $article->forceFill([
                 'code' => self::COMPOSED_CODE, 'name' => 'Beregeningsset 6 sproeiers (test)', 'unit' => 'st', 'vat_rate' => 21,
-                'price_mode' => Article::PRICE_PARTS, 'composition_fixed_cents' => 2500, 'stock_managed' => true,
+                'is_group' => false, 'price_mode' => Article::PRICE_PARTS, 'composition_fixed_cents' => 2500, 'stock_managed' => true,
                 'notes' => 'Testdata: niet in de webshop gepubliceerd.',
             ])->save();
             $parts = [];

@@ -627,8 +627,10 @@
   max-width: 420px;
 }
 
-.wo-filters > :nth-child(2) {
-  flex: 0 1 200px;
+/* As wide as its longest option, like the filters of Offertes and Facturen. */
+.wo-filters > select.ui-select {
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .wo-buttons {

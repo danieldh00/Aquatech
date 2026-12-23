@@ -15,7 +15,8 @@ final class StockReturnStock implements ReturnStock
 
     public function restock(string $returnNumber, array $pieces, ?User $actor): array
     {
-        $pieces = array_filter($pieces, static fn (int $qty): bool => $qty > 0);
+        // An article without stock keeping never left the stock (StockShipmentStock), so nothing comes back either.
+        $pieces = array_diff_key(array_filter($pieces, static fn (int $qty): bool => $qty > 0), array_flip($this->ledger->untracked(array_keys($pieces))));
         $this->ledger->lockArticles(array_keys($pieces));
         $skipped = [];
         foreach ($pieces as $articleId => $qty) {
