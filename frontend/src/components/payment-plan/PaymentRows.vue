@@ -8,7 +8,7 @@ import { formatCents } from '@/utils/money'
 import { inputToBp } from '@/utils/number-input'
 import { computed } from 'vue'
 
-import { freeEvents, MAX_ROWS, newRow, ON_DATE, planProblem, trimEvents, validDays, type RowForm } from './payment-rows'
+import { ACCEPTED, freeEvents, MAX_ROWS, newRow, ON_DATE, planProblem, trimEvents, validDays, type RowForm } from './payment-rows'
 
 /** The instalments of a quote or a payment schedule: percentage, moment and what happens around it (Melding: TAK-0402). */
 const props = withDefaults(
@@ -48,6 +48,8 @@ function changed(): void {
 
 function changeMoment(row: RowForm): void {
   trimEvents(row, ownKeys.value.has(row.moment))
+  // In an own schedule the request at the acceptance mails itself, unless someone removes the event.
+  if (!props.dates && row.moment === ACCEPTED && !row.events.some((event) => event.type === 'mail')) row.events.unshift({ type: 'mail', days: START_DAYS.mail })
   changed()
 }
 

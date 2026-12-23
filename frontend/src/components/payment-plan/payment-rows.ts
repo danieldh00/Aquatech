@@ -21,7 +21,7 @@ export interface PlanForm {
 
 export const ON_DATE = 'datum'
 const DELIVERY = 'oplevering'
-const ACCEPTED = 'akkoord'
+export const ACCEPTED = 'akkoord'
 const WHOLE = 10000
 export const MAX_ROWS = 12
 const MAX_DAYS = 90

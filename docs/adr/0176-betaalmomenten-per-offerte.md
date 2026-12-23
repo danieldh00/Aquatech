@@ -39,3 +39,6 @@ work starts, after delivery. Who asks what and when was kept outside the app.
 - An instalment is handled once. A draft that someone removes comes back only with the button.
 - An instalment with a reminder of its own skips the first general reminder step; the later general steps stay.
 - Reminder days are now counted as plain dates. Before, every general reminder went out a day late.
+- A final invoice in prices excl. VAT can be one cent off the plan when no net amount gives the exact deduction (known since TAK-0192);
+  its VAT is always right.
+- In an own schedule "Bij akkoord" gets the automatic mail as a start; it can be removed.
