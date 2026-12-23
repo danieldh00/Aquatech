@@ -240,7 +240,7 @@ async function commit(): Promise<void> {
   try {
     if (pricePreview.value !== null) {
       const applied = await applyBulkPrices(chosenIds.value, buildPrices().changes, costDate.value, pricePreview.value.basis)
-      done.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}`)
+      done.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${shortDay(costDate.value)}` : 'aangepast'}`)
       resetPrices()
       pricePreview.value = null
     }

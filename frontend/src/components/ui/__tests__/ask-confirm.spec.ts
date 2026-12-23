@@ -27,4 +27,11 @@ describe('askConfirm (TAK-0442)', () => {
     expect(await asked).toBe(false)
     expect(document.querySelector('dialog')).toBeNull()
   })
+
+  it('means no when the browser itself closes the dialog', async () => {
+    const asked = askConfirm({ title: 'Pagina verlaten', text: 'Doorgaan?', confirm: 'Doorgaan' })
+    document.querySelector('dialog[open]')?.dispatchEvent(new Event('close'))
+    expect(await asked).toBe(false)
+    expect(document.querySelector('dialog')).toBeNull()
+  })
 })

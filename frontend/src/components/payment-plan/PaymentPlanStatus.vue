@@ -4,6 +4,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { formatCents } from '@/utils/money'
 import { RouterLink } from 'vue-router'
+import { shortDay } from '@/utils/day'
 
 /** Where each instalment stands, with its invoice; with `mayRequest` the button that prepares the invoice. */
 defineProps<{ rows: readonly Instalment[]; mayRequest?: boolean; busy?: boolean }>()
@@ -16,10 +17,6 @@ const TONES: Record<Instalment['status'], 'neutral' | 'success' | 'warning' | 'i
 function percentage(row: Instalment): string {
   return `${(row.pct_bp / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })}%`
 }
-
-function day(date: string): string {
-  return date.split('-').reverse().join('-')
-}
 </script>
 
 <template>
@@ -31,7 +28,7 @@ function day(date: string): string {
     >
       <span class="plan-status__name">
         <b>{{ percentage(row) }} {{ row.moment_name }}</b>
-        <template v-if="row.due_on"> ({{ day(row.due_on) }})</template>
+        <template v-if="row.due_on"> ({{ shortDay(row.due_on) }})</template>
         <template v-if="row.description"> · {{ row.description }}</template>
       </span>
       <span class="plan-status__amount">{{ formatCents(row.amount_cents) }}</span>
@@ -44,7 +41,7 @@ function day(date: string): string {
         class="plan-status__invoice"
       >
         <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">Factuur {{ invoice.number ?? '(concept)' }}</RouterLink>
-        <template v-if="invoice.due_date && row.status === 'aangevraagd'"> · vervalt {{ day(invoice.due_date) }}</template>
+        <template v-if="invoice.due_date && row.status === 'aangevraagd'"> · vervalt {{ shortDay(invoice.due_date) }}</template>
         <template v-if="invoice.number && !invoice.sent"> · nog niet gemaild</template>
       </span>
       <UiButton

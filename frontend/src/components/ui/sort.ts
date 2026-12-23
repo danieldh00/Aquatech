@@ -6,12 +6,14 @@ export interface SortState {
 
 const collator = new Intl.Collator('nl', { numeric: true, sensitivity: 'base' })
 
+const months = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+
 /** A comparable key: `undefined` = empty (always last), a number, or text. */
 type SortKey = number | string | undefined
 
 /**
  * Turns a cell value into a sort key. Numbers, booleans and dates stay numeric; strings that look like an ISO date,
- * an nl-NL date (14-12-2026, optional time), or an nl-NL number/money/percentage (€ 1.234,56) become numbers;
+ * an nl-NL date (14-12-2026 or 14 dec 2026, optional time), or an nl-NL number/money/percentage (€ 1.234,56) become numbers;
  * the rest is text.
  */
 export function sortKeyOf(value: unknown): SortKey {
@@ -28,6 +30,9 @@ export function sortKeyOf(value: unknown): SortKey {
   }
   const date = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?$/.exec(text)
   if (date) return Date.UTC(Number(date[3]), Number(date[2]) - 1, Number(date[1]), Number(date[4] ?? 0), Number(date[5] ?? 0))
+  const named = /^(\d{1,2}) ([a-z]{3})\.? (\d{4})(?:,? (\d{1,2}):(\d{2}))?$/.exec(text)
+  const month = months.indexOf(named?.[2] ?? '')
+  if (named && month >= 0) return Date.UTC(Number(named[3]), month, Number(named[1]), Number(named[4] ?? 0), Number(named[5] ?? 0))
   const money = /^([-−])?\s*(?:€\s*)?([-−])?\s*(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*[%€]?$/.exec(text)
   if (money) {
     const digits = money[3] ?? ''

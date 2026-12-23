@@ -108,7 +108,7 @@ async function adoptAverage(days: number): Promise<void> {
   if (ok) emit('transitDays', days)
 }
 
-/** A moment from the API as "16-12-2026 10:30" in Amsterdam time. */
+/** A moment from the API as "16 dec 2026, 10:30" in Amsterdam time. */
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
 }

@@ -143,7 +143,7 @@ describe('ArticleBulkEdit', () => {
     expect(wrapper.text()).toContain('gaat in op 1 feb 2027')
     await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('done')?.[0]?.[0]).toContain('prijzen: 1 ingepland op 2027-02-01')
+    expect(wrapper.emitted('done')?.[0]?.[0]).toContain('prijzen: 1 ingepland op 1 feb 2027')
   })
 
   it('refuses a sale price and a factor together and an invalid amount', async () => {

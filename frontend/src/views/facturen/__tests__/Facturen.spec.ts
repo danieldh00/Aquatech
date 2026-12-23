@@ -431,7 +431,7 @@ describe('Facturen', () => {
     expect(button('Markeren als geëxporteerd')?.attributes('disabled')).toBeDefined()
     const from = wrapper.findAll('input[type="date"]')[0]
     await from?.setValue('2026-10-01')
-    await button('Excel downloaden')?.trigger('click')
+    await button('Exporteer naar Excel')?.trigger('click')
     // Another period while the file is on its way: the mark is for the period of the file.
     await from?.setValue('2026-01-01')
     await flushPromises()

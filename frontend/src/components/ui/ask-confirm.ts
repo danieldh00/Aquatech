@@ -5,7 +5,8 @@ import UiDialog from './UiDialog.vue'
 
 /**
  * Asks a yes/no question in the app's own dialog, in place of the browser's `confirm` (Melding: TAK-0442). Resolves
- * true for the confirm button and false for "Annuleren" or leaving the screen with the back button.
+ * true for the confirm button and false for "Annuleren", leaving the screen with the back button, or a close by the browser
+ * itself (a second Escape in a row).
  */
 export function askConfirm(options: { title: string; text: string; confirm: string; danger?: boolean }): Promise<boolean> {
   return new Promise((resolve) => {
@@ -19,7 +20,7 @@ export function askConfirm(options: { title: string; text: string; confirm: stri
     }
     const cancel = (): void => { finish(false) }
     window.addEventListener('popstate', cancel)
-    render(h(UiDialog, { open: true, title: options.title }, {
+    render(h(UiDialog, { open: true, title: options.title, 'onUpdate:open': cancel }, {
       default: () => h('p', options.text),
       actions: () => [
         h(UiButton, { autofocus: true, onClick: cancel }, () => 'Annuleren'),

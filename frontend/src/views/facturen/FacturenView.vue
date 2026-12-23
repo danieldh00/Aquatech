@@ -575,7 +575,7 @@ async function mailSelected(): Promise<void> {
         :busy="exporting.busy.value"
         @click="exportPeriod"
       >
-        Excel downloaden
+        Exporteer naar Excel
       </UiButton>
       <UiButton
         v-if="can('facturen.boekhouding')"
