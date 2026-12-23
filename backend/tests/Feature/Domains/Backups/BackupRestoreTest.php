@@ -617,6 +617,23 @@ final class BackupRestoreTest extends TestCase
         $this->assertSame(0, DB::table('article_components')->count());
     }
 
+    /** A backup from before composed products has no table with parts: the article had none then. */
+    public function test_an_older_backup_brings_a_composed_article_back_without_parts(): void
+    {
+        [$article, $part] = $this->articles(['BUIS' => 5000, 'KLEM' => 700]);
+        DB::table('articles')->where('id', $article)->update(['transport_cost_cents' => 120]);
+        $this->openSource(['articles']);
+        $this->copyToSource(['articles']);
+        $this->compose('article_components', $article, $part);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/records/artikelen/'.$article)->assertOk()
+            ->assertJsonFragment(['label' => 'onderdelen', 'backup' => 0, 'current' => 1]);
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame([5000, 120], array_values((array) DB::table('articles')->where('id', $article)->first(['cost_price_cents', 'transport_cost_cents'])));
+        $this->assertSame(0, DB::table('article_components')->count());
+    }
+
     public function test_a_restore_never_makes_a_nested_or_circular_composition(): void
     {
         [$article, $part, $other] = $this->articles(['SET' => 100, 'DEEL' => 200, 'LOS' => 300]);

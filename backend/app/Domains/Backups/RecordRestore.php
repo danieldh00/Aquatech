@@ -16,14 +16,15 @@ use Illuminate\Support\Facades\DB;
  * class searches that schema, shows the difference with the live record and copies one record back in one
  * transaction: the main row and, for kinds with lines, the lines are replaced as a whole. A line table with a `parent`
  * hangs below another line table (`key` points at that one) and comes after it in the list. A column in `optional` points
- * at a table that is not restored: it comes back empty when that record no longer exists.
+ * at a table that is not restored: it comes back empty when that record no longer exists. `emptied` marks lines that also go
+ * when the backup is older than their table: the record had none then, and they would change the restored row.
  *
  * Only the kinds in ENTITIES can come back; never invoices (bookkeeping), users, passwords, 2FA or tokens. Every query
  * filters on the own organisation. Table and column names come only from the register and from the catalogue of the
  * database, never from the request.
  *
- * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>}>, lock: string|null, lock_message: string}
- * @phpstan-type Child array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>}
+ * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}>, lock: string|null, lock_message: string}
+ * @phpstan-type Child array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}
  * @phpstan-type Field array{field: string, backup: string, current: string}
  */
 final class RecordRestore
@@ -51,7 +52,7 @@ final class RecordRestore
                 ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
                 ['table' => 'article_supplier_packs', 'key' => 'article_supplier_id', 'label' => 'inkoopverpakkingen', 'parent' => 'article_suppliers'],
                 ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
-                ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen'],
+                ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen', 'emptied' => true],
             ], 'lock' => null, 'lock_message' => '',
         ],
         'leveranciers' => [
@@ -157,6 +158,10 @@ final class RecordRestore
             $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $entity, $child, $id), 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
         }
 
+        foreach ($this->emptied($entity) as $child) {
+            $children[] = ['label' => $child['label'], 'backup' => 0, 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
+        }
+
         return [
             'id' => $id,
             'title' => self::shown($backup[$entity['title']] ?? ''),
@@ -197,7 +202,7 @@ final class RecordRestore
                 $kept = $this->keptBelow($entity, $children, $id);
                 // The live lines go before the main row changes: the database gives an article that still has parts the cost
                 // price of those parts, not the one of the backup (Melding: TAK-0445).
-                foreach (array_reverse($children) as $child) {
+                foreach (array_reverse([...$children, ...$this->emptied($entity)]) as $child) {
                     DB::delete('DELETE FROM '.self::name($live).'.'.self::name($child['table']).' WHERE tenant_id = ? AND '.$this->ofRecord($live, $entity, $child), [$tenant, $id]);
                 }
                 if ($exists) {
@@ -345,7 +350,7 @@ final class RecordRestore
 
     /**
      * The line tables that exist in the backup too: a backup of an older version can miss a newer table, and then the
-     * live lines stay as they are.
+     * live lines stay as they are (except `emptied`).
      *
      * @param  Entity  $entity
      * @return list<Child>
@@ -353,6 +358,17 @@ final class RecordRestore
     private function children(array $entity): array
     {
         return array_values(array_filter($entity['children'], fn (array $child): bool => $this->shared($child['table']) !== []));
+    }
+
+    /**
+     * The line tables marked `emptied` that the backup does not have.
+     *
+     * @param  Entity  $entity
+     * @return list<Child>
+     */
+    private function emptied(array $entity): array
+    {
+        return array_values(array_filter($entity['children'], fn (array $child): bool => ($child['emptied'] ?? false) && $this->shared($child['table']) === []));
     }
 
     /**
