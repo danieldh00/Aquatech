@@ -2,7 +2,7 @@
 /**
  * Release gate develop -> master (ADR 0169, Melding: TAK-0348). Lists what is on develop and not on master, checks that
  * every melding in it is approved in the dashboard after its last change, and with --open opens one release pull request
- * from a branch frozen on exactly the checked commit, with auto-merge (merge commit). While newer meldingen still wait, it
+ * from a branch frozen on exactly the checked commit (plus a merge of master), with auto-merge (merge commit). While newer meldingen still wait, it
  * takes the approved oldest part of develop (Melding: TAK-0375). It never merges by itself: the
  * required checks and both Claude reviews decide that. Run by the hourly run; runbook: docs/release-develop-master.md.
  *
@@ -259,7 +259,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master', develo
     return {
       head, all, changes, leftovers, verdicts, blockers,
       dropped: merge ? merge.dropped : [],
-      mergedTree: merge && merge.dropped.length ? merge.tree : null, // GitHub itself cannot merge this one: open() adds the merge
+      mergedTree: tree, // open() puts it on the release branch as a commit of its own
       workflows: files.filter((file) => file.startsWith(WORKFLOWS)),
       hasNotes: tree ? lines('ls-tree', '--name-only', tree, 'changes/').some((file) => FRAGMENT.test(file)) : false,
     };
@@ -375,13 +375,14 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master', develo
   }
 
   /**
-   * The commit to put on the release branch: the checked commit, or a merge of master on top of it when GitHub cannot merge
-   * it by itself. Name and date are fixed, so a run that stopped halfway makes the same commit again.
+   * The commit to put on the release branch: always a merge of master on top of the checked commit, also when develop has
+   * master already. GitHub counts checks per commit, so on the commit of develop itself the green checks of its push run would
+   * let the pull request merge before its own runs are done (Melding: TAK-0452). It also leaves out what GitHub cannot merge by
+   * itself. Name and date are fixed, so a run that stopped halfway makes the same commit again.
    * @param {object} result Result of evaluate without blockers.
    * @returns {string} The commit.
    */
   function releaseCommit(result) {
-    if (!result.mergedTree) return result.head;
     const person = { NAME: 'github-actions[bot]', EMAIL: '41898282+github-actions[bot]@users.noreply.github.com', DATE: git(['show', '-s', '--format=%cI', base]).trim() };
     const env = Object.fromEntries(['AUTHOR', 'COMMITTER'].flatMap((role) => Object.entries(person).map(([key, value]) => [`GIT_${role}_${key}`, value])));
     return git(['commit-tree', result.mergedTree, '-p', result.head, '-p', base, '-m', 'Merge master into the release'], undefined, env).trim();
