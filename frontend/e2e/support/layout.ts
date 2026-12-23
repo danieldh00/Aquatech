@@ -115,13 +115,16 @@ const SPACED = '.ui-field, .ui-alert, .ui-card, .ui-table-wrap, .ui-button, .btn
 /** Less than this between two parts reads as touching. The smallest gap on purpose (label, field, button) is 6 px. */
 const MIN_GAP = 4
 
+/** A button right below a field needs more, else it reads as a part of that field. */
+const BUTTON_GAP = 8
+
 /**
  * Reports fields, notices, cards, tables, inputs and buttons that (almost) touch each other, wherever they stand in the
  * DOM: two parts of which neither contains the other, next to or below each other with less than 4 px between them
  * (Melding: TAK-0430). A group that is joined on purpose (a segmented switch) gets `data-layout-joined`.
  */
 export async function findCrowding(page: Page): Promise<string[]> {
-  return page.evaluate(({ selector, minGap }) => {
+  return page.evaluate(({ selector, minGap, buttonGap }) => {
     const describe = (el: Element): string => {
       const label = el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent.trim().replace(/\s+/g, ' ')
       return `<${el.tagName.toLowerCase()}.${el.className.trim().split(/\s+/).join('.')}> "${label.slice(0, 30)}"`
@@ -140,11 +143,13 @@ export async function findCrowding(page: Page): Promise<string[]> {
         const horizontal = Math.max(a.rect.left, b.rect.left) - Math.min(a.rect.right, b.rect.right)
         // Real overlap is the job of the overlap rule; here one axis overlaps and the other has hardly any room.
         const gap = horizontal < -1 ? vertical : vertical < -1 ? horizontal : Infinity
-        if (gap > -1 && gap < minGap) problems.push(`too close (${String(Math.round(gap * 10) / 10)}px): ${describe(a.el)} and ${describe(b.el)}`)
+        const button = [a.el, b.el].filter((el) => el.matches('.ui-button, .btn')).length === 1
+        const least = button && horizontal < -1 && [a.el, b.el].some((el) => el.matches('input, select, textarea')) ? buttonGap : minGap
+        if (gap > -1 && gap < least) problems.push(`too close (${String(Math.round(gap * 10) / 10)}px): ${describe(a.el)} and ${describe(b.el)}`)
       }
     }
     return problems
-  }, { selector: SPACED, minGap: MIN_GAP })
+  }, { selector: SPACED, minGap: MIN_GAP, buttonGap: BUTTON_GAP })
 }
 
 /**

@@ -120,6 +120,9 @@ async function submit(): Promise<void> {
 .pw-form label {
   margin-top: 8px;
 }
+#repeat-password {
+  margin-bottom: 8px;
+}
 .pw-submit {
   align-self: flex-start;
   margin-top: auto;
