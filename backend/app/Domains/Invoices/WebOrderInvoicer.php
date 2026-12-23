@@ -139,6 +139,15 @@ final class WebOrderInvoicer
     }
 
     /**
+     * Holds the invoices of the order that are not credited, whatever their status, until the commit: a payment that comes in
+     * meanwhile waits, and then finds the credited invoice. Call inside a transaction with the order locked.
+     */
+    public function lockInvoices(string $orderId): void
+    {
+        Invoice::query()->select(['id'])->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->orderBy('id')->lockForUpdate()->get();
+    }
+
+    /**
      * The number of a paid invoice for what was added to the order later, null when there is none (or it was credited).
      */
     public function paidSupplement(string $orderId): ?string
@@ -168,7 +177,7 @@ final class WebOrderInvoicer
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
         // Only a whole-order invoice counts: an order on account invoiced per shipment invoices the added lines with their own shipment.
         $hasOriginal = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id')->whereNull('web_order_shipment_id')->exists();
-        if ($order === null || $order->status === WebOrder::CANCELLED || ! $hasOriginal) {
+        if ($order === null || ! $hasOriginal) {
             return null;
         }
         $lines = array_values(WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $orderId)->where('added_by_change_id', $changeId)->orderBy('position')->get()->all());
@@ -177,7 +186,12 @@ final class WebOrderInvoicer
         }
 
         try {
-            $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): Invoice {
+            $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): ?Invoice {
+                // Cancelling locks the order too: it either sees this invoice and credits it, or the order is cancelled here.
+                $status = WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('status');
+                if ($status === WebOrder::CANCELLED) {
+                    return null;
+                }
                 $invoice = $this->book->create([...$this->draft($order, $lines, false, ' (aanvulling)', false), 'invoice_date' => null], ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
 
                 return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
@@ -186,6 +200,9 @@ final class WebOrderInvoicer
             $id = Invoice::query()->where('web_order_change_id', $changeId)->where('kind', Invoice::INVOICE)->value('id');
 
             return is_string($id) ? $this->book->fresh($id) : null;
+        }
+        if ($made === null) {
+            return null;
         }
         try {
             $this->sender->autoSend($made, null);

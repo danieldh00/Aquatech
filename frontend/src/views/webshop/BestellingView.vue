@@ -193,8 +193,8 @@ async function confirmCancel(): Promise<void> {
   if (!ok || result.order === null) return
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
-  // A cancelled order has nothing left to ship: the card Zendingen follows without a reload.
-  await loadPick(current.id)
+  // A cancelled order has nothing left to ship and its open invoices are credited: both cards follow without a reload.
+  await Promise.all([loadPick(current.id), loadInvoice(current.id)])
 }
 
 // The VAT number the customer gave, checked at VIES; checking again never changes the VAT of the order.
@@ -528,7 +528,7 @@ async function confirmRefund(): Promise<void> {
             <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">
               {{ invoice.number ?? 'concept' }}
             </RouterLink>
-            · {{ invoice.status_label }} · {{ formatCents(invoice.total_cents) }}
+            · {{ invoice.credited_at ? 'Gecrediteerd' : invoice.status_label }} · {{ formatCents(invoice.total_cents) }}
           </li>
           <li v-if="openInvoiceCents(invoices) > 0">
             Openstaand: {{ formatCents(openInvoiceCents(invoices)) }}

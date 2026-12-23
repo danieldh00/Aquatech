@@ -36,6 +36,7 @@ final class OrderCancellation
                 return 'refused';
             }
             if ($current !== null && $current->status === WebOrder::NEW && $this->payments->coveredByDeposit($current)) {
+                $this->invoicer->lockInvoices($current->id);
                 if ($this->invoicer->paidSupplement($current->id) !== null) {
                     return 'addition_paid';
                 }
