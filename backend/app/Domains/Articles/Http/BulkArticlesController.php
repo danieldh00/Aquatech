@@ -37,13 +37,14 @@ final class BulkArticlesController
             $found[$article->id] = $article;
         }
         $selected = array_flip($ids);
+        $usedIn = $action === BulkArticlesRequest::ARCHIVE ? $compositions->usedIn($ids) : [];
 
-        /** @var array<string, int> $activeSubs Active sub-articles per selected group, not in the selection. */
+        /** @var array<string, int> $activeSubs Sub-articles per selected group that stay active: not selected, or refused as part of a composed product. */
         $activeSubs = [];
         $groupIds = array_keys(array_filter($found, static fn (Article $article): bool => $article->is_group));
         if ($groupIds !== []) {
             foreach (Article::query()->select(['id', 'group_id'])->whereIn('group_id', $groupIds)->whereNull('archived_at')->get() as $sub) {
-                if (! isset($selected[$sub->id])) {
+                if (! isset($selected[$sub->id]) || isset($usedIn[$sub->id])) {
                     $activeSubs[(string) $sub->group_id] = ($activeSubs[(string) $sub->group_id] ?? 0) + 1;
                 }
             }
@@ -64,7 +65,6 @@ final class BulkArticlesController
         $change = [];
         $changes = $request->changes();
         $terms = $request->termsChanges();
-        $usedIn = $action === BulkArticlesRequest::ARCHIVE ? $compositions->usedIn($ids) : [];
         $restoreProblems = $action === BulkArticlesRequest::RESTORE ? $this->restoreProblems($found, $archivedGroups, $compositions) : [];
         foreach ($ids as $id) {
             $article = $found[$id] ?? null;

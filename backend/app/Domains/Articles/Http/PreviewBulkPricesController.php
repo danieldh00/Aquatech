@@ -13,7 +13,7 @@ final class PreviewBulkPricesController
 {
     public function __invoke(BulkPricesRequest $request, BulkPrices $prices): JsonResponse
     {
-        $plans = $prices->plan($request->ids(), $request->changes());
+        $plans = $prices->plan($request->ids(), $request->changes(), $request->costEffectiveOn());
         $changing = 0;
         $skipped = 0;
         $rows = [];

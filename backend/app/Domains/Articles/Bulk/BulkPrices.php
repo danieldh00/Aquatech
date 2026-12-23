@@ -34,10 +34,12 @@ final class BulkPrices
      *
      * @param  list<string>  $ids
      * @param  array{cost?: array{mode: string, unit: string, value: string}, sale?: array{mode: string, unit: string, value: string}, factor?: array{mode: string, unit: string, value: string}}  $changes
+     * @param  string|null  $costEffectiveOn  Y-m-d; with a later date the sale price is still based on the current purchase price
      * @return list<array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}>
      */
-    public function plan(array $ids, array $changes): array
+    public function plan(array $ids, array $changes, ?string $costEffectiveOn = null): array
     {
+        $costLater = self::isLater($costEffectiveOn);
         $articles = Article::query()
             ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'archived_at'])
             ->whereIn('id', $ids)->get()->keyBy('id');
@@ -56,7 +58,7 @@ final class BulkPrices
             $plan = ['article' => $article, 'before' => $before, 'after' => $before, 'patch' => [], 'skip' => null];
             $plan['skip'] = $this->skipReason($article) ?? (isset($composed[$id]) ? ArticleText::get('bulkprice_composed') : null);
             if ($plan['skip'] === null) {
-                $plan = $this->apply($plan, $changes, $current[$id]['factor']);
+                $plan = $this->apply($plan, $changes, $current[$id]['factor'], $costLater);
             }
             $plans[] = $plan;
         }
@@ -158,7 +160,7 @@ final class BulkPrices
      * @param  array<string, array{mode: string, unit: string, value: string}>  $changes
      * @return array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}
      */
-    private function apply(array $plan, array $changes, ?string $resolvedFactor): array
+    private function apply(array $plan, array $changes, ?string $resolvedFactor, bool $costLater): array
     {
         $article = $plan['article'];
         $cost = $plan['before']['cost'];
@@ -198,7 +200,7 @@ final class BulkPrices
         // leaves the sale price as it is: that becomes a price proposal (Melding: TAK-0165).
         if (array_key_exists('price_factor', $plan['patch']) && $resolvedFactor !== null) {
             $settings = PriceSettings::current();
-            $price = PriceRounding::priceFrom(Article::landedCost($cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
+            $price = PriceRounding::priceFrom(Article::landedCost($costLater ? $plan['before']['cost'] : $cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
             if ($price !== null) {
                 $plan['after']['sale'] = $price;
             }

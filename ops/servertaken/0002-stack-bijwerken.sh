@@ -128,13 +128,31 @@ if [ "$FORCE" = --controleren ]; then
   exit 0
 fi
 
+# A run that was cut off between writing images.env and the end of `up` (power loss, a reboot, the unit's time limit)
+# leaves this marker (Melding: TAK-0386). Without it the next run would see the new digests in images.env and report
+# "no new images" while the old containers, or none, are running.
+BUSY_MARK="$STACK_DIR/.update-bezig"
+interrupted=false
+if [ -e "$BUSY_MARK" ]; then
+  interrupted=true
+  log "LET OP: de vorige update is afgebroken; de stack wordt nu alsnog in orde gebracht"
+fi
+
 # Images that failed before are not retried every run; the run stays failed so it is visible.
 # Retry with --force, or wait for a newer image.
 if [ "$FORCE" != --force ] && [ "$new_env" = "$(cat "$STACK_DIR/images.failed.env" 2>/dev/null)" ]; then
+  if [ "$interrupted" = true ]; then
+    # Cut off while rolling back: finish that, with the images that should run.
+    if [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ] && [ -s "$STACK_DIR/images.prev.env" ]; then
+      cp "$STACK_DIR/images.prev.env" "$STACK_DIR/images.env"
+    fi
+    compose up -d --remove-orphans --wait --wait-timeout 240 || log "LET OP: terugrollen na een afgebroken update mislukt"
+    rm -f "$BUSY_MARK"
+  fi
   die "deze images zijn eerder mislukt; overgeslagen (gebruik --force om opnieuw te proberen)"
 fi
 
-if [ "$FORCE" != --force ] && [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
+if [ "$FORCE" != --force ] && [ "$interrupted" = false ] && [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
   log "geen nieuwe images ($IMAGE_CHANNEL)"
   exit 0
 fi
@@ -175,6 +193,7 @@ if [ "$has_backups" = true ] && [ -n "$current_app" ] && [ "$new_app" != "$curre
   fi
 fi
 
+: >"$BUSY_MARK"
 # Keep the last good version: only move images.env aside when the images really change
 # (a --force on the same digests must not overwrite images.prev.env).
 if [ "$new_env" != "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
@@ -186,7 +205,7 @@ log "nieuw: ${new_app##*@} / ${new_web##*@}"
 # `up` runs the one-off `migrate` service first; the other services only start when it succeeded.
 if compose up -d --remove-orphans --wait --wait-timeout 240; then
   log "bijgewerkt en gezond"
-  rm -f "$STACK_DIR/images.failed.env"
+  rm -f "$STACK_DIR/images.failed.env" "$BUSY_MARK"
   if [ -d "$STACK_DIR/update/status" ]; then
     write_update_status "$(image_build "$new_app")" "$(image_build "$new_app")" "$IMAGE_CHANNEL" || true
   fi
@@ -222,10 +241,14 @@ printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
 cat "$STACK_DIR/laatste-fout.log"
 if [ -s "$STACK_DIR/images.prev.env" ]; then
   cp "$STACK_DIR/images.prev.env" "$STACK_DIR/images.env"
-  compose up -d --remove-orphans --wait --wait-timeout 240 || die "ook terugrollen mislukt"
+  rolled_back=true
+  compose up -d --remove-orphans --wait --wait-timeout 240 || rolled_back=false
+  rm -f "$BUSY_MARK"
+  [ "$rolled_back" = true ] || die "ook terugrollen mislukt"
   die "update mislukt, vorige versie draait weer"
 fi
 # First install that failed: nothing to go back to. Stop our own containers (never the old app's).
 compose down --remove-orphans || true
 : >"$STACK_DIR/images.env"
+rm -f "$BUSY_MARK"
 die "update mislukt en er is geen vorige versie; de stack is gestopt"

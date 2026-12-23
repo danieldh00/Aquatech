@@ -57,21 +57,36 @@ final class PlanStore
 
     /**
      * Saves the drawing as a new concept of this user, or over an existing plan he may see (null when he may not).
-     * A `background` in the drawing goes to its own column; without that key the stored background stays.
+     * A `background` in the drawing goes to its own column; without that key the stored background stays. The same
+     * drawing again changes nothing, so browsing through an approved plan keeps the approval.
      *
      * @param  array<string, mixed>  $state
+     * @param  int|null  $revision  the revision the change was made on; null = do not check (the AI connection)
+     *
+     * @throws PlanChangedException when the plan has another revision by now
      */
-    public function save(User $user, ?string $planId, array $state, string $via): ?Plan
+    public function save(User $user, ?string $planId, array $state, string $via, ?int $revision = null): ?Plan
     {
         $plan = $planId === null ? new Plan : $this->find($user, $planId);
         if ($plan === null) {
             return null;
         }
         $hasBackground = array_key_exists('background', $state);
-        $background = $state['background'] ?? null;
-        unset($state['background'], $state['serverId'], $state['calc']);
+        $background = PlanBackground::pack($state['background'] ?? null);
+        unset($state['background'], $state['serverId'], $state['serverRevision'], $state['calc']);
 
-        return DB::transaction(function () use ($user, $plan, $state, $via, $hasBackground, $background): Plan {
+        return DB::transaction(function () use ($user, $plan, $state, $via, $hasBackground, $background, $revision): Plan {
+            if ($plan->exists) {
+                // Two devices can save at the same moment: the second one waits here and then sees the new revision.
+                $plan = Plan::query()->select(Plan::COLUMNS)->whereKey($plan->id)->lockForUpdate()->firstOrFail();
+                if ($revision !== null && $revision !== $plan->revision) {
+                    throw new PlanChangedException;
+                }
+                if ($this->isSame($plan, $state, $hasBackground, $background)) {
+                    return $plan;
+                }
+                $plan->revision++;
+            }
             $meta = is_array($state['meta'] ?? null) ? $state['meta'] : [];
             $isNew = ! $plan->exists;
             if ($isNew) {
@@ -83,7 +98,7 @@ final class PlanStore
             $plan->address = mb_substr(self::text($meta['address'] ?? null), 0, 200);
             $plan->data = $state;
             if ($hasBackground) {
-                $plan->background = is_string($background) && $background !== '' ? $background : null;
+                $plan->background = $background;
             }
             // A changed approved plan goes back for review, unless the one who changes it may approve (old rule);
             // a change through the AI connection always goes back.
@@ -98,6 +113,22 @@ final class PlanStore
 
             return $plan;
         });
+    }
+
+    /**
+     * Whether the stored drawing is this one. PostgreSQL compares: jsonb ignores the order of keys and the notation of
+     * numbers, which a comparison in PHP does not.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private function isSame(Plan $plan, array $state, bool $hasBackground, ?string $background): bool
+    {
+        $query = Plan::query()->whereKey($plan->id)->whereRaw('data = ?::jsonb', [json_encode($state, JSON_THROW_ON_ERROR)]);
+        if ($hasBackground) {
+            $query->whereRaw('background IS NOT DISTINCT FROM ?::text', [$background]);
+        }
+
+        return $query->exists();
     }
 
     /** Marks a plan as deleted (it stays in the timeline and for a beheerder). False when the user may not see it. */

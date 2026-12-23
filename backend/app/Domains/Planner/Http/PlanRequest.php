@@ -33,6 +33,8 @@ final class PlanRequest extends FormRequest
         return [
             'data' => ['required', 'array'],
             'data.areas' => ['present', 'array'],
+            // The revision the drawing was made on; a planner page from before TAK-0384 does not send it.
+            'revision' => ['sometimes', 'integer', 'min:0'],
         ];
     }
 
@@ -66,6 +68,12 @@ final class PlanRequest extends FormRequest
 
         /** @var array<string, mixed> */
         return is_array($data) ? $data : [];
+    }
+
+    /** The revision of the plan this drawing was made on, or null when the page does not send it. */
+    public function revision(): ?int
+    {
+        return $this->has('revision') ? $this->integer('revision') : null;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\SupplierDiscountRule;
 use App\Domains\Purchasing\SupplierPriceChange;
@@ -198,5 +199,35 @@ final class PriceListRestTest extends TestCase
         $this->getJson('/api/purchasing/price-changes')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('klant')->create());
         $this->getJson('/api/purchasing/price-changes')->assertForbidden();
+    }
+
+    public function test_an_added_article_gets_the_sale_price_of_the_supplier_factor(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $supplier->forceFill(['price_factor' => '2.0000'])->save();
+        $table = ['headers' => ['Artikelnummer', 'Omschrijving', 'Inkoopprijs'], 'rows' => [['BO-78', 'Nieuwe sproeier', '9,00']]];
+
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", [...$table, 'creates' => [2]])->assertOk()->assertJsonPath('created', 1);
+
+        $this->assertSame(1800, Article::query()->where('code', 'BO-78')->value('sale_price_cents'));
+    }
+
+    public function test_a_vanished_article_that_is_a_part_of_a_composed_product_stays(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $part = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($part, [[$supplier, 1000]]);
+        $product = Article::query()->findOrFail($this->article('SET-1'));
+        app(Compositions::class)->save($product, [['article_id' => $part, 'quantity' => 10_000]]);
+        $headers = ['Artikelcode', 'Inkoopprijs'];
+        $this->article('C-3', ['cost_price_cents' => 1000]);
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['A-1', '10,00']]])->assertOk();
+
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['C-3', '10,50']], 'archive' => [$part]])->assertOk()
+            ->assertJsonPath('archived', 0)
+            ->assertJsonPath('failed.0.message', 'A-1: Dit artikel is een onderdeel van SET-1. Haal het daar eerst uit de samenstelling.');
+        $this->assertNull(Article::query()->findOrFail($part)->archived_at);
     }
 }

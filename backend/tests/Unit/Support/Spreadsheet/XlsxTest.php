@@ -113,4 +113,30 @@ final class XlsxTest extends TestCase
     {
         return (new ZipReader($zipBytes))->read($name);
     }
+
+    public function test_a_wide_sheet_is_read_whole_and_a_too_wide_one_is_refused(): void
+    {
+        $wide = array_map(static fn (int $number): string => 'Kenmerk '.$number, range(1, 153));
+        $table = (new XlsxReader)->read((new XlsxWriter)->build([['name' => 'A', 'header' => $wide, 'rows' => [$wide]]]));
+        $this->assertSame($wide, $table['headers']);
+        $this->assertSame($wide, $table['rows'][0]['cells']);
+
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('200 kolommen');
+        $tooWide = array_map(static fn (int $number): string => 'Kenmerk '.$number, range(1, 201));
+        (new XlsxReader)->read((new XlsxWriter)->build([['name' => 'A', 'header' => $tooWide, 'rows' => []]]));
+    }
+
+    public function test_a_file_with_broken_compressed_data_is_refused_as_damaged(): void
+    {
+        $zip = new ZipWriter;
+        $zip->add('a.xml', str_repeat('<a>tekst</a>', 100));
+        // The compressed data starts after the local header (30 bytes and the name); the directory stays right.
+        $bytes = substr_replace($zip->build(), str_repeat("\xFF", 10), 30 + strlen('a.xml'), 10);
+
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('beschadigd');
+
+        (new ZipReader($bytes))->read('a.xml');
+    }
 }

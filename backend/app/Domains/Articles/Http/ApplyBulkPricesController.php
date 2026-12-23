@@ -17,7 +17,7 @@ final class ApplyBulkPricesController
     {
         /** @var User $actor */
         $actor = $request->user();
-        $plans = $prices->plan($request->ids(), $request->changes());
+        $plans = $prices->plan($request->ids(), $request->changes(), $request->costEffectiveOn());
         $done = $prices->commit($plans, $actor->id, $request->costEffectiveOn());
         $audit->record('articles.bulk_prices', $actor->id, ['fields' => implode(',', array_keys($request->changes())), 'done' => $done, 'effective_on' => $request->costEffectiveOn()]);
 

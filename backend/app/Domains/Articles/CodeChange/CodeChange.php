@@ -62,9 +62,10 @@ final class CodeChange
     }
 
     /**
-     * Updates the code copies in open documents; returns the number of lines changed.
+     * Updates the code copies in open documents; returns the number of lines changed. Also for the code conversion. Call
+     * inside the caller's transaction.
      */
-    private function followOpenDocuments(string $articleId, string $old, string $new): int
+    public function followOpenDocuments(string $articleId, string $old, string $new): int
     {
         $tenant = app(Tenancy::class)->id();
         $count = 0;

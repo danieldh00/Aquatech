@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing;
 
+use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PurchasePrices;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -133,12 +134,18 @@ final class PriceListImport
         }
 
         $archive = array_flip($choices['archive'] ?? []);
+        $usedIn = $archive === [] ? [] : $this->articles->usedIn(array_values(array_filter(array_column($plan['vanished'], 'article_id'), static fn (string $id): bool => isset($archive[$id]))));
         foreach ($plan['vanished'] as $vanished) {
             if (! isset($archive[$vanished['article_id']])) {
                 continue;
             }
             if (! $vanished['can_archive']) {
                 $outcome['failed'][] = ['line' => 0, 'message' => PurchasingText::get('price_list.other_supplier', ['code' => $vanished['code']])];
+
+                continue;
+            }
+            if (isset($usedIn[$vanished['article_id']])) {
+                $outcome['failed'][] = ['line' => 0, 'message' => $vanished['code'].': '.ArticleText::get('composition_in_use', ['codes' => implode(', ', $usedIn[$vanished['article_id']])])];
 
                 continue;
             }
@@ -288,7 +295,7 @@ final class PriceListImport
                 if ($linkTo === null) {
                     $name = is_string($result['name']) ? $result['name'] : '';
                     $ean = is_string($result['ean'] ?? null) && $result['ean'] !== '' ? $result['ean'] : null;
-                    $created = $this->articles->createForPriceList(Str::upper($values['sku']), $name, $ean, $deferred ? null : $values['price'], $actorId,
+                    $created = $this->articles->createForPriceList(Str::upper($values['sku']), $name, $ean, $deferred ? null : $values['price'],
                         PurchasingText::get('price_list.created_note', ['supplier' => $supplierName]));
                     if (! isset($created['id'])) {
                         throw new PurchasingConflict('article_not_created', $created['error'] ?? 'niet aangemaakt');
@@ -296,6 +303,9 @@ final class PriceListImport
                     $values['article_id'] = $created['id'];
                 }
                 $deferred ? $this->schedule($supplierId, $values, $effectiveOn, $listId, $actorId) : $this->commit($supplierId, $values, $listId, $actorId);
+                if ($linkTo === null) {
+                    $this->articles->firstSalePrice($values['article_id'], $actorId);
+                }
             });
             $outcome[$linkTo === null ? 'created' : 'linked']++;
         } catch (PurchasingConflict $conflict) {

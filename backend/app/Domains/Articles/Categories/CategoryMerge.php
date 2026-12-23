@@ -37,6 +37,9 @@ final class CategoryMerge
         'supplier_discount_rules', 'freight_rules',
     ];
 
+    /** Rules that stand on the category itself and go away with it. */
+    private const array OWN_RULES = ['price_factor', 'install_minutes_hundredths', 'shipping_class_id'];
+
     public function __construct(private readonly Tenancy $tenancy, private readonly ShopRedirects $redirects) {}
 
     /**
@@ -112,7 +115,11 @@ final class CategoryMerge
         foreach (self::RULE_TABLES as $table) {
             $rules += DB::table($table)->where('tenant_id', $tenantId)->whereIn('category_id', $articleIds)->count();
         }
-        $rules += count(array_filter($removed, static fn (Category $category): bool => $category->price_factor !== null));
+        foreach ($removed as $category) {
+            foreach (self::OWN_RULES as $field) {
+                $rules += $category->getAttribute($field) === null ? 0 : 1;
+            }
+        }
 
         return ['target' => $target, 'removed' => array_values($removed), 'moved' => $moved, 'groups' => $groups, 'articles' => $articles, 'rules' => $rules];
     }

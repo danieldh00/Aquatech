@@ -520,7 +520,7 @@ function step(row: { before: number | string | null; after: number | string | nu
     <template v-else>
       <UiAlert tone="info">
         {{ changing }} {{ changing === 1 ? 'artikel wordt' : 'artikelen worden' }} aangepast.
-        <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ pricePreview.cost_effective_on }}; "Inkoop straks" en de verkoopprijs op factor gelden vanaf dan.</template>
+        <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ pricePreview.cost_effective_on }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
         <template v-if="image !== null"> De afbeelding vervangt een bestaande afbeelding.</template>
       </UiAlert>
       <UiAlert

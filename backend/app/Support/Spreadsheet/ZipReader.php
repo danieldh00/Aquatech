@@ -63,7 +63,8 @@ final class ZipReader
 
         $content = match ($entry['method']) {
             0 => $packed,
-            8 => gzinflate($packed, self::MAX_FILE_BYTES),
+            // Broken data gives a warning and false; the check below turns that into a clear message.
+            8 => @gzinflate($packed, self::MAX_FILE_BYTES),
             default => throw new SpreadsheetException('Dit bestand gebruikt een niet ondersteunde compressie.'),
         };
         if (! is_string($content) || strlen($content) !== $entry['size']) {

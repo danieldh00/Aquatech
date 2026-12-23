@@ -5,7 +5,7 @@
 #   ghcr-opruimen.sh run <package>...    lists, selects and deletes (DRY_RUN=1 only prints); needs gh and GH_TOKEN
 #
 # What stays: every version whose tags include latest, master, stable or develop; the <keep> newest tagged image versions; the
-# signature/attestation tags (sha256-<digest>.sig|.att) of the kept images; every untagged version created after the
+# signature/attestation tags (sha256-<digest>, with or without .sig/.att) of the kept images; every untagged version created after the
 # oldest kept image minus one hour (those are the per-platform manifests of kept multi-arch images).
 # Everything else older than that goes. Owner: OWNER (default: the owner of GITHUB_REPOSITORY).
 set -euo pipefail
@@ -13,7 +13,7 @@ set -euo pipefail
 select_ids() { # <keep>; JSON on stdin
   jq -r --argjson keep "$1" '
     def tags: (.metadata.container.tags // []);
-    def is_attest: (tags | length > 0) and (tags | all(test("^sha256-[0-9a-f]{64}\\.(sig|att)$")));
+    def is_attest: (tags | length > 0) and (tags | all(test("^sha256-[0-9a-f]{64}(\\.(sig|att))?$")));
     def pinned: (tags | any(. == "latest" or . == "master" or . == "stable" or . == "develop"));
     sort_by(.created_at) | reverse as $all
     | ($all | map(select((tags | length > 0) and (is_attest | not)))) as $images

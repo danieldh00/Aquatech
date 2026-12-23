@@ -402,4 +402,27 @@ final class MonitoringTest extends TestCase
         $at = CarbonImmutable::now()->subMinutes(30)->getTimestamp();
         DB::table('jobs')->insert(['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => $at, 'created_at' => $at]);
     }
+
+    public function test_the_history_shows_incidents_of_the_same_moment_on_every_page(): void
+    {
+        foreach (range(1, 5) as $number) {
+            $incident = new MonitorIncident;
+            $incident->forceFill(['check_key' => 'proef-'.$number, 'title' => 'Proef', 'severity' => 'fout', 'message' => 'x', 'state' => MonitorIncident::RESOLVED, 'first_at' => '2026-12-12 09:00:00+00', 'last_at' => '2026-12-12 09:00:00+00', 'resolved_at' => '2026-12-12 09:00:00+00'])->save();
+        }
+        $this->actingAs(User::factory()->admin()->create());
+
+        $seen = [];
+        $next = null;
+        do {
+            $page = $this->getJson('/api/admin/monitoring/incidents?limit=2'.($next === null ? '' : '&before='.urlencode($next)))->assertOk();
+            $seen = [...$seen, ...array_column((array) $page->json('incidents'), 'key')];
+            $next = $page->json('next');
+        } while (is_string($next) && count($seen) < 20);
+
+        sort($seen);
+        $this->assertSame(['proef-1', 'proef-2', 'proef-3', 'proef-4', 'proef-5'], $seen);
+        foreach (['gisteren', '2026-13-45T99:99:99Z_0193a1c2-7d4e-7f00-8a00-000000000001'] as $before) {
+            $this->getJson('/api/admin/monitoring/incidents?before='.$before)->assertUnprocessable();
+        }
+    }
 }

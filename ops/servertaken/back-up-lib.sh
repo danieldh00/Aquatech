@@ -286,6 +286,17 @@ estimate_restore_kb() { # <chain>/<backup>
   echo $(( total * 11 / 10 ))
 }
 
+# KB a restore from <kind> <name> needs: the unpacked source plus the copy of the data in the database (about as large as
+# the database is now). A dump is compressed, so its own plain copy is about the size of the encrypted file.
+estimate_source_kb() { # <server|bestand|keten> <name>
+  local source_kb=0 path database
+  if [ "$1" = keten ]; then source_kb="$(estimate_restore_kb "$2")"
+  elif path="$(dump_source_path "$1" "$2")"; then source_kb="$(file_kb "$path")"; fi
+  database="$(prod_psql -c "SELECT pg_database_size(current_database())" </dev/null 2>/dev/null | head -n1 || true)"
+  [[ "$database" =~ ^[0-9]+$ ]] || database=0
+  echo $(( source_kb + database / 1024 ))
+}
+
 # Checks that <needed KB> fits on the disk of <path> with MIN_FREE_AFTER_PCT (default 10) percent left free afterwards.
 # Sets SPACE_ERROR (Dutch, for the status in the app) when it does not, or when the free space cannot be measured.
 enough_space_for() { # <needed KB> <path> <what>
@@ -336,10 +347,11 @@ pre_update_backup() {
 # (the update goes on with a warning, as before this check). DRYRUN_MESSAGE holds the outcome in Dutch.
 migration_dry_run() { # <image> <dump name>
   local image="$1" name="$2" work network="hub-proefmigratie-net-$$" container="hub-proefmigratie-db-$$" output rc=0 started
+  local migrate="hub-proefmigratie-app-$$" limit="${MIGRATION_DRYRUN_MAX_SECONDS:-600}"
   DRYRUN_MESSAGE=""; DRYRUN_SECONDS=0
   work="$(mktemp -d)"; chmod 700 "$work"
   # shellcheck disable=SC2317
-  dry_run_cleanup() { docker rm -f -v "$container" >/dev/null 2>&1; docker network rm "$network" >/dev/null 2>&1; rm -rf "$work"; }
+  dry_run_cleanup() { docker rm -f "$migrate" >/dev/null 2>&1; docker rm -f -v "$container" >/dev/null 2>&1; docker network rm "$network" >/dev/null 2>&1; rm -rf "$work"; }
   SOURCE_ERROR=""
   if ! verify_dump "$DUMP_DIR/$name" "$work"; then
     DRYRUN_MESSAGE="proefdraai overgeslagen: $SOURCE_ERROR"; dry_run_cleanup; return 2
@@ -375,7 +387,9 @@ SQL
     dry_run_cleanup; return 2
   fi
   started="$(date +%s)"
-  output="$(timeout "${MIGRATION_DRYRUN_MAX_SECONDS:-600}" docker run --rm --network "$network" --memory 256m --read-only \
+  # `timeout` only stops the docker client: without an init in the container PHP (PID 1) ignores the signal and the
+  # client waits forever. Hence --init, a hard stop 30 seconds later and a name to remove the container by.
+  output="$(timeout -k 30 "$limit" docker run --rm --init --name "$migrate" --network "$network" --memory 256m --read-only \
     --tmpfs /tmp --tmpfs /var/www/html/bootstrap/cache:uid=82,gid=82 --tmpfs /var/www/html/storage:uid=82,gid=82 \
     --cap-drop ALL --security-opt no-new-privileges:true \
     -e APP_ENV=production -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e LOG_CHANNEL=stderr -e DB_CONNECTION=pgsql \
@@ -384,8 +398,9 @@ SQL
     "$image" php artisan migrate --force --no-interaction 2>&1)" || rc=$?
   DRYRUN_SECONDS=$(( $(date +%s) - started ))
   dry_run_cleanup
-  if [ "$rc" = 124 ]; then
-    DRYRUN_MESSAGE="de migraties duurden langer dan ${MIGRATION_DRYRUN_MAX_SECONDS:-600} seconden op een kopie van de gegevens"
+  # 124 = stopped by timeout, 137 = killed after it (an earlier 137 is the memory limit).
+  if [ "$rc" = 124 ] || { [ "$rc" = 137 ] && (( DRYRUN_SECONDS >= limit )); }; then
+    DRYRUN_MESSAGE="de migraties duurden langer dan $limit seconden op een kopie van de gegevens"
     return 1
   fi
   if [ "$rc" != 0 ]; then
@@ -461,16 +476,20 @@ materialize_dump() { # <server|bestand|keten> <name> <work dir>
 }
 
 # A pg_dump of the current schema, encrypted with .hmac next to the nightly dumps (the safety backup before a restore).
-# Prints the file name.
+# Prints the file name. Waits for a nightly dump that is running (the lock of pg-backup.sh) and only keeps a complete
+# pair of dump and .hmac: a dump without a valid .hmac is refused at a restore.
 safety_dump() {
   local stamp final tmp
+  exec 7>"$DUMP_DIR/.lock" || return 1
+  flock -w "${DUMP_LOCK_WAIT_SEC:-900}" 7 || return 1
   stamp="$(TZ=Europe/Amsterdam date +%Y%m%d-%H%M%S)"
   final="$DUMP_DIR/$SCHEMA-$stamp.dump.enc"; tmp="$DUMP_DIR/.bezig-veiligheid-$stamp"
   docker exec "$PROD_DB_CONTAINER" pg_dump -U postgres -d "$PROD_DB_NAME" -n "$SCHEMA" -Fc --no-owner --no-acl 2>/dev/null | encrypt >"$tmp" \
     || { rm -f "$tmp"; return 1; }
   [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
-  mac_of "$tmp" >"$final.hmac"
-  mv -f "$tmp" "$final"
+  if ! mac_of "$tmp" >"$final.hmac" || ! [ -s "$final.hmac" ] || ! mv -f "$tmp" "$final"; then
+    rm -f "$tmp" "$final.hmac"; return 1
+  fi
   touch "$DUMP_DIR/laatste-geslaagd" 2>/dev/null || true
   basename "$final"
 }

@@ -27,3 +27,8 @@ DEV="${JSON/\"1.0.0\"]/\"1.0.0\",\"develop\"]}"
 got="$(printf '%s' "$DEV" | bash "$SCRIPT" select 1 | sort -n | tr '\n' ' ')"
 [ -z "${got// }" ] || { echo "FAIL: develop (1) with its signature (2) and child (3) must stay, got '$got'" >&2; exit 1; }
 echo "ghcr-opruimen develop: ok"
+# Attestations are tagged sha256-<digest> without a suffix: they stay with their image, and never count as an image.
+ATT="${JSON/$(s 4).sig/$(s 4)}"; ATT="${ATT/$(s 1).sig/$(s 1)}"
+got="$(printf '%s' "$ATT" | bash "$SCRIPT" select 1 | sort -n | tr '\n' ' ')"
+[ "$got" = "1 2 3 " ] || { echo "FAIL: attestation without suffix, got '$got'" >&2; exit 1; }
+echo "ghcr-opruimen attestation: ok"
