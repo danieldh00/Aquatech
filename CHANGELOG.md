@@ -1,5 +1,171 @@
 # Changelog
 
+## 1.110.4
+
+`InstallationCalculator` drops the link of a fixed labour post to an optional material line; an optional labour post always counts
+it. The editor no longer offers that link. Melding: TAK-0443.
+`OrderPayments::registerBankPayment` checks the order status again under the lock, `OrderConfirmations` leaves additions made
+after the payment out of the paid amount, `PrepaymentInstructions` asks an open deposit first and `OnAccount` counts the new
+order together with the other orders of its quote. Melding: TAK-0444.
+
+## 1.110.3
+
+`POST /api/webshop/sales-shipments` refuses a cancelled order (422, checked under the lock of the order), the order shows no
+"Zending maken" any more and the shipment screen shows the reason. `GoPanel` reports a registration or cancellation, so the
+sales and purchase cards read the shipment again. The checkout reserves room for the longest result of the VAT check.
+Melding: TAK-0440, TAK-0438, TAK-0437.
+
+## 1.110.2
+
+Spacing solved in the shared styles (dialogs, plain forms, table cells, `--space-*` variables that were used but never
+defined) with an automatic check on every screen and dialog at 1440 and 375 px. Used or expired shop reset links say so
+when opened, without telling whether an account exists. Open tasks need the right to edit. Orderpick sends its queue from
+every screen. Online quote: errors at the button, colours of the kind. Mail text preview embeds the logo.
+A reopened draft quote or invoice shows "Btw verlegd" from the customer's approved foreign VAT number, not from the saved choice.
+A draft invoice keeps the real VAT rate of its lines with reverse charge; finalising writes 0%. Every answer of the shop
+password reset takes equally long.
+Melding: TAK-0426, TAK-0429, TAK-0430, TAK-0431, TAK-0434, TAK-0435,
+TAK-0436.
+
+## 1.110.1
+
+Melding: TAK-0411, TAK-0417, TAK-0433. `result.planning` on an Installatie quote (time on site, travel, total, days, installers), `installation.workshop_minutes_hundredths` and `prefab` on material lines and parts; `data.workshop_hours`, `data.materials.*.prefab` and `data.travel.installers` on a work order, `day_hours` (one working day, travel included) in its list. Stored in the existing jsonb columns, no migration. A work order from a quote without a crew takes the days of the quote; its nacalculatie then counts the travel of all installers in the price. An empty title of a work order is accepted and becomes "Werkorder" (TAK-0433).
+
+## 1.110.0
+
+- Payment plans per quote (`quote_instalments`, migration 0667, setting `paymentSchedules`, hourly `offertes-betaalmomenten`), every instalment as a deposit invoice and the last one as the final invoice (ADR 0176, TAK-0402).
+- Mail templates `instalment_request` and `instalment_reminder` per kind; payment reminders compare plain dates.
+- Payee name on a transfer and QR code follows the company block of the kind; notice on the payment reminders card.
+- The kind switch of a quote changes after the click event, so the browser no longer puts the old dot back.
+
+## 1.109.3
+
+- Handleidingen: a guide per new feature with its modules, rights and settings, on the test environment only (`GET /api/guides`, `/app/handleidingen`, button in the top bar) (Melding: TAK-0401).
+- Test data: articles have the unit `st` from the unit list, so they can be saved; existing test articles are repaired (Melding: TAK-0415).
+- Articles list: "+ Artikel" needs `artikelen.bewerken`, "Import / export" needs `artikelen.importexport` (Melding: TAK-0419).
+- Order page reloads the shipments after a cancel; checkout starts with a complete Dutch address of the customer card; quote header with an unreadable number (Melding: TAK-0425).
+- Price list import: rows that withdraw a waiting price (`drops_waiting`) can be saved without another change (Melding: TAK-0388).
+
+## 1.109.2
+
+De pagina van de werkorder volgt de kaart Foto's (`#fotos`) tot alle blokken geladen zijn of de gebruiker zelf scrolt; eerder bleef hij te hoog staan (Melding: TAK-0395).
+
+## 1.109.1
+
+Klanten, AVG, archief, AI-koppeling, mail en Visma (Melding: TAK-0394) en verzending, portaal en dashboard (Melding: TAK-0395): alle bevindingen van de code review van 2026-12-23, elk met een test. Nieuw: `GET /api/webshop/sales-shipments/defaults`, `App\Support\LocalDay` voor de Nederlandse dag van een opgeslagen moment. `ArchiveKind::OWNED` naast `REFERENCES`, bewaakt tegen de foreign keys. De organisatie wordt na een verbroken databaseverbinding direct opnieuw gezet. Bijlagen tot 3 MB per mail. Geen migratie.
+
+## 1.109.0
+
+- Layout and company block per kind of sale (`documentLayoutInstallation`, `DocumentKind::find`, `ForSalesKind`), used by quote, invoice, order confirmation and appointment (ADR 0175, TAK-0405).
+- General terms per kind with versions (`quote_terms_files`, migration 0666), attached to the quote mail and kept with the acceptance (TAK-0400).
+- Mail templates with versions per kind and per language; quote follow-up, acceptance, appointment and purchase order texts are editable (TAK-0406, TAK-0408).
+- Readable field names for invoice lines, one payment line on a new sales order, and the log line of a partly credited return names the right codes.
+
+## 1.108.3
+
+- Webshopsessies eindigen bij elke wachtwoordwijziging, bij uitloggen door een beheerder of op andere toestellen, en bij de noodremmen.
+- Uitnodigingen hebben een eigen tabel `invitation_tokens` (migratie, lopende uitnodigingen gaan mee); een nieuw wachtwoord trekt alle open links van het account in.
+- Geen metingen op pagina's die uit een persoonlijke link in een mail openen.
+- Webshop: klantprijzen voor artikelen met een code van alleen cijfers, geannuleerde bestellingen niet meer bij de laatste vijf in het groothandelvenster, Nederlandse datum, juiste naam bij Ophalen, gekozen verzendmethode in de meting, een vreemd teken in het adres geeft geen fout meer.
+- App: gegevens die alvast zijn geladen vervallen bij uitloggen en na 10 seconden; offline kopieën gaan ook weg als de sessie elders is beëindigd; een fout wachtwoord bij het uitzetten van tweestapsverificatie wordt benoemd.
+- Mijn profiel: een e-mailadres met hoofdletters wordt net zo gecontroleerd als zonder.
+
+## 1.108.2
+
+- Nacalculatie: quote lines below zero are revenue, not a cost line (Melding: TAK-0422).
+- Meerwerk approved after the invoice joins the open `meerwerk` draft (`InvoiceBook::addLines`) (Melding: TAK-0422).
+- `GuestWorkOrderData` joins the guest access export, erasure and retention; a guest order with an open work order waits for the retention; erasing a work order clears the internal note and who signed (Melding: TAK-0422).
+- `WorkOrderBook::reconcileRestored` after a record restore; the results read quotes, orders and material of all work orders with a fixed number of queries (Melding: TAK-0422).
+- Mobile app: the planning places a work order on its own work days instead of moving every earlier one to the first day (Melding: TAK-0393).
+- Mobile app: switching notifications on also clears the flag that would switch them on again after sign-in (Melding: TAK-0393).
+
+## 1.108.1
+
+- Checkout refused for stock goes back to `/winkelwagen/?tekort=<codes>`; the cart names those articles (TAK-0420).
+- Confirmation before a transport order that GO! no longer cancels is closed by hand (TAK-0388).
+- The day a ship was last seen on the shipment page is the day in Amsterdam (TAK-0388).
+- The article page says "De subartikelen zijn bijgewerkt." after every change of the list, also after Losmaken (TAK-0391); the count import names its real limit of 5000 rows (TAK-0389).
+
+## 1.108.0
+
+- Artikelen (TAK-0391): blokken op de artikelpagina overschrijven elkaars invoer niet, bulk bewerken voert een gelukte stap niet twee keer door, artikel zoeken filtert op de server, knoppen volgen de rechten.
+- Voorraad (TAK-0389, TAK-0407): artikelen zonder voorraad bijhouden worden niet gereserveerd of afgeboekt, handmatige boekingen en samenstellen hebben een `client_id`, bulk boeken alleen voor de gecontroleerde invoer, telling bevriest onder een vergrendeling, Excel tot 5000 regels.
+- Inkoop (TAK-0388): vracht van gedeelde inkooporders wordt opgeteld (`shipments.freight_applied_at`), bestelhoeveelheid en levertijd wachten mee met een latere prijs, een bij GO! aangemelde opdracht wordt alleen bij GO! geannuleerd, bestelvoorstellen worden vergrendeld bij het bijwerken.
+
+## 1.107.9
+
+- Quotes: findings of the code review solved with tests (Melding: TAK-0383): plan link kept on save, save before every action, draft deposit blocks the final invoice, automatic deposit invoice resumes after an error, real VAT rate kept with reverse charge, removed shipping line stays away, template prices kept for a user who may not see them, no line prices in the public answer with layout "totaal", deposit limits validated, planned days recalculated with the options the customer chose, no empty final invoice.
+- `Quotes/Installation/PostContents` decides what the customer reads of a post (Melding: TAK-0410).
+- Labour of loose material lines in a generated line (Melding: TAK-0362); total with labour and free stock per row of a post (Melding: TAK-0361).
+- Label "Werkadres" on Installatie quotes and work orders (Melding: TAK-0398).
+- Order block right after acceptance and choice categories in tree order (Melding: TAK-0409).
+
+## 1.107.8
+
+- Work orders: one live work order per order and quote ignores cancelled ones (migration 0664), no sales shipment while the order is `werkorder` (422), an order with a shipment keeps its material (Melding: TAK-0404).
+- Resultaat per project: own hours and margin per own hour per row, project and total, in the Excel too; `PUT /api/workorders-results/owner` stores whose hours (Melding: TAK-0403).
+- Work order invoice and nacalculatie: material delivered by the sales order not billed twice, fixed discount as lines per VAT rate next to Meerwerk, credited deposit does not zero the revenue; purge clears mail addresses; typed input survives every action on the page; planning ignores late answers (Melding: TAK-0390).
+- Mobile app: idempotency keys for hours, material and photos, sign-in after an expired session, recovery from a missing release file, push stops at sign-out, late answers ignored in planning and quote (Melding: TAK-0393).
+
+## 1.107.7
+
+Fixes from the code review of 2026-12-23 (Melding: TAK-0387): payment checks lock the order and book in one transaction, the payment webhook answers 503 when the provider is silent, late payments are refunded on the payment itself, a refund is looked up before it fails, partly shipped orders cannot be cancelled, orders via a work order count for the on-account limit until invoiced, a reopened order gets a new reservation time, VAT per rate on the confirmation, guest token cookie after every guest checkout, wholesale prices in chunks, packaging factor on orders from a quote.
+
+Invoices (Melding: TAK-0382): quote orders and their invoices in prices excl. VAT, `is_deposit` kept on update, credits per invoice of a return (migration 0662), last partial credit takes the remainder, proportional fixed discount, additional invoice dated today, reminders ask the outstanding amount, export marking bound to the downloaded file, debtors per customer, double online payment audited, finalize locks before reading, credited invoices out of open and overdue, unsaved guard on invoice and work order.
+
+## 1.107.6
+
+- Every moment goes to PostgreSQL with its own offset (`MomentConnection`, `MomentGrammar`) and the database session runs on UTC. Before, a time without zone was read in the time zone of the database server: one hour (summer: two hours) too early on a server on Europe/Amsterdam, and values in Dutch time were off on a server on UTC. Existing rows are not changed (Melding: TAK-0414).
+- The customer notes in the privacy export and the completion day of a work order at a location are shown in Dutch time (Melding: TAK-0414).
+
+## 1.107.5
+
+- `http.ts` refuses a form or JSON body above 12 MB before sending (same text as a 413): over HTTP/3 the browser never got the early 413 of nginx (Melding: TAK-0386).
+- Planner: a save without an answer is remembered per plan; when the server turns out to have it, the next save continues from that revision (Melding: TAK-0384).
+
+## 1.107.4
+
+Server answers that the screens refused (schemas aligned, `null` defaults on new purchase orders and counts), recorded API answers
+parsed by the frontend schemas in CI, and an idempotency key on creating a purchase order and a direct receipt. One number reader
+(`utils/number-input.ts`) for every typed number; unreadable text stops saving with a message at the field. The specification import
+keeps the decimals of number cells. Melding: TAK-0380, TAK-0381.
+
+## 1.107.3
+
+- Planner: background stored with the plan, `revision` per plan with 409 `plan_changed` (migration 0661), local copy never over a newer version, history per plan, head placement by simulation in the server kernel too, fittings in the pipe's own size (Melding: TAK-0384).
+- Article import/export: price mode of composed products kept, export and count sheet ordered by code and id, first sale price for new articles on a factor, bulk preview equals the result, composed products guard archiving by price list and group, category merge counts installation time and shipping class, code conversion follows in open documents, wide or damaged Excel files refused with a message (Melding: TAK-0385).
+- Backups: purchase packs in the article restore, no old customer link on a restored work order, quote lock under the row lock, Drive copy follows the real folder content, listing up to 200 pages (Melding: TAK-0386).
+- Bewaking: scheduler reads the host status, WAL archive and weekly trial of the shared database server, cursor paging of the history (Melding: TAK-0386).
+- Ops: servertaak 0002 finishes an update that was cut off, 0009 checks disk space and reports a failed rollback, point-in-time restore refuses a gap in the WAL, migration dry run can be stopped, queue gets 120 s to finish, upload limit 12 MB. Host task 043 and VPS task 009 (Melding: TAK-0386).
+
+## 1.107.2
+
+- `share.url` of a quote is null without `offertes.versturen` in every staff answer (Melding: TAK-0376).
+- Document chain: a sales shipment needs `verkooporders.inzien` or `inkoop.inzien`, the same rights as its screen.
+- Packagings: without `artikelen.prijzen` prices are kept by packaging id first, then by code; the screen sends the id.
+
+## 1.107.1
+
+Composed products (ADR 0174): `article_components`, price mode `onderdelen` kept by database triggers, movement kind `samenstellen`,
+`POST /api/stock/articles/{article}/assemblies`, `POST /api/articles/composition/preview`, derived reservations of parts
+(`ComponentDemand`) and one allocator (`StockBudget`) for shop, orders, picking and shipping. Melding: TAK-0373.
+
+## 1.107.0
+
+- Returns: consumers and guests only, period from receipt, setting `shopReturnOptions`; staff entry on the order (`entered_by`). ADR 0173, Melding: TAK-0370.
+- On account: `customers.on_account_allowed` and `on_account_limit_cents`, decided on the server for shop, manual and quote orders; other orders are paid up front, bank payments are registered by staff. The setting `shopPayment.on_account` is gone. Melding: TAK-0371.
+- Terms: policy page with fixed anchors, footer links, redirect of `herroepingsrecht` once replaced, checkout agreement with versioned texts (`shop_terms_versions`). Melding: TAK-0372.
+
+## 1.106.1
+
+Choice fields in installation templates with combinations per post, and `POST /api/quotes/installation-choices`; the plan keeps
+the hours of parts outside the own assortment. Melding: TAK-0366, TAK-0367.
+
+## 1.106.0
+
+Quote kinds Handel and Installatie with installation posts, installation times, travel costs, crew and quotes from a plan
+(ADR 0172). Melding: TAK-0360, TAK-0361, TAK-0362, TAK-0364, TAK-0365, TAK-0366. Migration 0657.
+
 ## 1.105.3
 
 - `CostingRequest` accepteert omschrijvingen tot 500 tekens, gelijk aan meerwerk, materiaal en offerteregels.
