@@ -95,7 +95,7 @@ async function refreshPrices(): Promise<void> {
 function setKind(value: string): void {
   kind.value = value === 'installatie' ? 'installatie' : 'handel'
   if (kind.value === 'handel') lines.value = lines.value.filter((line) => line.section !== 'arbeid')
-  articleHits.value = []
+  searchAgain()
   void refreshPrices()
 }
 
@@ -104,12 +104,23 @@ function chooseCustomer(hit: CustomerHit): void {
   customer.value = hit
   if (lines.value.length === 0) kind.value = hit.quote_kind ?? DEFAULT_KIND
   else void refreshPrices()
+  searchAgain()
 }
 
 function pickCustomer(hit: CustomerHit): void {
   chooseCustomer(hit)
   customerHits.value = []
   customerText.value = ''
+}
+
+// Only the answer of the newest search counts: an older one has the prices of another customer or kind.
+let searchNumber = 0
+
+/** The hits on the screen have the prices of the previous customer or kind: they go, and the typed search runs again. */
+function searchAgain(): void {
+  searchNumber++
+  articleHits.value = []
+  onArticleInput()
 }
 
 function onArticleInput(): void {
@@ -120,7 +131,10 @@ function onArticleInput(): void {
       articleHits.value = []
       return
     }
-    searchQuoteArticles(query, customer.value?.id ?? null, undefined, undefined, kind.value).then((hits) => { articleHits.value = hits }).catch(() => { articleHits.value = [] })
+    const current = ++searchNumber
+    void searchQuoteArticles(query, customer.value?.id ?? null, undefined, undefined, kind.value).catch(() => []).then((hits) => {
+      if (current === searchNumber) articleHits.value = hits
+    })
   }, PAUSE_MS)
 }
 
@@ -132,6 +146,7 @@ function addArticle(hit: ArticleHit): void {
     unreadable.value.delete(existing)
   }
   else lines.value.push({ article_id: hit.id, code: hit.code, description: hit.name, quantity: '1', unit: hit.unit, unit_price_cents: hit.unit_price_cents, vat_rate: hit.vat_rate, section: 'materiaal' })
+  searchNumber++
   articleHits.value = []
   articleText.value = ''
 }

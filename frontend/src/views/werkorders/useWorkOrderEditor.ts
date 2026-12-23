@@ -174,7 +174,7 @@ export function useWorkOrderEditor() {
   async function exportExcel(): Promise<void> {
     const current = workOrder.value
     if (!current) return
-    await booking.run(async () => {
+    await acting.run(async () => {
       const file = await downloadWorkOrder(current.id)
       saveFile(file.blob, file.filename)
     })
@@ -201,6 +201,7 @@ export function useWorkOrderEditor() {
   const saving = useSubmit()
   const booking = useSubmit()
   const acting = useSubmit()
+  const invoicing = useSubmit()
 
   const statusOptions = WORK_ORDER_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))
   const stepOptions = computed(() => [{ value: '', label: '–' }, ...stepList.value.filter((step) => step.title.trim() !== '').map((step) => ({ value: step.id, label: step.title }))])
@@ -351,12 +352,30 @@ export function useWorkOrderEditor() {
   const actualHours = computed(() => stepList.value.reduce((sum, step) => sum + (step.actual_hours ?? 0), 0))
   const pickedCount = computed(() => materialList.value.filter((material) => material.picked).length)
 
+  /** The status as the form shows it. */
+  function shownStatus(current: WorkOrder): string {
+    return (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? current.status : 'open'
+  }
+
+  /** The input as it was last loaded or saved, to see whether something was typed since. */
+  let savedInput: WorkOrderInput | null = null
+
+  function isChanged(): boolean {
+    return savedInput !== null && JSON.stringify(input()) !== JSON.stringify(savedInput)
+  }
+
   function fill(current: WorkOrder, remember = true, keepInput = false): void {
+    // A tick or a booking can move the status on ("Bezig"); the form follows unless the user chose another one himself.
+    const statusUntouched = workOrder.value !== null && form.status === shownStatus(workOrder.value)
     workOrder.value = current
     offlineSince.value = null
     if (remember && userId() !== '') rememberWorkOrder(userId(), current)
     // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
-    if (keepInput) return
+    if (keepInput) {
+      if (statusUntouched) form.status = shownStatus(current)
+      if (savedInput !== null) savedInput.status = WORK_ORDER_STATUSES.find((status) => status === shownStatus(current))
+      return
+    }
     stepList.value = current.data.steps.map((step) => ({ ...step }))
     postList.value = current.data.posts.map((post) => ({ ...post }))
     crewList.value = current.data.crew_days.map((member) => ({ ...member, days: [...member.days] }))
@@ -369,7 +388,7 @@ export function useWorkOrderEditor() {
     customerId.value = current.customer_id
     form.customerAddress = current.customer.address ?? current.address ?? ''
     form.customerPhone = current.customer.phone ?? ''
-    form.status = (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? (current.status) : 'open'
+    form.status = shownStatus(current)
     form.plannedDate = current.planned_date ?? ''
     form.startTime = current.start_time ?? ''
     form.endTime = current.end_time ?? ''
@@ -382,6 +401,7 @@ export function useWorkOrderEditor() {
     reportForm.notes = current.data.report.notes
     reportForm.completedOn = current.data.report.completed_on ?? ''
     reportForm.signedBy = current.data.report.signed_by
+    savedInput = JSON.parse(JSON.stringify(input())) as WorkOrderInput
   }
 
   /**
@@ -479,7 +499,11 @@ export function useWorkOrderEditor() {
     if (userId() === '' || queuedBookings(userId()).length === 0) return
     const result = await flushBookings(userId(), { hours: (workOrderId, input) => addHours(workOrderId, input), material: (workOrderId, input) => addMaterial(workOrderId, input) })
     refreshQueue()
-    if (result.sent > 0 && !isNew.value) await load()
+    if (result.sent === 0 || isNew.value) return
+    const current = workOrder.value
+    // What is typed and not yet saved stays; without that the whole work order is read again.
+    if (current !== null && (isChanged() || unreadableFields.size > 0)) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
+    else await load()
   }
 
   /** Throws away a booking that the server refused. */
@@ -555,6 +579,17 @@ export function useWorkOrderEditor() {
     if (done) saved.value = 'Opgeslagen.'
   }
 
+  /**
+   * Saves what was typed, before an action whose answer fills the whole form again. The text says why that did not work;
+   * the action then does not go on.
+   */
+  async function saveTyped(): Promise<string | null> {
+    if (hasUnreadable()) return saving.error.value
+    if (!isChanged()) return null
+    await save()
+    return saving.error.value === null ? null : `Je wijzigingen zijn niet opgeslagen: ${saving.error.value}`
+  }
+
   async function toggleDone(): Promise<void> {
     const current = workOrder.value
     if (!current || hasUnreadable()) return
@@ -564,6 +599,7 @@ export function useWorkOrderEditor() {
       // The lists are what was just saved (cleaned by the server); the revision always belongs to them.
       stepList.value = saved.data.steps.map((step) => ({ ...step }))
       materialList.value = saved.data.materials.map((material) => ({ ...material }))
+      if (savedInput?.data) savedInput.data = { ...savedInput.data, steps: structuredClone(saved.data.steps), materials: structuredClone(saved.data.materials) }
     })
   }
 
@@ -726,11 +762,12 @@ export function useWorkOrderEditor() {
     })
   }
 
-  async function makeInvoice(): Promise<void> {
+  /** Makes the draft invoice; `state` shows the error at the button that was used (the menu shows it at the top). */
+  async function makeInvoice(state = acting): Promise<void> {
     const current = workOrder.value
     if (!current) return
     let invoiceId = ''
-    const done = await acting.run(async () => {
+    const done = await state.run(async () => {
       invoiceId = (await invoiceWorkOrder(current.id)).invoice_id
     })
     if (done) await router.push({ name: 'invoice', params: { id: invoiceId } })
@@ -741,6 +778,8 @@ export function useWorkOrderEditor() {
     const current = workOrder.value
     if (!current) return
     planWarnings.value = []
+    acting.error.value = await saveTyped()
+    if (acting.error.value !== null) return
     const done = await acting.run(async () => {
       const result = await refreshZones(current.id)
       fill(result)
@@ -753,10 +792,12 @@ export function useWorkOrderEditor() {
   async function reMaterials(): Promise<void> {
     const current = workOrder.value
     if (!current) return
+    confirmMaterials.value = false
+    acting.error.value = await saveTyped()
+    if (acting.error.value !== null) return
     const done = await acting.run(async () => {
       fill(await refreshMaterials(current.id))
     })
-    confirmMaterials.value = false
     if (done) saved.value = 'Materialen bijgewerkt uit de offerte.'
   }
 
@@ -854,6 +895,8 @@ export function useWorkOrderEditor() {
     saving,
     booking,
     acting,
+    invoicing,
+    saveTyped,
     statusOptions,
     stepOptions,
     stepTitle,

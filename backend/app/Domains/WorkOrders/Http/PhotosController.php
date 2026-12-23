@@ -7,6 +7,7 @@ use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderPhotos;
 use App\Domains\WorkOrders\WorkOrderRefused;
 use App\Models\User;
+use App\Support\Http\Idempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,14 +30,21 @@ final class PhotosController
         ], 200, ['Cache-Control' => 'no-store']);
     }
 
-    /** POST /api/workorders/{workOrder}/photos */
+    /** POST /api/workorders/{workOrder}/photos; with an `Idempotency-Key` a retry after a lost answer adds the photo once. */
     public function store(PhotoUploadRequest $request, WorkOrder $workOrder): JsonResponse
     {
         $actor = $this->actor($request);
-        $photo = $this->photos->add($workOrder, $request->bytes('photo') ?? '', $request->bytes('thumb'), $request->details(), $actor);
-        $this->audit->record('foto_toegevoegd', $actor->id, ['work_order' => $workOrder->id, 'photo' => $photo->id, 'kind' => $photo->kind]);
+        $bytes = $request->bytes('photo') ?? '';
+        $thumb = $request->bytes('thumb');
+        $details = $request->details();
+        $fingerprint = hash('sha256', implode('|', [$workOrder->id, json_encode($details, JSON_THROW_ON_ERROR), hash('sha256', $bytes)]));
 
-        return new JsonResponse([...WorkOrderPhotos::describe($photo), 'uploaded_by' => ['id' => $actor->id, 'name' => $actor->name]], 201);
+        return Idempotency::once($request, 'workorders.photos.store', $actor->id, $fingerprint, function () use ($workOrder, $bytes, $thumb, $details, $actor): JsonResponse {
+            $photo = $this->photos->add($workOrder, $bytes, $thumb, $details, $actor);
+            $this->audit->record('foto_toegevoegd', $actor->id, ['work_order' => $workOrder->id, 'photo' => $photo->id, 'kind' => $photo->kind]);
+
+            return new JsonResponse([...WorkOrderPhotos::describe($photo), 'uploaded_by' => ['id' => $actor->id, 'name' => $actor->name]], 201);
+        });
     }
 
     /** PATCH /api/workorders/{workOrder}/photos/{photo} */

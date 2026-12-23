@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Support\OrderRows;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -25,7 +26,7 @@ use Tests\TestCase;
 final class WorkOrderCostingTest extends TestCase
 {
     use OrderRows;
-    use RefreshDatabase;
+    use RecordsApiContract, RefreshDatabase;
     use StockTestHelpers;
 
     public function test_needs_sign_in_the_right_nacalculatie_and_the_module(): void
@@ -228,6 +229,141 @@ final class WorkOrderCostingTest extends TestCase
         $this->get('/api/workorders-results.xlsx')->assertForbidden();
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/workorders-results')->assertUnauthorized();
+    }
+
+    public function test_a_credited_deposit_is_not_the_revenue_of_the_work_order(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false, 'facturen' => true]])->assertOk();
+        $quote = $this->id($this->postJson('/api/quotes', [
+            'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'], 'deposit' => ['on' => true, 'type' => 'amount', 'bp' => 0, 'cents' => 5000],
+            'lines' => [['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 55000, 'vat_rate' => 21, 'section' => 'arbeid']],
+        ])->assertCreated());
+        $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        if (DB::table('invoices')->where('quote_id', $quote)->doesntExist()) {
+            $this->postJson('/api/quotes/'.$quote.'/deposit-invoice')->assertCreated();
+        }
+        $deposit = DB::table('invoices')->where('quote_id', $quote)->sole()->id;
+        $this->assertIsString($deposit);
+        $this->makeFinal($deposit);
+        $id = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->postJson('/api/invoices/'.$deposit.'/credit')->assertSuccessful();
+        $credit = DB::table('invoices')->where('credit_of_id', $deposit)->sole()->id;
+        $this->assertIsString($credit);
+        $this->makeFinal($credit);
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('revenue_source', 'offerte')->assertJsonPath('revenue_cents', 55000);
+
+        // Once the work is invoiced the deposit and its credit note cancel each other out.
+        $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoice);
+        $this->makeFinal($invoice);
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('revenue_source', 'factuur')->assertJsonPath('revenue_cents', 55000);
+    }
+
+    private function makeFinal(string $invoice): void
+    {
+        if (DB::table('invoices')->where('id', $invoice)->value('status') === 'concept') {
+            $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
+        }
+    }
+
+    public function test_margin_per_own_hour_per_project_and_as_average(): void
+    {
+        $owner = User::factory()->admin()->create(['name' => 'Eigenaar']);
+        $helper = User::factory()->admin()->create(['name' => 'Hulp']);
+        $this->actingAs($owner);
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000, 'hourly_cost_cents' => 3000]);
+        // Own hours, travel included, and hours of a helper; a second work order of the same quote; one with only the helper.
+        $make = function (array $hours) use ($owner, $helper): string {
+            $id = $this->id($this->postJson('/api/workorders', ['title' => 'Klus'])->assertCreated());
+            foreach ($hours as $entry) {
+                [$who, $kind, $minutes] = $this->listOf($entry);
+                $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => $minutes, 'kind' => $kind, 'user_id' => $who === 'own' ? $owner->id : $helper->id])->assertCreated();
+            }
+            $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+
+            return $id;
+        };
+        $first = $make([['own', 'werk', 480], ['own', 'reistijd', 120], ['helper', 'werk', 300]]);
+        $second = $make([['helper', 'werk', 120]]);
+        $third = $make([['helper', 'werk', 600]]);
+
+        $this->getJson('/api/workorders-results')->assertOk()->assertJsonPath('owner', null)->assertJsonPath('totals.margin_per_own_hour_cents', null);
+        $this->putJson('/api/workorders-results/owner', ['user_id' => 'x'])->assertUnprocessable();
+        $this->putJson('/api/workorders-results/owner', ['user_id' => (string) Str::uuid()])->assertUnprocessable()->assertJsonPath('code', 'invalid_assignee');
+        $this->putJson('/api/workorders-results/owner', ['user_id' => $owner->id])->assertOk()->assertJsonPath('owner.name', 'Eigenaar');
+
+        $rows = function () use ($owner): array {
+            $byId = [];
+            foreach ($this->listOf($this->getJson('/api/workorders-results')->assertOk()->assertJsonPath('owner.id', $owner->id)->json('groups')) as $group) {
+                foreach ($this->listOf($this->listOf($group)['rows']) as $row) {
+                    $id = $this->listOf($row)['id'];
+                    $this->assertIsString($id);
+                    $byId[$id] = $row;
+                }
+            }
+
+            return $byId;
+        };
+        // Revenue 15 h x 60, cost 15 h x 30 = 450 margin, plus 10 own hours x 30 that do not count: 750 in 10 hours.
+        $row = $this->listOf($rows()[$first]);
+        $this->assertSame([45000, 1000, 7500], [$row['margin_cents'], $row['own_hours_hundredths'], $row['margin_per_own_hour_cents']]);
+        $this->assertNull($this->listOf($rows()[$third])['margin_per_own_hour_cents']);
+        $this->getJson('/api/workorders-results')->assertJsonPath('totals.own_hours_hundredths', 1000)->assertJsonPath('totals.margin_per_own_hour_cents', 7500);
+
+        // As one project the other work order counts too.
+        $plan = $this->id($this->postJson('/api/plans', ['data' => ['meta' => ['name' => 'Tuin'], 'areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]])->assertCreated());
+        // The project without own hours stays out of the average.
+        DB::table('work_orders')->whereIn('id', [$first, $second])->update(['plan_id' => $plan, 'plan_title' => 'Tuin']);
+        $report = $this->getJson('/api/workorders-results')->assertOk();
+        $project = $this->listOf(array_column($this->listOf($report->json('groups')), null, 'label')['Plan Tuin']);
+        $margin = array_sum(array_column($this->listOf($project['rows']), 'own_margin_cents'));
+        $this->assertSame((int) round($margin / 10), $this->listOf($project['totals'])['margin_per_own_hour_cents']);
+        $report->assertJsonPath('totals.margin_per_own_hour_cents', (int) round($margin / 10));
+
+        // The administrator halves the hours in the nacalculatie: the owner keeps his share of the line.
+        DB::table('work_orders')->whereIn('id', [$first, $second])->update(['plan_id' => null]);
+        $this->putJson('/api/workorders/'.$first.'/costing', ['revision' => 0, 'lines' => [['key' => 'uren', 'kind' => 'uren', 'actual_hundredths' => 750]]])->assertOk();
+        $this->assertSame(500, $this->listOf($rows()[$first])['own_hours_hundredths']);
+
+        $this->assertStringContainsString('Marge per eigen uur', $this->sheetText((string) $this->get('/api/workorders-results.xlsx')->assertOk()->getContent()));
+        $this->putJson('/api/workorders-results/owner', ['user_id' => null])->assertOk()->assertJsonPath('owner', null);
+
+        $this->actingAs($this->worker());
+        $this->putJson('/api/workorders-results/owner', ['user_id' => $owner->id])->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $this->putJson('/api/workorders-results/owner', ['user_id' => $owner->id])->assertUnauthorized();
+    }
+
+    /** All XML of a workbook, to look for a text in it. */
+    private function sheetText(string $workbook): string
+    {
+        $file = tempnam(sys_get_temp_dir(), 'xlsx');
+        $this->assertIsString($file);
+        file_put_contents($file, $workbook);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file));
+        $text = '';
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $text .= (string) $zip->getFromIndex($index);
+        }
+        $zip->close();
+        unlink($file);
+
+        return $text;
+    }
+
+    public function test_contract_of_the_results(): void
+    {
+        $owner = User::factory()->admin()->create(['name' => 'Eigenaar']);
+        $this->actingAs($owner);
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000, 'hourly_cost_cents' => 3000]);
+        $this->putJson('/api/workorders-results/owner', ['user_id' => $owner->id])->assertOk();
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Klus'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertContract('workorders-results', $this->getJson('/api/workorders-results'));
     }
 
     public function test_material_invoiced_by_a_sales_order_is_not_extra_work_on_the_final_invoice(): void

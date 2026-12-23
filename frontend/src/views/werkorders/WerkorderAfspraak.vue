@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 
 import {
   APPOINTMENT_LABELS,
@@ -21,9 +21,15 @@ import { useSubmit } from '@/composables/useSubmit'
 /**
  * The appointment with the customer (ADR 0081): a link where the customer confirms the planned moment or asks
  * another one. Staff with the right planning make or withdraw the link and mail it; the answer shows as a pill.
- * A new moment (other date or time) asks the customer again.
+ * A new moment (other date or time) asks the customer again. What is typed on the work order is saved first: the customer
+ * gets the moment on the screen, and the answer of the server fills the form again.
  */
-const props = defineProps<{ workOrder: WorkOrder; canPlan: boolean }>()
+const props = defineProps<{
+  workOrder: WorkOrder
+  canPlan: boolean
+  /** Saves the typed changes of the work order; a text when that did not work. */
+  saveTyped: () => Promise<string | null>
+}>()
 const emit = defineEmits<(event: 'updated', workOrder: WorkOrder) => void>()
 
 const action = useSubmit()
@@ -35,6 +41,9 @@ const mail = reactive({ to: '', subject: '', message: '' })
 
 const state = computed(() => props.workOrder.appointment?.state ?? 'geen')
 const share = computed(() => props.workOrder.share ?? null)
+/** The planned moment the mail was written for. */
+const mailMoment = ref('')
+const currentMoment = computed(() => [props.workOrder.planned_date, props.workOrder.start_time, props.workOrder.end_time, props.workOrder.days].join('|'))
 const response = computed(() => props.workOrder.appointment?.response ?? null)
 const planned = computed(() => props.workOrder.planned_date !== null)
 
@@ -46,15 +55,23 @@ function moment(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '' : momentFormat.format(date)
 }
 
-async function makeLink(): Promise<void> {
+/** Saves first; false (with the reason at the buttons) when that did not work. */
+async function savedFirst(state: typeof action): Promise<boolean> {
   notice.value = null
+  state.error.value = await props.saveTyped()
+  await nextTick()
+  return state.error.value === null
+}
+
+async function makeLink(): Promise<void> {
+  if (!await savedFirst(action)) return
   await action.run(async () => {
     emit('updated', await shareAppointment(props.workOrder.id))
   })
 }
 
 async function withdraw(): Promise<void> {
-  notice.value = null
+  if (!await savedFirst(action)) return
   await action.run(async () => {
     emit('updated', await unshareAppointment(props.workOrder.id))
     notice.value = 'De link is ingetrokken; de oude link werkt niet meer.'
@@ -62,17 +79,24 @@ async function withdraw(): Promise<void> {
 }
 
 async function compose(): Promise<void> {
-  notice.value = null
+  if (!await savedFirst(mailing)) return
   await mailing.run(async () => {
     const draft = await fetchAppointmentDraft(props.workOrder.id)
     mail.to = draft.to
     mail.subject = draft.subject
     mail.message = draft.text
+    mailMoment.value = currentMoment.value
     composing.value = true
   })
 }
 
 async function send(): Promise<void> {
+  if (!await savedFirst(mailing)) return
+  if (mailMoment.value !== currentMoment.value) {
+    await compose()
+    mailing.error.value ??= 'De planning is gewijzigd. Het bericht is opnieuw gemaakt; controleer het en verstuur het dan.'
+    return
+  }
   const ok = await mailing.run(async () => {
     emit('updated', await sendAppointment(props.workOrder.id, { to: mail.to, subject: mail.subject, message: mail.message }))
   })

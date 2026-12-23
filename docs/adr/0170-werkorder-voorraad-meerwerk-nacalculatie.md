@@ -52,6 +52,18 @@ One owner per question, across order, work order and nacalculatie:
    Whoever cannot see a price cannot change it either: the server keeps the stored value. A quote
    that also became a sales order gives a labour-only work order: its material belongs to the order.
 
+## Additions (2026-12-23, Melding: TAK-0390, TAK-0403, TAK-0404)
+- "Live" in point 1 means not deleted and not cancelled, for orders and for quotes (migration 0662). A cancelled work order
+  stays readable and no longer blocks a new one.
+- An order that already has a shipment that is not cancelled does not hand its material over; it is only linked. An order
+  with status `werkorder` gets no shipment.
+- With approved Meerwerk on the invoice, a fixed discount of the quote is written as its own lines per VAT rate of the
+  agreement, so it never lowers the Meerwerk.
+- Material on the work order that the sales order delivers is not billed again; a credited deposit no longer
+  lowers the revenue in the nacalculatie.
+- Marge per eigen uur = (margin + cost of the own hours) / own hours, over the projects that have own hours. Whose hours
+  they are is a setting of the tenant, not a role.
+
 ## Consequences
 - Stock on hand is higher than what lies on the shelf until the nacalculatie is final; "free" stock is right all the time.
   The dashboard lists finished work orders without a final nacalculatie.

@@ -56,6 +56,21 @@ final class WorkOrderPhotosTest extends TestCase
         $this->get('/api/workorders/'.$id.'/photos/'.$photo)->assertNotFound();
     }
 
+    public function test_a_retry_with_the_same_key_adds_the_photo_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->workOrder();
+        $headers = ['Accept' => 'application/json', 'Idempotency-Key' => (string) Str::uuid()];
+        $send = fn (array $more = [], array $as = []) => $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png(), ...$more], [...$headers, ...$as]);
+
+        $first = $send()->assertCreated()->json('id');
+        $send()->assertCreated()->assertJsonPath('id', $first);
+        $send(['caption' => 'Anders'])->assertConflict();
+        $this->getJson('/api/workorders/'.$id.'/photos')->assertOk()->assertJsonCount(1, 'data');
+        $send([], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+        $this->getJson('/api/workorders/'.$id.'/photos')->assertOk()->assertJsonCount(2, 'data');
+    }
+
     public function test_wrong_files_give_422(): void
     {
         $this->actingAs(User::factory()->admin()->create());

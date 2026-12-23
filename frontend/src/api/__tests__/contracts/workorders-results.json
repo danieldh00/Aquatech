@@ -1,0 +1,64 @@
+{
+    "groups": [
+        {
+            "key": "werkorder:00000000-0000-4000-8000-000000000000",
+            "label": "Zonder offerte",
+            "customer_name": "",
+            "rows": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000000",
+                    "number": "WO-2026-0001",
+                    "title": "Klus",
+                    "customer_name": "",
+                    "completed_on": "2026-01-01",
+                    "status": "concept",
+                    "complete": true,
+                    "revenue_source": "schatting",
+                    "revenue_cents": 6000,
+                    "cost_cents": 3000,
+                    "materials_cents": 0,
+                    "labour_cents": 3000,
+                    "other_cents": 0,
+                    "planned_cost_cents": 0,
+                    "margin_cents": 3000,
+                    "margin_bp": 5000,
+                    "own_hours_hundredths": 100,
+                    "own_margin_cents": 6000,
+                    "margin_per_own_hour_cents": 6000
+                }
+            ],
+            "totals": {
+                "revenue_cents": 6000,
+                "cost_cents": 3000,
+                "materials_cents": 0,
+                "labour_cents": 3000,
+                "other_cents": 0,
+                "planned_cost_cents": 0,
+                "margin_cents": 3000,
+                "margin_bp": 5000,
+                "own_hours_hundredths": 100,
+                "own_margin_cents": 6000,
+                "margin_per_own_hour_cents": 6000
+            }
+        }
+    ],
+    "totals": {
+        "revenue_cents": 6000,
+        "cost_cents": 3000,
+        "materials_cents": 0,
+        "labour_cents": 3000,
+        "other_cents": 0,
+        "planned_cost_cents": 0,
+        "margin_cents": 3000,
+        "margin_bp": 5000,
+        "own_hours_hundredths": 100,
+        "own_margin_cents": 6000,
+        "margin_per_own_hour_cents": 6000
+    },
+    "count": 1,
+    "truncated": false,
+    "owner": {
+        "id": "00000000-0000-4000-8000-000000000000",
+        "name": "Eigenaar"
+    }
+}

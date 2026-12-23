@@ -28,6 +28,8 @@ use Illuminate\Support\Facades\DB;
  * work order itself has an invoice), and until then what the invoice will be. Next to a sales order of the same quote only the
  * part of the deposit that was deducted here counts: the rest was deducted on the invoice of that order.
  *
+ * @phpstan-import-type PlannedJob from InstallationWork
+ *
  * @phpstan-type CostingLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool}
  * @phpstan-type CostingLineInput array{key: string, kind: string, article_id?: string|null, description?: string, unit?: string, actual_hundredths: int, unit_cost_cents?: int|null}
  * @phpstan-type CostedLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool, cost_cents: int|null}
@@ -252,7 +254,7 @@ final class WorkOrderCosting
         $minutes = [];
         foreach (WorkOrderHour::query()->whereIn('work_order_id', $ids)->groupBy('work_order_id', 'user_name', 'kind')->selectRaw('work_order_id, user_name, kind, sum(minutes) as minutes')->get() as $row) {
             $sum = $row->getAttribute('minutes');
-            $minutes[$row->work_order_id][] = ['name' => mb_strtolower(trim($row->user_name)), 'travel' => $row->kind === 'reistijd', 'minutes' => is_numeric($sum) ? (int) $sum : 0];
+            $minutes[$row->work_order_id][] = ['name' => $row->user_name, 'travel' => $row->kind === 'reistijd', 'minutes' => is_numeric($sum) ? (int) $sum : 0];
         }
         // Every material line of every work order first, so their articles are looked up in one go.
         $materials = [];
@@ -329,14 +331,10 @@ final class WorkOrderCosting
             $data = WorkOrderData::clean($workOrder->data);
             $rows = array_map(static fn (array $row): array => [...$row, 'actual_hundredths' => max(0, $row['actual_hundredths'])], array_values($out[$workOrder->id]));
             $job = InstallationWork::planned($data, $workOrder->days);
-            $helpers = [];
-            foreach ($job['helpers'] ?? [] as $helper) {
-                $helpers[mb_strtolower(trim($helper['name']))] ??= $helper['id'];
-            }
-            // Booked minutes per line: a helper with the same name has a line of his own, travel only on a job with planned travel.
+            // Booked minutes per line.
             $booked = [];
             foreach ($minutes[$workOrder->id] ?? [] as $entry) {
-                $key = isset($helpers[$entry['name']]) ? 'h:'.$helpers[$entry['name']] : ($entry['travel'] && $job !== null ? 't:uren' : 'uren');
+                $key = self::hoursKey($job, $entry['name'], $entry['travel']);
                 $booked[$key] = ($booked[$key] ?? 0) + $entry['minutes'];
             }
             $hours = static function (string $key, string $description, int $planned, ?int $cost) use (&$rows, $booked, $line): void {
@@ -669,7 +667,7 @@ final class WorkOrderCosting
                 $byQuote[$workOrder->quote_id] = $workOrder->id;
             }
         }
-        $columns = ['id', 'number', 'status', 'excl_cents', 'prices_incl', 'vat_reverse_charge', 'work_order_id', 'quote_id', 'deposit'];
+        $columns = ['id', 'number', 'status', 'excl_cents', 'prices_incl', 'vat_reverse_charge', 'work_order_id', 'quote_id', 'deposit', 'credit_of_id'];
         $own = Invoice::query()->select($columns)->whereIn('work_order_id', array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders))->orderBy('created_at')->get();
         $ofQuote = Invoice::query()->select($columns)->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->orderBy('created_at')->get();
         $deducted = self::deducted($own->concat($ofQuote));
@@ -678,11 +676,13 @@ final class WorkOrderCosting
         $rows = [];
         $billed = [];
         $deposits = [];
+        // A credit note does not say itself that it takes back a deposit.
+        $depositIds = $own->concat($ofQuote)->whereNotNull('deposit')->keyBy('id');
         foreach ($own->concat($ofQuote) as $invoice) {
             $id = $invoice->work_order_id ?? $byQuote[(string) $invoice->quote_id];
             $draft = $invoice->status === Invoice::DRAFT;
             $row = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
-            if ($invoice->deposit !== null) {
+            if ($invoice->deposit !== null || $depositIds->has((string) $invoice->credit_of_id)) {
                 if (! $draft && ! isset($ordered[$quoteOf[$id] ?? ''])) {
                     $deposits[$id][] = $row;
                 }
@@ -722,6 +722,65 @@ final class WorkOrderCosting
         }
 
         return $out;
+    }
+
+    /**
+     * The hours of one employee (the owner) in these nacalculaties and what they cost there (Melding: TAK-0403), travel time
+     * included. Of a line of hours his part is his share of what was booked on it, so a quantity the administrator corrected
+     * is never more than the line holds. Work orders without booked hours of his are left out.
+     *
+     * @param  list<WorkOrder>  $workOrders
+     * @param  array<string, Costing>  $costings
+     * @return array<string, array{hundredths: int, cost_cents: int}>
+     */
+    public function hoursOf(string $userId, array $workOrders, array $costings): array
+    {
+        $rows = WorkOrderHour::query()->whereIn('work_order_id', array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders))
+            ->groupBy('work_order_id', 'user_name', 'kind')->selectRaw('work_order_id, user_name, kind, sum(minutes) as minutes, coalesce(sum(minutes) filter (where user_id = ?), 0) as own_minutes', [$userId])
+            ->get()->groupBy('work_order_id');
+        $out = [];
+        foreach ($workOrders as $workOrder) {
+            $job = InstallationWork::planned(WorkOrderData::clean($workOrder->data), $workOrder->days);
+            $booked = [];
+            foreach ($rows->get($workOrder->id, new Collection) as $row) {
+                $key = self::hoursKey($job, $row->user_name, $row->kind === 'reistijd');
+                [$all, $own] = [$row->getAttribute('minutes'), $row->getAttribute('own_minutes')];
+                $booked[$key]['all'] = ($booked[$key]['all'] ?? 0) + (is_numeric($all) ? (int) $all : 0);
+                $booked[$key]['own'] = ($booked[$key]['own'] ?? 0) + (is_numeric($own) ? (int) $own : 0);
+            }
+            $hours = ['hundredths' => 0, 'cost_cents' => 0];
+            foreach ($costings[$workOrder->id]['lines'] ?? [] as $line) {
+                $share = $booked[$line['key']] ?? null;
+                if ($line['kind'] === self::HOURS && $share !== null && $share['all'] > 0) {
+                    $own = (int) round($line['actual_hundredths'] * $share['own'] / $share['all']);
+                    $hours['hundredths'] += $own;
+                    $hours['cost_cents'] += self::times($own, $line['unit_cost_cents'] ?? 0);
+                }
+            }
+            if ($hours['hundredths'] > 0) {
+                $out[$workOrder->id] = $hours;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The key of the line that booked hours count on: a helper with the same name has a line of his own, travel only on a
+     * job with planned travel.
+     *
+     * @param  PlannedJob|null  $job
+     */
+    private static function hoursKey(?array $job, string $userName, bool $travel): string
+    {
+        $name = mb_strtolower(trim($userName));
+        foreach ($job['helpers'] ?? [] as $helper) {
+            if (mb_strtolower(trim($helper['name'])) === $name) {
+                return 'h:'.$helper['id'];
+            }
+        }
+
+        return $travel && $job !== null ? 't:uren' : 'uren';
     }
 
     private function hourCost(): int

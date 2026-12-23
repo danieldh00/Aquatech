@@ -9,7 +9,7 @@ import { can } from '@/session'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Planning of the work order: dates, times, executors and status. */
-const { canPlan, fill, form, isNew, saving, staffOptions, workOrder } = useWorkOrderEditorContext()
+const { canPlan, fill, form, isNew, saveTyped, saving, staffOptions, workOrder } = useWorkOrderEditorContext()
 </script>
 
 <template>
@@ -155,6 +155,7 @@ const { canPlan, fill, form, isNew, saving, staffOptions, workOrder } = useWorkO
         class="wo-appt"
         :work-order="workOrder"
         :can-plan="canPlan"
+        :save-typed="saveTyped"
         @updated="fill"
       />
     </div>

@@ -7,6 +7,7 @@ use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
@@ -44,7 +45,7 @@ final class ShowOrderController
         $quoteId = $found->getAttributes()['quote_id'] ?? null;
         $quote = is_string($quoteId) ? DB::table('quotes')->select(['id', 'number'])->where('tenant_id', app(Tenancy::class)->id())->where('id', $quoteId)->first() : null;
 
-        $workOrder = app(WorkOrderBook::class)->ofOrder($found->id, is_string($quoteId) ? $quoteId : null);
+        $workOrder = app(WorkOrderBook::class)->shownWithOrder($found->id, is_string($quoteId) ? $quoteId : null);
 
         // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
         $tenant = app(Tenancy::class)->id();
@@ -94,7 +95,7 @@ final class ShowOrderController
             'terms' => $terms === null ? null : ['accepted_at' => Carbon::parse($terms->accepted_at)->toIso8601String(), 'version' => $terms->number],
             'ordered_as_business' => $found->ordered_as_business,
             'quote' => $quote === null ? null : ['id' => $quote->id, 'number' => $quote->number],
-            'work_order' => $workOrder === null ? null : ['id' => $workOrder->id, 'number' => $workOrder->number],
+            'work_order' => $workOrder === null ? null : ['id' => $workOrder->id, 'number' => $workOrder->number, 'cancelled' => $workOrder->status === WorkOrder::CANCELLED],
             'entry' => [
                 'customer_reference' => $entry?->customer_reference,
                 'contact_person' => $entry?->contact_person,

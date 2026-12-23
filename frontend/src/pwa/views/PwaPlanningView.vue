@@ -50,16 +50,22 @@ const days = computed(() => {
   return list.filter((day, index) => mode.value === 'dag' || index < 5 || day.items.length > 0)
 })
 
+// Only the answer of the newest request counts, so quick browsing never shows the work of another day.
+let requestNumber = 0
+
 async function load(): Promise<void> {
+  const current = ++requestNumber
   try {
     const [page, open] = await Promise.all([
       fetchWorkOrders({ from: from.value, to: to.value, perPage: 500 }),
       mayPlan.value ? fetchWorkOrders({ unplanned: true, perPage: 100 }) : Promise.resolve(null),
     ])
+    if (current !== requestNumber) return
     orders.value = page.data
     unplanned.value = open?.data ?? []
     failure.value = ''
   } catch (error) {
+    if (current !== requestNumber) return
     failure.value = error instanceof ApiError ? error.userMessage : 'De planning kon niet worden geladen.'
   }
   loaded.value = true

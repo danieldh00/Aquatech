@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { serve } from '@/__tests__/json-server'
+import { workOrderItem } from '@/__tests__/work-order-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import { pwaActions } from '../in-pwa'
 import { pwaRoutes } from '../router'
 import PwaInvoiceView from '../views/PwaInvoiceView.vue'
 import PwaInvoicesView from '../views/PwaInvoicesView.vue'
@@ -81,6 +84,35 @@ describe('PwaPlanningView', () => {
     expect(wrapper.text()).toContain('Piet')
     expect(wrapper.text()).toContain('Verzetten')
     expect(wrapper.text()).toContain('In te plannen')
+    vi.useRealTimers()
+  })
+})
+
+describe('PwaPlanningView after quick browsing', () => {
+  it('ignores the slow answer of a day the user already left (Melding: TAK-0393)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T09:00:00Z'))
+    const { router } = await signIn(['mobiel.app', 'mobiel.planning'], {})
+    const answers: (() => void)[] = []
+    serve({ 'GET /api/workorders': (call) => {
+      const from = /from=([\d-]+)/.exec(call.path)?.[1] ?? ''
+      const body = { data: from === '' ? [] : [workOrderItem({ customer_name: `Klant ${from}`, planned_date: from })], total: 1, page: 1, per_page: 500 }
+      return from === '' || from === '2026-12-14' ? body : new Promise((resolve) => { answers.push(() => { resolve(body) }) })
+    } })
+    const wrapper = mount(PwaPlanningView, { global: { plugins: [router] } })
+    await flushPromises()
+    const next = () => { pwaActions.value.find((action) => action.label === 'Volgende')?.run?.() }
+    next()
+    await flushPromises()
+    next()
+    await flushPromises()
+    expect(answers).toHaveLength(2)
+    answers[1]?.()
+    await flushPromises()
+    answers[0]?.()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Klant 2026-12-16')
+    expect(wrapper.text()).not.toContain('Klant 2026-12-15')
     vi.useRealTimers()
   })
 })

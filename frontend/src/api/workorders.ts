@@ -613,6 +613,8 @@ export function uploadPhoto(
   id: string,
   photo: { image: Blob; thumb: Blob; kind: PhotoKind; caption: string; customerVisible: boolean; takenAt: string | null },
   client: ApiClient = api,
+  /** The same key for a retry after a lost answer, so the photo is added once. */
+  idempotencyKey?: string,
 ): Promise<WorkOrderPhoto> {
   const form = new FormData()
   form.append('photo', photo.image, 'foto.jpg')
@@ -621,7 +623,8 @@ export function uploadPhoto(
   if (photo.caption !== '') form.append('caption', photo.caption)
   form.append('customer_visible', photo.customerVisible ? '1' : '0')
   if (photo.takenAt !== null) form.append('taken_at', photo.takenAt)
-  return client.request(`${one(id)}/photos`, { method: 'POST', body: form, schema: photoSchema })
+  const headers = idempotencyKey === undefined ? undefined : { 'Idempotency-Key': idempotencyKey }
+  return client.request(`${one(id)}/photos`, { method: 'POST', body: form, schema: photoSchema, headers })
 }
 
 export function updatePhoto(id: string, photoId: string, input: { kind?: PhotoKind; caption?: string; customer_visible?: boolean }, client: ApiClient = api): Promise<WorkOrderPhoto> {

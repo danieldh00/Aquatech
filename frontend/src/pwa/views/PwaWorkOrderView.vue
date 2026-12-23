@@ -30,6 +30,7 @@ import { can, moduleOn } from '@/session'
 import { formatQuantity } from '@/utils/quantity'
 import { resizedImage, THUMB_SIDE } from '@/utils/resize-image'
 
+import { attemptKeys } from '../attempt-keys'
 import { dayLabel, todayIso } from '../dates'
 import { usePwaActions } from '../in-pwa'
 import PwaSignaturePad from '../PwaSignaturePad.vue'
@@ -53,6 +54,12 @@ const failure = ref('')
 const notice = ref('')
 const closed = computed(() => order.value === null || order.value.locked || order.value.status === 'gereed' || order.value.status === 'geannuleerd')
 
+// One key per booking, so a retry after a lost answer never books twice.
+const keys = attemptKeys()
+
+/** The report as the server had it: what the user typed since stays when the work order is read again. */
+let loadedReport = { notes: '', signedBy: '' }
+
 async function load(): Promise<void> {
   const id = props.id
   try {
@@ -61,8 +68,10 @@ async function load(): Promise<void> {
     if (id !== props.id) return
     order.value = found
     photos.value = list?.data ?? []
-    report.value.notes = found.data.report.notes
-    report.value.signedBy = found.data.report.signed_by
+    const fresh = { notes: found.data.report.notes, signedBy: found.data.report.signed_by }
+    if (report.value.notes === loadedReport.notes) report.value.notes = fresh.notes
+    if (report.value.signedBy === loadedReport.signedBy) report.value.signedBy = fresh.signedBy
+    loadedReport = fresh
     failure.value = ''
   } catch (error) {
     if (id !== props.id) return
@@ -114,15 +123,11 @@ async function bookHours(): Promise<void> {
   const pause = inputToInt(hours.value.pause)
   if (pause === undefined) return
   savingHours.value = true
+  const booking = { work_date: hours.value.date, start_time: hours.value.start || null, end_time: hours.value.end || null, break_minutes: pause ?? 0, kind: 'werk' as const }
+  const attempt = [props.id, booking]
   try {
-    await addHours(props.id, {
-      work_date: hours.value.date,
-      start_time: hours.value.start || null,
-      end_time: hours.value.end || null,
-      break_minutes: pause ?? 0,
-      kind: 'werk',
-      client_id: crypto.randomUUID(),
-    })
+    await addHours(props.id, { ...booking, client_id: keys.of(attempt) })
+    keys.done(attempt)
     hours.value = { date: hours.value.date, start: '', end: '', pause: '0' }
     notice.value = 'Uren geboekt.'
     await load()
@@ -141,16 +146,23 @@ function minutesLabel(minutes: number): string {
 const material = ref({ description: '', quantity: '1', unit: 'st' })
 const savingMaterial = ref(false)
 
-async function useMaterial(line: { article_id?: string | null; code?: string; description: string; unit: string; quantity_hundredths: number }): Promise<void> {
+/** Books a line of material; false when that failed. */
+async function useMaterial(line: { article_id?: string | null; code?: string; description: string; unit: string; quantity_hundredths: number }): Promise<boolean> {
   savingMaterial.value = true
+  let booked = false
+  const booking = { ...line, used_on: todayIso() }
+  const attempt = [props.id, booking]
   try {
-    await addMaterial(props.id, { ...line, used_on: todayIso(), client_id: crypto.randomUUID() })
+    await addMaterial(props.id, { ...booking, client_id: keys.of(attempt) })
+    keys.done(attempt)
+    booked = true
     notice.value = `${line.description} geboekt.`
     await load()
   } catch (error) {
     fail(error, 'Het materiaal kon niet worden geboekt.')
   }
   savingMaterial.value = false
+  return booked
 }
 
 async function addFreeMaterial(): Promise<void> {
@@ -159,8 +171,8 @@ async function addFreeMaterial(): Promise<void> {
     fail(null, 'Vul een omschrijving en een aantal groter dan 0 in (hoogstens twee decimalen).')
     return
   }
-  await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
-  material.value = { description: '', quantity: '1', unit: 'st' }
+  const booked = await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
+  if (booked) material.value = { description: '', quantity: '1', unit: 'st' }
 }
 
 // Photos.
@@ -176,7 +188,9 @@ async function addPhoto(event: Event): Promise<void> {
   uploading.value = true
   try {
     const [image, thumb] = await Promise.all([resizedImage(file), resizedImage(file, THUMB_SIDE)])
-    await uploadPhoto(props.id, { image, thumb, kind: photoKind.value, caption: '', customerVisible: photoKind.value === 'oplevering', takenAt: null })
+    const attempt = [props.id, file.name, file.size, file.lastModified, photoKind.value]
+    await uploadPhoto(props.id, { image, thumb, kind: photoKind.value, caption: '', customerVisible: photoKind.value === 'oplevering', takenAt: null }, undefined, keys.of(attempt))
+    keys.done(attempt)
     photos.value = (await fetchPhotos(props.id)).data
     notice.value = 'Foto toegevoegd.'
   } catch (error) {
@@ -192,6 +206,8 @@ const signed = ref(false)
 const closing = ref(false)
 /** The signature went up already: a retry after a failed close must not add it a second time. */
 const signatureSent = ref(false)
+/** Counts the drawings, so each one has a key of its own. */
+let drawing = 0
 
 /**
  * The pad changed: a new or wiped drawing must be sent again on the next close.
@@ -199,6 +215,7 @@ const signatureSent = ref(false)
  * @param empty whether the pad is empty now
  */
 function signChanged(empty: boolean): void {
+  drawing++
   signed.value = !empty
   signatureSent.value = false
 }
@@ -218,7 +235,7 @@ async function close(): Promise<void> {
       // The signature is kept as a delivery photo the customer also sees in the hand-over file.
       const image = new File([drawn], 'handtekening.png', { type: 'image/png' })
       const thumb = await resizedImage(image, THUMB_SIDE)
-      await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null })
+      await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null }, undefined, keys.of([current.id, 'handtekening', drawing, report.value.signedBy.trim()]))
       signatureSent.value = true
     }
     const updated = await updateWorkOrder(current.id, {
@@ -255,6 +272,8 @@ onMounted(() => {
 watch(() => props.id, () => {
   order.value = null
   photos.value = []
+  report.value = { notes: '', signedBy: '' }
+  loadedReport = { notes: '', signedBy: '' }
   failure.value = ''
   notice.value = ''
   signed.value = false

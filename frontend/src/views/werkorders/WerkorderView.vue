@@ -39,7 +39,7 @@ const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNaca
 /** One work order (ADR 0080); the state lives in useWorkOrderEditor, the big blocks are their own components. */
 const editor = useWorkOrderEditor()
 provide(WORK_ORDER_EDITOR, editor)
-const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, invoicing, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
 
 /** Where a new work order comes from; only an empty one has a form to fill in. */
 const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quotes' : can('verkooporders.inzien') ? 'orders' : 'empty')
@@ -170,6 +170,13 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
       tone="error"
     >
       De werkorder kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <UiAlert
+      v-if="acting.error.value && !confirmDelete"
+      tone="error"
+    >
+      {{ acting.error.value }}
     </UiAlert>
 
     <UiAlert
@@ -441,15 +448,15 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
             </li>
           </ul>
           <UiAlert
-            v-if="acting.error.value"
+            v-if="invoicing.error.value"
             tone="error"
           >
-            {{ acting.error.value }}
+            {{ invoicing.error.value }}
           </UiAlert>
           <div class="wo-actions">
             <UiButton
-              :busy="acting.busy.value"
-              @click="makeInvoice"
+              :busy="invoicing.busy.value"
+              @click="makeInvoice(invoicing)"
             >
               Factuur maken
             </UiButton>

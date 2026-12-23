@@ -38,6 +38,11 @@ function onUpdate(moment: UpdateMoment): void {
   else if (unsaved()) blocked.value = true
 }
 
+/** The release came while the app was in use: coming back to the foreground is the next good moment. */
+function onVisible(): void {
+  if (pending.value && document.visibilityState === 'visible') applyWhenClean()
+}
+
 /** Loads the page again, which brings the new release. */
 function refresh(): void {
   window.location.reload()
@@ -45,6 +50,7 @@ function refresh(): void {
 
 onMounted(() => {
   input = trackInput(document)
+  document.addEventListener('visibilitychange', onVisible)
   stop = watchForUpdate(
     { document, setInterval: (handler, timeout) => window.setInterval(handler, timeout), clearInterval: (id) => { window.clearInterval(id) } },
     serverRelease,
@@ -60,6 +66,7 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisible)
   stop?.()
   stopRouter?.()
   stopWorker?.()

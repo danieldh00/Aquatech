@@ -79,8 +79,9 @@ const canCancel = computed(() => can('verkooporders.volledig') && order.value !=
   // Paid by the deposit of its quote alone: nothing to pay back, as long as nothing was shipped.
   && (order.value.pay_status !== 'betaald' || (order.value.source === 'offerte' && detail.value?.prepayment?.due_cents === 0 && (pick.value?.shipments.length ?? 0) === 0)))
 
-// A work order for the installation of this order (ADR 0170): it takes the material over; one per order.
-const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && !detail.value?.work_order)
+// A work order for the installation of this order (ADR 0170): it takes the material over; one per order, a cancelled one
+// does not count (Melding: TAK-0404).
+const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && detail.value?.work_order?.cancelled !== false)
 const workOrderMaking = useSubmit()
 
 async function makeWorkOrder(): Promise<void> {
@@ -463,8 +464,11 @@ async function confirmRefund(): Promise<void> {
           <template v-else>
             {{ detail.work_order.number }}
           </template>
+          <template v-if="detail.work_order.cancelled">
+            (geannuleerd)
+          </template>
         </p>
-        <template v-else-if="canPlanWork">
+        <template v-if="canPlanWork">
           <UiButton
             :busy="workOrderMaking.busy.value"
             @click="makeWorkOrder"
@@ -705,6 +709,7 @@ async function confirmRefund(): Promise<void> {
     <OrderSalesShipments
       v-if="order"
       :order-id="order.id"
+      :via-work-order="order.status === 'werkorder'"
     />
 
     <SupplierOrdersBlock
