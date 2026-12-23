@@ -17,7 +17,7 @@ Talks to the API on the same origin (`/api`, `/sanctum`). In development Vite pr
   A 401 is expected (no session expiry) at `/api/me`, login, the 2FA challenge and logout.
 - `src/api/errors.ts`: `ApiError` (with Dutch `userMessage`), `ApiValidationError` (422, `fieldErrors`)
   and `ApiContractError` (response deviates from the schema).
-- `src/session.ts`: logged-in user (`session.user`), `refreshSession()`, `signOut()`, `safeRedirect()`.
+- `src/session.ts`: logged-in user (`session.user`), `refreshSession()`, `signOut()`. `src/utils/safe-redirect.ts`: `safeRedirect()`.
 - `src/router/guard.ts`: routes are private by default; public with `meta: { public: true }`. Without 2FA
   a user can only go to `/beveiliging` (ADR 0013).
 - `src/composables/useSubmit.ts`: form submission with `busy`, `error` and `fieldError(field)` from 422.
