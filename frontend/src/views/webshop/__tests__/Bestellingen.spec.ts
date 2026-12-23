@@ -161,6 +161,40 @@ describe('Bestellingen', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
   })
 
+  it('offers cancelling a paid order only when the API says the deposit alone paid it (Melding: TAK-0449)', async () => {
+    const show = async (covered: boolean) => {
+      stubFetch({
+        [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, pay_status: 'betaald' }, payments: [], prepayment: { due_cents: 2420, covered, registered_by: null } }],
+      })
+      const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+      await flushPromises()
+      return wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))
+    }
+    expect(await show(true)).toBe(true)
+    expect(await show(false)).toBe(false)
+  })
+
+  it('counts a credited invoice no longer as open once the order is cancelled (Melding: TAK-0449)', async () => {
+    await signIn()
+    const addition = { id: '0193a1c2-7d4e-7f00-8a00-0000000000e1', number: 'F2026-0002', status: 'definitief', status_label: 'Openstaand', total_cents: 1325, credited_at: null }
+    const routes: Record<string, [number, unknown]> = {
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, pay_status: 'betaald' }, payments: [], prepayment: { due_cents: 1325, covered: true, registered_by: null } }],
+      [`GET /api/webshop/orders/${ORDER_ID}/invoice`]: [200, { invoice: addition, invoices: [addition] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+    }
+    stubFetch(routes)
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toMatch(/Openstaand: €\s13,25/)
+
+    routes[`GET /api/webshop/orders/${ORDER_ID}/invoice`] = [200, { invoice: addition, invoices: [{ ...addition, credited_at: '2026-12-12T11:00:00Z' }] }]
+    await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await wrapper.findAll('dialog button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Gecrediteerd')
+    expect(wrapper.text()).not.toContain('Openstaand')
+  })
+
   it('offers nothing to ship any more once the order is cancelled (Melding: TAK-0425)', async () => {
     await signIn()
     const pickOrder = {

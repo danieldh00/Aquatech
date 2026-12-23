@@ -306,11 +306,13 @@ final class OrderPayments
     }
 
     /**
-     * Whether a paid order was paid by the deposit of its quote alone: no money came in for the order itself.
+     * Whether a paid order was paid by the deposit of its quote alone: no money came in for the order itself. What was
+     * added to it later has an invoice of its own and does not change that (Melding: TAK-0449).
      */
     public function coveredByDeposit(WebOrder $order): bool
     {
-        return $order->isPrepaidSale() && $order->quote_id !== null && $order->pay_status === WebOrder::PAY_PAID && $this->amountDue->cents($order) <= 0
+        return $order->isPrepaidSale() && $order->quote_id !== null && $order->pay_status === WebOrder::PAY_PAID
+            && $this->amountDue->cents($order) - $this->amountDue->addedAfterPayment($order) <= 0
             && ! WebOrderPayment::query()->where('web_order_id', $order->id)->where('status', 'paid')->exists();
     }
 

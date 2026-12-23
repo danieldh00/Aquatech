@@ -45,6 +45,7 @@ return [
     'amount_changed' => 'Het te betalen bedrag is intussen veranderd. Vernieuw de bestelling en controleer het bedrag.',
     'already_paid' => 'Deze bestelling is al betaald.',
     'paid_needs_refund' => 'Deze bestelling is betaald: annuleren kan alleen met een terugbetaling.',
+    'addition_paid' => 'Factuur :number voor wat later aan deze bestelling is toegevoegd, is al betaald. Crediteer die factuur en betaal het bedrag terug. Daarna kan de bestelling worden geannuleerd.',
     'not_cancellable' => 'Deze bestelling kan niet meer worden geannuleerd.',
     'payment_provider_error' => 'De betaalpagina kon niet worden geopend. Probeer het later opnieuw.',
     'shipping_method_off' => 'Deze verzendmethode is uitgezet. Kies een andere methode.',

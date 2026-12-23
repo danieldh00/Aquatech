@@ -1342,7 +1342,7 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
-  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null, prepayment: { due_cents: 0, registered_by: 'Medewerker' }, terms: { accepted_at: '2026-12-10T09:00:00Z', version: 3 }, ordered_as_business: true } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null, prepayment: { due_cents: 0, covered: false, registered_by: 'Medewerker' }, terms: { accepted_at: '2026-12-10T09:00:00Z', version: 3 }, ordered_as_business: true } }))
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/returns`), (route) =>
     route.fulfill({ json: { lines: [{ line_id: '0193a1c2-7d4e-7f00-8a00-000000150002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', shipped: 2, returnable: 1 }], reasons: ['niet_nodig', 'verkeerd', 'defect', 'anders'], returns: [{ ...webReturn(approvedReturnId, 'R2026-0002', 'goedgekeurd'), entered_by: 'Medewerker' }] } }),
   )

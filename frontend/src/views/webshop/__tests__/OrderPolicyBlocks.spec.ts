@@ -88,7 +88,7 @@ describe('order blocks for returns, prepayment and terms', () => {
   it('registers a bank payment only after a second click', async () => {
     stubFetch({ [`POST /api/webshop/orders/${ORDER_ID}/payment-received`]: [409, { message: 'Deze bestelling is al betaald.', code: 'already_paid' }] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 12100, registered_by: null }, open: true } })
+    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 12100, covered: false, registered_by: null }, open: true } })
     expect(wrapper.text()).toContain('121,00')
     await button(wrapper, 'Betaling ontvangen').trigger('click')
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -101,18 +101,18 @@ describe('order blocks for returns, prepayment and terms', () => {
   })
 
   it('offers no registering to an employee who may not see the amount', () => {
-    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: Number.NaN, registered_by: null }, open: true } })
+    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: Number.NaN, covered: false, registered_by: null }, open: true } })
     expect(wrapper.text()).toContain('alleen als je bedragen mag zien')
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
   it('says that the deposit covers the order', () => {
-    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 0, registered_by: null }, open: true } })
+    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 0, covered: false, registered_by: null }, open: true } })
     expect(wrapper.text()).toContain('De aanbetaling dekt deze bestelling')
   })
 
   it('names who registered the payment', () => {
-    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 0, registered_by: 'Anna' }, open: false } })
+    const wrapper = mount(OrderPrepayment, { props: { orderId: ORDER_ID, prepayment: { due_cents: 0, covered: false, registered_by: 'Anna' }, open: false } })
     expect(wrapper.text()).toContain('Bankbetaling geregistreerd door Anna')
     expect(wrapper.find('button').exists()).toBe(false)
   })
