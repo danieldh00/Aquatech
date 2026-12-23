@@ -120,6 +120,13 @@ export function readCookie(cookies: string, name: string): string | null {
   return null
 }
 
+/** Same-origin paths only: the CSRF header and session cookie must never reach another origin. */
+function assertSameOrigin(path: string): void {
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
+  }
+}
+
 /** Network failures (backend down, DNS, offline) become an ApiError; aborts pass through untouched. */
 function guardNetwork(rawFetch: typeof fetch): typeof fetch {
   return async (input, init) => {
@@ -150,16 +157,28 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   /** Routes where a 401 is an expected answer (wrong password/code, already signed out), not an expired session. */
   const expected401 = new Set(['/api/me', '/api/auth/login', '/api/auth/two-factor-challenge', '/api/auth/logout'])
 
+  /** The codes of a 403 that is about the session, not about this one action. */
+  const refusals = new Map<unknown, AuthFailure>([
+    ['two_factor_required', 'two-factor-required'],
+    ['customer_account', 'customer-account'],
+    [PASSWORD_CHANGE_REQUIRED, 'password-change-required'],
+  ])
+
   function authFailureOf(path: string, status: number, payload: unknown): AuthFailure | null {
     if (status === 401 && !expected401.has(path)) {
       return 'unauthenticated'
     }
     if (status === 403 && typeof payload === 'object' && payload !== null && 'code' in payload) {
-      if (payload.code === 'two_factor_required') return 'two-factor-required'
-      if (payload.code === 'customer_account') return 'customer-account'
-      if (payload.code === PASSWORD_CHANGE_REQUIRED) return 'password-change-required'
+      return refusals.get(payload.code) ?? null
     }
     return null
+  }
+
+  /** The error for a refused request; a refusal that is about the session is reported first. */
+  function refusal(path: string, status: number, payload: unknown): ApiError {
+    const failure = authFailureOf(path, status, payload)
+    if (failure !== null) onAuthFailure?.(failure)
+    return errorFromResponse(path, status, payload)
   }
 
   // Concurrent requests share one in-flight cookie refresh, so Laravel does not rotate the token repeatedly.
@@ -238,10 +257,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   function request(path: string, options?: NoContentRequestOptions): Promise<void>
   function request<T>(path: string, options: RequestOptions<T>): Promise<T>
   async function request<T>(path: string, options: RequestOptions<T> | NoContentRequestOptions = {}): Promise<T | undefined> {
-    // Same-origin paths only: the CSRF header and session cookie must never reach another origin.
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-      throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
-    }
+    assertSameOrigin(path)
     const method = options.method ?? 'GET'
     const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
     lazySchema?.catch(() => undefined)
@@ -264,9 +280,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
 
     const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
     if (!response.ok) {
-      const failure = authFailureOf(path, response.status, payload)
-      if (failure !== null) onAuthFailure?.(failure)
-      throw errorFromResponse(path, response.status, payload)
+      throw refusal(path, response.status, payload)
     }
     if (options.schema === undefined) {
       return undefined
@@ -285,18 +299,14 @@ export function createApiClient(deps: ApiClientDeps = {}) {
    * JSON `body` (the labels to print).
    */
   async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>, body?: unknown): Promise<{ blob: Blob; filename: string; headers: Headers }> {
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-      throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
-    }
+    assertSameOrigin(path)
     let response = await send(path, method, body, signal, false, headers)
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, body, signal, true, headers)
     }
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => undefined)
-      const failure = authFailureOf(path, response.status, payload)
-      if (failure !== null) onAuthFailure?.(failure)
-      throw errorFromResponse(path, response.status, payload)
+      throw refusal(path, response.status, payload)
     }
     const named = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')
     return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx', headers: response.headers }

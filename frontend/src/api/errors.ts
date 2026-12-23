@@ -127,21 +127,16 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
     }
   }
   // A refusal with a fixed code (409, or a 422 without field errors such as `note_required`) carries a Dutch message.
-  if (status === 409 || status === 422) {
+  // So does the 403 that asks for a new password first.
+  if (status === 409 || status === 422 || status === 403) {
     const conflict = conflictOf(body)
-    if (conflict !== null) {
+    if (conflict !== null && (status !== 403 || conflict.code === PASSWORD_CHANGE_REQUIRED)) {
       return new ApiError(
-        `Request to ${path} failed with HTTP 409`,
+        `Request to ${path} failed with HTTP ${String(status)}`,
         status,
         conflict.message,
         conflict.code,
       )
-    }
-  }
-  if (status === 403) {
-    const refusal = conflictOf(body)
-    if (refusal?.code === PASSWORD_CHANGE_REQUIRED) {
-      return new ApiError(`Request to ${path} needs a new password first`, status, refusal.message, refusal.code)
     }
   }
   const general = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'

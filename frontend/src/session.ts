@@ -107,9 +107,6 @@ export function can(right: string): boolean {
   return meets(session.user?.rights ?? [], right)
 }
 
-/** Rights with which the block and the bell of open tasks can hold something (backend: Dashboard\OpenTasks). */
-export const TASK_RIGHTS = 'planning.inzien|verkooporders.inzien|facturen.inzien|inkoop.inzien|artikelen.inzien'
-
 /** Whether a module is on (Beheer > Modules). Only for showing and hiding: the API refuses writing itself. */
 export function moduleOn(key: string): boolean {
   return session.user?.modules?.[key] !== false
@@ -126,13 +123,8 @@ function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
 
-/** Only same-origin app paths are accepted as a post-login destination (no open redirect). */
-export function safeRedirect(target: unknown): string {
-  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//') || target.includes('\\')) {
-    return '/'
-  }
-  return target
-}
+/** The webshop account page: where a customer account goes, because the app refuses it (TAK-0170). */
+export const SHOP_ACCOUNT_PATH = '/account/'
 
 /** Test helper: reset the module state between tests. */
 export function resetSessionForTests(): void {

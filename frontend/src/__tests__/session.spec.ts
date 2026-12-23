@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { preloadGeneration } from '../preload-generation'
-import { can, forgetUser, markTwoFactorMissing, moduleOn, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
+import { can, forgetUser, markTwoFactorMissing, moduleOn, primeSession, refreshSession, resetSessionForTests, session, signOut } from '../session'
+import { safeRedirect } from '../utils/safe-redirect'
 import { fakeApi, owner, stubFetch } from './fake-api'
 
 describe('session', () => {
