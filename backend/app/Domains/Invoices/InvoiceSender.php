@@ -7,6 +7,7 @@ use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Quotes\DocumentKind;
+use App\Domains\Quotes\Instalments\InstalmentTexts;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -32,7 +33,7 @@ final class InvoiceSender
 
     private const array ALREADY_PAID = ['nl' => 'Deze factuur is al voldaan, dank u wel.', 'en' => 'This invoice has already been paid, thank you.'];
 
-    public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments, private readonly MailAccount $mail) {}
+    public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments, private readonly MailAccount $mail, private readonly InstalmentTexts $instalments) {}
 
     /** Whether a mail server is set up; without one a queued mail never leaves. */
     public function canSend(): bool
@@ -41,7 +42,7 @@ final class InvoiceSender
     }
 
     /**
-     * The mail as the screen shows it before sending.
+     * The mail as the screen shows it before sending. The invoice of an instalment has the text of a payment request.
      *
      * @return array{to: string, subject: string, text: string}
      */
@@ -50,9 +51,14 @@ final class InvoiceSender
         $mail = InvoiceSettings::mail($this->settings->get(), DocumentKind::ofInvoice($invoice));
         $values = $this->values($invoice);
         $english = $invoice->language === 'en';
+        $to = (string) ($invoice->customer['email'] ?? '');
+        $request = $this->instalments->mail(InstalmentTexts::REQUEST, $invoice, $invoice->total_cents, $values);
+        if ($request !== null) {
+            return ['to' => $to, ...$request];
+        }
 
         return [
-            'to' => (string) ($invoice->customer['email'] ?? ''),
+            'to' => $to,
             'subject' => InvoiceSettings::fill($english ? self::SUBJECT_EN : $mail['subject'], $values),
             'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? self::MAIL_EN : $mail['text'], $values))),
         ];

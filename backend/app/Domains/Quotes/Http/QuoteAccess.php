@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes\Http;
 
 use App\Domains\Invoices\QuoteInvoices;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteData;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class QuoteAccess
 {
-    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoices $invoices, private readonly QuoteLink $link) {}
+    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoices $invoices, private readonly QuoteLink $link, private readonly InstalmentPlans $plans) {}
 
     public static function user(Request $request): User
     {
@@ -76,7 +77,7 @@ final class QuoteAccess
         $quote = $this->book->fresh($id);
         $owner = $quote->owner_id === null ? null : (self::owners([$quote->owner_id])[$quote->owner_id] ?? null);
 
-        return QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $user->hasRight('offertes.versturen') ? $this->link->url($quote) : null);
+        return QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $user->hasRight('offertes.versturen') ? $this->link->url($quote) : null, $this->plans->view($quote));
     }
 
     /** Whether an invoice (also a credited or draft one) hangs on the quote. */

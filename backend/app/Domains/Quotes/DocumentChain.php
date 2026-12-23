@@ -113,6 +113,7 @@ final class DocumentChain
             foreach ($invoices as $invoice) {
                 $label = match (true) {
                     $invoice->kind === Invoice::CREDIT => 'Creditfactuur',
+                    isset($invoice->deposit['instalment_id']) => 'Termijnfactuur',
                     $invoice->deposit !== null => 'Aanbetalingsfactuur',
                     $invoice->web_order_change_id !== null => 'Bijfactuur',
                     default => 'Factuur',

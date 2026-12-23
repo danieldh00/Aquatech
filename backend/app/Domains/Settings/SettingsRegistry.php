@@ -159,6 +159,7 @@ final class SettingsRegistry
             'projectResults' => SettingDefinition::internal(),
             // Quote templates (ADR 0112): fixed texts and standard lines, chosen on a new quote.
             'quoteTemplates' => SettingDefinition::internal(),
+            'paymentSchedules' => SettingDefinition::internal(),
             // Templates of an installation post (ADR 0172, Melding: TAK-0361).
             'installationTemplates' => SettingDefinition::internal(),
             // Layout of the e-mails (ADR 0113): logo, header, colours and footer.
