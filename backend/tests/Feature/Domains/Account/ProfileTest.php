@@ -61,6 +61,7 @@ final class ProfileTest extends TestCase
         $base = ['name' => 'X', 'email' => $user->email, 'phone' => '', 'start_page' => '', 'mail_copy' => false];
 
         $this->actingAs($user)->putJson('/api/account/profile', ['email' => $other->email, 'current_password' => 'x'] + $base)->assertJsonValidationErrors('email');
+        $this->actingAs($user)->putJson('/api/account/profile', ['email' => ' '.mb_strtoupper($other->email), 'current_password' => 'password'] + $base)->assertJsonValidationErrors('email');
         $this->actingAs($user)->putJson('/api/account/profile', ['phone' => 'abc'] + $base)->assertJsonValidationErrors('phone');
         $this->actingAs($user)->putJson('/api/account/profile', ['start_page' => '../x'] + $base)->assertJsonValidationErrors('start_page');
         $this->actingAs($user)->putJson('/api/account/profile', ['name' => ''] + $base)->assertJsonValidationErrors('name');

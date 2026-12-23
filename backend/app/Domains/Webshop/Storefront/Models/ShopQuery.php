@@ -341,7 +341,10 @@ final class ShopQuery
         if ($value instanceof QueryObject) {
             $object = new \stdClass;
             foreach ($value->ordered() as $key => $item) {
-                $object->{$key} = self::plain($item);
+                // PHP has no property name that starts with a NUL byte; no page reads such a key.
+                if (! str_starts_with((string) $key, "\0")) {
+                    $object->{$key} = self::plain($item);
+                }
             }
 
             return $object;

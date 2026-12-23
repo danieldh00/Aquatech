@@ -1,6 +1,8 @@
 import type * as z from 'zod/mini'
 
-import { ApiContractError, ApiError, errorFromResponse } from './errors'
+import { preloadGeneration } from '@/preload-generation'
+
+import { ApiContractError, ApiError, errorFromResponse, PASSWORD_CHANGE_REQUIRED } from './errors'
 
 /**
  * Small JSON client for the Laravel API on the same origin.
@@ -56,9 +58,10 @@ export interface NoContentRequestOptions extends BaseRequestOptions {
  * Why the API refused a request for session reasons:
  * - `unauthenticated`: 401 outside `/api/me`, login, the 2FA challenge and logout (session expired);
  * - `two-factor-required`: 403 with code `two_factor_required` (2FA not set up yet, ADR 0013);
- * - `customer-account`: 403 with code `customer_account` (a webshop customer never uses the app, TAK-0170).
+ * - `customer-account`: 403 with code `customer_account` (a webshop customer never uses the app, TAK-0170);
+ * - `password-change-required`: 403 with code `password_change_required` (first choose an own password, TAK-0066).
  */
-export type AuthFailure = 'unauthenticated' | 'two-factor-required' | 'customer-account'
+export type AuthFailure = 'unauthenticated' | 'two-factor-required' | 'customer-account' | 'password-change-required'
 
 export interface ApiClientDeps {
   fetcher?: typeof fetch
@@ -158,6 +161,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   const refusals = new Map<unknown, AuthFailure>([
     ['two_factor_required', 'two-factor-required'],
     ['customer_account', 'customer-account'],
+    [PASSWORD_CHANGE_REQUIRED, 'password-change-required'],
   ])
 
   function authFailureOf(path: string, status: number, payload: unknown): AuthFailure | null {
@@ -229,24 +233,25 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   }
 
   // Responses of GET requests the router started before the screen's code arrived (ADR 0014). The screen's own
-  // request takes the waiting response instead of asking again; unused entries expire.
-  const early = new Map<string, { response: Promise<Response>; at: number }>()
+  // request takes the waiting response instead of asking again; unused entries expire, and all of them when the session ends.
+  const early = new Map<string, { response: Promise<Response>; at: number; generation: number }>()
   const EARLY_TTL_MS = 10_000
+  const isFresh = (entry: { at: number; generation: number }): boolean => entry.generation === preloadGeneration() && Date.now() - entry.at < EARLY_TTL_MS
 
   /** Starts a GET for a screen's first data, to be taken by the first `request` for the same path. Never throws. */
   function prefetch(path: string): void {
     const waiting = early.get(path)
-    if (waiting !== undefined && Date.now() - waiting.at < EARLY_TTL_MS) return
+    if (waiting !== undefined && isFresh(waiting)) return
     const response = send(path, 'GET', undefined, undefined, false)
     response.catch(() => undefined)
-    early.set(path, { response, at: Date.now() })
+    early.set(path, { response, at: Date.now(), generation: preloadGeneration() })
   }
 
   function takeEarly(path: string): Promise<Response> | null {
     const waiting = early.get(path)
     if (waiting === undefined) return null
     early.delete(path)
-    return Date.now() - waiting.at < EARLY_TTL_MS ? waiting.response : null
+    return isFresh(waiting) ? waiting.response : null
   }
 
   function request(path: string, options?: NoContentRequestOptions): Promise<void>

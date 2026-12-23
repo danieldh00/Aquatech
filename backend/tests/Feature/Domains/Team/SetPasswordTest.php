@@ -44,7 +44,7 @@ final class SetPasswordTest extends TestCase
         $this->assertFalse($fresh->must_change_password);
         $this->assertNotNull($fresh->getAttribute('email_verified_at'));
         $this->assertNotSame($user->getRememberToken(), $fresh->getRememberToken());
-        $this->assertFalse(DB::table('password_reset_tokens')->where('email', 'bram@example.com')->exists());
+        $this->assertFalse(DB::table('invitation_tokens')->where('email', 'bram@example.com')->exists());
         $this->assertTrue(AuditEntry::query()->where('event', 'auth.password_set')->where('user_id', $user->id)->exists());
 
         // The link works once.

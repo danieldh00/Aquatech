@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { preloadGeneration } from '../preload-generation'
 import { can, forgetUser, markTwoFactorMissing, moduleOn, primeSession, refreshSession, resetSessionForTests, session, signOut } from '../session'
 import { safeRedirect } from '../utils/safe-redirect'
 import { fakeApi, owner, stubFetch } from './fake-api'
@@ -47,6 +48,22 @@ describe('session', () => {
     forgetUser()
     expect(session.user).toBeNull()
     expect(localStorage.getItem('aquatech_offline_vandaag:u')).toBeNull()
+  })
+
+  it('removes the offline copies when the session check says that the session is gone', async () => {
+    localStorage.setItem('aquatech_offline_vandaag:u', '{}')
+    await refreshSession(fakeApi({ 'GET /api/me': [401, {}] }))
+    expect(localStorage.getItem('aquatech_offline_vandaag:u')).toBeNull()
+  })
+
+  it.each([
+    ['signing out', () => signOut(fakeApi({ 'POST /api/auth/logout': [204] }))],
+    ['a session that ended elsewhere', () => Promise.resolve().then(forgetUser)],
+    ['a session check with 401', () => refreshSession(fakeApi({ 'GET /api/me': [401, {}] })).then(() => undefined)],
+  ])('drops what was loaded ahead on %s', async (_name, end) => {
+    const before = preloadGeneration()
+    await end()
+    expect(preloadGeneration()).toBeGreaterThan(before)
   })
 
   it('treats a 401 on sign-out as already signed out', async () => {

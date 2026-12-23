@@ -105,7 +105,7 @@ final class UserManagementTest extends TestCase
                 && str_starts_with($mail->url, 'https://hub.example.test/app/wachtwoord-instellen?token=')
                 && str_ends_with($mail->url, '&email=bram%40example.com');
         });
-        $this->assertTrue(DB::table('password_reset_tokens')->where('email', 'bram@example.com')->exists());
+        $this->assertTrue(DB::table('invitation_tokens')->where('email', 'bram@example.com')->exists());
     }
 
     public function test_the_invitation_link_never_follows_the_host_of_the_request(): void

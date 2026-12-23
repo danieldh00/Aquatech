@@ -186,7 +186,8 @@ Schedule::call(fn () => app(Retention::class)->apply())
 Schedule::call(fn () => app(GuestRetention::class)->run(app(Settings::class)->int('guestOrderRetentionDays')))
     ->dailyAt('03:40')->timezone('Europe/Amsterdam')->name('bewaartermijn-gastbestellingen')->withoutOverlapping(30);
 
-// Ended AI-connector consents and unused codes (OAuthGrant::prunable) and expired invitation and password links. The
-// broker `invitations` has the longest validity of the shared token table, so no valid link is removed.
+// Ended AI-connector consents and unused codes (OAuthGrant::prunable) and expired invitation and password links (each
+// broker has its own table).
 Schedule::command('model:prune')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
+Schedule::command('auth:clear-resets users')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
 Schedule::command('auth:clear-resets invitations')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);

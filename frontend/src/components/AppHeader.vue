@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect, type Com
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
-import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
+import { clearTasks, openTasks, refreshTasks, taskTotal } from '@/api/tasks'
 import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, TASK_RIGHTS, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { can, moduleOn, session, signOut } from '@/session'
@@ -196,15 +196,24 @@ function taskRoute(task: { count: number; route: string; items: readonly { route
   return task.count === 1 && task.items[0] ? task.items[0].route : task.route
 }
 
-onMounted(() => {
-  document.addEventListener('keydown', onKeydown)
-  document.addEventListener('click', onDocumentClick)
-  if (showBell.value) {
+// The header stays mounted from the sign-in page on: the bell follows the user who signs in, and another user starts empty.
+watch(
+  () => (showBell.value ? (session.user?.id ?? null) : null),
+  (userId) => {
+    clearInterval(bellTimer)
+    clearTasks()
+    if (userId === null) return
     void refreshTasks()
     bellTimer = setInterval(() => {
       if (document.visibilityState === 'visible') void refreshTasks()
     }, 3 * 60 * 1000)
-  }
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  document.addEventListener('click', onDocumentClick)
 })
 onBeforeUnmount(() => {
   clearInterval(bellTimer)

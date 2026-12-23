@@ -48,7 +48,7 @@ final class WholesalePageModel
                 'kind' => 'wholesale',
                 'discount' => $discount,
                 'categories' => array_map(static fn (array $category): array => ['slug' => $category['slug'] ?? null, 'name' => $category['name'] ?? null], $categories),
-                'recent' => array_map(static fn (array $order): array => ['id' => $order['id'], 'number' => $order['number'], 'date' => self::date($order['createdAt']), 'total' => $order['total']], $recent),
+                'recent' => array_map(static fn (array $order): array => ['id' => $order['id'], 'number' => $order['number'], 'date' => AccountPageModel::date($order['createdAt']), 'total' => $order['total']], $recent),
                 'rows' => array_map(static fn (array $product): array => self::row($product, $discount, $customerPrice), self::orderable($products, $subItemProducts)),
                 ...$page,
             ],
@@ -177,11 +177,5 @@ final class WholesalePageModel
             is_string($value) && is_numeric(trim($value)) => (float) trim($value),
             default => 0.0,
         };
-    }
-
-    /** The order date as dd-mm-yyyy: String(createdAt).slice(0, 10).split('-').reverse().join('-'). */
-    private static function date(?string $createdAt): string
-    {
-        return implode('-', array_reverse(explode('-', substr($createdAt ?? 'null', 0, 10))));
     }
 }

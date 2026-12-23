@@ -3,10 +3,10 @@
 namespace App\Domains\Klanten\PersonData;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Auth\PasswordTokens;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Team\UserAccess;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -26,7 +26,7 @@ final class CustomerRecordSource implements PersonDataSource
 
     public function tables(): array
     {
-        return ['customers', 'users', 'debtors', 'password_reset_tokens'];
+        return ['customers', 'users', 'debtors', 'password_reset_tokens', 'invitation_tokens'];
     }
 
     public function sheets(Customer $customer): array
@@ -118,8 +118,7 @@ final class CustomerRecordSource implements PersonDataSource
             ])->save();
             $counts['accounts'] = 1;
             $counts['sessions'] = $this->access->revoke($account);
-            // The framework's reset tokens have no tenant_id; they are keyed by the (old) email address of this account.
-            DB::table('password_reset_tokens')->where('email', $oldEmail)->delete();
+            PasswordTokens::forget($oldEmail);
         }
 
         return $counts;
