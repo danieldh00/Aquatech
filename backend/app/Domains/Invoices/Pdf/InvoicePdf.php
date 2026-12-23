@@ -49,6 +49,9 @@ final class InvoicePdf
     /** @var array<string, string> */
     private array $company = [];
 
+    /** The name on the bank account, for the payment QR. */
+    private string $payee = '';
+
     private string $language = 'nl';
 
     public function __construct(private readonly InvoiceSettings $settings, private readonly DocumentFrames $frames) {}
@@ -66,6 +69,7 @@ final class InvoicePdf
         $settings = $this->settings->get();
         $salesKind = DocumentKind::ofInvoice($invoice);
         $this->company = $this->settings->profile($salesKind);
+        $this->payee = $this->settings->payee($salesKind);
         $this->language = $invoice->language === 'en' ? 'en' : 'nl';
         $credit = $invoice->isCredit();
         $kind = $this->t($credit ? 'credit' : 'invoice');
@@ -182,7 +186,7 @@ final class InvoicePdf
         if ($invoice->web_order_change_id === null || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
             return;
         }
-        $payload = EpcQr::payload($this->company['company_name'], $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
+        $payload = EpcQr::payload($this->payee, $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
         if ($payload === null) {
             return;
         }

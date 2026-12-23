@@ -97,7 +97,7 @@ final class QuotePrepaymentTest extends TestCase
         app(Settings::class)->set('quoteProfile', ['companyName' => 'Algemeen BV', 'iban' => 'NL91ABNA0417164300']);
         app(Settings::class)->set('documentLayoutInstallation', ['companyName' => 'Tuinaanleg Test', 'companyIban' => 'NL02RABO0123456789']);
 
-        foreach (['installatie' => 'NL02RABO0123456789 ten name van Tuinaanleg Test', 'handel' => 'NL91ABNA0417164300 ten name van Aquatech Nederland'] as $kind => $account) {
+        foreach (['installatie' => 'NL02RABO0123456789 ten name van Tuinaanleg Test', 'handel' => 'NL91ABNA0417164300 ten name van Algemeen BV'] as $kind => $account) {
             DB::table('quotes')->where('id', $quote)->update(['kind' => $kind]);
             $this->assertStringContainsString($account, app(PrepaymentInstructions::class)->of($order)['transfer']);
         }

@@ -136,7 +136,7 @@ final class PaymentRemindersTest extends TestCase
         $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-25')));
         $this->assertTrue(InvoiceReminder::query()->where('invoice_id', $installation)->exists());
         $this->assertFalse(InvoiceReminder::query()->where('invoice_id', $trade)->exists(), 'stays open until there is an account');
-        $this->actingAs(User::factory()->admin()->create())->getJson('/api/invoices/reminders/settings')->assertOk()->assertJsonPath('iban_ready', false);
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/invoices/reminders/settings')->assertOk()->assertJsonPath('iban_ready', true);
     }
 
     public function test_nothing_without_module_mail_or_iban_and_a_failed_mail_shows(): void

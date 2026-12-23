@@ -21,7 +21,9 @@ final class PrepaymentInstructions
      */
     public function of(WebOrder $order): array
     {
-        $company = $this->invoices->profile(DocumentKind::find('web_orders', $order->id));
+        $kind = DocumentKind::find('web_orders', $order->id);
+        $iban = $this->invoices->profile($kind)['iban'];
+        $payee = $this->invoices->payee($kind);
         $cents = $this->due->cents($order);
 
         if ($cents <= 0) {
@@ -30,7 +32,7 @@ final class PrepaymentInstructions
 
         return [
             'amount_cents' => $cents,
-            'transfer' => $company['iban'] === '' ? '' : 'Maak '.OrderConfirmationText::euro($cents).' over naar '.$company['iban'].($company['company_name'] === '' ? '' : ' ten name van '.$company['company_name']).', onder vermelding van '.$order->number.'.',
+            'transfer' => $iban === '' ? '' : 'Maak '.OrderConfirmationText::euro($cents).' over naar '.$iban.($payee === '' ? '' : ' ten name van '.$payee).', onder vermelding van '.$order->number.'.',
             'online' => $order->customer_id !== null && $this->options->onlineOn() && $this->gateway->available(),
         ];
     }
