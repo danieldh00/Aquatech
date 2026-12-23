@@ -124,8 +124,9 @@ async function saveInvoice(order: TransportOrder): Promise<void> {
   if (ok) delete invoiceInputs[order.id]
 }
 
+/** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
 function cancel(order: TransportOrder): Promise<boolean> {
-  return run(() => updateTransportOrder(order.id, { status: 'geannuleerd' }), 'De transportopdracht is geannuleerd.')
+  return run(() => updateTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'De transportopdracht is geannuleerd.')
 }
 
 function remove(order: TransportOrder): Promise<boolean> {
@@ -282,14 +283,14 @@ function invoiceValue(order: TransportOrder): string {
             >
               Factuurbedrag opslaan
             </UiButton>
-            <span v-if="order.carrier_booked">Aangemeld bij GO!: annuleren kan onder Zendingseenheden.</span>
+            <span v-if="order.carrier_cancellable">Aangemeld bij GO!: annuleren kan onder Zendingseenheden.</span>
             <UiButton
               v-else
               variant="ghost"
               :busy="submit.busy.value"
               @click="cancel(order)"
             >
-              Annuleren
+              {{ order.carrier_booked ? 'GO! gebeld, geannuleerd' : 'Annuleren' }}
             </UiButton>
             <UiButton
               v-if="order.status === 'concept' && !order.mail_sent_at"

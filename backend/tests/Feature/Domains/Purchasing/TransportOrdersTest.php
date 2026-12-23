@@ -229,10 +229,10 @@ final class TransportOrdersTest extends TestCase
         $shipment = $this->text($this->postJson('/api/purchasing/shipments', [])->assertCreated(), 'id');
         $id = $this->text($this->postJson("/api/purchasing/shipments/{$shipment}/transport-orders", ['supplier_id' => $this->carrier()->id])->assertCreated()
             ->assertJsonPath('transport_orders.0.carrier_booked', false), 'transport_orders.0.id');
-        TransportOrder::query()->findOrFail($id)->forceFill(['carrier_reference' => '1234567', 'carrier_status' => 'aangemeld'])->save();
+        TransportOrder::query()->findOrFail($id)->forceFill(['carrier_reference' => '1234567', 'carrier_status' => 'aangemeld', 'carrier_pickup_on' => now()->addDays(3), 'carrier_pickup_from' => '09:00'])->save();
 
         $this->getJson("/api/purchasing/shipments/{$shipment}")->assertJsonPath('transport_orders.0.carrier_booked', true);
-        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertUnprocessable()
+        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd', 'carrier_called' => true])->assertUnprocessable()
             ->assertJsonPath('errors.status.0', 'Deze transportopdracht is aangemeld bij GO!. Annuleer hem eerst bij GO! (onder Zendingseenheden).');
         $this->deleteJson("/api/purchasing/transport-orders/{$id}")->assertUnprocessable();
         $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertUnprocessable()->assertJsonValidationErrors('status');
@@ -241,6 +241,20 @@ final class TransportOrdersTest extends TestCase
         // GO! itself reported the cancellation: now it can be closed here as well.
         TransportOrder::query()->findOrFail($id)->forceFill(['carrier_status' => 'geannuleerd'])->save();
         $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertOk();
+        $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertOk();
+    }
+
+    public function test_an_order_go_no_longer_cancels_is_closed_here_after_a_phone_call(): void
+    {
+        $this->stockUser();
+        $shipment = $this->text($this->postJson('/api/purchasing/shipments', [])->assertCreated(), 'id');
+        $id = $this->text($this->postJson("/api/purchasing/shipments/{$shipment}/transport-orders", ['supplier_id' => $this->carrier()->id, 'amount_cents' => 5000])->assertCreated(), 'transport_orders.0.id');
+        TransportOrder::query()->findOrFail($id)->forceFill(['carrier_reference' => '1234567', 'carrier_status' => 'opgehaald', 'carrier_pickup_on' => now()->subDay(), 'carrier_pickup_from' => '09:00'])->save();
+
+        $this->getJson("/api/purchasing/shipments/{$shipment}")->assertJsonPath('transport_orders.0.carrier_booked', true)->assertJsonPath('transport_orders.0.carrier_cancellable', false);
+        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertUnprocessable()->assertJsonValidationErrors('carrier_called');
+        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd', 'carrier_called' => true])->assertOk()
+            ->assertJsonPath('transport_orders.0.status', 'geannuleerd')->assertJsonPath('freight.total_cents', 0);
         $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertOk();
     }
 

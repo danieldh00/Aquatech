@@ -57,6 +57,9 @@ final class TransportOrder extends Model
 
     public const string CANCELLED = 'geannuleerd';
 
+    /** GO! takes a cancellation until this many hours before the pickup window opens. */
+    public const int CARRIER_CANCEL_HOURS = 2;
+
     /** Price request (TAK-0034): asked from the carrier, price entered, or closed because another carrier was chosen. */
     public const string QUOTE_ASKED = 'prijsaanvraag';
 
@@ -103,5 +106,17 @@ final class TransportOrder extends Model
     public function bookedAtCarrier(): bool
     {
         return $this->carrier_reference !== '' && $this->carrier_status !== 'geannuleerd';
+    }
+
+    /** Whether GO! still takes a cancellation: booked, and the pickup window opens more than two hours from now. */
+    public function cancellableAtCarrier(): bool
+    {
+        if (! $this->bookedAtCarrier() || $this->status === self::CANCELLED || $this->carrier_pickup_on === null) {
+            return false;
+        }
+        $from = preg_match('/^\d{2}:\d{2}$/', $this->carrier_pickup_from) === 1 ? $this->carrier_pickup_from : '00:00';
+        $opens = CarbonImmutable::parse($this->carrier_pickup_on->toDateString().' '.$from, 'Europe/Amsterdam');
+
+        return CarbonImmutable::now('Europe/Amsterdam')->addHours(self::CARRIER_CANCEL_HOURS)->lessThan($opens);
     }
 }

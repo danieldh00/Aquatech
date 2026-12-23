@@ -106,10 +106,16 @@ final class TransportOrders
             throw ValidationException::withMessages(['status' => 'Een geannuleerde transportopdracht of niet gekozen prijsaanvraag kan niet meer worden gewijzigd.']);
         }
         // Cancelled only here, the courier would still come and the button to cancel at GO! would be gone.
+        // Once GO! takes no cancellation any more, only a phone call stops it: then the user confirms that call.
         if (($input['status'] ?? null) === TransportOrder::CANCELLED && $order->bookedAtCarrier()) {
-            throw ValidationException::withMessages(['status' => 'Deze transportopdracht is aangemeld bij GO!. Annuleer hem eerst bij GO! (onder Zendingseenheden).']);
+            if ($order->cancellableAtCarrier()) {
+                throw ValidationException::withMessages(['status' => 'Deze transportopdracht is aangemeld bij GO!. Annuleer hem eerst bij GO! (onder Zendingseenheden).']);
+            }
+            if (($input['carrier_called'] ?? false) !== true) {
+                throw ValidationException::withMessages(['carrier_called' => 'Annuleren bij GO! kan niet meer via de app. Bel GO! en bevestig daarna dat de opdracht is geannuleerd.']);
+            }
         }
-        unset($input['kind']);
+        unset($input['kind'], $input['carrier_called']);
         if (is_string($input['supplier_id'] ?? null)) {
             $this->checkSupplier($input['supplier_id']);
         }

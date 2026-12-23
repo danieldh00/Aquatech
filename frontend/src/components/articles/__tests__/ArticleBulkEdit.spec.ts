@@ -112,7 +112,10 @@ describe('ArticleBulkEdit', () => {
     expect(wrapper.text()).toContain('Al gedaan: prijzen: 1 aangepast')
     expect(wrapper.emitted('partial')).toHaveLength(1)
     failFields = false
+    // The page clears its selection when it reads the list again; the retry still goes to the same articles.
+    await wrapper.setProps({ ids: [] })
     await press()
+    expect(bodies[bodies.length - 1]?.body).toHaveProperty('ids', ids)
     const applied = bodies.filter(({ url }) => url.endsWith('/bulk-prices'))
     expect(applied).toHaveLength(1)
     expect(applied[0]?.body).toHaveProperty('basis', pricePreview.basis)

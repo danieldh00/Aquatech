@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { applyBulkPrices, previewBulkPrices, type BulkPricePreview } from '@/api/articleBulkPrices'
 import { bulkArticles, bulkSetImage, categoryLabels, previewBulkArticles, type BulkArticleAction, type BulkArticleChanges, type BulkArticlesPreview, type Catalogue } from '@/api/articles'
@@ -29,6 +29,12 @@ const emit = defineEmits<{
   partial: []
 }>()
 const open = defineModel<boolean>('open', { default: false })
+
+/** The articles as chosen when the dialog opened: reloading the list after a partial failure clears the selection. */
+const chosenIds = ref<readonly string[]>([])
+watch(open, (isOpen) => {
+  if (isOpen) chosenIds.value = [...props.ids]
+}, { immediate: true, flush: 'sync' })
 
 const KEEP = '__keep__'
 /** Largest selection the image route takes in one call; a larger selection goes in parts. */
@@ -192,9 +198,9 @@ async function check(): Promise<void> {
   try {
     const setKeys = Object.keys(set.changes).length > 0
     const [priceResult, setResult, archiveResult] = await Promise.all([
-      pricesChosen() ? previewBulkPrices(props.ids, prices.changes, costDate.value) : Promise.resolve(null),
-      setKeys ? previewBulkArticles('set', props.ids, set.changes) : Promise.resolve(null),
-      archive.value === KEEP ? Promise.resolve(null) : previewBulkArticles(archive.value as BulkArticleAction, props.ids),
+      pricesChosen() ? previewBulkPrices(chosenIds.value, prices.changes, costDate.value) : Promise.resolve(null),
+      setKeys ? previewBulkArticles('set', chosenIds.value, set.changes) : Promise.resolve(null),
+      archive.value === KEEP ? Promise.resolve(null) : previewBulkArticles(archive.value as BulkArticleAction, chosenIds.value),
     ])
     pricePreview.value = priceResult
     setPreview.value = setResult
@@ -212,7 +218,7 @@ const parts = computed(() => [
   { label: 'prijzen', count: pricePreview.value?.changing ?? 0 },
   { label: 'gegevens', count: setPreview.value?.changing ?? 0 },
   { label: 'archief', count: archivePreview.value?.changing ?? 0 },
-  { label: 'afbeelding', count: image.value === null ? 0 : props.ids.length },
+  { label: 'afbeelding', count: image.value === null ? 0 : chosenIds.value.length },
 ].filter((part) => part.count > 0))
 const changingText = computed(() => {
   const [first, ...others] = parts.value
@@ -232,19 +238,19 @@ async function commit(): Promise<void> {
   const done: string[] = []
   try {
     if (pricePreview.value !== null) {
-      const applied = await applyBulkPrices(props.ids, buildPrices().changes, costDate.value, pricePreview.value.basis)
+      const applied = await applyBulkPrices(chosenIds.value, buildPrices().changes, costDate.value, pricePreview.value.basis)
       done.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}`)
       resetPrices()
       pricePreview.value = null
     }
     if (setPreview.value !== null) {
-      const result = await bulkArticles('set', props.ids, articleChanges().changes)
+      const result = await bulkArticles('set', chosenIds.value, articleChanges().changes)
       done.push(`velden: ${String(result.done)} aangepast${result.blocked.length > 0 ? `, ${String(result.blocked.length)} overgeslagen` : ''}`)
       resetFields()
       setPreview.value = null
     }
     if (archivePreview.value !== null) {
-      const result = await bulkArticles(archive.value as BulkArticleAction, props.ids)
+      const result = await bulkArticles(archive.value as BulkArticleAction, chosenIds.value)
       done.push(`${archive.value === 'archive' ? 'gearchiveerd' : 'uit archief gehaald'}: ${String(result.done)}`)
       archive.value = KEEP
       archivePreview.value = null
@@ -253,8 +259,8 @@ async function commit(): Promise<void> {
       const file = await resizedImage(image.value)
       const thumb = await thumbnailImage(image.value)
       let pictures = 0
-      for (let start = 0; start < props.ids.length; start += IMAGE_BATCH) {
-        pictures += (await bulkSetImage(props.ids.slice(start, start + IMAGE_BATCH), file, thumb)).done
+      for (let start = 0; start < chosenIds.value.length; start += IMAGE_BATCH) {
+        pictures += (await bulkSetImage(chosenIds.value.slice(start, start + IMAGE_BATCH), file, thumb)).done
       }
       done.push(`afbeelding: ${String(pictures)} artikelen`)
     }
@@ -300,7 +306,7 @@ function step(row: { before: number | string | null; after: number | string | nu
   >
     <template v-if="!checked">
       <p class="hint">
-        {{ ids.length }} {{ ids.length === 1 ? 'rij' : 'rijen' }} gekozen. Alleen wat je kiest verandert; je ziet eerst een controle. Een subartikel volgt categorie en eenheid van zijn groep: kies de groep zelf.
+        {{ chosenIds.length }} {{ chosenIds.length === 1 ? 'rij' : 'rijen' }} gekozen. Alleen wat je kiest verandert; je ziet eerst een controle. Een subartikel volgt categorie en eenheid van zijn groep: kies de groep zelf.
       </p>
       <form
         id="article-bulk-edit-form"

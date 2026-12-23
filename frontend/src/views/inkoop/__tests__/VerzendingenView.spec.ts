@@ -236,12 +236,19 @@ describe('Zendingen', () => {
   }
 
   it('saves the shown invoice amount again and hides cancelling for an order booked at GO! (TAK-0388)', async () => {
-    const invoiced = { ...detail, transport_orders: [{ ...transportOrder, status: 'gefactureerd', invoiced_cents: 260000, carrier_booked: true }] }
+    const invoiced = { ...detail, transport_orders: [{ ...transportOrder, status: 'gefactureerd', invoiced_cents: 260000, carrier_booked: true, carrier_cancellable: true }] }
     const { wrapper, press, lastBody } = await open(invoiced, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, invoiced] })
     await press('Factuurbedrag opslaan')
     expect(lastBody()).toEqual({ invoiced_cents: 260000 })
     expect(wrapper.text()).toContain('annuleren kan onder Zendingseenheden')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren')).toBe(false)
+  })
+
+  it('closes an order GO! no longer cancels after a phone call (TAK-0388)', async () => {
+    const late = { ...detail, transport_orders: [{ ...transportOrder, carrier_booked: true, carrier_cancellable: false }] }
+    const { press, lastBody } = await open(late, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, late] })
+    await press('GO! gebeld, geannuleerd')
+    expect(lastBody()).toEqual({ status: 'geannuleerd', carrier_called: true })
   })
 
   it('names the shipments whose freight was spread along (TAK-0388)', async () => {

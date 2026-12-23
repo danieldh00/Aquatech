@@ -82,6 +82,7 @@ final class ShipmentData
                 'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
                 'mail_sent_to' => $order->mail_sent_to,
                 'carrier_booked' => $order->bookedAtCarrier(),
+                'carrier_cancellable' => $order->cancellableAtCarrier(),
             ];
         }
 

@@ -102,6 +102,8 @@ const transportOrderSchema = z.object({
   mail_sent_at: textOrNull,
   mail_sent_to: z.string(),
   carrier_booked: z.optional(z.boolean()),
+  /** Booked at GO! and GO! still takes a cancellation; after that only a phone call helps. */
+  carrier_cancellable: z.optional(z.boolean()),
 })
 export type SalesTransportOrder = z.infer<typeof transportOrderSchema>
 
@@ -178,6 +180,8 @@ export interface SalesTransportInput {
   supplier_id?: string
   kind?: 'opdracht' | 'prijsaanvraag'
   status?: 'geannuleerd'
+  /** Confirms that GO! was called, for an order GO! no longer cancels itself. */
+  carrier_called?: boolean
   service?: string
   amount_cents?: number
   invoiced_cents?: number | null
