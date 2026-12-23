@@ -90,7 +90,7 @@ describe('DocumentChain', () => {
   })
 
   it('drops a late answer for the document that was shown before', async () => {
-    const item = (number: string) => ({ kind: 'order', id: orderId, label: 'Verkooporder', number, created_at: null })
+    const item = (number: string) => ({ kind: 'order', id: orderId, label: 'Verkooporder', number, status: 'nieuw' })
     const answers = new Map<string, (response: Response) => void>()
     vi.stubGlobal('fetch', vi.fn((url: string) => new Promise<Response>((resolve) => answers.set(url.includes(quoteId) ? 'old' : 'copy', resolve))))
     const reply = (items: unknown[]) => new Response(JSON.stringify({ items, terms: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
