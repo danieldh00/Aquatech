@@ -82,7 +82,7 @@ final class PersonDataCoverageTest extends TestCase
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook, "sheet {$sheet} missing");
         }
         // The person's data of the other domains is in the file (shared strings or inline).
-        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1', 'Aanleg '.self::NAME, 'Besproken met '.self::NAME] as $value) {
+        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1', 'Aanleg '.self::NAME, 'Besproken met '.self::NAME, 'Sleutel ligt bij '.self::NAME, 'Smal pad langs '.self::STREET, 'Klep voor '.self::NAME, 'Pomp voor '.self::NAME] as $value) {
             $this->assertTrue(str_contains($strings, $value) || str_contains($sheets, $value), "{$value} missing in the export");
         }
     }
@@ -134,7 +134,9 @@ final class PersonDataCoverageTest extends TestCase
         $this->assertSame('2026-12-01', DB::table('work_orders')->value('data->report->completed_on'));
         $this->assertSame('Graven', DB::table('work_orders')->value('data->steps->0->title'));
         $this->assertSame(1, DB::table('work_order_hours')->count());
-        $this->assertSame('Sproeier', DB::table('quote_lines')->value('description'));
+        $this->assertSame('Sproeier', DB::table('quote_lines')->where('line_key', 'r1')->value('description'));
+        $this->assertSame(['Klep', '5500'], [DB::table('quote_lines')->where('line_key', 'r2')->value('installation->post->parts->0->description'), DB::table('quote_lines')->where('line_key', 'r2')->value('installation->calc->labour_cents')]);
+        $this->assertSame('Pomp', DB::table('quotes')->value('installation->unplaced->0->description'));
         $this->assertSame(0, DB::table('web_order_slips')->count());
         $this->assertSame(0, DB::table('shop_project_lists')->count());
     }
@@ -185,8 +187,11 @@ final class PersonDataCoverageTest extends TestCase
             'status' => 'akkoord', 'acceptance' => json_encode(['answer' => 'akkoord', 'name' => self::NAME, 'ip' => '192.0.2.1', 'at' => $now->toIso8601String()])]);
         $quote += ['title' => 'Tuin '.self::NAME, 'plan_title' => 'Tuin '.self::NAME, 'reference' => self::NAME, 'intro' => 'Beste '.self::NAME,
             'internal_note' => 'Bel '.self::PHONE, 'discount_note' => 'Afgesproken met '.self::NAME];
+        $quote['installation'] = json_encode(['hourly_rate_cents' => 5500, 'unplaced' => [['key' => 'u1', 'description' => 'Pomp', 'note' => 'Pomp voor '.self::NAME]]]);
         DB::table('quotes')->insert($quote);
         DB::table('quote_lines')->insert($row(['quote_id' => $quote['id'], 'line_key' => 'r1', 'position' => 1, 'quantity_hundredths' => 100, 'unit_price_cents' => 0, 'amount_cents' => 0, 'vat_rate' => 21, 'description' => 'Sproeier', 'note' => 'Langs '.self::STREET]));
+        DB::table('quote_lines')->insert($row(['quote_id' => $quote['id'], 'line_key' => 'r2', 'position' => 2, 'quantity_hundredths' => 100, 'unit_price_cents' => 0, 'amount_cents' => 0, 'vat_rate' => 21, 'section' => 'arbeid', 'description' => 'Leiding',
+            'installation' => json_encode(['post' => ['kind' => 'materiaal_werk', 'situation' => 'anders', 'situation_text' => 'Sleutel ligt bij '.self::NAME, 'reason' => 'Smal pad langs '.self::STREET, 'parts' => [['key' => 'd1', 'description' => 'Klep', 'note' => 'Klep voor '.self::NAME]]], 'calc' => ['labour_cents' => 5500]])]));
 
         $workOrder = $row(['number' => 'WO-PRIVE-1', 'customer_id' => $customer->id, 'customer' => $snapshot, 'customer_name' => self::NAME,
             'address' => self::STREET.' 7', 'site_notes' => 'Bel '.self::PHONE, 'title' => 'Aanleg '.self::NAME, 'plan_title' => 'Tuin '.self::NAME,

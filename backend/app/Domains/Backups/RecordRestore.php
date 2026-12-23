@@ -2,6 +2,8 @@
 
 namespace App\Domains\Backups;
 
+use App\Domains\Articles\Article;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
 use App\Support\Tenancy\Tenancy;
@@ -13,14 +15,16 @@ use Illuminate\Support\Facades\DB;
  * schema `hub_herstelbron` next to the live schema (the app may only read it) and closes it after four hours. This
  * class searches that schema, shows the difference with the live record and copies one record back in one
  * transaction: the main row and, for kinds with lines, the lines are replaced as a whole. A line table with a `parent`
- * hangs below another line table (`key` points at that one) and comes after it in the list.
+ * hangs below another line table (`key` points at that one) and comes after it in the list. A column in `optional` points
+ * at a table that is not restored: it comes back empty when that record no longer exists. `emptied` marks lines that also go
+ * when the backup is older than their table: the record had none then, and they would change the restored row.
  *
  * Only the kinds in ENTITIES can come back; never invoices (bookkeeping), users, passwords, 2FA or tokens. Every query
  * filters on the own organisation. Table and column names come only from the register and from the catalogue of the
  * database, never from the request.
  *
- * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string, parent?: string}>, lock: string|null, lock_message: string}
- * @phpstan-type Child array{table: string, key: string, label: string, parent?: string}
+ * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}>, lock: string|null, lock_message: string}
+ * @phpstan-type Child array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}
  * @phpstan-type Field array{field: string, backup: string, current: string}
  */
 final class RecordRestore
@@ -48,7 +52,7 @@ final class RecordRestore
                 ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
                 ['table' => 'article_supplier_packs', 'key' => 'article_supplier_id', 'label' => 'inkoopverpakkingen', 'parent' => 'article_suppliers'],
                 ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
-                ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen'],
+                ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen', 'emptied' => true],
             ], 'lock' => null, 'lock_message' => '',
         ],
         'leveranciers' => [
@@ -58,7 +62,10 @@ final class RecordRestore
         'offertes' => [
             'label' => 'Offerte', 'table' => 'quotes', 'search' => ['number', 'title', 'customer_name'], 'title' => 'number', 'subtitle' => 'customer_name',
             'never' => ['share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'acceptance', 'responded_at'],
-            'children' => [['table' => 'quote_lines', 'key' => 'quote_id', 'label' => 'regels']],
+            'children' => [
+                ['table' => 'quote_lines', 'key' => 'quote_id', 'label' => 'regels'],
+                ['table' => 'quote_instalments', 'key' => 'quote_id', 'label' => 'betaalmomenten', 'optional' => ['invoice_id' => 'invoices']],
+            ],
             'lock' => 'acceptance IS NOT NULL', 'lock_message' => 'Deze offerte is door de klant beantwoord; het akkoord blijft vastliggen en wordt niet overschreven.',
         ],
         'werkorders' => [
@@ -68,7 +75,7 @@ final class RecordRestore
         ],
     ];
 
-    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderBook $workOrders) {}
+    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderBook $workOrders, private readonly Compositions $compositions) {}
 
     /** Whether a source is open: the host says so and the schema exists. */
     public function available(): bool
@@ -151,6 +158,10 @@ final class RecordRestore
             $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $entity, $child, $id), 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
         }
 
+        foreach ($this->emptied($entity) as $child) {
+            $children[] = ['label' => $child['label'], 'backup' => 0, 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
+        }
+
         return [
             'id' => $id,
             'title' => self::shown($backup[$entity['title']] ?? ''),
@@ -182,10 +193,21 @@ final class RecordRestore
             $locked = DB::transaction(function () use ($kind, $entity, $live, $id, $tenant, &$created): bool {
                 $target = self::name($live).'.'.self::name($entity['table']);
                 $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
+                if ($kind === 'artikelen') {
+                    // Nobody saves a composition between the check at the end and the commit. Before the row lock, the order of saving an article.
+                    $this->compositions->lock();
+                }
                 $exists = DB::selectOne("SELECT 1 AS present FROM {$target} WHERE tenant_id = ? AND id = ? FOR UPDATE", [$tenant, $id]) !== null;
                 // The customer can answer between the check above and the row lock.
                 if ($exists && $this->locked($entity, $id)) {
                     return true;
+                }
+                $children = $this->children($entity);
+                $kept = $this->keptBelow($entity, $children, $id);
+                // The live lines go before the main row changes: the database gives an article that still has parts the cost
+                // price of those parts, not the one of the backup (Melding: TAK-0445).
+                foreach (array_reverse([...$children, ...$this->emptied($entity)]) as $child) {
+                    DB::delete('DELETE FROM '.self::name($live).'.'.self::name($child['table']).' WHERE tenant_id = ? AND '.$this->ofRecord($live, $entity, $child), [$tenant, $id]);
                 }
                 if ($exists) {
                     $columns = $this->columns($entity);
@@ -199,22 +221,28 @@ final class RecordRestore
                     DB::insert("INSERT INTO {$target} ({$list}) SELECT {$list} FROM {$source} WHERE tenant_id = ? AND id = ?", [$tenant, $id]);
                     $created = true;
                 }
-                $children = $this->children($entity);
-                $kept = $this->keptBelow($entity, $children, $id);
                 foreach ($children as $child) {
                     $childTarget = self::name($live).'.'.self::name($child['table']);
                     $childSource = self::name(self::SOURCE_SCHEMA).'.'.self::name($child['table']);
-                    $list = implode(', ', array_map(self::name(...), $this->shared($child['table'])));
-                    DB::delete("DELETE FROM {$childTarget} WHERE tenant_id = ? AND ".$this->ofRecord($live, $entity, $child), [$tenant, $id]);
-                    DB::insert("INSERT INTO {$childTarget} ({$list}) SELECT {$list} FROM {$childSource} WHERE tenant_id = ? AND ".$this->ofRecord(self::SOURCE_SCHEMA, $entity, $child), [$tenant, $id]);
+                    $columns = $this->shared($child['table']);
+                    $list = implode(', ', array_map(self::name(...), $columns));
+                    $values = implode(', ', array_map(static fn (string $column): string => isset($child['optional'][$column])
+                        ? '(SELECT kept.id FROM '.self::name($live).'.'.self::name($child['optional'][$column]).' kept WHERE kept.tenant_id = source.tenant_id AND kept.id = source.'.self::name($column).')'
+                        : 'source.'.self::name($column), $columns));
+                    DB::insert("INSERT INTO {$childTarget} ({$list}) SELECT {$values} FROM {$childSource} source WHERE tenant_id = ? AND ".$this->ofRecord(self::SOURCE_SCHEMA, $entity, $child), [$tenant, $id]);
                 }
                 $this->putBack($live, $kept, $tenant);
                 if ($kind === 'werkorders') {
                     $this->reconcileWorkOrder($id);
                 }
+                if ($kind === 'artikelen') {
+                    $this->checkComposition($id);
+                }
 
                 return false;
             });
+        } catch (RecordConflict $conflict) {
+            return ['error' => 'conflict', 'message' => 'Terugzetten lukte niet: '.$conflict->getMessage()];
         } catch (QueryException $error) {
             report($error);
 
@@ -299,6 +327,21 @@ final class RecordRestore
     }
 
     /**
+     * The parts of the backup must still be allowed: by now one of them can be composed itself, or the article can be a part
+     * of another one (ADR 0174).
+     *
+     * @throws RecordConflict
+     */
+    private function checkComposition(string $articleId): void
+    {
+        $parts = $this->compositions->partsOf([$articleId])[$articleId] ?? [];
+        $problem = $this->compositions->problem($articleId, Article::query()->whereKey($articleId)->value('is_group') === true, $parts);
+        if ($problem !== null) {
+            throw new RecordConflict($problem);
+        }
+    }
+
+    /**
      * The columns that come back over a live record: in both schemas, minus identity and the entity's protected ones.
      *
      * @param  Entity  $entity
@@ -311,7 +354,7 @@ final class RecordRestore
 
     /**
      * The line tables that exist in the backup too: a backup of an older version can miss a newer table, and then the
-     * live lines stay as they are.
+     * live lines stay as they are (except `emptied`).
      *
      * @param  Entity  $entity
      * @return list<Child>
@@ -319,6 +362,17 @@ final class RecordRestore
     private function children(array $entity): array
     {
         return array_values(array_filter($entity['children'], fn (array $child): bool => $this->shared($child['table']) !== []));
+    }
+
+    /**
+     * The line tables marked `emptied` that the backup does not have.
+     *
+     * @param  Entity  $entity
+     * @return list<Child>
+     */
+    private function emptied(array $entity): array
+    {
+        return array_values(array_filter($entity['children'], fn (array $child): bool => ($child['emptied'] ?? false) && $this->shared($child['table']) === []));
     }
 
     /**
