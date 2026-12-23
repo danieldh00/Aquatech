@@ -90,6 +90,10 @@ final class CreateWorkOrderTool implements McpTool
 
     public function run(array $arguments, McpCall $call): array
     {
+        $off = WorkOrderTarget::moduleOff();
+        if ($off !== null) {
+            return $off;
+        }
         $title = trim((string) preg_replace('/\s+/u', ' ', ToolInput::text($arguments['titel'] ?? null, 200)));
         if ($title === '') {
             return ToolResult::error('Geef een titel voor de werkorder.');

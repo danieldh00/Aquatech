@@ -3,8 +3,10 @@
 namespace App\Domains\Purchasing\Shipments\Transport;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Mail\GraphTransport;
 use App\Domains\Purchasing\Mail\PurchaseOrderMailer;
 use App\Domains\Purchasing\PurchasingConflict;
+use App\Domains\Purchasing\Shipments\ShipmentDocument;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +18,9 @@ use Illuminate\Support\Facades\Mail;
  */
 final class TransportOrderMailer
 {
+    /** Room kept for the PDF of the transport order itself. */
+    private const int OWN_PDF_BYTES = 512 * 1024;
+
     public function __construct(
         private readonly SupplierDirectory $suppliers,
         private readonly CompanyProfile $profile,
@@ -70,6 +75,10 @@ final class TransportOrderMailer
             $recipients = PurchaseOrderMailer::recipients($to ?? $draft['to']);
             if ($recipients === []) {
                 throw new PurchasingConflict('no_address', 'De transporteur heeft geen e-mailadres; vul er een in bij de leverancier of bij het versturen.');
+            }
+            $bytes = ShipmentDocument::query()->where('shipment_id', $locked->shipment_id)->where('with_transport_order', true)->sum('size');
+            if ($locked->shipment_id !== null && $bytes + self::OWN_PDF_BYTES > GraphTransport::MAX_ATTACHMENT_BYTES) {
+                throw new PurchasingConflict('attachments_too_large', 'De gekozen documenten zijn samen '.number_format($bytes / 1024 / 1024, 1, ',', '.').' MB. Er kan hoogstens 2,5 MB mee met de mail: zet bij de documenten een vinkje uit of voeg een kleiner bestand toe.');
             }
             $mailSubject = mb_substr(trim((string) preg_replace('/\s+/', ' ', $subject ?? '')), 0, PurchaseOrderMailer::MAX_SUBJECT);
             $mailText = mb_substr(trim($text ?? ''), 0, PurchaseOrderMailer::MAX_TEXT);

@@ -14,18 +14,22 @@ use Illuminate\Database\Eloquent\Builder;
  * The irrigation plans of a customer under the AVG (Melding: TAK-0188): plans linked to the customer and plans the
  * customer drew with their own account. Exported, and on erasure the name and address (also in the drawing's meta),
  * the background image (a photo or map of the garden) and the customer's review question are erased and the contact
- * details of a submitted drawing are deleted. The drawing itself (areas, sprinklers, zones) stays.
+ * details of a submitted drawing are deleted. The timeline keeps who changed what and when, without the title and the
+ * copies of the drawing, which hold the same name and address. The drawing itself (areas, sprinklers, zones) stays.
  */
 final class PlanPersonData implements PersonDataSource
 {
     private const int EXPORT_LIMIT = 2000;
 
+    /** The title of an erased plan and of the steps in its timeline. */
+    private const string ANONYMOUS_TITLE = 'Ontwerp (verwijderde persoon)';
+
     /** The keys in `data.meta` that hold who and where. */
-    private const array META_KEYS = ['customer', 'address', 'email', 'phone'];
+    private const array META_KEYS = ['name', 'customer', 'address', 'email', 'phone'];
 
     public function tables(): array
     {
-        return ['plans', 'plan_drawing_contacts'];
+        return ['plans', 'plan_drawing_contacts', 'plan_history'];
     }
 
     public function sheets(Customer $customer): array
@@ -60,25 +64,31 @@ final class PlanPersonData implements PersonDataSource
     public function anonymize(Customer $customer): array
     {
         $contacts = PersonScrub::count(DrawingContact::query()->whereIn('plan_id', $this->query($customer)->select('id'))->delete());
+        $history = PlanHistory::query()->whereIn('plan_id', $this->query($customer)->select('id'))
+            ->update(['snapshot' => null, 'title' => self::ANONYMOUS_TITLE, 'summary' => '{}']);
         $count = 0;
         foreach ($this->query($customer)->select(['id', 'data'])->get() as $plan) {
             $data = $plan->data;
             if (isset($data['meta']) && is_array($data['meta'])) {
                 foreach (self::META_KEYS as $key) {
                     if (array_key_exists($key, $data['meta'])) {
-                        $data['meta'][$key] = $key === 'customer' ? CustomerRecordSource::ANONYMOUS_NAME : '';
+                        $data['meta'][$key] = match ($key) {
+                            'name' => self::ANONYMOUS_TITLE,
+                            'customer' => CustomerRecordSource::ANONYMOUS_NAME,
+                            default => '',
+                        };
                     }
                 }
             }
             $plan->forceFill([
-                'title' => 'Ontwerp ('.mb_strtolower(CustomerRecordSource::ANONYMOUS_NAME).')',
+                'title' => self::ANONYMOUS_TITLE,
                 'customer_name' => CustomerRecordSource::ANONYMOUS_NAME, 'address' => '', 'background' => null,
                 'review_question' => '', 'data' => $data,
             ])->save();
             $count++;
         }
 
-        return ['plans' => $count, 'plan_drawing_contacts' => $contacts];
+        return ['plans' => $count, 'plan_drawing_contacts' => $contacts, 'plan_history' => $history];
     }
 
     /**

@@ -68,7 +68,9 @@ final class OrderExportTest extends TestCase
         $this->getJson('/api/purchasing/orders?from=2026-03-05&to=2026-03-05')->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $late);
         $this->getJson('/api/purchasing/orders?to=2026-03-04')->assertOk()->assertJsonPath('total', 0);
-        $this->get('/api/purchasing/orders/export?from=2026-03-05')->assertOk();
+        $export = (string) $this->get('/api/purchasing/orders/export?from=2026-03-05')->assertOk()->getContent();
+        $this->assertContains('2026-03-05', WorkbookText::texts($export));
+        $this->assertNotContains('2026-03-04', WorkbookText::texts($export));
     }
 
     public function test_the_proposal_exports_to_excel(): void

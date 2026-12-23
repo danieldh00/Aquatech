@@ -2,6 +2,7 @@
 
 namespace App\Domains\Klanten\Http;
 
+use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\Debtor;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\Response;
@@ -14,7 +15,7 @@ final class ExportDebtorsController
 {
     private const int MAX_ROWS = 5000;
 
-    public function __invoke(ListDebtorsRequest $request, XlsxWriter $writer): Response
+    public function __invoke(ListDebtorsRequest $request, XlsxWriter $writer, AuditLog $audit): Response
     {
         $debtors = ListDebtorsController::filtered($request)->orderByDesc('number')->limit(self::MAX_ROWS)->get();
         $totals = ListDebtorsController::totalsOf(array_values($debtors->map(static fn (Debtor $debtor): string => $debtor->id)->all()));
@@ -34,6 +35,8 @@ final class ExportDebtorsController
             'header' => ['Nummer', 'Naam', 'Contactpersoon', 'Adres', 'E-mail', 'Telefoon', 'Btw-nummer', 'Bron', 'Facturen', 'Openstaand', 'Laatste factuur'],
             'rows' => $rows,
         ]]);
+
+        $audit->record('klanten.debtors_exported', $request->user()?->id, ['rows' => count($rows)]);
 
         return new Response($bytes, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
