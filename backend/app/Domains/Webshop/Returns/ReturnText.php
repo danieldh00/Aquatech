@@ -12,7 +12,7 @@ use App\Domains\Mail\MailTexts;
  * and the customer's explanation, the return address, and on completion the credit note.
  * `tests/Unit/Pariteit/RetourmailTest.php` holds it to the old output.
  *
- * @phpstan-type MailedReturn array{number: string, status: string, order_number: string, name: string, email: string, reason: string, note: ?string, decision_note: ?string, lines: list<array{code: string, name: string, requested_qty: int, qty: int}>, return_address: string, credit: array{number: string, status: string}|null}
+ * @phpstan-type MailedReturn array{number: string, status: string, order_number: string, name: string, email: string, reason: string, note: ?string, decision_note: ?string, lines: list<array{code: string, name: string, requested_qty: int, qty: int}>, return_address: string, credit: array{number: string, status: string, several?: bool}|null}
  */
 final class ReturnText
 {

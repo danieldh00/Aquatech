@@ -112,7 +112,7 @@ final class WebReturnCreditor
 
     /**
      * Per line of the invoice how much to credit: the returned pieces by code, in invoice order. The lines without a code
-     * follow when no piece is left: the deposit and the rounding of this invoice, and the shipping only for a private
+     * follow when no piece is left: the deposit settled on this invoice, and the shipping only for a private
      * customer who keeps nothing of the order at all.
      *
      * @param  array<string, int>  $wanted  upper-case code => hundredths returned and not credited yet
@@ -126,10 +126,9 @@ final class WebReturnCreditor
         return function (InvoiceLine $line, int $left) use (&$wanted, &$keepsPieces, &$piecesLeft, $private): int {
             $code = mb_strtoupper((string) $line->code);
             if ($code === '') {
-                $settles = $line->is_deposit || $line->description === InvoiceText::get('unit_rounding');
                 $shipping = $private && ! $keepsPieces && $line->revenue_group === 'overig';
 
-                return ! $piecesLeft && ($settles || $shipping) ? $left : 0;
+                return ! $piecesLeft && ($line->is_deposit || $shipping) ? $left : 0;
             }
             $take = min($left, $wanted[$code] ?? 0);
             $wanted[$code] = ($wanted[$code] ?? 0) - $take;

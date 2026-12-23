@@ -197,18 +197,29 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
 
+/** The moment of the last downloaded file for this period: only its invoices can be marked as exported. */
+const exportedAt = ref<string | null>(null)
+watch([exportFrom, exportTo, exportOnlyNew], () => {
+  exportedAt.value = null
+})
+
 async function exportPeriod(): Promise<void> {
   exportDone.value = null
   await exporting.run(async () => {
-    saveFile(await downloadInvoiceExport({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }))
+    const file = await downloadInvoiceExport({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value })
+    saveFile(file)
+    exportedAt.value = file.exportedAt
   })
 }
 
 async function markExported(): Promise<void> {
+  const moment = exportedAt.value
+  if (moment === null) return
   exportDone.value = null
-  const done = await exporting.run(() => markInvoicesExported({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }))
+  const done = await exporting.run(() => markInvoicesExported({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }, moment))
   if (done) {
-    exportDone.value = 'De facturen in deze periode staan als geëxporteerd.'
+    exportedAt.value = null
+    exportDone.value = 'De facturen uit het gedownloade bestand staan als geëxporteerd.'
     void load()
   }
 }
@@ -347,6 +358,7 @@ async function mailSelected(): Promise<void> {
     >
       <b>{{ selected.length }} geselecteerd</b>
       <UiButton
+        v-if="can('facturen.bewerken')"
         class="small"
         variant="primary"
         :disabled="sendable.length === 0 || sendable.length > MAX_BULK_MAIL"
@@ -566,6 +578,8 @@ async function mailSelected(): Promise<void> {
       <UiButton
         v-if="can('facturen.boekhouding')"
         variant="ghost"
+        :disabled="exportedAt === null"
+        :title="exportedAt === null ? 'Download eerst de Excel van deze periode' : undefined"
         :busy="exporting.busy.value"
         @click="markExported"
       >

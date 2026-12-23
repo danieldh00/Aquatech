@@ -5,4 +5,8 @@
    `quote-to-order.md` and `customers.md`.
 2. **Builder's choices:** an order with any shipment is not cancelled but returned; a refund Mollie does not answer about
    stays requested instead of failed.
-3. **Still to come in this PR:** TAK-0382 (invoices), after TAK-0380/0381 are on develop.
+3. **TAK-0382:** all 18 findings on invoices, each with a test. Details in `docs/features/invoices.md`. Orders made from a
+   quote are now in prices excl. VAT, like the quote; the customer pages keep showing a private customer prices incl. VAT.
+4. **What not:** a partial return of an order whose invoice is mostly settled by a deposit can still be more than that
+   invoice; the credit note then stays a draft for a person to check.
+5. **After the release:** nothing on the server; migration 0662 only replaces an index.

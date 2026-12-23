@@ -37,13 +37,15 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can } from '@/session'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 import InvoiceCustomerCard from './InvoiceCustomerCard.vue'
 import InvoiceFinalBlock from './InvoiceFinalBlock.vue'
-import { blankLine, newLineKey, type InvoiceForm, type LineForm } from './invoice-form'
+import { blankLine, filled, newLineKey, type InvoiceForm, type LineForm } from './invoice-form'
 import InvoiceLinesCard from './InvoiceLinesCard.vue'
 import InvoiceMailDialog from './InvoiceMailDialog.vue'
 import InvoiceTotalsCard from './InvoiceTotalsCard.vue'
@@ -93,6 +95,8 @@ const form: InvoiceForm = reactive({
 })
 const lines = ref<LineForm[]>([])
 const reverseChargeAllowed = ref(false)
+const guard = provideUnsavedGuard()
+const typed = useDirtyBlock('Factuur', () => [form, lines.value])
 
 const saving = useSubmit()
 const acting = useSubmit()
@@ -142,7 +146,9 @@ function fill(source: Invoice): void {
     unit: line.unit ?? '',
     vat_rate: String(line.vat_rate),
     revenue_group: line.revenue_group ?? 'producten',
+    is_deposit: line.is_deposit ?? false,
   }))
+  typed.markClean()
 }
 
 /** A new invoice date or payment term makes the expiry date follow again: an own expiry date is cleared. */
@@ -154,11 +160,6 @@ function setInvoiceDate(value: string): void {
 function setPaymentDays(value: string): void {
   form.payment_days = value
   form.due_date = ''
-}
-
-/** Whether a line goes to the server: a line without a description is not filled in yet. */
-function filled(line: { description: string }): boolean {
-  return line.description.trim() !== ''
 }
 
 /** The discount in cents or basis points; undefined when the text cannot be read. */
@@ -209,6 +210,7 @@ function draft(): Draft {
         unit_price_cents: inputToHundredths(line.price) ?? 0,
         vat_rate: Number(line.vat_rate),
         revenue_group: line.revenue_group,
+        is_deposit: line.is_deposit,
       })),
   }
 }
@@ -224,6 +226,7 @@ async function load(id: string): Promise<void> {
   if (id === 'nieuw') {
     invoice.value = null
     lines.value = [blankLine()]
+    typed.markClean()
     loading.value = false
     schedulePreview()
     return
@@ -256,7 +259,9 @@ function schedulePreview(): void {
   clearTimeout(previewTimer)
   previewTimer = setTimeout(() => {
     const current = ++previewNumber
-    previewInvoice(draft())
+    const asked = draft()
+    // A line whose description is still to be typed counts already.
+    previewInvoice({ ...asked, lines: asked.lines.map((line) => ({ ...line, description: line.description.trim() === '' ? '-' : line.description })) })
       .then((result) => {
         if (current === previewNumber) preview.value = result
       })
@@ -298,8 +303,22 @@ function clearCustomer(): void {
   form.vat_reverse_charge = false
 }
 
+/** The keys of the lines of the last save, in the order the server saw them. */
+let sentKeys: number[] = []
+
+/** The message for a field; the server counts only the lines that were sent, the screen has the empty rows as well. */
+function lineFieldError(field: string): string | undefined {
+  const own = unreadable.value[field]
+  const place = /^lines\.(\d+)\.(.+)$/.exec(field)
+  if (own !== undefined || place === null) return own ?? saving.fieldError(field)
+  const sent = sentKeys.indexOf(lines.value[Number(place[1])]?.key ?? 0)
+  return sent < 0 ? undefined : saving.fieldError(`lines.${String(sent)}.${String(place[2])}`)
+}
+
 async function save(): Promise<Invoice | null> {
+  sentKeys = []
   if (saving.refuse(unreadable.value)) return null
+  sentKeys = lines.value.filter(filled).map((line) => line.key)
   const holder: { saved: Invoice | null } = { saved: null }
   const ok = await saving.run(async () => {
     holder.saved = isNew.value ? await createInvoice(draft()) : await updateInvoice(String(route.params.id), draft())
@@ -307,6 +326,7 @@ async function save(): Promise<Invoice | null> {
   const result = holder.saved
   if (!ok || result === null) return null
   invoice.value = result
+  typed.markClean()
   if (isNew.value) await router.replace({ name: 'invoice', params: { id: result.id } })
   else fill(result)
   notice.value = 'Opgeslagen.'
@@ -332,7 +352,9 @@ async function remove(): Promise<void> {
   if (current === null) return
   const ok = await acting.run(() => deleteInvoice(current.id))
   confirmDelete.value = false
-  if (ok) await router.push({ name: 'invoices' })
+  if (!ok) return
+  typed.markClean()
+  await router.push({ name: 'invoices' })
 }
 
 async function pdf(): Promise<void> {
@@ -355,12 +377,22 @@ async function credit(): Promise<void> {
 
 const paidDate = ref(today())
 
-async function markPaid(paid: boolean): Promise<void> {
+/** Asks first when the customer paid online: open again means that reminders go out and the customer can pay twice. */
+const confirmReopen = ref(false)
+
+async function reopen(): Promise<void> {
+  const via = invoice.value?.paid_via ?? null
+  if (via !== null && via !== 'handmatig') confirmReopen.value = true
+  else await markPaid(false)
+}
+
+async function markPaid(paid: boolean, confirmed = false): Promise<void> {
   const current = invoice.value
   if (current === null) return
   const ok = await acting.run(async () => {
-    invoice.value = await setInvoicePaid(current.id, paid, paid ? paidDate.value : null, !paid && current.paid_via !== null && current.paid_via !== 'handmatig')
+    invoice.value = await setInvoicePaid(current.id, paid, paid ? paidDate.value : null, confirmed)
   })
+  confirmReopen.value = false
   if (ok) notice.value = paid ? 'Gemarkeerd als betaald.' : 'Staat weer open.'
 }
 
@@ -451,7 +483,7 @@ async function send(): Promise<void> {
             <UiButton
               v-else-if="invoice.kind === 'factuur' && can('facturen.bewerken')"
               :busy="acting.busy.value"
-              @click="markPaid(false)"
+              @click="reopen"
             >
               Weer openzetten
             </UiButton>
@@ -634,7 +666,7 @@ async function send(): Promise<void> {
           v-model:lines="lines"
           v-model:form="form"
           :amounts="preview?.lines"
-          :field-error="(field) => unreadable[field] ?? saving.fieldError(field)"
+          :field-error="lineFieldError"
         />
       </UiEditArea>
     </template>
@@ -671,6 +703,31 @@ async function send(): Promise<void> {
       </UiButton>
     </template>
   </UiDialog>
+
+  <UiDialog
+    v-model:open="confirmReopen"
+    title="Online betaalde factuur weer openzetten?"
+  >
+    <p>De klant heeft deze factuur online betaald. Zet je hem weer open, dan kan de klant hem opnieuw betalen en krijgt hij weer herinneringen.</p>
+    <template #actions>
+      <UiButton @click="confirmReopen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="danger"
+        :busy="acting.busy.value"
+        @click="markPaid(false, true)"
+      >
+        Weer openzetten
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 
   <InvoiceMailDialog
     v-model:open="mailOpen"

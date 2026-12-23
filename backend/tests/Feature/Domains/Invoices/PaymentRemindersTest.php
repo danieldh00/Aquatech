@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Invoices;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\Payments\InvoicePaymentGateway;
 use App\Domains\Invoices\Reminders\InvoiceReminder;
@@ -90,6 +91,18 @@ final class PaymentRemindersTest extends TestCase
         $late = $this->finalInvoice('2026-05-01');
         $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round($due->addDays(25)));
         $this->assertSame(['aanmaning' => 'verstuurd', 'herinnering' => 'overgeslagen'], InvoiceReminder::query()->where('invoice_id', $late)->pluck('status', 'step_key')->sortKeys()->all());
+    }
+
+    public function test_the_reminder_asks_what_is_left_after_a_partial_credit(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        $lifecycle = app(InvoiceLifecycle::class);
+        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($id), static fn (): int => 40, [], 'Test', null);
+        $this->assertNotNull($credit);
+        $lifecycle->finalize($credit, null);
+
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-22')));
+        Mail::assertQueued(PaymentReminderMail::class, fn (PaymentReminderMail $mail): bool => str_contains($mail->text, '72,60') && ! str_contains($mail->text, '121,00'));
     }
 
     public function test_paid_opted_out_without_address_and_after_the_stop_nothing_is_mailed(): void

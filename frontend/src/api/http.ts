@@ -264,7 +264,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
    * the server makes on request (a shipping label); it carries the CSRF header like any other write, and may carry a
    * JSON `body` (the labels to print).
    */
-  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>, body?: unknown): Promise<{ blob: Blob; filename: string }> {
+  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>, body?: unknown): Promise<{ blob: Blob; filename: string; headers: Headers }> {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
       throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
     }
@@ -279,7 +279,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
       throw errorFromResponse(path, response.status, payload)
     }
     const named = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')
-    return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx' }
+    return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx', headers: response.headers }
   }
 
   return { request, download, prefetch, setAuthFailureHandler }

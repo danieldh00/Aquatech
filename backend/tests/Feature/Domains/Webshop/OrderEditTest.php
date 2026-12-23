@@ -16,6 +16,7 @@ use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -173,6 +174,8 @@ final class OrderEditTest extends TestCase
         $original = Invoice::query()->where('web_order_id', $id)->firstOrFail();
         $this->assertNull($original->web_order_change_id);
 
+        // The addition comes weeks later: its invoice has the date and the payment term of today.
+        $this->travel(40)->days();
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
         $this->assertSame(Invoice::PAID, Invoice::query()->whereKey($original->id)->value('status'));
 
@@ -184,6 +187,7 @@ final class OrderEditTest extends TestCase
         $this->assertCount(1, $invoice->lines);
         $this->assertSame('PIJP-32', $invoice->lines->firstOrFail()->code);
         $this->assertSame(1210, $invoice->total_cents);
+        $this->assertSame(CarbonImmutable::now('Europe/Amsterdam')->toDateString(), $invoice->invoice_date->toDateString());
         $this->assertSame($original->total_cents + $invoice->total_cents, DB::table('web_orders')->where('id', $id)->value('total_incl_cents'));
         $this->assertSame('Webshopbestelling '.WebOrder::query()->findOrFail($id)->number.' (aanvulling)', $invoice->reference);
 

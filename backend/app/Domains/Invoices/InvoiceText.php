@@ -28,7 +28,6 @@ final class InvoiceText
         'unknown_article' => 'Een artikel op regel :line bestaat niet.',
         'no_email' => 'Vul een e-mailadres in.',
         'web_order_line' => 'Verzendkosten (:method)',
-        'unit_rounding' => 'Afronding stuksprijzen',
         'deposit_deducted' => 'Af: aanbetaling offerte :number (:rate% btw)',
         'shipping_pickup' => 'afhalen',
     ];
