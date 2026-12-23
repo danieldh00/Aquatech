@@ -139,14 +139,14 @@ function onArticleInput(): void {
   }, PAUSE_MS)
 }
 
-/** Adds the article as a material line of 1; the same article again raises its quantity. */
+/** Adds the article as a material line of 1, at the price of the server; the same article again raises its quantity. */
 function addArticle(hit: ArticleHit): void {
   const existing = lines.value.find((line) => line.article_id === hit.id)
   if (existing !== undefined) {
     existing.quantity = String(Number(existing.quantity) + 1)
     unreadable.value.delete(existing)
   }
-  else lines.value.push({ article_id: hit.id, code: hit.code, description: hit.name, quantity: '1', unit: hit.unit, unit_price_cents: hit.unit_price_cents, vat_rate: hit.vat_rate, section: 'materiaal' })
+  else lines.value.push({ article_id: hit.id, code: hit.code, description: hit.name, quantity: '1', unit: hit.unit, unit_price_cents: hit.unit_price_cents, price_manual: false, vat_rate: hit.vat_rate, section: 'materiaal' })
   searchNumber++
   articleHits.value = []
   articleText.value = ''

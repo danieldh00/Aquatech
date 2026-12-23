@@ -14,7 +14,6 @@
     "app/Domains/Klanten/CustomerReferences.php: DB::table($table)->whereIn($column, $customerIds)->distinct()->pluck($column) as $id",
     "app/Domains/Klanten/CustomerReferences.php: DB::table($table)->whereIn($column, $debtorOwner->keys()->all())->distinct()->pluck($column) as $debtorId",
     "app/Domains/Klanten/CustomerReferences.php: DB::table('debtors')->whereIn('customer_id', $customerIds)->pluck('customer_id', 'id')",
-    "app/Domains/Quotes/DocumentKind.php: DB::table($table)->where($table.'.id', $id)->selectRaw(self::SQL[$table].' as sales_kind')->value('sales_kind')",
     "app/Domains/ServiceRequests/Season/SeasonReminderMail.php: DB::table('season_reminders_sent')->where('id', $this->claimId)->where('skipped', false)->delete()",
     "app/Domains/ServiceRequests/Season/SeasonReminders.php: DB::table('season_reminders_sent')->where('id', $claim)->delete()",
     "app/Domains/Team/UserAccess.php: DB::table(is_string($table) ? $table : 'sessions')->where('user_id', $user->id)->delete()",

@@ -143,6 +143,21 @@ final class QuoteInstalmentsTest extends TestCase
         $this->assertStringNotContainsString('ermijn', (string) $public);
     }
 
+    public function test_a_copy_keeps_a_payment_moment_that_was_removed_from_the_settings(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/quotes/payment-schedules', $this->schedules())->assertOk();
+        $id = $this->id($this->draft());
+        $this->putJson('/api/quotes/payment-schedules', ['moments' => [], 'schedules' => [], 'defaults' => ['handel' => null, 'installatie' => null], 'material_days' => 5])->assertOk();
+
+        $copy = $this->postJson("/api/quotes/{$id}/copy")->assertCreated()->assertJsonPath('payment_plan.rows.1.moment_name', 'Na keuring')->json('id');
+        $this->assertIsString($copy);
+        // The copy can be saved with that moment, a new quote cannot get it.
+        $plan = $this->plan([5000, 5000], ['akkoord', 'keuring']);
+        $this->putJson("/api/quotes/{$copy}", [...$this->draft(), 'payment_plan' => $plan])->assertOk();
+        $this->postJson('/api/quotes', [...$this->draft(), 'payment_plan' => $plan])->assertUnprocessable();
+    }
+
     public function test_the_acceptance_mails_the_first_payment_request_and_the_rest_adds_up_to_the_quote(): void
     {
         $this->actingAs(User::factory()->admin()->create());

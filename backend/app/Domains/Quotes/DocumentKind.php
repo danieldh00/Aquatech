@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -67,7 +68,7 @@ final class DocumentKind
      */
     public static function find(string $table, string $id): string
     {
-        $kind = DB::table($table)->where($table.'.id', $id)->selectRaw(self::SQL[$table].' as sales_kind')->value('sales_kind');
+        $kind = DB::table($table)->where($table.'.tenant_id', app(Tenancy::class)->id())->where($table.'.id', $id)->selectRaw(self::SQL[$table].' as sales_kind')->value('sales_kind');
 
         return $kind === Quote::INSTALLATION ? Quote::INSTALLATION : Quote::TRADE;
     }

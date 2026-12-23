@@ -83,7 +83,7 @@ describe('Snelle offerte', () => {
     await pause()
     await wrapper.findAll('button').find((button) => button.text().includes('Pop-up 1804'))?.trigger('click')
     await pause()
-    expect(previews[previews.length - 1]).toMatchObject({ kind: 'handel', lines: [{ unit_price_cents: 1000 }] })
+    expect(previews[previews.length - 1]).toMatchObject({ kind: 'handel', lines: [{ unit_price_cents: 1000, price_manual: false }] })
 
     await wrapper.get('select').setValue('installatie')
     await flushPromises()
