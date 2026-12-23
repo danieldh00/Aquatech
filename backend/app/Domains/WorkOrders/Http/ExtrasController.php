@@ -42,17 +42,15 @@ final class ExtrasController
     }
 
     /**
-     * POST /api/workorders/{workOrder}/extras. A line of who decides is approved at once, so it is billed like after a decision.
+     * POST /api/workorders/{workOrder}/extras. A line of who decides is approved at once, but billed only on the button: the screen
+     * adds an article with quantity 1 and the real quantity and price follow.
      */
-    public function store(ExtraRequest $request, WorkOrder $workOrder, WorkOrderInvoicer $invoicer): JsonResponse
+    public function store(ExtraRequest $request, WorkOrder $workOrder): JsonResponse
     {
         $user = self::user($request);
         $extra = $this->extras->add($workOrder, $request->extraInput(), $user, $user->hasRight(self::DECIDES));
         if ($extra->wasRecentlyCreated) {
             $this->audit->record('meerwerk_toegevoegd', $user->id, ['werkorder' => $workOrder->number, 'soort' => $extra->kind, 'aantal' => $extra->quantity_hundredths / 100]);
-            if ($extra->status === WorkOrderExtra::APPROVED) {
-                $this->draftInvoice($workOrder, $user, $invoicer);
-            }
         }
 
         return $this->block($workOrder, $user, $extra->wasRecentlyCreated ? 201 : 200);
@@ -103,17 +101,12 @@ final class ExtrasController
         $this->extras->decide($workOrder, $decision, $request->decisions(), $user);
         $this->audit->record('meerwerk_besluit', $user->id, ['werkorder' => $workOrder->number, 'besluit' => $decision, 'regels' => count($request->decisions())]);
         if ($decision !== WorkOrderExtras::KEEP) {
-            $this->draftInvoice($workOrder, $user, $invoicer);
+            if ($invoicer->draftAfterDecision($workOrder, $user) !== null) {
+                $this->audit->record('factuur_concept_uit_werkorder', $user->id, ['werkorder' => $workOrder->number, 'automatisch' => true]);
+            }
         }
 
         return $this->block($workOrder, $user);
-    }
-
-    private function draftInvoice(WorkOrder $workOrder, User $user, WorkOrderInvoicer $invoicer): void
-    {
-        if ($invoicer->draftAfterDecision($workOrder, $user) !== null) {
-            $this->audit->record('factuur_concept_uit_werkorder', $user->id, ['werkorder' => $workOrder->number, 'automatisch' => true]);
-        }
     }
 
     private function block(WorkOrder $workOrder, User $user, int $status = 200): JsonResponse

@@ -9,6 +9,7 @@ import { refreshSession, resetSessionForTests } from '@/session'
 import ProjectResultatenView from '../ProjectResultatenView.vue'
 import WerkorderNacalculatie from '../WerkorderNacalculatie.vue'
 import WerkorderView from '../WerkorderView.vue'
+import WorkOrderArticleSearch from '../WorkOrderArticleSearch.vue'
 import WorkOrderExtrasCard from '../WorkOrderExtrasCard.vue'
 
 /** The money screens of a work order (ADR 0170): Meerwerk, nacalculatie, the source of a new one and the result per project. */
@@ -124,6 +125,27 @@ describe('money of a work order', () => {
     // Once for the price that was saved on leaving the field, once for the approval.
     expect(calls.map((call) => call.method)).toEqual(['GET', 'POST', 'POST'])
     expect(wrapper.emitted('changed')).toHaveLength(2)
+  })
+
+  it('ticks a line the administrator adds after the job, and bills it with the quantity filled in afterwards', async () => {
+    const approved = { ...officeBlock.data[0], status: 'goedgekeurd', status_label: 'Goedgekeurd' }
+    const changed = { ...officeBlock, data: [{ ...approved, quantity_hundredths: 1000 }] }
+    const calls = stub({
+      [`GET /api/workorders/${ID}/extras`]: [200, { ...officeBlock, data: [] }],
+      [`POST /api/workorders/${ID}/extras`]: [201, { ...officeBlock, data: [approved] }],
+      [`POST /api/workorders/${ID}/extras/decide`]: [200, changed],
+    })
+    const wrapper = mount(WorkOrderExtrasCard, { attachTo: document.body, props: { workOrder: parsed() } })
+    await flushPromises()
+    wrapper.getComponent(WorkOrderArticleSearch).vm.$emit('pick', { id: ARTICLE, code: 'KBI.20.12', name: 'Knie', unit: 'st', article_price_cents: 250, free: '5' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nog niet op de factuur')
+    await wrapper.get('input[aria-label="Aantal Knie"]').setValue('10')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(true)
+    await wrapper.findAll('button').find((button) => button.text() === 'Goedkeuren, op de factuur')?.trigger('click')
+    await flushPromises()
+    expect(calls[calls.length - 1]?.body).toEqual({ decision: 'goedkeuren', lines: [{ id: EXTRA, quantity_hundredths: 1000, unit_price_cents: 250 }] })
   })
 
   it('keeps a line unticked, and what was typed elsewhere, when another line is saved', async () => {

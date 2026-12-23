@@ -123,9 +123,10 @@ final class WorkOrderExtrasTest extends TestCase
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
         $this->assertSame(1, DB::table('invoices')->count());
 
-        // The administrator's own line is approved at once, so it gets its draft at once too (Melding: TAK-0422).
-        $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated()
-            ->assertJsonPath('data.0.status', 'goedgekeurd')->assertJsonPath('data.0.invoiced', true);
+        // The administrator's own line is approved at once, and waits for the button with its quantity and price open.
+        $added = $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated()
+            ->assertJsonPath('data.0.status', 'goedgekeurd')->assertJsonPath('data.0.invoiced', false);
+        $this->decide($id, 'goedkeuren', [['id' => $this->lineOf($added, 'artikel')['id']]])->assertOk()->assertJsonPath('data.0.invoiced', true);
         $second = DB::table('invoices')->where('work_order_id', $id)->where('source', 'meerwerk')->value('id');
         $this->assertIsString($second);
         $this->assertSame('meerwerk', DB::table('invoices')->where('id', $second)->value('source'));
@@ -139,14 +140,30 @@ final class WorkOrderExtrasTest extends TestCase
         $this->assertSame(6400, (int) DB::table('invoices')->sum('excl_cents'));
     }
 
-    public function test_lines_added_one_after_the_other_come_on_one_draft_and_keep_what_the_office_changed(): void
+    public function test_an_article_added_after_the_invoice_is_billed_with_the_quantity_and_price_filled_in_afterwards(): void
     {
         $id = $this->workOrder(['steps' => [['title' => 'Aanleg', 'hours' => 1]]]);
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
-        $line = ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100];
-        $this->postJson($this->url($id), $line)->assertCreated();
+
+        // What the screen does: add one, fill in the numbers, then "Goedkeuren, op de factuur" (Melding: TAK-0422).
+        $added = $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated();
+        $line = $this->lineOf($added, 'artikel')['id'];
+        $this->decide($id, 'opslaan', [['id' => $line, 'quantity_hundredths' => 1000, 'unit_price_cents' => 350]])->assertOk()->assertJsonPath('data.0.invoiced', false);
+        $this->assertSame(0, DB::table('invoices')->where('source', 'meerwerk')->count());
+        $this->decide($id, 'goedkeuren', [['id' => $line]])->assertOk()->assertJsonPath('data.0.invoiced', true);
+
+        $draft = DB::table('invoices')->where('source', 'meerwerk')->sole();
+        $this->assertSame(3500, $draft->excl_cents);
+        $this->assertSame(1000, DB::table('invoice_lines')->where('invoice_id', $draft->id)->where('code', 'KOP-25')->value('quantity_hundredths'));
+    }
+
+    public function test_lines_approved_one_after_the_other_come_on_one_draft_and_keep_what_the_office_changed(): void
+    {
+        $id = $this->workOrder(['steps' => [['title' => 'Aanleg', 'hours' => 1]]]);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->addAndApprove($id, 100);
         DB::table('invoices')->where('source', 'meerwerk')->update(['notes' => 'Zoals besproken']);
-        $this->postJson($this->url($id), [...$line, 'quantity_hundredths' => 200])->assertCreated()->assertJsonPath('data.1.invoiced', true);
+        $this->addAndApprove($id, 200);
 
         $draft = DB::table('invoices')->where('source', 'meerwerk')->sole();
         $this->assertSame([1200, 'Zoals besproken'], [$draft->excl_cents, $draft->notes]);
@@ -154,18 +171,22 @@ final class WorkOrderExtrasTest extends TestCase
 
         // A final invoice never changes: the next line starts a new draft.
         DB::table('invoices')->where('id', $draft->id)->update(['status' => 'definitief', 'number' => 'F-1']);
-        $this->postJson($this->url($id), $line)->assertCreated();
+        $this->addAndApprove($id, 100);
         $this->assertSame([400, 1200], DB::table('invoices')->where('source', 'meerwerk')->orderBy('excl_cents')->pluck('excl_cents')->all());
 
         // A discount the office gave on the draft is not taken from what comes later.
         DB::table('invoices')->where('source', 'meerwerk')->where('status', 'concept')->update(['discount_bp' => 1000]);
-        $this->postJson($this->url($id), $line)->assertCreated();
+        $this->addAndApprove($id, 100);
         $this->assertSame(3, DB::table('invoices')->where('source', 'meerwerk')->count());
+    }
 
-        // What an installer adds is not approved yet, so nothing is billed.
-        $this->actingAs($this->installer);
-        $this->postJson($this->url($id), $line)->assertCreated();
-        $this->assertSame(3, DB::table('invoices')->where('source', 'meerwerk')->count());
+    /** Adds an article as the administrator and presses "Goedkeuren, op de factuur" for it. */
+    private function addAndApprove(string $id, int $quantity): void
+    {
+        $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => $quantity])->assertCreated();
+        $line = DB::table('work_order_extras')->where('work_order_id', $id)->whereNull('invoice_id')->value('id');
+        $this->assertIsString($line);
+        $this->decide($id, 'goedkeuren', [['id' => $line]])->assertOk();
     }
 
     public function test_meerwerk_after_an_invoice_made_on_the_quote_is_billed_once(): void

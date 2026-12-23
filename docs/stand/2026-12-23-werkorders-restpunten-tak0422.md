@@ -1,7 +1,7 @@
 # Work orders: leftovers of the release review (TAK-0422)
 
 1. **What is there:** discount lines of the quote no longer block the nacalculatie, Meerwerk of the administrator after the
-   invoice gets a draft at once, work orders of guest orders are in the AVG export, erasure and retention, a restored work order
+   invoice joins the open draft on "Goedkeuren, op de factuur", work orders of guest orders are in the AVG export, erasure and retention, a restored work order
    and its sales order never both hold the material, and Resultaat per project reads with a fixed number of queries. The
    sixth point (planned material billed next to a sales order) was already solved in PR 1218.
 2. **What not:** free text of a work order (title, instructions, handover notes, Meerwerk and booking notes) stays after

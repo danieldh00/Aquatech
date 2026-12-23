@@ -645,6 +645,17 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->assertReserved(4.0);
     }
 
+    public function test_a_guest_with_only_a_work_order_made_by_hand_is_erased_and_logged(): void
+    {
+        $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Reparatie', 'customer' => ['name' => 'Jan Tuin', 'email' => 'hand@example.nl']])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+
+        $this->postJson('/api/customers/guest-anonymize', ['email' => 'hand@example.nl', 'confirm' => 'hand@example.nl', 'password' => 'password'])
+            ->assertOk()->assertJsonPath('counts.work_orders', 1);
+        $this->assertNotSame('Jan Tuin', DB::table('work_orders')->where('id', $id)->value('customer_name'));
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'klanten.guest_erased')->count());
+    }
+
     public function test_the_work_order_of_a_guest_order_is_exported_and_erased_with_the_guest(): void
     {
         $make = function (string $email): string {
