@@ -43,7 +43,7 @@ final class SensitiveDataTest extends TestCase
     private const array QUERY = [
         'api/admin/archive/list' => 'kind=offertes', 'api/articles/specs/export' => 'category_id={category}', 'api/document-chain' => 'kind=quote&id={quote}',
         'api/orderpick/receipts/lookup' => 'code=TEST', 'api/stock-counts/{count}/blind-lines' => 'location=', 'api/worklog' => 'from=2026-01-01&to=2026-01-31',
-        'api/worklog.xlsx' => 'from=2026-01-01&to=2026-01-31', 'api/workorders/{workOrder}/extras/articles' => 'q=TEST',
+        'api/worklog.xlsx' => 'from=2026-01-01&to=2026-01-31', 'api/webshop/sales-shipments/defaults' => 'web_order_id={order}', 'api/workorders/{workOrder}/extras/articles' => 'q=TEST',
     ];
 
     /**
