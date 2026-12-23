@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { checkMigrationNumbers } = require('./migration-numbers');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const CHANGES_DIR = path.join(REPO_ROOT, 'changes');
@@ -197,6 +198,9 @@ function applyFragments(options = {}) {
   return versions;
 }
 
+/** A fragment with release notes; README.md explains them. */
+const FRAGMENT_PATH = /^changes\/(?!README\.md$)[^/]+\.md$/;
+
 /** Terms that surely concern staff only (Beheer → …, Uitbesteden); an item about them without rights is seen by customers too. The planner is deliberately not here: the public drawing planner is for customers too. */
 const STAFF_TERMS = /Beheer\s*(?:→|>)\s*\w+|Uitbesteden/i;
 
@@ -274,11 +278,12 @@ function evaluatePullRequest(change) {
   for (const file of change.files) {
     if (file.status === 'R' && file.similarity === 100) continue; // only moved, content unchanged
     if (file.audienceOnly && file.name === GENERATED.releases) continue; // only the audience (for:) of existing items changes
+    if (file.status === 'M' && FRAGMENT_PATH.test(file.name)) problems.push(`${file.name} staat al op de basisbranch en kan intussen uitgebracht zijn; zet de aanvulling in een eigen bestand changes/<naam>.md.`);
     if (forbidden.includes(file.name)) problems.push(`${file.name} wordt na het mergen automatisch bijgewerkt; haal deze wijziging uit de PR en zet de notes in changes/<naam>.md.`);
   }
   if (change.versionLineChanged) problems.push(`Het versienummer in ${GENERATED.version} wordt na het mergen automatisch verhoogd; haal die wijziging uit de PR.`);
   const appChanged = change.files.some((file) => APP_PATHS.some((prefix) => file.name.startsWith(prefix)) && !forbidden.includes(file.name));
-  const hasFragment = change.files.some((file) => file.status !== 'D' && /^changes\/(?!README\.md$)[^/]+\.md$/.test(file.name));
+  const hasFragment = change.files.some((file) => file.status !== 'D' && FRAGMENT_PATH.test(file.name));
   if (appChanged && !hasFragment && !change.labels.includes('geen-releasenotes')) {
     problems.push('Voeg een bestand changes/<naam>.md toe met de releasenotes (zie changes/README.md), of geef de PR het label "geen-releasenotes" als er niets te melden is.');
   }
@@ -318,7 +323,9 @@ function checkPullRequest(baseRef) {
     releasesEntry.audienceOnly = audienceOnlyChange(baseText, git('show', `HEAD:${releasesEntry.name}`));
   }
   const labels = JSON.parse(process.env.PR_LABELS || '[]');
-  return [...evaluatePullRequest({ files, versionLineChanged, labels }), ...checkFragments()];
+  // Here because this check runs on every push to a pull request, also when the tests are skipped, and is required.
+  const ownBranch = process.env.HEAD_REF || git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+  return [...evaluatePullRequest({ files, versionLineChanged, labels }), ...checkFragments(), ...checkMigrationNumbers({ cwd: REPO_ROOT, ownBranch })];
 }
 
 if (require.main === module) {

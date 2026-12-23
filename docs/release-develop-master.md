@@ -44,8 +44,10 @@ turns auto-merge on, or merges it at once when all checks are already green.
   the history, so nearly every later change conflicts. Make one commit with the files of `master` and two parents,
   `git commit-tree origin/master^{tree} -p origin/master -p <released develop commit>`, and bring it to `master` in a PR
   without file changes, merged with a merge commit. The next run of `release.yml` merges `master` back into `develop`.
-- **Only a file in `changes/`**: a released fragment was edited on `develop` afterwards. Put the released text back on
-  `develop` and move the addition to an own fragment.
+- **Only a file in `changes/`**: a released fragment was edited on `develop` afterwards. Delete that fragment
+  on `develop` and put the addition in an own fragment (the check `version-must-increase` refuses every edit of it, also one
+  that restores the text). An older commit of `develop` from before that repair is no problem:
+  the gate leaves the fragment out as `develop` did, puts a merge of `master` on the release branch and lists the file in the PR.
 - Anything else: a builder resolves it.
 
 ## Revert
@@ -57,3 +59,5 @@ turns auto-merge on, or merges it at once when all checks are already green.
 ## Test round
 Changes that are `done` without an approval cannot go back to "te testen". File one melding with a title that ends in
 `(covers TAK-0001, TAK-0002)`, set it to building and then testing, and let it be approved.
+The round counts only for meldingen that are "te testen" or done themselves. For a covered melding that is not in the
+list of open requests the gate asks its `get-request` answer (`status unknown`): it may be rejected.

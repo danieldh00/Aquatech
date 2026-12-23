@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# Geeft de bestanden (zonder .md) die deze PR-run echt moet controleren, één per regel, of de enkele regel ALLES
-# als dat niet te bepalen is. Een lege uitvoer betekent: niets dat tests of scans nodig heeft (alleen documentatie).
+# Prints the files (without .md) this pull request run really has to check, one per line, or the single line ALLES when that
+# cannot be told. Empty output means: nothing that needs tests or scans (documentation only).
 #
-# Twee regels:
-# 1. Alle bestanden van de PR ten opzichte van de basis, zonder .md. Dit is de standaard.
-# 2. Bij een volgende push (synchronize) wordt alleen gekeken naar wat nieuw is sinds de vorige geteste kop. Dat
-#    levert alleen een lege lijst op als de push uitsluitend .md-bestanden wijzigt (ook binnen een samenvoeging van
-#    master: komt er code mee binnen, dan draait alles voor die code).
-#    Voorwaarde: de vorige kop heeft geen mislukte of nog lopende controles (de Claude-reviews tellen niet mee).
-# MD_TELT_MEE='<regex>' laat .md-bestanden die daarop passen toch meetellen.
-# Bij elke twijfel (API-fout, meer dan 300 bestanden in een vergelijking) komt het resultaat van regel 1.
-# Vereist: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH (staan in elke Actions-run), jq en curl; gh is optioneel.
+# Two rules:
+# 1. All files of the pull request against its base, without .md. This is the default.
+# 2. On a later push (synchronize) only what is new since the previous tested head counts. That gives an empty list only when
+#    the push changes nothing but .md files (also within a merge of the base branch: when code comes in with it, everything
+#    runs for that code). Condition: the push builds on the previous head (no force-push) and that head has no failed or
+#    running checks (the Claude reviews do not count).
+# MD_TELT_MEE='<regex>' makes .md files that match count anyway.
+# On any doubt (API error, more than 300 files in a comparison) the result is that of rule 1.
+# Needs: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH (present in every Actions run), jq and curl; gh is optional.
+# Test: backend/tests/Unit/OwnChangesScriptTest.php.
 set -uo pipefail
 
-# De zelf-gehoste runner heeft geen `gh`: dan was elke run "ALLES" en deed het filter niets. Minimale vervanger voor
-# `gh api <pad> [--paginate] [--jq <filter>]` met curl (alleen wat dit script gebruikt: GET, volgt Link: rel="next").
+# The self-hosted runner has no `gh`: every run was then "ALLES" and the filter did nothing. Minimal replacement of
+# `gh api <path> [--paginate] [--jq <filter>]` with curl (only what this script uses: GET, follows Link: rel="next").
 if ! command -v gh >/dev/null 2>&1; then
   gh() {
     [ "${1:-}" = api ] || return 1
@@ -45,14 +46,16 @@ action=$(jq -r '.action // empty' "$GITHUB_EVENT_PATH")
 before=$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")
 head=$(jq -r '.pull_request.head.sha // empty' "$GITHUB_EVENT_PATH")
 
-# Optioneel: MD_TELT_MEE='<regex>' houdt .md-bestanden die daarop passen toch in de lijst (bv. documentatie die tests lezen).
+# Optional: MD_TELT_MEE='<regex>' keeps .md files that match in the list (e.g. documentation that tests read).
 zonder_markdown() { awk -v keep="${MD_TELT_MEE:-}" '$0 !~ /\.md$/ || (keep != "" && $0 ~ keep)'; }
 
-# Bestanden van een vergelijking; stopt met een fout als de lijst mogelijk onvolledig is.
+# Files that are new since an earlier head; fails when the list may be incomplete.
 vergelijk() {
   local json
-  json=$(gh api "repos/$repo/compare/$1...$2" --paginate --jq '[.files[]?.filename] | join("\n")') || return 1
-  # De compare-API kapt af bij 300 bestanden zonder foutmelding: dan is de lijst niet te vertrouwen.
+  # GitHub compares with the common ancestor: after a force-push that drops commits the list is empty or too short, while
+  # the head it goes back to may have failed (Melding: TAK-0396). Only a head that builds on the earlier one counts.
+  json=$(gh api "repos/$repo/compare/$1...$2" --paginate --jq 'if .status == "ahead" then [.files[]?.filename] | join("\n") else error("not ahead") end') || return 1
+  # The compare API cuts off at 300 files without an error: the list cannot be trusted then.
   [ "$(grep -c . <<<"$json" || true)" -lt 300 ] || return 1
   printf '%s\n' "$json"
 }
@@ -63,7 +66,7 @@ pr_files=$(gh api "repos/$repo/pulls/$number/files" --paginate --jq '.[].filenam
 alle=$(zonder_markdown <<<"$pr_files")
 
 if [ "$action" = synchronize ] && [ -n "$before" ] && [ -n "$head" ]; then
-  # Mislukte of lopende controles op de vorige kop: dan niets overslaan.
+  # Failed or running checks on the previous head: skip nothing.
   runs=$(gh api "repos/$repo/commits/$before/check-runs" --paginate --jq \
     '.check_runs[] | select((.name | startswith("Claude") | not) and (.status != "completed" or (.conclusion | IN("failure","cancelled","timed_out","action_required")))) | .name' 2>/dev/null) && gelukt=1 || gelukt=0
   open=$(grep -c . <<<"$runs" || true)
@@ -71,8 +74,8 @@ if [ "$action" = synchronize ] && [ -n "$before" ] && [ -n "$head" ]; then
   if [ "$gelukt" = 1 ] && [ "$open" = 0 ] && [ "${totaal:-0}" -gt 0 ]; then
     sinds=$(vergelijk "$before" "$head") || sinds=ALLES
     if [ "$sinds" != ALLES ]; then
-      # Alles wat sinds de vorige kop binnenkwam telt, ook code die via een samenvoeging van master komt: de
-      # samenvoeging zelf is nergens getest, dus alleen een push met uitsluitend .md-wijzigingen slaat over.
+      # Everything that came in since the previous head counts, also code from a merge of the base branch: that merge is
+      # tested nowhere, so only a push with nothing but .md changes skips.
       printf '%s\n' "$sinds" | zonder_markdown | sed '/^$/d'
       exit 0
     fi
