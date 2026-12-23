@@ -115,11 +115,14 @@ export function useInstallation(host: Host) {
     pushPost('Nieuwe post', 'post', blankPost('materiaal_werk'))
   }
 
-  /** Labour that belongs to no group: it takes the hours of the material lines that no other labour post counts yet. */
+  /**
+   * Labour that belongs to no group: it takes the hours of the fixed material lines that no other labour post counts yet.
+   * Never of an option: this post is fixed, so the customer would pay the work of a declined option (Melding: TAK-0443).
+   */
   function addLabourPost(): void {
     const taken = new Set(lines.value.flatMap((line) => line.post?.links ?? []))
     const post = blankPost('werk')
-    post.links = lines.value.filter((line) => line.section === 'materiaal' && line.article_id !== null && !taken.has(line.key)).map((line) => line.key)
+    post.links = lines.value.filter((line) => line.section === 'materiaal' && line.article_id !== null && !line.optional && !taken.has(line.key)).map((line) => line.key)
     pushPost('Arbeid', 'arbeid', post)
   }
 

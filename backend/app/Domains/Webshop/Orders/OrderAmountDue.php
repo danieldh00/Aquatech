@@ -5,6 +5,8 @@ namespace App\Domains\Webshop\Orders;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\QuoteDeposits;
 use App\Support\Money;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What the customer pays up front for an order (Melding: TAK-0371): its total, or for an order from a quote its total
@@ -54,6 +56,21 @@ final class OrderAmountDue
         }
 
         return false;
+    }
+
+    /**
+     * What was added to a paid order after its payment (OrderEditor): that has an invoice of its own, so it was never part
+     * of the payment (Melding: TAK-0444).
+     */
+    public function addedAfterPayment(WebOrder $order): int
+    {
+        if ($order->pay_status !== WebOrder::PAY_PAID || $order->paid_at === null) {
+            return 0;
+        }
+
+        return (int) DB::table('web_order_changes')->where('tenant_id', app(Tenancy::class)->id())->where('web_order_id', $order->id)
+            ->where('created_at', '>=', $order->paid_at)->whereColumn('total_after_cents', '>', 'total_before_cents')
+            ->sum(DB::raw('total_after_cents - total_before_cents'));
     }
 
     /** Whether a deposit invoice of the quote is still unpaid: that one comes first, the order counts it as paid. */

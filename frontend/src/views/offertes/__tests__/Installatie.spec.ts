@@ -317,6 +317,28 @@ describe('Installatie-offerte', () => {
     expect(wrapper.get('.qt-loose').text().replace(/\u00a0/g, ' ')).toMatch(/Arbeid van losse materiaalregels · 0,4 u.*€ 22,92/)
   })
 
+  it('gives the hours of an option only to a labour post that is optional itself (TAK-0443)', async () => {
+    const material = { ...line, section: 'materiaal', section_label: 'Materiaal', article_id: ARTICLE, code: 'RB1804', unit: 'st', post: null, calc: null, minutes_hundredths: 2500, time_manual: true }
+    const labour = (key: string, optional: boolean) => ({ ...line, id: key, key, section: 'arbeid', section_label: 'Arbeid', description: `Arbeid ${key}`, optional, post: { ...post, kind: 'werk', parts: [], links: ['b'] } })
+    const lines = [{ ...material, id: 'a', key: 'a', description: 'Vaste pomp' }, { ...material, id: 'b', key: 'b', description: 'Extra filter', optional: true }]
+    const { wrapper, saved } = await mountQuote([...lines, labour('vast', false)])
+    // The hours of the option are in no price, also not with a link that was saved before.
+    expect(wrapper.text()).toContain('arbeid van deze optie telt niet mee')
+    await wrapper.get('[aria-label="Arbeid vast uitklappen"]').trigger('click')
+    expect(wrapper.get('.qt-links').text()).toContain('Vaste pomp')
+    expect(wrapper.get('.qt-links').text()).not.toContain('Extra filter')
+    await button(wrapper, '+ Arbeidspost')?.trigger('click')
+    await autosave()
+    const added = saved[saved.length - 1]?.lines.find((sent) => sent.description === 'Arbeid') as { post?: { links?: string[] } } | undefined
+    expect(added?.post?.links).toEqual(['a'])
+    wrapper.unmount()
+
+    const { wrapper: other } = await mountQuote([...lines, labour('optie', true)])
+    expect(other.text()).not.toContain('arbeid van deze optie telt niet mee')
+    await other.get('[aria-label="Arbeid optie uitklappen"]').trigger('click')
+    expect(other.get('.qt-links').text()).toContain('Extra filter')
+  })
+
   it('names the address of an Installatie quote "Werkadres" and of a Handel quote "Afleveradres" (TAK-0398)', async () => {
     const { wrapper } = await mountQuote([])
     expect(wrapper.text()).toContain('Werkadres')

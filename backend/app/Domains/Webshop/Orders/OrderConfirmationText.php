@@ -15,7 +15,7 @@ use App\Domains\Mail\MailTexts;
  * and confirming that it came in (`received`). `tests/Unit/Pariteit/BestelmailTest.php` holds it to the old output.
  *
  * @phpstan-type Place array{street: string, postcode: string, city: string}
- * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, received?: bool, received_cents?: int|null, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
+ * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null, cooling_off_days: int|null, received?: bool, received_cents?: int|null, added_cents?: int, prepay?: array{amount_cents: int, transfer: string, page: string|null}|null}
  */
 final class OrderConfirmationText
 {
@@ -43,6 +43,7 @@ final class OrderConfirmationText
         $link = (string) $order['link'];
         $days = $order['cooling_off_days'];
         $prepay = $order['prepay'] ?? null;
+        $covered = ($order['received'] ?? false) && ($order['received_cents'] ?? null) === 0;
         $values = [
             'klant' => $order['name'],
             'nummer' => $order['number'],
@@ -60,15 +61,22 @@ final class OrderConfirmationText
         [$key, $body] = match (true) {
             $prepay !== null && $prepay['amount_cents'] <= 0 => ['confirmation_covered', self::BODY_COVERED],
             $prepay !== null => ['confirmation_prepaid', self::BODY_PREPAID],
+            // Nothing was received for an order that the deposit covered, also when lines were added later.
+            $covered => ['confirmation_covered', self::BODY_COVERED],
             $order['received'] ?? false => ['confirmation_received', self::BODY_RECEIVED],
             $order['paid'] => ['confirmation_paid', self::BODY_PAID],
             default => ['confirmation_account', self::BODY_ON_ACCOUNT],
         };
         $text = MailTexts::resolve($key, ['subject' => self::SUBJECT, 'body' => $body]);
+        $added = $order['added_cents'] ?? 0;
 
         return [
             'subject' => MailTemplate::subject($text['subject'], $values),
-            'paragraphs' => [...MailTemplate::paragraphs($text['body'], $values), $legal],
+            'paragraphs' => [
+                ...MailTemplate::paragraphs($text['body'], $values),
+                ...($added > 0 ? ['Voor wat '.($covered ? 'later' : 'na je betaling').' is toegevoegd ('.self::euro($added).') ontvang je een aparte factuur.'] : []),
+                $legal,
+            ],
         ];
     }
 

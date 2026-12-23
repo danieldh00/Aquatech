@@ -27,9 +27,9 @@ const sections = computed<QuoteSection[]>(() => (isInstallation.value ? [...SECT
 const articleSections = computed(() => sectionOptions.filter((option) => option.value === 'materiaal' || option.value === 'overig'))
 const templateOptions = computed(() => [{ value: '', label: 'Kies een sjabloon' }, ...templates.value.map((template) => ({ value: template.id, label: `${template.name} (per ${template.unit})` }))])
 
-/** An option brings no labour by itself: the customer may decline it, and the labour is in a fixed line. */
+/** An option brings no labour, unless an optional labour post takes its hours: the customer may decline it, and other labour is in a fixed line. */
 function optionLabour(line: LineForm): boolean {
-  return line.optional && (inputToNumber(line.minutes) ?? 0) > 0 && ![...postsOf('post'), ...postsOf('arbeid')].some((other) => other.post?.links.includes(line.key))
+  return line.optional && (inputToNumber(line.minutes) ?? 0) > 0 && ![...postsOf('post'), ...postsOf('arbeid')].some((other) => other.optional && other.post?.links.includes(line.key))
 }
 
 function heading(section: QuoteSection): string {

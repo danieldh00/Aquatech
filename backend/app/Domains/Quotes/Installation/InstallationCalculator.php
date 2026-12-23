@@ -340,12 +340,12 @@ final class InstallationCalculator
             }
             $links = [];
             foreach ($post['links'] as $key) {
-                // Linked once: the first labour post that names a material line counts its time.
-                if (isset($byKey[$key])) {
+                // Linked once: the first labour post that names a material line counts its time. The customer chooses options
+                // after the price is fixed, so a fixed post never takes the time of an option, and an optional post always
+                // does, whether the option is on now or not (Melding: TAK-0443).
+                if (isset($byKey[$key]) && ($line['optional'] || ! $byKey[$key]['optional'])) {
                     $links[] = $key;
-                    if (! $byKey[$key]['optional'] || $byKey[$key]['selected']) {
-                        $normal += Money::mulDiv($byKey[$key]['quantity_hundredths'], $byKey[$key]['minutes_hundredths'] ?? 0, 100);
-                    }
+                    $normal += Money::mulDiv($byKey[$key]['quantity_hundredths'], $byKey[$key]['minutes_hundredths'] ?? 0, 100);
                     unset($byKey[$key]);
                 }
             }
