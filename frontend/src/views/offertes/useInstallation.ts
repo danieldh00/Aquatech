@@ -374,6 +374,8 @@ export function useInstallation(host: Host) {
   /** The address the kilometres on the form belong to. */
   let lookedUp = ''
   let travelTimer: ReturnType<typeof setTimeout> | undefined
+  /** Goes up with every typed distance or time, so an answer knows that something was typed while it was on its way. */
+  let typedTravel = 0
 
   /** Asks distance and time by road; a typed value is only replaced when the user asks for it (not `automatic`). */
   async function lookUpTravel(automatic = false): Promise<void> {
@@ -382,11 +384,15 @@ export function useInstallation(host: Host) {
       travelMessage.value = 'Vul eerst het adres van de klant of het werkadres in.'
       return
     }
+    if (automatic && work.manual) return
     travelBusy.value = true
+    const typedBefore = typedTravel
     try {
       const answer = await fetchTravelTime(address)
       if (address !== workAddress.value) return
       lookedUp = address
+      // Typed after the question: that value is newer than this answer (Melding: TAK-0448).
+      if (typedTravel !== typedBefore) return
       travelMessage.value = answer.message
       if (answer.travel === null) return
       if (automatic && work.km === '' && work.travel_hours !== '') {
@@ -411,6 +417,7 @@ export function useInstallation(host: Host) {
   })
 
   function typeTravel(field: 'km' | 'travel_hours', value: string): void {
+    typedTravel++
     work[field] = value
     if (field === 'travel_hours') work.travel_stored = null
     // A time for the planning alone does not stop looking up the kilometres once travel is charged.

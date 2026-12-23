@@ -184,6 +184,27 @@ describe('Installatie-offerte', () => {
     expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'niet', minutes_hundredths: 9000, km_hundredths: null, manual: false })
   })
 
+  // Melding: TAK-0448
+  it('keeps kilometres that are typed while the automatic lookup is running', async () => {
+    let answer: () => void = () => undefined
+    const { wrapper, saved } = await mountQuote()
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (!url.includes('/api/quotes/travel-time')) return inner(input, init)
+      return new Promise<Response>((resolve) => {
+        answer = () => { resolve(new Response(JSON.stringify({ travel: { km_hundredths: 4200, minutes_hundredths: 6000 }, message: '' }), { status: 200, headers: { 'Content-Type': 'application/json' } })) }
+      })
+    })
+    await wrapper.get('input[type="radio"][value="regel"]').setValue(true)
+    await autosave()
+    await wrapper.findAll('.ui-field').find((candidate) => candidate.text().includes('Km per bezoek'))?.get('input').setValue('77')
+    answer()
+    await autosave()
+    await autosave()
+    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'regel', km_hundredths: 7700, manual: true })
+  })
+
   it('looks up only the kilometres when travel is charged after a time was typed for the planning', async () => {
     const asked: string[] = []
     const { wrapper, saved } = await mountQuote()
