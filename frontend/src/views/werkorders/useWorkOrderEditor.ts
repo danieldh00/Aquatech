@@ -598,6 +598,8 @@ export function useWorkOrderEditor() {
   async function saveTyped(): Promise<string | null> {
     if (hasUnreadable()) return saving.error.value
     if (!isChanged()) return null
+    // A save that is still running would make this one do nothing.
+    if (saving.busy.value) return 'Er wordt nog opgeslagen. Probeer het zo opnieuw.'
     await save()
     return saving.error.value === null ? null : `Je wijzigingen zijn niet opgeslagen: ${saving.error.value}`
   }

@@ -128,6 +128,7 @@ function onArticleInput(): void {
   articleTimer = setTimeout(() => {
     const query = articleText.value.trim()
     if (query.length < 2) {
+      searchNumber++
       articleHits.value = []
       return
     }

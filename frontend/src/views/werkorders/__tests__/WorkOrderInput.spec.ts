@@ -104,6 +104,21 @@ describe('typed input on a work order', () => {
     expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
   })
 
+  it('makes no link while a ticked step is still being saved', async () => {
+    const server = workOrderServer()
+    let finish: () => void = () => undefined
+    const calls = serve({ ...server.routes, [`PUT ${one}`]: (call) => new Promise((resolve) => { finish = () => { resolve(server.save(call.body as Record<string, unknown>)) } }) })
+    const wrapper = await mountView()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('input[type="date"]').setValue('2026-12-21')
+    await click(wrapper, 'Link maken')
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+    expect(wrapper.get('.wo-appt-box').text()).toContain('Er wordt nog opgeslagen')
+    finish()
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('2026-12-21')
+  })
+
   it('makes no link when saving fails, and says why', async () => {
     const server = workOrderServer()
     const calls = serve({ ...server.routes, [`PUT ${one}`]: () => new Response(JSON.stringify({ message: 'Deze werkorder is intussen door iemand anders gewijzigd.', code: 'conflict' }), { status: 409 }) })

@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { type InputTracker, serverRelease, trackInput, type UpdateMoment, watchForUpdate, watchServiceWorker } from './app-update'
+import { type InputTracker, releaseReload, serverRelease, trackInput, type UpdateMoment, watchForUpdate, watchServiceWorker } from './app-update'
 
 /*
  * Updates of the mobile app (Melding: TAK-0036). Like a native app it loads a new release by itself: when it comes
@@ -43,6 +43,12 @@ function onVisible(): void {
   if (pending.value && document.visibilityState === 'visible') applyWhenClean()
 }
 
+/** A file of the old release is gone: reload, or show the bar when typed input would be lost. */
+function mayReload(): boolean {
+  if (unsaved()) blocked.value = true
+  return !unsaved()
+}
+
 /** Loads the page again, which brings the new release. */
 function refresh(): void {
   window.location.reload()
@@ -50,6 +56,7 @@ function refresh(): void {
 
 onMounted(() => {
   input = trackInput(document)
+  releaseReload.allowed = mayReload
   document.addEventListener('visibilitychange', onVisible)
   stop = watchForUpdate(
     { document, setInterval: (handler, timeout) => window.setInterval(handler, timeout), clearInterval: (id) => { window.clearInterval(id) } },
@@ -66,6 +73,7 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  releaseReload.allowed = () => true
   document.removeEventListener('visibilitychange', onVisible)
   stop?.()
   stopRouter?.()

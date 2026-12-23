@@ -131,10 +131,10 @@ export async function pausePush(userId: string): Promise<void> {
   await Promise.race([pause().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, SIGN_OUT_WAIT_MS) })])
 }
 
-/** Whether this user had notifications on this phone when he signed out; asked once. */
+/** Whether this user had notifications on this phone when he signed out. The mark of another user goes. */
 function resumes(userId: string): boolean {
   const paused = localStorage.getItem(RESUME_KEY)
-  localStorage.removeItem(RESUME_KEY)
+  if (paused !== null && paused !== userId) localStorage.removeItem(RESUME_KEY)
   return paused === userId && pushSupport() === 'ok' && pushPermission() === 'granted'
 }
 
@@ -156,6 +156,7 @@ export async function keepPushInStep(userId: string): Promise<void> {
     if (!resume && !(await phoneSubscribed())) return
     const state = await fetchPushState()
     if (state.on && state.public_key !== null) await enablePush(state.public_key)
+    localStorage.removeItem(RESUME_KEY)
   } catch {
     // Next open tries again.
   }

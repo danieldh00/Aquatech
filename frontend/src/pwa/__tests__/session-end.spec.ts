@@ -83,6 +83,18 @@ describe('a mobile app that stays open', () => {
       expect(subscribe).toHaveBeenCalledTimes(1)
     })
 
+    it('tries again at the next open when turning them on again fails', async () => {
+      let online = true
+      serve({ 'GET /api/push': () => (online ? { on: true, public_key: 'AQID', quiet: false, devices: 0, topics: [] } : noConnection()), 'DELETE /api/push/subscriptions': () => ({}), 'POST /api/push/subscriptions': () => ({ devices: 1 }) })
+      await pausePush(owner.id)
+      online = false
+      await keepPushInStep(owner.id)
+      expect(subscribe).not.toHaveBeenCalled()
+      online = true
+      await keepPushInStep(owner.id)
+      expect(subscribe).toHaveBeenCalledTimes(1)
+    })
+
     it('never keeps the user signed in when the push service does not answer', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       serve({ 'DELETE /api/push/subscriptions': () => noConnection() })

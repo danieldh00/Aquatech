@@ -12,11 +12,13 @@ export function isStaleChunkError(error: unknown): boolean {
 /**
  * After a release the files of the old build are gone: a tab that stayed open asks for a chunk that no longer exists and
  * shows a blank page until Ctrl+F5 (TAK-0138). This reloads once so the browser takes the new index.html (served no-cache);
- * a second failure within a minute is left to the normal error handling.
+ * a second failure within a minute is left to the normal error handling. `mayReload` can refuse the reload, for example
+ * because typed input would be lost.
  */
-export function reloadOnStaleChunk(target: Window, router: Router): void {
+export function reloadOnStaleChunk(target: Window, router: Router, mayReload: () => boolean = () => true): void {
   /** Reloads unless it already did a moment ago; false when the guard blocked it. */
   const reload = (): boolean => {
+    if (!mayReload()) return false
     try {
       const last = Number(target.sessionStorage.getItem(RELOAD_KEY) ?? '0')
       if (Date.now() - last < 60_000) return false
