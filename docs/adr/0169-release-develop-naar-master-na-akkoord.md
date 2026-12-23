@@ -30,10 +30,15 @@ enough to release, without the owner.
    gate releases the newest commit of `develop` up to which everything is approved. Never a change from the middle: later
    work may build on what comes before it. A melding that changed again or was reverted later on `develop` holds back its
    older version too. Technical work alone starts no partial release.
+10. **Claude may approve too** (decision of the owner, 2026-12-23): only in the dashboard, in the owner's session, and only
+   when it tested every part of the melding in the browser on the test environment and saw it working. The comment on the
+   melding says so. Anything it could not test completely, or that does not work, waits for the tester, and a rejection by
+   the tester stands. The gate does not look at who approved.
 
 ## Consequences
 - With a partial release the tester tried the change on a newer `develop` than what goes to `master`. Accepted: `master` is
   still staging, and all checks and reviews run on exactly the released commit.
 - The oldest unapproved melding decides what can go out, so test in the order of merging.
 - A melding is done after the release to `master`, with its version, no longer at the merge into `develop`.
-- A melding is approved by its own reporter, a tester of the project (dashboard setting) or the owner.
+- A melding is approved by its own reporter, a tester of the project (dashboard setting), the owner, or Claude under point 10.
+- Work approved under point 10 reaches `master` without a human test. Accepted: `master` is still staging. Look at this again before go-live.
