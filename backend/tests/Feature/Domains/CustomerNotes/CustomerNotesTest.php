@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\CustomerNotes;
 
+use App\Domains\CustomerNotes\CustomerNotePersonData;
 use App\Domains\Klanten\Customer;
 use App\Domains\Push\Jobs\SendWebPush;
 use App\Domains\Push\PushDevices;
@@ -10,6 +11,7 @@ use App\Domains\Push\WebPushCrypto;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -141,6 +143,19 @@ final class CustomerNotesTest extends TestCase
 
         // Staff with the right `klanten` only: not the customer account, not the disabled user.
         $this->getJson('/api/customer-notes/colleagues')->assertOk()->assertJsonCount(2, 'users')->assertJsonPath('default_id', $other->id);
+    }
+
+    /** Melding: TAK-0414. */
+    public function test_the_privacy_export_shows_the_dutch_time_of_a_note(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = $this->customer();
+        $this->travelTo(CarbonImmutable::parse('2026-07-01 22:30:00', 'UTC'));
+        $this->postJson("/api/customers/{$customer->id}/notes", ['kind' => 'gesprek', 'body' => 'x'])->assertCreated();
+
+        $sheet = app(CustomerNotePersonData::class)->sheets($customer)[0];
+
+        $this->assertSame('2026-07-02 00:30:00', $sheet->rows[0][0] ?? null);
     }
 
     public function test_the_module_part_closes_writing_and_keeps_reading(): void
