@@ -5,6 +5,7 @@ import {
   applyShipmentFreight,
   createTransportOrder,
   deleteTransportOrder,
+  fetchShipment,
   fetchTransportMailDraft,
   sendTransportOrder,
   TRANSPORT_ORDER_STATUS_LABELS,
@@ -56,6 +57,14 @@ onMounted(async () => {
     problem.value = 'De transporteurs konden niet worden geladen.'
   }
 })
+
+/** Reads the shipment again after GO! changed the status of a transport order (Melding: TAK-0438). */
+async function reload(): Promise<void> {
+  notice.value = null
+  await submit.run(async () => {
+    emit('changed', await fetchShipment(props.shipment.id))
+  })
+}
 
 /** Runs a call that answers with the whole shipment and hands that on. */
 async function run(call: () => Promise<ShipmentDetail>, message: string): Promise<boolean> {
@@ -199,6 +208,7 @@ function invoiceValue(order: TransportOrder): string {
           <TransportUnitsPanel
             v-if="unitsOpen[order.id]"
             :transport-order-id="order.id"
+            @changed="reload"
           />
           <div
             v-if="mails[order.id]"

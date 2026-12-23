@@ -60,6 +60,29 @@ describe('GoPanel', () => {
     expect(wrapper.text()).toContain('Annuleren bij GO!')
   })
 
+  it('tells the screen around it that the order was registered or cancelled at GO! (Melding: TAK-0438)', async () => {
+    const routes: Parameters<typeof stubFetch>[0] = {
+      [`GET ${route}`]: [200, open],
+      [`POST ${route}/register`]: [200, registered],
+      [`POST ${route}/cancel`]: [409, { message: 'Annuleren bij GO! kan niet meer.', code: 'go_too_late' }],
+    }
+    stubFetch(routes)
+    const wrapper = mount(GoPanel, { props: { transportOrderId: id } })
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+
+    await click(wrapper, 'Annuleren bij GO!')
+    expect(wrapper.text()).toContain('Annuleren bij GO! kan niet meer.')
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+
+    routes[`POST ${route}/cancel`] = [200, { ...registered, status: 'geannuleerd', status_text: 'Geannuleerd bij GO!', cancellable: false }]
+    await click(wrapper, 'Annuleren bij GO!')
+    expect(wrapper.text()).toContain('Geannuleerd bij GO!')
+    expect(wrapper.emitted('changed')).toHaveLength(2)
+  })
+
   it('asks before calling GO! again after an unconfirmed attempt', async () => {
     const bodies: unknown[] = []
     let answer: [number, unknown] = [409, { message: 'Een eerdere aanmelding bij GO! is niet bevestigd.', code: 'go_pending' }]

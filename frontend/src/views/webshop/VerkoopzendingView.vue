@@ -236,7 +236,7 @@ onMounted(async () => {
       v-if="submit.error.value"
       tone="error"
     >
-      {{ submit.error.value }}
+      {{ submit.fieldError('web_order_id') ?? submit.error.value }}
     </UiAlert>
     <UiAlert
       v-if="notice"

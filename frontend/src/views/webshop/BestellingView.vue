@@ -721,6 +721,7 @@ async function confirmRefund(): Promise<void> {
       v-if="order"
       :order-id="order.id"
       :via-work-order="order.status === 'werkorder'"
+      :cancelled="order.status === 'geannuleerd'"
     />
 
     <SupplierOrdersBlock

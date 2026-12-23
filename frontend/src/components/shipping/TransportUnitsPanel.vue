@@ -36,6 +36,8 @@ import { rowKey } from '@/utils/row-key'
  */
 
 const props = defineProps<{ transportOrderId: string }>()
+/** The transport order was registered or cancelled at GO!. */
+const emit = defineEmits<{ changed: [] }>()
 
 /** GO! Express registration (TAK-0035): only shown when the carrier of the order is GO!. */
 const GoPanel = defineAsyncComponent(() => import('./GoPanel.vue'))
@@ -533,7 +535,10 @@ async function save(): Promise<void> {
           Zendingseenheden opslaan
         </UiButton>
       </div>
-      <GoPanel :transport-order-id="transportOrderId" />
+      <GoPanel
+        :transport-order-id="transportOrderId"
+        @changed="emit('changed')"
+      />
     </template>
   </section>
 </template>

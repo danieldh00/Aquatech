@@ -6,3 +6,4 @@ Status: hourly `GoTracking::poll` (routes/console.php `transport-go-status`) map
 Setting: `goExpress` (internal, password encrypted). Egress: ws.api.general-overnight.com, ws-tst.api.general-overnight.com.
 Not verified against the real GO! API yet (no test account): field names in `GoClient::orderPayload`, the test host, the tracking path, the status codes (mapped by words) and the service codes. Melding: TAK-0035.
 An explicit confirmation counts for one registration; the next "Aanmelden" asks again (Melding: TAK-0395).
+Registering and cancelling also change the status of the transport order; `GoPanel` emits `changed` and the card around it reads the shipment again, so the status is right without a reload (Melding: TAK-0438).

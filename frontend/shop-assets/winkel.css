@@ -258,6 +258,13 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .terms-check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; font-size: 0.9rem; }
 .terms-check input { margin-top: 3px; }
 .terms-check[hidden] { display: none; }
+/* Result of the VAT check. While a number is filled in, the room for the longest text of afrekenen.js is reserved, so the tick below it stays
+   under the pointer (Melding: TAK-0437). The unseen copy in ::before takes no width (negative margin), so the real text lies over it. */
+[data-vat-check-status] { margin: 0; padding: 0; background: none; font-size: 0.9rem; color: var(--at-muted); display: flow-root; }
+[data-vat-check-status]::before { content: "We konden het btw-nummer nu niet controleren. Je kunt gewoon bestellen; we controleren het later."; float: left; width: 100%; margin-right: -100%; visibility: hidden; }
+[data-vat-check-status][data-kind="error"] { color: var(--at-danger); }
+[data-vat-check-status][hidden] { display: none; }
+[data-vat-check-status][hidden]:has(+ .terms-check:not([hidden])) { display: flow-root; visibility: hidden; }
 .dropship-block { margin: 14px 0; }
 .dropship-block .terms-check { margin-bottom: 8px; }
 .dropship-block .form-field[hidden] { display: none; }

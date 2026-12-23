@@ -159,6 +159,18 @@ final class SalesShipmentsTest extends TestCase
         $this->getJson($fromShipment)->assertForbidden();
     }
 
+    public function test_a_cancelled_order_gets_no_new_shipment_and_keeps_the_existing_one(): void
+    {
+        $order = $this->order();
+        $existing = $this->idOf($this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $order])->assertCreated());
+        $this->postJson("/api/webshop/orders/{$order}/cancel")->assertOk();
+
+        $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $order, 'transport_mode' => 'eigen'])->assertUnprocessable()
+            ->assertJsonPath('errors.web_order_id.0', 'Deze bestelling is geannuleerd; daar kun je geen zending voor maken.');
+        $this->assertSame([$existing], DB::table('sales_shipments')->pluck('id')->all());
+        $this->getJson('/api/webshop/sales-shipments?web_order_id='.$order)->assertOk()->assertJsonPath('shipments.0.id', $existing);
+    }
+
     public function test_a_shipment_takes_its_details_from_the_order_and_has_a_number(): void
     {
         $detail = $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $this->order(), 'transport_mode' => 'transporteur'])->assertCreated();
