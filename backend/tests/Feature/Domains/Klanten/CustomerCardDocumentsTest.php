@@ -82,8 +82,9 @@ final class CustomerCardDocumentsTest extends TestCase
     public function test_contract_of_the_card_with_a_concept_invoice(): void
     {
         $customer = $this->customerWithDocuments('Jansen');
+        // A day later than the other invoice, so the order of the list is fixed.
         $invoice = new Invoice;
-        $invoice->forceFill(['number' => null, 'status' => Invoice::DRAFT, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer_id' => $customer->id, 'customer' => ['name' => 'Jansen'], 'customer_name' => 'Jansen', 'vat_breakdown' => [], 'invoice_date' => '2026-12-01', 'due_date' => '2026-12-15', 'total_cents' => 5000])->save();
+        $invoice->forceFill(['number' => null, 'status' => Invoice::DRAFT, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer_id' => $customer->id, 'customer' => ['name' => 'Jansen'], 'customer_name' => 'Jansen', 'vat_breakdown' => [], 'invoice_date' => '2026-12-02', 'due_date' => '2026-12-15', 'total_cents' => 5000])->save();
 
         $this->actingAs(User::factory()->admin()->create());
         $this->assertContract('customer-card-admin', $this->getJson('/api/customers/'.$customer->id));

@@ -223,10 +223,15 @@ export function hasOpenChoice(post: PostForm): boolean {
   return post.rows.some((row) => post.choices.some((choice) => !post.parts.some((part) => part.row === row.key && part.choice === choice.key)))
 }
 
-export function hasUnreadablePost(post: PostForm): boolean {
+/** The fields that only an open post shows. */
+export function hasUnreadablePostBody(post: PostForm): boolean {
   const counted = post.choices.length === 0 && (post.kind === 'werk' || post.unit_minutes !== '')
-  return anyUnreadable([[counted ? post.quantity : '', 'quantity'], [post.unit_minutes], [post.expected], [post.amount], ...post.rows.map((row): [string] => [row.quantity])])
+  return anyUnreadable([[counted ? post.quantity : '', 'quantity'], [post.unit_minutes], ...post.rows.map((row): [string] => [row.quantity])])
     || hasUnreadablePart(post.parts, (part) => countsTime(post, part))
+}
+
+export function hasUnreadablePost(post: PostForm): boolean {
+  return anyUnreadable([[post.expected], [post.amount]]) || hasUnreadablePostBody(post)
 }
 
 export function postToSend(post: PostForm): Post {

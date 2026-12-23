@@ -10,7 +10,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { centsToInput, numberToInput } from '@/utils/money'
 import {
-  blankInstallation, blankPart, blankPost, countsTime, hasUnreadableInstallation, hasUnreadablePost, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
+  blankInstallation, blankPart, blankPost, countsTime, hasUnreadableInstallation, hasUnreadablePart, hasUnreadablePostBody, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
   type InstallationForm, type PartForm, type PostForm,
 } from './installation-form'
 import type { LineForm } from './useQuoteEditor'
@@ -74,9 +74,14 @@ export function useInstallation(host: Host) {
 
   const openPosts = ref(new Set<number>())
 
+  /** Shows the message at a field when a part with a number that cannot be read lands in a closed post. */
+  function openWhenUnreadable(line: LineForm): void {
+    if (line.post !== null && hasUnreadablePostBody(line.post)) openPosts.value = new Set([...openPosts.value, line.id])
+  }
+
   /** A post with a number that cannot be read stays open, so the message at the field stays in sight. */
   function togglePost(line: LineForm): void {
-    if (openPosts.value.has(line.id) && line.post !== null && hasUnreadablePost(line.post)) return
+    if (openPosts.value.has(line.id) && line.post !== null && hasUnreadablePostBody(line.post)) return
     const next = new Set(openPosts.value)
     if (!next.delete(line.id)) next.add(line.id)
     openPosts.value = next
@@ -257,6 +262,7 @@ export function useInstallation(host: Host) {
     if (!line?.post) return
     const keys = new Set(parts.map((part) => part.key))
     line.post.parts.push(...parts)
+    openWhenUnreadable(line)
     work.unplaced = work.unplaced.filter((part) => !keys.has(part.key))
     selected.value = new Set([...selected.value].filter((key) => !keys.has(key)))
   }
@@ -267,11 +273,14 @@ export function useInstallation(host: Host) {
     Object.assign(part, NO_ROW)
     if (target === '') {
       const same = part.plan_key === null ? undefined : work.unplaced.find((waiting) => waiting.plan_key === part.plan_key)
-      if (same === undefined) work.unplaced.push(part)
+      if (same === undefined || hasUnreadablePart([same, part])) work.unplaced.push(part)
       else same.quantity = numberToInput((inputToNumber(same.quantity) ?? 0) + (inputToNumber(part.quantity) ?? 0))
       return
     }
-    lines.value.find((line) => String(line.id) === target)?.post?.parts.push(part)
+    const to = lines.value.find((line) => String(line.id) === target)
+    if (!to?.post) return
+    to.post.parts.push(part)
+    openWhenUnreadable(to)
   }
 
   /** Splits a quantity in two rows; false when the number does not fit. */
