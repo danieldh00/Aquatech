@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { lookupAddress } from '@/api/klanten'
 import { ApiError } from '@/api/errors'
@@ -54,11 +54,31 @@ onMounted(async () => {
   }
 })
 
-/** Looks the address up as soon as a postcode and a house number are there. */
-watch([postcode, houseNumber, suffix], async () => {
-  if (postcode.value.trim().length < 6 || houseNumber.value.trim() === '') return
+const typedAddress = computed(() => [postcode.value, houseNumber.value, suffix.value].some((part) => part.trim() !== ''))
+let lookupTimer: ReturnType<typeof setTimeout> | undefined
+let asked = 0
+
+/**
+ * Looks the address up shortly after a complete postcode and a house number. The address of an earlier answer goes as
+ * soon as the fields change, so the melding never leaves with the wrong address; empty fields bring back the own address.
+ */
+watch([postcode, houseNumber, suffix], () => {
+  clearTimeout(lookupTimer)
+  asked++
+  addressNote.value = null
+  form.address = typedAddress.value ? '' : props.address
+  if (!/^\d{4}\s?[A-Za-z]{2}$/.test(postcode.value.trim()) || houseNumber.value.trim() === '') return
+  lookupTimer = setTimeout(() => void findAddress(), 500)
+})
+onBeforeUnmount(() => {
+  clearTimeout(lookupTimer)
+})
+
+async function findAddress(): Promise<void> {
+  const current = asked
   try {
-    const result = await lookupAddress(postcode.value, houseNumber.value, suffix.value)
+    const result = await lookupAddress(postcode.value.replace(/\s/g, ''), houseNumber.value, suffix.value)
+    if (current !== asked) return
     if (result.found && result.text !== undefined) {
       form.address = result.text
       addressNote.value = null
@@ -66,9 +86,9 @@ watch([postcode, houseNumber, suffix], async () => {
       addressNote.value = result.message ?? 'Dit adres staat niet in het BAG.'
     }
   } catch (caught) {
-    addressNote.value = caught instanceof ApiError ? caught.userMessage : 'Opzoeken mislukt.'
+    if (current === asked) addressNote.value = caught instanceof ApiError ? caught.userMessage : 'Opzoeken mislukt.'
   }
-})
+}
 
 /** Takes the chosen photos (at most 6) for the preview. */
 function choose(event: Event): void {
@@ -86,6 +106,10 @@ async function submit(): Promise<void> {
   }
   if (form.description.trim().length < 10) {
     problem.value = 'Beschrijf wat er aan de hand is.'
+    return
+  }
+  if (typedAddress.value && form.address === '') {
+    problem.value = 'Het adres is nog niet gevonden. Controleer postcode en huisnummer, of maak die velden leeg.'
     return
   }
   const done = await run(async () => {

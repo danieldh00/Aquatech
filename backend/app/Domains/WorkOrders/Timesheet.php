@@ -22,10 +22,14 @@ final class Timesheet
     public function __construct(private readonly WorkLog $log, private readonly XlsxWriter $writer) {}
 
     /**
-     * Whether the period is valid: both dates, from not after to, at most MAX_DAYS days.
+     * Whether the period is valid: both dates as yyyy-mm-dd, from not after to, at most MAX_DAYS days.
      */
     public static function validPeriod(string $from, string $to): bool
     {
+        // First the shape: createFromFormat throws on any other text instead of answering false.
+        if (WorkOrderData::date($from) === null || WorkOrderData::date($to) === null) {
+            return false;
+        }
         $start = CarbonImmutable::createFromFormat('!Y-m-d', $from);
         $end = CarbonImmutable::createFromFormat('!Y-m-d', $to);
 

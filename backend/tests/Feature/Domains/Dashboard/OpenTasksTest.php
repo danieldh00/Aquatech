@@ -44,6 +44,16 @@ final class OpenTasksTest extends TestCase
         $this->assertSame('/bestellingen/'.$id, $response->json('tasks.0.items.0.route'));
     }
 
+    public function test_an_order_of_just_after_midnight_shows_the_dutch_day(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['webshop' => true]);
+        $id = $this->newOrder(app(Tenancy::class)->id());
+        DB::table('web_orders')->where('id', $id)->update(['created_at' => '2026-12-22 23:30:00+00']);
+
+        $this->getJson('/api/tasks')->assertOk()->assertJsonPath('tasks.0.items.0.meta', fn (mixed $meta): bool => is_string($meta) && str_starts_with($meta, '2026-12-23'));
+    }
+
     public function test_an_unsent_deposit_invoice_is_a_task_until_it_is_sent(): void
     {
         // Melding: TAK-0129. The old dashboard showed "Aanbetalingsfacturen versturen".

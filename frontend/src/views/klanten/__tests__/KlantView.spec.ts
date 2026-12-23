@@ -140,4 +140,17 @@ describe('KlantView', () => {
     await flushPromises()
     expect(sentBody(fetchSpy, 'PUT')).toMatchObject({ wholesale_discount_bp: 750 })
   })
+
+  it('keeps typed fields when an action answers with the card (Melding: TAK-0394)', async () => {
+    const { wrapper } = await mountWith({
+      [`GET ${base()}`]: [200, card(noLogin)],
+      [`POST ${base()}/invite`]: [200, { ...card({ ...noLogin, login: 'uitgenodigd' }), message: 'Uitnodiging verstuurd.' }],
+    })
+    const name = wrapper.findAll('form input').find((input) => (input.element as HTMLInputElement).value === 'Petra Visser')
+    await name?.setValue('Petra Visser-Jansen')
+    await button(wrapper, 'Uitnodigen').trigger('click')
+    await flushPromises()
+    expect((name?.element as HTMLInputElement).value).toBe('Petra Visser-Jansen')
+    expect(wrapper.text()).toContain('Uitnodiging opnieuw sturen')
+  })
 })

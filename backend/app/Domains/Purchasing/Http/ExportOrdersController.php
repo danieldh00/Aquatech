@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Suppliers\SupplierDirectory;
+use App\Support\LocalDay;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -52,7 +53,7 @@ final class ExportOrdersController
             $perSupplier[$supplierName] = ['orders' => $group['orders'] + 1, 'cents' => $group['cents'] + ($total ?? 0)];
             $rows[] = [
                 self::text($summary['number']), self::text($supplierName), self::text($summary['status']), self::text($summary['origin']),
-                substr(self::text($summary['created_at']), 0, 10), substr(self::text($summary['ordered_at']), 0, 10), self::text($summary['expected_on']), self::text($summary['supplier_reference']),
+                LocalDay::of(self::text($summary['created_at'])), LocalDay::of(self::text($summary['ordered_at'])), self::text($summary['expected_on']), self::text($summary['supplier_reference']),
                 self::number($summary['line_count']), $total === null ? '' : number_format($total / 100, 2, ',', ''), self::text($summary['open_quantity']),
             ];
         }

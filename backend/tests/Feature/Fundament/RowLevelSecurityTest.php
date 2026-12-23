@@ -103,6 +103,23 @@ final class RowLevelSecurityTest extends TestCase
         }
     }
 
+    public function test_the_query_repeated_after_a_lost_connection_has_the_organisation(): void
+    {
+        // Melding: TAK-0394. Laravel repeats the failed query itself, without the hook that sets the organisation.
+        config(['database.connections.rls_lost' => config('database.connections.pgsql')]);
+        $connection = DB::connection('rls_lost');
+        try {
+            $before = $connection->scalar("select current_setting('app.tenant_id', true)");
+            $this->assertIsString($before);
+            $this->assertNotSame('', $before);
+            DB::select('select pg_terminate_backend(?)', [$connection->scalar('select pg_backend_pid()')]);
+
+            $this->assertSame($before, $connection->scalar("select current_setting('app.tenant_id', true)"));
+        } finally {
+            DB::purge('rls_lost');
+        }
+    }
+
     public function test_a_database_without_the_table_tenants_still_works_and_is_tried_again(): void
     {
         // An empty schema, as at the very first migrate: outside and inside a transaction no query may fail.

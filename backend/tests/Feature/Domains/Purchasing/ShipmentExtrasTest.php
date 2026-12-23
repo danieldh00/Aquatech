@@ -114,6 +114,27 @@ final class ShipmentExtrasTest extends TestCase
         });
     }
 
+    public function test_documents_too_large_for_one_mail_are_refused_before_sending(): void
+    {
+        Mail::fake();
+        $this->stockUser();
+        $shipment = $this->text($this->postJson('/api/purchasing/shipments', [])->assertCreated(), 'id');
+        $carrier = Supplier::query()->create(['name' => 'Transport Westland']);
+        $carrier->forceFill(['order_email' => 'planning@westland.test'])->save();
+        $order = $this->text($this->postJson("/api/purchasing/shipments/{$shipment}/transport-orders", ['supplier_id' => $carrier->id])->assertCreated(), 'transport_orders.0.id');
+        $document = $this->text($this->post("/api/purchasing/shipments/{$shipment}/documents", ['file' => UploadedFile::fake()->createWithContent('bl.pdf', "%PDF-1.4\nbl\n%%EOF")], ['Accept' => 'application/json'])->assertCreated(), 'documents.0.id');
+        $this->putJson("/api/purchasing/shipment-documents/{$document}", ['with_transport_order' => true])->assertOk();
+        DB::table('shipment_documents')->where('id', $document)->update(['size' => 4 * 1024 * 1024]);
+
+        $this->postJson("/api/purchasing/transport-orders/{$order}/send")->assertStatus(409)->assertJsonPath('code', 'attachments_too_large')
+            ->assertJsonPath('message', fn (mixed $message): bool => is_string($message) && str_contains($message, '4,0 MB'));
+        Mail::assertNothingQueued();
+
+        // Without the tick the same order goes out.
+        $this->putJson("/api/purchasing/shipment-documents/{$document}", ['with_transport_order' => false])->assertOk();
+        $this->postJson("/api/purchasing/transport-orders/{$order}/send")->assertOk();
+    }
+
     public function test_legs_are_replaced_and_checked(): void
     {
         $this->stockUser();

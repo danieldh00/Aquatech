@@ -5,3 +5,4 @@ Never twice at GO!: the order is marked `aanmelden` before GO! is called and the
 Status: hourly `GoTracking::poll` (routes/console.php `transport-go-status`) maps GO!'s last status to aangemeld/opgehaald/onderweg/afgeleverd/probleem; a sales shipment gets the track link and moves to onderweg/afgeleverd (customer mail of that moment).
 Setting: `goExpress` (internal, password encrypted). Egress: ws.api.general-overnight.com, ws-tst.api.general-overnight.com.
 Not verified against the real GO! API yet (no test account): field names in `GoClient::orderPayload`, the test host, the tracking path, the status codes (mapped by words) and the service codes. Melding: TAK-0035.
+An explicit confirmation counts for one registration; the next "Aanmelden" asks again (Melding: TAK-0395).

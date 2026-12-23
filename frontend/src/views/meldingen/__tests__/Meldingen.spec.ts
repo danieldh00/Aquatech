@@ -251,4 +251,29 @@ describe('Meldingen', () => {
     ] })
     expect(wrapper.text()).toContain('Seizoensherinneringen opgeslagen.')
   })
+
+  it('sends only the changed text and asks to save it before making a work order (Melding: TAK-0394)', async () => {
+    const calls = stubFetch({
+      [`GET /api/service-requests/${ID}`]: [200, { ...detail, note: 'Oud', reply: 'Antwoord' }],
+      [`PUT /api/service-requests/${ID}`]: [200, { ...detail, note: 'Nieuw', reply: 'Antwoord' }],
+      [`POST /api/service-requests/${ID}/workorder`]: [201, { request: { ...detail, note: 'Nieuw', work_order_id: WORK_ORDER }, work_order_id: WORK_ORDER, photos_copied: 0 }],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [await router(`/meldingen#melding=${ID}`)] } })
+    await flushPromises()
+    const make = async () => {
+      await wrapper.findAll('button').find((button) => button.text() === 'Werkorder maken')?.trigger('click')
+      await flushPromises()
+    }
+    await wrapper.findAll('textarea')[1]?.setValue('Nieuw')
+    await make()
+    expect(wrapper.text()).toContain('nog niet opgeslagen')
+    expect(calls).not.toContain(`POST /api/service-requests/${ID}/workorder`)
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodyOf(fetchSpy, 'PUT')).toEqual({ note: 'Nieuw' })
+    await make()
+    expect(calls).toContain(`POST /api/service-requests/${ID}/workorder`)
+  })
 })

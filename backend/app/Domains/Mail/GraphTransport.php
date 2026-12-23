@@ -20,9 +20,16 @@ use Throwable;
  * Always sends as the configured sender mailbox, whatever From the message carries; Exchange Online
  * RBAC for Applications limits the app registration to that mailbox. Mail is sent from queued
  * jobs only: the queue container has egress, the app container has not.
+ *
+ * Files go inside the request, which Microsoft documents for attachments below 3 MB; above that it wants a draft with an
+ * upload session, and that needs Mail.ReadWrite on the mailbox. So a screen where people choose files to mail refuses
+ * more than MAX_ATTACHMENT_BYTES together (Melding: TAK-0394).
  */
 final class GraphTransport extends AbstractTransport
 {
+    /** Most bytes of attachments in one mail. */
+    public const int MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+
     public function __construct(
         private readonly GraphTokenProvider $tokens,
         private readonly MailAccount $account,
@@ -58,6 +65,9 @@ final class GraphTransport extends AbstractTransport
 
         // Graph answers 202 Accepted. Anything else fails the job, so the queue retries it.
         if ($response->status() !== 202) {
+            if ($response->status() === 413) {
+                throw new RuntimeException('Microsoft Graph sendMail failed with HTTP 413: de mail met bijlagen is te groot voor Microsoft 365. Stuur minder of kleinere bijlagen mee.');
+            }
             $code = $response->json('error.code');
 
             throw new RuntimeException('Microsoft Graph sendMail failed with HTTP '.$response->status().(is_string($code) ? " ({$code})" : '').'.');
