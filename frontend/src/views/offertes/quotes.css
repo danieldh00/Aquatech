@@ -615,11 +615,14 @@
   font-size: 0.8125rem;
 }
 
+/* On a narrow screen the menu button can stand anywhere on the bar, so its list opens against the bar itself. */
 @media (width <= 900px) {
-  .qt-menu__list {
-    right: auto;
-    left: 0;
-    max-width: calc(100vw - 32px);
+  .ui-page-header__actions:has(> .qt-menu) {
+    position: relative;
+  }
+
+  .qt-menu {
+    position: static;
   }
 }
 
