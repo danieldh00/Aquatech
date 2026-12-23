@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * A sales order or quote with only a cancelled work order can get a new one (Melding: TAK-0404): the indexes that allow one
  * live work order per order and per quote no longer count cancelled ones. They only allow more, so the previous version
- * still runs.
+ * still runs. Was 0663 for a moment, a number already taken; running it again on a database that has it changes nothing.
  */
 return new class extends Migration
 {
