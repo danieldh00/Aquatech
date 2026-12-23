@@ -58,9 +58,10 @@ final class QuoteData
     /**
      * @param  array{id: string, name: string}|null  $owner
      * @param  list<QuoteInvoice>  $invoices
+     * @param  array<string, mixed>|null  $plan  InstalmentPlans::view()
      * @return array<string, mixed>
      */
-    public static function full(Quote $quote, ?array $owner, array $invoices, ?string $link): array
+    public static function full(Quote $quote, ?array $owner, array $invoices, ?string $link, ?array $plan): array
     {
         $acceptance = $quote->acceptance;
         $hasFull = false;
@@ -91,6 +92,7 @@ final class QuoteData
             'layout' => $quote->layout,
             'deposit' => ['on' => $quote->deposit_on, 'type' => $quote->deposit_type, 'bp' => $quote->deposit_bp, 'cents' => $quote->deposit_cents],
             'deposit_amount_cents' => $deposit,
+            'payment_plan' => $plan,
             'plan_id' => $quote->plan_id,
             'plan_title' => $quote->plan_title,
             'subtotal_cents' => $quote->subtotal_cents,
@@ -125,7 +127,7 @@ final class QuoteData
             'locked' => $quote->isLocked(),
             'invoices' => array_map(static fn (array $invoice): array => [
                 'id' => $invoice['id'], 'number' => $invoice['number'], 'status' => $invoice['status'], 'kind' => $invoice['kind'],
-                'total_cents' => $invoice['total_cents'], 'deposit' => $invoice['deposit'],
+                'total_cents' => $invoice['total_cents'], 'deposit' => $invoice['deposit'], 'instalment' => $invoice['instalment'],
             ], $invoices),
             'can_invoice' => $quote->status === Quote::ACCEPTED && ! $hasFull,
             'can_deposit_invoice' => $quote->status === Quote::ACCEPTED && $deposit > 0 && ! $hasDeposit && ! $hasFull,

@@ -115,6 +115,12 @@ async function mountQuote(lines: unknown[] = [line], installation: unknown = quo
 
 const button = (wrapper: VueWrapper, text: string) => wrapper.findAll('button').find((candidate) => candidate.text() === text)
 
+/** The kind changes right after the click event. */
+async function clickKind(radio: { trigger: (event: string) => Promise<void> }): Promise<void> {
+  await radio.trigger('click')
+  await vi.advanceTimersByTimeAsync(1)
+}
+
 async function autosave(): Promise<void> {
   await vi.advanceTimersByTimeAsync(2500)
   await flushPromises()
@@ -175,7 +181,7 @@ describe('Installatie-offerte', () => {
   it('names what goes away on the way to Handel, and changes nothing after Annuleren', async () => {
     const { wrapper, saved } = await mountQuote()
     const trade = wrapper.get('input[type="radio"][value="handel"]')
-    await trade.trigger('click')
+    await clickKind(trade)
     const dialog = wrapper.findAll('dialog').find((candidate) => candidate.text().includes('Naar een offerte Handel?'))
     expect(dialog?.text()).toContain('Deze regels worden verwijderd.')
     expect(dialog?.text()).toContain('Zone gazon')
@@ -183,7 +189,7 @@ describe('Installatie-offerte', () => {
     await dialog?.findAll('button').find((candidate) => candidate.text() === 'Annuleren')?.trigger('click')
     await autosave()
     expect(saved.every((sent) => sent.kind === 'installatie')).toBe(true)
-    await trade.trigger('click')
+    await clickKind(trade)
     await dialog?.findAll('button').find((candidate) => candidate.text() === 'Verwijderen')?.trigger('click')
     await flushPromises()
     await autosave()
@@ -262,7 +268,7 @@ describe('Installatie-offerte', () => {
     const { wrapper } = await mountQuote([])
     expect(wrapper.text()).toContain('Werkadres')
     expect(wrapper.text()).not.toContain('Afleveradres')
-    await wrapper.get('input[type="radio"][value="handel"]').trigger('click')
+    await clickKind(wrapper.get('input[type="radio"][value="handel"]'))
     await wrapper.findAll('dialog').find((candidate) => candidate.text().includes('Naar een offerte Handel?'))?.findAll('button').find((candidate) => candidate.text() === 'Verwijderen')?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Afleveradres')

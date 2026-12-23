@@ -26,6 +26,7 @@ import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentT
 import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const PaymentPlanCard = defineAsyncComponent(() => import('@/components/payment-plan/PaymentPlanCard.vue'))
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -341,6 +342,11 @@ async function confirmRefund(): Promise<void> {
     v-if="order"
     :id="order.id"
     kind="order"
+  />
+
+  <PaymentPlanCard
+    v-if="detail?.quote && can('offertes.inzien')"
+    :quote-id="detail.quote.id"
   />
 
   <UiAlert

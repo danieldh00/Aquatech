@@ -6,7 +6,6 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\Reminders\PaymentReminderSettings;
 use App\Domains\Mail\MailAccount;
-use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Modules;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +46,7 @@ final class ReminderSettingsController
             ...$settings,
             'module_on' => $this->modules->isOn(PaymentReminderSettings::MODULE),
             'mail_ready' => $this->mail->source() !== 'none',
-            'iban_ready' => count($this->invoiceSettings->kindsWithIban()) === count(DocumentLayout::KINDS),
+            'iban_ready' => $this->invoiceSettings->kindsWithIban() !== [],
             'placeholders' => ['klant', 'nummer', 'datum', 'vervaldatum', 'bedrag', 'iban', 'dagen_te_laat', 'betaallink', 'bedrijf'],
         ];
     }

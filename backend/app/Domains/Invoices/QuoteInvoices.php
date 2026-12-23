@@ -6,7 +6,7 @@ namespace App\Domains\Invoices;
  * Read-only view on the invoices of quotes, for the domain Quotes (ADR 0070): which invoices hang on a quote, and which
  * quotes of a list have one. Plain arrays, so the domain Quotes never holds an invoice model.
  *
- * @phpstan-type QuoteInvoice array{id: string, number: string|null, status: string, kind: string, total_cents: int, deposit: bool, credited: bool, lines: list<array{vat_rate: int, amount_cents: int}>}
+ * @phpstan-type QuoteInvoice array{id: string, number: string|null, status: string, kind: string, total_cents: int, deposit: bool, instalment: bool, credited: bool, lines: list<array{vat_rate: int, amount_cents: int}>}
  */
 final class QuoteInvoices
 {
@@ -29,7 +29,7 @@ final class QuoteInvoices
             }
             $out[] = [
                 'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status, 'kind' => $invoice->kind,
-                'total_cents' => $invoice->total_cents, 'deposit' => $invoice->deposit !== null, 'credited' => $invoice->credited_at !== null,
+                'total_cents' => $invoice->total_cents, 'deposit' => $invoice->deposit !== null, 'instalment' => isset($invoice->deposit['instalment_id']), 'credited' => $invoice->credited_at !== null,
                 'lines' => $lines,
             ];
         }

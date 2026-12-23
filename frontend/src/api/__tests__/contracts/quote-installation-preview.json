@@ -19,6 +19,7 @@
         }
     ],
     "deposit_amount_cents": 0,
+    "instalments": [],
     "lines": [
         {
             "amount_cents": 50698,

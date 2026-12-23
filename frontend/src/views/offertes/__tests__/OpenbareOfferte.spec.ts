@@ -23,7 +23,7 @@ const quote: PublicQuote = {
 }
 
 function preview(total: number): PublicQuotePreview {
-  return { subtotal_cents: 0, discount_total_cents: 0, excl_cents: 0, vat_cents: 0, total_cents: total, vat: [], sections: [], deposit_amount_cents: 0, lines: [{ amount_cents: null }] }
+  return { subtotal_cents: 0, discount_total_cents: 0, excl_cents: 0, vat_cents: 0, total_cents: total, vat: [], sections: [], deposit_amount_cents: 0, instalments: [], lines: [{ amount_cents: null }] }
 }
 
 describe('OpenbareOfferteView: what the customer reads and signs', () => {

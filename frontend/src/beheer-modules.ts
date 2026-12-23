@@ -9,6 +9,7 @@ export const beheerScreenModules: Readonly<Record<string, string>> = {
   mollie: 'webshop',
   'quote-follow-up': 'offerte-opvolging',
   'installation-templates': 'offertes',
+  'payment-schedules': 'offertes',
   'route-service': 'offertes',
   'label-templates': 'etiketten',
   kpis: 'dashboard-cijfers',

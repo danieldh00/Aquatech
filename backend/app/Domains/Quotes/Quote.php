@@ -45,6 +45,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $deposit_type
  * @property int $deposit_bp
  * @property int $deposit_cents
+ * @property string|null $payment_schedule
+ * @property string|null $payment_method
  * @property string|null $plan_id
  * @property string|null $plan_title
  * @property int $subtotal_cents
@@ -103,7 +105,7 @@ final class Quote extends Model
         'id', 'number', 'status', 'kind', 'installation', 'title', 'owner_id', 'customer_id', 'customer', 'customer_name', 'delivery_same', 'delivery_address',
         'quote_date', 'valid_until', 'reference', 'intro', 'terms', 'internal_note', 'source', 'discount_type', 'discount_bp', 'discount_cents',
         'discount_note', 'payment_days', 'language', 'vat_reverse_charge', 'layout', 'deposit_on', 'deposit_type', 'deposit_bp',
-        'deposit_cents', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
+        'deposit_cents', 'payment_schedule', 'payment_method', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at',
         'sent_to', 'send_error', 'followup_count', 'followup_at', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
     ];

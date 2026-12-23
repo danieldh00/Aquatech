@@ -5,6 +5,7 @@ namespace App\Domains\Quotes\Http;
 use App\Domains\Invoices\Http\InvoiceRequest;
 use App\Domains\Invoices\InvoiceMath;
 use App\Domains\Quotes\Installation\InstallationInput;
+use App\Domains\Quotes\Instalments\PaymentSchedules;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Team\SensitiveData;
@@ -107,6 +108,10 @@ class QuoteRequest extends FormRequest
             // The range counts only while the percentage does; else the field holds what the screen left in it.
             'deposit.bp' => ['nullable', 'integer', ...($this->boolean('deposit.on') && $this->input('deposit.type') !== 'amount' ? ['min:'.QuoteBook::MIN_DEPOSIT_BP, 'max:'.QuoteBook::MAX_DEPOSIT_BP] : ['min:0', 'max:10000'])],
             'deposit.cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'payment_plan' => ['nullable', 'array:schedule,method,rows'],
+            'payment_plan.schedule' => ['nullable', 'string', 'max:80'],
+            'payment_plan.method' => ['nullable', Rule::in(PaymentSchedules::METHODS)],
+            ...PaymentPlanRules::rows('payment_plan.rows', 'nullable'),
             'plan_id' => ['nullable', 'uuid'],
             'plan_title' => ['nullable', 'string', 'max:200'],
             'lines' => ['present', 'array', 'max:'.QuoteBook::MAX_LINES],
@@ -314,6 +319,12 @@ class QuoteRequest extends FormRequest
             }
         }
 
+        // Only when sent: without it a new quote gets the default schedule of its kind and an existing one keeps its plan.
+        if ($this->has('payment_plan')) {
+            $plan = is_array($input['payment_plan'] ?? null) ? $input['payment_plan'] : [];
+            $rows = PaymentSchedules::rows($plan['rows'] ?? null);
+            $draft['payment_plan'] = $rows === [] ? null : ['schedule' => self::text($plan['schedule'] ?? null), 'method' => self::text($plan['method'] ?? null) ?? PaymentSchedules::TRANSFER, 'rows' => $rows];
+        }
         if ($this->filled('kind')) {
             $draft['kind'] = self::text($input['kind'] ?? null);
         }

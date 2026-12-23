@@ -66,6 +66,11 @@ final class OpenTasks
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.LocalDay::of(Cells::text($row, 'updated_at')), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('facturen.inzien') && $this->modules->isOn('facturen')) {
+            // Invoices of an instalment that wait for a check before they go to the customer (ADR 0176).
+            $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'concept')->where(fn (Builder $either): Builder => $either->whereNotNull('deposit->instalment_id')
+                ->orWhere(fn (Builder $final): Builder => $final->where('source', '!=', 'meerwerk')->whereIn('quote_id', $this->base('quote_instalments')->select('quote_id'))));
+            $tasks[] = $this->task('termijn-controleren', 'Termijnfacturen controleren en versturen', $query, '/facturen', ['id', 'customer_name', 'reference'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'reference').' · '.Cells::text($row, 'customer_name'), 'meta' => 'Staat klaar als concept', 'route' => '/facturen/'.Cells::text($row, 'id')]);
             // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
             $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'definitief')->whereNotNull('deposit')
                 ->whereNull('sent_at')->whereNull('paid_at')->whereNull('credited_at');

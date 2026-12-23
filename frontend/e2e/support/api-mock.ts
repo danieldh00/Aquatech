@@ -1117,6 +1117,7 @@ function installationQuote() {
       post: { kind: 'materiaal_werk', situation: null, situation_text: null, quantity: '5', unit: 'stuk', unit_minutes_hundredths: 2000, expected_minutes_hundredths: null, expected_basis_hundredths: null, reason: null, amount_cents: null, links: [], parts: combinationParts, ...choiceFields, rows: [{ key: 'r1', quantity_hundredths: 300 }, { key: 'r2', quantity_hundredths: 200 }] },
       calc: combinationCalc,
     }],
+    payment_plan: paymentPlan,
     installation: {
       hourly_rate_cents: null, correction_bp: 0, travel: { mode: 'regel', km_hundredths: 6000, minutes_hundredths: 5000, manual: false, installers: null, days: null, vans: null },
       own_crew: { helpers: [quoteHelper], companies: [] }, unplaced: [{ ...quotePart, key: 'u1', quantity: '3', minutes_hundredths: null, note: null, plan_key: 'plan-2' }], result: installationResult,
@@ -1137,6 +1138,25 @@ const publicQuote = {
     total_cents: 21780, vat: [{ rate: 21, excl_cents: 18000, vat_cents: 3780 }], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
 }
 
+/** Payment moments (Melding: TAK-0402): the schedules of Beheer, and the plan of the installation quote. */
+const planRows = [
+  { pct_bp: 4000, moment: 'akkoord', due_on: null, description: null, events: [{ type: 'mail', days: 0 }, { type: 'reminder', days: 7 }] },
+  { pct_bp: 2500, moment: 'start', due_on: null, description: 'Leidingwerk en sleuven in de achtertuin', events: [{ type: 'notice', days: 7 }, { type: 'reminder', days: 7 }] },
+  { pct_bp: 3500, moment: 'datum', due_on: '2027-02-01', description: null, events: [] },
+]
+const paymentSchedules = {
+  moments: [['akkoord', 'Bij akkoord'], ['materiaal', 'Vóór levering materiaal'], ['start', 'Bij start van het werk'], ['halverwege', 'Halverwege het werk'], ['oplevering', 'Na oplevering'], ['datum', 'Op datum'], ['pomp', 'Na plaatsen van de pomp']].map(([key, name]) => ({ key, name, own: key === 'pomp' })),
+  schedules: [{ key: 'installatie-40-25-35', name: 'Installatie 40-25-35', rows: planRows }],
+  defaults: { handel: null, installatie: 'installatie-40-25-35' }, material_days: 7,
+}
+const paymentPlan = {
+  schedule: 'Installatie 40-25-35', method: 'overschrijving', can_change: false,
+  rows: planRows.map((row, index) => ({
+    ...row, id: `0193a1c2-7d4e-7f00-8a00-0000000b010${String(index)}`, moment_name: ['Bij akkoord', 'Bij start van het werk', 'Op datum'][index], amount_cents: [25120, 15700, 21979][index],
+    status: 'wacht', status_label: 'Nog niet aan de beurt', invoices: [], can_request: false,
+  })),
+}
+
 /** Offertes: list, one quote, preview, settings and the public page of the customer. */
 async function mockQuotes(page: Page): Promise<void> {
   await page.route(
@@ -1148,6 +1168,7 @@ async function mockQuotes(page: Page): Promise<void> {
     (route) => route.fulfill({ json: url(route).endsWith('0003') ? installationQuote() : url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
   )
   await page.route((url) => /\/api\/quotes\/[0-9a-f-]{36}\/order$/.test(url.pathname), (route) => route.fulfill({ json: { order: null } }))
+  await page.route('**/api/quotes/payment-schedules', (route) => route.fulfill({ json: paymentSchedules }))
   await page.route('**/api/quotes/installation-templates', (route) =>
     route.fulfill({ json: { templates: [{ id: 'zone', name: 'Zone gazonberegening', kind: 'materiaal_werk', unit: 'zone', unit_minutes_hundredths: 12000, unit_amount_cents: null, parts: [quotePart], ...choiceFields }], categories: [{ id: choiceIds.nozzle, name: 'Beregening > Sproeiers' }] } }),
   )
@@ -1157,7 +1178,7 @@ async function mockQuotes(page: Page): Promise<void> {
   await page.route('**/api/quotes/preview', (route) =>
     route.fulfill({ json: (route.request().postDataJSON() as { kind?: string }).kind === 'installatie' ? {
       subtotal_cents: 51900, discount_total_cents: 0, excl_cents: 51900, vat_cents: 10899, total_cents: 62799, vat: [{ rate: 21, excl_cents: 51900, vat_cents: 10899 }], sections: [], deposit_amount_cents: 0,
-      lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult },
+      lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult }, instalments: paymentPlan.rows.map((row) => ({ amount_cents: row.amount_cents })),
     } : { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
   )
   await page.route('**/api/quotes/templates', (route) =>
