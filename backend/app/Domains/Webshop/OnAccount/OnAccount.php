@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\QuoteDeposits;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -128,12 +129,15 @@ final class OnAccount
 
     /**
      * What is ordered on account but not on a final invoice yet. A deposit of the quote that is still to be deducted
-     * already counts as an invoice, so it comes off.
+     * already counts as an invoice, so it comes off. An order that was handed to a work order counts until the work order
+     * has a final invoice of its own (Melding: TAK-0387).
      */
     private function notInvoiced(string $customerId): int
     {
         $orders = WebOrder::query()->select(['id', 'total_incl_cents', 'quote_id'])->where('customer_id', $customerId)
-            ->where('payment_method', WebOrder::ON_ACCOUNT)->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])
+            ->where('payment_method', WebOrder::ON_ACCOUNT)->whereIn('status', [WebOrder::NEW, WebOrder::WORK_ORDER, WebOrder::SHIPPED])
+            ->whereNotIn('id', WorkOrder::query()->select('web_order_id')->whereNotNull('web_order_id')->whereNull('deleted_at')
+                ->whereIn('id', Invoice::query()->select('work_order_id')->whereNotNull('work_order_id')->where('kind', Invoice::INVOICE)->where('status', '!=', Invoice::DRAFT)->whereNull('credited_at')))
             ->whereNull('paid_at')->whereNull('archived_at')->get();
         if ($orders->isEmpty()) {
             return 0;

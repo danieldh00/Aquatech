@@ -179,9 +179,13 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame(['openstaand', 'vervallen', 'omzet', 'offertes', 'winst', 'marge'], array_keys($tiles));
         // The credit counts in the open amount (as in the old application); the draft and the paid invoices do not.
         $this->assertSame(['value' => 30250, 'unit' => 'cents'], ['value' => $tiles['openstaand']['value'], 'unit' => $tiles['openstaand']['unit']]);
-        $this->assertSame('3 open facturen (incl. btw)', $tiles['openstaand']['detail']);
+        $this->assertSame('2 open facturen (incl. btw)', $tiles['openstaand']['detail']);
         $this->assertSame(1, $tiles['vervallen']['value']);
         $this->assertSame('€ 121,00 voorbij de vervaldatum', $tiles['vervallen']['detail']);
+        // Credited in full: nothing is asked any more.
+        DB::table('invoices')->where('status', 'definitief')->where('kind', 'factuur')->update(['credited_at' => now()]);
+        $this->assertSame(0, $this->tiles()['vervallen']['value']);
+        $this->assertSame('0 open facturen (incl. btw)', $this->tiles()['openstaand']['detail']);
         // This month, excl. VAT, credit subtracted: 100 + 200 - 50 + 25.
         $this->assertSame(27500, $tiles['omzet']['value']);
         $this->assertSame('Deze maand', $tiles['omzet']['period']);

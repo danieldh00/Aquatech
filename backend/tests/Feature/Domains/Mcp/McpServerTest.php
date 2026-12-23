@@ -135,6 +135,10 @@ final class McpServerTest extends TestCase
             ->assertJsonPath('result.structuredContent.totaalOpenstaand', 121)
             ->assertJsonPath('result.structuredContent.debiteuren.0.facturen.0.nummer', 'F2026-0001');
 
+        // Credited in full: no longer overdue, for the assistant too.
+        $invoice->forceFill(['credited_at' => now()])->save();
+        $this->callTool($token, 'openstaande_debiteuren')->assertOk()->assertJsonPath('result.structuredContent.totaalTeLaat', 0);
+        $invoice->forceFill(['credited_at' => null])->save();
         $report = $this->callTool($token, 'maak_rapport_excel', ['soort' => 'openstaande_facturen'])->assertOk()->assertJsonPath('result.isError', false);
         $link = $report->json('result.structuredContent.downloadLink');
         $this->assertIsString($link);

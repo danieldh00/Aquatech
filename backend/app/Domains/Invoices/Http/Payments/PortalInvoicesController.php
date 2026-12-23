@@ -35,7 +35,7 @@ final class PortalInvoicesController
             'total_cents' => $invoice->total_cents,
             'outstanding_cents' => InvoicePayments::payable($invoice) ? $this->payments->outstanding($invoice) : 0,
             'status' => $invoice->status,
-            'overdue' => $invoice->status === Invoice::FINAL && $invoice->due_date->endOfDay()->isPast(),
+            'overdue' => $invoice->status === Invoice::FINAL && $invoice->credited_at === null && $invoice->due_date->endOfDay()->isPast(),
             'paid_at' => $invoice->paid_at?->toIso8601ZuluString(),
             'credited' => $invoice->credited_at !== null,
             'payable' => $online && InvoicePayments::payable($invoice),

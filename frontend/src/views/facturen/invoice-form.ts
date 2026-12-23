@@ -11,6 +11,8 @@ export interface LineForm {
   unit: string
   vat_rate: string
   revenue_group: RevenueGroup
+  /** The deposit taken off by the server; goes back unchanged when saving. */
+  is_deposit: boolean
 }
 
 /** The editable header fields of a draft invoice. */
@@ -43,5 +45,10 @@ export function newLineKey(): number {
 }
 
 export function blankLine(): LineForm {
-  return { key: newLineKey(), article_id: null, code: '', description: '', quantity: '1', price: '', unit: '', vat_rate: '21', revenue_group: 'producten' }
+  return { key: newLineKey(), article_id: null, code: '', description: '', quantity: '1', price: '', unit: '', vat_rate: '21', revenue_group: 'producten', is_deposit: false }
+}
+
+/** Whether a line goes to the server: only a row nobody typed in stays behind; one without a description is refused there. */
+export function filled(line: LineForm): boolean {
+  return line.article_id !== null || [line.code, line.description, line.price, line.unit].some((text) => text.trim() !== '') || !['', '1'].includes(line.quantity.trim())
 }

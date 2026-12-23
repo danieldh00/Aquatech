@@ -115,7 +115,7 @@ final class WebOrderInvoicer
     }
 
     /**
-     * The additional invoice for the lines a change added to an already paid order (TAK-0041): final, unpaid, mailed with
+     * The additional invoice for the lines a change added to an already paid order (TAK-0041): dated today, final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
      * off, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
      * change added nothing. Running twice returns the same invoice (unique index per change).
@@ -143,7 +143,7 @@ final class WebOrderInvoicer
 
         try {
             $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): Invoice {
-                $invoice = $this->book->create($this->draft($order, $lines, false, ' (aanvulling)', false), ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
+                $invoice = $this->book->create([...$this->draft($order, $lines, false, ' (aanvulling)', false), 'invoice_date' => null], ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
 
                 return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
             });
@@ -270,7 +270,9 @@ final class WebOrderInvoicer
      */
     private function draft(WebOrder $order, ?array $orderLines = null, bool $withShipping = true, string $referenceSuffix = '', bool $deductDeposit = true): array
     {
-        $pricesIncl = ! $order->prices_excl;
+        // A quote is in prices excl. VAT, so the invoice of its order is too, also of a private customer: a rounded unit price
+        // incl. VAT times the quantity would be another amount than was agreed and paid (orders of before TAK-0382 say incl.).
+        $pricesIncl = ! $order->prices_excl && $order->quote_id === null;
         $lines = [];
         $wholeOrder = $orderLines === null;
         $orderLines ??= WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get()->all();

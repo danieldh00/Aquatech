@@ -197,18 +197,31 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
 
+type ExportPeriod = Parameters<typeof downloadInvoiceExport>[0]
+/** The last downloaded file, its period and moment: only its invoices can be marked as exported. */
+const exported = ref<{ period: ExportPeriod, at: string } | null>(null)
+watch([exportFrom, exportTo, exportOnlyNew], () => {
+  exported.value = null
+})
+
 async function exportPeriod(): Promise<void> {
   exportDone.value = null
   await exporting.run(async () => {
-    saveFile(await downloadInvoiceExport({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }))
+    const period = { from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }
+    const file = await downloadInvoiceExport(period)
+    saveFile(file)
+    exported.value = file.exportedAt === null ? null : { period, at: file.exportedAt }
   })
 }
 
 async function markExported(): Promise<void> {
+  const file = exported.value
+  if (file === null) return
   exportDone.value = null
-  const done = await exporting.run(() => markInvoicesExported({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }))
+  const done = await exporting.run(() => markInvoicesExported(file.period, file.at))
   if (done) {
-    exportDone.value = 'De facturen in deze periode staan als geëxporteerd.'
+    exported.value = null
+    exportDone.value = 'De facturen uit het gedownloade bestand staan als geëxporteerd.'
     void load()
   }
 }
@@ -347,6 +360,7 @@ async function mailSelected(): Promise<void> {
     >
       <b>{{ selected.length }} geselecteerd</b>
       <UiButton
+        v-if="can('facturen.bewerken')"
         class="small"
         variant="primary"
         :disabled="sendable.length === 0 || sendable.length > MAX_BULK_MAIL"
@@ -566,6 +580,8 @@ async function mailSelected(): Promise<void> {
       <UiButton
         v-if="can('facturen.boekhouding')"
         variant="ghost"
+        :disabled="exported === null"
+        :title="exported === null ? 'Download eerst de Excel van deze periode' : undefined"
         :busy="exporting.busy.value"
         @click="markExported"
       >

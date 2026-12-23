@@ -142,6 +142,23 @@ final class DebtorsTest extends TestCase
         $this->assertNull($registry->ensure(['name' => ' ']));
     }
 
+    public function test_two_customers_with_the_same_name_never_share_a_debtor(): void
+    {
+        $registry = app(DebtorRegistry::class);
+        $customers = [];
+        foreach (['Dorpsstraat 1', 'Kerkweg 2'] as $address) {
+            $customer = new Customer;
+            $customer->forceFill(['name' => 'Jansen'])->save();
+            $customers[] = [$customer->id, $address];
+        }
+        $first = $registry->ensure(['name' => 'Jansen', 'address' => $customers[0][1]], $customers[0][0]);
+        $second = $registry->ensure(['name' => 'Jansen', 'address' => $customers[1][1]], $customers[1][0]);
+
+        $this->assertNotSame($first?->id, $second?->id);
+        $this->assertSame(['Dorpsstraat 1', $customers[0][0]], [$first?->refresh()->address, $first?->customer_id]);
+        $this->assertSame($customers[1][0], $second?->customer_id);
+    }
+
     /**
      * @param  array<string, mixed>  $fields
      */

@@ -356,7 +356,7 @@ final class Locations
             return $reported;
         }
 
-        return $workOrder->status === WorkOrder::DONE ? ($workOrder->updated_at?->toDateString() ?? '') : '';
+        return $workOrder->status === WorkOrder::DONE ? ($workOrder->updated_at?->setTimezone('Europe/Amsterdam')->toDateString() ?? '') : '';
     }
 
     /**

@@ -21,6 +21,12 @@ final class FakeRefundGateway implements RefundGateway
 
     public string $status = 'pending';
 
+    /** A create that fails was taken all the same: only the answer got lost. */
+    public bool $takenAnyway = false;
+
+    /** No question is answered. */
+    public bool $silent = false;
+
     public function available(): bool
     {
         return true;
@@ -31,6 +37,9 @@ final class FakeRefundGateway implements RefundGateway
         if ($this->failNext !== null) {
             $permanent = $this->failNext;
             $this->failNext = null;
+            if ($this->takenAnyway) {
+                $this->made[$reference] = new ProviderRefund('re_lost'.count($this->made), $this->status, $amountCents);
+            }
 
             throw new RefundError('Refused by the fake.', $permanent);
         }
@@ -41,6 +50,9 @@ final class FakeRefundGateway implements RefundGateway
 
     public function find(string $paymentId, string $reference): ?ProviderRefund
     {
+        if ($this->silent) {
+            throw new RefundError('No answer from the fake.');
+        }
         $made = $this->made[$reference] ?? null;
 
         return $made === null ? null : new ProviderRefund($made->id, $this->status, $made->amountCents);
