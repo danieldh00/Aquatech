@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Money;
 use App\Support\Spreadsheet\XlsxWriter;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -668,8 +669,12 @@ final class WorkOrderCosting
             }
         }
         $columns = ['id', 'number', 'status', 'excl_cents', 'prices_incl', 'vat_reverse_charge', 'work_order_id', 'quote_id', 'deposit', 'credit_of_id'];
-        $own = Invoice::query()->select($columns)->whereIn('work_order_id', array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders))->orderBy('created_at')->get();
-        $ofQuote = Invoice::query()->select($columns)->whereIn('quote_id', array_keys($byQuote))->whereNull('work_order_id')->orderBy('created_at')->get();
+        $ids = array_flip(array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders));
+        $own = Invoice::query()->select($columns)->whereIn('work_order_id', array_keys($ids))->orderBy('created_at')->get();
+        // An invoice made on an earlier work order of the quote, cancelled or deleted since, still bills the quote (WorkOrderInvoicer::main).
+        $ofQuote = Invoice::query()->select($columns)->whereIn('quote_id', array_keys($byQuote))->whereNotIn('id', $own->modelKeys())
+            ->where(static fn (Builder $query): Builder => $query->whereNull('work_order_id')->orWhereNotIn('work_order_id', WorkOrder::live()->whereNotNull('quote_id')->select('id')))
+            ->orderBy('created_at')->get();
         $deducted = self::deducted($own->concat($ofQuote));
         $ordered = array_flip($this->orders->quotesWithOrder(array_keys($byQuote)));
         $quoteOf = array_flip($byQuote);
@@ -679,7 +684,7 @@ final class WorkOrderCosting
         // A credit note does not say itself that it takes back a deposit.
         $depositIds = $own->concat($ofQuote)->whereNotNull('deposit')->keyBy('id');
         foreach ($own->concat($ofQuote) as $invoice) {
-            $id = $invoice->work_order_id ?? $byQuote[(string) $invoice->quote_id];
+            $id = isset($ids[(string) $invoice->work_order_id]) ? (string) $invoice->work_order_id : $byQuote[(string) $invoice->quote_id];
             $draft = $invoice->status === Invoice::DRAFT;
             $row = ['number' => $invoice->number, 'status' => $invoice->status, 'excl_cents' => (int) $invoice->excl_cents];
             if ($invoice->deposit !== null || $depositIds->has((string) $invoice->credit_of_id)) {

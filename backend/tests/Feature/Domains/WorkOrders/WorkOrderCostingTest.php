@@ -192,6 +192,13 @@ final class WorkOrderCostingTest extends TestCase
         $file = $this->get('/api/workorders/'.$id.'/costing.xlsx')->assertOk();
         $this->assertStringStartsWith('PK', (string) $file->getContent());
         $this->assertSame(1, DB::table('audit_log')->where('event', 'nacalculatie_export')->count());
+
+        // The invoice bills the quote, so it is also the revenue of the work order that replaces a cancelled one.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'geannuleerd'])->assertOk();
+        $next = $this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->assertNotSame($id, $next);
+        $this->getJson('/api/workorders/'.$next.'/costing')->assertOk()->assertJsonPath('revenue_source', 'factuur')->assertJsonPath('revenue_cents', 9675);
+        $this->postJson('/api/workorders/'.$next.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
     }
 
     public function test_result_per_project_groups_and_says_the_same_as_the_nacalculatie(): void
@@ -292,6 +299,9 @@ final class WorkOrderCostingTest extends TestCase
         $this->getJson('/api/workorders-results')->assertOk()->assertJsonPath('owner', null)->assertJsonPath('totals.margin_per_own_hour_cents', null);
         $this->putJson('/api/workorders-results/owner', ['user_id' => 'x'])->assertUnprocessable();
         $this->putJson('/api/workorders-results/owner', ['user_id' => (string) Str::uuid()])->assertUnprocessable()->assertJsonPath('code', 'invalid_assignee');
+        $foreign = User::factory()->admin()->create();
+        DB::table('users')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->putJson('/api/workorders-results/owner', ['user_id' => $foreign->id])->assertUnprocessable()->assertJsonPath('code', 'invalid_assignee');
         $this->putJson('/api/workorders-results/owner', ['user_id' => $owner->id])->assertOk()->assertJsonPath('owner.name', 'Eigenaar');
 
         $rows = function () use ($owner): array {

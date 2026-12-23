@@ -18,6 +18,7 @@ return new class extends Migration
     public function up(): void
     {
         foreach (self::INDEXES as $name => ['columns' => $columns, 'parent' => $parent]) {
+            // contract: only allows more rows; the previous version still runs.
             DB::statement("DROP INDEX IF EXISTS {$name}");
             DB::statement("CREATE UNIQUE INDEX {$name} ON work_orders ({$columns}) WHERE {$parent} IS NOT NULL AND deleted_at IS NULL AND status <> 'geannuleerd'");
         }

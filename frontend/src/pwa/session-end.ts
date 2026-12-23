@@ -11,7 +11,8 @@ import { loginAddress } from './access'
  */
 export function leaveWhenSessionEnds(client: Pick<ApiClient, 'setAuthFailureHandler'>, location: Pick<Location, 'pathname' | 'search' | 'replace'> = window.location): void {
   client.setAuthFailureHandler((reason: AuthFailure) => {
-    if (reason === 'two-factor-required') {
+    if (reason !== 'unauthenticated' && reason !== 'customer-account') {
+      // Still signed in, but something about the account comes first.
       location.replace('/app/beveiliging')
       return
     }

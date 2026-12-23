@@ -243,7 +243,8 @@ final class WorkOrderInvoicer
         $label = ($english ? 'Discount' : 'Korting').($type === 'pct' ? ' '.rtrim(rtrim(number_format($basisPoints / 100, 2, ',', ''), '0'), ',').'%' : '');
         $note = trim((string) ($draft['discount_note'] ?? ''));
         $label .= $note === '' ? '' : ' ('.$note.')';
-        $rates = count(array_unique(array_column($before, 'rate')));
+        // With reverse charge every line is at 0%, so a rate says nothing there.
+        $rates = ($draft['vat_reverse_charge'] ?? false) ? 1 : count(array_unique(array_column($before, 'rate')));
         $discounts = [];
         foreach ($before as $index => $category) {
             $share = $category['excl_cents'] - $after[$index]['excl_cents'];
