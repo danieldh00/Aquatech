@@ -14,6 +14,7 @@
 
 **Not in this PR**
 - A draft invoice that was saved with reverse charge before this change already has 0% on its lines; set the rate by hand.
+- A draft deposit invoice of a quote with reverse charge is one agreed amount at 0%; when the choice goes off there, set the rate by hand.
 - Orders have no switch for reverse charge after they are placed, so their lines stay as they are.
 - A state that only shows after a choice is checked when it has a test in `e2e/crowding.spec.ts`; not every state has one.
 

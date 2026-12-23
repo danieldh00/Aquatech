@@ -10,7 +10,7 @@ titel: Meer ruimte op de schermen en kleine verbeteringen
 - [beheer] Het voorbeeld bij Mailteksten toont het logo weer.
 - [werkorders.inzien] Een lange omschrijving in de nacalculatie loopt door op de volgende regel.
 - Een concept van een offerte of factuur houdt bij het opnieuw openen de keuze "Btw verlegd", ook als die uit staat.
-- Zet je "Btw verlegd" op een conceptfactuur weer uit, dan komt het btw-tarief van elke regel terug. Definitieve facturen veranderen niet.
+- Zet je "Btw verlegd" op een conceptfactuur weer uit, dan komt het btw-tarief van de regels terug (niet op een aanbetalingsfactuur). Definitieve facturen veranderen niet.
 
 ## Changelog
 Spacing solved in the shared styles (dialogs, plain forms, table cells, `--space-*` variables that were used but never
