@@ -10,6 +10,7 @@ use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,7 @@ use Tests\TestCase;
  */
 final class CustomerCardDocumentsTest extends TestCase
 {
-    use RefreshDatabase;
+    use RecordsApiContract, RefreshDatabase;
 
     public function test_the_card_lists_the_documents_of_this_customer_only(): void
     {
@@ -76,5 +77,17 @@ final class CustomerCardDocumentsTest extends TestCase
         $invoice->forceFill(['number' => 'F-'.$name, 'status' => Invoice::FINAL, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer_id' => $customer->id, 'customer' => ['name' => $name], 'customer_name' => $name, 'vat_breakdown' => [], 'invoice_date' => '2026-12-01', 'due_date' => '2026-12-15', 'total_cents' => 12100])->save();
 
         return $customer;
+    }
+
+    public function test_contract_of_the_card_with_a_concept_invoice(): void
+    {
+        $customer = $this->customerWithDocuments('Jansen');
+        $invoice = new Invoice;
+        $invoice->forceFill(['number' => null, 'status' => Invoice::DRAFT, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer_id' => $customer->id, 'customer' => ['name' => 'Jansen'], 'customer_name' => 'Jansen', 'vat_breakdown' => [], 'invoice_date' => '2026-12-01', 'due_date' => '2026-12-15', 'total_cents' => 5000])->save();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->assertContract('customer-card-admin', $this->getJson('/api/customers/'.$customer->id));
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->assertContract('customer-card-installer', $this->getJson('/api/customers/'.$customer->id));
     }
 }

@@ -85,6 +85,9 @@ const invoiceColumns = [
       caption="Facturen van deze klant"
       empty="Geen facturen."
     >
+      <template #cell-number="{ row }">
+        {{ row.number ?? 'Concept' }}
+      </template>
       <template #cell-total_cents="{ row }">
         {{ formatCents(row.total_cents) }}
       </template>

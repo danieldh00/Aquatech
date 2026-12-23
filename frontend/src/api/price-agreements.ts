@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
-import { sensitiveNullable } from './sensitive'
+import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
  * Prijsafspraken (ADR 0150): price groups and the matrix of discounts and surcharges per group and article category,
@@ -96,7 +96,7 @@ const agreementSchema = z.object({
   article_name: z.nullable(z.string()),
   kind: z.enum(['korting', 'opslag', 'netto']),
   value_bp: z.nullable(z.int()),
-  net_price_cents: z.nullable(z.int()),
+  net_price_cents: sensitiveNullable(z.int()),
   project: z.nullable(z.string()),
   valid_until: z.nullable(z.string()),
   note: z.nullable(z.string()),
@@ -130,8 +130,8 @@ const checkSchema = z.object({
     article_id: z.guid(),
     code: z.string(),
     name: z.string(),
-    gross_cents: z.int(),
-    price_cents: z.int(),
+    gross_cents: sensitiveNumber(),
+    price_cents: sensitiveNumber(),
     source: z.string(),
     source_label: z.string(),
     surcharge: z.boolean(),
@@ -175,7 +175,7 @@ const signUpSchema = z.object({
   id: z.string(),
   name: z.string(),
   company_name: z.nullable(z.string()),
-  email: z.nullable(z.string()),
+  email: sensitiveNullable(z.string()),
   kvk_number: z.nullable(z.string()),
   vat_number: z.nullable(z.string()),
   vat_status: z.nullable(z.string()),

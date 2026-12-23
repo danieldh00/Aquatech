@@ -294,6 +294,8 @@ const pageSchema = z.object({
 })
 export type WorkOrderPage = z.infer<typeof pageSchema>
 
+const deletedSchema = z.object({ data: z.array(itemSchema) })
+
 const staffSchema = z.object({ data: z.array(z.object({ id: z.guid(), name: z.string() })) })
 export type StaffMember = z.infer<typeof staffSchema>['data'][number]
 
@@ -432,8 +434,9 @@ export function linkWorkOrderCustomers(client: ApiClient = api): Promise<z.infer
   return client.request(`${base}/link-customers`, { method: 'POST', schema: linkResultSchema })
 }
 
-export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<WorkOrderPage> {
-  return client.request('/api/workorders-deleted', { schema: pageSchema })
+/** The deleted work orders, newest first; a plain list without pages. */
+export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<z.infer<typeof deletedSchema>> {
+  return client.request('/api/workorders-deleted', { schema: deletedSchema })
 }
 
 export function fetchWorkOrder(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrder> {

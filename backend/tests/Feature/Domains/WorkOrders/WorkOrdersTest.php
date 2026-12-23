@@ -27,6 +27,7 @@ use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Support\OrderRows;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -36,6 +37,7 @@ use Tests\TestCase;
 final class WorkOrdersTest extends TestCase
 {
     use OrderRows;
+    use RecordsApiContract;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -590,5 +592,15 @@ final class WorkOrdersTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    public function test_contract_of_the_deleted_list(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Weg'])->assertCreated());
+        $number = $this->textOf($this->getJson('/api/workorders/'.$id)->assertOk()->json('number'));
+        $this->deleteJson('/api/workorders/'.$id.'?confirm='.$number)->assertNoContent();
+
+        $this->assertContract('workorders-deleted', $this->getJson('/api/workorders-deleted')->assertJsonCount(1, 'data'));
     }
 }

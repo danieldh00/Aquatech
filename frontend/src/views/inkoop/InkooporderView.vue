@@ -84,6 +84,8 @@ const freightNote = ref('')
 const documentNotice = ref<string | null>(null)
 const reading = useSubmit()
 const storing = useSubmit()
+/** One key per opened form: saving again after a lost answer returns the first order instead of booking a second one. */
+let attemptKey = crypto.randomUUID()
 /** The PDF that was read for a new receipt: it is kept with the order once that is saved. */
 const pendingFile = ref<File | null>(null)
 
@@ -162,6 +164,7 @@ function show(next: Order): void {
 }
 
 function resetForm(): void {
+  attemptKey = crypto.randomUUID()
   order.value = null
   supplierId.value = ''
   expectedOn.value = ''
@@ -338,7 +341,7 @@ async function save(): Promise<Order | null> {
   const result: { saved: Order | null } = { saved: null }
   const ok = await saving.run(async () => {
     if (current !== null) result.saved = await updateOrder(current.id, body)
-    else result.saved = direct.value ? await createReceivedOrder(body) : await createOrder(body)
+    else result.saved = direct.value ? await createReceivedOrder(body, undefined, attemptKey) : await createOrder(body, undefined, attemptKey)
   })
   if (!ok || result.saved === null) return null
   return result.saved

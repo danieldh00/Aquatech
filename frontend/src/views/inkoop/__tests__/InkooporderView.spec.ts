@@ -16,13 +16,15 @@ const suppliers = { data: [{ id: supplierId, name: 'Groothandel Noord', code: nu
 function stubWithBodies(routes: Routes) {
   const calls: string[] = []
   const bodies: unknown[] = []
+  const keys: (string | null)[] = []
   const answer = routeFetcher(routes, calls)
   document.cookie = 'XSRF-TOKEN=test'
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
+    if (init?.method === 'POST') keys.push(new Headers(init.headers).get('Idempotency-Key'))
     return answer(input, init)
   })
-  return { calls, bodies }
+  return { calls, bodies, keys }
 }
 
 async function mountAt(id: string, routes: Routes, query: Record<string, string> = {}) {
@@ -157,6 +159,34 @@ describe('InkooporderView', () => {
       lines: [{ article_id: articleId, quantity: '3', unit_cost_cents: 120, supplier_sku: '' }],
     })
     expect(router.currentRoute.value.params.id).toBe(orderId)
+  })
+
+  it('sends a failed receipt again with the same key, so it is booked once', async () => {
+    const article = {
+      id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,
+      sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false,
+    }
+    const store = 'POST /api/purchasing/orders/received'
+    const { wrapper, table, keys } = await mountAt('nieuw', {
+      'GET /api/articles?q=kop&page=1&per_page=20': [200, { data: [article], total: 1, page: 1, per_page: 20 }],
+      [store]: [500, { message: 'Server Error' }],
+      [show]: [200, orderDetail()],
+    }, { direct: '1' })
+    await wrapper.get('select').setValue(supplierId)
+    await wrapper.get('input[type="search"]').setValue('kop')
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+    await button(wrapper, 'Toevoegen').trigger('click')
+    await wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').setValue('3')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+
+    table[store] = [201, orderDetail({ status: 'ontvangen', origin: 'ontvangst' })]
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toMatch(/^[\w-]{8,}$/)
+    expect(keys[1]).toBe(keys[0])
   })
 
   it('offers the packs of the supplier for an article added by hand', async () => {

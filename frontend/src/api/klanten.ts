@@ -71,7 +71,8 @@ const cardWorkOrderSchema = z.object({
   id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), planned_date: z.nullable(z.string()),
 })
 const cardInvoiceSchema = z.object({
-  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: sensitiveNumber(),
+  /** A concept has no number yet. */
+  id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: sensitiveNumber(),
   invoice_date: z.nullable(z.string()), due_date: z.nullable(z.string()),
 })
 export type CardQuote = z.infer<typeof cardQuoteSchema>
