@@ -254,6 +254,44 @@ final class ArticleCompositionTest extends TestCase
         (new ArticleComponent)->forceFill(['article_id' => $articleId, 'component_id' => $partId, 'quantity' => '2', 'sort' => 1])->save();
     }
 
+    public function test_a_part_is_not_archived_while_a_composition_with_it_is_saved(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['alone', 'bulk'] as $way) {
+            $part = $this->part('DEEL-'.$way, 100, 200);
+            $set = $this->part('SET-'.$way, 100, 200);
+            $this->betweenCheckAndSave(fn () => $this->storePart($set->id, $part->id));
+
+            if ($way === 'alone') {
+                $this->postJson("/api/articles/{$part->id}/archive")->assertUnprocessable()->assertJsonValidationErrors(['article']);
+            } else {
+                $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$part->id]])->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $part->id);
+            }
+            $this->assertNull($part->refresh()->archived_at);
+        }
+    }
+
+    public function test_a_composed_article_does_not_come_back_while_its_part_is_archived(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['alone', 'bulk'] as $way) {
+            $part = $this->part('DEEL-'.$way, 100, 200);
+            $set = $this->part('SET-'.$way, 100, 200);
+            $this->storePart($set->id, $part->id);
+            $set->forceFill(['archived_at' => now()])->save();
+            $this->betweenCheckAndSave(static function () use ($part): void {
+                Article::query()->whereKey($part->id)->update(['archived_at' => now()]);
+            });
+
+            if ($way === 'alone') {
+                $this->postJson("/api/articles/{$set->id}/restore")->assertUnprocessable()->assertJsonValidationErrors(['article']);
+            } else {
+                $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$set->id]])->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $set->id);
+            }
+            $this->assertNotNull($set->refresh()->archived_at);
+        }
+    }
+
     public function test_two_saves_at_once_never_store_a_circle(): void
     {
         $this->actingAs(User::factory()->admin()->create());

@@ -27,6 +27,20 @@ final class BulkArticlesController
 
     public function __invoke(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions): JsonResponse
     {
+        return DB::transaction(function () use ($request, $audit, $shopTerms, $compositions): JsonResponse {
+            // A composition that is saved meanwhile is seen by the check (Melding: TAK-0455). Before any row lock, the order of
+            // saving an article.
+            if ($request->action() !== BulkArticlesRequest::SET && ! $request->isPreview()) {
+                $compositions->lock();
+            }
+
+            return $this->change($request, $audit, $shopTerms, $compositions);
+        });
+    }
+
+    /** Judges every selected article and stores or only shows the change. */
+    private function change(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions): JsonResponse
+    {
         /** @var User $actor */
         $actor = $request->user();
         $action = $request->action();
@@ -96,40 +110,51 @@ final class BulkArticlesController
             ]);
         }
 
-        DB::transaction(function () use ($action, $change, $changes, $terms, $found, $shopTerms): void {
-            if ($change === []) {
-                return;
-            }
-            if ($action === BulkArticlesRequest::SET) {
-                if ($changes !== []) {
-                    Article::query()->whereIn('id', $change)->update($changes);
-                }
-                $shopTerms->apply($change, $terms);
-                $inherited = array_intersect_key($changes, array_flip(self::FOLLOWS_GROUP));
-                $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
-                if ($inherited !== [] && $groups !== []) {
-                    Article::query()->whereIn('group_id', $groups)->update($inherited);
-                }
-
-                return;
-            }
-            $archive = $action === BulkArticlesRequest::ARCHIVE;
-            $now = now();
-            Article::query()->whereIn('id', $change)->update(['archived_at' => $archive ? $now : null]);
-            $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
-            if ($groups !== [] && ! $archive) {
-                // Sub-articles that were archived together with their group come back with it.
-                foreach ($groups as $groupId) {
-                    $archivedAt = $found[$groupId]->archived_at;
-                    if ($archivedAt !== null) {
-                        Article::query()->where('group_id', $groupId)->where('archived_at', $archivedAt)->update(['archived_at' => null]);
-                    }
-                }
-            }
-        });
+        $this->write($action, $change, $changes, $terms, $found, $shopTerms);
         $audit->record('articles.bulk', $actor->id, ['action' => $action, 'done' => count($change), 'blocked' => count($blocked)]);
 
         return new JsonResponse(['action' => $action, 'done' => count($change), 'blocked' => $blocked]);
+    }
+
+    /**
+     * Stores the change for the articles that passed the check.
+     *
+     * @param  list<string>  $change
+     * @param  array<string, mixed>  $changes
+     * @param  array{brand?: string|null, promo?: array{kind: string, value: int, from: string|null, until: string|null}|null}  $terms
+     * @param  array<string, Article>  $found
+     */
+    private function write(string $action, array $change, array $changes, array $terms, array $found, BulkShopTerms $shopTerms): void
+    {
+        if ($change === []) {
+            return;
+        }
+        if ($action === BulkArticlesRequest::SET) {
+            if ($changes !== []) {
+                Article::query()->whereIn('id', $change)->update($changes);
+            }
+            $shopTerms->apply($change, $terms);
+            $inherited = array_intersect_key($changes, array_flip(self::FOLLOWS_GROUP));
+            $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
+            if ($inherited !== [] && $groups !== []) {
+                Article::query()->whereIn('group_id', $groups)->update($inherited);
+            }
+
+            return;
+        }
+        $archive = $action === BulkArticlesRequest::ARCHIVE;
+        $now = now();
+        Article::query()->whereIn('id', $change)->update(['archived_at' => $archive ? $now : null]);
+        $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
+        if ($groups !== [] && ! $archive) {
+            // Sub-articles that were archived together with their group come back with it.
+            foreach ($groups as $groupId) {
+                $archivedAt = $found[$groupId]->archived_at;
+                if ($archivedAt !== null) {
+                    Article::query()->where('group_id', $groupId)->where('archived_at', $archivedAt)->update(['archived_at' => null]);
+                }
+            }
+        }
     }
 
     /**

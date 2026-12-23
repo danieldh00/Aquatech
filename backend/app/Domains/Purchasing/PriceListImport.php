@@ -139,7 +139,6 @@ final class PriceListImport
         }
 
         $archive = array_flip($choices['archive'] ?? []);
-        $usedIn = $archive === [] ? [] : $this->articles->usedIn(array_values(array_filter(array_column($plan['vanished'], 'article_id'), static fn (string $id): bool => isset($archive[$id]))));
         foreach ($plan['vanished'] as $vanished) {
             if (! isset($archive[$vanished['article_id']])) {
                 continue;
@@ -149,12 +148,10 @@ final class PriceListImport
 
                 continue;
             }
-            if (isset($usedIn[$vanished['article_id']])) {
-                $outcome['failed'][] = ['line' => 0, 'message' => $vanished['code'].': '.ArticleText::get('composition_in_use', ['codes' => implode(', ', $usedIn[$vanished['article_id']])])];
-
-                continue;
-            }
-            if ($this->articles->archive($vanished['article_id'])) {
+            $result = $this->articles->archive($vanished['article_id']);
+            if ($result['used_in'] !== []) {
+                $outcome['failed'][] = ['line' => 0, 'message' => $vanished['code'].': '.ArticleText::get('composition_in_use', ['codes' => implode(', ', $result['used_in'])])];
+            } elseif ($result['archived']) {
                 $outcome['archived']++;
             }
         }
