@@ -3,6 +3,7 @@
 namespace App\Domains\Backups;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
@@ -328,14 +329,21 @@ final class RecordRestore
 
     /**
      * The parts of the backup must still be allowed: by now one of them can be composed itself, or the article can be a part
-     * of another one (ADR 0174).
+     * of another one (ADR 0174). An active composed article never has an archived part, whichever of the two comes back
+     * (Melding: TAK-0454).
      *
      * @throws RecordConflict
      */
     private function checkComposition(string $articleId): void
     {
+        $article = Article::query()->select(['id', 'is_group', 'archived_at'])->whereKey($articleId)->firstOrFail();
         $parts = $this->compositions->partsOf([$articleId])[$articleId] ?? [];
-        $problem = $this->compositions->problem($articleId, Article::query()->whereKey($articleId)->value('is_group') === true, $parts);
+        $problem = $this->compositions->problem($articleId, $article->is_group, $parts);
+        if ($article->archived_at === null) {
+            $problem ??= $this->compositions->restoreProblems([$articleId])[$articleId] ?? null;
+        } elseif (($users = $this->compositions->usedIn([$articleId])[$articleId] ?? []) !== []) {
+            $problem ??= ArticleText::get('composition_in_use', ['codes' => implode(', ', $users)]);
+        }
         if ($problem !== null) {
             throw new RecordConflict($problem);
         }
