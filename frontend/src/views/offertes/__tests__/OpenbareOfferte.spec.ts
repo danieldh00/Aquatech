@@ -11,7 +11,7 @@ const line = {
 }
 const quote: PublicQuote = {
   number: 'O2026-0001', kind: 'installatie', title: 'Beregening', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: null, expired: false,
-  language: 'nl', company: { name: 'AquaTech Service', address: null, email: null, phone: null, website: null, kvk: null, vat_number: null, iban: null, logo_url: null, logo_band: false },
+  language: 'nl', company: { name: 'AquaTech Service', address: null, email: null, phone: null, website: null, kvk: null, vat_number: null, iban: null, logo_url: null, logo_band: false, header_color: '#123456', accent_color: '#654321' },
   customer: { name: 'Jan Tuin' }, delivery_address: 'Dorpsstraat 1', intro: null, terms: null, terms_file: null, layout: 'totaal',
   lines: [
     { ...line, key: 'k1', description: 'Pomp plaatsen', optional: false, selected: true, unit_price_cents: null, amount_cents: null, contents: [{ quantity: '1', unit: 'st', name: 'Pomp 230V' }, { quantity: '2.5', unit: 'm', name: 'Leiding' }] },
@@ -82,6 +82,17 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
     expect(wrapper.text()).toContain('242,00')
     expect(wrapper.text()).not.toContain('Er ging iets mis.')
     expect(agree()?.attributes('disabled')).toBeUndefined()
+  })
+
+  it('says at the button what is still missing, and takes the colours of the kind of quote (TAK-0431)', async () => {
+    const button = agree()
+    await button?.trigger('click')
+    const alert = wrapper.find('[role="alert"]')
+    expect(alert.text()).toBe('Ga akkoord met de voorwaarden.')
+    expect(alert.element.nextElementSibling?.contains(button?.element ?? null)).toBe(true)
+    const page = wrapper.find<HTMLElement>('.qt-public').element
+    expect(page.style.getPropertyValue('--at-navy')).toBe('#123456')
+    expect(page.style.getPropertyValue('--at-teal')).toBe('#654321')
   })
 
   it('shows the general terms as a link next to the acceptance (TAK-0400)', async () => {

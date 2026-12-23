@@ -22,3 +22,4 @@ Input (Melding: TAK-0390): sending the appointment, booking hours or refreshing 
 From an Installatie quote (Melding: TAK-0361, TAK-0365, TAK-0366, ADR 0172): "Materialen per post" with situation, hours and internal note; "+ Uit voorraad" adds material to a post. Gereed is refused while a post with material has none; the administrator can tick "Geen materiaal nodig". "Ploeg per dag" (right `gegevens.nacalculatie`) says who comes along on which day; the nacalculatie then uses the cost of each person and the travel of the quote. The drawing of the plan is on the work order and on the Werkbon in the mobile app. The printed werkbon leaves material, situation and hours of posts out.
 
 Bewaking check `werkorder-dubbel-afgeboekt` (DoubleBookedStock, read-only, Melding: TAK-0185) names old work orders that Gereed booked off more than planned; book a Correctie on the article.
+A long description in Nacalculatie wraps, so the numbers stay in view (Melding: TAK-0429).

@@ -48,7 +48,7 @@ function choose(article: ArticleSummary): void {
 </script>
 
 <template>
-  <div class="picker">
+  <div class="picker flow">
     <UiField
       v-slot="{ id, describedBy }"
       :label="label"

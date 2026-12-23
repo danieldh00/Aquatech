@@ -31,7 +31,7 @@ import OrderpickParts from './OrderpickParts.vue'
 import OrderpickGoLabel from './OrderpickGoLabel.vue'
 import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
-import { refreshQueue, userId } from './useOrderpickQueue'
+import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './orderpick.css'
 
@@ -170,6 +170,12 @@ watch(
   },
   { immediate: true },
 )
+
+/** The pick that waited for a connection was sent while this order is open: show the order as it is now. */
+watch(() => queueState.tick, () => {
+  const id = order.value?.id
+  if (id !== undefined && queuedPick.value && !queueState.items.some((work) => work.kind === 'pick' && work.orderId === id)) void load(id)
+})
 
 function focusScan(): void {
   scanInput.value?.querySelector('input')?.focus()

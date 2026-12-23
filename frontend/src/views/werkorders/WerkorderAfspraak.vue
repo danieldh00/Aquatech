@@ -118,7 +118,7 @@ async function copy(url: string): Promise<void> {
 </script>
 
 <template>
-  <section class="wo-appt-box">
+  <section class="wo-appt-box flow">
     <h4 class="wo-appt-title">
       Afspraak met de klant
       <UiPill :tone="appointmentTone(state)">

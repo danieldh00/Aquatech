@@ -101,7 +101,7 @@ function errorOf(index: number, field: string): string | undefined {
 </script>
 
 <template>
-  <section class="rules">
+  <section class="rules flow">
     <h3 class="subtitle">
       Inkoopkortingen per categorie of artikel
     </h3>

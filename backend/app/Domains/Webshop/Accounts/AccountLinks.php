@@ -2,12 +2,16 @@
 
 namespace App\Domains\Webshop\Accounts;
 
+use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Webshop\Orders\ShopAddress;
+use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Models\User;
 use Illuminate\Auth\Passwords\PasswordBroker;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Timebox;
 use RuntimeException;
 
 /**
@@ -20,7 +24,15 @@ final class AccountLinks
     /** A confirmation link is valid this long. */
     public const int VERIFY_DAYS = 7;
 
-    public function __construct(private readonly ShopAddress $shop, private readonly MailAccount $mail) {}
+    /** Opening a "nieuw wachtwoord" link is checked this often per visitor per quarter of an hour. */
+    private const int RESET_VIEWS = 20;
+
+    private const int RESET_WINDOW_SECONDS = 15 * 60;
+
+    /** How long that check always takes, as Laravel's password broker does for its own answers. */
+    private const int RESET_MICROSECONDS = 200_000;
+
+    public function __construct(private readonly ShopAddress $shop, private readonly MailAccount $mail, private readonly ShopCustomers $customers) {}
 
     /**
      * Confirming the address is required only when the shop can actually mail the link: mail is set up and the web
@@ -70,6 +82,26 @@ final class AccountLinks
         Mail::to($user->email)->queue(new AccountMail(AccountMail::RESET, $user->name, $url));
 
         return true;
+    }
+
+    /**
+     * Whether a "nieuw wachtwoord" link still works. No for every other reason alike (used, expired, no account, no
+     * customer) and always equally slow, so the page never tells whether an account exists. Above the limit the answer
+     * is yes: the page then shows the form, and saving the password checks the link itself.
+     */
+    public function resetWorks(Request $request, string $email, string $token): bool
+    {
+        if (ShopGate::limited($request, 'resetlink', self::RESET_VIEWS, self::RESET_WINDOW_SECONDS) !== null) {
+            return true;
+        }
+
+        return (new Timebox)->call(function () use ($email, $token): bool {
+            $user = User::query()->where('email', mb_strtolower(trim($email)))->first();
+            $broker = Password::broker('users');
+
+            return $user !== null && ! $user->isDisabled() && $broker instanceof PasswordBroker
+                && $this->customers->isCustomerAccount($user) && $broker->tokenExists($user, $token);
+        }, self::RESET_MICROSECONDS);
     }
 
     /** Whether a confirmation link is genuine and not expired for this account and its current address. */

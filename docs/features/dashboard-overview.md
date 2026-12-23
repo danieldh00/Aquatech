@@ -3,3 +3,4 @@ The start page with the blocks a user's role may see: KPI's (admins choose which
 Where: frontend/src/views/HomeView.vue, frontend/src/views/dashboard/KpiBlok.vue, frontend/src/views/dashboard/TakenBlok.vue, frontend/src/views/dashboard/, frontend/src/views/dashboard/KpiInstellingenView.vue
 ADR: 0119
 Open tasks (backend/app/Domains/Dashboard/OpenTasks.php) include "Aanbetalingsfacturen versturen": final deposit invoices that were never sent, not paid and not credited (right facturen, TAK-0129).
+A task only shows to a user who can do it: planning, orders, invoices, purchasing and articles need the right to edit, not only to view (Melding: TAK-0429).

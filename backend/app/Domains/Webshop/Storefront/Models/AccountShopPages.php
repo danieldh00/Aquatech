@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Accounts\AccountData;
+use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\Http\Accounts\ProjectListController;
 use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
@@ -88,7 +89,8 @@ trait AccountShopPages
                 break;
             case 'wachtwoord-herstellen':
                 $noReferrer = true;
-                $model = AccountPageModel::reset($this->input($request), self::linkOf($query, ['token', 'email']));
+                $link = self::linkOf($query, ['token', 'email']);
+                $model = AccountPageModel::reset($this->input($request), $link, $link !== null && ! app(AccountLinks::class)->resetWorks($request, $link['email'], $link['token']));
                 break;
             case 'e-mail-bevestigen':
                 $noReferrer = true;

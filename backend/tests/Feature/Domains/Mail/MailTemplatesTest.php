@@ -118,6 +118,9 @@ final class MailTemplatesTest extends TestCase
         $page = (string) $this->getJson($url)->assertOk()->getContent();
         $this->assertStringContainsString('Beste Jan Jansen,', $page);
         $this->assertStringContainsString('<table', $page);
+        // Melding: TAK-0431. The page may only load data: images, so a logo at an address stays a broken image.
+        $this->assertStringContainsString('<img src="data:image/png;base64,', $page);
+        $this->assertStringNotContainsString('/api/mail-logo/', $page);
         $this->postJson('/api/admin/mail-templates/bestaat_niet/preview', ['subject' => 'x', 'body' => 'y'])->assertNotFound();
     }
 

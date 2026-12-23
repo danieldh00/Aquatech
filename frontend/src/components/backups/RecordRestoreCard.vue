@@ -249,7 +249,7 @@ function fieldKey(row: { field: string }): string {
 
         <div
           v-if="record !== null"
-          class="compare"
+          class="compare flow"
         >
           <h3 class="sub">
             {{ record.title }}

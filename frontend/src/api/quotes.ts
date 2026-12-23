@@ -650,6 +650,9 @@ export const publicQuoteSchema = z.object({
     /** The logo of the kind of quote; `logo_band` = made for a dark band. */
     logo_url: z._default(z.nullable(z.string()), null),
     logo_band: z._default(z.boolean(), false),
+    /** Own colours of the documents of this kind; null = the colours of the app. */
+    header_color: z._default(z.nullable(z.string()), null),
+    accent_color: z._default(z.nullable(z.string()), null),
   }),
   customer: customerSchema,
   delivery_address: z.nullable(z.string()),

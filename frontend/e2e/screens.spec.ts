@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 import { mockApi } from './support/api-mock'
-import { findHeaderOverlap, findLayoutProblems } from './support/layout'
+import { findCrowding, findDialogCrowding, findHeaderOverlap, findLayoutProblems } from './support/layout'
 import { selectScreens } from './support/screens'
 
 /** Layout and accessibility for every (changed) screen, at 1440 and 375 px (see projects). */
@@ -16,6 +16,10 @@ for (const screen of selectScreens(process.env.E2E_CHANGED_FILES)) {
 
     test('has no layout problems', async ({ page }) => {
       expect(await findLayoutProblems(page)).toEqual([])
+    })
+
+    test('has room between fields, notices, cards and buttons, also in its dialogs', async ({ page }) => {
+      expect([...await findCrowding(page), ...await findDialogCrowding(page)]).toEqual([])
     })
 
     test('has no content under the header bar while scrolling', async ({ page }) => {

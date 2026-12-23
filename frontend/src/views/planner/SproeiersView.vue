@@ -433,6 +433,13 @@ onMounted(load)
 </template>
 
 <style scoped>
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .status {
   margin: 0 0 0.75rem;
 }

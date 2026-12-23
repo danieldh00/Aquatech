@@ -92,7 +92,7 @@ async function withdraw(): Promise<void> {
     </p>
     <div
       v-else
-      class="pt-dossier"
+      class="pt-dossier flow"
     >
       <h2>Melding: {{ melding.subject }}</h2>
       <div class="pt-pills">

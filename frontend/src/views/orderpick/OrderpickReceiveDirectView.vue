@@ -201,7 +201,7 @@ onMounted(async () => {
           <li
             v-for="row in rows"
             :key="row.article.id"
-            class="op-row"
+            class="op-row op-row--entry"
           >
             <span class="op-row-main">
               {{ row.article.name }}

@@ -4,3 +4,4 @@ Where: the real addresses `/inloggen/`, `/registreren/`, `/wachtwoord-vergeten/`
 ADR: 0154 (rollout addendum, step 8)
 Page data, access rules, notices and redirects are built in Laravel (`Storefront/Models/`, Melding: TAK-0183) and every form POST is handled by Laravel (`Storefront/Forms/`, TAK-0181/0184); the old Node storefront and the fallback to it are gone (TAK-0201). frontend/src/shop/__tests__/account-page.test.ts compares the Vue page with golden answers recorded once from the old storefront (`frontend/src/shop/__tests__/golden/`).
 Pages that open from a personal link in a mail are never measured: `ShopPageState::flags()` leaves Analytics and Clarity off there (Melding: TAK-0392). Add a new page of that kind to `SECRET_LINK_PAGES`.
+A used or expired reset link says so when it is opened (`AccountLinks::resetWorks`). The answer is the same for every reason and takes the same time, so it never tells whether an account exists (Melding: TAK-0429).

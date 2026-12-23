@@ -55,7 +55,7 @@ function formatDay(day: string): string {
 <template>
   <section
     v-if="changes.length > 0 || error"
-    class="pending"
+    class="pending flow"
   >
     <h3 class="subtitle">
       Klaargezette prijzen ({{ changes.length }})
