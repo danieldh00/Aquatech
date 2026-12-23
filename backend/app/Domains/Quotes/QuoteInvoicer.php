@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
  * the open material is not invoiced until it is ordered.
  *
  * @phpstan-import-type Draft from InvoiceBook
+ * @phpstan-import-type DraftLine from InvoiceBook
  * @phpstan-import-type Links from InvoiceBook
  * @phpstan-import-type QuoteInvoice from QuoteInvoices
  */
@@ -130,20 +131,9 @@ final class QuoteInvoicer
         $lines = [];
         $contents = [];
         $base = [];
-        foreach ($full->lines as $line) {
-            if (! $line->counts() || ($withOrders && ! in_array($line->section, ['arbeid', 'post'], true))) {
-                continue;
-            }
-            $quantity = $line->quantity_hundredths - ($converted[$line->id]['hundredths'] ?? 0);
-            if ($withOrders && $quantity <= 0) {
-                continue;
-            }
+        foreach (self::billable($full, $withOrders, $converted) as ['line' => $line, 'quantity' => $quantity]) {
             $rate = $full->vatRateOf($line);
-            $lines[] = [
-                'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
-                'quantity_hundredths' => $withOrders ? $quantity : $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
-                'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
-            ];
+            $lines[] = self::draftLine($full, $line, $quantity);
             foreach (PostContents::of($line->installation, $line->description) as $content) {
                 $contents[array_key_last($lines)][] = [
                     'description' => InvoiceLine::CONTENTS_PREFIX.PostContents::text($content), 'quantity_hundredths' => 0, 'unit_price_cents' => 0,
@@ -165,14 +155,70 @@ final class QuoteInvoicer
         if (count($lines) + count($deductions) + array_sum(array_map(count(...), $contents)) <= $room) {
             $lines = array_merge(...array_map(static fn (array $line, int $index): array => [$line, ...($contents[$index] ?? [])], $lines, array_keys($lines)));
         }
-        $discount = $withOrders ? ['discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null]
-            : ['discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents, 'discount_note' => $full->discount_note];
 
         return ['draft' => [
             ...$this->head($full),
-            ...$discount,
+            ...self::discount($full, $withOrders),
             'lines' => [...$lines, ...$deductions],
         ], 'links' => ['source' => 'offerte', 'quote_id' => $full->id]];
+    }
+
+    /**
+     * What the final invoice of the quote brings in, deposits included: the amounts of finalDraft() without its texts and
+     * deductions. Reads nothing and locks nothing, so it can be asked for many quotes.
+     *
+     * @param  array<string, array{hundredths: int, excl_cents: int}>  $converted  QuoteOrderPlacer::converted()
+     * @return Draft
+     */
+    public static function agreed(Quote $full, bool $withOrders, array $converted): array
+    {
+        return [
+            'language' => $full->language, 'vat_reverse_charge' => $full->vat_reverse_charge, ...self::discount($full, $withOrders),
+            'lines' => array_map(static fn (array $row): array => self::draftLine($full, $row['line'], $row['quantity']), self::billable($full, $withOrders, $converted)),
+        ];
+    }
+
+    /**
+     * The lines of the quote the final invoice bills, each with the quantity (hundredths) that is left for it.
+     *
+     * @param  array<string, array{hundredths: int, excl_cents: int}>  $converted
+     * @return list<array{line: QuoteLine, quantity: int}>
+     */
+    private static function billable(Quote $full, bool $withOrders, array $converted): array
+    {
+        $rows = [];
+        foreach ($full->lines as $line) {
+            if (! $line->counts() || ($withOrders && ! in_array($line->section, ['arbeid', 'post'], true))) {
+                continue;
+            }
+            $quantity = $withOrders ? $line->quantity_hundredths - ($converted[$line->id]['hundredths'] ?? 0) : $line->quantity_hundredths;
+            if (! $withOrders || $quantity > 0) {
+                $rows[] = ['line' => $line, 'quantity' => $quantity];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return DraftLine
+     */
+    private static function draftLine(Quote $full, QuoteLine $line, int $quantity): array
+    {
+        return [
+            'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
+            'quantity_hundredths' => $quantity, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
+            'vat_rate' => $full->vatRateOf($line), 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+        ];
+    }
+
+    /**
+     * @return array{discount_type: string, discount_bp: int, discount_cents: int, discount_note: string|null}
+     */
+    private static function discount(Quote $full, bool $withOrders): array
+    {
+        return $withOrders ? ['discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null]
+            : ['discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents, 'discount_note' => $full->discount_note];
     }
 
     /**

@@ -123,9 +123,10 @@ final class WorkOrderExtrasTest extends TestCase
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
         $this->assertSame(1, DB::table('invoices')->count());
 
-        // The administrator's own line is approved at once and waits for "Factuur maken".
-        $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated()->assertJsonPath('data.0.status', 'goedgekeurd');
-        $second = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        // The administrator's own line is approved at once, so it gets its draft at once too (Melding: TAK-0422).
+        $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated()
+            ->assertJsonPath('data.0.status', 'goedgekeurd')->assertJsonPath('data.0.invoiced', true);
+        $second = DB::table('invoices')->where('work_order_id', $id)->where('source', 'meerwerk')->value('id');
         $this->assertIsString($second);
         $this->assertSame('meerwerk', DB::table('invoices')->where('id', $second)->value('source'));
         $this->assertSame(400, DB::table('invoices')->where('id', $second)->value('excl_cents'));
@@ -138,6 +139,35 @@ final class WorkOrderExtrasTest extends TestCase
         $this->assertSame(6400, (int) DB::table('invoices')->sum('excl_cents'));
     }
 
+    public function test_lines_added_one_after_the_other_come_on_one_draft_and_keep_what_the_office_changed(): void
+    {
+        $id = $this->workOrder(['steps' => [['title' => 'Aanleg', 'hours' => 1]]]);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $line = ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100];
+        $this->postJson($this->url($id), $line)->assertCreated();
+        DB::table('invoices')->where('source', 'meerwerk')->update(['notes' => 'Zoals besproken']);
+        $this->postJson($this->url($id), [...$line, 'quantity_hundredths' => 200])->assertCreated()->assertJsonPath('data.1.invoiced', true);
+
+        $draft = DB::table('invoices')->where('source', 'meerwerk')->sole();
+        $this->assertSame([1200, 'Zoals besproken'], [$draft->excl_cents, $draft->notes]);
+        $this->assertSame(['Meerwerk', 'KOP-25', 'KOP-25'], DB::table('invoice_lines')->where('invoice_id', $draft->id)->orderBy('position')->selectRaw('coalesce(code, description) as label')->pluck('label')->all());
+
+        // A final invoice never changes: the next line starts a new draft.
+        DB::table('invoices')->where('id', $draft->id)->update(['status' => 'definitief', 'number' => 'F-1']);
+        $this->postJson($this->url($id), $line)->assertCreated();
+        $this->assertSame([400, 1200], DB::table('invoices')->where('source', 'meerwerk')->orderBy('excl_cents')->pluck('excl_cents')->all());
+
+        // A discount the office gave on the draft is not taken from what comes later.
+        DB::table('invoices')->where('source', 'meerwerk')->where('status', 'concept')->update(['discount_bp' => 1000]);
+        $this->postJson($this->url($id), $line)->assertCreated();
+        $this->assertSame(3, DB::table('invoices')->where('source', 'meerwerk')->count());
+
+        // What an installer adds is not approved yet, so nothing is billed.
+        $this->actingAs($this->installer);
+        $this->postJson($this->url($id), $line)->assertCreated();
+        $this->assertSame(3, DB::table('invoices')->where('source', 'meerwerk')->count());
+    }
+
     public function test_meerwerk_after_an_invoice_made_on_the_quote_is_billed_once(): void
     {
         $quote = $this->postJson('/api/quotes', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin'], 'lines' => [
@@ -147,7 +177,10 @@ final class WorkOrderExtrasTest extends TestCase
         $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
         $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
         $this->postJson('/api/quotes/'.$quote.'/invoice', [])->assertSuccessful();
+        $this->actingAs($this->installer);
         $added = $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 200])->assertCreated();
+        $this->postJson($this->url($id).'/submit')->assertOk();
+        $this->actingAs($this->admin);
         $this->decide($id, 'goedkeuren', [['id' => $this->lineOf($added, 'artikel')['id']]])->assertOk()->assertJsonPath('data.0.invoiced', true);
         $this->assertSame([5500, 800], DB::table('invoices')->orderBy('created_at')->orderByDesc('excl_cents')->pluck('excl_cents')->map(static fn (mixed $cents): int => is_numeric($cents) ? (int) $cents : 0)->all());
         $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');

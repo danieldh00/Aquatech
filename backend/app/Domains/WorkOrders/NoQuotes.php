@@ -35,8 +35,8 @@ final class NoQuotes implements QuoteSource
     /**
      * No quote, so the costing uses the work order itself.
      */
-    public function forCosting(string $quoteId): ?array
+    public function forCosting(array $quoteIds): array
     {
-        return null;
+        return [];
     }
 }

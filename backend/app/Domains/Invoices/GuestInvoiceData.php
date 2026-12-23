@@ -6,6 +6,7 @@ use App\Domains\Klanten\PersonData\CustomerRecordSource;
 use App\Domains\Klanten\PersonData\GuestDataSource;
 use App\Domains\Klanten\PersonData\PersonScrub;
 use App\Domains\Klanten\PersonData\PersonSheet;
+use App\Domains\WorkOrders\GuestWorkOrderData;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Builder;
 final class GuestInvoiceData implements GuestDataSource
 {
     private const int EXPORT_LIMIT = 2000;
+
+    public function __construct(private readonly GuestWorkOrderData $workOrders) {}
 
     public function sheets(string $email): array
     {
@@ -66,14 +69,16 @@ final class GuestInvoiceData implements GuestDataSource
     }
 
     /**
-     * Invoices and credit notes of webshop orders and returns without customer card, with this e-mail address.
+     * Invoices and credit notes of webshop orders, returns and work orders without customer card: with this e-mail address, or
+     * made from a work order of this guest (the address on it can have been changed).
      *
      * @return Builder<Invoice>
      */
     private function invoices(string $email): Builder
     {
-        return Invoice::query()->whereNull('customer_id')
-            ->where(fn (Builder $query) => $query->whereNotNull('web_order_id')->orWhereNotNull('web_return_id'))
-            ->whereRaw("lower(customer->>'email') = ?", [$email]);
+        return Invoice::query()->whereNull('customer_id')->where(fn (Builder $either): Builder => $either
+            ->where(fn (Builder $query): Builder => $query->whereRaw("lower(customer->>'email') = ?", [$email])
+                ->where(fn (Builder $source): Builder => $source->whereNotNull('web_order_id')->orWhereNotNull('web_return_id')->orWhereNotNull('work_order_id')))
+            ->orWhereIn('work_order_id', $this->workOrders->query($email)->select('id')));
     }
 }

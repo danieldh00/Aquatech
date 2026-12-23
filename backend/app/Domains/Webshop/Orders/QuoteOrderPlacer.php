@@ -66,16 +66,27 @@ final class QuoteOrderPlacer
     }
 
     /**
+     * Which of these quotes have an order that is not cancelled.
+     *
+     * @param  list<string>  $quoteIds
+     * @return list<string>
+     */
+    public function withLiveOrder(array $quoteIds): array
+    {
+        return $quoteIds === [] ? [] : array_values(array_filter(WebOrder::query()->whereIn('quote_id', $quoteIds)->where('status', '!=', WebOrder::CANCELLED)->distinct()->pluck('quote_id')->all(), is_string(...)));
+    }
+
+    /**
      * Per quote line what orders that are not cancelled already cover: the quantity of the quote line (hundredths) and
-     * the amount excl. VAT. A cancelled order frees its lines again.
+     * the amount excl. VAT. A cancelled order frees its lines again. Several quotes at once cost one query.
      *
      * @return array<string, array{hundredths: int, excl_cents: int}>
      */
-    public function converted(string $quoteId): array
+    public function converted(string ...$quoteIds): array
     {
         $rows = WebOrderLine::query()
             ->join('web_orders', 'web_orders.id', '=', 'web_order_lines.web_order_id')
-            ->where('web_orders.quote_id', $quoteId)->where('web_orders.status', '!=', WebOrder::CANCELLED)
+            ->whereIn('web_orders.quote_id', $quoteIds)->where('web_orders.status', '!=', WebOrder::CANCELLED)
             ->whereNotNull('web_order_lines.quote_line_id')
             ->groupBy('web_order_lines.quote_line_id')
             ->selectRaw('web_order_lines.quote_line_id AS quote_line_id, SUM(web_order_lines.quote_hundredths) AS hundredths, SUM(web_order_lines.line_excl_cents) AS excl_cents')

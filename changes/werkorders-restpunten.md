@@ -1,0 +1,17 @@
+---
+titel: Werkorders, nacalculatie en gastgegevens afgerond
+---
+
+## Nieuws
+- [gegevens.nacalculatie] Voeg je zelf meerwerk toe nadat de werkorder al gefactureerd is, dan staat het meteen op een conceptfactuur. Meer regels na elkaar komen op hetzelfde concept.
+- [gegevens.nacalculatie] Een offerte met een kortingsregel houdt "Definitief maken" van de nacalculatie niet meer tegen.
+- [gegevens.nacalculatie] Resultaat per project laadt sneller bij veel werkorders.
+- [beheer] Gastgegevens (AVG): ook de werkorder van een gastbestelling staat in de export en wordt gewist, op verzoek en na de bewaartermijn.
+- [beheer] Een werkorder terugzetten uit een back-up: het materiaal hoort daarna bij de bestelling of bij de werkorder, nooit bij allebei.
+
+## Changelog
+- Nacalculatie: quote lines below zero are revenue, not a cost line (Melding: TAK-0422).
+- Meerwerk added by who decides, after the invoice, gets or joins the open `meerwerk` draft at once (`InvoiceBook::addLines`) (Melding: TAK-0422).
+- `GuestWorkOrderData` joins the guest access export, erasure and retention; a guest order with an open work order waits for the retention; erasing a work order clears the internal note and who signed (Melding: TAK-0422).
+- `WorkOrderBook::reconcileRestored` after a record restore; the results read quotes, orders and material of all work orders with a fixed number of queries (Melding: TAK-0422).
+- Mobile app: switching notifications on also clears the flag that would switch them on again after sign-in (Melding: TAK-0393).
