@@ -47,11 +47,11 @@ final class TestDataSet
 
     /** @var array<string, array{name: string, unit: string, cost: int, sale: int}> */
     public const array ARTICLES = [
-        'TEST-SPR-10' => ['name' => 'Pop-up sproeier 10 cm (test)', 'unit' => 'stuk', 'cost' => 450, 'sale' => 1095],
+        'TEST-SPR-10' => ['name' => 'Pop-up sproeier 10 cm (test)', 'unit' => 'st', 'cost' => 450, 'sale' => 1095],
         'TEST-PE-25' => ['name' => 'PE-buis 25 mm (test)', 'unit' => 'm', 'cost' => 60, 'sale' => 145],
-        'TEST-KLEP-1' => ['name' => 'Magneetklep 1 inch (test)', 'unit' => 'stuk', 'cost' => 1800, 'sale' => 3995],
-        'TEST-CTRL-6' => ['name' => 'Beregeningscomputer 6 zones (test)', 'unit' => 'stuk', 'cost' => 6500, 'sale' => 14900],
-        'TEST-KOP-25' => ['name' => 'Koppeling 25 mm (test)', 'unit' => 'stuk', 'cost' => 90, 'sale' => 225],
+        'TEST-KLEP-1' => ['name' => 'Magneetklep 1 inch (test)', 'unit' => 'st', 'cost' => 1800, 'sale' => 3995],
+        'TEST-CTRL-6' => ['name' => 'Beregeningscomputer 6 zones (test)', 'unit' => 'st', 'cost' => 6500, 'sale' => 14900],
+        'TEST-KOP-25' => ['name' => 'Koppeling 25 mm (test)', 'unit' => 'st', 'cost' => 90, 'sale' => 225],
         'TEST-DRUP-16' => ['name' => 'Druppelslang 16 mm (test)', 'unit' => 'm', 'cost' => 35, 'sale' => 89],
     ];
 
@@ -125,6 +125,8 @@ final class TestDataSet
      */
     private function articles(array &$added): array
     {
+        // Sets filled before TAK-0415 have the unit "stuk", which is not in the unit list, so those articles could not be saved.
+        Article::query()->whereIn('code', [...array_keys(self::ARTICLES), self::COMPOSED_CODE])->where('unit', 'stuk')->update(['unit' => 'st']);
         $result = [];
         foreach (self::ARTICLES as $code => $spec) {
             $article = Article::query()->where('code', $code)->first() ?? new Article;
@@ -157,7 +159,7 @@ final class TestDataSet
         DB::transaction(function () use ($articles): void {
             $article = new Article;
             $article->forceFill([
-                'code' => self::COMPOSED_CODE, 'name' => 'Beregeningsset 6 sproeiers (test)', 'unit' => 'stuk', 'vat_rate' => 21,
+                'code' => self::COMPOSED_CODE, 'name' => 'Beregeningsset 6 sproeiers (test)', 'unit' => 'st', 'vat_rate' => 21,
                 'price_mode' => Article::PRICE_PARTS, 'composition_fixed_cents' => 2500, 'stock_managed' => true,
                 'notes' => 'Testdata: niet in de webshop gepubliceerd.',
             ])->save();
@@ -265,7 +267,7 @@ final class TestDataSet
             $line = new WebOrderLine;
             $line->forceFill([
                 'web_order_id' => $order->id, 'position' => $position + 1, 'article_id' => $row['article']->id, 'code' => $row['article']->code,
-                'base_code' => $row['article']->code, 'name' => $row['article']->name, 'unit' => $row['article']->unit ?? 'stuk', 'qty' => $row['qty'],
+                'base_code' => $row['article']->code, 'name' => $row['article']->name, 'unit' => $row['article']->unit ?? 'st', 'qty' => $row['qty'],
                 'vat_rate' => 21, 'unit_excl_cents' => $row['unit_excl'], 'unit_incl_cents' => $row['unit_incl'],
                 'line_excl_cents' => $row['unit_excl'] * $row['qty'], 'line_incl_cents' => $row['unit_incl'] * $row['qty'],
             ])->save();

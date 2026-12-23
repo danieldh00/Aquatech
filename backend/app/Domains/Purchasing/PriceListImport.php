@@ -502,13 +502,14 @@ final class PriceListImport
                 $warnings[] = PurchasingText::get('price_list.net_above_gross');
             }
             $waits = $waiting->get($article['id']);
-            if ($link !== null && $changes === [] && $waits !== null) {
+            $dropsWaiting = $link !== null && $changes === [] && $waits !== null;
+            if ($dropsWaiting) {
                 $warnings[] = PurchasingText::get('price_list.waiting_dropped', ['price' => $this->euro($waits->cost_price_cents), 'date' => $waits->effective_on->format('d-m-Y')]);
             }
 
             $results[] = [...$result,
                 'status' => $link === null ? 'nieuw' : ($changes === [] ? 'ongewijzigd' : 'wijzigt'),
-                'manual' => $manual, 'warnings' => $warnings, 'changes' => $changes, 'remembered' => $last !== null,
+                'manual' => $manual, 'warnings' => $warnings, 'changes' => $changes, 'remembered' => $last !== null, 'drops_waiting' => $dropsWaiting,
                 'old_cost_price_cents' => $article['cost_price_cents'], 'new_cost_price_cents' => $follows ? $price : $article['cost_price_cents'],
                 'old_sale_price_cents' => $article['sale_price_cents'], 'new_sale_price_cents' => $newSale,
                 'plan' => ['article_id' => $article['id'], 'sku' => $sku, 'price' => $price, 'gross' => $numbers['gross'], 'discount' => $numbers['discount'],

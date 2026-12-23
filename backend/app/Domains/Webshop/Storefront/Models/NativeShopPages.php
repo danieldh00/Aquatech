@@ -339,10 +339,10 @@ final class NativeShopPages
      * @param  Choice  $choice  The country, method and totals.
      * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again; null for the page itself.
      * @param  string  $rootPrefix  Extra steps up for relative links.
-     * @param  int  $status  The status of the answer (a refused form keeps its own).
+     * @param  array{postcode: string, street: string, city: string}|null  $known  The address the form starts with (customer card).
      * @return Response|null The page; null when it could not be drawn.
      */
-    public function checkout(Request $request, array $who, array $cart, array $choice, ?array $form, string $rootPrefix, int $status = 200): ?Response
+    public function checkout(Request $request, array $who, array $cart, array $choice, ?array $form, string $rootPrefix, ?array $known = null): ?Response
     {
         $started = hrtime(true);
         $input = $this->input($request);
@@ -354,9 +354,12 @@ final class NativeShopPages
             if ($form !== null && ($form['values']['termsVersion'] ?? '') !== $mark) {
                 $model['page']['terms'] = false;
             }
+            if ($known !== null && is_array($model['page']['billing'] ?? null)) {
+                $model['page']['billing'] = [...$model['page']['billing'], ...$known];
+            }
         }
 
-        return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started, $status);
+        return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started);
     }
 
     /**

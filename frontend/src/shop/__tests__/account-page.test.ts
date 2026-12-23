@@ -49,6 +49,16 @@ describe('Account pages in Vue equal the old pages', () => {
     expect(normalizeDocument(await newPage(scenario))).toBe(normalizeDocument(oldPage(scenario)))
   })
 
+  it('names the e-mail address once when it is the user name too (Melding: TAK-0425)', async () => {
+    const page = { ...modelOf(scenarioOf('account consumer')) }
+    const html = async (username: string) => {
+      const model = { ...page, page: { ...page.page, username, email: 'jan@example.nl' } } as AccountPageModel
+      return stripVueMarkers(await renderToString(createSSRApp(AccountPage, { model, rootPrefix: '' })))
+    }
+    expect(await html('jan@example.nl')).toContain('(jan@example.nl).')
+    expect(await html('jan')).toContain('(jan, jan@example.nl).')
+  })
+
   it('every page is noindex and never has a canonical address', async () => {
     for (const scenario of Object.values(accountScenarios())) {
       const html = await newPage(scenario)

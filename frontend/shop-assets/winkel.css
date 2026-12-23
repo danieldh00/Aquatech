@@ -965,6 +965,13 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .order-card h2 { margin: 0 0 8px; font-size: 1.05rem; color: var(--at-shop-navy); }
 .order-card > :last-child { margin-bottom: 0; }
 .order-side { display: grid; gap: 16px; min-width: 0; }
+/* The table "Levering" has five columns in the narrow card on the right: small cells, headings that wrap, and it scrolls inside the card when that is not enough. */
+@media (min-width: 900px) {
+  .order-side .tablewrap { overflow-x: auto; }
+  .order-side .cart-table { font-size: 0.8rem; }
+  .order-side .cart-table th, .order-side .cart-table td { padding: 8px 4px; }
+  .order-side .cart-table th.num { white-space: normal; }
+}
 .status-pill { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--at-shop-green-soft); color: var(--at-shop-green-dark); }
 @media (min-width: 900px) { .order-layout { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
 .orders-page .tablewrap { margin: 16px 0; padding: 8px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }
