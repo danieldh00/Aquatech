@@ -3,6 +3,7 @@ import { defineAsyncComponent, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { momentDate } from '@/api/invoices'
 import {
   cancelOrder,
   fetchOrderInvoices,
@@ -397,7 +398,7 @@ async function confirmRefund(): Promise<void> {
         >
           <span class="wo-strong">Btw-nummer van de klant</span> {{ order.vat_number }} · {{ vatCheckText(order.vat_check.status) }}
           <template v-if="order.vat_check.checked_at">
-            op {{ order.vat_check.checked_at.slice(0, 10) }}
+            op {{ momentDate(order.vat_check.checked_at) }}
           </template>
           <template v-if="order.vat_check.name">
             · {{ order.vat_check.name }}

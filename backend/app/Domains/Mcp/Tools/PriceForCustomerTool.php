@@ -114,12 +114,19 @@ final class PriceForCustomerTool implements McpTool
 
         $shopLines = [];
         if ($toPrice !== []) {
-            foreach ($this->pricer->price($toPrice, Buyer::fromProfile($profile))['lines'] as $line) {
-                $shopLines[ToolInput::fold($line['base_code'])] = $line;
+            // Per quantity on its own: the pricer adds equal codes up, so 1 and 100 in one cart would both get the price of 101.
+            $carts = [];
+            foreach ($toPrice as $entry) {
+                $carts[$entry['qty']][$entry['code']] = $entry;
+            }
+            foreach ($carts as $quantity => $cart) {
+                foreach ($this->pricer->price(array_values($cart), Buyer::fromProfile($profile))['lines'] as $line) {
+                    $shopLines[$quantity][ToolInput::fold($line['base_code'])] = $line;
+                }
             }
         }
         foreach ($items as $index => $item) {
-            $line = isset($item['aantal']) ? ($shopLines[ToolInput::fold((string) $item['artikelcode'])] ?? null) : null;
+            $line = isset($item['aantal']) ? ($shopLines[$item['aantal']][ToolInput::fold((string) $item['artikelcode'])] ?? null) : null;
             if ($line === null) {
                 continue;
             }

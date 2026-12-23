@@ -34,7 +34,7 @@ final class TenantDatabaseSession
     /** @var WeakMap<Connection, stdClass>|null per connection: pending (bool), level (transaction level of the set) */
     private static ?WeakMap $states = null;
 
-    /** A new or re-established connection: register the hook once and set the organisation at the next query. */
+    /** A new or re-established connection: register the hook once and set the organisation at the next query, or right away after a reconnect. */
     public function established(ConnectionEstablished $event): void
     {
         $connection = $event->connection;
@@ -47,8 +47,13 @@ final class TenantDatabaseSession
             $connection->beforeExecuting(static function (string $query, array $bindings, Connection $connection): void {
                 self::apply($connection);
             });
+
+            return;
         }
+        // A reconnect: Laravel repeats the query that failed without calling beforeExecuting again, so waiting for the
+        // next query would run this one without the organisation (Melding: TAK-0394).
         $states[$connection]->pending = true;
+        self::apply($connection);
     }
 
     /** A rollback to below the level where the setting was made undid it: set it again at the next query. */

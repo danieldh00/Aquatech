@@ -35,17 +35,29 @@ final class ArchiveKind
     public const array KINDS = [self::PLANS, self::QUOTES, self::WORK_ORDERS, self::CUSTOMERS, self::INVOICES, self::WEB_ORDERS];
 
     /**
-     * Records that point to a record of a kind, as [table, column]. Most of these are `SET NULL` or have no foreign key at
-     * all, so the database would not refuse: such a record is never removed, the link would be lost silently.
+     * Records that point to a record of a kind, as [table, column]. Most of these are `SET NULL`, `CASCADE` or have no foreign
+     * key at all, so the database would not refuse: such a record is never removed, the link would be lost silently.
+     * ArchiveTest compares this list and OWNED with the foreign keys in the database.
      */
-    private const array REFERENCES = [
+    public const array REFERENCES = [
         self::PLANS => [['quotes', 'plan_id'], ['work_orders', 'plan_id']],
-        self::QUOTES => [['web_orders', 'quote_id'], ['invoices', 'quote_id'], ['work_orders', 'quote_id']],
+        self::QUOTES => [['web_orders', 'quote_id'], ['invoices', 'quote_id'], ['work_orders', 'quote_id'], ['sales_shipments', 'quote_id']],
         self::WORK_ORDERS => [['service_requests', 'work_order_id'], ['service_requests', 'installation_id'], ['invoices', 'work_order_id'], ['stock_movements', 'work_order_id'], ['stock_reservations', 'work_order_id']],
-        self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id']],
+        self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id'], ['customer_notes', 'customer_id'], ['customer_price_agreements', 'customer_id'], ['shop_project_lists', 'customer_id'], ['order_drafts', 'customer_id']],
     ];
 
-    private const array TABLES = [self::PLANS => 'plans', self::QUOTES => 'quotes', self::WORK_ORDERS => 'work_orders', self::CUSTOMERS => 'customers', self::INVOICES => 'invoices', self::WEB_ORDERS => 'web_orders'];
+    /**
+     * Tables that are part of the record itself and go with it, per kind. The booked hours, material and photos of a
+     * work order are its own registration: whoever removes the work order for good removes those too.
+     */
+    public const array OWNED = [
+        self::PLANS => ['plan_drawing_contacts', 'plan_recognitions'],
+        self::QUOTES => ['quote_lines'],
+        self::WORK_ORDERS => ['work_order_hours', 'work_order_materials', 'work_order_photos', 'work_order_extras', 'work_order_costings'],
+        self::CUSTOMERS => ['season_reminders_sent'],
+    ];
+
+    public const array TABLES = [self::PLANS => 'plans', self::QUOTES => 'quotes', self::WORK_ORDERS => 'work_orders', self::CUSTOMERS => 'customers', self::INVOICES => 'invoices', self::WEB_ORDERS => 'web_orders'];
 
     public const array LABELS = [self::PLANS => 'Plannen', self::QUOTES => 'Offertes', self::WORK_ORDERS => 'Werkorders', self::CUSTOMERS => 'Klanten', self::INVOICES => 'Facturen', self::WEB_ORDERS => 'Webshopbestellingen'];
 

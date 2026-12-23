@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Mcp;
 
+use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Articles\Article;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
@@ -121,6 +122,34 @@ final class McpServerTest extends TestCase
             ->assertJsonPath('result.structuredContent.artikelen.1.webshop', null);
     }
 
+    public function test_the_same_article_in_two_quantities_gets_the_price_of_each_quantity(): void
+    {
+        $token = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Hovenier', 'customer_group' => 'zakelijk', 'wholesale' => true])->save();
+        $article = $this->article('KBI.25.34', 'Knie 25 mm', 1000);
+        (new ShopArticleTerms)->forceFill(['article_id' => $article->id, 'published' => true, 'price_tiers' => [['min_qty' => 100, 'discount_bp' => 1000]]])->save();
+
+        $prices = $this->callTool($token, 'prijs_voor_klant', ['klantId' => $customer->id, 'artikelen' => [['artikelcode' => 'KBI.25.34', 'aantal' => 1], ['artikelcode' => 'KBI.25.34', 'aantal' => 100]]])
+            ->assertOk()->assertJsonPath('result.isError', false);
+        $prices->assertJsonPath('result.structuredContent.artikelen.0.webshop.prijsExclBtw', 10)
+            ->assertJsonPath('result.structuredContent.artikelen.1.webshop.prijsExclBtw', 9);
+    }
+
+    public function test_the_customer_card_follows_the_scopes_of_the_connection(): void
+    {
+        $token = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jansen', 'customer_group' => 'particulier'])->save();
+        $this->callTool($token, 'klant_details', ['klantId' => $customer->id])->assertOk()
+            ->assertJsonStructure(['result' => ['structuredContent' => ['openstaand', 'recenteOffertes', 'recenteWerkorders']]]);
+
+        OAuthGrant::query()->sole()->forceFill(['scopes' => ['klanten.lezen']])->save();
+        $this->callTool($token, 'klant_details', ['klantId' => $customer->id])->assertOk()->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.naam', 'Jansen')
+            ->assertJsonMissingPath('result.structuredContent.openstaand')->assertJsonMissingPath('result.structuredContent.recenteOffertes')->assertJsonMissingPath('result.structuredContent.recenteWerkorders');
+    }
+
     public function test_open_debtors_and_the_excel_report_for_the_same_user_only(): void
     {
         $admin = User::factory()->admin()->create();
@@ -157,6 +186,8 @@ final class McpServerTest extends TestCase
 
         $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2026-01-01', 'tot' => '2026-01-31'])->assertOk()
             ->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.soort', 'urenstaat');
+        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '1 januari', 'tot' => '2026-13-45'])->assertOk()->assertJsonPath('result.isError', true)
+            ->assertJsonPath('result.content.0.text', fn (mixed $text): bool => is_string($text) && str_contains($text, 'JJJJ-MM-DD'));
         $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2024-01-01', 'tot' => '2026-01-31'])->assertOk()->assertJsonPath('result.isError', true);
     }
 

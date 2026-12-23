@@ -75,4 +75,13 @@ describe('DebiteurenView', () => {
     expect(JSON.parse(call?.[1]?.body as string)).toEqual({ name: 'Losse koper', contact: 'Kees', address: null, email: 'klant2@example.com', phone: null, vat_number: null })
     expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('Kees')
   })
+
+  it('keeps the invoice totals of the row after a change (Melding: TAK-0394)', async () => {
+    const totals = { ...loose, invoice_count: 3, open_cents: 12345, last_invoice: '2026-12-01' }
+    const { wrapper } = await mountWith({ 'GET /api/debtors?page=1&per_page=25': [200, debtorPage([linked, totals])], [`PUT /api/debtors/${loose.id}`]: [200, { ...loose, contact: 'Kees' }] })
+    await wrapper.findAll('tbody tr')[1]?.get('button').trigger('click')
+    await wrapper.get('#debtor-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('123,45')
+  })
 })

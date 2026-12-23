@@ -28,7 +28,8 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.
 - Data model: ids as uuid, times as timestamptz in UTC, money in whole cents as integer (ADR 0016).
 - Money cores (quote, invoice, prices, discount, VAT) live only here, not in the frontend (ADR 0016).
 - Migrations: new file `NNNN_<description>.php` from the block of your domain (no separate marker file).
-  `tests/Unit/MigrationNumberingTest.php` guards this. Numbers are handed out per domain in advance (ADR 0018).
+  `tests/Unit/MigrationNumberingTest.php` guards this within the branch; the check `version-must-increase` compares with the
+  other branches. Numbers are handed out per domain in advance (ADR 0018).
   A migration that is on `master` is no longer changed; expand first, shrink later.
 - `tests/Feature/Fundament/DatabaseConventionsTest.php` guards PostgreSQL, uuid and timestamptz.
 - Tests run on PostgreSQL (`app_test`), never SQLite; set `DB_*` or `DB_URL` via the environment.

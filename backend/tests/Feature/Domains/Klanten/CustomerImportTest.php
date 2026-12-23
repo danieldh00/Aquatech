@@ -88,6 +88,21 @@ final class CustomerImportTest extends TestCase
         $this->assertSame('0622222222', Customer::query()->where('email', 'oud@example.com')->firstOrFail()->phone);
     }
 
+    public function test_a_changed_group_answers_the_open_business_request(): void
+    {
+        $this->customer(['name' => 'Tuin BV', 'email' => 'tuin@example.com', 'customer_group' => 'particulier', 'business_requested_at' => now()]);
+        $this->customer(['name' => 'Wacht BV', 'email' => 'wacht@example.com', 'customer_group' => 'particulier', 'business_requested_at' => now()]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/customers/import', ['apply' => true, 'file' => $this->file([
+            ['Naam' => 'Tuin BV', 'Bedrijfsnaam' => 'Tuin BV', 'E-mail' => 'tuin@example.com', 'Klantgroep' => 'zakelijk'],
+            ['Naam' => 'Wacht BV', 'E-mail' => 'wacht@example.com', 'Telefoon' => '0622222222'],
+        ])])->assertOk()->assertJsonPath('updated', 2);
+
+        $this->assertNull(Customer::query()->where('email', 'tuin@example.com')->sole()->business_requested_at);
+        $this->assertNotNull(Customer::query()->where('email', 'wacht@example.com')->sole()->business_requested_at);
+    }
+
     public function test_apply_with_errors_gives_409_unless_skipped(): void
     {
         $this->actingAs(User::factory()->staff()->create());

@@ -69,6 +69,8 @@ const addressFields: { key: keyof GoAddress; label: string; type?: string }[] = 
 async function submit(confirm: boolean): Promise<void> {
   const current = form.value
   if (current === null) return
+  // A confirmation counts for this registration only: a new "Aanmelden" asks again (Melding: TAK-0395).
+  if (!confirm) confirmed.value = { oversize: false, pending: false }
   if (confirm && confirmation.value !== null) {
     confirmed.value[confirmation.value.code === 'go_oversize' ? 'oversize' : 'pending'] = true
   }

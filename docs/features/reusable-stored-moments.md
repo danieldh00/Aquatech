@@ -5,3 +5,4 @@ Where: backend/app/Support/Database/ (`MomentGrammar` writes `Y-m-d H:i:sP`, `Mo
 - Times read from the database are in UTC. Call `setTimezone('Europe/Amsterdam')` before showing a time or taking the day of it.
 - A `date` column keeps the day as written; the offset is ignored there.
 - Eloquent compares a `date` attribute with its offset: a day set as a Dutch Carbon counts as changed even when it is the same day. Set the day as text (`toDateString()`) where `isDirty()` or `wasChanged()` matters.
+- The day of a stored moment: `App\Support\LocalDay::of($text)`; never cut the first ten characters of a UTC time, that is the previous day just after midnight (Melding: TAK-0395). On the screen: `momentDate` in frontend/src/api/invoices.ts.

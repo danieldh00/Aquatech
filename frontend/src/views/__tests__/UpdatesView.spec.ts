@@ -170,4 +170,12 @@ describe('UpdatesView', () => {
     const { wrapper: finished } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ host_tasks: done })] })
     expect(finished.text()).toContain('Alle servertaken zijn gedaan.')
   })
+
+  it('keeps a typed window while the state is asked again (Melding: TAK-0394)', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer()], 'POST /api/admin/system-update/check': [200, answer()], 'PUT /api/admin/system-update/auto': [200, answer({ auto: false })] })
+    await wrapper.get('input[type="time"]').setValue('23:30')
+    await wrapper.findAll('button').find((button) => button.text() === 'Nu controleren op updates')?.trigger('click')
+    await flushPromises()
+    expect((wrapper.get('input[type="time"]').element as HTMLInputElement).value).toBe('23:30')
+  })
 })
