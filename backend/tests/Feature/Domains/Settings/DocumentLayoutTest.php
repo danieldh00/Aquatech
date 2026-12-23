@@ -129,6 +129,29 @@ final class DocumentLayoutTest extends TestCase
         $this->assertSame(['font' => 'serif', 'kind' => 'handel', 'logo_mode' => 'custom', 'header_style' => 'plain'], $entry->context);
     }
 
+    public function test_the_iban_of_a_kind_needs_the_right_for_payment_details(): void
+    {
+        $finance = User::factory()->withRights('instellingen.bewerken', 'facturen.volledig')->withTwoFactor()->create();
+        $settings = User::factory()->withRights('instellingen.bewerken')->withTwoFactor()->create();
+        $own = [...self::LAYOUT, 'companyIban' => 'NL91 ABNA 0417 1643 00'];
+
+        foreach (DocumentLayout::KINDS as $kind) {
+            $url = '/api/admin/document-layout?kind='.$kind;
+            $this->actingAs($settings)->putJson($url, $own)->assertUnprocessable()->assertJsonValidationErrors(['companyIban' => 'Voor een andere IBAN is het recht']);
+            $this->actingAs($finance)->putJson($url, $own)->assertOk()->assertJsonPath('data.companyIban', $own['companyIban']);
+
+            // The rest of the layout stays free to change; another or an empty IBAN does not.
+            $this->actingAs($settings)->putJson($url, [...$own, 'font' => 'sans'])->assertOk()->assertJsonPath('data.font', 'sans');
+            $this->actingAs($settings)->putJson($url, [...$own, 'companyIban' => ''])->assertUnprocessable()->assertJsonValidationErrors('companyIban');
+            $this->actingAs($settings)->putJson($url, [...$own, 'companyIban' => 'NL20 INGB 0001 2345 67'])->assertUnprocessable()->assertJsonValidationErrors('companyIban');
+            $this->getJson($url)->assertJsonPath('data.companyIban', $own['companyIban']);
+        }
+
+        $changes = AuditEntry::query()->where('event', 'document_layout.updated')->get()->filter(fn (AuditEntry $entry): bool => isset($entry->context['iban_changed']));
+        $this->assertSame([$finance->id, $finance->id], $changes->pluck('user_id')->all());
+        $this->assertSame(['4300', '4300'], $changes->pluck('context.iban_end')->all());
+    }
+
     public function test_a_logo_only_counts_with_the_choice_own_logo(): void
     {
         $this->actingAs(User::factory()->admin()->create())

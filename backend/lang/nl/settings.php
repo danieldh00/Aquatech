@@ -21,6 +21,7 @@ return [
 
     'logo_invalid' => 'Het logo moet een PNG zijn van hoogstens 300 kB en 2400 pixels per zijde.',
     'logo_missing' => 'Kies een logo of een andere logokeuze.',
+    'iban_right' => 'Voor een andere IBAN is het recht Facturen (volledig) nodig: klanten betalen op deze rekening.',
     'header_too_light' => 'De kopkleur is te licht: witte tekst moet er goed op leesbaar blijven.',
 
     'ai_test_no_key' => 'Er is nog geen API-sleutel ingesteld. Vul een sleutel in en sla hem op.',
