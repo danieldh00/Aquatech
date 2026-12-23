@@ -105,4 +105,17 @@ describe('QuoteOrderCard', () => {
     await flushPromises()
     expect(hidden.text()).toBe('')
   })
+
+  it('shows the block as soon as the quote is accepted, without opening it again (TAK-0409)', async () => {
+    let accepted = false
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ order: null, orders: [], open: accepted ? openLines : { ...openLines, lines: [] } }), { status: 200 })))
+    const wrapper = mount(QuoteOrderCard, { props: { quoteId, accepted: false }, global: { plugins: [router()] } })
+    await flushPromises()
+    expect(wrapper.text()).toBe('')
+
+    accepted = true
+    await wrapper.setProps({ accepted: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Omzetten naar bestelling')
+  })
 })

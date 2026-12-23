@@ -12,7 +12,7 @@ import PwaActionBar from './PwaActionBar.vue'
 import PwaInstallTip from './PwaInstallTip.vue'
 import PwaTabBar from './PwaTabBar.vue'
 import PwaUpdateBanner from './PwaUpdateBanner.vue'
-import { keepPushInStep } from './push'
+import { keepPushInStep, pausePush } from './push'
 
 /*
  * Shell of the mobile app (Melding: TAK-0036): the navy top bar (logo = start screen, an avatar with the initials opens
@@ -45,10 +45,11 @@ const initials = computed(() => {
   return (first + last).toUpperCase()
 })
 
-/** Ends the session and returns to the sign-in of the app. */
+/** Stops the notifications on this phone, ends the session and returns to the sign-in of the app. */
 async function logout(): Promise<void> {
   signingOut.value = true
   try {
+    if (session.user) await pausePush(session.user.id)
     await signOut()
     window.location.replace(loginAddress('/pwa/'))
   } catch {
@@ -93,7 +94,7 @@ async function load(): Promise<void> {
     return
   }
   ready.value = true
-  if (access.value === 'ok' && moduleOn('pwa-push')) void keepPushInStep()
+  if (access.value === 'ok' && moduleOn('pwa-push')) void keepPushInStep(session.user?.id ?? '')
 }
 
 onMounted(() => {

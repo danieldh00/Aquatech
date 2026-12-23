@@ -91,6 +91,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'rig
     Route::put('/workorders/{workOrder}/costing', [CostingController::class, 'update'])->whereUuid('workOrder')->name('workorders.costing.update');
     Route::post('/workorders/{workOrder}/costing/finalize', [CostingController::class, 'finalize'])->whereUuid('workOrder')->name('workorders.costing.finalize');
     Route::get('/workorders-results', [WorkOrderResultsController::class, 'index'])->name('workorders-results.index');
+    Route::put('/workorders-results/owner', [WorkOrderResultsController::class, 'owner'])->name('workorders-results.owner');
     Route::get('/workorders-results.xlsx', [WorkOrderResultsController::class, 'export'])->name('workorders-results.export');
 });
 

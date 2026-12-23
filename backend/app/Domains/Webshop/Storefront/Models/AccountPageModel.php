@@ -312,11 +312,12 @@ final class AccountPageModel
             'page' => [
                 'kind' => 'quote', 'notice' => self::notice(self::QUOTE_NOTICES, $notice), 'number' => JsValue::string($quote['number'] ?? null), 'status' => self::label($quote['shop_status'] ?? null),
                 'validUntil' => JsValue::truthy($quote['valid_until'] ?? null) ? self::dayOf($quote['valid_until']) : '', 'reference' => self::orEmpty($quote['reference'] ?? null), 'title' => self::orEmpty($quote['title'] ?? null),
-                'deliveryAddress' => self::orEmpty($quote['delivery_address'] ?? null), 'intro' => self::orEmpty($quote['intro'] ?? null),
+                'deliveryAddress' => self::orEmpty($quote['delivery_address'] ?? null), 'workAddress' => ($quote['kind'] ?? null) === 'installatie', 'intro' => self::orEmpty($quote['intro'] ?? null),
                 'lines' => array_map(static fn (array $line): array => [
                     'description' => JsValue::string($line['description'] ?? null), 'code' => self::orEmpty($line['code'] ?? null),
                     'quantity' => JsValue::string($line['quantity'] ?? null).' '.self::orEmpty($line['unit'] ?? null),
                     'unit' => self::centsText($line['unit_price_cents'] ?? null), 'amount' => self::centsText($line['amount_cents'] ?? null),
+                    'contents' => array_map(static fn (array $row): string => implode(' ', array_filter([str_replace('.', ',', JsValue::string($row['quantity'] ?? null)), self::orEmpty($row['unit'] ?? null), self::orEmpty($row['name'] ?? null)], static fn (string $part): bool => $part !== '')), self::items($line['contents'] ?? null)),
                 ], $lines),
                 'excl' => ShopPrices::format(self::cents($quote['excl_cents'] ?? null) / 100), 'vat' => ShopPrices::format(self::cents($quote['vat_cents'] ?? null) / 100), 'total' => ShopPrices::format(self::cents($quote['total_cents'] ?? null) / 100),
                 'canRespond' => JsValue::truthy($quote['can_respond'] ?? null), 'version' => self::orEmpty($quote['version'] ?? null),

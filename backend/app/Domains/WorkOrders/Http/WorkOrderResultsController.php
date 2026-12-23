@@ -7,6 +7,7 @@ use App\Domains\Dashboard\KpiValues;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\SettingsText;
+use App\Domains\WorkOrders\WorkOrderRefused;
 use App\Domains\WorkOrders\WorkOrderResults;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -25,6 +26,24 @@ final class WorkOrderResultsController
     public function index(WorkOrderResultsRequest $request, WorkOrderResults $results, Modules $modules): JsonResponse
     {
         return $modules->isOn('nacalculatie') ? new JsonResponse($results->report($request->filters()), 200, ['Cache-Control' => 'no-store']) : self::moduleOff();
+    }
+
+    /**
+     * Who counts as the owner for "Marge per eigen uur" (Melding: TAK-0403); the screen loads the report again.
+     *
+     * @throws WorkOrderRefused
+     */
+    public function owner(ResultOwnerRequest $request, WorkOrderResults $results, Modules $modules, AuditLog $audit): JsonResponse
+    {
+        if (! $modules->isOn('nacalculatie')) {
+            return self::moduleOff();
+        }
+        $results->setOwner($request->userId());
+        /** @var User $user */
+        $user = $request->user();
+        $audit->record('resultaat_per_project_eigenaar', $user->id, ['owner' => $request->userId()]);
+
+        return new JsonResponse(['owner' => $results->owner()]);
     }
 
     /**

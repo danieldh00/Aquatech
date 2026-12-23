@@ -230,12 +230,19 @@ describe('money of a work order', () => {
   })
 
   it('groups the result per project with a subtotal and a total', async () => {
-    const totals = { revenue_cents: 12000, cost_cents: 6400, materials_cents: 400, labour_cents: 6000, other_cents: 0, planned_cost_cents: 6400, margin_cents: 5600, margin_bp: 4667 }
+    const totals = { revenue_cents: 12000, cost_cents: 6400, materials_cents: 400, labour_cents: 6000, other_cents: 0, planned_cost_cents: 6400, margin_cents: 5600, margin_bp: 4667, own_hours_hundredths: 4800, margin_per_own_hour_cents: 3125 }
     const row = { ...totals, id: ID, number: 'WO-2026-0001', title: 'Reparatie', customer_name: 'Jan Tuin', completed_on: '2026-12-20', status: 'definitief', complete: true, revenue_source: 'offerte' }
+    const second = { ...row, id: EXTRA, number: 'WO-2026-0002', own_hours_hundredths: 0, margin_per_own_hour_cents: null }
+    let chosen: { id: string; name: string } | null = null
     const calls = stub({})
-    vi.stubGlobal('fetch', (input: string) => {
-      calls.push({ method: 'GET', path: input, body: null })
-      return Promise.resolve(new Response(JSON.stringify({ groups: [{ key: 'offerte:1', label: 'Offerte O-1', customer_name: 'Jan Tuin', rows: [row, { ...row, id: EXTRA, number: 'WO-2026-0002' }], totals }], totals, count: 2, truncated: false }), { headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? 'GET', path: input, body: typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : null })
+      if (input === '/api/workorder-staff') return Promise.resolve(new Response(JSON.stringify({ data: [{ id: owner.id, name: 'Eigenaar' }] })))
+      if (init?.method === 'PUT') {
+        chosen = { id: owner.id, name: 'Eigenaar' }
+        return Promise.resolve(new Response(JSON.stringify({ owner: chosen })))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ groups: [{ key: 'offerte:1', label: 'Offerte O-1', customer_name: 'Jan Tuin', rows: [row, second], totals }], totals, count: 2, truncated: false, owner: chosen }), { headers: { 'Content-Type': 'application/json' } }))
     })
     const wrapper = mount(ProjectResultatenView, { attachTo: document.body, global: { plugins: [await router('/werkorders')] } })
     await flushPromises()
@@ -243,6 +250,19 @@ describe('money of a work order', () => {
     expect(wrapper.text()).toContain('Subtotaal Offerte O-1')
     expect(wrapper.get('tbody a').attributes('href')).toBe(`/werkorders/${ID}`)
     expect(calls[0]?.path).toContain('from=')
+
+    // Margin per own hour (Melding: TAK-0403): a dash without own hours, and choosing the owner reads the report again.
+    const lastCells = () => wrapper.findAll('tbody tr').map((line) => line.get('td:last-child').text().replace(/\s+/g, ' '))
+    expect(lastCells()[0]).toContain('31,25')
+    expect(lastCells()[0]).toContain('48 uur')
+    expect(lastCells()[1]).toBe('–')
+    expect(lastCells()[3]).toContain('31,25')
+    expect(wrapper.text()).toContain('Kies bij "Eigen uren van" wie de eigenaar is')
+    await wrapper.findAll('select')[2]?.setValue(owner.id)
+    await flushPromises()
+    expect(calls.find((call) => call.method === 'PUT')).toMatchObject({ path: '/api/workorders-results/owner', body: { user_id: owner.id } })
+    expect(calls.filter((call) => call.path.startsWith('/api/workorders-results?'))).toHaveLength(2)
+    expect(wrapper.text()).toContain('per uur van Eigenaar')
   })
 
   it('refuses to save a plan with a number it cannot read, and reads "1.250" as a thousand', async () => {

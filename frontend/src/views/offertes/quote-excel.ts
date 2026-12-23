@@ -1,6 +1,8 @@
 import type { Quote } from '@/api/quotes'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 
+import { contentText } from './post-contents'
+
 /** The cell and row parts of ExcelJS this file uses (the shared typing only covers what the planner needs). */
 interface Cell {
   font: Record<string, unknown>
@@ -37,7 +39,7 @@ export async function quoteWorkbook(quote: Quote): Promise<{ blob: Blob; filenam
   const info: [string, string | null][] = [
     ['Offerte', quote.number], ['Datum', quote.quote_date], ['Geldig tot', quote.valid_until], ['Klant', quote.customer.name ?? null],
     ['T.a.v.', quote.customer.contact ?? null], ['Adres', quote.customer.address?.replace(/\n/g, ', ') ?? null],
-    ['Afleveradres', quote.delivery_same ? null : (quote.delivery_address?.replace(/\n/g, ', ') ?? null)],
+    [quote.kind === 'installatie' ? 'Werkadres' : 'Afleveradres', quote.delivery_same ? null : (quote.delivery_address?.replace(/\n/g, ', ') ?? null)],
     ['E-mail', quote.customer.email ?? null], ['Telefoon', quote.customer.phone ?? null], ['Uw referentie', quote.reference], ['Omschrijving', quote.title],
     ['Status', quote.status_label],
   ]
@@ -61,10 +63,11 @@ export async function quoteWorkbook(quote: Quote): Promise<{ blob: Blob; filenam
     for (const line of lines) {
       const row = sheet.addRow([
         line.code ?? '', `${line.optional ? 'Optie: ' : ''}${line.description}`, Number(line.quantity.replace(',', '.')), line.unit ?? '',
-        line.unit_price_cents / 100, line.vat_rate, line.amount_cents / 100,
+        line.unit_price_cents / 100, quote.vat_reverse_charge ? 0 : line.vat_rate, line.amount_cents / 100,
       ])
       row.getCell(5).numFmt = euro
       row.getCell(7).numFmt = euro
+      for (const content of line.contents) sheet.addRow(['', `– ${contentText(content)}`])
     }
     const total = quote.sections.find((row) => row.section === section)
     if (total) {

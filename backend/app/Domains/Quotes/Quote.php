@@ -204,6 +204,18 @@ final class Quote extends Model
         return $query->whereNull('deleted_at');
     }
 
+    /** The VAT rate a line is sold at: 0 with reverse charge. The line itself keeps its real rate. */
+    public function vatRateOf(QuoteLine $line): int
+    {
+        return $this->vat_reverse_charge ? 0 : $line->vat_rate;
+    }
+
+    /** Whether the customer sees the price of a line: with the layout "totaal" only that of an option. */
+    public function showsPriceOf(QuoteLine $line): bool
+    {
+        return $this->layout !== 'totaal' || $line->optional;
+    }
+
     public function isLocked(): bool
     {
         return $this->status === self::ACCEPTED && $this->acceptance !== null;

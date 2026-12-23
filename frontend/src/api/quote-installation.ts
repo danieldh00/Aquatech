@@ -33,6 +33,8 @@ export const TEMPLATE_UNITS = ['zone', 'stuk', 'm', 'm²', 'dag', 'klus'] as con
 
 /** The line the server makes for travel costs as a separate line; the editor never holds it. */
 export const TRAVEL_KEY = 'reiskosten'
+/** The line the quote makes itself for the labour of loose material lines (Melding: TAK-0362). */
+export const LOOSE_LABOUR_KEY = 'arbeid-materiaal'
 
 export const partSchema = z.object({
   key: z.string(),
@@ -52,6 +54,8 @@ export const partSchema = z.object({
   row: z._default(z.nullable(z.string()), null),
   choice: z._default(z.nullable(z.string()), null),
   per_unit_hundredths: z._default(z.nullable(z.int()), null),
+  /** Left out when the customer sees the contents of the post (Melding: TAK-0410). */
+  hidden: z._default(z.boolean(), false),
 })
 export type Part = z.infer<typeof partSchema>
 
@@ -82,10 +86,12 @@ export const postSchema = z.object({
   parts: z.array(partSchema),
   ...choicesShape,
   rows: z._default(z.array(z.object({ key: z.string(), quantity_hundredths: z.int() })), []),
+  show_contents: z._default(z.boolean(), false),
 })
 export type Post = z.infer<typeof postSchema>
 
-const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int() })
+/** `labour_cents`, `total_cents`: the labour of a part of a post at the hourly rate, and its amount with that labour (Melding: TAK-0361); a quote from before that has none. */
+const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int(), labour_cents: z.optional(z.int()), total_cents: z.optional(z.int()) })
 const partCalcsSchema = record(partCalcSchema)
 
 export const postCalcSchema = z.object({
@@ -96,12 +102,20 @@ export const postCalcSchema = z.object({
   correction_cents: sensitiveNumber(),
   other_cents: sensitiveNumber(),
   calculated_cents: sensitiveNumber(),
+  /** Labour that belongs to no part: a time per unit, or linked material lines. */
+  other_labour_cents: z.optional(z.int()),
+  /** Typed hours, the correction, a typed amount and rounding: with the parts it adds up to the post. */
+  difference_cents: z.optional(z.int()),
   missing: z.int(),
   parts: partCalcsSchema,
   /** Material, costs and hours per combination. */
   rows: z._default(partCalcsSchema, {}),
 })
 export type PostCalc = z.infer<typeof postCalcSchema>
+
+/** What the customer reads of the contents of a post: never a price or a time. The server decides what is in it. */
+export const postContentSchema = z.object({ quantity: z.string(), unit: z.nullable(z.string()), name: z.string() })
+export type PostContent = z.infer<typeof postContentSchema>
 
 /** What an Installatie quote adds to a line, in the quote and in the preview. */
 export const lineWorkShape = {
@@ -110,6 +124,7 @@ export const lineWorkShape = {
   time_manual: z.optional(z.boolean()),
   post: z.optional(z.nullable(postSchema)),
   calc: z.optional(z.nullable(postCalcSchema)),
+  contents: z._default(z.array(postContentSchema), []),
 }
 
 export const helperSchema = z.object({ key: z.string(), name: z.string(), cost_rate_cents: sensitiveNumber(), tempo_pct: z.int(), days: z.nullable(z.int()) })
@@ -147,6 +162,8 @@ const travelResultSchema = z.object({
 
 const resultSchema = z.object({
   hourly_rate_cents: sensitiveNumber(),
+  /** Labour of material lines that no labour post links; the quote has a line of its own for it. */
+  loose: z._default(z.nullable(z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int() })), null),
   normal_minutes_hundredths: z.int(),
   expected_minutes_hundredths: z.int(),
   labour_cents: sensitiveNumber(),
@@ -198,6 +215,7 @@ export const installationTemplateSchema = z.object({
   unit_minutes_hundredths: z.nullable(z.int()),
   unit_amount_cents: sensitiveNullable(z.int()),
   parts: z.array(partSchema),
+  show_contents: z._default(z.boolean(), false),
   ...choicesShape,
 })
 export type InstallationTemplate = z.infer<typeof installationTemplateSchema>
@@ -237,6 +255,8 @@ const factSchema = z.object({
   vat_rate: z.int(),
   minutes_hundredths: z.nullable(z.int()),
   category: z.nullable(z.string()),
+  /** Free stock in whole units; null without the right to see stock. */
+  stock: z._default(z.nullable(z.int()), null),
 })
 export type ArticleFact = z.infer<typeof factSchema>
 

@@ -443,8 +443,10 @@ export type AccountPageContent =
       reference: string
       title: string
       deliveryAddress: string
+      /** An Installatie quote names the address "Werkadres". */
+      workAddress: boolean
       intro: string
-      lines: { description: string; code: string; quantity: string; unit: string; amount: string }[]
+      lines: { description: string; code: string; quantity: string; unit: string; amount: string; contents: string[] }[]
       excl: string
       vat: string
       total: string

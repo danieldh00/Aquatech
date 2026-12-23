@@ -23,6 +23,8 @@ export interface PartForm {
   time_manual: boolean
   note: string
   plan_key: string | null
+  /** Left out when the customer sees the contents of the post (Melding: TAK-0410). */
+  hidden: boolean
   /** The combination and choice field of a template this part belongs to, and its quantity for one unit. */
   row: string | null
   choice: string | null
@@ -52,6 +54,8 @@ export interface PostForm {
   choices: Choice[]
   time_choice: string | null
   rows: RowForm[]
+  /** The customer sees the articles behind the post, without prices or hours (Melding: TAK-0410). */
+  show_contents: boolean
 }
 
 export interface HelperForm { key: string; name: string; rate: string; tempo: string; days: string }
@@ -140,6 +144,7 @@ export function partForm(part: Part): PartForm {
     time_manual: part.time_manual,
     note: part.note ?? '',
     plan_key: part.plan_key,
+    hidden: part.hidden,
     row: part.row,
     choice: part.choice,
     per_unit_hundredths: part.per_unit_hundredths,
@@ -152,7 +157,7 @@ export const NO_ROW = { row: null, choice: null, per_unit_hundredths: null }
 export function blankPart(kind: PartForm['kind']): PartForm {
   return {
     key: newKey(), kind, article_id: null, code: '', description: '', quantity: '1', unit: '', price: '', price_manual: kind !== 'artikel',
-    minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null, ...NO_ROW,
+    minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null, hidden: false, ...NO_ROW,
   }
 }
 
@@ -178,6 +183,7 @@ export function partsToSend(parts: PartForm[]): Part[] {
     time_manual: part.time_manual,
     note: text(part.note),
     plan_key: part.plan_key,
+    hidden: part.hidden,
     row: part.row,
     choice: part.choice,
     per_unit_hundredths: part.per_unit_hundredths,
@@ -202,13 +208,14 @@ export function postForm(post: Post): PostForm {
     choices: post.choices,
     time_choice: post.time_choice,
     rows: post.rows.map((row) => ({ key: row.key, quantity: numberToInput(row.quantity_hundredths) })),
+    show_contents: post.show_contents,
   }
 }
 
 export function blankPost(kind: PostKind): PostForm {
   return {
     kind, situation: '', situation_text: '', quantity: '', unit: '', unit_minutes: '', expected: '', expected_stored: null, expected_basis: null,
-    reason: '', amount: '', links: [], parts: [], choices: [], time_choice: null, rows: [],
+    reason: '', amount: '', links: [], parts: [], choices: [], time_choice: null, rows: [], show_contents: false,
   }
 }
 
@@ -252,6 +259,7 @@ export function postToSend(post: PostForm): Post {
     choices: post.choices,
     time_choice: post.time_choice,
     rows: post.rows.map((row) => ({ key: row.key, quantity_hundredths: inputToNumber(row.quantity) ?? 0 })),
+    show_contents: post.show_contents,
   }
 }
 

@@ -370,12 +370,6 @@ const { bookHours, bookMaterial, bookTab, booking, canPlan, canPrice, cancelHour
           />
         </UiField>
       </UiFormGrid>
-      <UiAlert
-        v-if="booking.error.value"
-        tone="error"
-      >
-        {{ booking.error.value }}
-      </UiAlert>
       <div class="wo-actions">
         <UiButton
           variant="primary"
@@ -393,6 +387,12 @@ const { bookHours, bookMaterial, bookTab, booking, canPlan, canPrice, cancelHour
         </UiButton>
       </div>
       </div>
+      <UiAlert
+        v-if="booking.error.value"
+        tone="error"
+      >
+        {{ booking.error.value }}
+      </UiAlert>
     </UiCard>
   </template>
 </template>

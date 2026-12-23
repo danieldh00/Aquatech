@@ -2,7 +2,7 @@ import { computed, nextTick, reactive, ref, watch, type ComputedRef, type Ref } 
 
 import { ApiError } from '@/api/errors'
 import {
-  fetchArticleFacts, fetchInstallationTemplates, fetchPlanChanges, fetchTravelTime, postFromTemplate, saveArticleTime,
+  LOOSE_LABOUR_KEY, fetchArticleFacts, fetchInstallationTemplates, fetchPlanChanges, fetchTravelTime, postFromTemplate, saveArticleTime,
   type InstallationResult, type InstallationTemplate, type PlanChange, type PostCalc, type QuoteKind,
 } from '@/api/quote-installation'
 import { applyPlanChanges, fetchQuoteSettings, type ArticleHit, type Quote, type QuotePreview, type QuoteSection, type QuoteSettings } from '@/api/quotes'
@@ -27,7 +27,7 @@ interface Host {
   shippingCode: string
   blankLine: (section: QuoteSection) => LineForm
   change: (action: (current: Quote) => Promise<Quote>, message: string) => Promise<boolean>
-  saveNow: () => Promise<void>
+  flush: () => Promise<boolean>
 }
 
 /** Anything with an installation time: an article in a post, in "Nog in te delen" or on a material line. */
@@ -61,6 +61,13 @@ export function useInstallation(host: Host) {
   }, { immediate: true })
 
   const result = computed<InstallationResult | null>(() => (locked.value ? null : preview.value?.installation?.result) ?? quote.value?.installation?.result ?? null)
+
+  /** The labour line the quote made for loose material lines. A saved line keeps its amount, also after other options were chosen. */
+  const looseLabour = computed(() => {
+    const loose = result.value?.loose ?? null
+    if (loose === null || (!locked.value && preview.value !== null)) return loose
+    return { ...loose, amount_cents: quote.value?.lines.find((line) => line.key === LOOSE_LABOUR_KEY)?.amount_cents ?? loose.amount_cents }
+  })
 
   function fillInstallation(source: Quote): void {
     Object.assign(work, installationForm(source.installation))
@@ -181,6 +188,26 @@ export function useInstallation(host: Host) {
 
   function removePart(line: LineForm, key: string): void {
     if (line.post !== null) line.post.parts = line.post.parts.filter((part) => part.key !== key)
+  }
+
+  // --- Stock per article ---
+
+  /** Free stock per article in the posts (Melding: TAK-0361), asked once per article. */
+  const stock = reactive(new Map<string, number | null>())
+
+  watch(() => [...new Set(lines.value.flatMap((line) => line.post?.parts ?? []).map((part) => part.article_id))].filter((id) => id !== null).join(), () => {
+    if (!isInstallation.value || locked.value || !can('voorraad.inzien')) return
+    const unknown = lines.value.flatMap((line) => line.post?.parts ?? []).map((part) => part.article_id).filter((id) => id !== null && !stock.has(id)) as string[]
+    if (unknown.length === 0) return
+    for (const id of unknown) stock.set(id, null)
+    // Extra information: without an answer the quote works the same.
+    fetchArticleFacts(unknown, form.customer_id, 'installatie').then((facts) => {
+      for (const [id, fact] of facts) stock.set(id, fact.stock)
+    }).catch(() => { for (const id of unknown) stock.delete(id) })
+  })
+
+  function stockOf(part: PartForm): number | null {
+    return part.article_id === null ? null : (stock.get(part.article_id) ?? null)
   }
 
   // --- Installation time per article ---
@@ -321,10 +348,10 @@ export function useInstallation(host: Host) {
   const planOpen = ref(false)
 
   async function askPlanUpdate(): Promise<void> {
+    if (!(await host.flush())) return
     const current = quote.value
     if (current === null) return
     const ok = await working.run(async () => {
-      await host.saveNow()
       planChanges.value = await fetchPlanChanges(current.id)
     })
     if (ok) planOpen.value = true
@@ -477,11 +504,11 @@ export function useInstallation(host: Host) {
   const customerView = ref(false)
 
   return {
-    work, working, isInstallation, seesCrew, canSaveTimes, settings, templates, result, fillInstallation,
+    work, working, isInstallation, seesCrew, canSaveTimes, settings, templates, result, looseLabour, fillInstallation,
     draftInstallation: () => installationToSend(work, seesCrew.value),
     hasUnreadable: () => hasUnreadableInstallation(work, seesCrew.value),
     openPosts, togglePost, calcOf, addPost, addLabourPost, templateChoice, templateQuantity, addFromTemplate, copyPost, setPostKind, typeExpected, resetExpected,
-    addPart, addArticle, articleFields, removePart, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
+    addPart, addArticle, articleFields, removePart, stockOf, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
     selected, selectedParts, toggleSelected, placeOptions, place, movePart, splitPart, linkArticle, suggestPlaces,
     planChanges, planOpen, askPlanUpdate, confirmPlanUpdate,
     travelMessage, travelBusy, lookUpTravel, typeTravel, callOutLine, workAddress,

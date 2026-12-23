@@ -138,3 +138,6 @@ export function trackInput(target: Pick<Document, 'addEventListener' | 'removeEv
     },
   }
 }
+
+/** Whether the app may reload by itself now; the update bar answers for the input on the screen once it is there. */
+export const releaseReload: { allowed: () => boolean } = { allowed: () => true }

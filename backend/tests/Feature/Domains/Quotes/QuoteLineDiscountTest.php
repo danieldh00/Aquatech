@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakesPdok;
+use Tests\Support\PdfText;
 use Tests\TestCase;
 
 /**
@@ -69,8 +70,10 @@ final class QuoteLineDiscountTest extends TestCase
         $plain['lines'] = [['description' => 'Sproeier', 'quantity' => '1', 'unit_price_cents' => 1000, 'vat_rate' => 21, 'section' => 'materiaal']];
         $withoutDiscount = $this->id($this->postJson('/api/quotes', $plain)->assertCreated());
 
-        $this->getJson('/api/quotes/'.$withDiscount.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->getJson('/api/quotes/'.$withoutDiscount.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $text = fn (string $id): array => explode("\n", PdfText::of((string) $this->get('/api/quotes/'.$id.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent()));
+        $this->assertSame([], array_diff(['Korting', 'Netto', '10%'], $text($withDiscount)));
+        $this->assertStringContainsString('55,10', implode(' ', $text($withDiscount)));
+        $this->assertSame([], array_intersect(['Korting', 'Netto'], $text($withoutDiscount)));
     }
 
     /**
