@@ -100,6 +100,10 @@ final class PriceListImport
             $values = $this->actionOf($result['plan']);
             if ($result['status'] === 'ongewijzigd') {
                 $outcome['unchanged']++;
+                // The newer list confirms the current price, so an older price that still waits is withdrawn (ADR 0127).
+                if ($values !== null && $values['article_id'] !== null && ! isset($excluded[$line])) {
+                    $this->dropWaiting($values['article_id'], $supplierId);
+                }
                 // The first list with this price: remember it, so the next list sees hand changes and vanished articles.
                 if ($values !== null && $values['article_id'] !== null && ! $deferred && ($result['remembered'] ?? true) === false) {
                     SupplierPrice::query()->create([
@@ -183,7 +187,7 @@ final class PriceListImport
             }
             $values = [
                 'article_id' => $change->article_id, 'sku' => $change->supplier_sku, 'price' => $change->cost_price_cents, 'gross' => $change->gross_price_cents,
-                'discount' => $change->discount_pct, 'order_qty' => null, 'lead_days' => null, 'follows' => false,
+                'discount' => $change->discount_pct, 'order_qty' => $change->order_qty, 'lead_days' => $change->lead_days, 'follows' => false,
             ];
             try {
                 DB::transaction(function () use ($change, $values): void {
@@ -240,6 +244,12 @@ final class PriceListImport
             'gross_price_cents' => $values['gross'], 'discount_pct' => $values['discount'], 'cost_price_cents' => $values['price'], 'created_by' => $actorId,
         ]);
         // A price applied now replaces one that was waiting for this article and supplier.
+        $this->dropWaiting($articleId, $supplierId);
+    }
+
+    /** Withdraws the price that waits for this article and supplier, when there is one. */
+    private function dropWaiting(string $articleId, string $supplierId): void
+    {
         SupplierPriceChange::query()->where('article_id', $articleId)->where('supplier_id', $supplierId)->delete();
     }
 
@@ -253,7 +263,7 @@ final class PriceListImport
         SupplierPriceChange::query()->updateOrCreate(
             ['article_id' => (string) $values['article_id'], 'supplier_id' => $supplierId],
             ['price_list_id' => $listId, 'effective_on' => $effectiveOn, 'supplier_sku' => $values['sku'], 'gross_price_cents' => $values['gross'],
-                'discount_pct' => $values['discount'], 'cost_price_cents' => $values['price'], 'created_by' => $actorId],
+                'discount_pct' => $values['discount'], 'cost_price_cents' => $values['price'], 'order_qty' => $values['order_qty'], 'lead_days' => $values['lead_days'], 'created_by' => $actorId],
         );
     }
 
@@ -352,6 +362,7 @@ final class PriceListImport
         foreach (SupplierPrice::query()->select(['article_id', 'cost_price_cents'])->where('supplier_id', $supplierId)->get() as $price) {
             $lastPrices[$price->article_id] = $price->cost_price_cents;
         }
+        $waiting = SupplierPriceChange::query()->where('supplier_id', $supplierId)->get()->keyBy('article_id');
         $byCode = [];
         $byEan = [];
         foreach ($articles as $article) {
@@ -371,6 +382,8 @@ final class PriceListImport
 
         $results = [];
         $seen = [];
+        // Every article a row points at, also when that row is wrong: such an article has not vanished from the list.
+        $inList = [];
         $hasData = false;
         foreach ($rows as $row) {
             $cells = $row['cells'];
@@ -394,6 +407,7 @@ final class PriceListImport
             $found = [];
             if ($sku !== '') {
                 $matches = $bySku[Str::lower($sku)] ?? [];
+                $inList += array_fill_keys($matches, true);
                 if (count($matches) > 1) {
                     $results[] = [...$result, 'problems' => [PurchasingText::get('price_list.ambiguous_sku')]];
 
@@ -407,6 +421,7 @@ final class PriceListImport
             if ($code !== '' && isset($byCode[$code])) {
                 $found[] = $byCode[$code];
             }
+            $inList += array_fill_keys($found, true);
             if (count(array_unique($found)) > 1) {
                 $results[] = [...$result, 'problems' => [PurchasingText::get('price_list.conflicting_keys')]];
 
@@ -483,6 +498,14 @@ final class PriceListImport
                 $warnings[] = PurchasingText::get('price_list.manual');
             }
 
+            if ($numbers['gross'] !== null && $price > $numbers['gross']) {
+                $warnings[] = PurchasingText::get('price_list.net_above_gross');
+            }
+            $waits = $waiting->get($article['id']);
+            if ($link !== null && $changes === [] && $waits !== null) {
+                $warnings[] = PurchasingText::get('price_list.waiting_dropped', ['price' => $this->euro($waits->cost_price_cents), 'date' => $waits->effective_on->format('d-m-Y')]);
+            }
+
             $results[] = [...$result,
                 'status' => $link === null ? 'nieuw' : ($changes === [] ? 'ongewijzigd' : 'wijzigt'),
                 'manual' => $manual, 'warnings' => $warnings, 'changes' => $changes, 'remembered' => $last !== null,
@@ -501,7 +524,7 @@ final class PriceListImport
             $counts[$result['status']]++;
         }
         $results = $this->suggestions->forUnknown($results, $articles, $links, $supplierId, $seen);
-        $vanished = $this->suggestions->vanished($supplierId, $articles, $seen);
+        $vanished = $this->suggestions->vanished($supplierId, $articles, $inList);
         $names = [];
         foreach ($columns as $field => $column) {
             $names[$field] = $headers[$column];

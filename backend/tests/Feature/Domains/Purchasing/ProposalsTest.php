@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\BackorderDemand;
 use App\Domains\Purchasing\ProposalDismissal;
 use App\Domains\Purchasing\PurchaseOrder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -217,5 +219,18 @@ final class ProposalsTest extends TestCase
         DB::disableQueryLog();
 
         return count(DB::getQueryLog());
+    }
+
+    /** The refresh waits for a buyer who is placing the same proposal, instead of throwing it away (Melding: TAK-0388). */
+    public function test_the_refresh_locks_the_proposals_it_may_change(): void
+    {
+        $this->stockUser();
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+        $this->app->make(AutoProposals::class)->refresh(null);
+
+        $this->assertNotEmpty(array_filter($queries, static fn (string $sql): bool => str_contains($sql, '"origin" = ?') && str_ends_with($sql, 'for update')));
     }
 }

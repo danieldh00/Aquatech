@@ -177,4 +177,22 @@ describe('LeveranciersView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Deze leverancier is in gebruik; archiveer hem.')
   })
+
+  it('asks for the name of a contact with only an e-mail address, and leaves an empty row out (TAK-0388)', async () => {
+    const { wrapper, calls } = await mountWith({ [`PUT /api/suppliers/${supplierId}`]: [200, detail] })
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    await button(wrapper, '+ Contactpersoon').trigger('click')
+    const rows = () => wrapper.findAll('.contact')
+    await rows().pop()?.get('input[type="email"]').setValue('jan@example.com')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Vul de naam in, of haal deze contactpersoon weg.')
+    expect(calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
+
+    await rows().pop()?.get('input[type="email"]').setValue('')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/suppliers/${supplierId}`)
+  })
 })

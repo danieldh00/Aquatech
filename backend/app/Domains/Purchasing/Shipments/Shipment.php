@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $notes
  * @property CarbonImmutable|null $ais_eta_on
  * @property CarbonImmutable|null $ais_seen_at
+ * @property CarbonImmutable|null $freight_applied_at
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -90,6 +91,7 @@ final class Shipment extends Model
             'free_time_days' => 'integer',
             'ais_eta_on' => 'date',
             'ais_seen_at' => 'immutable_datetime',
+            'freight_applied_at' => 'immutable_datetime',
         ];
     }
 }

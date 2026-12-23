@@ -12,6 +12,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
+import { createAttempt } from '@/utils/attempt'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity } from '@/utils/quantity'
 
@@ -38,6 +39,7 @@ const note = ref('')
 const localErrors = ref<Record<string, string>>({})
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const attempt = createAttempt()
 
 const stats = computed(() => [
   { value: `${formatQuantity(props.stock.on_hand)} ${props.stock.unit}`, label: 'op voorraad' },
@@ -71,8 +73,10 @@ async function book(): Promise<void> {
   if (unitCost === undefined) localErrors.value.unit_cost_cents = 'Geen geldig bedrag.'
   if (amount === null || amount === undefined || unitCost === undefined) return
   const reason = note.value.trim()
+  const input = { kind: movement, quantity: amount, note: reason === '' ? null : reason, unit_cost_cents: unitCost }
+  const key = attempt.keyFor(input)
   const ok = await saving.run(async () => {
-    await bookMovement(props.stock.article_id, { kind: movement, quantity: amount, note: reason === '' ? null : reason, unit_cost_cents: unitCost })
+    await bookMovement(props.stock.article_id, { ...input, client_id: key })
   })
   if (ok) booked('De mutatie is geboekt.')
 }
@@ -85,13 +89,16 @@ async function assemble(action: AssemblyAction): Promise<void> {
     return
   }
   const reason = note.value.trim()
+  const input = { action, quantity: Number(pieces), note: reason === '' ? null : reason }
+  const key = attempt.keyFor(input)
   const ok = await saving.run(async () => {
-    await bookAssembly(props.stock.article_id, { action, quantity: Number(pieces), note: reason === '' ? null : reason })
+    await bookAssembly(props.stock.article_id, { ...input, client_id: key })
   })
   if (ok) booked(action === 'samenstellen' ? 'Samengesteld: de onderdelen zijn afgeboekt.' : 'Uit elkaar gehaald: de onderdelen liggen weer op voorraad.')
 }
 
 function booked(message: string): void {
+  attempt.done()
   notice.value = message
   quantity.value = ''
   cost.value = ''

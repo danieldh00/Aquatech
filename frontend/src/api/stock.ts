@@ -223,6 +223,8 @@ export interface MovementInput {
   quantity: string
   note: string | null
   unit_cost_cents: number | null
+  /** Key of the filled-in form: the same key again books nothing (Melding: TAK-0389). */
+  client_id?: string
 }
 
 export interface StockSettingsInput {
@@ -243,7 +245,7 @@ export function bookMovement(id: string, input: MovementInput, client: ApiClient
   return client.request(`/api/stock/articles/${encodeURIComponent(id)}/movements`, { method: 'POST', body: input, schema: movementSchema })
 }
 
-export function bookAssembly(id: string, input: { action: AssemblyAction; quantity: number; note: string | null }, client: ApiClient = api): Promise<void> {
+export function bookAssembly(id: string, input: { action: AssemblyAction; quantity: number; note: string | null; client_id?: string }, client: ApiClient = api): Promise<void> {
   return client.request(`/api/stock/articles/${encodeURIComponent(id)}/assemblies`, { method: 'POST', body: input })
 }
 

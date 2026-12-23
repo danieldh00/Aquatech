@@ -13,3 +13,4 @@ Numbering (Melding: TAK-0190): VT<year>-NN = highest number of the year + 1 unde
 
 ## Count per category (TAK-0322)
 "Nieuwe telling" (interim) can be limited to categories (subcategories included) and a supplier: only those articles are frozen. Booking stock for many articles at once: see stock-booking.md.
+Freezing (TAK-0389): a new count locks the stock of its articles, so a booking at the same moment falls before or after the freeze. A later entry on a line never moves its moment backwards. The Excel import takes up to 5000 rows, and choosing another file asks again whether wrong rows may be skipped.

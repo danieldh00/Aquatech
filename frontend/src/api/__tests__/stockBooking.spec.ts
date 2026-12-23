@@ -25,7 +25,7 @@ describe('stockBooking api', () => {
   })
 
   it('asks for the lines of categories, a supplier and chosen articles', async () => {
-    const client = fakeApi({ 'GET /api/stock/book-lines?categories%5B%5D=c1&categories%5B%5D=c2&supplier=s1&articles%5B%5D=a1': [200, { data: [line] }] })
+    const client = fakeApi({ 'POST /api/stock/book-lines': [200, { data: [line] }] })
 
     const lines = await fetchBookLines({ categories: ['c1', 'c2'], supplier: 's1', articles: ['a1'] }, client)
 
@@ -34,7 +34,7 @@ describe('stockBooking api', () => {
   })
 
   it('downloads the sheet of the same filter', async () => {
-    const client = fakeApi({ 'GET /api/stock/book-sheet?categories%5B%5D=c1': [200, { x: 1 }] })
+    const client = fakeApi({ 'POST /api/stock/book-sheet': [200, { x: 1 }] })
 
     const file = await downloadBookSheet({ categories: ['c1'], supplier: '', articles: [] }, client)
 

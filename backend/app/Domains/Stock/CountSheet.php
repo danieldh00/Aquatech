@@ -35,7 +35,7 @@ final class CountSheet
      */
     public function rows(string $bytes, ?User $viewer = null): array
     {
-        $table = $this->reader->read($bytes);
+        $table = $this->reader->read($bytes, CountImport::MAX_ROWS);
         SensitiveData::refuseMoneyColumns($table['headers'], $viewer);
         $columns = [];
         foreach ($table['headers'] as $index => $heading) {
@@ -54,7 +54,7 @@ final class CountSheet
         $rows = [];
         foreach ($table['rows'] as $row) {
             $cell = static fn (string $field): string => isset($columns[$field]) ? trim($row['cells'][$columns[$field]] ?? '') : '';
-            $rows[] = ['code' => $cell('code'), 'counted' => $cell('counted'), 'cost_price' => $cell('cost_price'), 'date' => self::dateText($cell('date')), 'note' => $cell('note')];
+            $rows[] = ['code' => $cell('code'), 'counted' => self::plain($cell('counted')), 'cost_price' => self::plain($cell('cost_price')), 'date' => self::dateText($cell('date')), 'note' => $cell('note')];
         }
 
         return $rows;
@@ -68,6 +68,16 @@ final class CountSheet
         }
 
         return CarbonImmutable::parse('1899-12-30')->addDays((int) $match[1])->toDateString();
+    }
+
+    /** A number Excel stored with float noise ("1.1200000000000001") is rounded to four decimals; other text stays. */
+    public static function plain(string $text): string
+    {
+        if (preg_match('/^-?\d+\.\d{5,}$/', $text) !== 1) {
+            return $text;
+        }
+
+        return rtrim(rtrim(number_format((float) $text, 4, '.', ''), '0'), '.');
     }
 
     public static function key(string $heading): string

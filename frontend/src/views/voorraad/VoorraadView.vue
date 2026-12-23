@@ -29,6 +29,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { createAttempt } from '@/utils/attempt'
 import { saveFile } from '@/utils/save-file'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
@@ -177,6 +178,7 @@ const settings = ref({ min: '', reorder: '', location: '' })
 const booking = ref<{ kind: ManualKind; quantity: string; note: string; cost: string }>({ kind: 'ontvangst', quantity: '', note: '', cost: '' })
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
+const attempt = createAttempt()
 
 function errorOf(field: string): string | undefined {
   return localErrors.value[field] ?? saving.fieldError(field)
@@ -233,8 +235,11 @@ async function book(): Promise<void> {
   if (cost === undefined) localErrors.value.unit_cost_cents = 'Geen geldig bedrag.'
   if (quantity === null || quantity === undefined || cost === undefined) return
   const note = booking.value.note.trim()
-  const ok = await saving.run(() => bookMovement(article.article_id, { kind: booking.value.kind, quantity, note: note === '' ? null : note, unit_cost_cents: cost }))
+  const input = { kind: booking.value.kind, quantity, note: note === '' ? null : note, unit_cost_cents: cost }
+  const key = attempt.keyFor([article.article_id, input])
+  const ok = await saving.run(() => bookMovement(article.article_id, { ...input, client_id: key }))
   if (!ok) return
+  attempt.done()
   notice.value = `${kindLabels.get(booking.value.kind) ?? 'Boeking'} van ${article.code} is geboekt.`
   booking.value = { kind: booking.value.kind, quantity: '', note: '', cost: '' }
   await refreshDetail(article.article_id)

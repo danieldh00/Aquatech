@@ -10,6 +10,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import { allMessages } from './submit-errors'
 
@@ -28,6 +29,7 @@ const query = ref('')
 const found = ref<RelatedArticle[]>([])
 const searched = ref(false)
 const submit = useSubmit()
+const block = useDirtyBlock('Past bij', () => related.value.map((entry) => entry.id))
 
 watch(
   () => props.articleId,
@@ -37,6 +39,7 @@ watch(
       const list = await fetchRelated(id)
       related.value = list.related
       max.value = list.max
+      block.markClean()
     } catch (error) {
       loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
     }
@@ -75,6 +78,7 @@ async function save(): Promise<void> {
   })
   if (!ok || result.list === null) return
   related.value = result.list.related
+  block.markClean()
   notice.value = 'De Past bij-lijst is opgeslagen.'
 }
 </script>

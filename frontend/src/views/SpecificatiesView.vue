@@ -97,14 +97,16 @@ onMounted(async () => {
 watch(categoryId, async (id) => {
   notice.value = null
   rows.value = []
+  rowsLoading.value = id !== ''
   if (id === '') return
-  rowsLoading.value = true
   try {
-    rows.value = toEditRows(await fetchCategorySpecs(id))
+    const list = await fetchCategorySpecs(id)
+    // A slower answer for an earlier choice must not end up under this category (Melding: TAK-0391).
+    if (id === categoryId.value) rows.value = toEditRows(list)
   } catch (error) {
-    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    if (id === categoryId.value) loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
-    rowsLoading.value = false
+    if (id === categoryId.value) rowsLoading.value = false
   }
 })
 
@@ -180,7 +182,8 @@ watch(categoryId, async (id) => {
   const parentId = categories.value.find((category) => category.id === id)?.parent_id ?? null
   if (parentId === null) return
   try {
-    inheritedIds.value = new Set((await fetchCategorySpecs(parentId)).map((row) => row.id))
+    const inherited = await fetchCategorySpecs(parentId)
+    if (id === categoryId.value) inheritedIds.value = new Set(inherited.map((row) => row.id))
   } catch {
     // Without the parent list every own row can be removed; the server keeps inheritance right anyway.
   }
@@ -210,7 +213,8 @@ async function save(): Promise<void> {
       }
     })
   const ok = await saving.run(async () => {
-    rows.value = toEditRows(await saveCategorySpecs(id, payload))
+    const list = await saveCategorySpecs(id, payload)
+    if (id === categoryId.value) rows.value = toEditRows(list)
   })
   if (ok) notice.value = 'De kenmerken van deze categorie zijn opgeslagen.'
 }
@@ -231,6 +235,17 @@ function openEdit(attribute: SpecAttributeUsage): void {
   dialogOpen.value = true
 }
 
+/**
+ * Takes a changed name, unit or choice list over in the rows of the chosen category and drops a deleted attribute. What
+ * is set per row stays, also when it is not saved yet (Melding: TAK-0391).
+ */
+function refreshRowAttributes(): void {
+  rows.value = rows.value.flatMap((row) => {
+    const found = attributes.value.find((attribute) => attribute.id === row.id)
+    return found === undefined ? [] : [{ ...row, name: found.name, type: found.type, unit: found.unit, choices: found.choices, multiple: found.multiple }]
+  })
+}
+
 async function saveAttribute(): Promise<void> {
   const input = {
     name: form.value.name.trim(),
@@ -243,7 +258,7 @@ async function saveAttribute(): Promise<void> {
   const ok = await attributeSaving.run(async () => {
     await (id === null ? createSpecAttribute(input) : updateSpecAttribute(id, input))
     attributes.value = await fetchSpecAttributes()
-    if (categoryId.value !== '') rows.value = toEditRows(await fetchCategorySpecs(categoryId.value))
+    refreshRowAttributes()
   })
   if (ok) {
     dialogOpen.value = false
@@ -256,6 +271,7 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
   const ok = await attributeSaving.run(async () => {
     await deleteSpecAttribute(attribute.id)
     attributes.value = await fetchSpecAttributes()
+    refreshRowAttributes()
   })
   if (ok) notice.value = `Kenmerk ${attribute.name} is verwijderd.`
 }
@@ -425,6 +441,7 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
           <UiButton
             variant="primary"
             :busy="saving.busy.value"
+            :disabled="rowsLoading"
             @click="save"
           >
             Opslaan

@@ -20,13 +20,15 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $gross_price_cents
  * @property string|null $discount_pct
  * @property int $cost_price_cents
+ * @property int|null $order_qty
+ * @property int|null $lead_days
  * @property string|null $created_by
  */
 final class SupplierPriceChange extends Model
 {
     use BelongsToTenant, HasUuids;
 
-    protected $fillable = ['supplier_id', 'article_id', 'price_list_id', 'effective_on', 'supplier_sku', 'gross_price_cents', 'discount_pct', 'cost_price_cents', 'created_by'];
+    protected $fillable = ['supplier_id', 'article_id', 'price_list_id', 'effective_on', 'supplier_sku', 'gross_price_cents', 'discount_pct', 'cost_price_cents', 'order_qty', 'lead_days', 'created_by'];
 
     /**
      * @return array<string, string>
@@ -38,6 +40,8 @@ final class SupplierPriceChange extends Model
             'gross_price_cents' => 'integer',
             'discount_pct' => 'decimal:2',
             'cost_price_cents' => 'integer',
+            'order_qty' => 'integer',
+            'lead_days' => 'integer',
         ];
     }
 }

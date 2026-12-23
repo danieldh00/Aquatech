@@ -64,6 +64,22 @@ describe('useBarcodeCamera', () => {
     expect(stop).toHaveBeenCalled()
   })
 
+  it('does not count a code again after one missed frame, only after it was really gone', async () => {
+    const box = [{ rawValue: '4006381333931' }]
+    detectFn.mockResolvedValueOnce(box).mockResolvedValueOnce([]).mockResolvedValueOnce(box).mockResolvedValue([])
+    const onCode = vi.fn()
+    const { camera, unmount } = mountCamera(onCode)
+    await camera.start()
+    await vi.advanceTimersByTimeAsync(800)
+    expect(onCode).toHaveBeenCalledOnce()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    detectFn.mockResolvedValue(box)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(onCode).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+
   it('uses the native BarcodeDetector when there is one', async () => {
     const native = vi.fn().mockResolvedValue([{ rawValue: '96385074' }])
     class Native { detect = native }

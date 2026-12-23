@@ -24,7 +24,7 @@ const preview = {
 
 async function chooseFile(wrapper: VueWrapper): Promise<void> {
   const input = wrapper.get('input[type="file"]')
-  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'nieuw.xlsx')] })
+  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'nieuw.xlsx')], configurable: true })
   await input.trigger('change')
 }
 
@@ -54,6 +54,11 @@ describe('NewArticleImportCard', () => {
     expect(button(wrapper, '2 regels opslaan').attributes('disabled')).toBeDefined()
     await wrapper.get('.skip').setValue(true)
     expect(button(wrapper, '2 regels opslaan').attributes('disabled')).toBeUndefined()
+
+    await chooseFile(wrapper)
+    await button(wrapper, 'Nieuwe artikelen controleren').trigger('click')
+    await flushPromises()
+    expect(button(wrapper, '2 regels opslaan').attributes('disabled')).toBeDefined()
   })
 
   it('shows the result after writing', async () => {

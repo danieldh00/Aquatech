@@ -181,7 +181,9 @@ describe('ArticleSubItems', () => {
     await flushPromises()
     expect(requests[0]).toMatchObject({ method: 'POST', path: `/api/articles/${ids.article}/regroup` })
     expect(requests[1]).toMatchObject({ method: 'GET', path: `/api/articles/${ids.group}` })
-    expect(wrapper.emitted('saved')).toHaveLength(2)
+    // Only the group goes to the screen, never the loose article (Melding: TAK-0391).
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(wrapper.emitted('saved')?.[0]?.[0]).toMatchObject({ id: ids.group })
   })
 
   it('shows the error when detaching fails and does not read the group again', async () => {

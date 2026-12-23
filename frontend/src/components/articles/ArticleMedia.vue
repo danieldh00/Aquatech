@@ -96,10 +96,13 @@ async function fetchSpecs(action: typeof readSpecs, nothing: string): Promise<vo
   })
 }
 
-async function togglePublic(documentId: string, isPublic: boolean): Promise<void> {
-  await submit.run(async () => {
+/** Saves the choice; when the server refuses, the checkbox goes back to what is saved. */
+async function togglePublic(documentId: string, box: HTMLInputElement): Promise<void> {
+  const isPublic = box.checked
+  const ok = await submit.run(async () => {
     media.value = await setDocumentPublic(props.articleId, documentId, isPublic)
   })
+  if (!ok) box.checked = !isPublic
 }
 
 async function removeDocument(documentId: string): Promise<void> {
@@ -200,7 +203,7 @@ function size(bytes: number): string {
               <input
                 type="checkbox"
                 :checked="document.public"
-                @change="togglePublic(document.id, ($event.target as HTMLInputElement).checked)"
+                @change="togglePublic(document.id, $event.target as HTMLInputElement)"
               >
               Tonen op de productpagina
             </label>

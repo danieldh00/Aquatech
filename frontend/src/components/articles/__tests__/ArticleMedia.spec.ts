@@ -52,6 +52,13 @@ describe('ArticleMedia', () => {
     expect(wrapper.text()).toContain("Nog geen PDF's.")
   })
 
+  it('puts the checkbox back when saving fails (TAK-0391)', async () => {
+    const { wrapper } = await mountWith({ [`PATCH /api/articles/${articleId}/documents/${documentId}`]: [500, { message: 'Stuk' }] })
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect((wrapper.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+  })
+
   it('removes the picture', async () => {
     const { wrapper } = await mountWith({ [`DELETE /api/articles/${articleId}/image`]: [204] })
     await wrapper.findAll('button').find((button) => button.text() === 'Afbeelding verwijderen')?.trigger('click')

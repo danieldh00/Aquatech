@@ -47,6 +47,19 @@ final class BulkPricesTest extends TestCase
         $this->assertSame('vast', $article->price_mode);
     }
 
+    public function test_a_repeated_request_does_not_raise_the_prices_twice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
+        $input = ['ids' => [$id], 'sale' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '5']];
+        $basis = $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->json('basis');
+
+        $this->postJson('/api/articles/bulk-prices', [...$input, 'basis' => $basis])->assertOk()->assertJsonPath('done', 1);
+        // The answer got lost and the user clicks again (Melding: TAK-0391).
+        $this->postJson('/api/articles/bulk-prices', [...$input, 'basis' => $basis])->assertConflict()->assertJsonPath('code', 'prices_changed');
+        $this->assertSame(2100, Article::query()->findOrFail($id)->sale_price_cents);
+    }
+
     public function test_cost_change_reprices_an_article_on_a_factor(): void
     {
         $this->actingAs(User::factory()->admin()->create());
