@@ -279,6 +279,35 @@ final class WorkOrderBook
     }
 
     /**
+     * After a work order came back from a backup (ADR 0156): the backup says who had the material of the sales order then, the order
+     * itself what is true now. Only one of the two may hold it, so the work order takes it again when it can, and an order
+     * whose work order does not hold it (any more) is new again. Then the reservations follow.
+     */
+    public function reconcileRestored(string $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            $row = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($id)->lockForUpdate()->first();
+            if ($row === null) {
+                return;
+            }
+            $orderId = $row->web_order_id;
+            $live = $row->deleted_at === null && $row->status !== WorkOrder::CANCELLED;
+            if ($orderId !== null && $live && $row->order_material && ! $this->orders->handedOver($orderId)) {
+                $this->takeOrder($row);
+            } elseif ($orderId !== null && ! ($live && $row->order_material)) {
+                $row->order_material = false;
+                // What was booked off or invoiced is delivered; and another work order can hold the material of this order meanwhile.
+                if (! WorkOrderInvoicer::invoiced($row) && $this->stock->bookedOff($id) === [] && ! WorkOrder::live()->whereKeyNot($id)->where('web_order_id', $orderId)->exists()) {
+                    $this->stock->release($row);
+                    $this->orders->takeBack($orderId);
+                }
+            }
+            $row->save();
+            $this->stock->sync($row);
+        });
+    }
+
+    /**
      * Wipes a work order for good (a request under the privacy law): photos, hours and material go, the reservation is
      * released and every personal field of the row is emptied. The empty row stays (marked `purged` in its data), so
      * the number never comes back and the quote can get a new work order.

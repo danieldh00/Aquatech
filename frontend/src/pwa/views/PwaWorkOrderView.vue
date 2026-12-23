@@ -79,10 +79,13 @@ async function load(): Promise<void> {
   }
 }
 
-/** The error text of a failed save, shown at the top of the screen. */
+/** The error text of a failed save, shown at the top of the screen: goes there, or a button lower down seems to do nothing. */
 function fail(error: unknown, fallback: string): void {
   notice.value = ''
   failure.value = error instanceof ApiError ? error.userMessage : fallback
+  // On a phone the screen scrolls inside `.app-main`, on a wide tablet the page itself does.
+  document.querySelector('.app-main')?.scrollTo({ top: 0 })
+  window.scrollTo({ top: 0 })
 }
 
 const mapsUrl = computed(() => {
@@ -108,10 +111,9 @@ async function toggleStep(stepId: string): Promise<void> {
     // Another work order was opened while saving: never show this answer on it.
     if (props.id === current.id && order.value?.id === current.id) order.value = saved
   } catch (error) {
-    if (props.id === current.id) {
-      fail(error, 'De stap kon niet worden opgeslagen.')
-      await load()
-    }
+    // First the steps as they are, then the error: loading clears it.
+    if (props.id === current.id) await load()
+    if (props.id === current.id) fail(error, 'De stap kon niet worden opgeslagen.')
   }
   savingStep.value = false
 }

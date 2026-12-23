@@ -34,7 +34,7 @@ final class AnonymizeGuestController
         }
 
         $counts = $personData->anonymizeGuest($request->email());
-        if (($counts['web_orders'] ?? 0) === 0 && ($counts['invoices'] ?? 0) === 0 && ($counts['kept_invoices'] ?? 0) === 0 && ($counts['shop_stock_alerts'] ?? 0) === 0) {
+        if (($counts['web_orders'] ?? 0) === 0 && ($counts['invoices'] ?? 0) === 0 && ($counts['kept_invoices'] ?? 0) === 0 && ($counts['shop_stock_alerts'] ?? 0) === 0 && ($counts['work_orders'] ?? 0) === 0) {
             throw ValidationException::withMessages(['email' => [KlantenText::get('erase_guest_nothing')]]);
         }
         $audit->record('klanten.guest_erased', $actor->id, ['email_hash' => $hash, ...$counts]);

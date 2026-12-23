@@ -8,6 +8,7 @@ use App\Domains\Klanten\PersonData\PersonSheet;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\StockAlerts\StockAlert;
+use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -50,14 +51,16 @@ final class GuestOrderData implements GuestDataSource
 
     /**
      * The guest orders that are past the retention period: shipped, cancelled or done by a work order, placed `$days` days ago or more, not
-     * anonymised yet.
+     * anonymised yet. An order whose work order still has to be carried out waits, also when the order itself was shipped: that work
+     * order holds the same address and is only found through the order.
      *
      * @return Builder<WebOrder>
      */
     public function retention(int $days): Builder
     {
         return $this->guestOrders()->finished()->where('email', '!=', PersonScrub::EMAIL)
-            ->where('created_at', '<', now()->subDays($days));
+            ->where('created_at', '<', now()->subDays($days))
+            ->whereNotIn('id', WorkOrder::query()->select('web_order_id')->whereNotNull('web_order_id')->whereNull('deleted_at')->whereIn('status', WorkOrder::OPEN_STATUSES));
     }
 
     /**
@@ -85,9 +88,11 @@ final class GuestOrderData implements GuestDataSource
     }
 
     /**
+     * The orders this e-mail address placed as a guest.
+     *
      * @return Builder<WebOrder>
      */
-    private function orders(string $email): Builder
+    public function orders(string $email): Builder
     {
         return $this->guestOrders()->whereRaw('lower(email) = ?', [$email]);
     }

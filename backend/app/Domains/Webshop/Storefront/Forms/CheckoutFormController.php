@@ -8,6 +8,7 @@ use App\Domains\Adres\AddressUnavailable;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Settings\Spam\SpamGuard;
+use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutFields;
 use App\Domains\Webshop\Checkout\CheckoutTotals;
 use App\Domains\Webshop\Checkout\CheckoutView;
@@ -39,6 +40,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @phpstan-import-type Who from CheckoutPage
  * @phpstan-import-type NewOrder from OrderPlacer
+ * @phpstan-import-type CartLine from CheckoutCarts
  */
 final class CheckoutFormController
 {
@@ -235,7 +237,7 @@ final class CheckoutFormController
         }
         $cart = CheckoutPage::cart($request, $who, $method === 'ophalen' ? null : ['country' => $country, 'postcode' => CheckoutPage::destination($placed)['postcode']]);
         if ($cart['lines'] === [] || ! $cart['ok'] || in_array(true, array_column($cart['lines'], 'pack_problem'), true)) {
-            return ProfilePageController::relative('../winkelwagen/', 303);
+            return self::backToCart($cart['lines']);
         }
         $option = null;
         foreach (ShippingQuote::quote($cart, $config, $country)['options'] as $candidate) {
@@ -269,7 +271,9 @@ final class CheckoutFormController
             $outcome = $placer->place([...$input, 'terms_version_id' => app(ShopTermsVersions::class)->current($terms)], $key);
         } catch (OrderRefused $refused) {
             if ($refused->reason === 'cart_not_orderable') {
-                return ProfilePageController::relative('../winkelwagen/', 303);
+                $short = $refused->extra['short'] ?? [];
+
+                return self::backToCart(CheckoutPage::cart($request, $who, null)['lines'], is_array($short) ? $short : []);
             }
             $reason = $refused->extra['reason'] ?? null;
             $message = $refused->reason === 'on_account_not_allowed'
@@ -283,6 +287,19 @@ final class CheckoutFormController
         }
 
         return $this->placed($request, $who, $outcome['order'], $outcome['guest_token'], $outcome['replayed']);
+    }
+
+    /**
+     * Back to the cart, which names the articles that kept the order from being placed (Melding: TAK-0420).
+     *
+     * @param  list<CartLine>  $lines  the cart as it is now
+     * @param  array<mixed>  $short  ids of the articles the stock refused
+     */
+    private static function backToCart(array $lines, array $short = []): Response
+    {
+        $codes = array_column(array_filter($lines, static fn (array $line): bool => ! $line['enough'] || in_array($line['article_id'], $short, true)), 'code');
+
+        return ProfilePageController::relative('../winkelwagen/'.($codes === [] ? '' : '?tekort='.rawurlencode(implode(',', $codes))), 303);
     }
 
     /**
@@ -544,7 +561,7 @@ final class CheckoutFormController
     {
         $cart = CheckoutPage::cart($request, $who, CheckoutPage::destination($fields));
         if ($cart['lines'] === [] || ! $cart['ok']) {
-            return ProfilePageController::relative('../winkelwagen/', 303);
+            return self::backToCart($cart['lines']);
         }
         $response = $this->page->draw($request, $who, $cart, $fields, ['values' => $fields, 'error' => $error], '');
         if ($response === null) {

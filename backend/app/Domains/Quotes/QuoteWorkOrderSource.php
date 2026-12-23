@@ -155,29 +155,30 @@ final class QuoteWorkOrderSource implements QuoteSource
         return $this->invoicer->finalInvoiceDraft($quoteId);
     }
 
-    public function forCosting(string $quoteId): ?array
+    public function forCosting(array $quoteIds): array
     {
-        if (preg_match('/^[0-9a-fA-F-]{36}$/', $quoteId) !== 1 || ! Quote::query()->whereKey($quoteId)->whereNull('deleted_at')->exists()) {
-            return null;
+        if ($quoteIds === []) {
+            return [];
         }
-        $quote = $this->book->fresh($quoteId);
-        // Next to a sales order only the labour is left, without the discount: the rest is cost and revenue of that order (as in QuoteInvoicer).
-        $ordered = $this->orders->hasLiveOrder($quote->id);
-        $lines = [];
-        foreach ($quote->lines as $line) {
-            if ($line->counts() && (! $ordered || in_array($line->section, ['arbeid', 'post'], true))) {
-                $lines[] = [
-                    'key' => $line->line_key, 'section' => $line->section, 'code' => $line->code, 'description' => $line->description, 'unit' => $line->unit,
-                    'quantity_hundredths' => $line->quantity_hundredths,
-                    // The price stands for the cost of the line; its share of the travel costs is not in it, travel is costed on its own.
-                    'unit_price_cents' => LineDiscount::netUnitCents($line->basePriceCents(), $line->discount_type, $line->discount_bp, $line->discount_cents), 'amount_cents' => $line->amount_cents,
-                ];
+        $ordered = array_flip($this->orders->withLiveOrder($quoteIds));
+        $converted = $ordered === [] ? [] : $this->orders->converted(...array_keys($ordered));
+        $out = [];
+        foreach (Quote::query()->select(Quote::COLUMNS)->with('lines')->whereIn('id', $quoteIds)->whereNull('deleted_at')->get() as $quote) {
+            // Next to a sales order only the labour is left, without the discount: the rest is cost and revenue of that order (as in QuoteInvoicer).
+            $withOrder = isset($ordered[$quote->id]);
+            $lines = [];
+            foreach ($quote->lines as $line) {
+                if ($line->counts() && (! $withOrder || in_array($line->section, ['arbeid', 'post'], true))) {
+                    $lines[] = [
+                        'key' => $line->line_key, 'section' => $line->section, 'description' => $line->description, 'unit' => $line->unit, 'quantity_hundredths' => $line->quantity_hundredths,
+                        // The price stands for the cost of the line; its share of the travel costs is not in it, travel is costed on its own.
+                        'unit_price_cents' => LineDiscount::netUnitCents($line->basePriceCents(), $line->discount_type, $line->discount_bp, $line->discount_cents),
+                    ];
+                }
             }
+            $out[$quote->id] = ['lines' => $lines, 'agreed' => QuoteInvoicer::agreed($quote, $withOrder, $converted)];
         }
 
-        return [
-            'id' => $quote->id, 'number' => $quote->number, 'discount_type' => $quote->discount_type, 'discount_bp' => $ordered ? 0 : $quote->discount_bp,
-            'discount_cents' => $ordered ? 0 : $quote->discount_cents, 'discount_note' => $quote->discount_note ?? '', 'lines' => $lines,
-        ];
+        return $out;
     }
 }

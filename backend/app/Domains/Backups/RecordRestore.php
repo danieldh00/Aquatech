@@ -2,9 +2,8 @@
 
 namespace App\Domains\Backups;
 
-use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
-use App\Domains\WorkOrders\WorkOrderStock;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +68,7 @@ final class RecordRestore
         ],
     ];
 
-    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderStock $workOrderStock) {}
+    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderBook $workOrders) {}
 
     /** Whether a source is open: the host says so and the schema exists. */
     public function available(): bool
@@ -180,7 +179,7 @@ final class RecordRestore
         $tenant = $this->tenancy->id();
         $created = false;
         try {
-            $locked = DB::transaction(function () use ($entity, $live, $id, $tenant, &$created): bool {
+            $locked = DB::transaction(function () use ($kind, $entity, $live, $id, $tenant, &$created): bool {
                 $target = self::name($live).'.'.self::name($entity['table']);
                 $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
                 $exists = DB::selectOne("SELECT 1 AS present FROM {$target} WHERE tenant_id = ? AND id = ? FOR UPDATE", [$tenant, $id]) !== null;
@@ -210,6 +209,9 @@ final class RecordRestore
                     DB::insert("INSERT INTO {$childTarget} ({$list}) SELECT {$list} FROM {$childSource} WHERE tenant_id = ? AND ".$this->ofRecord(self::SOURCE_SCHEMA, $entity, $child), [$tenant, $id]);
                 }
                 $this->putBack($live, $kept, $tenant);
+                if ($kind === 'werkorders') {
+                    $this->reconcileWorkOrder($id);
+                }
 
                 return false;
             });
@@ -221,9 +223,6 @@ final class RecordRestore
 
         if ($locked) {
             return ['error' => 'locked', 'message' => $entity['lock_message']];
-        }
-        if ($kind === 'werkorders') {
-            $this->resyncReservations($id);
         }
 
         return ['restored' => true, 'created' => $created];
@@ -287,16 +286,13 @@ final class RecordRestore
     }
 
     /**
-     * A restored work order brings its status back, so its reservations (or the Gereed booking) must follow it (TAK-0192, F-08).
+     * A restored work order brings its status back, so the material of its sales order and its reservations must follow it
+     * (TAK-0192, F-08; Melding: TAK-0422).
      */
-    private function resyncReservations(string $workOrderId): void
+    private function reconcileWorkOrder(string $workOrderId): void
     {
-        $workOrder = WorkOrder::query()->find($workOrderId);
-        if ($workOrder === null) {
-            return;
-        }
         try {
-            $this->workOrderStock->sync($workOrder);
+            $this->workOrders->reconcileRestored($workOrderId);
         } catch (WorkOrderRefused $refused) {
             report($refused);
         }

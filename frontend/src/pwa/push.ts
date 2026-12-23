@@ -106,6 +106,7 @@ export async function enablePush(publicKey: string): Promise<boolean> {
   const phone = asPhone(subscription)
   if (phone === null) return false
   await registerPhone(phone, deviceLabel(navigator.userAgent))
+  localStorage.removeItem(RESUME_KEY)
   return true
 }
 

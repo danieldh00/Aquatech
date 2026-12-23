@@ -38,7 +38,7 @@ On a server with a WAL archive (`host.wal` in the answer, from `wal.json`; the V
 The app reports nightly dumps on Drive (with their .hmac) in `drive-gekopieerd.json` next to WAL and base files; 0010 with `KEEP_HUB_DUMPS` below 3 only removes dumps on that list and otherwise keeps the newest 3 (Melding: TAK-0335).
 
 Safer restores (Melding: TAK-0386):
-- Per-record restore: an article comes back with the purchase packs of its suppliers (kept as they are when the backup has no such table); a work order never gets an old customer link or answer back; the lock of an accepted quote is checked again under the row lock.
+- Per-record restore: an article comes back with the purchase packs of its suppliers (kept as they are when the backup has no such table); a work order never gets an old customer link or answer back, and afterwards either the work order or its sales order holds the material (`WorkOrderBook::reconcileRestored`); the lock of an accepted quote is checked again under the row lock.
 - Full restore and "open copy" check the free disk space first (0009, `estimate_source_kb`). After a failure the message says what is really running: when the previous schema could not go back, its name stays in the status and the app stays stopped.
 - The safety dump waits for the nightly dump (`backups/postgres/.lock`) and is only kept with a valid `.hmac`; the nightly dump only cleans up its own half files.
 - `pitr-restore.sh` refuses a WAL archive with a missing or damaged file (`WAL_GAP=toestaan` restores up to it) and the weekly trial fails when the last file was not replayed. On apps01 servertaak 0010 keeps one base backup, so point-in-time recovery goes back to last night at most.

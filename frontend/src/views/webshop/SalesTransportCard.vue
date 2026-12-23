@@ -132,7 +132,8 @@ async function convert(order: SalesTransportOrder): Promise<void> {
 }
 
 /** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
-function cancel(order: SalesTransportOrder): Promise<boolean> {
+async function cancel(order: SalesTransportOrder): Promise<boolean> {
+  if (order.carrier_booked && !window.confirm('Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.')) return false
   return run(() => updateSalesTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'Geannuleerd.')
 }
 
