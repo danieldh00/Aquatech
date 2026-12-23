@@ -335,7 +335,7 @@ describe('update window', () => {
       data.append('file', new File([new Uint8Array(bytes)], 'groot.pdf'))
       return data
     }
-    for (const body of [form(13 * 1024 * 1024), { photo: 'x'.repeat(13 * 1024 * 1024) }]) {
+    for (const body of [form(13 * 1024 * 1024), form(12 * 1024 * 1024 - 100), { photo: 'x'.repeat(13 * 1024 * 1024) }, { note: '€'.repeat(5 * 1024 * 1024) }]) {
       const error: unknown = await client.request('/api/items', { method: 'POST', body }).catch((e: unknown) => e)
       expect((error as ApiError).status).toBe(413)
       expect((error as ApiError).userMessage).toContain('te groot')
