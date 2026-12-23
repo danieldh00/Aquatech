@@ -21,7 +21,7 @@ import { can } from '@/session'
 import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
 
 import ArticlePicker from './ArticlePicker.vue'
-import { blankPart, partForm, partsToSend, type PartForm } from './installation-form'
+import { blankPart, hasUnreadablePart, numberError, type PartForm, partForm, partsToSend } from './installation-form'
 import TemplateChoices from './TemplateChoices.vue'
 import './quotes.css'
 
@@ -89,6 +89,12 @@ function addArticle(hit: ArticleHit): void {
 async function save(): Promise<void> {
   const current = form.value
   if (current === null) return
+  // The message is at the field.
+  if (numberError(current.minutes) !== undefined || (current.choices.length === 0 && numberError(current.amount) !== undefined)
+    || hasUnreadablePart(current.parts) || current.choices.some((choice) => Number.isNaN(choice.quantity_hundredths))) {
+    submit.error.value = 'Verbeter eerst het getal dat niet te lezen is.'
+    return
+  }
   const ok = await submit.run(async () => {
     templates.value = await saveInstallationTemplate({
       id: current.id, name: current.name, kind: current.kind, unit: current.unit, unit_minutes_hundredths: inputToCents(current.minutes) ?? null,
@@ -240,26 +246,30 @@ function contentOf(template: InstallationTemplate): string {
           />
         </UiField>
         <UiField
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           :label="form.choices.length > 0 ? `Standaardtijd per ${form.unit} (min)` : `Tijd per ${form.unit} (min)`"
           :hint="form.choices.length > 0 ? 'Geldt alleen als het gekozen artikel zelf geen tijd heeft.' : 'Leeg = de tijd van de artikelen en arbeid hieronder.'"
+          :error="numberError(form.minutes)"
         >
           <UiInput
             :id="id"
             v-model="form.minutes"
+            :invalid="invalid"
             inputmode="decimal"
             :described-by="describedBy"
           />
         </UiField>
         <UiField
           v-if="form.choices.length === 0 && can('gegevens.projectbedragen')"
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           :label="`Vaste prijs per ${form.unit} (excl. btw)`"
           hint="Leeg = het systeem rekent de prijs uit."
+          :error="numberError(form.amount)"
         >
           <UiInput
             :id="id"
             v-model="form.amount"
+            :invalid="invalid"
             inputmode="decimal"
             :described-by="describedBy"
           />
@@ -302,12 +312,14 @@ function contentOf(template: InstallationTemplate): string {
           />
         </UiField>
         <UiField
-          v-slot="{ id }"
+          v-slot="{ id, invalid }"
           label="Aantal"
+          :error="numberError(part.quantity, 'quantity')"
         >
           <UiInput
             :id="id"
             v-model="part.quantity"
+            :invalid="invalid"
             inputmode="decimal"
           />
         </UiField>
@@ -322,23 +334,27 @@ function contentOf(template: InstallationTemplate): string {
         </UiField>
         <UiField
           v-if="part.kind === 'kosten' && can('gegevens.projectbedragen')"
-          v-slot="{ id }"
+          v-slot="{ id, invalid }"
           label="Prijs excl."
+          :error="numberError(part.price)"
         >
           <UiInput
             :id="id"
             v-model="part.price"
+            :invalid="invalid"
             inputmode="decimal"
           />
         </UiField>
         <UiField
           v-if="part.kind === 'arbeid'"
-          v-slot="{ id }"
+          v-slot="{ id, invalid }"
           label="Min. per eenheid"
+          :error="numberError(part.minutes)"
         >
           <UiInput
             :id="id"
             v-model="part.minutes"
+            :invalid="invalid"
             inputmode="decimal"
           />
         </UiField>

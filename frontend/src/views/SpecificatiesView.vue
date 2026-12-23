@@ -29,6 +29,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { readNumber } from '@/utils/number-input'
 
 /**
  * Beheer > Specificaties (Melding: TAK-0160, TAK-0162): the technical attributes of the organisation and the attribute
@@ -188,11 +189,16 @@ watch(categoryId, async (id) => {
 async function save(): Promise<void> {
   notice.value = null
   const id = categoryId.value
+  const unreadable = rows.value.find((row) => row.keep && row.type === 'getal' && row.filter_mode === 'steps' && readNumber(row.stepText) === undefined)
+  if (unreadable !== undefined) {
+    saving.error.value = `${unreadable.name}: de stapgrootte is geen geldig getal.`
+    return
+  }
   const payload = rows.value
     .map((row, index) => ({ row, index }))
     .filter(({ row }) => row.keep)
     .map(({ row, index }) => {
-      const step = Number(row.stepText.trim().replace(',', '.'))
+      const step = readNumber(row.stepText)
       return {
         spec_attribute_id: row.id,
         position: index,
@@ -200,7 +206,7 @@ async function save(): Promise<void> {
         filter: row.filter,
         filter_position: Math.max(0, Math.trunc(Number(row.orderText)) || 0),
         filter_mode: row.type === 'getal' ? row.filter_mode : ('range' as const),
-        filter_step: row.type === 'getal' && row.filter_mode === 'steps' && row.stepText.trim() !== '' && Number.isFinite(step) ? step : null,
+        filter_step: row.type === 'getal' && row.filter_mode === 'steps' && typeof step === 'string' ? Number(step) : null,
       }
     })
   const ok = await saving.run(async () => {

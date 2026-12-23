@@ -13,9 +13,10 @@ import { SECTION_LABELS, SECTIONS, type QuoteSection } from '@/api/quotes'
 import { formatCents } from '@/utils/money'
 import QuotePostCard from './QuotePostCard.vue'
 import { useQuoteEditorContext } from './useQuoteEditor'
+import { numberError } from './installation-form'
 
 /** Block Regels of the quote: article search and the lines per section. */
-const { addLine, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, installation, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, postsOf, removeLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
+const { addLine, amountError, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, installation, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, postsOf, removeLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
 const { addFromTemplate, addLabourPost, addPost, canSaveTimes, isInstallation, lacksTime, saveTimeAsDefault, templateChoice, templateQuantity, templates, timeFieldId, typeTime, working } = installation
 
 onMounted(() => { if (!isInstallation.value) articleSection.value = 'materiaal' })
@@ -116,7 +117,7 @@ function heading(section: QuoteSection): string {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Aantal"
-              :error="lineError(line, 'quantity')"
+              :error="numberError(line.quantity, 'quantity') ?? lineError(line, 'quantity')"
             >
               <UiInput
                 :id="id"
@@ -139,7 +140,7 @@ function heading(section: QuoteSection): string {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Prijs excl."
-              :error="lineError(line, 'unit_price_cents')"
+              :error="numberError(line.price, 'signed') ?? lineError(line, 'unit_price_cents')"
             >
               <UiInput
                 :id="id"
@@ -232,12 +233,14 @@ function heading(section: QuoteSection): string {
               class="qt-part__extra"
             >
               <UiField
-                v-slot="{ describedBy }"
+                v-slot="{ describedBy, invalid }"
                 label="Installatietijd per eenheid (min)"
+                :error="numberError(line.minutes)"
               >
                 <UiInput
                   :id="timeFieldId(line.key)"
                   v-model="line.minutes"
+                  :invalid="invalid"
                   inputmode="decimal"
                   aria-label="Installatietijd per eenheid in minuten"
                   :described-by="describedBy"
@@ -356,12 +359,14 @@ function heading(section: QuoteSection): string {
         />
       </UiField>
       <UiField
-        v-slot="{ id, describedBy }"
+        v-slot="{ id, describedBy, invalid }"
         :label="form.discount_type === 'amount' ? 'Kortingsbedrag' : 'Kortingspercentage'"
+        :error="amountError(form.discount_value, form.discount_type)"
       >
         <UiInput
           :id="id"
           v-model="form.discount_value"
+          :invalid="invalid"
           inputmode="decimal"
           :described-by="describedBy"
         />

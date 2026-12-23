@@ -1,0 +1,12 @@
+{
+    "go": {
+        "available": true,
+        "registered": true,
+        "reference": "123456789012",
+        "has_label": true,
+        "tracking_url": "https://www.general-overnight.com/nld_nl/track-trace.html?reference=123456789012",
+        "status_text": "Aangemeld bij GO!",
+        "pending": false,
+        "pickup_on": "2026-01-01"
+    }
+}

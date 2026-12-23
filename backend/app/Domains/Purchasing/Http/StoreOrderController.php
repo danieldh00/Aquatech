@@ -5,10 +5,12 @@ namespace App\Domains\Purchasing\Http;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Models\User;
+use App\Support\Http\Idempotency;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Creates a purchase order in concept.
+ * Creates a purchase order in concept. With an `Idempotency-Key` a repeated request (a retry after a lost answer)
+ * returns the first order instead of making a second one (Melding: TAK-0380).
  */
 final class StoreOrderController
 {
@@ -16,9 +18,13 @@ final class StoreOrderController
     {
         /** @var User $actor */
         $actor = $request->user();
-        $order = $orders->create($request->order(), $actor->id);
-        $audit->record('purchasing.order_created', $actor->id, ['order' => $order->number]);
+        $input = $request->order();
 
-        return new JsonResponse($data->detail($order), 201);
+        return Idempotency::once($request, 'purchasing.orders.store', $actor->id, hash('sha256', (string) json_encode($input)), function () use ($input, $orders, $actor, $audit, $data): JsonResponse {
+            $order = $orders->create($input, $actor->id);
+            $audit->record('purchasing.order_created', $actor->id, ['order' => $order->number]);
+
+            return new JsonResponse($data->detail($order), 201);
+        });
     }
 }

@@ -10,6 +10,8 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { UNREADABLE_NUMBER } from '@/utils/number-input'
+import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 
 import LocationOptions from './LocationOptions.vue'
 
@@ -32,8 +34,8 @@ const saving = useSubmit()
 function fill(line: StockArticle): void {
   loaded.value = line
   location.value = line.location
-  minimum.value = line.min_qty
-  reorder.value = line.reorder_qty ?? ''
+  minimum.value = quantityToInput(line.min_qty)
+  reorder.value = quantityToInput(line.reorder_qty)
 }
 
 watch(
@@ -52,10 +54,13 @@ watch(
 
 async function save(): Promise<void> {
   notice.value = null
+  const min = inputToQuantity(minimum.value)
+  const upTo = inputToQuantity(reorder.value)
+  if (saving.refuse({ min_qty: min === undefined && UNREADABLE_NUMBER, reorder_qty: upTo === undefined && UNREADABLE_NUMBER })) return
   const ok = await saving.run(async () => {
     await updateStockSettings(props.articleId, {
-      min_qty: minimum.value.trim().replace(',', '.') || '0',
-      reorder_qty: reorder.value.trim() === '' ? null : reorder.value.trim().replace(',', '.'),
+      min_qty: min ?? '0',
+      reorder_qty: upTo ?? null,
       location: location.value.trim() === '' ? null : location.value.trim(),
     })
   })

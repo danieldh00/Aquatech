@@ -280,6 +280,37 @@ describe('Facturen', () => {
     expect(wrapper.text()).toContain('Herinneringen opgeslagen.')
     expect(wrapper.text()).not.toContain('de module Betalingsherinneringen staat uit')
   })
+
+  it('reads "1.250" as twelve hundred fifty euros and does not save a price it cannot read', async () => {
+    const calls = stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, draft],
+      'POST /api/invoices/preview': [200, preview],
+      [`PUT /api/invoices/${ID}`]: [200, draft],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    const price = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '66,67')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Opslaan')
+    await price?.setValue('twaalf')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain(`PUT /api/invoices/${ID}`)
+    expect(wrapper.text()).toMatch(/Geen geldig (getal|bedrag)/)
+
+    await price?.setValue('1.250')
+    const term = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '14')
+    await term?.setValue('veertien')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain(`PUT /api/invoices/${ID}`)
+
+    await term?.setValue('30')
+    await save?.trigger('click')
+    await flushPromises()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ payment_days: 30, lines: [{ unit_price_cents: 125000 }] })
+  })
 })
 
 describe('invoice helpers', () => {

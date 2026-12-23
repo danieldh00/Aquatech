@@ -139,4 +139,28 @@ describe('VoorraadBoekenView', () => {
     expect(wrapper.get('table.book').text()).toContain('14-1')
     expect(wrapper.text()).not.toMatch(/prijs|transport|waarde/i)
   })
+
+  it('refuses to check a quantity it cannot read and reads "1.250" as a thousand', async () => {
+    rememberBookSelection(ids)
+    const calls = stubFetch({
+      'GET /api/articles/catalogue': [200, catalogue],
+      [`GET /api/stock/book-lines?articles%5B%5D=${first}&articles%5B%5D=${second}`]: [200, { data: lines }],
+      'POST /api/stock/bulk-book': [200, preview],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-test="qty-14-1"]').setValue('1.250')
+    await wrapper.get('[data-test="qty-14-2"]').setValue('tien')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain('POST /api/stock/bulk-book')
+    expect(wrapper.get('[data-test="qty-14-2"]').attributes('aria-invalid')).toBe('true')
+
+    await wrapper.get('[data-test="qty-14-2"]').setValue('')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    const post = fetchSpy.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ rows: [{ code: '14-1', quantity: '1250' }] })
+  })
 })

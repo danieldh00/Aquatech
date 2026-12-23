@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { preloaded } from '@/preload'
+import { inputToHundredths } from '@/utils/number-input'
 
 import { api, type ApiClient } from './http'
 import { planDrawingSchema } from './plan-drawing'
@@ -294,6 +295,8 @@ const pageSchema = z.object({
 })
 export type WorkOrderPage = z.infer<typeof pageSchema>
 
+const deletedSchema = z.object({ data: z.array(itemSchema) })
+
 const staffSchema = z.object({ data: z.array(z.object({ id: z.guid(), name: z.string() })) })
 export type StaffMember = z.infer<typeof staffSchema>['data'][number]
 
@@ -432,8 +435,9 @@ export function linkWorkOrderCustomers(client: ApiClient = api): Promise<z.infer
   return client.request(`${base}/link-customers`, { method: 'POST', schema: linkResultSchema })
 }
 
-export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<WorkOrderPage> {
-  return client.request('/api/workorders-deleted', { schema: pageSchema })
+/** The deleted work orders, newest first; a plain list without pages. */
+export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<z.infer<typeof deletedSchema>> {
+  return client.request('/api/workorders-deleted', { schema: deletedSchema })
 }
 
 export function fetchWorkOrder(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrder> {
@@ -736,13 +740,9 @@ export function formatHundredths(hundredths: number): string {
   return new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 }).format(hundredths / 100)
 }
 
-/** "2,5", "2.5" or "3" as hundredths; empty or not a number with at most two decimals gives null. */
+/** "2,5", "2.5", "1.250" or "3" as hundredths; empty or not a number with at most two decimals gives null. */
 export function parseHundredths(text: string): number | null {
-  const value = text.trim().replace(',', '.')
-  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value)
-  if (match === null) return null
-  const whole = Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'))
-  return match[1] === '-' ? -whole : whole
+  return inputToHundredths(text) ?? null
 }
 
 /** Minutes between two times "HH:MM" minus a break; null when the times do not give a positive span. */

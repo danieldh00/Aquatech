@@ -37,6 +37,7 @@ import ShipmentExtrasCard from './ShipmentExtrasCard.vue'
 import TransportOrdersCard from './TransportOrdersCard.vue'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToInt } from '@/utils/number-input'
 
 /**
  * Inkoop > Zendingen > one shipment (Melding: TAK-0033). The planner types the lead times and any date that must
@@ -147,11 +148,6 @@ function fill(loaded: ShipmentDetail): void {
   })
 }
 
-function wholeNumber(text: string): number | null {
-  const trimmed = text.trim()
-  return trimmed === '' ? null : Math.trunc(Number(trimmed))
-}
-
 function dateOrNull(text: string): string | null {
   return text === '' ? null : text
 }
@@ -170,16 +166,16 @@ function input(): ShipmentInput {
     discharge_port: form.dischargePort,
     tracking_url: form.trackingUrl,
     product_type: form.productType,
-    expected_weight_kg: wholeNumber(form.weightKg),
+    expected_weight_kg: inputToInt(form.weightKg) ?? null,
     production_start_on: dateOrNull(form.productionStart),
-    production_days: wholeNumber(form.productionDays),
+    production_days: inputToInt(form.productionDays) ?? null,
     ready_on: dateOrNull(form.ready),
     departure_on: dateOrNull(form.departure),
-    transit_days: wholeNumber(form.transitDays),
+    transit_days: inputToInt(form.transitDays) ?? null,
     eta_on: dateOrNull(form.eta),
     arrival_on: dateOrNull(form.arrival),
-    handling_days: wholeNumber(form.handlingDays) ?? 0,
-    free_time_days: wholeNumber(form.freeTimeDays),
+    handling_days: inputToInt(form.handlingDays) ?? 0,
+    free_time_days: inputToInt(form.freeTimeDays) ?? null,
     notes: form.notes,
     order_ids: linkedOrders.value.map((order) => order.id),
   }
@@ -189,7 +185,7 @@ const NUMBER_FIELDS = ['weightKg', 'productionDays', 'transitDays', 'handlingDay
 
 async function save(): Promise<void> {
   notice.value = null
-  numberProblem.value = NUMBER_FIELDS.some((field) => Number.isNaN(wholeNumber(form[field])))
+  numberProblem.value = NUMBER_FIELDS.some((field) => inputToInt(form[field]) === undefined)
     ? 'Vul bij gewicht en dagen alleen hele getallen in.'
     : null
   if (numberProblem.value !== null) return

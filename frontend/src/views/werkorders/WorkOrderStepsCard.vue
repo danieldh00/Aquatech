@@ -3,9 +3,10 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
+import WorkOrderNumber from './WorkOrderNumber.vue'
 
 /** Block Werkstappen of the work order: the steps to tick off with planned and actual hours. */
-const { PHASES, actualHours, addStep, hoursOf, plannedHours, removeStep, saving, stepsOf, toggleDone, workOrder } = useWorkOrderEditorContext()
+const { PHASES, actualHours, addStep, plannedHours, removeStep, saving, stepsOf, toggleDone, workOrder } = useWorkOrderEditorContext()
 </script>
 
 <template>
@@ -55,21 +56,21 @@ const { PHASES, actualHours, addStep, hoursOf, plannedHours, removeStep, saving,
               aria-label="Toelichting"
             />
           </div>
-          <UiInput
-            :model-value="String(step.hours || '')"
-            inputmode="decimal"
+          <WorkOrderNumber
+            :model-value="step.hours === 0 ? null : Math.round(step.hours * 100)"
+            nullable
             class="wo-hours"
             placeholder="–"
             aria-label="Geplande uren"
-            @update:model-value="step.hours = hoursOf($event) ?? 0"
+            @update:model-value="step.hours = ($event ?? 0) / 100"
           />
-          <UiInput
-            :model-value="step.actual_hours === null ? '' : String(step.actual_hours)"
-            inputmode="decimal"
+          <WorkOrderNumber
+            :model-value="step.actual_hours === null ? null : Math.round(step.actual_hours * 100)"
+            nullable
             class="wo-hours"
             placeholder="–"
             aria-label="Werkelijke uren"
-            @update:model-value="step.actual_hours = hoursOf($event)"
+            @update:model-value="step.actual_hours = $event === null ? null : $event / 100"
           />
           <UiButton
             variant="ghost"

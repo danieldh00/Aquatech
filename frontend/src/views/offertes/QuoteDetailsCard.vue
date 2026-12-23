@@ -4,6 +4,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { numberError } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** Block Gegevens of the quote: title, dates, reference, language, layout and delivery. */
@@ -65,7 +66,7 @@ const { form, languageOptions, layoutOptions, reverseChargeAllowed, saving } = u
         v-slot="{ id, describedBy, invalid }"
         label="Betaaltermijn (dagen)"
         hint="Leeg = standaard"
-        :error="saving.fieldError('payment_days')"
+        :error="numberError(form.payment_days, 'whole') ?? saving.fieldError('payment_days')"
       >
         <UiInput
           :id="id"

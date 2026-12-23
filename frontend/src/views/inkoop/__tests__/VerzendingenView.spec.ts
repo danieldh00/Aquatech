@@ -191,4 +191,21 @@ describe('Zendingen', () => {
     await flushPromises()
     expect(calls).toContain(`POST /api/purchasing/transport-orders/${transportOrder.id}/send`)
   })
+
+  it('reads a weight of "24.000" as twenty-four thousand kilos', async () => {
+    stubFetch({
+      [`GET /api/purchasing/shipments/${shipmentId}`]: [200, { ...detail, expected_weight_kg: 18000 }],
+      [`PUT /api/purchasing/shipments/${shipmentId}`]: [200, detail],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}`)
+    const wrapper = mount(VerzendingView, { attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '18000')?.setValue('24.000')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ expected_weight_kg: 24000 })
+  })
 })
