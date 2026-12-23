@@ -29,6 +29,12 @@ final class DocumentLayoutTest extends TestCase
         'footerCompanyInfo' => true,
         'footerText' => " KvK 12345678\r\n",
         'pageNumbers' => false,
+        'companyName' => 'Voorbeeld Handel',
+        'companyWebsite' => 'voorbeeld.example',
+        'companyEmail' => 'info@example.com',
+        'companyPhone' => '',
+        'companyAddress' => "Dorpsstraat 1\n1234 AB Voorbeeld",
+        'companyIban' => '',
     ];
 
     public function test_guest_gets_401_and_user_without_beheer_403(): void
@@ -69,8 +75,24 @@ final class DocumentLayoutTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create())->getJson('/api/admin/document-layout')
             ->assertOk()
-            ->assertJsonPath('data', DocumentLayout::DEFAULTS)
-            ->assertJsonPath('defaults', DocumentLayout::DEFAULTS);
+            ->assertJsonPath('data', [...DocumentLayout::DEFAULTS, 'companyName' => 'Aquatech Nederland'])
+            ->assertJsonPath('defaults', [...DocumentLayout::DEFAULTS, 'companyName' => 'Aquatech Nederland']);
+    }
+
+    public function test_installatie_starts_as_a_copy_of_handel_and_then_goes_its_own_way(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/document-layout', self::LAYOUT)->assertOk();
+
+        // The look is copied, the company block never: each kind has its own name.
+        $this->getJson('/api/admin/document-layout?kind=installatie')->assertOk()
+            ->assertJsonPath('data.logo', self::PNG)->assertJsonPath('data.headerStyle', 'plain')
+            ->assertJsonPath('data.companyName', 'AquaTechService')->assertJsonPath('data.companyWebsite', '');
+
+        $this->putJson('/api/admin/document-layout?kind=installatie', [...self::LAYOUT, 'logoMode' => 'none', 'companyName' => ''])->assertOk()
+            ->assertJsonPath('data.logoMode', 'none')->assertJsonPath('data.companyName', '');
+        $this->getJson('/api/admin/document-layout?kind=handel')->assertJsonPath('data.logo', self::PNG)->assertJsonPath('data.companyName', 'Voorbeeld Handel');
+        $this->putJson('/api/admin/document-layout?kind=installatie', [...self::LAYOUT, 'companyEmail' => 'geen adres'])->assertUnprocessable()->assertJsonValidationErrors('companyEmail');
     }
 
     public function test_update_rejects_wrong_input_with_422(): void
@@ -104,7 +126,7 @@ final class DocumentLayoutTest extends TestCase
         $this->getJson('/api/admin/document-layout')->assertJsonPath('data.logo', self::PNG);
 
         $entry = AuditEntry::query()->where('event', 'document_layout.updated')->where('user_id', $admin->id)->sole();
-        $this->assertSame(['font' => 'serif', 'logo_mode' => 'custom', 'header_style' => 'plain'], $entry->context);
+        $this->assertSame(['font' => 'serif', 'kind' => 'handel', 'logo_mode' => 'custom', 'header_style' => 'plain'], $entry->context);
     }
 
     public function test_a_logo_only_counts_with_the_choice_own_logo(): void

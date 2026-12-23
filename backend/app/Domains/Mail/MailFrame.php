@@ -16,6 +16,9 @@ use App\Domains\Settings\CompanyProfile;
  */
 final class MailFrame
 {
+    /** Tells the transport for which kind of sale a mail is (ForSalesKind). */
+    public const string KIND_HEADER = 'X-Aquatech-Soort';
+
     public function __construct(private readonly MailLayout $layout, private readonly CompanyProfile $company) {}
 
     /** Whether the body is already a whole HTML document (then it keeps its own look). */
@@ -27,9 +30,9 @@ final class MailFrame
     /**
      * The mail in the stored layout; a body that is a whole document stays as it is.
      */
-    public function wrap(string $bodyHtml): string
+    public function wrap(string $bodyHtml, ?string $kind = null): string
     {
-        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml, null, null, true);
+        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml, null, null, true, $kind);
     }
 
     /**
@@ -40,11 +43,12 @@ final class MailFrame
      * @param  Style|null  $style  a style that is not saved yet (for the preview)
      * @param  bool  $hostedLogo  point the logo at the public address of the app instead of embedding it: a mail with
      *                            an inline base64 image is scored as junk (the preview cannot, its logo is not saved)
+     * @param  string|null  $kind  handel or installatie: in the look and with the company block of that kind (ADR 0175)
      */
-    public function render(string $bodyHtml, ?array $button = null, ?array $style = null, bool $hostedLogo = false): string
+    public function render(string $bodyHtml, ?array $button = null, ?array $style = null, bool $hostedLogo = false, ?string $kind = null): string
     {
-        $look = $style ?? $this->layout->style();
-        $company = $this->company->get();
+        $look = $style ?? $this->layout->style(null, $kind);
+        $company = $this->company->get($kind);
         $band = $look['headerStyle'] === 'band';
         $align = $look['logoPosition'] === 'center' ? 'center' : 'left';
         $ink = $band ? '#ffffff' : $look['headerColor'];

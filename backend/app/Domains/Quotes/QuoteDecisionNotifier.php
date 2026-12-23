@@ -53,7 +53,7 @@ final class QuoteDecisionNotifier
                 $link !== null ? $t['link']."\n".$t['button'].': '.$link : '',
                 $t['next'],
             ];
-            Mail::to($to)->send(new QuoteDecisionMail(strtr($t['subject'], [':number' => $quote->number]), $this->join($lines)));
+            Mail::to($to)->send((new QuoteDecisionMail(strtr($t['subject'], [':number' => $quote->number]), $this->join($lines)))->forKind($quote->kind));
         }
         $company = $this->address($this->invoiceSettings->profile()['email']);
         if ($company !== null) {

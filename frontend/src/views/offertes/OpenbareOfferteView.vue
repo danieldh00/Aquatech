@@ -286,8 +286,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
       </UiAlert>
 
       <article class="qt-doc">
-        <header class="qt-doc-head">
-          <strong>{{ quote.company.name }}</strong>
+        <header
+          class="qt-doc-head"
+          :class="{ 'qt-doc-head--plain': quote.company.logo_url && !quote.company.logo_band }"
+        >
+          <img
+            v-if="quote.company.logo_url"
+            class="qt-doc-logo"
+            :src="quote.company.logo_url"
+            :alt="quote.company.name ?? 'Logo'"
+          >
+          <strong v-else>{{ quote.company.name }}</strong>
           <span>{{ quote.company.website }}</span>
         </header>
         <div class="qt-doc-meta">

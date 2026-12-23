@@ -8,6 +8,7 @@ use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Settings\Modules;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -120,7 +121,7 @@ final class PaymentReminders
                 if ($lastSent instanceof InvoiceReminder && $lastSent->sent_at->diffInDays($today, true) < self::MIN_DAYS_BETWEEN_MAILS) {
                     continue;
                 }
-                $outcome = $this->remind($invoice, $target, array_slice($due, 0, -1), array_values($done->pluck('step_key')->all()), $daysOverdue, $profile['email']);
+                $outcome = $this->remind($invoice, $target, array_slice($due, 0, -1), array_values($done->pluck('step_key')->all()), $daysOverdue);
                 if ($outcome === 'sent') {
                     $budget--;
                     $result['sent']++;
@@ -160,7 +161,7 @@ final class PaymentReminders
      * @param  list<mixed>  $doneKeys
      * @return 'sent'|'skipped'|'none'
      */
-    private function remind(Invoice $invoice, array $target, array $earlier, array $doneKeys, int $daysOverdue, string $replyTo): string
+    private function remind(Invoice $invoice, array $target, array $earlier, array $doneKeys, int $daysOverdue): string
     {
         $open = $this->payments->outstanding($invoice);
         if ($open === 0) {
@@ -187,7 +188,9 @@ final class PaymentReminders
             if ($values['betaallink'] !== '' && ! str_contains($text, $values['betaallink'])) {
                 $text .= "\n\n".str_replace('{link}', $values['betaallink'], $english ? InvoiceSender::PAY_ONLINE_EN : InvoiceSender::PAY_ONLINE);
             }
-            Mail::to($to)->queue(new PaymentReminderMail($reminderId, $invoice->id, $subject, $text, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null));
+            $kind = DocumentKind::ofInvoice($invoice);
+            $replyTo = $this->invoiceSettings->profile($kind)['email'];
+            Mail::to($to)->queue((new PaymentReminderMail($reminderId, $invoice->id, $subject, $text, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null))->forKind($kind));
         } catch (Throwable $error) {
             // Not queued: give the step back, the next round tries again.
             InvoiceReminder::query()->whereKey($reminderId)->delete();

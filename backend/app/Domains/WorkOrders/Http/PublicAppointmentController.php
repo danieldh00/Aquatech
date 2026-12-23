@@ -3,6 +3,7 @@
 namespace App\Domains\WorkOrders\Http;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\WorkOrders\AppointmentMailer;
 use App\Domains\WorkOrders\Appointments;
@@ -28,7 +29,7 @@ final class PublicAppointmentController
             $this->appointments->markViewed($workOrder);
         }
 
-        return $this->answer($workOrder, ['profile' => $this->contact()]);
+        return $this->answer($workOrder, ['profile' => $this->contact($workOrder)]);
     }
 
     /** POST /api/public/appointment/respond: confirm or ask another moment. */
@@ -71,9 +72,9 @@ final class PublicAppointmentController
     /**
      * @return array{company_name: string, phone: string, email: string, website: string}
      */
-    private function contact(): array
+    private function contact(WorkOrder $workOrder): array
     {
-        $profile = $this->profile->get();
+        $profile = $this->profile->get(DocumentKind::find('work_orders', $workOrder->id));
 
         return ['company_name' => $profile['name'], 'phone' => $profile['phone'], 'email' => $profile['email'], 'website' => $profile['website']];
     }

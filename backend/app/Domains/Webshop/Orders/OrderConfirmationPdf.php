@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
@@ -26,7 +27,7 @@ final class OrderConfirmationPdf
 
     public function render(WebOrder $order): string
     {
-        $document = $this->frames->make('Orderbevestiging '.$order->number);
+        $document = $this->frames->make('Orderbevestiging '.$order->number, DocumentKind::find('web_orders', $order->id));
         $pdf = $document->pdf;
         $palette = $document->palette;
         $left = FramedDocument::MARGIN;

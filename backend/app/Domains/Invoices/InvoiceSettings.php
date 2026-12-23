@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoices;
 
+use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 
 /**
@@ -60,9 +61,10 @@ final class InvoiceSettings
     }
 
     /**
+     * @param  string|null  $kind  handel or installatie: the company block of that kind on top (ADR 0175)
      * @return CompanyProfile
      */
-    public function profile(): array
+    public function profile(?string $kind = null): array
     {
         $stored = $this->settings->array('quoteProfile');
         $profile = [];
@@ -70,7 +72,22 @@ final class InvoiceSettings
             $profile[$field] = $stored[self::STORED_KEYS[$field] ?? $field] ?? null;
         }
 
+        $own = (new DocumentLayout($this->settings))->company($kind);
+        foreach (['company_name' => 'name', 'address' => 'address', 'email' => 'email', 'phone' => 'phone', 'website' => 'website'] as $field => $name) {
+            $profile[$field] = $own[$name] ?? $profile[$field];
+        }
+        if (isset($own['iban']) && self::plainIban($own['iban']) !== self::plainIban($profile['iban'])) {
+            // The BIC belongs to the general account; the payment QR works without it.
+            $profile['iban'] = $own['iban'];
+            $profile['bic'] = null;
+        }
+
         return self::cleanProfile($profile);
+    }
+
+    private static function plainIban(mixed $iban): string
+    {
+        return is_string($iban) ? strtoupper((string) preg_replace('/\s+/', '', $iban)) : '';
     }
 
     /**

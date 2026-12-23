@@ -16,18 +16,23 @@ final class DocumentFrames
         private readonly CompanyProfile $company,
     ) {}
 
-    /** A new document with the title in the file properties and as the title of continuation pages. */
-    public function make(string $title): FramedDocument
+    /**
+     * A new document with the title in the file properties and as the title of continuation pages.
+     *
+     * @param  string|null  $kind  handel or installatie: the look and company block of that kind; null = no kind of sale
+     */
+    public function make(string $title, ?string $kind = null): FramedDocument
     {
-        return $this->makeWith($title, $this->layout->get());
+        return $this->makeWith($title, $this->layout->get($kind), $this->company->get($kind));
     }
 
     /**
      * A new document in a layout that is not saved yet (the preview in Beheer > Documentopmaak).
      *
      * @param  array<string, bool|int|string>  $layout
+     * @param  array{name: string, address: string, phone: string, email: string, website: string, kvk: string, vat_number: string}  $company
      */
-    public function makeWith(string $title, array $layout): FramedDocument
+    public function makeWith(string $title, array $layout, array $company): FramedDocument
     {
         $colors = $this->theme->colors();
         $headerColor = is_string($layout['headerColor']) && $layout['headerColor'] !== '' ? $layout['headerColor'] : $colors['navy'];
@@ -41,6 +46,6 @@ final class DocumentFrames
             'text' => '#1d2733',
             'muted' => '#6b7785',
             'line' => '#d0d6de',
-        ], $this->company->get());
+        ], $company);
     }
 }

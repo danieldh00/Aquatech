@@ -60,7 +60,7 @@ final class QuotePdf
         $this->language = $quote->language === 'en' ? 'en' : 'nl';
         // The title per kind (Beheer > Offerteteksten) is Dutch; an English document keeps the plain title.
         $title = ($this->language === 'en' ? $this->t('quote') : QuoteSettings::texts($this->settings->get(), $quote->kind)['title']).' '.$quote->number;
-        $this->frame = $this->frames->make($title);
+        $this->frame = $this->frames->make($title, $quote->kind);
         $this->pdf = $this->frame->pdf;
         $this->primary = $this->frame->palette['navy'];
         $this->green = $this->frame->palette['green'];

@@ -33,7 +33,15 @@ final class DocumentLayoutRequest extends FormRequest
             'footerCompanyInfo' => ['required', 'boolean'],
             'footerText' => ['nullable', 'string', 'max:'.DocumentLayout::FOOTER_MAX],
             'pageNumbers' => ['required', 'boolean'],
+            'companyEmail' => ['nullable', 'string', 'email:rfc', 'max:'.DocumentLayout::COMPANY_FIELDS['companyEmail'][0]],
+            ...array_map(static fn (array $field): array => ['nullable', 'string', 'max:'.$field[0]], array_diff_key(DocumentLayout::COMPANY_FIELDS, ['companyEmail' => true])),
         ];
+    }
+
+    /** Handel or Installatie (query `kind`); without a kind Handel, the layout every document had before (ADR 0175). */
+    public function kind(): string
+    {
+        return ShowDocumentLayoutController::kind($this);
     }
 
     /**
@@ -45,6 +53,8 @@ final class DocumentLayoutRequest extends FormRequest
             'logoMode' => 'logo', 'logoPosition' => 'positie', 'logoHeight' => 'hoogte van het logo', 'headerStyle' => 'kop',
             'headerColor' => 'kopkleur', 'accentColor' => 'accentkleur', 'font' => 'lettertype', 'footerText' => 'voettekst',
             'showCompanyInHeader' => 'bedrijfsgegevens in de kop', 'footerCompanyInfo' => 'bedrijfsgegevens in de voet', 'pageNumbers' => 'paginanummers',
+            'companyName' => 'naam', 'companyWebsite' => 'website', 'companyEmail' => 'e-mailadres', 'companyPhone' => 'telefoon',
+            'companyAddress' => 'adres', 'companyIban' => 'IBAN',
         ];
     }
 
@@ -97,6 +107,7 @@ final class DocumentLayoutRequest extends FormRequest
             'footerCompanyInfo' => $this->boolean('footerCompanyInfo'),
             'footerText' => trim(str_replace("\r", '', $this->text('footerText'))),
             'pageNumbers' => $this->boolean('pageNumbers'),
+            ...array_map(fn (string $field): string => trim(str_replace("\r", '', $this->text($field))), array_combine(array_keys(DocumentLayout::COMPANY_FIELDS), array_keys(DocumentLayout::COMPANY_FIELDS))),
         ];
     }
 

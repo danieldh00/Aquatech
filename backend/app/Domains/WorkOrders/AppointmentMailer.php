@@ -5,6 +5,7 @@ namespace App\Domains\WorkOrders;
 use App\Domains\Account\ProfileData;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\WorkOrders\Mail\AppointmentAnsweredMail;
 use App\Domains\WorkOrders\Mail\AppointmentMail;
@@ -48,7 +49,7 @@ final class AppointmentMailer
     {
         $language = $this->language($workOrder);
         $texts = self::TEXTS[$language];
-        $profile = $this->profile->get();
+        $profile = $this->profile->get(DocumentKind::find('work_orders', $workOrder->id));
         $values = [
             '{bedrijf}' => $profile['name'],
             '{klant}' => trim(($workOrder->customer['contact'] ?? '') !== '' ? $workOrder->customer['contact'] : ($workOrder->customer['name'] ?? '')),
@@ -84,15 +85,16 @@ final class AppointmentMailer
             throw WorkOrderRefused::because('public_url_missing');
         }
         $draft = $this->draft($shared);
+        $kind = DocumentKind::find('work_orders', $shared->id);
         try {
             $pending = Mail::to($to);
             if ($actor !== null && ProfileData::wantsCopy($actor) && $actor->email !== '') {
                 $pending->bcc($actor->email);
             }
-            $pending->queue(new AppointmentMail(
+            $pending->queue((new AppointmentMail(
                 mb_substr($subject ?? $draft['subject'], 0, 300), mb_substr($text ?? $draft['text'], 0, 5000),
-                self::TEXTS[$this->language($shared)]['button'], $url, $this->profile->get()['email'],
-            ));
+                self::TEXTS[$this->language($shared)]['button'], $url, $this->profile->get($kind)['email'],
+            ))->forKind($kind));
         } catch (Throwable $exception) {
             if (! $hadLink) {
                 $this->appointments->unshare($shared);

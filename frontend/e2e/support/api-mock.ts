@@ -425,8 +425,14 @@ async function mockSettings(page: Page): Promise<void> {
     footerCompanyInfo: true,
     footerText: '',
     pageNumbers: true,
+    companyName: 'Voorbeeld Handel',
+    companyWebsite: '',
+    companyEmail: '',
+    companyPhone: '',
+    companyAddress: '',
+    companyIban: '',
   }
-  await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+  await page.route(/\/api\/admin\/document-layout\?/, (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
   const mailLayout = {
     logoMode: 'document', logo: '', logoPosition: 'left', logoHeight: 40, headerStyle: 'band', headerColor: '', buttonColor: '', accentColor: '',
     showCompanyInFooter: true, footerText: '',

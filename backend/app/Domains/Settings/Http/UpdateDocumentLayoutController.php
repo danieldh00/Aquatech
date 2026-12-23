@@ -14,14 +14,16 @@ final class UpdateDocumentLayoutController
     {
         /** @var User $actor */
         $actor = $request->user();
-        $layout->save($request->layout());
-        $saved = $layout->get();
+        $kind = $request->kind();
+        $layout->save($request->layout(), $kind);
+        $saved = $layout->get($kind);
         $audit->record('document_layout.updated', $actor->id, [
+            'kind' => $kind,
             'logo_mode' => $saved['logoMode'],
             'header_style' => $saved['headerStyle'],
             'font' => $saved['font'],
         ]);
 
-        return new JsonResponse(['data' => $saved, 'defaults' => DocumentLayout::DEFAULTS]);
+        return ShowDocumentLayoutController::answer($layout, $kind);
     }
 }

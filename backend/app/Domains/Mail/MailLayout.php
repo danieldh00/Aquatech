@@ -99,12 +99,19 @@ final class MailLayout
      * What a mail is drawn with: the colours that apply (own, else Documentopmaak, else the theme), the logo and the footer.
      *
      * @param  Layout|null  $draft  a layout that is not saved yet (for the preview); else the stored one
+     * @param  string|null  $kind  handel or installatie: the logo and colours of the documents of that kind (ADR 0175)
      * @return Style
      */
-    public function style(?array $draft = null): array
+    public function style(?array $draft = null, ?string $kind = null): array
     {
         $layout = $draft ?? $this->get();
-        $document = (new DocumentLayout($this->settings))->get();
+        $document = (new DocumentLayout($this->settings))->get($kind);
+        if ($kind === DocumentLayout::INSTALLATION && $this->settings->array('documentLayoutInstallation') !== []) {
+            // Installatie has a look of its own: the logo and colours chosen for all mails step back for it.
+            $layout['logoMode'] = $layout['logoMode'] === 'none' ? 'none' : 'document';
+            $layout['headerColor'] = $document['headerColor'] !== '' ? '' : $layout['headerColor'];
+            $layout['accentColor'] = $document['accentColor'] !== '' ? '' : $layout['accentColor'];
+        }
         $theme = (new Theme($this->settings))->colors();
         $logo = $this->logo($layout, $document);
 
@@ -118,6 +125,34 @@ final class MailLayout
             'showCompanyInFooter' => $layout['showCompanyInFooter'],
             'footerText' => $layout['footerText'],
         ];
+    }
+
+    /**
+     * The logo on the documents of a kind, for a page that shows such a document; `band` = it stands on a coloured band.
+     *
+     * @return array{data_url: string, hash: string, band: bool}|null
+     */
+    public function documentLogo(?string $kind): ?array
+    {
+        $document = (new DocumentLayout($this->settings))->get($kind);
+        $band = $document['headerStyle'] === 'band';
+        $logo = $this->logo([...self::DEFAULTS, 'headerStyle' => $band ? 'band' : 'plain'], $document);
+
+        return $logo === null ? null : ['data_url' => $logo['data_url'], 'hash' => $logo['hash'], 'band' => $band];
+    }
+
+    /** The data address of a logo in use, by the hash in its public address; null for any other hash. */
+    public function logoByHash(string $hash): ?string
+    {
+        foreach ([null, ...DocumentLayout::KINDS] as $kind) {
+            foreach ([$this->style(null, $kind)['logo'], $this->documentLogo($kind)] as $logo) {
+                if ($logo !== null && hash_equals($logo['hash'], $hash)) {
+                    return $logo['data_url'];
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

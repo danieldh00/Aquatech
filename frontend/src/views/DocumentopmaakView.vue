@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
+import { QUOTE_KIND_LABELS, QUOTE_KIND_OPTIONS, QUOTE_KINDS, type QuoteKind } from '@/api/quote-installation'
 import { saveFile } from '@/utils/save-file'
-import { documentLayoutPreload, previewDocumentLayout, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
+import { documentLayoutPreload, fetchDocumentLayout, previewDocumentLayout, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
+import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -12,11 +14,13 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
- * Beheer > Documentopmaak: logo, header, colours, font and footer of the PDF documents. The browser scales an own logo
- * down and converts it to PNG; the server checks it on content. A PDF preview follows with the PDF engine.
+ * Beheer > Documentopmaak: logo, header, colours, font, footer and company block of the PDF documents, one set for
+ * Handel and one for Installatie (ADR 0175). The browser scales an own logo down and converts it to PNG; the server
+ * checks it on content. Switching keeps what was typed in the other set; saving saves the set on the screen.
  */
 
 /** Longest side of an uploaded logo after scaling; well under the server limit of 2400 px and 300 kB. */
@@ -45,8 +49,20 @@ const switches: { key: 'showCompanyInHeader' | 'footerCompanyInfo' | 'pageNumber
   { key: 'pageNumbers', label: 'Paginanummers' },
 ]
 
-const layout = ref<DocumentLayout | null>(null)
-const defaults = ref<DocumentLayout | null>(null)
+const companyFields: { key: 'companyName' | 'companyWebsite' | 'companyEmail' | 'companyPhone' | 'companyIban'; label: string; type?: 'email' | 'tel' }[] = [
+  { key: 'companyName', label: 'Naam' },
+  { key: 'companyWebsite', label: 'Website' },
+  { key: 'companyEmail', label: 'E-mail', type: 'email' },
+  { key: 'companyPhone', label: 'Telefoon', type: 'tel' },
+  { key: 'companyIban', label: 'IBAN' },
+]
+
+const kind = ref<QuoteKind>('handel')
+const layouts = ref<Partial<Record<QuoteKind, DocumentLayout>>>({})
+/** What the server has, per kind: to see what is not saved yet. */
+const stored = ref<Partial<Record<QuoteKind, DocumentLayoutOverview>>>({})
+const layout = computed(() => layouts.value[kind.value] ?? null)
+const unsaved = computed(() => QUOTE_KINDS.filter((one) => layouts.value[one] !== undefined && JSON.stringify(layouts.value[one]) !== JSON.stringify(stored.value[one]?.data)))
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
@@ -57,23 +73,35 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
-function fill(data: DocumentLayoutOverview): void {
-  layout.value = { ...data.data }
-  defaults.value = data.defaults
+function fill(data: DocumentLayoutOverview, of: QuoteKind): void {
+  layouts.value = { ...layouts.value, [of]: { ...data.data } }
+  stored.value = { ...stored.value, [of]: data }
 }
 
-onMounted(async () => {
+async function load(of: QuoteKind): Promise<void> {
+  loading.value = true
+  loadError.value = null
   try {
-    fill(await documentLayoutPreload.take())
+    fill(await (of === 'handel' ? documentLayoutPreload.take() : fetchDocumentLayout(of)), of)
   } catch (error) {
     loadError.value = errorText(error)
   } finally {
     loading.value = false
   }
+}
+
+onMounted(() => load(kind.value))
+watch(kind, (now) => {
+  notice.value = null
+  logoError.value = null
+  previewReady.value = false
+  saving.error.value = null
+  saving.fieldErrors.value = {}
+  if (layouts.value[now] === undefined) void load(now)
 })
 
 function patch(change: Partial<DocumentLayout>): void {
-  if (layout.value !== null) layout.value = { ...layout.value, ...change }
+  if (layout.value !== null) layouts.value = { ...layouts.value, [kind.value]: { ...layout.value, ...change } }
 }
 
 function setChecked(key: 'showCompanyInHeader' | 'footerCompanyInfo' | 'pageNumbers', event: Event): void {
@@ -115,12 +143,13 @@ async function chooseLogo(event: Event): Promise<void> {
 async function submit(): Promise<void> {
   notice.value = null
   const current = layout.value
+  const of = kind.value
   if (current === null) return
   const ok = await saving.run(async () => {
-    fill(await updateDocumentLayout(current))
+    fill(await updateDocumentLayout(current, of), of)
   })
   if (ok) {
-    notice.value = 'De documentopmaak is opgeslagen.'
+    notice.value = `De documentopmaak van ${QUOTE_KIND_LABELS[of]} is opgeslagen.`
   }
 }
 
@@ -137,12 +166,13 @@ async function preview(): Promise<void> {
     result.blob = await previewDocumentLayout(current)
   })
   if (!ok || result.blob === null) return
-  saveFile(result.blob, 'voorbeeld-documentopmaak.pdf')
+  saveFile(result.blob, `voorbeeld-documentopmaak-${kind.value}.pdf`)
   previewReady.value = true
 }
 
 function reset(): void {
-  if (defaults.value !== null) layout.value = { ...defaults.value }
+  const defaults = stored.value[kind.value]?.defaults
+  if (defaults !== undefined) patch(defaults)
   notice.value = 'De standaardopmaak staat klaar. Sla op om hem te bewaren.'
 }
 </script>
@@ -154,6 +184,15 @@ function reset(): void {
   />
 
   <div class="stack">
+    <ChoiceSwitch
+      v-model="kind"
+      label="Soort"
+      :options="QUOTE_KIND_OPTIONS"
+      :marked="unsaved"
+    />
+    <p class="muted">
+      De soort van de offerte bepaalt welke opmaak op de offerte, orderbevestiging, factuur en mails komt. Zonder offerte: werk op locatie is Installatie, de rest Handel.
+    </p>
     <UiAlert
       v-if="notice"
       tone="success"
@@ -180,6 +219,45 @@ function reset(): void {
       novalidate
       @submit.prevent="submit"
     >
+      <UiCard title="Bedrijf">
+        <p class="muted intro">
+          Een leeg veld neemt de algemene bedrijfsgegevens over.
+        </p>
+        <UiFormGrid>
+          <UiField
+            v-for="item in companyFields"
+            :key="item.key"
+            v-slot="{ id, describedBy, invalid }"
+            :label="item.label"
+            :error="saving.fieldError(item.key)"
+          >
+            <UiInput
+              :id="id"
+              :model-value="layout[item.key]"
+              :type="item.type"
+              autocomplete="off"
+              :described-by="describedBy"
+              :invalid="invalid"
+              @update:model-value="patch({ [item.key]: $event })"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Adres"
+            :error="saving.fieldError('companyAddress')"
+          >
+            <UiTextarea
+              :id="id"
+              :model-value="layout.companyAddress"
+              :rows="3"
+              :described-by="describedBy"
+              :invalid="invalid"
+              @update:model-value="patch({ companyAddress: $event })"
+            />
+          </UiField>
+        </UiFormGrid>
+      </UiCard>
+
       <UiCard title="Logo">
         <UiFormGrid>
           <UiField
@@ -405,7 +483,12 @@ function reset(): void {
 }
 
 .muted {
+  margin: 0;
   color: var(--color-text-muted);
+}
+
+.intro {
+  margin-bottom: 12px;
 }
 
 .actions {

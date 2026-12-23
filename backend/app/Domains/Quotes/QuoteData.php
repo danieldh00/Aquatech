@@ -132,7 +132,7 @@ final class QuoteData
     /**
      * What the customer sees through the public link.
      *
-     * @param  array<string, string|null>  $company
+     * @param  array<string, bool|string|null>  $company
      * @return array<string, mixed>
      */
     public static function public(Quote $quote, array $company): array

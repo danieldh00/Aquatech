@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\DocumentKind;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -65,7 +66,7 @@ final class InvoiceSender
     public function values(Invoice $invoice): array
     {
         $settings = $this->settings->get();
-        $profile = $this->settings->profile();
+        $profile = $this->settings->profile(DocumentKind::ofInvoice($invoice));
         $language = $invoice->language === 'en' ? 'en' : 'nl';
         $english = $language === 'en';
         $kind = $invoice->isCredit() ? ($english ? 'Credit note' : 'Creditfactuur') : ($english ? 'Invoice' : 'Factuur');
@@ -136,7 +137,7 @@ final class InvoiceSender
             throw InvoiceRefused::text('mail_not_configured');
         }
         $draft = $this->draft($invoice);
-        Mail::to($to)->queue(new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text']));
+        Mail::to($to)->queue((new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text']))->forKind(DocumentKind::ofInvoice($invoice)));
         $invoice->forceFill(['sent_at' => CarbonImmutable::now(), 'sent_to' => $to, 'send_error' => null])->save();
         $this->audit->record('factuur_verstuurd', $actor?->id, ['invoice' => $invoice->id, 'number' => (string) $invoice->number]);
 

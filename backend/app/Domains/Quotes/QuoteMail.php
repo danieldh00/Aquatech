@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Mail\ForSalesKind;
 use App\Domains\Quotes\Pdf\QuotePdf;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -18,7 +19,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class QuoteMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use ForSalesKind, Queueable;
 
     public int $tries = 5;
 

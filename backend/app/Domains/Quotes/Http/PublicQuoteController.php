@@ -2,11 +2,10 @@
 
 namespace App\Domains\Quotes\Http;
 
-use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Quotes\Pdf\QuotePdf;
+use App\Domains\Quotes\PublicQuoteView;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
-use App\Domains\Quotes\QuoteData;
 use App\Domains\Quotes\QuoteFlow;
 use App\Domains\Quotes\QuoteLink;
 use Illuminate\Http\JsonResponse;
@@ -20,14 +19,14 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class PublicQuoteController
 {
-    public function __construct(private readonly QuoteBook $book, private readonly InvoiceSettings $invoiceSettings) {}
+    public function __construct(private readonly QuoteBook $book, private readonly PublicQuoteView $view) {}
 
     public function show(Request $request, QuoteFlow $flow): JsonResponse
     {
         $quote = $this->quote($request);
         $flow->viewed($quote);
 
-        return $this->json($this->publicData($quote));
+        return $this->json($this->view->of($quote));
     }
 
     public function preview(PublicOptionsRequest $request): JsonResponse
@@ -43,7 +42,7 @@ final class PublicQuoteController
             'user_agent' => (string) $request->userAgent(),
         ]);
 
-        return $this->json($this->publicData($done));
+        return $this->json($this->view->of($done));
     }
 
     public function pdf(Request $request, QuotePdf $pdf): Response
@@ -63,20 +62,6 @@ final class PublicQuoteController
         }
 
         return $this->book->fresh($found->id);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function publicData(Quote $quote): array
-    {
-        $profile = $this->invoiceSettings->profile();
-        $company = [];
-        foreach (['name' => 'company_name', 'address' => 'address', 'email' => 'email', 'phone' => 'phone', 'website' => 'website', 'kvk' => 'kvk', 'vat_number' => 'vat_number', 'iban' => 'iban'] as $key => $field) {
-            $company[$key] = $profile[$field] !== '' ? $profile[$field] : null;
-        }
-
-        return QuoteData::public($quote, $company);
     }
 
     /**

@@ -2,13 +2,12 @@
 
 namespace App\Domains\Webshop\Http\Accounts;
 
-use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Quotes\Pdf\QuotePdf;
+use App\Domains\Quotes\PublicQuoteView;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
-use App\Domains\Quotes\QuoteData;
 use App\Domains\Quotes\QuoteFlow;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Buyer;
@@ -30,7 +29,7 @@ final class ShopQuoteController
         private readonly QuoteBook $book,
         private readonly QuoteFlow $flow,
         private readonly Modules $modules,
-        private readonly InvoiceSettings $invoiceSettings,
+        private readonly PublicQuoteView $view,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -52,7 +51,7 @@ final class ShopQuoteController
     {
         $found = $this->own($request, $quote);
 
-        return $this->answer(['quote' => [...QuoteData::public($found, $this->company()), 'shop_status' => self::statusOf($found)]]);
+        return $this->answer(['quote' => [...$this->view->of($found), 'shop_status' => self::statusOf($found)]]);
     }
 
     /**
@@ -81,7 +80,7 @@ final class ShopQuoteController
             'extra' => ['order_address' => $address, 'order_note' => $note],
         ]);
 
-        return $this->answer(['quote' => [...QuoteData::public($done, $this->company()), 'shop_status' => self::statusOf($done)]]);
+        return $this->answer(['quote' => [...$this->view->of($done), 'shop_status' => self::statusOf($done)]]);
     }
 
     /**
@@ -134,22 +133,6 @@ final class ShopQuoteController
         }
 
         return [$user, $customer['id']];
-    }
-
-    /**
-     * The company as the quote shows it.
-     *
-     * @return array<string, string|null>
-     */
-    private function company(): array
-    {
-        $profile = $this->invoiceSettings->profile();
-        $company = [];
-        foreach (['name' => 'company_name', 'address' => 'address', 'email' => 'email', 'phone' => 'phone', 'website' => 'website', 'kvk' => 'kvk', 'vat_number' => 'vat_number', 'iban' => 'iban'] as $key => $field) {
-            $company[$key] = $profile[$field] !== '' ? $profile[$field] : null;
-        }
-
-        return $company;
     }
 
     /**

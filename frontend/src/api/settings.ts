@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import type { QuoteKind } from './quote-installation'
 import { record } from './record'
 
 /**
@@ -116,18 +117,26 @@ export const documentLayoutSchema = z.object({
   footerCompanyInfo: z.boolean(),
   footerText: z.string(),
   pageNumbers: z.boolean(),
+  /** The company block; an empty field takes the general company details. */
+  companyName: z.string(),
+  companyWebsite: z.string(),
+  companyEmail: z.string(),
+  companyPhone: z.string(),
+  companyAddress: z.string(),
+  companyIban: z.string(),
 })
 export type DocumentLayout = z.infer<typeof documentLayoutSchema>
 
 const documentLayoutOverviewSchema = z.object({ data: documentLayoutSchema, defaults: documentLayoutSchema })
 export type DocumentLayoutOverview = z.infer<typeof documentLayoutOverviewSchema>
 
-export function fetchDocumentLayout(client: ApiClient = api): Promise<DocumentLayoutOverview> {
-  return client.request('/api/admin/document-layout', { schema: documentLayoutOverviewSchema })
+/** The layout of Handel or Installatie (ADR 0175). */
+export function fetchDocumentLayout(kind: QuoteKind = 'handel', client: ApiClient = api): Promise<DocumentLayoutOverview> {
+  return client.request(`/api/admin/document-layout?kind=${kind}`, { schema: documentLayoutOverviewSchema })
 }
 
-export function updateDocumentLayout(layout: DocumentLayout, client: ApiClient = api): Promise<DocumentLayoutOverview> {
-  return client.request('/api/admin/document-layout', { method: 'PUT', body: layout, schema: documentLayoutOverviewSchema })
+export function updateDocumentLayout(layout: DocumentLayout, kind: QuoteKind, client: ApiClient = api): Promise<DocumentLayoutOverview> {
+  return client.request(`/api/admin/document-layout?kind=${kind}`, { method: 'PUT', body: layout, schema: documentLayoutOverviewSchema })
 }
 
 /** A sample PDF in the layout of the form (not saved), to judge it before saving. */

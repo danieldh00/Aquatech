@@ -73,7 +73,6 @@ final class QuoteFollowUps
         // A quote sent longer ago than all reminders together gets nothing any more (also not when the function is switched on).
         $oldest = $now->subDays($config['after_days'] * ($config['max_reminders'] + 1));
         $today = $now->setTimezone('Europe/Amsterdam')->startOfDay();
-        $profile = $this->invoiceSettings->profile();
 
         $due = Quote::query()->select(Quote::COLUMNS)
             ->where('status', Quote::SENT)->whereNull('deleted_at')->whereNull('acceptance')->whereNull('archived_at')
@@ -96,8 +95,8 @@ final class QuoteFollowUps
                 continue;
             }
             try {
-                $mail = $this->build($quote, $link, $profile['company_name']);
-                Mail::to($recipients)->queue(new QuoteMail($quote->id, $mail['subject'], $mail['text']));
+                $mail = $this->build($quote, $link, $this->invoiceSettings->profile($quote->kind)['company_name']);
+                Mail::to($recipients)->queue((new QuoteMail($quote->id, $mail['subject'], $mail['text']))->forKind($quote->kind));
                 $result['sent']++;
             } catch (Throwable $error) {
                 $result['failed']++;

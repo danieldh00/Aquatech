@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\Returns\ReturnOptions;
@@ -75,6 +76,8 @@ final class OrderConfirmations
         $confirmed = $this->confirmed($order, array_values($lines->all()), $paid);
         $companyAddress = $this->company->get()['email'];
         $replyTo = filter_var($companyAddress, FILTER_VALIDATE_EMAIL) !== false ? $companyAddress : null;
+        $kind = DocumentKind::find('web_orders', $order->id);
+        $brandAddress = $this->company->get($kind)['email'];
         $customer = OrderConfirmationText::customer($confirmed);
         if ($quoteNumber !== null) {
             $customer['subject'] = 'Bedankt voor uw akkoord op offerte '.$quoteNumber.' - orderbevestiging '.$order->number;
@@ -96,17 +99,17 @@ final class OrderConfirmations
                 $deposits[] = $invoice['id'];
             }
         }
-        Mail::to($order->email)->queue(new OrderConfirmationMail(
+        Mail::to($order->email)->queue((new OrderConfirmationMail(
             number: $order->number,
             paid: $paid,
             mailSubject: $customer['subject'],
             paragraphs: $customer['paragraphs'],
             url: $confirmed['link'],
             vatShiftedNumber: $order->vat_shifted ? (string) $order->vat_number : null,
-            replyAddress: $replyTo,
+            replyAddress: filter_var($brandAddress, FILTER_VALIDATE_EMAIL) !== false ? $brandAddress : null,
             pdfOrderId: $fromShop ? null : $order->id,
             depositInvoiceIds: $deposits,
-        ));
+        ))->forKind($kind));
         if ($replyTo !== null) {
             $notice = OrderConfirmationText::company($confirmed);
             if ($quoteNumber !== null) {

@@ -10,8 +10,8 @@ use App\Domains\Quotes\Http\PublicOptionsRequest;
 use App\Domains\Quotes\Http\QuotePdfController;
 use App\Domains\Quotes\Http\RespondQuoteRequest;
 use App\Domains\Quotes\Pdf\QuotePdf;
+use App\Domains\Quotes\PublicQuoteView;
 use App\Domains\Quotes\QuoteBook;
-use App\Domains\Quotes\QuoteData;
 use App\Domains\Quotes\QuoteFlow;
 use App\Domains\WorkOrders\AppointmentMailer;
 use App\Domains\WorkOrders\Appointments;
@@ -28,7 +28,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class PortalController
 {
-    public function __construct(private readonly CustomerPortal $portal, private readonly InvoiceSettings $invoiceSettings) {}
+    public function __construct(private readonly CustomerPortal $portal, private readonly InvoiceSettings $invoiceSettings, private readonly PublicQuoteView $quoteView) {}
 
     /** GET /api/portal */
     public function overview(Request $request): JsonResponse
@@ -87,7 +87,7 @@ final class PortalController
         $quote = $book->fresh($this->portal->ownQuote($this->portal->requireCustomer($this->user($request)), $id)->id);
         $flow->viewed($quote);
 
-        return $this->json(QuoteData::public($quote, $this->company()));
+        return $this->json($this->quoteView->of($quote));
     }
 
     /** POST /api/portal/quotes/{id}/preview: the totals for a choice of optional lines. */
@@ -107,7 +107,7 @@ final class PortalController
             'ip' => (string) $request->ip(), 'user_agent' => (string) $request->userAgent(), 'via' => 'portaal', 'user_id' => $user->id,
         ]);
 
-        return $this->json(QuoteData::public($done, $this->company()));
+        return $this->json($this->quoteView->of($done));
     }
 
     /** GET /api/portal/quotes/{id}/pdf */
@@ -139,22 +139,6 @@ final class PortalController
         }
 
         return $user;
-    }
-
-    /**
-     * The company as the quote shows it (same fields as the public quote page).
-     *
-     * @return array<string, string|null>
-     */
-    private function company(): array
-    {
-        $profile = $this->invoiceSettings->profile();
-        $company = [];
-        foreach (['name' => 'company_name', 'address' => 'address', 'email' => 'email', 'phone' => 'phone', 'website' => 'website', 'kvk' => 'kvk', 'vat_number' => 'vat_number', 'iban' => 'iban'] as $key => $field) {
-            $company[$key] = $profile[$field] !== '' ? $profile[$field] : null;
-        }
-
-        return $company;
     }
 
     /**
