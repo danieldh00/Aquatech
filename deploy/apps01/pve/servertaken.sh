@@ -262,10 +262,12 @@ remote_pitr_test() { need_pitr; HUB_STACK="$HUB_STACK" bash "$APP_DIR/pitr-resto
 # Read only: what a real restore would use. Exit 10 = ready to restore.
 remote_pitr_herstel_check() { # [time]
   need_pitr
-  local newest
+  local newest oldest
   newest="$(newest_age "$APP_DIR/backups/basebackup" 'base-*.tar.gz.enc')"
+  oldest="$(find "$APP_DIR/backups/basebackup" -maxdepth 1 -name 'base-*.tar.gz.enc' -printf '%T@\n' 2>/dev/null | sort -n | head -n1)"
   [[ -n "$newest" ]] || { echo "FOUT: er is geen basisback-up; herstel tot op een moment is niet mogelijk." >&2; return 1; }
   echo "Herstel tot: ${1:-het laatste WAL-archief} (Nederlandse tijd). Nieuwste basisback-up: ${newest#* } (${newest%% *} uur oud)."
+  echo "Oudste moment dat zo te herstellen is: $(TZ=Europe/Amsterdam date -d "@${oldest%%.*}" '+%Y-%m-%d %H:%M'). Voor een eerder moment: zet een back-up terug in de app (Beheer > Systeem > Back-ups)."
   echo "Laatste proef: $(json_field "$APP_DIR/update/status/pitr-test.json" state) $(json_field "$APP_DIR/update/status/pitr-test.json" finishedAt)"
   return 10
 }
@@ -320,6 +322,7 @@ HOST_TASK_IDS=(
   040-servertaken-ontwikkelomgeving
   041-servertaken-zelfde-commit
   042-kaartdienst-toestaan
+  043-back-ups-en-bewaking-herstellen
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -665,6 +668,20 @@ hosttask_041_servertaken_zelfde_commit() {
 # compose.yaml, so the stack needs the new checkout and one restart with it: the same steps as task 036.
 hosttask_042_kaartdienst_toestaan() {
   hosttask_036_queue_meer_geheugen
+}
+
+# Task 043 (Melding: TAK-0386): the scheduler sees the host status (Bewaking checks disk, WAL and backups again), the queue
+# may finish its job at an update, and the scripts for the nightly dump, the WAL status and point-in-time recovery are
+# renewed. Puts hub-prod on the fixed commit and restarts the stack once with it (the steps of task 036), then installs the
+# scripts from that checkout and hands the WAL status to Bewaking right away (0009 --timer).
+hosttask_043_back_ups_en_bewaking_herstellen() {
+  local file repo="${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo"
+  hosttask_036_queue_meer_geheugen || return 1
+  for file in localdb/pg-backup.sh wal/wal-backup.sh wal/pitr-restore.sh; do
+    bash -n "$repo/deploy/apps01/$file" && install -m 0755 "$repo/deploy/apps01/$file" "$APP_DIR/${file##*/}" || return 1
+  done
+  APP_DIR="$APP_DIR" bash "$APP_DIR/wal-backup.sh" status || return 1
+  OLD_APP_DIR="$APP_DIR" bash "$repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --timer
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

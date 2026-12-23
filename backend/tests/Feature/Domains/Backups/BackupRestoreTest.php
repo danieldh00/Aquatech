@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -534,5 +535,93 @@ final class BackupRestoreTest extends TestCase
 
             return Http::response(['error' => 'onbekend'], 404);
         });
+    }
+
+    public function test_an_article_comes_back_with_the_purchase_packs_of_its_suppliers(): void
+    {
+        $tenant = app(Tenancy::class)->id();
+        [$article, $supplier, $link] = $this->articleWithPack($tenant, 'Doos 12');
+        $this->openSource(['articles', 'article_aliases', 'article_suppliers', 'article_supplier_packs', 'article_packagings']);
+        $this->copyToSource(['articles', 'article_suppliers', 'article_supplier_packs']);
+        DB::table('article_supplier_packs')->where('article_supplier_id', $link)->update(['name' => 'Doos 24', 'qty' => 24]);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/records/artikelen/'.$article)->assertOk()
+            ->assertJsonPath('record.children.2', ['label' => 'inkoopverpakkingen', 'backup' => 1, 'current' => 1]);
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame(['Doos 12'], DB::table('article_supplier_packs')->where('article_supplier_id', $link)->pluck('name')->all());
+        $this->assertSame(1, DB::table('article_suppliers')->where('supplier_id', $supplier)->count());
+    }
+
+    public function test_the_purchase_packs_stay_when_the_backup_does_not_have_them(): void
+    {
+        [$article, , $link] = $this->articleWithPack(app(Tenancy::class)->id(), 'Doos 12');
+        $this->openSource(['articles', 'article_aliases', 'article_suppliers', 'article_packagings']);
+        $this->copyToSource(['articles', 'article_suppliers']);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame(['Doos 12'], DB::table('article_supplier_packs')->where('article_supplier_id', $link)->pluck('name')->all());
+    }
+
+    public function test_a_work_order_comes_back_without_its_old_customer_link(): void
+    {
+        $workOrder = (string) Str::uuid();
+        $row = ['id' => $workOrder, 'tenant_id' => app(Tenancy::class)->id(), 'number' => 'WB-2026-0001', 'title' => 'Tuin', 'customer' => '{}', 'data' => '{}', 'customer_name' => 'X', 'created_at' => now(), 'updated_at' => now()];
+        DB::table('work_orders')->insert([...$row, 'title' => 'Tuin nieuw', 'share_hash' => str_repeat('b', 64), 'shared_at' => '2026-12-10 10:00:00+00']);
+        $this->openSource(['work_orders']);
+        DB::table('hub_herstelbron.work_orders')->insert([...$row, 'share_hash' => str_repeat('a', 64), 'share_token' => 'oud', 'shared_at' => '2026-12-01 10:00:00+00', 'appointment' => '[{"answer":"ja"}]']);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/records/werkorders/'.$workOrder, ['password' => 'password'])->assertOk();
+        $restored = DB::table('work_orders')->where('id', $workOrder)->first(['title', 'share_hash', 'share_token', 'appointment']);
+        $this->assertSame(['title' => 'Tuin', 'share_hash' => str_repeat('b', 64), 'share_token' => null, 'appointment' => '[]'], (array) $restored);
+    }
+
+    public function test_a_quote_answered_while_the_restore_starts_is_not_overwritten(): void
+    {
+        $quote = (string) Str::uuid();
+        $row = ['id' => $quote, 'tenant_id' => app(Tenancy::class)->id(), 'number' => 'OF-1', 'status' => 'verzonden', 'title' => 'Oud', 'customer' => '{}', 'customer_name' => 'X', 'vat_breakdown' => '[]', 'quote_date' => '2026-12-01', 'valid_until' => '2026-12-31', 'created_at' => now(), 'updated_at' => now()];
+        DB::table('quotes')->insert([...$row, 'title' => 'Nieuw']);
+        $this->openSource(['quotes', 'quote_lines']);
+        DB::table('hub_herstelbron.quotes')->insert($row);
+        // The customer accepts just before the restore takes the row lock.
+        $answered = false;
+        DB::listen(static function (QueryExecuted $query) use (&$answered, $quote): void {
+            if (! $answered && str_contains($query->sql, 'FOR UPDATE')) {
+                $answered = true;
+                DB::table('quotes')->where('id', $quote)->update(['acceptance' => '{"name":"X"}']);
+            }
+        });
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/records/offertes/'.$quote, ['password' => 'password'])->assertStatus(409);
+        $this->assertTrue($answered);
+        $this->assertSame('Nieuw', DB::table('quotes')->where('id', $quote)->value('title'));
+    }
+
+    /**
+     * @return array{string, string, string} ids of the article, the supplier and their link
+     */
+    private function articleWithPack(string $tenant, string $pack): array
+    {
+        [$article, $supplier, $link] = [(string) Str::uuid(), (string) Str::uuid(), (string) Str::uuid()];
+        $base = ['tenant_id' => $tenant, 'created_at' => now(), 'updated_at' => now()];
+        DB::table('articles')->insert([...$base, 'id' => $article, 'code' => 'KBI.20.12', 'name' => 'Knie', 'unit' => 'st']);
+        DB::table('suppliers')->insert([...$base, 'id' => $supplier, 'name' => 'Leverancier BV']);
+        DB::table('article_suppliers')->insert([...$base, 'id' => $link, 'article_id' => $article, 'supplier_id' => $supplier, 'preferred' => true]);
+        DB::table('article_supplier_packs')->insert([...$base, 'id' => (string) Str::uuid(), 'article_supplier_id' => $link, 'name' => $pack, 'qty' => 12]);
+
+        return [$article, $supplier, $link];
+    }
+
+    /** @param  list<string>  $tables */
+    private function copyToSource(array $tables): void
+    {
+        foreach ($tables as $table) {
+            $names = DB::table('information_schema.columns')->where('table_schema', 'hub_herstelbron')->where('table_name', $table)->where('is_generated', 'NEVER')->pluck('column_name');
+            $columns = '"'.$names->implode('", "').'"';
+            DB::statement("INSERT INTO hub_herstelbron.{$table} ({$columns}) SELECT {$columns} FROM {$table}");
+        }
     }
 }

@@ -411,4 +411,37 @@ final class CloudArchiveTest extends TestCase
             return Http::response(['error' => 'onbekend adres in de test: '.$url], 500);
         });
     }
+
+    public function test_bewaking_checks_the_archive_and_the_weekly_trial_of_the_shared_server(): void
+    {
+        $this->sharedArchive();
+        $this->assertTrue($this->walCheck()['ok']);
+
+        $this->sharedArchive(['archiving' => 'fout', 'lastFailedAt' => '2026-12-21T20:50:00Z']);
+        $this->assertStringContainsString('niet archiveren', $this->walMessage());
+        $this->sharedArchive(['archiving' => 'uit']);
+        $this->assertSame('fout', $this->walCheck()['severity'] ?? null);
+        $this->sharedArchive(['updatedAt' => '2026-12-21T18:00:00Z']);
+        $this->assertStringContainsString('niet bijgewerkt', $this->walMessage());
+        $this->sharedArchive(['lastBase' => ['name' => 'base', 'at' => '2026-12-19T02:15:00Z', 'bytes' => 1]]);
+        $this->assertStringContainsString('basisback-up', $this->walMessage());
+
+        $this->sharedArchive(trial: ['state' => 'mislukt', 'message' => 'WAL-bestand ontbreekt.']);
+        $this->assertStringContainsString('WAL-bestand ontbreekt.', $this->walMessage());
+        $this->sharedArchive(trial: ['finishedAt' => '2026-12-10T04:00:00Z']);
+        $this->assertSame('waarschuwing', $this->walCheck()['severity'] ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $patch
+     * @param  array<string, mixed>  $trial
+     */
+    private function sharedArchive(array $patch = [], array $trial = []): void
+    {
+        file_put_contents($this->status.'/wal-archive.json', json_encode([
+            'updatedAt' => '2026-12-21T20:50:00Z', 'archiving' => 'ok', 'lastArchivedAt' => '2026-12-21T20:49:00Z', 'lastFailedAt' => '',
+            'lastBase' => ['name' => 'base-20261221-031500.tar.gz.enc', 'at' => '2026-12-21T02:15:00Z', 'bytes' => 10], 'message' => '', ...$patch,
+        ]));
+        file_put_contents($this->status.'/pitr-test.json', json_encode(['state' => 'geslaagd', 'finishedAt' => '2026-12-20T04:00:00Z', 'message' => 'Goed.', ...$trial]));
+    }
 }

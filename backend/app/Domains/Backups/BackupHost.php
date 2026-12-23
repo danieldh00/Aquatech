@@ -212,7 +212,7 @@ final class BackupHost
 
     /**
      * The WAL archive of a stack with its own database (wal.json of servertaak 0021, ADR 0165), or null on a host
-     * without it (apps01 archives in the old app's PostgreSQL set-up).
+     * without it (apps01: `sharedServerArchive`).
      *
      * @return array{archive_mode: string, failed_count: int, last_archived_at: string, last_failed_at: string, spool_files: int, spool_oldest_minutes: int, newest_shipped_at: string, newest_base: string, not_on_drive: int, not_on_drive_oldest_minutes: int, error: string, checked_at: string}|null
      */
@@ -237,6 +237,34 @@ final class BackupHost
             'not_on_drive_oldest_minutes' => self::count($raw['not_on_drive_oldest_minutes'] ?? 0),
             'error' => self::text($raw['error'] ?? '', 300),
             'checked_at' => self::stamp($raw['checked_at'] ?? ''),
+        ];
+    }
+
+    /**
+     * The WAL archive, nightly base backup and weekly point-in-time trial of the shared database server (apps01:
+     * wal-archive.json and pitr-test.json, handed on by servertaak 0009), or null on a host without them.
+     *
+     * @return array{archiving: string, last_failed_at: string, last_base_at: string, checked_at: string, trial: array{state: string, message: string, finished_at: string}|null}|null
+     */
+    public function sharedServerArchive(): ?array
+    {
+        $raw = $this->read($this->status(), 'wal-archive.json');
+        if ($raw === null) {
+            return null;
+        }
+        $base = is_array($raw['lastBase'] ?? null) ? $raw['lastBase'] : [];
+        $trial = $this->read($this->status(), 'pitr-test.json');
+
+        return [
+            'archiving' => self::text($raw['archiving'] ?? '', 20),
+            'last_failed_at' => self::stamp($raw['lastFailedAt'] ?? ''),
+            'last_base_at' => self::stamp($base['at'] ?? ''),
+            'checked_at' => self::stamp($raw['updatedAt'] ?? ''),
+            'trial' => $trial === null ? null : [
+                'state' => self::text($trial['state'] ?? '', 20),
+                'message' => self::text($trial['message'] ?? '', 300),
+                'finished_at' => self::stamp($trial['finishedAt'] ?? ''),
+            ],
         ];
     }
 

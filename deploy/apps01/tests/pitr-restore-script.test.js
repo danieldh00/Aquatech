@@ -7,6 +7,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const { spawnSync } = require('child_process');
 
 const SCRIPT = path.join(__dirname, '..', '..', '..', 'deploy', 'apps01', 'wal', 'pitr-restore.sh');
@@ -60,7 +61,7 @@ function install({ baseAgeDays = 1, withWal = true } = {}) {
   fs.writeFileSync(`${file}.startwal`, `${START_WAL}\n`);
   const time = new Date(Date.now() - baseAgeDays * 86400000);
   fs.utimesSync(file, time, time);
-  if (withWal) fs.writeFileSync(path.join(walDir, `${START_WAL}.gz`), 'x');
+  if (withWal) for (const segment of [START_WAL, '000000010000000000000011']) fs.writeFileSync(path.join(walDir, `${segment}.gz`), zlib.gzipSync('x'));
   /**
    * Runs pitr-restore.sh with the fake docker.
    * @param {string[]} args Arguments (mode and options).
@@ -78,7 +79,7 @@ function install({ baseAgeDays = 1, withWal = true } = {}) {
    */
   const proof = () => JSON.parse(fs.readFileSync(path.join(statusDir, 'pitr-test.json'), 'utf8'));
   const queries = () => (fs.existsSync(path.join(state, 'queries.log')) ? fs.readFileSync(path.join(state, 'queries.log'), 'utf8') : '');
-  return { appDir, run, proof, file, queries };
+  return { appDir, walDir, run, proof, file, queries };
 }
 
 const available = spawnSync('bash', ['-c', 'command -v openssl gzip tar']).status === 0;
@@ -156,4 +157,33 @@ test('pitr-restore apply: a second restore without target does not inherit the o
   const conf = fs.readFileSync(path.join(setup.appDir, 'pgdata', 'postgresql.auto.conf'), 'utf8');
   assert.ok(!/recovery_target_time\s*=/.test(conf), 'without --target there is no target');
   assert.match(conf, /recovery_target_action = 'promote'/);
+});
+
+test('pitr-restore: a missing or damaged WAL file is refused before anything changes; WAL_GAP=toestaan restores up to it', { skip: !available }, () => {
+  const gap = install();
+  fs.writeFileSync(path.join(gap.walDir, '000000010000000000000013.gz'), zlib.gzipSync('x'));
+  const refused = gap.run(['test']);
+  assert.strictEqual(refused.status, 1);
+  assert.match(gap.proof().message, /000000010000000000000012 ontbreekt/);
+  const apply = gap.run(['apply', '--yes']);
+  assert.strictEqual(apply.status, 1);
+  assert.ok(!/compose stop|^stop /m.test(apply.calls), 'nothing stopped');
+  assert.strictEqual(gap.run(['apply', '--yes'], { WAL_GAP: 'toestaan' }).status, 0);
+  const damaged = install();
+  fs.writeFileSync(path.join(damaged.walDir, '000000010000000000000011.gz'), 'kapot');
+  assert.match(damaged.run(['test']).output, /000000010000000000000011 is beschadigd/);
+});
+
+test('pitr-restore: a gap after the target does not matter; a new timeline and a new log file are no gap', { skip: !available }, () => {
+  const late = install({ baseAgeDays: 3 });
+  const old = new Date(Date.now() - 2.5 * 86400000);
+  fs.utimesSync(path.join(late.walDir, `${START_WAL}.gz`), old, old);
+  fs.writeFileSync(path.join(late.walDir, '000000010000000000000013.gz'), zlib.gzipSync('x'));
+  const target = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 16).replace('T', ' ');
+  assert.strictEqual(late.run(['test', '--target', target]).status, 0);
+  const row = install();
+  for (let segment = 0x12; segment <= 0xff; segment++) fs.writeFileSync(path.join(row.walDir, `0000000100000000000000${segment.toString(16).toUpperCase()}.gz`), zlib.gzipSync('x'));
+  for (const name of ['000000010000000100000000', '000000020000000100000000']) fs.writeFileSync(path.join(row.walDir, `${name}.gz`), zlib.gzipSync('x'));
+  const out = row.run(['test']);
+  assert.match(out.output, /stopte te vroeg: WAL-bestand 000000020000000100000000/, 'the row is complete, but the fake database did not replay its end');
 });

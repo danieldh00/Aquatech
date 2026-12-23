@@ -37,7 +37,11 @@ flock -n 8 || { log "Er loopt al een back-up; overslaan."; exit 0; }
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 TMP=""
-trap 'rm -f "$BACKUP_DIR"/.bezig-* "$BACKUP_DIR"/*.hmac.bezig' EXIT
+# Only this run's own half files: the safety dump of a restore (servertaak 0009) writes in the same directory. Files left
+# by a run that was killed go after six hours.
+half_files() { find "$BACKUP_DIR" -maxdepth 1 -type f \( -name '.bezig-*' -o -name '*.hmac.bezig' \) "$@" -delete 2>/dev/null || true; }
+trap 'half_files -name "*-$STAMP*"' EXIT
+half_files -mmin +360
 
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 decrypt() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY_FILE"; }

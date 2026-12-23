@@ -13,6 +13,113 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.107.3',
+      date: '2026-12-23',
+      title: 'Planner bewaart alles, artikelimport en back-ups veiliger',
+      items: [
+        { text: 'Beregeningsplanner: je achtergrondtekening blijft bij het plan bewaard. Heeft iemand anders het plan intussen gewijzigd, dan vraagt de planner welke versie je wilt houden in plaats van die te overschrijven.', for: ['plannen.inzien'] },
+        { text: 'Beregeningsplanner: lukt opslaan niet, dan zie je dat meteen. Ongedaan maken wordt ook bewaard en een goedgekeurd plan bekijken trekt de goedkeuring niet meer in.', for: ['plannen.inzien'] },
+        { text: 'Artikelen importeren: een samengesteld artikel houdt zijn prijs uit onderdelen en een nieuw artikel met een factor krijgt meteen een verkoopprijs.', for: ['artikelen.inzien'] },
+        { text: 'De export van artikelen en de tellijst bevatten elk artikel precies één keer, ook bij meer dan 500 artikelen.', for: ['artikelen.inzien'] },
+        { text: 'Bulk wijzigen toont vooraf dezelfde verkoopprijs als er wordt opgeslagen. Een onderdeel van een samengesteld product wordt niet meer ongemerkt gearchiveerd.', for: ['artikelen.inzien'] },
+        { text: 'Een artikel terugzetten uit een back-up behoudt de inkoopverpakkingen. Terugzetten controleert eerst of er genoeg schijfruimte is en meldt eerlijk wat er daarna draait.', for: ['beheer'] },
+        { text: 'Bewaking controleert nu ook echt de schijf, de back-ups en het WAL-archief van de server.', for: ['beheer'] },
+        { text: 'Een bestand tot 10 MB uploaden werkt weer. Is het te groot, dan staat dat er ook.' },
+      ],
+    },
+    {
+      version: '1.107.2',
+      date: '2026-12-23',
+      title: 'Restpunten van de rechten per domein',
+      items: [
+        { text: 'Bij een verkoopzending en een bestelling zie je de zending nu ook in de documentketen als je geen rechten voor inkoop hebt.', for: ['verkooporders.inzien'] },
+        { text: 'Wijzig je de code van een verpakking, dan blijven de prijzen staan, ook als je zelf geen prijzen mag wijzigen.', for: ['artikelen.bewerken'] },
+        { text: 'De klantlink van een offerte is alleen nog te zien voor wie offertes mag versturen.', for: ['offertes.inzien'] },
+      ],
+    },
+    {
+      version: '1.107.1',
+      date: '2026-12-23',
+      title: 'Samengesteld product',
+      items: [
+        { text: 'Een artikel kan nu een samengesteld product zijn. Vink "Samengesteld product" aan in het blok Basis en kies de onderdelen met hun aantal. De kostprijs is altijd de som van de onderdelen. De verkoopprijs kan ook automatisch: onderdelen plus een vast bedrag voor het prefab maken.', for: ['artikelen.inzien'] },
+        { text: 'Bij "Mutatie boeken" zet je een samengesteld product in elkaar of haal je het uit elkaar. De voorraad van de onderdelen gaat vanzelf mee, en je ziet hoeveel je er nog kunt maken.', for: ['voorraad.inzien'] },
+        { text: 'Een bestelling gebruikt eerst wat al in elkaar zit. Voor de rest worden de onderdelen gereserveerd en staan ze met locatie op het pickscherm. Onderdelen die op raken komen in het bestelvoorstel.', for: ['magazijn.inzien', 'voorraad.inzien'] },
+      ],
+    },
+    {
+      version: '1.107.0',
+      date: '2026-12-23',
+      title: 'Retouren, op rekening en voorwaarden per klant geregeld',
+      items: [
+        { text: 'Op rekening betalen staat voortaan per klant aan of uit, op de klantkaart. Het staat voor iedereen uit tot een beheerder het aanzet; daar vul je ook een maximaal openstaand bedrag in.', for: ['klanten.inzien'] },
+        { text: 'Bestellingen en geaccepteerde offertes van klanten die niet op rekening mogen, betalen vooraf. Picken kan pas na betaling. Komt het geld via de bank binnen, klik dan op de bestelling op Betaling ontvangen.', for: ['verkooporders.inzien'] },
+        { text: 'Op een bestelling voer je zelf een retour in, ook voor zakelijke klanten en ook na de bedenktijd.', for: ['verkooporders.inzien'] },
+        { text: 'Op een bestelling uit de webshop zie je wanneer de klant akkoord ging met de voorwaarden en welke teksten toen golden.', for: ['verkooporders.inzien'] },
+        { text: 'Nieuw in Beheer > Webshop > Retouren: de bedenktijd voor particulieren. Zakelijke klanten zien in de webshop niets meer over retourneren.', for: ['beheer'] },
+        { text: 'De pagina Verzenden en retouren krijgt vaste delen. Gebruik de koppen Verzending, Retourneren en Herroepingsrecht; de links onderaan de webshop gaan er dan vanzelf heen.', for: ['webshop.inzien'] },
+      ],
+    },
+    {
+      version: '1.106.1',
+      date: '2026-12-23',
+      title: 'Installatiesjablonen met keuzes',
+      items: [
+        { text: 'Een installatiesjabloon kan nu keuzevelden hebben, bijvoorbeeld Sproeier, Sproeikop en Koppeling. Op de offerte kies je per veld het artikel, en met "+ Andere combinatie" zet je meer soorten in dezelfde post. De tijd volgt het gekozen artikel.', for: ['offertes.inzien'] },
+        { text: 'Arbeid uit een beregeningsplan verdwijnt niet meer als bij dat werk ook een artikel hoort dat niet in het eigen assortiment staat.', for: ['offertes.inzien'] },
+      ],
+    },
+    {
+      version: '1.106.0',
+      date: '2026-12-23',
+      title: 'Offertes Handel en Installatie',
+      items: [
+        { text: 'Een offerte heeft nu een soort: Handel (alleen artikelen, wordt een verkooporder) of Installatie (met arbeid en installatieposten, wordt een werkorder). Op de klantkaart staat met welke soort een nieuwe offerte begint.', for: ['offertes.inzien'] },
+      ],
+    },
+    {
+      version: '1.105.2',
+      date: '2026-12-23',
+      title: 'Alle onderdelen direct onder Installatie',
+      items: [
+        { text: 'De startpagina Installatie heeft nu een knop voor elk onderdeel, en de menugroep blijft open als je nog eens op Installatie klikt.', for: ['werkorders.inzien', 'planning.inzien', 'plannen.inzien'] },
+      ],
+    },
+    {
+      version: '1.105.1',
+      date: '2026-12-23',
+      title: 'Categorieën in vaste volgorde en kortere Excel bij Voorraad boeken',
+      items: [
+        { text: 'Elke keuzelijst met categorieën staat nu per hoofdcategorie bij elkaar, met de subcategorieën er direct onder, in dezelfde volgorde als bij Indeling.', for: ['voorraad.inzien', 'artikelen.inzien'] },
+        { text: 'De Excel van Voorraad boeken toont bij Omschrijving alleen nog de eigen naam van het artikel. De naam van het hoofdproduct staat in een aparte laatste kolom, zodat je erop kunt filteren.', for: ['voorraad.inzien'] },
+      ],
+    },
+    {
+      version: '1.105.0',
+      date: '2026-12-23',
+      title: 'Werkorder uit bestelling, meerwerk en nacalculatie',
+      items: [
+        { text: 'Maak een werkorder vanuit een offerte, een verkooporder of leeg (+ Nieuwe werkorder). Op een bestelling staat de knop Werkorder maken.', for: ['werkorders.inzien'] },
+        { text: 'Meerwerk: voeg op de werkorder of in de mobiele app extra artikelen en uren toe en stuur ze naar kantoor. Na goedkeuring staan ze apart op de factuur.', for: ['werkorders.inzien'] },
+        { text: 'Materiaal registreren en Gereed melden boekt geen voorraad meer af; het materiaal blijft gereserveerd.', for: ['werkorders.inzien'] },
+        { text: 'Nacalculatie: gepland naast werkelijk, met kosten en marge. Pas Definitief maken boekt het werkelijke materiaal af van de voorraad.', for: ['gegevens.nacalculatie'] },
+        { text: 'Nieuw overzicht Resultaat per project, met filters en Excel.', for: ['gegevens.nacalculatie'] },
+      ],
+    },
+    {
+      version: '1.104.0',
+      date: '2026-12-23',
+      title: 'Rechten per persoon, menu Installatie en menuknop in de planner',
+      items: [
+        { text: 'Eén persoon kan nu meer of minder mogen dan zijn rol. Kies de persoon in Beheer > Gebruikers: je ziet meteen alle rechten, met "+ extra" of "− beperkt" waar hij afwijkt van de rol.', for: ['beheer'] },
+        { text: 'Inkoop, inkoopprijzen, marges en nacalculatie zijn alleen nog voor Beheerder. Beheerder kan altijd alles, op pc en telefoon.', for: ['beheer'] },
+        { text: 'De verkoopprijs van een artikel en de bedragen van een project (met het uurtarief) zet je nu apart aan of uit.', for: ['beheer'] },
+        { text: 'Wie voorraad mag bewerken, boekt een ontvangst zonder prijs. Die telt mee tegen de huidige inkoopprijs.', for: ['voorraad.inzien'] },
+        { text: '"Planner & werk" heet nu "Installatie". Klik erop voor een startpagina met wat er vandaag en deze week gepland is en welke offertes met akkoord nog een werkorder nodig hebben.', for: ['werkorders.inzien', 'planning.inzien', 'plannen.inzien'] },
+        { text: 'In de Beregeningsplanner open je het hoofdmenu met de knop "Menu" linksboven. De tekening krijgt de volle breedte.', for: ['plannen.inzien'] },
+      ],
+    },
+    {
       version: '1.103.0',
       date: '2026-12-22',
       title: 'Rechten per domein',

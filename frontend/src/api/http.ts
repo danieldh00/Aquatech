@@ -75,11 +75,13 @@ export const UPDATE_USER_MESSAGE = 'Update bezig. Probeer het zo opnieuw.'
 
 /**
  * True when a response comes from the gap of an update: the proxy has no app behind it (an HTML error page) or answers with a
- * page instead of JSON (the single-page fallback). A 2xx JSON body is never the gap.
+ * page instead of JSON (the single-page fallback). A 2xx JSON body is never the gap, and neither is a 4xx page: that is
+ * the proxy refusing this request, such as a file that is too large (413).
  */
 function isUpdateGap(response: Response): boolean {
   // The proxy's gap pages are HTML; the API itself answers JSON, also for its own 502/503/504 (an integration failed).
-  return (response.headers.get('Content-Type') ?? '').includes('text/html')
+  const refused = response.status >= 400 && response.status < 500
+  return !refused && (response.headers.get('Content-Type') ?? '').includes('text/html')
 }
 
 

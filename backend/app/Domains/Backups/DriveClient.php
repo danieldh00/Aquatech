@@ -39,8 +39,8 @@ final class DriveClient
 
     private const int TRANSFER_SECONDS = 1800;
 
-    /** Pages of 1000 files read at most when listing the folder. */
-    private const int MAX_LIST_PAGES = 20;
+    /** Pages of 1000 files read at most when listing the folder; a year of WAL files is about 70 pages. */
+    private const int MAX_LIST_PAGES = 200;
 
     /** Largest file the app fetches back from Drive (the check). */
     public const int MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024 * 1024;
@@ -221,7 +221,11 @@ final class DriveClient
     {
         $listed = [];
         $pageToken = null;
-        for ($page = 0; $page < self::MAX_LIST_PAGES; $page++) {
+        for ($page = 0; ; $page++) {
+            // Half a list is worse than none: files that are not seen would be uploaded again and never cleaned up.
+            if ($page >= self::MAX_LIST_PAGES) {
+                throw new DriveError('too_many_files', 'De map op Google Drive bevat te veel bestanden om te lezen. Verkort de bewaartermijn of ruim de map op.');
+            }
             $query = ['q' => "'".self::escape($folderId)."' in parents and trashed=false", 'pageSize' => '1000', 'fields' => 'nextPageToken,files(id,name,size,sha256Checksum)'];
             if ($pageToken !== null) {
                 $query['pageToken'] = $pageToken;

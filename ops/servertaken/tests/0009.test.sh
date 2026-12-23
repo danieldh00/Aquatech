@@ -62,6 +62,7 @@ case "$1" in
           *"SHOW summarize_wal"*) echo on ;;
           *"voor_herstel_%"*) printf '%s\n' ${FAKE_OLD_SCHEMAS:-} ;;
           *"count(*) FROM pg_namespace"*) echo 1 ;;
+          *"DROP SCHEMA IF EXISTS \"hub\" CASCADE; ALTER"*) [ -z "${FAKE_ROLLBACK_FAIL:-}" ] || exit 1 ;;
           *"RENAME TO"*) [ -z "${FAKE_RENAME_FAIL:-}" ] || exit 1 ;;
         esac ;;
     esac ;;
@@ -220,6 +221,45 @@ FAKE_UP_FAIL=1 run hub-prod --aanvraag && fail "app does not start"
 grep -q 'startte niet gezond' "$STATUS_DIR/herstel.json" || fail "unhealthy message"
 grep -q 'RENAME TO "hub";' "$FAKE_STATE/sql" || fail "rollback after unhealthy start"
 pass "a failed restore or unhealthy start puts the previous schema back"
+
+# What the status says after a failed restore is what really happened (Melding: TAK-0386).
+grep -q 'de app startte niet' "$STATUS_DIR/herstel.json" || fail "a stopped app is not reported as running"
+grep -q 'draait weer' "$STATUS_DIR/herstel.json" && fail "no claim that the app runs"
+request "{\"id\":\"$ID\",\"action\":\"terugzetten\",\"source\":\"server\",\"name\":\"hub-20261216-031500.dump.enc\"}"
+FAKE_RESTORE_ERROR="relation exists" FAKE_ROLLBACK_FAIL=1 run hub-prod --aanvraag && fail "failed rollback"
+grep -q 'kon NIET worden teruggezet; die staat nog in schema hub_voor_herstel_' "$STATUS_DIR/herstel.json" || fail "failed rollback named"
+grep -q '"previous_schema":"hub_voor_herstel_' "$STATUS_DIR/herstel.json" || fail "kept schema stays in the status"
+grep -q ' up -d' "$FAKE_STATE/calls" && fail "the app does not start on a half-restored schema"
+pass "a failed restore reports honestly whether the previous state is back and the app runs"
+
+for action in terugzetten bron-openen; do
+  request "{\"id\":\"$ID\",\"action\":\"$action\",\"source\":\"server\",\"name\":\"hub-20261216-031500.dump.enc\"}"
+  FAKE_DF_AVAIL_KB=50000 FAKE_DF_TOTAL_KB=1000000 run hub-prod --aanvraag && fail "$action on a full disk"
+  grep -qs 'te weinig vrije schijfruimte' "$STATUS_DIR/herstel.json" "$STATUS_DIR/herstelbron.json" || fail "$action: space message"
+  grep -q 'pg_restore\|stop app' "$FAKE_STATE/calls" && fail "$action: nothing touched on a full disk"
+  rm -f "$STATUS_DIR/herstel.json" "$STATUS_DIR/herstelbron.json"
+done
+pass "a restore and a per-record copy are refused before they start when the disk would get too full"
+
+# The nightly dump holds the lock of pg-backup.sh: the safety dump waits for it and gives up in the end.
+request "{\"id\":\"$ID\",\"action\":\"terugzetten\",\"source\":\"server\",\"name\":\"hub-20261216-031500.dump.enc\"}"
+flock "$SOURCE/.lock" sleep 3 & holder=$!; sleep 0.3
+DUMP_LOCK_WAIT_SEC=0 run hub-prod --aanvraag && fail "safety dump while the nightly dump runs"
+grep -q 'veiligheidsback-up mislukte; er is niets teruggezet' "$STATUS_DIR/herstel.json" || fail "busy dump reported"
+grep -q RENAME "$FAKE_STATE/sql" && fail "nothing restored without a safety dump"
+wait "$holder"
+pass "the safety dump never runs next to the nightly dump"
+
+mkdir -p "$OLD_APP_DIR/update/status"
+printf '{"updatedAt":"2026-12-21T20:50:00Z","archiving":"ok"}\n' >"$OLD_APP_DIR/update/status/wal-archive.json"
+ln -s /etc/hostname "$OLD_APP_DIR/update/status/pitr-test.json"
+run hub-prod --timer || fail "timer with server status"
+grep -q '"archiving":"ok"' "$STATUS_DIR/wal-archive.json" || fail "WAL status handed to the app"
+[ ! -e "$STATUS_DIR/pitr-test.json" ] || fail "a symlink is not handed on"
+rm -f "$OLD_APP_DIR/update/status/wal-archive.json"
+run hub-prod --timer || fail "timer without server status"
+[ ! -e "$STATUS_DIR/wal-archive.json" ] || fail "no stale WAL status"
+pass "the WAL status of the shared database server reaches Bewaking"
 
 # A server dump without its .hmac is refused (TAK-0192, S-08): pg-backup.sh always writes one.
 make_dump hub-20261218-031500.dump.enc; rm -f "$SOURCE/hub-20261218-031500.dump.enc.hmac"

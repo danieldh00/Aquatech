@@ -134,6 +134,32 @@ describe('back-up restore', () => {
     expect(wrapper.text()).toContain('Het terugzetten is gestart')
   })
 
+  it('keeps following a restore after a check that failed', async () => {
+    vi.useFakeTimers()
+    try {
+      const running = { ...sources(), pending: { id: ID, action: 'terugzetten', requested_at: '2026-12-14T09:00:00Z', by: 'Beheerder' } } satisfies RestoreSources
+      const answers: (() => Response)[] = [
+        () => Response.json(running),
+        () => Response.json({ message: 'down' }, { status: 503 }),
+        () => Response.json(sources()),
+      ]
+      const fetcher = vi.fn(() => Promise.resolve((answers.shift() ?? (() => Response.json(sources())))()))
+      vi.stubGlobal('fetch', fetcher)
+      const wrapper = mount(BackupRestoreCard, { attachTo: document.body })
+      await flushPromises()
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5000)
+      await flushPromises()
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(5000)
+      await flushPromises()
+      expect(fetcher).toHaveBeenCalledTimes(3)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('compares a record and puts it back', async () => {
     stubFetch({
       'GET /api/admin/backups/records': [200, {
