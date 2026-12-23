@@ -2,7 +2,8 @@
 import { computed, defineAsyncComponent, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { can, moduleOn, session, TASK_RIGHTS } from '@/session'
+import { TASK_RIGHTS } from '@/navigation'
+import { can, moduleOn, session } from '@/session'
 
 import NieuwsMelding from './dashboard/NieuwsMelding.vue'
 import TakenBlok from './dashboard/TakenBlok.vue'
