@@ -85,6 +85,17 @@ final class LocationsTest extends TestCase
         $this->getJson('/api/locations/onzin')->assertNotFound();
     }
 
+    /** Half past midnight in summer is still the day before in UTC (Melding: TAK-0414). */
+    public function test_a_work_order_finished_just_after_midnight_shows_the_dutch_day(): void
+    {
+        [, $customer] = $this->customerAccount();
+        $this->actingAs($this->admin);
+        $id = $this->workOrder($customer, self::ADDRESS, 'gereed');
+        DB::table('work_orders')->where('id', $id)->update(['updated_at' => CarbonImmutable::parse('2026-07-01 22:30:00', 'UTC')]);
+
+        $this->assertSame('2026-07-02', $this->rows($this->getJson('/api/locations')->assertOk(), 'items')[0]['last_completed_on'] ?? null);
+    }
+
     public function test_the_overview_exports_to_excel_for_staff_only(): void
     {
         $this->getJson('/api/locations/export')->assertUnauthorized();
