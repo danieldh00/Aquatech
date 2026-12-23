@@ -116,9 +116,12 @@ describe('Verkoopzending', () => {
       [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, detail], [convert]: [200, detail], [put]: [200, detail],
     })
     const price = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '185,00')
-    await price?.setValue('geen bedrag')
-    await press('Omzetten naar opdracht')
-    expect(calls).not.toContain(convert)
+    for (const refused of ['geen bedrag', '0']) {
+      await price?.setValue(refused)
+      await press('Omzetten naar opdracht')
+      expect(calls).not.toContain(put)
+      expect(calls).not.toContain(convert)
+    }
 
     await price?.setValue('210,00')
     await press('Omzetten naar opdracht')

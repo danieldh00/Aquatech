@@ -133,10 +133,11 @@ function changes(): SettingsPatch {
   return patch
 }
 
-/** Takes over only these settings from the answer; what is typed in the other fields stays. */
+/** Takes over the answer for these settings and for every field nobody typed in; what is typed in the other fields stays. */
 function fillOnly(map: SettingsMap, keys: string[]): void {
+  const typed = Object.keys(changes()).filter((key) => !keys.includes(key))
   settings.value = map
-  form.value = { ...form.value, ...Object.fromEntries(Object.entries(map).filter(([key]) => keys.includes(key)).map(([key, setting]) => [key, formValue(setting)])) }
+  form.value = { ...form.value, ...Object.fromEntries(Object.entries(map).filter(([key]) => !typed.includes(key)).map(([key, setting]) => [key, formValue(setting)])) }
 }
 
 async function save(patch: SettingsPatch, done: string): Promise<void> {

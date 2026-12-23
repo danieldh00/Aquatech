@@ -121,7 +121,7 @@ async function savePrice(order: SalesTransportOrder): Promise<void> {
 async function convert(order: SalesTransportOrder): Promise<void> {
   problem.value = null
   const cents = amountOf(priceValue(order))
-  if (cents === undefined || cents === null) {
+  if (cents === undefined || cents === null || cents === 0) {
     problem.value = 'Vul een bedrag in, bijvoorbeeld 185,00.'
     return
   }
