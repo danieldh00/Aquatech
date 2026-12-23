@@ -12,16 +12,16 @@ use Illuminate\Support\Str;
  * progress and the one-line summary for lists and the planning.
  *
  * @phpstan-type Step array{id: string, phase: string, title: string, details: string, hours: float, actual_hours: float|null, done: bool, post_id: string}
- * @phpstan-type PlannedMaterial array{id: string, article_id: string|null, code: string, description: string, quantity_hundredths: int, unit: string, unit_price_cents: int|null, vat_rate: int|null, from_order: bool, picked: bool, post_id: string, note: string}
+ * @phpstan-type PlannedMaterial array{id: string, article_id: string|null, code: string, description: string, quantity_hundredths: int, unit: string, unit_price_cents: int|null, vat_rate: int|null, from_order: bool, picked: bool, post_id: string, note: string, prefab: bool}
  * @phpstan-type OtherCost array{id: string, description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int, post_id: string}
  * @phpstan-type Post array{id: string, name: string, kind: 'materiaal_werk'|'werk', situation: string, situation_text: string, note: string, normal_hours: float, expected_hours: float, reason: string, no_material: bool}
- * @phpstan-type Travel array{km_hundredths: int, minutes_hundredths: int, day_minutes_hundredths: int, per_van: int, km_rate_cents: int|null}
+ * @phpstan-type Travel array{km_hundredths: int, minutes_hundredths: int, day_minutes_hundredths: int, per_van: int, km_rate_cents: int|null, installers: int}
  * @phpstan-type CrewMember array{id: string, kind: 'hulp'|'bedrijf', name: string, days: list<int>, tempo_pct: int, cost_rate_cents: int|null, hours_hundredths: int, hired_cents: int|null}
  * @phpstan-type Zone array{name: string, kind: string, parts: string, flow_lph: int, pipe_m: float, pressure_bar: float, required_bar: float, ok: bool}
  * @phpstan-type Head array{nr: int, zone: string, kind: string, nozzle: string, body: string, sector: string, arc: int, r: float, left: int, left_text: string, x: float, y: float}
  * @phpstan-type Design array{lawn_m2: float, sprinklers: int, zones: int, pressure_bar: float, flow_m3h: float, main_pipe: string, level: string}
  * @phpstan-type Report array{notes: string, completed_on: string, signed_by: string}
- * @phpstan-type Document array{design: Design|null, zones: list<Zone>, heads: list<Head>, steps: list<Step>, materials: list<PlannedMaterial>, other_costs: list<OtherCost>, posts: list<Post>, travel: Travel|null, crew_days: list<CrewMember>, report: Report}
+ * @phpstan-type Document array{design: Design|null, zones: list<Zone>, heads: list<Head>, steps: list<Step>, materials: list<PlannedMaterial>, other_costs: list<OtherCost>, posts: list<Post>, travel: Travel|null, workshop_hours: float|null, crew_days: list<CrewMember>, report: Report}
  */
 final class WorkOrderData
 {
@@ -62,6 +62,8 @@ final class WorkOrderData
             'other_costs' => array_map(self::otherCost(...), self::list($data['other_costs'] ?? null, self::MAX_OTHER_COSTS)),
             'posts' => array_map(self::post(...), self::list($data['posts'] ?? null, 200)),
             'travel' => is_array($data['travel'] ?? null) ? self::travel($data['travel']) : null,
+            // The part of the hours that is spent in the workshop; null = not filled in (Melding: TAK-0417).
+            'workshop_hours' => is_numeric($data['workshop_hours'] ?? null) ? self::decimal($data['workshop_hours'], 0, 10000) : null,
             'crew_days' => array_map(self::crewMember(...), self::list($data['crew_days'] ?? null, 40)),
             'report' => [
                 'notes' => self::text($report['notes'] ?? '', 4000),
@@ -117,6 +119,8 @@ final class WorkOrderData
             // The installation post it belongs to, empty for none (ADR 0172).
             'post_id' => self::text($material['post_id'] ?? '', 40),
             'note' => trim(self::text($material['note'] ?? '', 300)),
+            // Prepared in the workshop; for the employees only.
+            'prefab' => ($material['prefab'] ?? false) === true,
         ];
     }
 
@@ -176,6 +180,8 @@ final class WorkOrderData
             'day_minutes_hundredths' => self::whole($travel['day_minutes_hundredths'] ?? null, 0, 144_000) ?? 48_000,
             'per_van' => self::whole($travel['per_van'] ?? null, 1, 9) ?? 2,
             'km_rate_cents' => self::whole($travel['km_rate_cents'] ?? null, 0, 100_000),
+            // The installers in the price of the quote: they share the hours on site.
+            'installers' => self::whole($travel['installers'] ?? null, 1, 20) ?? 1,
         ];
     }
 

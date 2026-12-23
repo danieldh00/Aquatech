@@ -239,6 +239,62 @@ final class InstallationQuoteTest extends TestCase
         $this->assertSame(1, DB::table('quote_lines')->where('quote_id', $this->id($copy))->where('line_key', 'reiskosten')->count());
     }
 
+    public function test_the_planning_shows_travel_and_total_time_and_leaves_the_price_alone(): void
+    {
+        $this->beheer();
+        $work = fn (int $minutes): array => [$this->postLine('Werk', ['kind' => 'werk', 'expected_minutes_hundredths' => $minutes])];
+        $travel = ['mode' => 'niet', 'minutes_hundredths' => 9000];
+        // 0,5 h on site + one visit of 1,5 h there and back = 2,0 h, also when the travel is not charged.
+        $this->postJson('/api/quotes/preview', $this->draft($work(3000), ['travel' => $travel]))->assertOk()->assertJsonPath('excl_cents', 2750)
+            ->assertJsonPath('installation.result.expected_minutes_hundredths', 3000)
+            ->assertJsonPath('installation.result.planning', ['onsite_minutes_hundredths' => 3000, 'travel_minutes_hundredths' => 9000, 'total_minutes_hundredths' => 12000, 'days' => 1, 'installers' => 1]);
+        // Two installers share 48 h and travel together: 24 h + 3 x 1,5 h. Typed days are the visits.
+        $this->postJson('/api/quotes/preview', $this->draft($work(288000), ['travel' => [...$travel, 'installers' => 2]]))->assertOk()
+            ->assertJsonPath('installation.result.planning.travel_minutes_hundredths', 27000)->assertJsonPath('installation.result.planning.total_minutes_hundredths', 144000 + 27000);
+        $this->postJson('/api/quotes/preview', $this->draft($work(288000), ['travel' => [...$travel, 'days' => 2]]))->assertOk()->assertJsonPath('installation.result.planning.travel_minutes_hundredths', 18000);
+    }
+
+    public function test_the_time_in_the_workshop_leaves_the_site_and_never_changes_the_price_or_what_the_customer_sees(): void
+    {
+        $this->beheer();
+        $this->settings(['km_rate_cents' => 50]);
+        $pipe = $this->article('PE.25');
+        $part = ['key' => 'buis', 'kind' => 'artikel', 'article_id' => $pipe->id, 'description' => 'Leiding', 'quantity' => '4', 'unit' => 'm', 'unit_price_cents' => 100, 'minutes_hundredths' => 0, 'time_manual' => true];
+        $loose = [...$this->material($pipe, '2', 'los'), 'time_manual' => true, 'minutes_hundredths' => 0];
+        $free = ['key' => 'vrij', 'description' => 'Swing joint', 'quantity' => '40', 'unit' => 'st', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'materiaal'];
+        $draft = fn (?int $workshop, bool $prefab): array => ['intro' => 'Beste klant', 'terms' => 'Volgens afspraak'] + $this->draft([
+            [...$this->postLine('Montage', ['kind' => 'materiaal_werk', 'expected_minutes_hundredths' => 60000, 'show_contents' => true, 'parts' => [[...$part, 'prefab' => $prefab]]]), 'key' => 'montage'],
+            [...$loose, 'prefab' => $prefab], [...$free, 'prefab' => $prefab],
+        ], ['workshop_minutes_hundredths' => $workshop, 'travel' => ['mode' => 'verdelen', 'km_hundredths' => 4000, 'minutes_hundredths' => 6000]]);
+
+        $id = $this->id($this->postJson('/api/quotes', $draft(null, false))->assertCreated()->assertJsonPath('installation.workshop_minutes_hundredths', null));
+        $before = $this->getJson('/api/quotes/'.$id)->assertOk();
+        $public = $this->publicText($id);
+
+        // 10,0 h expected, 3,0 h in the workshop: 7,0 h on site, on one day instead of two.
+        $after = $this->putJson('/api/quotes/'.$id, $draft(18000, true))->assertOk()->assertJsonPath('installation.workshop_minutes_hundredths', 18000)
+            ->assertJsonPath('installation.result.expected_minutes_hundredths', 60000)
+            ->assertJsonPath('installation.result.planning', ['onsite_minutes_hundredths' => 42000, 'travel_minutes_hundredths' => 6000, 'total_minutes_hundredths' => 48000, 'days' => 1, 'installers' => 1])
+            ->assertJsonPath('lines.0.post.parts.0.prefab', true)->assertJsonPath('lines.1.prefab', true)->assertJsonPath('lines.2.prefab', true);
+        foreach (['excl_cents', 'vat_cents', 'total_cents', 'installation.result.travel', 'installation.result.own_crew_result', 'installation.result.labour_cents'] as $same) {
+            $this->assertSame($before->json($same), $after->json($same), $same);
+        }
+        $this->assertSame($public, $this->publicText($id));
+        $this->assertStringNotContainsString('prefab', $public);
+
+        // More than the expected time is allowed, a client that does not know the field keeps it, and a copy has it too.
+        $this->postJson('/api/quotes/preview', $draft(66000, false))->assertOk()->assertJsonPath('installation.result.planning.onsite_minutes_hundredths', 0)->assertJsonPath('installation.result.planning.travel_minutes_hundredths', 0);
+        $unaware = $draft(null, true);
+        unset($unaware['installation']['workshop_minutes_hundredths']);
+        $this->putJson('/api/quotes/'.$id, $unaware)->assertOk()->assertJsonPath('installation.workshop_minutes_hundredths', 18000);
+        $this->postJson('/api/quotes/'.$id.'/copy')->assertCreated()->assertJsonPath('installation.workshop_minutes_hundredths', 18000)->assertJsonPath('lines.2.prefab', true);
+        $this->postJson('/api/quotes/preview', $draft(-1, false))->assertUnprocessable()->assertJsonValidationErrors('installation.workshop_minutes_hundredths');
+
+        // A quote from before the planning existed gets it from its hours and days.
+        DB::table('quotes')->where('id', $id)->update(['installation' => DB::raw("(installation #- '{result,planning}') #- '{workshop_minutes_hundredths}'")]);
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('installation.result.planning.total_minutes_hundredths', 60000 + 2 * 6000);
+    }
+
     public function test_the_crew_changes_cost_and_days_but_never_the_price(): void
     {
         $admin = $this->beheer();

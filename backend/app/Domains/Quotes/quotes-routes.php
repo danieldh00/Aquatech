@@ -7,8 +7,10 @@ use App\Domains\Quotes\Http\DeleteQuoteController;
 use App\Domains\Quotes\Http\DocumentChainController;
 use App\Domains\Quotes\Http\InstallationChoicesController;
 use App\Domains\Quotes\Http\InstallationTemplatesController;
+use App\Domains\Quotes\Http\InstalmentsController;
 use App\Domains\Quotes\Http\InvoiceQuoteController;
 use App\Domains\Quotes\Http\ListQuotesController;
+use App\Domains\Quotes\Http\PaymentSchedulesController;
 use App\Domains\Quotes\Http\PreviewQuoteController;
 use App\Domains\Quotes\Http\PublicQuoteController;
 use App\Domains\Quotes\Http\QuoteFollowUpController;
@@ -44,6 +46,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
     Route::put('/settings', [QuoteSettingsController::class, 'update'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.settings.update');
+    Route::get('/payment-schedules', [PaymentSchedulesController::class, 'show'])->name('quotes.payment-schedules');
+    Route::put('/payment-schedules', [PaymentSchedulesController::class, 'update'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.payment-schedules.update');
     Route::get('/terms-files', [QuoteTermsFilesController::class, 'index'])->name('quotes.terms-files');
     Route::post('/terms-files/{kind}', [QuoteTermsFilesController::class, 'store'])->whereIn('kind', array_keys(Quote::KINDS))->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.terms-files.store');
     Route::get('/terms-files/{file}', [QuoteTermsFilesController::class, 'show'])->whereUuid('file')->name('quotes.terms-files.show');
@@ -73,6 +77,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::delete('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.unshare');
     Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.mail');
     Route::post('/{quote}/invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.invoice');
+    Route::get('/{quote}/instalments', [InstalmentsController::class, 'show'])->whereUuid('quote')->name('quotes.instalments');
+    Route::put('/{quote}/instalments', [InstalmentsController::class, 'update'])->whereUuid('quote')->name('quotes.instalments.update');
+    Route::post('/{quote}/instalments/{instalment}/invoice', [InstalmentsController::class, 'invoice'])->whereUuid(['quote', 'instalment'])->middleware('right:facturen.bewerken')->name('quotes.instalments.invoice');
     Route::post('/{quote}/deposit-invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.deposit-invoice');
     // Offerte omzetten naar bestelling (ADR 0129): reading with offertes, converting (POST) also needs beheer.
     Route::get('/{quote}/order', [QuoteOrderController::class, 'show'])->whereUuid('quote')->name('quotes.order.show');

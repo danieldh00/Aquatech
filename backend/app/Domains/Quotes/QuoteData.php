@@ -6,6 +6,7 @@ use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanDrawing;
 use App\Domains\Planner\PlanSummary;
+use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Installation\PostContents;
 use App\Domains\Quotes\Terms\QuoteTermsFiles;
@@ -58,9 +59,10 @@ final class QuoteData
     /**
      * @param  array{id: string, name: string}|null  $owner
      * @param  list<QuoteInvoice>  $invoices
+     * @param  array<string, mixed>|null  $plan  InstalmentPlans::view()
      * @return array<string, mixed>
      */
-    public static function full(Quote $quote, ?array $owner, array $invoices, ?string $link): array
+    public static function full(Quote $quote, ?array $owner, array $invoices, ?string $link, ?array $plan): array
     {
         $acceptance = $quote->acceptance;
         $hasFull = false;
@@ -91,6 +93,7 @@ final class QuoteData
             'layout' => $quote->layout,
             'deposit' => ['on' => $quote->deposit_on, 'type' => $quote->deposit_type, 'bp' => $quote->deposit_bp, 'cents' => $quote->deposit_cents],
             'deposit_amount_cents' => $deposit,
+            'payment_plan' => $plan,
             'plan_id' => $quote->plan_id,
             'plan_title' => $quote->plan_title,
             'subtotal_cents' => $quote->subtotal_cents,
@@ -125,7 +128,7 @@ final class QuoteData
             'locked' => $quote->isLocked(),
             'invoices' => array_map(static fn (array $invoice): array => [
                 'id' => $invoice['id'], 'number' => $invoice['number'], 'status' => $invoice['status'], 'kind' => $invoice['kind'],
-                'total_cents' => $invoice['total_cents'], 'deposit' => $invoice['deposit'],
+                'total_cents' => $invoice['total_cents'], 'deposit' => $invoice['deposit'], 'instalment' => $invoice['instalment'],
             ], $invoices),
             'can_invoice' => $quote->status === Quote::ACCEPTED && ! $hasFull,
             'can_deposit_invoice' => $quote->status === Quote::ACCEPTED && $deposit > 0 && ! $hasDeposit && ! $hasFull,
@@ -279,7 +282,7 @@ final class QuoteData
         return [
             ...array_diff_key(InstallationInput::block($quote->installation), ['plan' => true]),
             'unplaced' => array_map(self::part(...), InstallationInput::parts($quote->installation['unplaced'] ?? null)),
-            'result' => is_array($result) ? array_intersect_key($result, array_flip([
+            'result' => is_array($result) ? ['planning' => InstallationCalculator::planningOf($quote->installation)] + array_intersect_key($result, array_flip([
                 'hourly_rate_cents', 'loose', 'normal_minutes_hundredths', 'expected_minutes_hundredths', 'labour_cents', 'missing', 'km_rate_missing', 'unplaced',
                 'travel', 'own_crew_result', 'crew_prices',
             ])) : null,
@@ -346,6 +349,7 @@ final class QuoteData
             'base_unit_price_cents' => $base ?? $unit,
             'minutes_hundredths' => $installation['minutes_hundredths'] ?? null,
             'time_manual' => $installation['time_manual'] ?? false,
+            'prefab' => $installation['prefab'] ?? false,
             'post' => is_array($post) ? self::post(InstallationInput::post($post)) : null,
             'calc' => $installation['calc'] ?? null,
         ];

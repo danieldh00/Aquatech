@@ -37,6 +37,16 @@ describe('planning grid', () => {
     expect(blocks.map((block) => [block.lane, block.lanes])).toEqual([[0, 2], [1, 2], [0, 1]])
   })
 
+  it('draws a work order without an end time as long as the work on site with the travel', () => {
+    const end = (hours: number, days: number, dayHours: number, start = '08:00') => layoutBlocks([{ ...item(start, null, hours), days, day_hours: dayHours }])[0]?.end
+    expect(end(0.5, 1, 2)).toBe(toMinutes('10:00'))
+    // Travel on top of a full day: longer than 8 hours, not split over a second day that is not planned.
+    expect(end(8, 1, 9.5)).toBe(toMinutes('17:30'))
+    expect(end(48, 3, 10)).toBe(toMinutes('18:00'))
+    expect(end(8, 1, 9.5, '20:00')).toBe(toMinutes('23:59'))
+    expect(end(0, 1, 0)).toBe(toMinutes('10:00'))
+  })
+
   it('snaps a dropped time to quarters', () => {
     expect(minuteAt(0, 420)).toBe(420)
     expect(minuteAt(60, 420)).toBe(480)

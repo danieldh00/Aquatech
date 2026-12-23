@@ -86,6 +86,18 @@ final class InvoiceSettings
     }
 
     /**
+     * The name on the bank account of a kind of sale: the brand of the kind only with an account of its own, else the
+     * general company name, because the bank of the customer compares it.
+     */
+    public function payee(string $kind): string
+    {
+        $general = $this->profile();
+        $own = $this->profile($kind);
+
+        return self::plainIban($own['iban']) === self::plainIban($general['iban']) && $general['company_name'] !== '' ? $general['company_name'] : $own['company_name'];
+    }
+
+    /**
      * The kinds of sale whose customers know where to pay: with an IBAN of their own or the general one.
      *
      * @return list<string>

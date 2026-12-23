@@ -10,6 +10,7 @@ use App\Domains\Invoices\InvoiceMath;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\Modules;
@@ -131,11 +132,12 @@ final class WorkOrderInvoicer
     /**
      * After Gereed, and after a decision on Meerwerk of a finished work order: a draft invoice when the module Facturen is on, the setting
      * "conceptfactuur bij Gereed" is on (default), the work order has none yet, no Meerwerk waits for a decision and
-     * something is booked. Never refuses.
+     * something is booked. Not while the payment plan of the quote asks its last part at a later moment. Never refuses.
      */
     public function draftOnDone(WorkOrder $workOrder, ?User $actor): ?string
     {
-        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || self::invoiced($workOrder) || $this->extras->hasOpen($workOrder->id)) {
+        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || self::invoiced($workOrder) || $this->extras->hasOpen($workOrder->id)
+            || ($workOrder->quote_id !== null && InstalmentPlans::finalWaits($workOrder->quote_id))) {
             return null;
         }
 

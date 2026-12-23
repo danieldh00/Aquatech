@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Quotes\Installation\CrewCosts;
 use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Installation\TravelCosts;
@@ -68,7 +69,8 @@ final class QuoteWorkOrderSource implements QuoteSource
             }
             $lines[] = [
                 'section' => $line->section, 'article_id' => $line->article_id, 'code' => $line->code,
-                'description' => $line->description, 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'note' => $line->note, 'post' => self::post($line, $quote->vatRateOf($line)),
+                'description' => $line->description, 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'note' => $line->note,
+                'prefab' => (bool) ($line->installation['prefab'] ?? false), 'post' => self::post($line, $quote->vatRateOf($line)),
             ];
         }
 
@@ -76,6 +78,7 @@ final class QuoteWorkOrderSource implements QuoteSource
             'id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'title' => $quote->title,
             'owner_id' => $quote->owner_id, 'customer_id' => $quote->customer_id, 'customer' => $customer,
             'plan_id' => $quote->plan_id, 'plan_title' => $quote->plan_title, 'internal_note' => $quote->internal_note, 'lines' => $lines, 'job' => $this->job($quote),
+            'workshop_minutes' => InstallationInput::block($quote->installation ?? [])['workshop_minutes_hundredths'],
         ];
     }
 
@@ -97,7 +100,7 @@ final class QuoteWorkOrderSource implements QuoteSource
         $work = [];
         foreach ($post['parts'] as $part) {
             if ($part['kind'] === 'artikel') {
-                $materials[] = array_intersect_key($part, ['article_id' => true, 'code' => true, 'description' => true, 'quantity_hundredths' => true, 'unit' => true, 'note' => true]);
+                $materials[] = array_intersect_key($part, ['article_id' => true, 'code' => true, 'description' => true, 'quantity_hundredths' => true, 'unit' => true, 'note' => true, 'prefab' => true]);
             } elseif ($part['kind'] === 'kosten') {
                 $costs[] = ['description' => $part['description'], 'quantity_hundredths' => $part['quantity_hundredths'], 'unit_price_cents' => $part['unit_price_cents'], 'vat_rate' => $vatRate];
             } else {
@@ -126,10 +129,15 @@ final class QuoteWorkOrderSource implements QuoteSource
         $settings = $this->settings->get();
         $minutes = $travel['minutes_hundredths'] ?? 0;
         $crew = InstallationInput::block($quote->installation)['own_crew'];
-        $result = $quote->installation['result'] ?? null;
-        $own = is_array($result) ? ($result['own_crew_result'] ?? null) : null;
-        $planned = is_array($own) && is_int($own['days'] ?? null) ? $own['days'] : 0;
-        $days = max(1, min(20, $planned > 0 ? $planned : ($travel['days'] ?? 1)));
+        $dayMinutes = TravelCosts::workMinutes($settings['day_hours_hundredths'] * 60, $minutes, $settings['travel_in_day']);
+        $planning = InstallationCalculator::planningOf($quote->installation);
+        $days = $planning['days'] ?? 1;
+        if ($crew['helpers'] !== [] || $crew['companies'] !== []) {
+            // The crew decides how many days the work on site takes; only the days are used, so no rates.
+            $withCrew = CrewCosts::of($crew, $planning['onsite_minutes_hundredths'] ?? 0, $dayMinutes, $settings['installers_per_van'], 0, 0, 0, 0)['days'];
+            $days = $withCrew > 0 ? $withCrew : $days;
+        }
+        $days = max(1, min(20, $days));
         $members = [];
         foreach ($crew['helpers'] as $helper) {
             $members[] = [
@@ -146,7 +154,7 @@ final class QuoteWorkOrderSource implements QuoteSource
 
         return ['days' => $days, 'crew' => $members, 'travel' => [
             'km_hundredths' => $travel['km_hundredths'] ?? 0, 'minutes_hundredths' => $minutes, 'per_van' => $settings['installers_per_van'], 'km_rate_cents' => $travel['km_rate_cents'] ?? 0,
-            'day_minutes_hundredths' => TravelCosts::workMinutes($settings['day_hours_hundredths'] * 60, $minutes, $settings['travel_in_day']),
+            'day_minutes_hundredths' => $dayMinutes, 'installers' => $planning['installers'] ?? 1,
         ]];
     }
 

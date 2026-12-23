@@ -74,7 +74,8 @@ export function useInstallation(host: Host) {
     selected.value = new Set()
     openPosts.value = new Set()
     customerView.value = false
-    lookedUp = work.km !== '' || work.travel_hours !== '' ? workAddress.value : ''
+    // Only a time, typed for the planning while travel is not charged: the kilometres are still to be looked up.
+    lookedUp = work.km !== '' || (work.mode !== 'niet' && work.travel_hours !== '') ? workAddress.value : ''
   }
 
   // --- Posts ---
@@ -371,8 +372,8 @@ export function useInstallation(host: Host) {
   let lookedUp = ''
   let travelTimer: ReturnType<typeof setTimeout> | undefined
 
-  /** Asks distance and time by road; a typed value is only replaced when the user asks for it. */
-  async function lookUpTravel(): Promise<void> {
+  /** Asks distance and time by road; a typed value is only replaced when the user asks for it (not `automatic`). */
+  async function lookUpTravel(automatic = false): Promise<void> {
     const address = workAddress.value
     if (address === '') {
       travelMessage.value = 'Vul eerst het adres van de klant of het werkadres in.'
@@ -385,6 +386,10 @@ export function useInstallation(host: Host) {
       lookedUp = address
       travelMessage.value = answer.message
       if (answer.travel === null) return
+      if (automatic && work.km === '' && work.travel_hours !== '') {
+        Object.assign(work, { km: numberToInput(answer.travel.km_hundredths), manual: true })
+        return
+      }
       Object.assign(work, { km: numberToInput(answer.travel.km_hundredths), travel_hours: '', travel_stored: answer.travel.minutes_hundredths, manual: false })
       work.travel_hours = numberToInput(Math.round(answer.travel.minutes_hundredths / 60))
     } catch (error) {
@@ -396,14 +401,17 @@ export function useInstallation(host: Host) {
 
   watch([() => work.mode, workAddress, isInstallation], () => {
     clearTimeout(travelTimer)
-    if (!isInstallation.value || work.mode === 'niet' || locked.value || work.manual || workAddress.value === '' || workAddress.value === lookedUp) return
-    travelTimer = setTimeout(() => void lookUpTravel(), 800)
+    // Not charged: only a trip that was looked up before follows the address, nothing is looked up unasked.
+    if (work.mode === 'niet' && work.km === '') return
+    if (!isInstallation.value || locked.value || work.manual || workAddress.value === '' || workAddress.value === lookedUp) return
+    travelTimer = setTimeout(() => void lookUpTravel(true), 800)
   })
 
   function typeTravel(field: 'km' | 'travel_hours', value: string): void {
     work[field] = value
     if (field === 'travel_hours') work.travel_stored = null
-    work.manual = true
+    // A time for the planning alone does not stop looking up the kilometres once travel is charged.
+    if (work.mode !== 'niet' || work.km !== '') work.manual = true
   }
 
   /** A fixed call-out fee next to travel costs counts the trip twice. */

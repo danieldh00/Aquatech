@@ -25,6 +25,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { hoursLabel, jobTime, preparedLine } from '@/views/werkorders/job-time'
 import WorkOrderExtrasCard from '@/views/werkorders/WorkOrderExtrasCard.vue'
 import { can, moduleOn } from '@/session'
 import { formatQuantity } from '@/utils/quantity'
@@ -93,6 +94,10 @@ const mapsUrl = computed(() => {
   return address === '' ? '' : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
 })
 const phone = computed(() => order.value?.customer.phone ?? '')
+
+/** What to prepare in the workshop and how long the job takes on site (Melding: TAK-0411, TAK-0417). */
+const time = computed(() => (order.value === null ? null : jobTime(order.value.data, order.value.days)))
+const prepared = computed(() => order.value?.data.materials.filter((line) => line.prefab) ?? [])
 
 /** The planned material of an installation post. */
 function materialOf(postId: string): PlannedMaterial[] {
@@ -356,6 +361,46 @@ watch(() => props.id, () => {
             class="pwa-pre pwa-muted"
           >
             {{ order.site_notes }}
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-if="time !== null && time.expected > 0 && (time.travel > 0 || time.workshop > 0)"
+          title="Tijd"
+        >
+          <ul class="pwa-lines">
+            <li><span>Verwacht</span><strong>{{ hoursLabel(time.expected) }} u</strong></li>
+            <li v-if="time.workshop > 0">
+              <span>In de werkplaats</span><strong>{{ hoursLabel(time.workshop) }} u</strong>
+            </li>
+            <li><span>Op locatie</span><strong>{{ hoursLabel(time.onsite) }} u</strong></li>
+            <li v-if="time.travel > 0">
+              <span>Reistijd</span><strong>{{ hoursLabel(time.travel) }} u</strong>
+            </li>
+            <li><span>Totaal voor de planning</span><strong>{{ hoursLabel(time.total) }} u</strong></li>
+          </ul>
+        </UiCard>
+
+        <UiCard
+          v-if="prepared.length > 0 || (time !== null && time.workshop > 0)"
+          :title="`Voorbereiden in werkplaats${time !== null && time.workshop > 0 ? ` (${hoursLabel(time.workshop)} u)` : ''}`"
+        >
+          <ul
+            v-if="prepared.length > 0"
+            class="pwa-lines"
+          >
+            <li
+              v-for="line in prepared"
+              :key="line.id"
+            >
+              <span>{{ preparedLine(line) }}</span>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="pwa-muted"
+          >
+            Geen onderdelen aangevinkt.
           </p>
         </UiCard>
 

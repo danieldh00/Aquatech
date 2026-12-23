@@ -43,6 +43,7 @@ import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import { createCustomer } from '@/api/klanten'
 import { hasUnreadablePost, inputToNumber, newKey, numberError, postForm, type PostForm, postToSend } from './installation-form'
 import { quoteWorkbook } from './quote-excel'
+import { planForm, planProblem, planToSend, type PlanForm } from '@/components/payment-plan/payment-rows'
 import { useInstallation } from './useInstallation'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
@@ -83,6 +84,8 @@ export interface LineForm {
   /** Installation time per unit in minutes (Melding: TAK-0362). */
   minutes: string
   time_manual: boolean
+  /** Prepared in the workshop (Melding: TAK-0417). */
+  prefab: boolean
   /** A labour or installation post with what is behind it; null for an ordinary line. */
   post: PostForm | null
 }
@@ -131,6 +134,7 @@ export function useQuoteEditor() {
     deposit_on: false,
     deposit_type: 'pct',
     deposit_value: '',
+    payment_plan: null as PlanForm | null,
   })
   const lines = ref<LineForm[]>([])
   let nextId = 1
@@ -160,7 +164,7 @@ export function useQuoteEditor() {
   function blankLine(section: QuoteSection = 'materiaal'): LineForm {
     return {
       id: nextId++, key: newKey(), article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
-      section, optional: false, selected: true, note: '', note_checked: false, price_manual: false, minutes: '', time_manual: false, post: null,
+      section, optional: false, selected: true, note: '', note_checked: false, price_manual: false, minutes: '', time_manual: false, prefab: false, post: null,
     }
   }
 
@@ -200,6 +204,7 @@ export function useQuoteEditor() {
     form.deposit_value = form.deposit_type === 'amount'
       ? (draft.deposit?.cents ? centsToInput(draft.deposit.cents) : '')
       : (draft.deposit?.bp ? centsToInput(draft.deposit.bp) : '')
+    form.payment_plan = planForm(source.payment_plan)
     reverseChargeAllowed.value = form.vat_reverse_charge || source.reverse_charge_allowed === true
     lines.value = draft.lines.map((line) => ({
       id: nextId++,
@@ -220,6 +225,7 @@ export function useQuoteEditor() {
       price_manual: line.price_manual ?? true,
       minutes: numberToInput(line.minutes_hundredths),
       time_manual: line.time_manual ?? false,
+      prefab: line.prefab ?? false,
       post: line.post ? postForm(line.post) : null,
     }))
     installation.fillInstallation(source)
@@ -235,6 +241,7 @@ export function useQuoteEditor() {
     delete copy.price_manual
     delete copy.minutes_hundredths
     delete copy.time_manual
+    delete copy.prefab
     delete copy.post
     return copy
   }
@@ -313,6 +320,7 @@ export function useQuoteEditor() {
         bp: form.deposit_type === 'amount' ? 0 : deposit,
         cents: form.deposit_type === 'amount' ? deposit : 0,
       },
+      payment_plan: planToSend(form.payment_plan),
       lines: filledLines.value.map((line) => ({
         ...(line.key === '' ? {} : { key: line.key }),
         article_id: line.article_id,
@@ -332,6 +340,7 @@ export function useQuoteEditor() {
         ...(form.kind === 'installatie' ? {
           minutes_hundredths: line.section === 'materiaal' ? inputToNumber(line.minutes) : null,
           time_manual: line.time_manual,
+          prefab: line.prefab,
           post: line.post === null ? null : postToSend(line.post),
         } : {}),
       })),
@@ -519,6 +528,7 @@ export function useQuoteEditor() {
   let savedDraft = ''
   const saveState = ref('')
   const UNREADABLE_STATE = 'Niet opgeslagen: een getal is niet te lezen'
+  const PLAN_STATE = 'Niet opgeslagen: de betaalmomenten kloppen nog niet'
 
   function hasUnsavedChanges(): boolean {
     return quote.value !== null && !locked.value && savedDraft !== '' && JSON.stringify(draft()) !== savedDraft
@@ -528,18 +538,24 @@ export function useQuoteEditor() {
     clearTimeout(autosaveTimer)
     if (!hasUnsavedChanges()) {
       // "abc" in an empty field sends the same as the empty field, so there is nothing to save; "Opgeslagen" would still be wrong.
-      if (quote.value !== null && !locked.value && hasUnreadable()) saveState.value = UNREADABLE_STATE
-      else if (saveState.value === UNREADABLE_STATE) saveState.value = 'Opgeslagen'
+      if (quote.value !== null && !locked.value && !planError() && hasUnreadable()) saveState.value = UNREADABLE_STATE
+      else if (saveState.value === UNREADABLE_STATE || saveState.value === PLAN_STATE) saveState.value = 'Opgeslagen'
       return
     }
     saveState.value = ''
     autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
   }
 
+  /** The payment moments are not 100% together yet: nothing is saved until they are. */
+  function planError(): boolean {
+    return form.payment_plan !== null && form.payment_plan.rows.length > 0 && planProblem(form.payment_plan.rows) !== null
+  }
+
   /** True when a number on the screen cannot be read; saving would then turn the price into 0 or drop the discount. A hidden field never counts. */
   function hasUnreadable(): boolean {
     if (inputToInt(form.payment_days) === undefined) return true
     if (amountError(form.discount_value, form.discount_type) !== undefined || (form.deposit_on && amountError(form.deposit_value, form.deposit_type) !== undefined)) return true
+    if (planError()) return true
     if (form.kind === 'installatie' && installation.hasUnreadable()) return true
     return filledLines.value.some((line) => discountError(line) !== undefined || numberError(line.quantity, 'quantity') !== undefined || numberError(line.price, 'signed') !== undefined
       || (form.kind === 'installatie' && ((line.section === 'materiaal' && line.article_id !== null && numberError(line.minutes) !== undefined) || (line.post !== null && hasUnreadablePost(line.post)))))
@@ -567,7 +583,7 @@ export function useQuoteEditor() {
     clearTimeout(autosaveTimer)
     if (quote.value?.id !== id) return false
     if (!hasUnsavedChanges()) return true
-    acting.error.value = hasUnreadable()
+    acting.error.value = planError() ? 'Niet uitgevoerd: de betaalmomenten kloppen nog niet. Kijk wat er bij de termijnen staat en probeer het opnieuw.' : hasUnreadable()
       ? 'Niet uitgevoerd: een getal op de offerte is niet te lezen. Verbeter het en probeer het opnieuw.'
       : 'Niet uitgevoerd: de laatste wijzigingen zijn nog niet opgeslagen. Kijk wat er bij de velden staat en probeer het opnieuw.'
     return false
@@ -578,7 +594,7 @@ export function useQuoteEditor() {
     if (current === null || !hasUnsavedChanges()) return
     // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
     if (hasUnreadable()) {
-      saveState.value = UNREADABLE_STATE
+      saveState.value = planError() ? PLAN_STATE : UNREADABLE_STATE
       return
     }
     if (saving.busy.value) {

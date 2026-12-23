@@ -4,6 +4,7 @@ namespace App\Domains\Mail;
 
 use App\Domains\Purchasing\Mail\PurchaseOrderMailer;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
+use App\Domains\Quotes\Instalments\InstalmentTexts;
 use App\Domains\Quotes\QuoteDecisionNotifier;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Webshop\Accounts\AccountMailText;
@@ -35,8 +36,11 @@ final class MailTemplateCatalog
         'name' => ['De naam van de klant, bijvoorbeeld "Jan Jansen".', 'Jan Jansen'],
         'bedrijf' => ['De bedrijfsnaam van de afzender.', 'AquaTech Service'],
         'nummer' => ['Het nummer waar de mail over gaat: de bestelling, retour, offerte, werkorder of inkooporder.', 'B-2026-0042'],
-        'bedrag' => ['Het totaalbedrag van de bestelling inclusief btw.', '€ 123,45'],
-        'betaalwijze' => ['Hoe de klant vooraf betaalt: het rekeningnummer uit de factuurinstellingen en, als online betalen aan staat, de link naar de bestelling.', 'Maak € 123,45 over naar NL00 BANK 0123 4567 89 ten name van AquaTech Service, onder vermelding van B-2026-0042.'],
+        'bedrag' => ['Het totaalbedrag van de bestelling, of van de termijn waar de mail over gaat, inclusief btw.', '€ 123,45'],
+        'betaalwijze' => ['Hoe de klant betaalt: het rekeningnummer uit de factuurinstellingen of, als online betalen aan staat, de link om te betalen.', 'Maak € 123,45 over naar NL00 BANK 0123 4567 89 ten name van AquaTech Service, onder vermelding van B-2026-0042.'],
+        'termijn' => ['Welke termijn het is, met de omschrijving die bij de offerte is ingevuld.', 'termijn 1 van 3'],
+        'factuur' => ['Het nummer van de factuur die bij de termijn hoort.', 'F2026-0042'],
+        'vervaldatum' => ['De datum waarop de factuur uiterlijk betaald moet zijn.', '31-12-2026'],
         'link' => ['De persoonlijke link waarop de klant moet klikken. Verplicht in deze mail: zonder werkt de mail niet.', 'voorbeeld.nl/link'],
         'bestelling' => ['De bestelde artikelen: aantal, naam, artikelnummer en prijs per regel (zakelijk excl. btw). Bij een deellevering alleen wat in dit pakket zit.', "Bestelling B-2026-0042\n\n2 × Sproeikop (SPR.1): € 24,00"],
         'levertijd' => ['Een zin met de verwachte levertijd, bijvoorbeeld "1 tot 2 dagen".', 'Verwachte levertijd: 1 tot 2 dagen.'],
@@ -67,6 +71,7 @@ final class MailTemplateCatalog
     /** Sample values that differ for some mails: start of the key => values. */
     private const array SAMPLES = [
         'quote_' => ['nummer' => 'OF-2026-0042', 'link' => 'voorbeeld.nl/offerte'],
+        'instalment_' => ['nummer' => 'OF-2026-0042', 'betaalwijze' => 'Maak € 123,45 over naar NL00 BANK 0123 4567 89 ten name van AquaTech Service, onder vermelding van F2026-0042.'],
         'appointment_nl' => ['nummer' => 'WO-2026-0042'],
         'appointment_en' => ['nummer' => 'WO-2026-0042', 'moment' => 'Tuesday 22 December 2026, 08:00-12:00'],
         'purchase_order_nl' => ['nummer' => 'IO-2026-0042'],
@@ -75,7 +80,7 @@ final class MailTemplateCatalog
     ];
 
     /** Mails with a version for Handel and one for Installatie. */
-    private const array PER_KIND = ['quote_followup', 'quote_accepted', 'quote_accepted_order'];
+    private const array PER_KIND = ['quote_followup', 'quote_accepted', 'quote_accepted_order', InstalmentTexts::REQUEST, InstalmentTexts::REMINDER];
 
     /** Mails with a version per language. */
     private const array PER_LANGUAGE = ['appointment' => ['nl', 'en'], 'purchase_order' => ['nl', 'en', 'de']];
@@ -86,6 +91,8 @@ final class MailTemplateCatalog
         'quote_followup' => ['Offertes', 'Opvolging van een offerte zonder reactie'],
         'quote_accepted' => ['Offertes', 'Bevestiging na akkoord'],
         'quote_accepted_order' => ['Offertes', 'Bevestiging na akkoord met verkooporder (tekst boven de orderbevestiging)'],
+        InstalmentTexts::REQUEST => ['Offertes', 'Betaalverzoek per termijn'],
+        InstalmentTexts::REMINDER => ['Offertes', 'Herinnering voor een termijn'],
         'appointment' => ['Planning', 'Afspraak (naar klant)'],
         'purchase_order' => ['Inkoop', 'Inkooporder (naar leverancier)'],
         'account_verify' => ['Webshop: account', 'E-mailadres bevestigen'],
@@ -157,6 +164,9 @@ final class MailTemplateCatalog
         $defaults['quote_followup'] = QuoteFollowUps::TEXTS['nl'];
         $defaults['quote_accepted'] = QuoteDecisionNotifier::TEXTS['nl'];
         $defaults['quote_accepted_order'] = ['subject' => OrderConfirmations::QUOTE_SUBJECT, 'body' => OrderConfirmations::QUOTE_BODY];
+        foreach (InstalmentTexts::TEXTS as $key => $texts) {
+            $defaults[$key] = $texts['nl'];
+        }
         foreach (self::PER_LANGUAGE['appointment'] as $language) {
             $defaults['appointment_'.$language] = ['subject' => AppointmentMailer::TEXTS[$language]['subject'], 'body' => AppointmentMailer::TEXTS[$language]['body']];
         }

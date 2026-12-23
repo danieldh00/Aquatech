@@ -15,6 +15,7 @@ import { RouterLink } from 'vue-router'
 import { formatCents } from '@/utils/money'
 import WorkOrderCustomerCard from './WorkOrderCustomerCard.vue'
 import WorkOrderPlanningCard from './WorkOrderPlanningCard.vue'
+import WorkOrderTimeCard from './WorkOrderTimeCard.vue'
 import WorkOrderStepsCard from './WorkOrderStepsCard.vue'
 import WorkOrderMaterialsCard from './WorkOrderMaterialsCard.vue'
 import WorkOrderExtrasCard from './WorkOrderExtrasCard.vue'
@@ -32,6 +33,7 @@ import { can } from '@/session'
 import './workorders.css'
 
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const PaymentPlanCard = defineAsyncComponent(() => import('@/components/payment-plan/PaymentPlanCard.vue'))
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 // Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
 const WerkorderPrint = defineAsyncComponent(() => import('./WerkorderPrint.vue'))
@@ -165,6 +167,11 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
     v-if="workOrder && !isNew"
     :id="workOrder.id"
     kind="work_order"
+  />
+
+  <PaymentPlanCard
+    v-if="workOrder?.quote_id && !isNew && can('offertes.inzien')"
+    :quote-id="workOrder.quote_id"
   />
 
   <div class="wo-stack">
@@ -359,6 +366,8 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
         </UiCard>
 
         <UiEditArea right="werkorders.bewerken">
+          <WorkOrderTimeCard />
+
           <WorkOrderStepsCard />
 
           <WorkOrderMaterialsCard />

@@ -5,6 +5,7 @@ namespace App\Domains\Invoices;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\DebtorRegistry;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\QuoteStockOwner;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockLedger;
@@ -53,6 +54,9 @@ final class InvoiceLifecycle
             }
             if ($row->lines->isEmpty()) {
                 throw InvoiceRefused::text('no_lines', status: 422, field: 'lines');
+            }
+            if (InstalmentPlans::asksTooMuch($row)) {
+                throw InvoiceRefused::text('instalment_too_much');
             }
             if ($row->vat_reverse_charge) {
                 // A final invoice says what was invoiced: 0% on every line. Only the draft remembers the real rates.

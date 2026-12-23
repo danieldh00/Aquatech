@@ -52,7 +52,7 @@ final class ArchiveKind
      */
     public const array OWNED = [
         self::PLANS => ['plan_drawing_contacts', 'plan_recognitions'],
-        self::QUOTES => ['quote_lines'],
+        self::QUOTES => ['quote_lines', 'quote_instalments'],
         self::WORK_ORDERS => ['work_order_hours', 'work_order_materials', 'work_order_photos', 'work_order_extras', 'work_order_costings'],
         self::CUSTOMERS => ['season_reminders_sent'],
     ];

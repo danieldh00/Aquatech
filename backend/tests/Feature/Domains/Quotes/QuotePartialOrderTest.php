@@ -4,6 +4,9 @@ namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Orderpick\OrderShipped;
+use App\Domains\Quotes\Instalments\PaymentSchedules;
+use App\Domains\Quotes\Instalments\QuoteInstalment;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
 use App\Domains\Webshop\Orders\OrderConfirmationPdf;
@@ -150,6 +153,59 @@ final class QuotePartialOrderTest extends TestCase
             }
         }
         $this->assertSame(5000, $deducted);
+    }
+
+    public function test_a_draft_instalment_is_not_sent_on_top_of_an_order_that_was_invoiced_in_full(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'aanbetaling-automatisch' => false]])->assertOk();
+        $row = static fn (int $percentage, string $moment): array => ['pct_bp' => $percentage, 'moment' => $moment, 'due_on' => null, 'description' => null, 'events' => []];
+        $id = $this->accepted([...$this->draft(), 'payment_plan' => ['schedule' => null, 'method' => 'overschrijving', 'rows' => [$row(9000, 'akkoord'), $row(1000, 'oplevering')]]]);
+        $draft = Invoice::query()->where('quote_id', $id)->whereNotNull('deposit')->sole();
+        $this->assertTrue($draft->isDraft());
+
+        // The order ships first and deducts nothing, because that invoice was no invoice yet.
+        $order = $this->postJson('/api/quotes/'.$id.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $this->assertIsString($order);
+        $this->assertSame(WebOrder::query()->findOrFail($order)->total_incl_cents, $this->ship($order)->total_cents);
+        $this->postJson('/api/invoices/'.$draft->id.'/finalize')->assertConflict()->assertJsonPath('code', 'instalment_too_much');
+        $this->assertTrue($draft->refresh()->isDraft());
+        $this->deleteJson('/api/invoices/'.$draft->id)->assertSuccessful();
+    }
+
+    public function test_an_instalment_never_asks_a_vat_rate_that_the_order_bills_completely(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'aanbetaling-automatisch' => false]])->assertOk();
+        $row = static fn (int $percentage, string $moment): array => ['pct_bp' => $percentage, 'moment' => $moment, 'due_on' => null, 'description' => null, 'events' => []];
+        $draft = $this->draft();
+        $lines = $draft['lines'];
+        $this->assertIsArray($lines);
+        // The material at 9%, the labour at 21%.
+        $draft['lines'] = array_map(static fn (mixed $line): array => [...(array) $line, 'vat_rate' => is_array($line) && $line['section'] === 'arbeid' ? 21 : 9], $lines);
+        $draft['payment_plan'] = ['schedule' => null, 'method' => 'overschrijving', 'rows' => [$row(1000, 'akkoord'), $row(2000, 'keuring'), $row(7000, 'oplevering')]];
+        app(PaymentSchedules::class)->save([...app(PaymentSchedules::class)->get(), 'moments' => [['key' => 'keuring', 'name' => 'Na keuring']]]);
+        $id = $this->accepted($draft);
+        $first = Invoice::query()->where('quote_id', $id)->sole();
+        $order = $this->postJson('/api/quotes/'.$id.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $this->assertIsString($order);
+
+        // Paid up front and not invoiced yet: the 9% is asked completely, so the next instalment is 21% only.
+        WebOrder::query()->whereKey($order)->update(['payment_method' => WebOrder::ONLINE]);
+        $second = $this->postJson('/api/quotes/'.$id.'/instalments/'.QuoteInstalment::ofQuote($id)[1]->id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($second);
+        $this->assertSame([21], array_column(Invoice::query()->findOrFail($second)->vat_breakdown['vat'] ?? [], 'rate'));
+        $this->deleteJson('/api/invoices/'.$second)->assertSuccessful();
+
+        // Invoiced in full while the first instalment is a draft: together below the quote, but its 9% would never come off.
+        WebOrder::query()->whereKey($order)->update(['payment_method' => WebOrder::ON_ACCOUNT]);
+        $this->ship($order);
+        $this->postJson('/api/invoices/'.$first->id.'/finalize')->assertConflict()->assertJsonPath('code', 'instalment_too_much');
+        $this->deleteJson('/api/invoices/'.$first->id)->assertSuccessful();
+        $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated();
+        $this->assertSame(Quote::query()->findOrFail($id)->total_cents, (int) Invoice::query()->where('quote_id', $id)->orWhere('web_order_id', $order)->sum('total_cents'));
     }
 
     public function test_a_quote_with_a_discount_converts_only_as_a_whole(): void

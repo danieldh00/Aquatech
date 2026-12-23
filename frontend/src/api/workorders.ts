@@ -55,6 +55,8 @@ const itemSchema = z.object({
   days: z.int(),
   summary: z.string(),
   progress: progressSchema,
+  /** Hours on site plus travel, what the planning reserves (Melding: TAK-0411); an offline copy may still miss it. */
+  day_hours: z.optional(z.number()),
   logged: z.object({ minutes: z.int(), materials: z.int() }),
   revision: z.int(),
   updated_at: z.nullable(z.string()),
@@ -94,6 +96,8 @@ const plannedMaterialSchema = z.object({
   /** The installation post it belongs to (ADR 0172), empty for none; only for our own people. */
   post_id: z._default(z.string(), ''),
   note: z._default(z.string(), ''),
+  /** Prepared in the workshop (Melding: TAK-0417). */
+  prefab: z._default(z.boolean(), false),
 })
 export type PlannedMaterial = z.infer<typeof plannedMaterialSchema>
 
@@ -252,8 +256,10 @@ export const workOrderSchema = z.extend(itemSchema, {
     materials: z.array(plannedMaterialSchema),
     other_costs: z._default(z.array(otherCostSchema), []),
     posts: z._default(z.array(workPostSchema), []),
-    /** Travel of the quote; only its presence matters here: such a job has a crew per day. */
-    travel: z._default(z.nullable(z.object({ km_hundredths: z.int(), minutes_hundredths: z.int() })), null),
+    /** Travel per working day and the installers in the price of the quote; such a job also has a crew per day. */
+    travel: z._default(z.nullable(z.object({ km_hundredths: z.int(), minutes_hundredths: z.int(), installers: z._default(z.int(), 1) })), null),
+    /** The part of the planned hours that is spent in the workshop; null = not filled in. */
+    workshop_hours: z._default(z.nullable(z.number()), null),
     crew_days: z._default(z.array(crewMemberSchema), []),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),
   }),
@@ -331,7 +337,7 @@ export interface WorkOrderInput {
   instructions?: string | null
   site_notes?: string | null
   internal_note?: string | null
-  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; posts?: WorkPost[]; crew_days?: CrewMember[]; report?: WorkOrder['data']['report'] }
+  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; posts?: WorkPost[]; crew_days?: CrewMember[]; workshop_hours?: number | null; report?: WorkOrder['data']['report'] }
   revision?: number
 }
 

@@ -24,8 +24,9 @@ use App\Support\Money;
  *
  * @phpstan-type PartCalc array{amount_cents: int, minutes_hundredths: int, labour_cents?: int, total_cents?: int}
  * @phpstan-type PostCalc array{normal_minutes_hundredths: int, expected_minutes_hundredths: int, material_cents: int, labour_cents: int, correction_cents: int, other_cents: int, calculated_cents: int, other_labour_cents: int, difference_cents: int, missing: int, parts: array<string, PartCalc>, rows: array<string, PartCalc>}
- * @phpstan-type WorkLine array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, base_unit_price_cents: int|null, price_manual: bool, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool, minutes_hundredths: int|null, time_manual: bool, post: Post|null, calc?: PostCalc}
- * @phpstan-type Result array{hourly_rate_cents: int, loose: array{amount_cents: int, minutes_hundredths: int}|null, normal_minutes_hundredths: int, expected_minutes_hundredths: int, labour_cents: int, missing: int, km_rate_missing: bool, unplaced: array{count: int, amount_cents: int, minutes_hundredths: int, parts: array<string, PartCalc>}, travel: array{amount_cents: int, days: int, vans: int, installers: int, km_hundredths: int, minutes_hundredths: int, km_rate_cents: int, hour_rate_cents: int, km_cents: int, hours_cents: int}, own_crew_result: array<string, int>, crew_prices: list<array{installers: int, days: int, price_cents: int}>}
+ * @phpstan-type WorkLine array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, base_unit_price_cents: int|null, price_manual: bool, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool, minutes_hundredths: int|null, time_manual: bool, prefab: bool, post: Post|null, calc?: PostCalc}
+ * @phpstan-type Planning array{onsite_minutes_hundredths: int, travel_minutes_hundredths: int, total_minutes_hundredths: int, days: int, installers: int}
+ * @phpstan-type Result array{hourly_rate_cents: int, loose: array{amount_cents: int, minutes_hundredths: int}|null, normal_minutes_hundredths: int, expected_minutes_hundredths: int, labour_cents: int, missing: int, km_rate_missing: bool, unplaced: array{count: int, amount_cents: int, minutes_hundredths: int, parts: array<string, PartCalc>}, travel: array{amount_cents: int, days: int, vans: int, installers: int, km_hundredths: int, minutes_hundredths: int, km_rate_cents: int, hour_rate_cents: int, km_cents: int, hours_cents: int}, own_crew_result: array<string, int>, crew_prices: list<array{installers: int, days: int, price_cents: int}>, planning: Planning}
  */
 final class InstallationCalculator
 {
@@ -89,7 +90,10 @@ final class InstallationCalculator
         $hourRate = $settings['travel_rate_cents'] ?? $settings['hourly_rate_cents'];
         $installers = $travel['installers'] ?? $settings['default_installers'];
         $workMinutes = TravelCosts::workMinutes($settings['day_hours_hundredths'] * 60, $minutes, $settings['travel_in_day']);
-        $plan = static fn (int $people, ?int $days, ?int $vans): array => TravelCosts::plan($expected, $people, $days, $vans, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $hourRate);
+        // The price counts all hours; only the planning leaves the time in the workshop out.
+        $onsite = max(0, $expected - ($block['workshop_minutes_hundredths'] ?? 0));
+        $allInWorkshop = $onsite === 0 && $expected > 0;
+        $plan = static fn (int $people, ?int $days, ?int $vans, ?int $work = null): array => TravelCosts::plan($work ?? $expected, $people, $days, $vans, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $hourRate);
         $planned = $plan($installers, $travel['days'], $travel['vans']);
         $amount = $travel['mode'] === 'niet' ? 0 : $planned['total_cents'];
         if ($travel['mode'] === 'verdelen' && $amount > 0) {
@@ -129,6 +133,7 @@ final class InstallationCalculator
             ],
             'own_crew_result' => [...$crew, 'price_cents' => $labour + $amount, 'margin_cents' => $labour + $amount - $crew['cost_cents']],
             'crew_prices' => $crewPrices,
+            'planning' => self::planning($onsite, $installers, $allInWorkshop ? 0 : $travel['days'] ?? $plan($installers, null, null, $onsite)['days'], $minutes),
         ]];
     }
 
@@ -153,6 +158,47 @@ final class InstallationCalculator
         }
 
         return $whole;
+    }
+
+    /**
+     * How long the job takes on site, with the travel there and back of every working day (Melding: TAK-0411, TAK-0417).
+     * Several installers work at the same time, so their hours are divided; they travel together, so the travel is not.
+     *
+     * @return Planning
+     */
+    private static function planning(int $onsite, int $installers, int $days, int $travelMinutes): array
+    {
+        $installers = max(1, $installers);
+        $travel = $days * $travelMinutes;
+
+        return [
+            'onsite_minutes_hundredths' => $onsite, 'travel_minutes_hundredths' => $travel,
+            'total_minutes_hundredths' => Money::mulDiv($onsite, 1, $installers) + $travel, 'days' => $days, 'installers' => $installers,
+        ];
+    }
+
+    /**
+     * The planning of a stored quote; one from before it existed gets it from the hours and days that were worked out then.
+     *
+     * @param  array<string, mixed>|null  $installation
+     * @return Planning|null
+     */
+    public static function planningOf(?array $installation): ?array
+    {
+        $result = $installation['result'] ?? null;
+        $travel = self::travelOf($installation);
+        if (! is_array($result) || $travel === null) {
+            return null;
+        }
+        $stored = [];
+        foreach (is_array($result['planning'] ?? null) ? $result['planning'] : [] as $key => $value) {
+            if (is_int($value)) {
+                $stored[$key] = $value;
+            }
+        }
+        $expected = is_int($result['expected_minutes_hundredths'] ?? null) ? $result['expected_minutes_hundredths'] : 0;
+
+        return self::planning($stored['onsite_minutes_hundredths'] ?? $expected, $stored['installers'] ?? $travel['installers'] ?? 1, $stored['days'] ?? $travel['days'] ?? 0, $travel['minutes_hundredths'] ?? 0);
     }
 
     /**
@@ -436,7 +482,7 @@ final class InstallationCalculator
             'key' => $key, 'article_id' => null, 'code' => null, 'description' => $name, 'quantity_hundredths' => 100, 'unit' => null,
             'unit_price_cents' => $amount, 'base_unit_price_cents' => null, 'price_manual' => false, 'discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0,
             'vat_rate' => $vatRate, 'section' => $section, 'optional' => false, 'selected' => false, 'note' => null, 'note_checked' => false,
-            'minutes_hundredths' => null, 'time_manual' => false, 'post' => $post,
+            'minutes_hundredths' => null, 'time_manual' => false, 'prefab' => false, 'post' => $post,
         ];
     }
 }

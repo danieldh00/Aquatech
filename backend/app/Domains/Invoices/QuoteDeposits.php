@@ -135,6 +135,15 @@ final class QuoteDeposits
         return [...$deposit, 'gross_cents' => $grossCents, 'net_cents' => self::netOf($grossCents, $deposit['rate'])];
     }
 
+    /**
+     * Whether an invoice in prices excl. VAT can have exactly this total on a rate. With 21% some totals do not exist:
+     * € 55,97 gives € 67,72 and € 55,98 gives € 67,74.
+     */
+    public static function possibleTotal(int $gross, int $rate): bool
+    {
+        return Money::incl(self::netOf($gross, $rate), $rate) === $gross;
+    }
+
     /** The amount excl. VAT whose amount incl. VAT is exactly $gross (as the deposit split of the quote does). */
     private static function netOf(int $gross, int $rate): int
     {

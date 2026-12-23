@@ -10,6 +10,7 @@ final class InvoiceText
     private const array TEXTS = [
         'not_draft' => 'Deze factuur is al definitief en kan niet meer worden gewijzigd; maak een creditfactuur.',
         'already_final' => 'Deze factuur is al definitief.',
+        'instalment_too_much' => 'De klant is voor deze offerte al volledig gefactureerd, bijvoorbeeld via de bestelling. Verwijder deze termijnfactuur.',
         'no_customer' => 'Vul de naam van de klant in.',
         'no_lines' => 'Een factuur zonder regels kan niet definitief worden.',
         'mail_not_configured' => 'Er is geen mailserver ingesteld (Beheer > Koppelingen > Microsoft 365).',

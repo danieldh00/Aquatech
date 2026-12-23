@@ -49,6 +49,9 @@ final class InvoicePdf
     /** @var array<string, string> */
     private array $company = [];
 
+    /** The name on the bank account, for the payment QR. */
+    private string $payee = '';
+
     private string $language = 'nl';
 
     public function __construct(private readonly InvoiceSettings $settings, private readonly DocumentFrames $frames) {}
@@ -66,6 +69,7 @@ final class InvoicePdf
         $settings = $this->settings->get();
         $salesKind = DocumentKind::ofInvoice($invoice);
         $this->company = $this->settings->profile($salesKind);
+        $this->payee = $this->settings->payee($salesKind);
         $this->language = $invoice->language === 'en' ? 'en' : 'nl';
         $credit = $invoice->isCredit();
         $kind = $this->t($credit ? 'credit' : 'invoice');
@@ -173,16 +177,21 @@ final class InvoicePdf
         return $this->frame->output();
     }
 
+    private static function hasPlan(Invoice $invoice): bool
+    {
+        return $invoice->quote_id !== null && Quote::query()->whereKey($invoice->quote_id)->whereNotNull('payment_method')->exists();
+    }
+
     /**
-     * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041): scan and pay without
-     * typing the IBAN. Skipped when the company has no valid IBAN.
+     * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041) and of the invoices of a quote
+     * with payment moments (TAK-0402): scan and pay without typing the IBAN. Skipped when the company has no valid IBAN.
      */
     private function epcQr(Invoice $invoice): void
     {
-        if ($invoice->web_order_change_id === null || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
+        if (($invoice->web_order_change_id === null && ! self::hasPlan($invoice)) || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
             return;
         }
-        $payload = EpcQr::payload($this->company['company_name'], $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
+        $payload = EpcQr::payload($this->payee, $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
         if ($payload === null) {
             return;
         }

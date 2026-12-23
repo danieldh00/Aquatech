@@ -1079,7 +1079,7 @@ function quote(status: 'concept' | 'verzonden') {
 const installationQuoteId = '0193a1c2-7d4e-7f00-8a00-0000000b0003'
 const quotePart = {
   key: 'p1', kind: 'artikel', article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'UD.KBI.20.12', description: 'Pop-up sproeier met een lange omschrijving van het artikel', quantity: '12', unit: 'st',
-  unit_price_cents: 1500, price_manual: false, minutes_hundredths: 1500, time_manual: false, note: 'Langs de haag', plan_key: 'plan-1',
+  unit_price_cents: 1500, price_manual: false, minutes_hundredths: 1500, time_manual: false, note: 'Langs de haag', plan_key: 'plan-1', prefab: true,
 }
 const quoteHelper = { key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: 1 }
 const installationResult = {
@@ -1087,6 +1087,7 @@ const installationResult = {
   unplaced: { count: 1, amount_cents: 4500, minutes_hundredths: 0, parts: { u1: { amount_cents: 4500, minutes_hundredths: 0 } } },
   travel: { amount_cents: 7900, days: 1, vans: 1, installers: 1, km_hundredths: 6000, minutes_hundredths: 5000, km_rate_cents: 45, hour_rate_cents: 6500, km_cents: 2700, hours_cents: 5200 },
   own_crew_result: { days: 1, lead_minutes_hundredths: 16000, helper_minutes_hundredths: 8000, labour_cost_cents: 14000, travel_cost_cents: 2700, company_cost_cents: 0, cost_cents: 16700, price_cents: 33900, margin_cents: 17200 },
+  planning: { onsite_minutes_hundredths: 0, travel_minutes_hundredths: 5000, total_minutes_hundredths: 5000, days: 1, installers: 2 },
 }
 const postCalc = {
   normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, other_labour_cents: 0, difference_cents: 6500, missing: 0,
@@ -1117,8 +1118,9 @@ function installationQuote() {
       post: { kind: 'materiaal_werk', situation: null, situation_text: null, quantity: '5', unit: 'stuk', unit_minutes_hundredths: 2000, expected_minutes_hundredths: null, expected_basis_hundredths: null, reason: null, amount_cents: null, links: [], parts: combinationParts, ...choiceFields, rows: [{ key: 'r1', quantity_hundredths: 300 }, { key: 'r2', quantity_hundredths: 200 }] },
       calc: combinationCalc,
     }],
+    payment_plan: paymentPlan,
     installation: {
-      hourly_rate_cents: null, correction_bp: 0, travel: { mode: 'regel', km_hundredths: 6000, minutes_hundredths: 5000, manual: false, installers: null, days: null, vans: null },
+      hourly_rate_cents: null, correction_bp: 0, workshop_minutes_hundredths: 30000, travel: { mode: 'regel', km_hundredths: 6000, minutes_hundredths: 5000, manual: false, installers: null, days: null, vans: null },
       own_crew: { helpers: [quoteHelper], companies: [] }, unplaced: [{ ...quotePart, key: 'u1', quantity: '3', minutes_hundredths: null, note: null, plan_key: 'plan-2' }], result: installationResult,
     },
   }
@@ -1137,6 +1139,25 @@ const publicQuote = {
     total_cents: 21780, vat: [{ rate: 21, excl_cents: 18000, vat_cents: 3780 }], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
 }
 
+/** Payment moments (Melding: TAK-0402): the schedules of Beheer, and the plan of the installation quote. */
+const planRows = [
+  { pct_bp: 4000, moment: 'akkoord', due_on: null, description: null, events: [{ type: 'mail', days: 0 }, { type: 'reminder', days: 7 }] },
+  { pct_bp: 2500, moment: 'start', due_on: null, description: 'Leidingwerk en sleuven in de achtertuin', events: [{ type: 'notice', days: 7 }, { type: 'reminder', days: 7 }] },
+  { pct_bp: 3500, moment: 'datum', due_on: '2027-02-01', description: null, events: [] },
+]
+const paymentSchedules = {
+  moments: [['akkoord', 'Bij akkoord'], ['materiaal', 'Vóór levering materiaal'], ['start', 'Bij start van het werk'], ['halverwege', 'Halverwege het werk'], ['oplevering', 'Na oplevering'], ['datum', 'Op datum'], ['pomp', 'Na plaatsen van de pomp']].map(([key, name]) => ({ key, name, own: key === 'pomp' })),
+  schedules: [{ key: 'installatie-40-25-35', name: 'Installatie 40-25-35', rows: planRows }],
+  defaults: { handel: null, installatie: 'installatie-40-25-35' }, material_days: 7,
+}
+const paymentPlan = {
+  schedule: 'Installatie 40-25-35', method: 'overschrijving', can_change: false,
+  rows: planRows.map((row, index) => ({
+    ...row, id: `0193a1c2-7d4e-7f00-8a00-0000000b010${String(index)}`, moment_name: ['Bij akkoord', 'Bij start van het werk', 'Op datum'][index], amount_cents: [25120, 15700, 21979][index],
+    status: 'wacht', status_label: 'Nog niet aan de beurt', invoices: [], can_request: false,
+  })),
+}
+
 /** Offertes: list, one quote, preview, settings and the public page of the customer. */
 async function mockQuotes(page: Page): Promise<void> {
   await page.route(
@@ -1148,6 +1169,7 @@ async function mockQuotes(page: Page): Promise<void> {
     (route) => route.fulfill({ json: url(route).endsWith('0003') ? installationQuote() : url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
   )
   await page.route((url) => /\/api\/quotes\/[0-9a-f-]{36}\/order$/.test(url.pathname), (route) => route.fulfill({ json: { order: null } }))
+  await page.route('**/api/quotes/payment-schedules', (route) => route.fulfill({ json: paymentSchedules }))
   await page.route('**/api/quotes/installation-templates', (route) =>
     route.fulfill({ json: { templates: [{ id: 'zone', name: 'Zone gazonberegening', kind: 'materiaal_werk', unit: 'zone', unit_minutes_hundredths: 12000, unit_amount_cents: null, parts: [quotePart], ...choiceFields }], categories: [{ id: choiceIds.nozzle, name: 'Beregening > Sproeiers' }] } }),
   )
@@ -1157,7 +1179,7 @@ async function mockQuotes(page: Page): Promise<void> {
   await page.route('**/api/quotes/preview', (route) =>
     route.fulfill({ json: (route.request().postDataJSON() as { kind?: string }).kind === 'installatie' ? {
       subtotal_cents: 51900, discount_total_cents: 0, excl_cents: 51900, vat_cents: 10899, total_cents: 62799, vat: [{ rate: 21, excl_cents: 51900, vat_cents: 10899 }], sections: [], deposit_amount_cents: 0,
-      lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult },
+      lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult }, instalments: paymentPlan.rows.map((row) => ({ amount_cents: row.amount_cents })),
     } : { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
   )
   await page.route('**/api/quotes/templates', (route) =>
@@ -1428,12 +1450,12 @@ function workOrder() {
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },
       ],
-      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', unit_price_cents: 250, vat_rate: 21, from_order: false, picked: false, post_id: 'p1', note: 'Langs de haag' }],
+      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', unit_price_cents: 250, vat_rate: 21, from_order: false, picked: false, post_id: 'p1', note: 'Langs de haag', prefab: true }],
       posts: [
         { id: 'p1', name: 'Beregening zone 1 achtertuin langs de borders', kind: 'materiaal_werk', situation: 'Bestrating', situation_text: 'Klinkers', note: 'Let op de kabels', normal_hours: 3, expected_hours: 4, reason: 'veel wortels', no_material: false },
         { id: 'p2', name: 'Ventielkast', kind: 'materiaal_werk', situation: 'Gazon', situation_text: '', note: '', normal_hours: 1, expected_hours: 1, reason: '', no_material: false },
       ],
-      travel: { km_hundredths: 6000, minutes_hundredths: 5000 },
+      travel: { km_hundredths: 6000, minutes_hundredths: 5000, installers: 2 }, workshop_hours: 7,
       crew_days: [
         { id: 'c1', kind: 'hulp', name: 'Hulp', days: [1], tempo_pct: 50, cost_rate_cents: 2500, hours_hundredths: 0, hired_cents: 0 },
         { id: 'c2', kind: 'bedrijf', name: 'Grondwerken Van den Tuinbouwer', days: [], tempo_pct: 0, cost_rate_cents: 0, hours_hundredths: 400, hired_cents: 25000 },

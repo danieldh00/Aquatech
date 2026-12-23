@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -41,6 +42,9 @@ final class QuoteFlow
             if (! in_array($status, self::MOVES[$locked->status] ?? [], true) || ($locked->acceptance !== null && $status !== Quote::DRAFT)) {
                 throw QuoteRefused::text('status_refused', ['status' => Quote::STATUSES[$locked->status] ?? $locked->status], reason: 'status_refused');
             }
+            if ($status === Quote::SENT || $status === Quote::ACCEPTED) {
+                InstalmentPlans::assertDated($locked->id);
+            }
             $now = CarbonImmutable::now();
             $fields = ['status' => $status];
             if ($status === Quote::ACCEPTED || $status === Quote::REJECTED) {
@@ -69,11 +73,14 @@ final class QuoteFlow
 
     /**
      * Makes the public link, or keeps the existing one (the customer may have it already). A concept becomes sent.
+     *
+     * @throws QuoteRefused
      */
     public function share(Quote $quote): Quote
     {
         return DB::transaction(function () use ($quote): Quote {
             $locked = $this->book->lock($quote->id);
+            InstalmentPlans::assertDated($locked->id);
             // A link that no longer opens gets a new token, so a quote sent again always carries a working link.
             if ($locked->share_hash === null || $locked->share_token_sealed === null || QuoteLink::expired($locked->shared_at, $locked->valid_until)) {
                 $token = QuoteLink::newToken();

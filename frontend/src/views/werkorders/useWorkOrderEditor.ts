@@ -295,14 +295,16 @@ export function useWorkOrderEditor() {
   const otherCostList = ref<OtherCost[]>([])
   const postList = ref<WorkPost[]>([])
   const crewList = ref<CrewMember[]>([])
+  /** Time in the workshop in hundredths of an hour; null = not filled in (Melding: TAK-0417). */
+  const workshopHours = ref<number | null>(null)
   /** What Opslaan saves, for the question before leaving; ticking a step saves the steps and materials on its own. */
-  const typedDetails = useDirtyBlock('Werkorder', () => [form, customerId.value, reportForm, otherCostList.value, postList.value, crewList.value])
+  const typedDetails = useDirtyBlock('Werkorder', () => [form, customerId.value, reportForm, otherCostList.value, postList.value, crewList.value, workshopHours.value])
   const typedPlan = useDirtyBlock('Werkorder', () => [stepList.value, materialList.value])
   function markClean(): void {
     typedDetails.markClean()
     typedPlan.markClean()
   }
-  /** A post is ticked "geen materiaal" by the Beheerder only. */
+  /** "Geen materiaal", Prefab and the time in the workshop are for the Beheerder only. */
   const canTickPost = can('beheer')
   const PHASES = [
     { key: 'voorbereiding', label: 'Voorbereiding' },
@@ -338,7 +340,7 @@ export function useWorkOrderEditor() {
   function addPlannedMaterial(article?: ExtraArticle, postId = ''): void {
     materialList.value.push({
       id: crypto.randomUUID().slice(0, 8), article_id: article?.id ?? null, code: article?.code ?? '', description: article?.name ?? '', quantity_hundredths: 100,
-      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false, post_id: postId, note: '',
+      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false, post_id: postId, note: '', prefab: false,
     })
   }
 
@@ -389,6 +391,7 @@ export function useWorkOrderEditor() {
     stepList.value = current.data.steps.map((step) => ({ ...step }))
     postList.value = current.data.posts.map((post) => ({ ...post }))
     crewList.value = current.data.crew_days.map((member) => ({ ...member, days: [...member.days] }))
+    workshopHours.value = current.data.workshop_hours === null ? null : Math.round(current.data.workshop_hours * 100)
     materialList.value = current.data.materials.map((material) => ({ ...material }))
     otherCostList.value = current.data.other_costs.map((cost) => ({ ...cost }))
     form.title = current.title
@@ -558,6 +561,7 @@ export function useWorkOrderEditor() {
       materials: materialList.value,
       ...(canPrice ? { other_costs: otherCostList.value } : {}),
       ...(canTickPost && postList.value.length > 0 ? { posts: postList.value } : {}),
+      ...(canTickPost ? { workshop_hours: workshopHours.value === null ? null : workshopHours.value / 100 } : {}),
       ...(canCost && workOrder.value?.data.travel ? { crew_days: crewList.value } : {}),
       report: { notes: reportForm.notes, completed_on: reportForm.completedOn || null, signed_by: reportForm.signedBy },
     }
@@ -865,6 +869,7 @@ export function useWorkOrderEditor() {
     postList,
     crewList,
     canTickPost,
+    workshopHours,
     route,
     router,
     id,

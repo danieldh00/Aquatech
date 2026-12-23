@@ -51,7 +51,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $vat_cents
  * @property int $total_cents
  * @property array{vat?: list<array{rate: int, excl_cents: int, vat_cents: int}>, categories?: list<array{group: string, rate: int, excl_cents: int, vat_cents: int}>} $vat_breakdown
- * @property array{quote_number?: string, amount_cents?: int}|null $deposit
+ * @property array{quote_number?: string, amount_cents?: int, instalment_id?: string}|null $deposit
  * @property bool $stock_booked
  * @property string|null $paid_via
  * @property CarbonImmutable|null $finalized_at

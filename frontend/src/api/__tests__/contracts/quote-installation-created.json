@@ -54,6 +54,7 @@
         "cents": 0
     },
     "deposit_amount_cents": 0,
+    "payment_plan": null,
     "plan_id": null,
     "plan_title": null,
     "subtotal_cents": 50698,
@@ -106,6 +107,7 @@
             "base_unit_price_cents": 50698,
             "minutes_hundredths": null,
             "time_manual": false,
+            "prefab": false,
             "post": {
                 "kind": "materiaal_werk",
                 "situation": null,
@@ -135,6 +137,7 @@
                         "choice": null,
                         "per_unit_hundredths": null,
                         "hidden": false,
+                        "prefab": false,
                         "quantity": "1"
                     },
                     {
@@ -154,6 +157,7 @@
                         "choice": null,
                         "per_unit_hundredths": null,
                         "hidden": false,
+                        "prefab": false,
                         "quantity": "1"
                     }
                 ],
@@ -196,6 +200,7 @@
     "installation": {
         "hourly_rate_cents": null,
         "correction_bp": 0,
+        "workshop_minutes_hundredths": null,
         "travel": {
             "mode": "niet",
             "km_hundredths": null,
@@ -211,6 +216,13 @@
         },
         "unplaced": [],
         "result": {
+            "planning": {
+                "onsite_minutes_hundredths": 1234,
+                "travel_minutes_hundredths": 0,
+                "total_minutes_hundredths": 1234,
+                "days": 1,
+                "installers": 1
+            },
             "loose": null,
             "travel": {
                 "days": 1,

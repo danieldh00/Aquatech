@@ -106,6 +106,17 @@ final class WorkOrdersTest extends TestCase
         $this->getJson('/api/worklog?from=2025-01-01&to=2026-12-31')->assertUnprocessable()->assertJsonValidationErrors('to');
     }
 
+    /** An empty title is allowed: the work order is then called "Werkorder" (Melding: TAK-0433). */
+    public function test_an_empty_title_becomes_werkorder(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $made = $this->postJson('/api/workorders', ['title' => ''])->assertCreated()->assertJsonPath('title', 'Werkorder');
+        $url = '/api/workorders/'.$this->id($made);
+        $this->putJson($url, ['title' => 'Reparatie'])->assertOk()->assertJsonPath('title', 'Reparatie');
+        $this->putJson($url, ['title' => ''])->assertOk()->assertJsonPath('title', 'Werkorder');
+    }
+
     public function test_the_year_of_the_number_is_the_dutch_year(): void
     {
         $this->actingAs(User::factory()->admin()->create());

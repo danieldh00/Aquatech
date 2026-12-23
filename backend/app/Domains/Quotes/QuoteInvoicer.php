@@ -11,6 +11,7 @@ use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\QuoteDeposits;
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Quotes\Installation\PostContents;
+use App\Domains\Quotes\Instalments\QuoteInstalment;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\QuoteOrderPlacer;
 use App\Domains\WorkOrders\WorkOrderExtras;
@@ -144,11 +145,12 @@ final class QuoteInvoicer
         }
         // A quote without orders deducts every open deposit as before; next to orders never more than this invoice holds.
         $open = $this->deposits->open($full->id);
+        $minus = QuoteInstalment::query()->where('quote_id', $full->id)->exists() ? 'instalment_minus' : 'deposit_minus';
         $deductions = QuoteDeposits::lines(
             $open,
             $withOrders ? $base : array_fill_keys(array_column($open, 'rate'), PHP_INT_MAX),
             false,
-            static fn (int $rate): string => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $rate]),
+            static fn (int $rate): string => QuoteText::get($english ? $minus.'_en' : $minus, ['number' => $full->number, 'rate' => $rate]),
             // Without a discount the base per rate is the real one: the deduction can then drop the total by exactly the deposit.
             $withOrders || ($full->discount_bp === 0 && $full->discount_cents === 0) ? $base : null,
         );
@@ -244,20 +246,34 @@ final class QuoteInvoicer
                 }
             }
             $full = $this->book->fresh($locked->id);
-            $english = $full->language === 'en';
-            $lines = [];
-            foreach (QuoteMath::depositSplit($amount, $full->vat_breakdown['vat'] ?? []) as $part) {
-                $lines[] = [
-                    'description' => QuoteText::get($english ? 'deposit_line_en' : 'deposit_line', ['number' => $full->number, 'rate' => $part['rate']]),
-                    // In prices incl. VAT: the invoice and the payment link say exactly the agreed amount (TAK-0192, F-03).
-                    'quantity_hundredths' => 100, 'unit_price_cents' => $part['gross_cents'], 'vat_rate' => $part['rate'], 'revenue_group' => 'overig',
-                ];
-            }
+            $key = $full->language === 'en' ? 'deposit_line_en' : 'deposit_line';
 
-            return $this->invoices->create([...$this->head($full), 'prices_incl' => true, 'lines' => $lines], [
-                'source' => 'offerte', 'quote_id' => $full->id, 'deposit' => ['quote_number' => $full->number, 'amount_cents' => $amount],
-            ], $userId)->id;
+            return $this->partInvoice(
+                $full, QuoteMath::depositSplit($amount, $full->vat_breakdown['vat'] ?? []),
+                static fn (int $rate): string => QuoteText::get($key, ['number' => $full->number, 'rate' => $rate]),
+                ['quote_number' => $full->number, 'amount_cents' => $amount], $userId,
+            );
         });
+    }
+
+    /**
+     * An invoice that asks a part of the quote before the final invoice, as a draft: the deposit or an instalment. In prices
+     * incl. VAT, so the invoice and the payment link say exactly the agreed amount (TAK-0192, F-03).
+     *
+     * @param  list<array{rate: int, gross_cents: int, ...}>  $parts
+     * @param  callable(int): string  $description  the text of the line for a VAT rate
+     * @param  array{quote_number: string, amount_cents: int, instalment_id?: string}  $deposit
+     *
+     * @throws InvoiceRefused
+     */
+    public function partInvoice(Quote $full, array $parts, callable $description, array $deposit, ?string $userId): string
+    {
+        $lines = array_map(static fn (array $part): array => [
+            'description' => $description($part['rate']),
+            'quantity_hundredths' => 100, 'unit_price_cents' => $part['gross_cents'], 'vat_rate' => $part['rate'], 'revenue_group' => 'overig',
+        ], $parts);
+
+        return $this->invoices->create([...$this->head($full), 'prices_incl' => true, 'lines' => $lines], ['source' => 'offerte', 'quote_id' => $full->id, 'deposit' => $deposit], $userId)->id;
     }
 
     /**
@@ -283,7 +299,17 @@ final class QuoteInvoicer
                 $invoiceId = $existing['id'];
             }
         }
-        $invoice = $this->invoices->fresh($invoiceId ?? $this->depositInvoice($quote, $actor?->id));
+        $this->deliver($invoiceId ?? $this->depositInvoice($quote, $actor?->id), $actor);
+    }
+
+    /**
+     * Makes a deposit or instalment invoice final and mails it. A second try goes on where the first one stopped.
+     *
+     * @throws InvoiceRefused
+     */
+    public function deliver(string $invoiceId, ?User $actor): void
+    {
+        $invoice = $this->invoices->fresh($invoiceId);
         $final = $invoice->isDraft() ? $this->lifecycle->finalize($invoice, $actor) : $invoice;
         $to = (string) ($final->customer['email'] ?? '');
         if ($final->sent_at === null && $to !== '' && $this->sender->canSend()) {
