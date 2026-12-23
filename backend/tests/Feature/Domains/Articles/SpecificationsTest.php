@@ -284,6 +284,28 @@ final class SpecificationsTest extends TestCase
         $this->assertFalse(Article::query()->where('code', 'NIEUW-1')->exists());
     }
 
+    public function test_a_number_cell_keeps_its_decimals_and_typed_text_keeps_the_thousands(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $category = $this->category('Tanks', 'Druktanks');
+        $volume = $this->attribute('Inhoud', SpecAttribute::NUMBER, 'l');
+        $category->getConnection()->table('category_spec_attributes')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $category->tenant_id, 'category_id' => $category->id,
+            'spec_attribute_id' => $volume->id, 'position' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $tank = $this->article('TANK-1', $category);
+        $this->article('TANK-2', $category);
+        ArticleSpecValue::query()->create(['article_id' => $tank->id, 'spec_attribute_id' => $volume->id, 'values' => ['1.125']]);
+
+        $download = (string) $this->get("/api/articles/specs/export?category_id={$category->id}")->assertOk()->getContent();
+        $this->postJson('/api/articles/specs/import', ['file' => UploadedFile::fake()->createWithContent('specificaties.xlsx', $download)])->assertOk()
+            ->assertJsonPath('change_count', 0)->assertJsonPath('error_count', 0);
+
+        $typed = (new XlsxWriter)->build([['name' => 'Specificaties', 'header' => ['Artikelcode', 'Inhoud (l)'], 'rows' => [['TANK-1', 2.375], ['TANK-2', '1.125']]]]);
+        $this->postJson('/api/articles/specs/import', ['file' => UploadedFile::fake()->createWithContent('specificaties.xlsx', $typed)])->assertOk()
+            ->assertJsonPath('changes.0.new', '2,375 l')->assertJsonPath('changes.1.new', '1.125 l');
+    }
+
     /**
      * Saves a model in another organisation.
      *

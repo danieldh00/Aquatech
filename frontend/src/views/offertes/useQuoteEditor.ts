@@ -41,13 +41,14 @@ import {
 import { DEFAULT_KIND } from '@/api/quote-installation'
 import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import { createCustomer } from '@/api/klanten'
-import { inputToNumber, newKey, postForm, postToSend, type PostForm } from './installation-form'
+import { hasUnreadablePost, inputToNumber, newKey, numberError, postForm, type PostForm, postToSend } from './installation-form'
 import { quoteWorkbook } from './quote-excel'
 import { useInstallation } from './useInstallation'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
+import { inputToBp, inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
@@ -260,13 +261,18 @@ export function useQuoteEditor() {
     return parseDiscount(line.discount) === undefined ? 'Typ een percentage (10%) of een bedrag per stuk (2,50).' : undefined
   }
 
-  /** Reads a price typed with or without a minus sign. */
+  /** A typed price, with or without a minus sign, in cents; a text that cannot be read stops saving (hasUnreadable). */
   function priceCents(text: string): number {
-    const trimmed = text.trim()
-    const negative = trimmed.startsWith('-')
-    const cents = inputToCents(negative ? trimmed.slice(1) : trimmed)
-    if (typeof cents !== 'number') return 0
-    return negative ? -cents : cents
+    return inputToHundredths(text) ?? 0
+  }
+
+  /** The discount or deposit as typed: cents for an amount, basis points for a percentage; undefined when unreadable. */
+  function readAmount(text: string, type: string): number | null | undefined {
+    return type === 'amount' ? inputToCents(text) : inputToBp(text)
+  }
+
+  function amountError(text: string, type: string): string | undefined {
+    return readAmount(text, type) === undefined ? UNREADABLE_NUMBER : undefined
   }
 
   /** The lines that go to the server: with a description, or a post, which would lose its parts and hours. */
@@ -274,9 +280,8 @@ export function useQuoteEditor() {
 
   /** The form as a draft for the API; prices, discount and deposit as whole cents or basis points. */
   function draft(): Draft {
-    const discount = Math.max(0, priceCents(form.discount_value))
-    const deposit = Math.max(0, priceCents(form.deposit_value))
-    const days = Number.parseInt(form.payment_days, 10)
+    const discount = readAmount(form.discount_value, form.discount_type) ?? 0
+    const deposit = readAmount(form.deposit_value, form.deposit_type) ?? 0
     return {
       kind: form.kind,
       ...(form.kind === 'installatie' ? { installation: installation.draftInstallation() } : {}),
@@ -298,7 +303,7 @@ export function useQuoteEditor() {
       discount_bp: form.discount_type === 'amount' ? 0 : discount,
       discount_cents: form.discount_type === 'amount' ? discount : 0,
       discount_note: form.discount_note || null,
-      payment_days: Number.isInteger(days) ? days : null,
+      payment_days: inputToInt(form.payment_days) ?? null,
       language: form.language === 'en' ? 'en' : 'nl',
       vat_reverse_charge: form.vat_reverse_charge,
       layout: form.layout === 'totaal' ? 'totaal' : 'specificatie',
@@ -347,7 +352,7 @@ export function useQuoteEditor() {
     // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
     clearTimeout(autosaveTimer)
     const leaving = quote.value
-    if (leaving !== null && leaving.id !== id && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(leaving.id, draft()).catch(() => undefined)
+    if (leaving !== null && leaving.id !== id && hasUnsavedChanges() && !hasUnreadable()) void updateQuote(leaving.id, draft()).catch(() => undefined)
     notice.value = null
     if (id === 'nieuw') {
       // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
@@ -457,6 +462,10 @@ export function useQuoteEditor() {
   }
 
   async function saveAsTemplate(): Promise<void> {
+    if (hasUnreadable()) {
+      templating.error.value = 'Verbeter eerst het getal dat niet te lezen is.'
+      return
+    }
     const current = draft()
     // Posts have their own templates (Beheer > Installatiesjablonen); here they would come back without their content.
     const plain = current.lines.filter((line) => line.section !== 'post' && !line.post)
@@ -526,16 +535,23 @@ export function useQuoteEditor() {
     autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
   }
 
-  /** True when a Korting field cannot be read; saving then would drop the discount and keep the full price. */
-  function hasDiscountError(): boolean {
-    return lines.value.some((line) => discountError(line) !== undefined)
+  /** True when a number cannot be read; saving would then turn the price into 0 or drop the discount. */
+  function hasUnreadable(): boolean {
+    if (inputToInt(form.payment_days) === undefined) return true
+    if (amountError(form.discount_value, form.discount_type) !== undefined || amountError(form.deposit_value, form.deposit_type) !== undefined) return true
+    if (form.kind === 'installatie' && installation.hasUnreadable()) return true
+    return filledLines.value.some((line) => discountError(line) !== undefined || numberError(line.quantity, 'quantity') !== undefined || numberError(line.price, 'signed') !== undefined
+      || (form.kind === 'installatie' && (numberError(line.minutes) !== undefined || (line.post !== null && hasUnreadablePost(line.post)))))
   }
 
   async function autosave(): Promise<void> {
     const current = quote.value
     if (current === null || !hasUnsavedChanges()) return
     // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
-    if (hasDiscountError()) return
+    if (hasUnreadable()) {
+      saveState.value = 'Niet opgeslagen: een getal is niet te lezen'
+      return
+    }
     if (saving.busy.value) {
       scheduleAutosave()
       return
@@ -563,7 +579,7 @@ export function useQuoteEditor() {
     clearTimeout(autosaveTimer)
     const current = quote.value
     // Changes still waiting for the autosave are sent before the screen goes away.
-    if (current !== null && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(current.id, draft()).catch(() => undefined)
+    if (current !== null && hasUnsavedChanges() && !hasUnreadable()) void updateQuote(current.id, draft()).catch(() => undefined)
     installation.stopTravel()
     clearTimeout(previewTimer)
     clearTimeout(customerTimer)
@@ -1006,6 +1022,7 @@ export function useQuoteEditor() {
     templateLineOf,
     discountToInput,
     parseDiscount,
+    amountError,
     discountError,
     priceCents,
     filledLines,
@@ -1031,7 +1048,7 @@ export function useQuoteEditor() {
     saveState,
     hasUnsavedChanges,
     scheduleAutosave,
-    hasDiscountError,
+    hasUnreadable,
     autosave,
     totals,
     sectionAmount,

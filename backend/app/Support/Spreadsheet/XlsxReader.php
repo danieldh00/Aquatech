@@ -20,8 +20,10 @@ final class XlsxReader
     private const string NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
     /**
-     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>} the header row and the
-     *                                                                                         following non-empty rows; `line` is the Excel row number
+     * The header row and the following non-empty rows; `line` is the Excel row number. `numbers` lists per line the columns
+     * that Excel stored as a number: their text always has a decimal point ("1.125"), unlike a number typed as text.
+     *
+     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>, numbers: array<int, list<int>>}
      */
     public function read(string $bytes): array
     {
@@ -38,6 +40,7 @@ final class XlsxReader
         $shared = $sharedXml === null ? [] : $this->sharedStrings($sharedXml);
 
         $table = [];
+        $numbers = [];
         $sheet = $this->xml($sheetXml);
         $sheet->registerXPathNamespace('m', self::NS);
         $rows = $sheet->xpath('//m:sheetData/m:row') ?: [];
@@ -48,6 +51,7 @@ final class XlsxReader
                 throw new SpreadsheetException('Hoogstens '.self::MAX_ROWS.' regels per keer; splits het bestand.');
             }
             $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared)];
+            $numbers[$line] = $this->numberColumns($row);
         }
 
         $header = array_shift($table);
@@ -64,7 +68,7 @@ final class XlsxReader
             }
         }
 
-        return ['headers' => $header['cells'], 'rows' => $rowsOut];
+        return ['headers' => $header['cells'], 'rows' => $rowsOut, 'numbers' => $numbers];
     }
 
     /** The path of the first sheet in the workbook (not always sheet1.xml). */
@@ -120,6 +124,32 @@ final class XlsxReader
     private function cells(SimpleXMLElement $row, array $shared): array
     {
         $cells = [];
+        foreach ($this->cellsByColumn($row) as $index => $cell) {
+            $cells = array_pad($cells, $index, '');
+            $cells[$index] = $this->cellText($cell, $shared);
+        }
+
+        return array_values($cells);
+    }
+
+    /**
+     * The columns of a row whose cell is a number (no type, or type "n").
+     *
+     * @return list<int>
+     */
+    private function numberColumns(SimpleXMLElement $row): array
+    {
+        return array_keys(array_filter($this->cellsByColumn($row), static fn (SimpleXMLElement $cell): bool => in_array((string) ($cell['t'] ?? 'n'), ['', 'n'], true)));
+    }
+
+    /**
+     * The cells of a row by zero-based column, within the column limit.
+     *
+     * @return array<int, SimpleXMLElement>
+     */
+    private function cellsByColumn(SimpleXMLElement $row): array
+    {
+        $cells = [];
         $position = 0;
         $row->registerXPathNamespace('m', self::NS);
         foreach ($row->xpath('m:c') ?: [] as $cell) {
@@ -128,12 +158,11 @@ final class XlsxReader
             if ($index >= self::MAX_COLUMNS) {
                 continue;
             }
-            $cells = array_pad($cells, $index, '');
-            $cells[$index] = $this->cellText($cell, $shared);
+            $cells[$index] = $cell;
             $position = $index + 1;
         }
 
-        return array_values($cells);
+        return $cells;
     }
 
     /**

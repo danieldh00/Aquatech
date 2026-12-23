@@ -10,7 +10,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { centsToInput, numberToInput } from '@/utils/money'
 import {
-  blankInstallation, blankPart, blankPost, countsTime, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
+  blankInstallation, blankPart, blankPost, countsTime, hasUnreadableInstallation, helperForm, inputToNumber, installationForm, installationToSend, newKey, NO_ROW, postForm,
   type InstallationForm, type PartForm, type PostForm,
 } from './installation-form'
 import type { LineForm } from './useQuoteEditor'
@@ -113,6 +113,7 @@ export function useInstallation(host: Host) {
 
   async function addFromTemplate(): Promise<void> {
     const quantity = inputToNumber(templateQuantity.value)
+    if (quantity === null) working.error.value = 'Typ een geldig aantal eenheden.'
     if (templateChoice.value === '' || quantity === null) return
     await working.run(async () => {
       const made = await postFromTemplate(templateChoice.value, { quantity: String(quantity / 100), customer_id: form.customer_id })
@@ -467,6 +468,7 @@ export function useInstallation(host: Host) {
   return {
     work, working, isInstallation, seesCrew, canSaveTimes, settings, templates, result, fillInstallation,
     draftInstallation: () => installationToSend(work, seesCrew.value),
+    hasUnreadable: () => hasUnreadableInstallation(work, seesCrew.value),
     openPosts, togglePost, calcOf, addPost, addLabourPost, templateChoice, templateQuantity, addFromTemplate, copyPost, setPostKind, typeExpected, resetExpected,
     addPart, addArticle, articleFields, removePart, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
     selected, selectedParts, toggleSelected, placeOptions, place, movePart, splitPart, linkArticle, suggestPlaces,

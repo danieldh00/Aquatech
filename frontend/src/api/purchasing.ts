@@ -479,16 +479,6 @@ export function formatQuantity(quantity: string): string {
   return quantity.replace('.', ',')
 }
 
-/**
- * A typed quantity ("2,5") as the API expects it ("2.5"). Gives undefined for anything that is not a number above 0
- * with at most 4 decimals, so the form can say so. Only reading input, no arithmetic.
- */
-export function inputToQuantity(text: string): string | undefined {
-  const value = text.trim().replace(',', '.')
-  if (!/^\d{1,9}(\.\d{1,4})?$/.test(value)) return undefined
-  return /^0+(\.0+)?$/.test(value) ? undefined : value
-}
-
 const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium' })
 
 /** A moment (ISO) or a day ("2026-12-12") as a Dutch date; empty shows a dash. */

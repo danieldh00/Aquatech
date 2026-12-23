@@ -16,7 +16,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
-import { newKey } from './installation-form'
+import { hasUnreadableHelper, newKey, numberError } from './installation-form'
 import QuoteTextsCard from './QuoteTextsCard.vue'
 import './quotes.css'
 import { settingsForm, settingsToSend, type QuoteSettingsForm } from './settings-form'
@@ -47,6 +47,12 @@ async function save(): Promise<void> {
   const current = form.value
   if (current === null) return
   saved.value = false
+  // The message is at the field.
+  if ([current.hourly_rate, current.hourly_cost, current.call_out, current.min_margin, current.markup, current.km_rate, current.travel_rate, current.day_hours].some((text) => numberError(text) !== undefined)
+    || hasUnreadableHelper(current.helpers)) {
+    submit.error.value = 'Verbeter eerst het getal dat niet te lezen is.'
+    return
+  }
   saved.value = await submit.run(async () => {
     fill(await saveQuoteSettings(settingsToSend(current)))
   })
@@ -133,7 +139,7 @@ function addHelper(): void {
               v-if="can('gegevens.projectbedragen')"
               v-slot="{ id, describedBy, invalid }"
               label="Uurtarief hoofdmonteur (excl. btw)"
-              :error="submit.fieldError('hourly_rate_cents')"
+              :error="numberError(form.hourly_rate) ?? submit.fieldError('hourly_rate_cents')"
             >
               <UiInput
                 :id="id"
@@ -147,7 +153,7 @@ function addHelper(): void {
               v-if="can('gegevens.nacalculatie')"
               v-slot="{ id, describedBy, invalid }"
               label="Kostprijs per uur"
-              :error="submit.fieldError('hourly_cost_cents')"
+              :error="numberError(form.hourly_cost) ?? submit.fieldError('hourly_cost_cents')"
             >
               <UiInput
                 :id="id"
@@ -161,7 +167,7 @@ function addHelper(): void {
               v-if="can('gegevens.projectbedragen')"
               v-slot="{ id, describedBy, invalid }"
               label="Voorrijkosten"
-              :error="submit.fieldError('call_out_cents')"
+              :error="numberError(form.call_out) ?? submit.fieldError('call_out_cents')"
             >
               <UiInput
                 :id="id"
@@ -176,7 +182,7 @@ function addHelper(): void {
               v-slot="{ id, describedBy, invalid }"
               label="Minimale marge (%)"
               hint="0 = geen waarschuwing"
-              :error="submit.fieldError('min_margin_bp')"
+              :error="numberError(form.min_margin) ?? submit.fieldError('min_margin_bp')"
             >
               <UiInput
                 :id="id"
@@ -190,7 +196,7 @@ function addHelper(): void {
               v-if="can('gegevens.marges')"
               v-slot="{ id, describedBy, invalid }"
               label="Opslag op materiaal (%)"
-              :error="submit.fieldError('markup_bp')"
+              :error="numberError(form.markup) ?? submit.fieldError('markup_bp')"
             >
               <UiInput
                 :id="id"
@@ -233,7 +239,7 @@ function addHelper(): void {
               v-slot="{ id, describedBy, invalid }"
               label="Prijs per km (excl. btw)"
               hint="Leeg = nog geen reiskosten berekenen"
-              :error="submit.fieldError('km_rate_cents')"
+              :error="numberError(form.km_rate) ?? submit.fieldError('km_rate_cents')"
             >
               <UiInput
                 :id="id"
@@ -248,7 +254,7 @@ function addHelper(): void {
               v-slot="{ id, describedBy, invalid }"
               label="Uurtarief reistijd"
               hint="Leeg = uurtarief hoofdmonteur"
-              :error="submit.fieldError('travel_rate_cents')"
+              :error="numberError(form.travel_rate) ?? submit.fieldError('travel_rate_cents')"
             >
               <UiInput
                 :id="id"
@@ -261,7 +267,7 @@ function addHelper(): void {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Uren per werkdag"
-              :error="submit.fieldError('day_hours_hundredths')"
+              :error="numberError(form.day_hours) ?? submit.fieldError('day_hours_hundredths')"
             >
               <UiInput
                 :id="id"
@@ -342,22 +348,26 @@ function addHelper(): void {
               />
             </UiField>
             <UiField
-              v-slot="{ id }"
+              v-slot="{ id, invalid }"
               label="Kosten per uur"
+              :error="numberError(helper.rate)"
             >
               <UiInput
                 :id="id"
                 v-model="helper.rate"
+                :invalid="invalid"
                 inputmode="decimal"
               />
             </UiField>
             <UiField
-              v-slot="{ id }"
+              v-slot="{ id, invalid }"
               label="Tempo (%)"
+              :error="numberError(helper.tempo, 'whole')"
             >
               <UiInput
                 :id="id"
                 v-model="helper.tempo"
+                :invalid="invalid"
                 inputmode="numeric"
               />
             </UiField>

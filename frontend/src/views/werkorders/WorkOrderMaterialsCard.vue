@@ -5,13 +5,13 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
-import { formatHundredths, postSummary, type PlannedMaterial, type WorkPost } from '@/api/workorders'
-import { centsToInput, inputToCents } from '@/utils/money'
+import { postSummary, type PlannedMaterial, type WorkPost } from '@/api/workorders'
 import WorkOrderArticleSearch from './WorkOrderArticleSearch.vue'
+import WorkOrderNumber from './WorkOrderNumber.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Materialen of the work order: the planned material, per installation post when the quote has posts (ADR 0172). */
-const { addPlannedMaterial, canPrice, canTickPost, hoursOf, materialList, pickedCount, postList, removePlannedMaterial, saving, toggleDone, workOrder } = useWorkOrderEditorContext()
+const { addPlannedMaterial, canPrice, canTickPost, materialList, pickedCount, postList, removePlannedMaterial, saving, toggleDone, workOrder } = useWorkOrderEditorContext()
 
 /** A loose line on a work order without a quote has no price of its own yet; anything else is priced by the article, quote or order. */
 function priced(material: PlannedMaterial): boolean {
@@ -96,21 +96,20 @@ const groups = computed<{ id: string; post: WorkPost | null; lines: PlannedMater
               class="wo-mat__price"
             >
               €
-              <UiInput
-                :model-value="centsToInput(material.unit_price_cents)"
-                inputmode="decimal"
+              <WorkOrderNumber
+                v-model="material.unit_price_cents"
+                money
+                nullable
                 :aria-label="`Prijs excl. btw ${material.description}`"
                 placeholder="Prijs excl. btw"
-                @change="material.unit_price_cents = inputToCents(($event.target as HTMLInputElement).value) ?? null"
               />
             </span>
           </div>
-          <UiInput
-            :model-value="formatHundredths(material.quantity_hundredths)"
-            inputmode="decimal"
+          <WorkOrderNumber
+            :model-value="material.quantity_hundredths"
             class="wo-hours"
             aria-label="Aantal"
-            @update:model-value="material.quantity_hundredths = Math.round((hoursOf($event) ?? 0) * 100)"
+            @update:model-value="material.quantity_hundredths = $event ?? 0"
           />
           <UiInput
             v-model="material.unit"

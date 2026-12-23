@@ -351,6 +351,31 @@ describe('Offertes', () => {
     expect(calls).toContain('PUT /api/quotes/settings')
     expect(wrapper.text()).toContain('Opgeslagen.')
   })
+
+  it('says at the field that a quantity cannot be read, saves nothing, and reads "1.250" as a thousand', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const quantity = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '1,5')
+    await quantity?.setValue('veel')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
+    expect(wrapper.text()).toContain('een getal is niet te lezen')
+    expect(quantity?.attributes('aria-invalid')).toBe('true')
+
+    await quantity?.setValue('1.250')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ lines: [{ quantity: '1250' }] })
+  })
 })
 
 describe('OpenbareOfferteView', () => {

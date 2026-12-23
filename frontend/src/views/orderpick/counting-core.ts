@@ -1,5 +1,6 @@
 import type { CountLine } from '@/api/blind-counts'
 import { scanMatches } from '@/api/orderpick'
+import { readNumber } from '@/utils/number-input'
 
 /**
  * The rules of blind counting on the screen (no DOM, no network): a typed quantity, loose pieces plus packagings added
@@ -11,7 +12,8 @@ export const MAX_COUNT = 1_000_000
 /** A typed quantity: 0 or more, three decimals, a comma is accepted; an empty input is not 0 (null). */
 export function parseQuantity(value: string | number | null | undefined): number | null {
   if (value === null || value === undefined || String(value).trim() === '') return null
-  const wanted = Number(String(value).trim().replace(',', '.'))
+  // A number field hands over a number; only typed text needs reading.
+  const wanted = typeof value === 'number' ? value : Number(readNumber(value) ?? Number.NaN)
   if (!Number.isFinite(wanted) || wanted < 0 || wanted > MAX_COUNT) return null
   return Math.round(wanted * 1000) / 1000
 }

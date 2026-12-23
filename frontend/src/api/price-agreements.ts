@@ -1,5 +1,7 @@
 import * as z from 'zod/mini'
 
+import { inputToBp } from '@/utils/number-input'
+
 import { api, type ApiClient } from './http'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
@@ -49,15 +51,15 @@ export function deletePriceGroup(id: string, moveTo: string | null, client: ApiC
  * Null when the text is not a percentage within the bounds.
  */
 export function parseAdjustment(text: string): number | null | undefined {
-  const clean = text.trim().replace(/−/g, '-').replace(/%/g, '').replace(/,/g, '.').trim()
+  const clean = text.trim().replace(/−/g, '-').replace(/%/g, '').trim()
   if (clean === '') return undefined
   const surcharge = clean.startsWith('+')
   const digits = clean.replace(/^[+-]/, '').trim()
   // A lone sign ("-" or "+") is unfinished input, not 0.
   if (digits === '') return null
-  const value = Number(digits)
-  if (!Number.isFinite(value) || value < 0) return null
-  const bp = Math.round(value * 100) * (surcharge ? 1 : -1)
+  const value = inputToBp(digits)
+  if (value === null || value === undefined) return null
+  const bp = value * (surcharge ? 1 : -1)
   if (bp === 0) return 0
   return bp >= MIN_BP && bp <= MAX_BP ? bp : null
 }
@@ -159,11 +161,8 @@ export function checkCustomerPrices(customerId: string, codes: string[], client:
 
 /** A typed positive percentage ("12,5") in basis points, or null when it is not a number from 0,01 up to `max`. */
 export function parsePercent(text: string, max: number): number | null {
-  const clean = text.trim().replace(/%/g, '').replace(/,/g, '.').trim()
-  const value = Number(clean)
-  if (clean === '' || !Number.isFinite(value)) return null
-  const bp = Math.round(value * 100)
-  return bp >= 1 && bp <= max ? bp : null
+  const bp = inputToBp(text)
+  return typeof bp === 'number' && bp >= 1 && bp <= max ? bp : null
 }
 
 /** Article codes typed with commas, spaces or new lines, without doubles, in capitals. */

@@ -412,12 +412,6 @@ export function percentLabel(basisPoints: number): string {
   return `${(basisPoints / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })}%`
 }
 
-/** A typed Dutch percentage ("12,5") as basis points, or null when it is not a number. */
-export function parsePercent(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'))
-  return text.trim() === '' || !Number.isFinite(value) ? null : Math.round(value * 100)
-}
-
 /** First data of the Klanten screen: the first page without filters. */
 export const customersPreload = preloaded(() => fetchCustomers())
 

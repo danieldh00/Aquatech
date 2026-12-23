@@ -8,6 +8,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents } from '@/utils/money'
 import { useQuoteEditorContext } from './useQuoteEditor'
+import { numberError } from './installation-form'
 
 /** "Ploeg": who really does the job and what that costs. Never in the price; only for whoever sees the nacalculatie. */
 const { installation, locked } = useQuoteEditorContext()
@@ -46,32 +47,38 @@ const priceKinds = [{ value: 'vast', label: 'Vast bedrag' }, { value: 'uur', lab
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Kosten per uur"
+        :error="numberError(helper.rate)"
       >
         <UiInput
           :id="id"
           v-model="helper.rate"
+          :invalid="invalid"
           inputmode="decimal"
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Tempo (%)"
+        :error="numberError(helper.tempo, 'whole')"
       >
         <UiInput
           :id="id"
           v-model="helper.tempo"
+          :invalid="invalid"
           inputmode="numeric"
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Dagen (leeg = alle)"
+        :error="numberError(helper.days, 'whole')"
       >
         <UiInput
           :id="id"
           v-model="helper.days"
+          :invalid="invalid"
           inputmode="numeric"
         />
       </UiField>
@@ -110,32 +117,38 @@ const priceKinds = [{ value: 'vast', label: 'Vast bedrag' }, { value: 'uur', lab
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         :label="company.hourly ? 'Tarief per uur' : 'Bedrag excl.'"
+        :error="numberError(company.amount)"
       >
         <UiInput
           :id="id"
           v-model="company.amount"
+          :invalid="invalid"
           inputmode="decimal"
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Uren overgenomen"
+        :error="numberError(company.hours)"
       >
         <UiInput
           :id="id"
           v-model="company.hours"
+          :invalid="invalid"
           inputmode="decimal"
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Reiskosten"
+        :error="numberError(company.travel)"
       >
         <UiInput
           :id="id"
           v-model="company.travel"
+          :invalid="invalid"
           inputmode="decimal"
         />
       </UiField>

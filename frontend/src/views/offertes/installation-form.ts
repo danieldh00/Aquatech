@@ -1,5 +1,6 @@
 import type { Choice, Company, DraftInstallation, Helper, Installation, Part, Post, PostKind } from '@/api/quote-installation'
 import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
+import { inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 
 /**
@@ -100,8 +101,26 @@ export function formatHours(minutesHundredths: number): string {
   return (minutesHundredths / 6000).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
+/** The numbers of the quote form: a quantity, an amount or time, either with a sign, or a whole number. */
+type NumberKind = 'quantity' | 'amount' | 'signed' | 'correction' | 'whole'
+
+const READERS: Record<NumberKind, (text: string) => unknown> = {
+  quantity: inputToQuantity,
+  amount: inputToCents,
+  signed: inputToHundredths,
+  correction: (text) => inputToHundredths(text.replace(/[+%]/g, '')),
+  whole: inputToInt,
+}
+
+/** The message under a number field whose text cannot be read; nothing is saved while there is one. */
+export function numberError(text: string, kind: NumberKind = 'amount'): string | undefined {
+  return READERS[kind](text) === undefined ? UNREADABLE_NUMBER : undefined
+}
+
+const anyUnreadable = (fields: [text: string, kind?: NumberKind][]): boolean => fields.some(([text, kind]) => numberError(text, kind) !== undefined)
+
 function whole(text: string): number | null {
-  return /^\d{1,4}$/.test(text.trim()) ? Number(text.trim()) : null
+  return inputToInt(text) ?? null
 }
 
 const text = (value: string): string | null => (value.trim() === '' ? null : value)
@@ -135,6 +154,11 @@ export function blankPart(kind: PartForm['kind']): PartForm {
     key: newKey(), kind, article_id: null, code: '', description: '', quantity: '1', unit: '', price: '', price_manual: kind !== 'artikel',
     minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null, ...NO_ROW,
   }
+}
+
+/** Whether a part that is sent holds a number that cannot be read. */
+export function hasUnreadablePart(parts: PartForm[]): boolean {
+  return parts.some((part) => part.description.trim() !== '' && anyUnreadable([[part.quantity, 'quantity'], [part.price], [part.minutes]]))
 }
 
 /** The parts to send: a part without a description is not filled in yet. */
@@ -198,6 +222,11 @@ export function hasOpenChoice(post: PostForm): boolean {
   return post.rows.some((row) => post.choices.some((choice) => !post.parts.some((part) => part.row === row.key && part.choice === choice.key)))
 }
 
+export function hasUnreadablePost(post: PostForm): boolean {
+  return anyUnreadable([[post.quantity, 'quantity'], [post.unit_minutes], [post.expected], [post.amount], ...post.rows.map((row): [string] => [row.quantity])])
+    || hasUnreadablePart(post.parts)
+}
+
 export function postToSend(post: PostForm): Post {
   const expected = inputToHours(post.expected, post.expected_stored)
   return {
@@ -221,6 +250,10 @@ export function postToSend(post: PostForm): Post {
 
 export function helperForm(helper: Helper): HelperForm {
   return { key: helper.key, name: helper.name, rate: centsToInput(helper.cost_rate_cents), tempo: String(helper.tempo_pct), days: helper.days === null ? '' : String(helper.days) }
+}
+
+export function hasUnreadableHelper(helpers: HelperForm[]): boolean {
+  return helpers.some((helper) => helper.name.trim() !== '' && anyUnreadable([[helper.rate], [helper.tempo, 'whole'], [helper.days, 'whole']]))
 }
 
 export function helpersToSend(helpers: HelperForm[]): Helper[] {
@@ -261,6 +294,13 @@ export function installationForm(source: Installation | DraftInstallation | null
     companies: (source.own_crew?.companies ?? []).map(companyForm),
     unplaced: source.unplaced.map(partForm),
   }
+}
+
+export function hasUnreadableInstallation(form: InstallationForm, withCrew: boolean): boolean {
+  return anyUnreadable([[form.hourly_rate], [form.correction, 'correction'], [form.km], [form.travel_hours], [form.installers, 'whole'], [form.days, 'whole'], [form.vans, 'whole']])
+    || hasUnreadablePart(form.unplaced)
+    || (withCrew && (hasUnreadableHelper(form.helpers)
+      || form.companies.some((company) => company.name.trim() !== '' && anyUnreadable([[company.amount], [company.hours], [company.travel]]))))
 }
 
 /** `withCrew` only for whoever may see the internal cost; the server leaves the crew alone otherwise. */

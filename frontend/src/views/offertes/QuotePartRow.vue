@@ -7,7 +7,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
-import { formatHours, inputToNumber, type PartForm } from './installation-form'
+import { formatHours, inputToNumber, numberError, type PartForm } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, never for the customer. */
@@ -65,12 +65,14 @@ function split(): void {
         />
       </UiField>
       <UiField
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Aantal"
+        :error="numberError(part.quantity, 'quantity')"
       >
         <UiInput
           :id="id"
           :model-value="part.quantity"
+          :invalid="invalid"
           inputmode="decimal"
           @update:model-value="typeQuantity"
         />
@@ -86,24 +88,28 @@ function split(): void {
       </UiField>
       <UiField
         v-if="part.kind !== 'arbeid'"
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Prijs excl."
+        :error="numberError(part.price)"
       >
         <UiInput
           :id="id"
           :model-value="part.price"
+          :invalid="invalid"
           inputmode="decimal"
           @update:model-value="part.price = $event; part.price_manual = true"
         />
       </UiField>
       <UiField
         v-if="part.kind !== 'kosten' && !timeless"
-        v-slot="{ id }"
+        v-slot="{ id, invalid }"
         label="Min. per eenheid"
+        :error="numberError(part.minutes)"
       >
         <UiInput
           :id="part.kind === 'artikel' ? timeFieldId(part.key) : id"
           v-model="part.minutes"
+          :invalid="invalid"
           inputmode="decimal"
           aria-label="Installatietijd per eenheid in minuten"
           @change="typeTime(part)"

@@ -122,4 +122,22 @@ describe('KlantView', () => {
     const { wrapper } = await mountWith({})
     expect(wrapper.text()).toContain('niet')
   })
+
+  it('reads the wholesale discount in Dutch notation and refuses a text instead of saving 0%', async () => {
+    const { wrapper, fetchSpy } = await mountWith({
+      [`GET ${base(customerBusiness)}`]: [200, card(customerBusiness)],
+      [`PUT ${base(customerBusiness)}`]: [200, card(customerBusiness)],
+    }, customerBusiness)
+    const discount = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '12,5')
+    await discount?.setValue('veel')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toBeNull()
+    expect(wrapper.text()).toContain('Geen geldig getal')
+
+    await discount?.setValue('7,5%')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toMatchObject({ wholesale_discount_bp: 750 })
+  })
 })

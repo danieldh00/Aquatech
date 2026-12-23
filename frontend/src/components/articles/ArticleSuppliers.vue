@@ -13,9 +13,10 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
+import { inputToInt } from '@/utils/number-input'
 
 import SupplierQuickAdd from './SupplierQuickAdd.vue'
-import { allMessages, inputToInt, inputToLeadRange, leadRangeToInput } from './submit-errors'
+import { allMessages, inputToLeadRange, leadRangeToInput } from './submit-errors'
 
 /** Card "Leveranciers": the suppliers of an article with their own sku, price, order quantity and lead time. */
 

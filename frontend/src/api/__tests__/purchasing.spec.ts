@@ -19,7 +19,6 @@ import {
   fetchProposal,
   fetchProposals,
   formatDate,
-  inputToQuantity,
   orderSchema,
   ordersPath,
   placeOrder,
@@ -127,14 +126,6 @@ describe('purchasing client', () => {
 })
 
 describe('helpers', () => {
-  it('reads a typed quantity without calculating', () => {
-    expect(inputToQuantity('2,5')).toBe('2.5')
-    expect(inputToQuantity(' 10 ')).toBe('10')
-    expect(inputToQuantity('0')).toBeUndefined()
-    expect(inputToQuantity('1,23456')).toBeUndefined()
-    expect(inputToQuantity('twee')).toBeUndefined()
-  })
-
   it('shows a day and a moment in Dutch', () => {
     expect(formatDate(null)).toBe('–')
     expect(formatDate('2026-12-20')).toBe('20 dec 2026')

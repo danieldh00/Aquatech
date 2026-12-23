@@ -15,7 +15,6 @@ import {
   takeHandedDocument,
   formatDate,
   fetchSupplierPacks,
-  inputToQuantity,
   ORIGIN_LABELS,
   placeOrder,
   readOrderDocument,
@@ -54,6 +53,7 @@ import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToPositiveQuantity } from '@/utils/quantity'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const OrderTimelineCard = defineAsyncComponent(() => import('@/components/purchasing/OrderTimelineCard.vue'))
@@ -313,7 +313,7 @@ function inputOf(): OrderInput | null {
     body.freight_note = freightNote.value.trim()
   }
   for (const row of lines.value) {
-    const quantity = inputToQuantity(row.quantity)
+    const quantity = inputToPositiveQuantity(row.quantity)
     if (quantity === undefined) {
       localError.value = `${row.code}: vul een aantal groter dan 0 in (hoogstens 4 decimalen).`
       return null
@@ -425,7 +425,7 @@ function receiveLines(): ReceiveLineInput[] | null {
   const entries: ReceiveLineInput[] = []
   for (const row of lines.value) {
     if (row.line === null || row.receiveNow.trim() === '' || /^0+([.,]0+)?$/.test(row.receiveNow.trim())) continue
-    const quantity = inputToQuantity(row.receiveNow)
+    const quantity = inputToPositiveQuantity(row.receiveNow)
     if (quantity === undefined) {
       receiveError.value = `${row.code}: vul een geldig aantal in (hoogstens 4 decimalen).`
       return null

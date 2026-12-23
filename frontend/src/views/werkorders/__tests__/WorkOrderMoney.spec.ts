@@ -244,4 +244,30 @@ describe('money of a work order', () => {
     expect(wrapper.get('tbody a').attributes('href')).toBe(`/werkorders/${ID}`)
     expect(calls[0]?.path).toContain('from=')
   })
+
+  it('refuses to save a plan with a number it cannot read, and reads "1.250" as a thousand', async () => {
+    const step = { id: 's1', phase: 'uitvoering', title: 'Graven', details: '', hours: 3, actual_hours: null, done: false }
+    const material = { id: 'm1', article_id: null, code: 'KBI', description: 'Zand', quantity_hundredths: 400, unit: 'kg', picked: false }
+    const open = { ...workOrder, status: 'gepland', status_label: 'Gepland', data: { ...workOrder.data, steps: [step], materials: [material] } }
+    const calls = stub({
+      [`GET /api/workorders/${ID}`]: [200, open],
+      'GET /api/workorder-staff': [200, { data: [] }],
+      [`PUT /api/workorders/${ID}`]: [200, { ...open, revision: 2 }],
+    })
+    const puts = () => calls.filter((call) => call.method === 'PUT')
+    const wrapper = mount(WerkorderView, { attachTo: document.body, global: { plugins: [await router(`/werkorders/${ID}`)] } })
+    await flushPromises()
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Opslaan')
+    await wrapper.get('input[aria-label="Geplande uren"]').setValue('drie')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(puts()).toHaveLength(0)
+    expect(wrapper.text()).toContain('Geen geldig getal')
+
+    await wrapper.get('input[aria-label="Geplande uren"]').setValue('2,5')
+    await wrapper.get('input[aria-label="Aantal"]').setValue('1.250')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(puts()[0]?.body).toMatchObject({ data: { steps: [{ hours: 2.5 }], materials: [{ quantity_hundredths: 125000 }] } })
+  })
 })
