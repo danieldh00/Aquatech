@@ -74,7 +74,8 @@ jobs:
     needs: wijzigingen
     if: needs.wijzigingen.outputs.backend == 'true'
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 20
+    # Normally 12 to 16 minutes; a slow runner takes about twice as long (Melding: TAK-0439).
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
@@ -107,7 +108,7 @@ jobs:
       - name: Composer audit (beveiligingsadviezen)
         run: composer audit --locked --no-interaction --abandoned=report
       - name: Pint (codestijl)
-        run: vendor/bin/pint --test
+        run: vendor/bin/pint --test --parallel
       - name: PHPStan / Larastan
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
       - name: Tests met dekking (PostgreSQL, minimaal 80%)
