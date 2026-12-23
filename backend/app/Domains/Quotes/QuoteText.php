@@ -33,6 +33,8 @@ final class QuoteText
         'unknown_moment' => 'Dit betaalmoment bestaat niet (meer). Kies een ander moment.',
         'instalment_invoiced' => 'Termijn :number is al gefactureerd: percentage en moment liggen vast.',
         'instalment_settled' => 'Er is niets meer te vragen voor deze termijn: het bedrag van de offerte is al gefactureerd.',
+        'instalment_date' => 'Kies een datum voor deze termijn.',
+        'extras_open' => 'Er is nog meerwerk waar niet over beslist is.',
         'deposit_exists' => 'De aanbetalingsfactuur van deze offerte bestaat al.',
         'answered' => 'Op deze offerte is al gereageerd.',
         'not_open' => 'Deze offerte staat niet open voor een reactie.',

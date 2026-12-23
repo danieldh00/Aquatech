@@ -28,6 +28,10 @@ work starts, after delivery. Who asks what and when was kept outside the app.
    set, so nothing changes until someone chooses one in Beheer.
 
 ## Consequences
+- An instalment invoice cannot become final when the customer was already asked the whole quote, for example by a sales order that shipped
+  while the instalment was still a draft (`InstalmentPlans::asksTooMuch`).
+- A sales order that is paid up front asks everything that is left at once; later instalments then have nothing to ask.
+- The final invoice waits while Meerwerk of the job is undecided. The setting "conceptfactuur bij Gereed" does not hold back a plan.
 - With a later last instalment (for example a date) finishing the work order makes no final invoice; the round does it when its moment comes.
 - An instalment is handled once. A draft that someone removes comes back only with the button.
 - An instalment with a reminder of its own skips the first general reminder step; the later general steps stay.

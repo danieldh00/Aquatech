@@ -29,7 +29,7 @@ const emit = defineEmits<{ change: [] }>()
 const EVENT_NAMES: Record<PlanEvent['type'], string> = { mail: 'Betaalverzoek automatisch mailen', notice: 'Seintje aan ons vooraf', reminder: 'Herinnering aan de klant' }
 const START_DAYS: Record<PlanEvent['type'], string> = { mail: '0', notice: '7', reminder: '7' }
 
-const problem = computed(() => planProblem(rows.value))
+const problem = computed(() => planProblem(rows.value, props.dates))
 const ownKeys = computed(() => new Set(props.moments.filter((moment) => moment.own).map((moment) => moment.key)))
 
 /** The choices of a row; a moment that was removed from the settings stays readable. */
@@ -116,7 +116,7 @@ function removeRow(index: number): void {
           v-if="dates && row.moment === ON_DATE"
           v-slot="{ id, describedBy, invalid }"
           label="Datum"
-          :error="row.due_on === '' ? 'Kies een datum, anders komt deze termijn nooit aan de beurt.' : undefined"
+          :error="row.due_on === '' ? 'Kies een datum.' : undefined"
         >
           <UiInput
             :id="id"

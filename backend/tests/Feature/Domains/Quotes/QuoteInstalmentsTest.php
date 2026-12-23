@@ -56,6 +56,10 @@ final class QuoteInstalmentsTest extends TestCase
         $schedules = $this->schedules();
         $this->getJson('/api/quotes/payment-schedules')->assertUnauthorized();
         $this->putJson('/api/quotes/payment-schedules', $schedules)->assertUnauthorized();
+        $any = '/api/quotes/'.Str::uuid().'/instalments';
+        $this->getJson($any)->assertUnauthorized();
+        $this->putJson($any)->assertUnauthorized();
+        $this->postJson($any.'/'.Str::uuid().'/invoice')->assertUnauthorized();
 
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->quote($this->plan());
@@ -68,7 +72,18 @@ final class QuoteInstalmentsTest extends TestCase
         $this->putJson("/api/quotes/{$id}/instalments", ['method' => 'online', 'rows' => $this->plan()['rows']])->assertForbidden();
         $this->postJson("/api/quotes/{$id}/instalments/{$row}/invoice")->assertForbidden();
 
+        // Someone who only has the own quotes.
+        $body = ['method' => 'online', 'rows' => $this->plan()['rows']];
+        $this->actingAs(User::factory()->withRights('offertes.volledig', 'facturen.volledig')->create());
+        $this->getJson("/api/quotes/{$id}/instalments")->assertNotFound();
+        $this->putJson("/api/quotes/{$id}/instalments", $body)->assertNotFound();
+        $this->postJson("/api/quotes/{$id}/instalments/{$row}/invoice")->assertNotFound();
+
         $this->actingAs(User::factory()->admin()->create());
+        $other = $this->quote($this->plan());
+        $this->postJson("/api/quotes/{$other}/instalments/{$row}/invoice")->assertNotFound();
+        $this->putJson('/api/quotes/'.Str::uuid().'/instalments', $body)->assertNotFound();
+        $this->putJson("/api/quotes/{$other}/instalments", ['method' => 'online', 'rows' => $this->plan([4000, 6000], ['akkoord', 'datum'])['rows']])->assertUnprocessable();
         $this->getJson('/api/quotes/'.Str::uuid().'/instalments')->assertNotFound();
         $this->postJson("/api/quotes/{$id}/instalments/".Str::uuid().'/invoice')->assertNotFound();
     }

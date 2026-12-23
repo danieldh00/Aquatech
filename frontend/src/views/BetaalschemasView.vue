@@ -41,8 +41,8 @@ const problem = computed(() => {
   if (form.schedules.some((schedule) => schedule.name.trim() === '')) return 'Geef elk schema een naam.'
   if (ownMoments.value.some((moment) => moment.name.trim() === '')) return 'Geef elk eigen betaalmoment een naam.'
   if (form.material_days !== '0' && !validDays(form.material_days)) return 'Vul bij het materiaal 0 tot en met 90 dagen in.'
-  const wrong = form.schedules.find((schedule) => schedule.rows.length === 0 || planProblem(schedule.rows) !== null)
-  return wrong === undefined ? null : `Schema "${wrong.name}": ${planProblem(wrong.rows) ?? 'voeg een termijn toe.'}`
+  const wrong = form.schedules.find((schedule) => schedule.rows.length === 0 || planProblem(schedule.rows, false) !== null)
+  return wrong === undefined ? null : `Schema "${wrong.name}": ${planProblem(wrong.rows, false) ?? 'voeg een termijn toe.'}`
 })
 
 function toSend(): PaymentSchedules {

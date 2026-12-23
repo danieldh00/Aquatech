@@ -44,6 +44,7 @@ return new class extends Migration
         DB::statement("ALTER TABLE quotes ADD CONSTRAINT quotes_payment_method_check CHECK (payment_method IS NULL OR payment_method IN ('overschrijving', 'online'))");
 
         // One live deposit invoice per quote stays the rule; with payment moments it is one per instalment.
+        // contract: only allows more rows; the previous version still runs.
         DB::statement('DROP INDEX invoices_deposit_once');
         DB::statement("CREATE UNIQUE INDEX invoices_deposit_once ON invoices (tenant_id, quote_id, (COALESCE(deposit->>'instalment_id', ''))) WHERE deposit IS NOT NULL AND kind = 'factuur' AND credited_at IS NULL");
     }

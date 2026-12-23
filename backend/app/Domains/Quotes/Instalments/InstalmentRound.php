@@ -93,8 +93,8 @@ final class InstalmentRound
 
             return true;
         } catch (QuoteRefused|InvoiceRefused|WorkOrderRefused $refused) {
-            // Nothing left to ask: done. Anything else (an earlier invoice is still a draft) is tried again next hour.
-            if ($refused instanceof QuoteRefused && in_array($refused->reason, ['instalment_settled', 'nothing_to_invoice', 'already_invoiced'], true)) {
+            // Nothing left to ask: done. Anything else (an earlier invoice is still a draft, Meerwerk is undecided) is tried again next hour.
+            if ($refused instanceof QuoteRefused && in_array($refused->reason, InstalmentInvoicer::NOTHING_LEFT, true)) {
                 QuoteInstalment::query()->whereKey($row->id)->update(['reached_at' => CarbonImmutable::now()]);
             }
 

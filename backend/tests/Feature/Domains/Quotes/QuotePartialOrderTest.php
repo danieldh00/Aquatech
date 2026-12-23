@@ -152,6 +152,25 @@ final class QuotePartialOrderTest extends TestCase
         $this->assertSame(5000, $deducted);
     }
 
+    public function test_a_draft_instalment_is_not_sent_on_top_of_an_order_that_was_invoiced_in_full(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'aanbetaling-automatisch' => false]])->assertOk();
+        $row = static fn (int $percentage, string $moment): array => ['pct_bp' => $percentage, 'moment' => $moment, 'due_on' => null, 'description' => null, 'events' => []];
+        $id = $this->accepted([...$this->draft(), 'payment_plan' => ['schedule' => null, 'method' => 'overschrijving', 'rows' => [$row(9000, 'akkoord'), $row(1000, 'oplevering')]]]);
+        $draft = Invoice::query()->where('quote_id', $id)->whereNotNull('deposit')->sole();
+        $this->assertTrue($draft->isDraft());
+
+        // The order ships first and deducts nothing, because that invoice was no invoice yet.
+        $order = $this->postJson('/api/quotes/'.$id.'/order', ['mail' => false])->assertCreated()->json('order.id');
+        $this->assertIsString($order);
+        $this->assertSame(WebOrder::query()->findOrFail($order)->total_incl_cents, $this->ship($order)->total_cents);
+        $this->postJson('/api/invoices/'.$draft->id.'/finalize')->assertConflict()->assertJsonPath('code', 'instalment_too_much');
+        $this->assertTrue($draft->refresh()->isDraft());
+        $this->deleteJson('/api/invoices/'.$draft->id)->assertSuccessful();
+    }
+
     public function test_a_quote_with_a_discount_converts_only_as_a_whole(): void
     {
         Mail::fake();

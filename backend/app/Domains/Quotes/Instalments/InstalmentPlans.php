@@ -113,6 +113,11 @@ final class InstalmentPlans
                 throw QuoteRefused::text('already_invoiced');
             }
             $rows = array_column($input, 'row');
+            foreach ($rows as $index => $row) {
+                if ($row['moment'] === PaymentSchedules::ON_DATE && $row['due_on'] === null) {
+                    throw QuoteRefused::text('instalment_date', status: 422, field: 'rows.'.$index.'.due_on');
+                }
+            }
             $names = $this->checked($rows, $stored);
             $byId = [];
             foreach ($stored as $row) {
@@ -202,6 +207,44 @@ final class InstalmentPlans
     {
         return Invoice::query()->where('kind', Invoice::INVOICE)->when(! $credited, static fn (Builder $query): Builder => $query->whereNull('credited_at'))->whereNull('deposit')->where('source', '<>', 'meerwerk')->whereNull('web_order_change_id')
             ->where(static fn (Builder $query): Builder => $query->where('quote_id', $quoteId)->orWhereIn('web_order_id', WebOrder::query()->select('id')->where('quote_id', $quoteId)));
+    }
+
+    /**
+     * What the customer was asked for this quote so far, credit notes taken off: its own invoices, those of its sales orders,
+     * and what an order that is paid up front still asks. Meerwerk and later additions to an order come on top of the quote.
+     */
+    public static function asked(string $quoteId): int
+    {
+        $orders = WebOrder::query()->select('id')->where('quote_id', $quoteId);
+        $invoices = Invoice::query()->select(['id', 'total_cents'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->where('source', '<>', 'meerwerk')->whereNull('web_order_change_id')
+            ->where(static fn ($query) => $query->where('quote_id', $quoteId)->orWhereIn('web_order_id', $orders))->get();
+        $credits = Invoice::query()->select(['id', 'total_cents'])->where('kind', Invoice::CREDIT)->whereIn('credit_of_id', $invoices->pluck('id')->all())->where('status', '<>', Invoice::DRAFT)->get();
+        $asked = array_sum(array_map(static fn (Invoice $invoice): int => $invoice->total_cents, [...$invoices->all(), ...$credits->all()]));
+        $prepaid = WebOrder::query()->select(['id', 'total_incl_cents', 'deposit_deduction'])->where('quote_id', $quoteId)->where('status', '<>', WebOrder::CANCELLED)->where('payment_method', '<>', WebOrder::ON_ACCOUNT)
+            ->whereNotIn('id', Invoice::query()->select('web_order_id')->whereNotNull('web_order_id')->where('kind', Invoice::INVOICE)->whereNull('credited_at'))->get();
+        foreach ($prepaid as $order) {
+            $asked += max(0, $order->total_incl_cents - array_sum($order->deposit_deduction ?? []));
+        }
+
+        return $asked;
+    }
+
+    /**
+     * Whether making this instalment invoice final would ask more than the quote: its sales order was invoiced in full while
+     * this one was still a draft, and nobody would deduct it any more. Call inside a transaction; it waits for an invoice of
+     * the quote that is being made.
+     */
+    public static function asksTooMuch(Invoice $invoice): bool
+    {
+        if ($invoice->quote_id === null || ! isset($invoice->deposit['instalment_id'])) {
+            return false;
+        }
+        DB::select('select pg_advisory_xact_lock(hashtext(?))', ['quote-deposit:'.$invoice->quote_id]);
+        $quote = Quote::query()->select(['id', 'total_cents'])->whereKey($invoice->quote_id)->first();
+        $others = self::asked($invoice->quote_id) - $invoice->total_cents;
+
+        // What someone added to the draft by hand comes on top of the quote.
+        return $quote !== null && $others + min($invoice->total_cents, $invoice->deposit['amount_cents'] ?? $invoice->total_cents) > $quote->total_cents;
     }
 
     /**

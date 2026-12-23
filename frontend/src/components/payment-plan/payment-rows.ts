@@ -69,10 +69,11 @@ export function total(rows: readonly RowForm[]): number {
   return rows.reduce((sum, row) => sum + (inputToBp(row.percentage) ?? 0), 0)
 }
 
-/** Why these instalments cannot be saved, or null. */
-export function planProblem(rows: readonly RowForm[]): string | null {
+/** Why these instalments cannot be saved, or null. A schedule has no dates; those follow on the quote. */
+export function planProblem(rows: readonly RowForm[], dates = true): string | null {
   if (rows.some((row) => !inputToBp(row.percentage))) return 'Vul bij elke termijn een percentage boven 0 in.'
   if (rows.some((row) => row.events.some((event) => event.type !== 'mail' && !validDays(event.days)))) return `Vul bij elke herinnering 1 tot en met ${String(MAX_DAYS)} dagen in.`
+  if (dates && rows.some((row) => row.moment === ON_DATE && row.due_on === '')) return 'Kies bij elke termijn "Op datum" een datum.'
   const sum = total(rows)
   return sum === WHOLE ? null : `De termijnen zijn samen ${formatNumber(sum)}%. Dat moet precies 100% zijn.`
 }
