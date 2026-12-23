@@ -203,3 +203,6 @@ export function blocksOf(items: readonly NavItem[]): NavBlock[] {
   }
   return blocks
 }
+
+/** Rights with which the block and the bell of open tasks can hold something (backend: Dashboard\OpenTasks). */
+export const TASK_RIGHTS = 'planning.inzien|verkooporders.inzien|facturen.inzien|inkoop.inzien|artikelen.inzien'

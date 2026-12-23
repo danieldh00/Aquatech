@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.105.3
+
+- `CostingRequest` accepteert omschrijvingen tot 500 tekens, gelijk aan meerwerk, materiaal en offerteregels.
+
+## 1.105.2
+
+- Klik op de kop van een menugroep met startpagina klapt de groep nooit meer dicht; knoppen op `/app/installatie` komen uit dezelfde lijst als het menu (Melding: TAK-0351).
+
+## 1.105.1
+
+Melding: TAK-0368: `fetchCatalogue()` en `fetchShippingClasses()` leveren de categorieën in boomvolgorde (`categoryTreeOrder`); de schermen sorteren niet meer zelf. `GET /api/webshop/shipping-classes` geeft per categorie ook `sort`.
+Melding: TAK-0369: `BookSheetExport` zet alleen de artikelnaam in Omschrijving en krijgt de kolom Hoofdproduct (smal, via de nieuwe optie `maxWidths` van `XlsxWriter`); het inlezen verandert niet.
+
+## 1.105.0
+
+- Werkorder uit offerte, bestelling of leeg; overige kosten en losse materiaalregels met prijs (Melding: TAK-0353). Bestelstatus `werkorder`.
+- Meerwerk met goedkeuring (`work_order_extras`), één keer op de factuur (Melding: TAK-0354).
+- Nacalculatie (`work_order_costings`) is de enige afboeking van werkordermateriaal (ADR 0170, Melding: TAK-0356).
+- Resultaat per project, `GET /api/workorders-results` met xlsx (Melding: TAK-0357).
+- Migratie 0656.
+
+## 1.104.0
+
+- Rechten per persoon (ADR 0171, Melding: TAK-0350): `users.right_changes` (migratie 0655) naast de rol; rechtenpagina per gebruiker met dezelfde editor als Rollen.
+- `Rights::ADMIN_ONLY`: domein Inkoop, inkoopprijzen, marges en nacalculatie alleen voor Beheerder, ook bij opslaan, bij bestaande rollen en in exports, imports, app en AI-koppeling. Sjabloon "Inkoper" vervalt.
+- `gegevens.verkoopprijzen` gesplitst in `gegevens.artikelprijzen` en `gegevens.projectbedragen`.
+- Ontvangst zonder prijs met `voorraad.bewerken`; prijskolommen in een import van een medewerker worden geweigerd.
+- Menugroep Installatie met startpagina `/app/installatie` en `GET /api/installation` (Melding: TAK-0351).
+- Planner zonder icoonbalk: knop "Menu" met het hele hoofdmenu als paneel, ook Beheer en Vracht (Melding: TAK-0352).
+
 ## 1.103.0
 
 - Rechten per domein met niveaus en gevoelige gegevens (ADR 0168, Melding: TAK-0338): catalogus `Team\Rights`, middleware `right:<domein>` kiest het niveau op methode, `HideSensitiveFields` laat velden weg in elk JSON-antwoord, exports, pdf's en MCP-tools volgen dezelfde rechten.
