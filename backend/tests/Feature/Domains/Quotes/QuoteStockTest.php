@@ -133,4 +133,21 @@ final class QuoteStockTest extends TestCase
 
         return $id;
     }
+
+    public function test_an_order_with_a_fractional_line_can_be_cancelled_after_its_article_was_archived(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['webshop' => true, 'werkorder-automatisch' => false, 'verkooporder-automatisch' => false]])->assertOk();
+        $article = $this->article('SLANG.16');
+        $this->receive($article, '10', 100);
+        $id = $this->id($this->postJson('/api/quotes', $this->draft($article->id, '2,5'))->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $orderId = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->json('order.id');
+        $this->assertIsString($orderId);
+        $article->forceFill(['archived_at' => now()])->save();
+
+        $this->postJson('/api/webshop/orders/'.$orderId.'/cancel')->assertOk();
+
+        $this->assertSame(10.0, $this->onHand($article->id));
+    }
 }

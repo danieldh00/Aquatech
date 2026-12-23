@@ -352,4 +352,25 @@ final class BulkBookTest extends TestCase
 
         return [$top, $child, $other];
     }
+
+    public function test_the_filter_may_be_sent_in_the_body_for_a_large_selection(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $ids = array_map(fn (int $number): string => $this->article('A.'.$number)->id, range(1, 200));
+
+        $this->postJson('/api/stock/book-lines', ['articles' => $ids])->assertOk()->assertJsonCount(200, 'data');
+        $this->assertCount(200, (new XlsxReader)->read((string) $this->postJson('/api/stock/book-sheet', ['articles' => $ids])->assertOk()->getContent())['rows']);
+    }
+
+    public function test_a_supplier_that_is_no_longer_linked_only_stops_a_changed_supplier_field(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('A.1');
+
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '5', '', '', '', '', '', 'Bosta']]), 'apply' => '1'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->assertSame(5.0, $this->onHand($article->id));
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '5', '', 'FAB', '', '', '', 'Bosta']])], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('counts.fout', 1);
+    }
 }

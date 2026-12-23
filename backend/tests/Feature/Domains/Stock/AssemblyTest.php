@@ -118,4 +118,18 @@ final class AssemblyTest extends TestCase
         $this->assertSame(10.0, $this->onHand($b));
         $this->assertSame(5.0, $this->onHand($set));
     }
+
+    public function test_the_same_client_key_assembles_once(): void
+    {
+        ['set' => $set, 'a' => $a] = $this->set();
+        $url = '/api/stock/articles/'.$set->id.'/assemblies';
+        $body = ['action' => 'samenstellen', 'quantity' => 2, 'client_id' => (string) Str::uuid7()];
+
+        $this->postJson($url, $body)->assertNoContent();
+        $this->postJson($url, $body)->assertNoContent();
+        $this->assertSame([2.0, 6.0], [$this->onHand($set), $this->onHand($a)]);
+
+        $this->postJson($url, [...$body, 'action' => 'uit_elkaar', 'client_id' => (string) Str::uuid7()])->assertNoContent();
+        $this->assertSame([0.0, 10.0], [$this->onHand($set), $this->onHand($a)]);
+    }
 }

@@ -34,6 +34,8 @@ final class StoreMovementRequest extends FormRequest
             'kind' => ['required', 'string', Rule::in(StockMovement::MANUAL)],
             'quantity' => ['required', 'numeric', 'decimal:0,4', 'min:-1000000', 'max:1000000'],
             'note' => ['nullable', 'string', 'max:300'],
+            // Key of one filled-in form: the same key again books nothing (Melding: TAK-0389).
+            'client_id' => ['nullable', 'uuid'],
             'unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
         ];
     }
@@ -87,5 +89,10 @@ final class StoreMovementRequest extends FormRequest
     public function unitCost(): ?int
     {
         return $this->filled('unit_cost_cents') && ! SensitiveData::hides(SensitiveData::PURCHASE, $this->user()) ? $this->integer('unit_cost_cents') : null;
+    }
+
+    public function clientId(): ?string
+    {
+        return $this->filled('client_id') ? $this->string('client_id')->lower()->toString() : null;
     }
 }

@@ -177,6 +177,13 @@ onMounted(async () => {
         >
           {{ feedback.text }}
         </p>
+        <p
+          v-if="camera.error.value"
+          class="op-scan-result op-scan-result--wrong"
+          role="alert"
+        >
+          {{ camera.error.value }}
+        </p>
         <div
           v-if="camera.on.value"
           class="op-camera"

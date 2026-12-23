@@ -33,7 +33,7 @@ const preview = {
   totals: { value_difference_cents: 5600, without_price: 0 },
   rows: [{ line: 2, code: '14-1', name: '16 x 1/2', status: 'wijzigt', problems: [], warnings: [], changes: [{ label: 'Voorraad', from: '0', to: '50 (+50)' }], value_difference_cents: 5600 }],
 }
-const bookLinesPath = `GET /api/stock/book-lines?categories%5B%5D=${category}`
+const bookLinesPath = 'POST /api/stock/book-lines'
 
 /** Signs in a user with exactly these rights. */
 async function signIn(...rights: string[]) {
@@ -59,7 +59,7 @@ describe('VoorraadBoekenView', () => {
       row('13', '12', 2, 10, 'Sproeiers'), row('14', '11', 2, 10, 'Bronpompen'), row('15', '12', 2, 20, 'Druppelslangen'),
       row('16', '14', 3, 10, 'Aansluitkasten'), row('17', '13', 3, 20, 'Pop-up sproeiers'),
     ]
-    stubFetch({ 'GET /api/articles/catalogue': [200, { ...catalogue, categories: mixed }], [`GET /api/stock/book-lines?categories%5B%5D=${uuid('14')}`]: [200, { data: [] }] })
+    stubFetch({ 'GET /api/articles/catalogue': [200, { ...catalogue, categories: mixed }], 'POST /api/stock/book-lines': [200, { data: [] }] })
     const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
     await flushPromises()
     const options = (): string[] => wrapper.findAll('select').find((select) => /Kies een categorie|Categorie toevoegen/.test(select.text()))?.findAll('option').slice(1).map((option) => option.text()) ?? []
@@ -95,7 +95,7 @@ describe('VoorraadBoekenView', () => {
     rememberBookSelection(ids)
     const calls = stubFetch({
       'GET /api/articles/catalogue': [200, catalogue],
-      [`GET /api/stock/book-lines?articles%5B%5D=${first}&articles%5B%5D=${second}`]: [200, { data: lines }],
+      'POST /api/stock/book-lines': [200, { data: lines }],
       'POST /api/stock/bulk-book': [200, preview],
     })
     const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
@@ -115,7 +115,7 @@ describe('VoorraadBoekenView', () => {
     const calls = stubFetch({
       'GET /api/articles/catalogue': [200, catalogue],
       [bookLinesPath]: [200, { data: lines }],
-      [`GET /api/stock/book-sheet?categories%5B%5D=${category}`]: [200, { x: 1 }],
+      'POST /api/stock/book-sheet': [200, { x: 1 }],
     })
     const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
     await flushPromises()
@@ -124,7 +124,7 @@ describe('VoorraadBoekenView', () => {
     await wrapper.get('[data-test="book-download"]').trigger('click')
     await flushPromises()
 
-    expect(calls).toContain(`GET /api/stock/book-sheet?categories%5B%5D=${category}`)
+    expect(calls).toContain('POST /api/stock/book-sheet')
     expect(saveFile).toHaveBeenCalledTimes(1)
   })
 
@@ -132,7 +132,7 @@ describe('VoorraadBoekenView', () => {
     await signIn('voorraad.bewerken')
     rememberBookSelection([first])
     const hidden = lines.slice(0, 1).map((line) => ({ article_id: line.article_id, code: line.code, name: line.name, unit: line.unit, group_code: '', group_name: '', on_hand: line.on_hand }))
-    stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], [`GET /api/stock/book-lines?articles%5B%5D=${first}`]: [200, { data: hidden }] })
+    stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/book-lines': [200, { data: hidden }] })
     const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
     await flushPromises()
     expect(wrapper.get('[data-test="book-kind"]').findAll('option').map((option) => option.text())).toEqual(['Ontvangst (erbij)'])
@@ -144,7 +144,7 @@ describe('VoorraadBoekenView', () => {
     rememberBookSelection(ids)
     const calls = stubFetch({
       'GET /api/articles/catalogue': [200, catalogue],
-      [`GET /api/stock/book-lines?articles%5B%5D=${first}&articles%5B%5D=${second}`]: [200, { data: lines }],
+      'POST /api/stock/book-lines': [200, { data: lines }],
       'POST /api/stock/bulk-book': [200, preview],
     })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
@@ -160,7 +160,79 @@ describe('VoorraadBoekenView', () => {
     await wrapper.get('[data-test="qty-14-2"]').setValue('')
     await wrapper.get('[data-test="book-check"]').trigger('click')
     await flushPromises()
-    const post = fetchSpy.mock.calls.find(([, init]) => init?.method === 'POST')
+    const post = fetchSpy.mock.calls.find(([url, init]) => init?.method === 'POST' && url === '/api/stock/bulk-book')
     expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ rows: [{ code: '14-1', quantity: '1250' }] })
+  })
+
+  async function filled(routes: Parameters<typeof stubFetch>[0] = {}) {
+    rememberBookSelection(ids)
+    stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/book-lines': [200, { data: lines }], 'POST /api/stock/bulk-book': [200, preview], ...routes })
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-test="qty-14-1"]').setValue('10')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(true)
+    return wrapper
+  }
+
+  it('drops the check when the kind, a quantity or a price changes after it', async () => {
+    const wrapper = await filled()
+    await wrapper.get('[data-test="book-kind"]').setValue('telling')
+    expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(false)
+    await wrapper.get('[data-test="book-kind"]').setValue('ontvangst')
+    expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(true)
+    await wrapper.get('[data-test="qty-14-1"]').setValue('100')
+    expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(false)
+  })
+
+  it('repeats a lost booking under the same key and gives changed input a new one', async () => {
+    const wrapper = await filled()
+    const keys: string[] = []
+    const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string) as { batch?: string }
+      if (body.batch === undefined) return answer(preview)
+      keys.push(body.batch)
+      return Promise.reject(new TypeError('offline'))
+    }))
+    await wrapper.get('[data-test="book-apply"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('dan wordt niets dubbel geboekt')
+    await wrapper.get('[data-test="book-apply"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="qty-14-1"]').setValue('11')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="book-apply"]').trigger('click')
+    await flushPromises()
+
+    expect(keys).toHaveLength(3)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
+  it('reads a filled-in Excel file from the top of the page without a category (TAK-0407)', async () => {
+    const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/bulk-book': [200, preview] })
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test="book-upload"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-test="book-download"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Downloaden kan zodra je een categorie of leverancier kiest')
+
+    const field = wrapper.get<HTMLInputElement>('[data-test="book-file"]')
+    const click = vi.spyOn(field.element, 'click').mockImplementation(() => undefined)
+    await wrapper.get('[data-test="book-upload"]').trigger('click')
+    expect(click).toHaveBeenCalledOnce()
+    Object.defineProperty(field.element, 'files', { configurable: true, value: [new File(['x'], 'beginvoorraad.xlsx')] })
+    await field.trigger('change')
+    expect(wrapper.get('[data-test="book-summary"]').text()).toContain('beginvoorraad.xlsx')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain('POST /api/stock/bulk-book')
+    expect(wrapper.get('[data-test="book-apply"]').text()).toContain('Boeken (1)')
+    await wrapper.get('[data-test="book-file-clear"]').trigger('click')
+    expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(false)
   })
 })

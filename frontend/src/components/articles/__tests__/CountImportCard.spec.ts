@@ -65,6 +65,13 @@ describe('CountImportCard', () => {
     await wrapper.get('[data-test="skip-errors"]').setValue(true)
     expect(button(wrapper, '1 artikelen boeken').attributes('disabled')).toBeUndefined()
 
+    // Another file: skipping its errors is a new choice.
+    await chooseFile(wrapper)
+    await button(wrapper, 'Telling controleren').trigger('click')
+    await flushPromises()
+    expect(button(wrapper, '1 artikelen boeken').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="skip-errors"]').setValue(true)
+
     stubFetch({ 'POST /api/stock/count-import': [200, { updated: 1, skipped: 2, unchanged: 0, failed: [] }] })
     await button(wrapper, '1 artikelen boeken').trigger('click')
     await flushPromises()

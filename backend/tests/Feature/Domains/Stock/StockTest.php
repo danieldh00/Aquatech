@@ -6,12 +6,14 @@ use App\Domains\Audit\AuditEntry;
 use App\Domains\Stock\StockCostEntry;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLayer;
+use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -285,5 +287,39 @@ final class StockTest extends TestCase
         $this->putJson("/api/stock/articles/{$other->id}/layers/{$layer->id}", ['unit_cost_cents' => -1])->assertUnprocessable()->assertJsonValidationErrors(['unit_cost_cents']);
         $this->putJson("/api/stock/articles/{$other->id}/layers/{$layer->id}", [])->assertUnprocessable();
         $this->putJson("/api/stock/articles/{$other->id}/layers/".Str::uuid7()->toString(), ['unit_cost_cents' => 1])->assertNotFound();
+    }
+
+    public function test_the_same_client_key_books_a_movement_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('A.1');
+        $url = "/api/stock/articles/{$article->id}/movements";
+        $body = ['kind' => 'ontvangst', 'quantity' => '10', 'client_id' => (string) Str::uuid7()];
+
+        $first = $this->postJson($url, $body)->assertCreated()->json('id');
+        $this->postJson($url, $body)->assertCreated()->assertJsonPath('id', $first);
+        $this->assertSame(1, StockMovement::query()->where('article_id', $article->id)->count());
+
+        $this->postJson($url, [...$body, 'client_id' => (string) Str::uuid7()])->assertCreated()->assertJsonPath('balance', '20');
+        $this->postJson($url, [...$body, 'client_id' => 'geen-uuid'])->assertUnprocessable()->assertJsonValidationErrors('client_id');
+    }
+
+    public function test_a_receipt_locks_all_its_articles_in_a_fixed_order_first(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $ids = [$this->article('A.1')->id, $this->article('B.1')->id];
+        sort($ids);
+        $locks = [];
+        DB::listen(static function (QueryExecuted $query) use (&$locks, $ids): void {
+            if (str_contains($query->sql, 'stock_levels') && str_contains($query->sql, 'for update')) {
+                $locks[] = array_values(array_filter($query->bindings, static fn (mixed $value): bool => in_array($value, $ids, true)));
+            }
+        });
+
+        app(StockLedger::class)->receive([
+            ['article_id' => $ids[1], 'quantity' => '1', 'unit_cost_cents' => 100], ['article_id' => $ids[0], 'quantity' => '1', 'unit_cost_cents' => 100],
+        ], 'inkooporder:TEST', null);
+
+        $this->assertSame($ids, $locks[0]);
     }
 }

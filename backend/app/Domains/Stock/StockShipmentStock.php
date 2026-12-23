@@ -26,7 +26,13 @@ final class StockShipmentStock implements ShipmentStock
         $parts = $this->compositions->stockPartsOf($articleIds);
         $levels = $this->ledger->snapshot([...$articleIds, ...array_column(array_merge(...array_values($parts)), 'article_id')]);
         $snapshot = [];
+        $untracked = array_flip($this->ledger->untracked($articleIds));
         foreach ($articleIds as $articleId) {
+            if (isset($untracked[$articleId])) {
+                $snapshot[$articleId] = ['on_hand' => intdiv(StockBudget::AS_MANY_AS_POSSIBLE, Quantity::SCALE), 'location' => $levels[$articleId]['location'] ?? ''];
+
+                continue;
+            }
             if (! isset($levels[$articleId]) && ! isset($parts[$articleId])) {
                 continue;
             }
@@ -46,6 +52,9 @@ final class StockShipmentStock implements ShipmentStock
 
     public function issue(string $orderId, string $orderNumber, array $picked, array $remaining, ?User $actor): void
     {
+        $untracked = array_flip($this->ledger->untracked(array_keys($picked + $remaining)));
+        $picked = array_diff_key($picked, $untracked);
+        $remaining = array_diff_key($remaining, $untracked);
         $this->ledger->lockArticles(array_keys($picked));
         $parts = $this->compositions->stockPartsOf(array_keys($picked));
         $levels = $this->ledger->snapshot([...array_keys($picked), ...array_column(array_merge(...array_values($parts)), 'article_id')]);

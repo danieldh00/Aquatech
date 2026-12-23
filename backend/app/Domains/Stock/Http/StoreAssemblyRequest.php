@@ -21,6 +21,8 @@ final class StoreAssemblyRequest extends FormRequest
             'action' => ['required', 'string', 'in:samenstellen,uit_elkaar'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'note' => ['nullable', 'string', 'max:200'],
+            // Key of one filled-in form: the same key again books nothing (Melding: TAK-0389).
+            'client_id' => ['nullable', 'uuid'],
         ];
     }
 
@@ -43,5 +45,10 @@ final class StoreAssemblyRequest extends FormRequest
     public function note(): string
     {
         return $this->string('note')->trim()->toString();
+    }
+
+    public function clientId(): ?string
+    {
+        return $this->filled('client_id') ? $this->string('client_id')->lower()->toString() : null;
     }
 }

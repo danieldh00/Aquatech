@@ -75,4 +75,14 @@ describe('OrderpickReceiveDirectView', () => {
     const book = wrapper.findAll('button').find((button) => button.text() === 'Ontvangst boeken')
     expect(book?.attributes('disabled')).toBeDefined()
   })
+
+  it('says why the camera does not open', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn().mockRejectedValue(new Error('denied')) } })
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json({ data: [] }))))
+    const wrapper = await mountView()
+    await wrapper.findAll('button').find((button) => button.text() === 'Camera')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('De camera kon niet worden geopend')
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+  })
 })

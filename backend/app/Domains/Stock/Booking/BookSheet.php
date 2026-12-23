@@ -38,7 +38,7 @@ final class BookSheet
      */
     public function rows(string $bytes, ?User $viewer = null): array
     {
-        $table = $this->reader->read($bytes);
+        $table = $this->reader->read($bytes, BulkBooking::MAX_ROWS);
         SensitiveData::refuseMoneyColumns($table['headers'], $viewer);
         $columns = [];
         foreach ($table['headers'] as $index => $heading) {
@@ -55,7 +55,7 @@ final class BookSheet
         }
         $rows = [];
         foreach ($table['rows'] as $row) {
-            $cell = static fn (string $field): string => isset($columns[$field]) ? self::plain(trim($row['cells'][$columns[$field]] ?? '')) : '';
+            $cell = static fn (string $field): string => isset($columns[$field]) ? CountSheet::plain(trim($row['cells'][$columns[$field]] ?? '')) : '';
             $rows[] = [
                 'code' => $cell('code'),
                 'quantity' => $cell('quantity'),
@@ -69,15 +69,5 @@ final class BookSheet
         }
 
         return $rows;
-    }
-
-    /** A number Excel stored with float noise ("1.1200000000000001") is rounded to four decimals; other text stays. */
-    private static function plain(string $text): string
-    {
-        if (preg_match('/^-?\d+\.\d{5,}$/', $text) !== 1) {
-            return $text;
-        }
-
-        return rtrim(rtrim(number_format((float) $text, 4, '.', ''), '0'), '.');
     }
 }
