@@ -25,7 +25,7 @@ final class PasswordLinkCommandTest extends TestCase
             ->assertSuccessful();
 
         Mail::assertNothingQueued();
-        $this->assertSame(1, DB::table('password_reset_tokens')->where('email', 'beheer@example.test')->count());
+        $this->assertSame(1, DB::table('invitation_tokens')->where('email', 'beheer@example.test')->count());
         $this->assertDatabaseHas('audit_log', ['event' => 'auth.password_link_shown', 'user_id' => $user->id]);
     }
 
@@ -35,7 +35,7 @@ final class PasswordLinkCommandTest extends TestCase
 
         $this->link('niemand@example.test')->assertFailed();
         $this->link('uit@example.test')->assertFailed();
-        $this->assertSame(0, DB::table('password_reset_tokens')->count());
+        $this->assertSame(0, DB::table('invitation_tokens')->count());
     }
 
     private function link(string $email): PendingCommand

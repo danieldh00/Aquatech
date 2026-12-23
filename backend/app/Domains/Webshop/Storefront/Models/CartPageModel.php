@@ -31,7 +31,7 @@ final class CartPageModel
     private const int UNLIMITED = 9999;
 
     /** How a discount on a cart line is called, per source (DISCOUNT_LABELS in storefront-order-pages.js). */
-    private const array DISCOUNT_LABELS = ['staffel' => 'staffelkorting', 'klant' => 'groothandelskorting', 'categorie' => 'categoriekorting'];
+    private const array DISCOUNT_LABELS = ['staffel' => 'staffelkorting', 'klant' => 'groothandelskorting', 'categorie' => 'categoriekorting', 'actie' => 'actiekorting'];
 
     /** The fixed notices of a failed quote request (QUOTE_ERRORS in storefront-order-pages.js). */
     private const array QUOTE_ERRORS = [

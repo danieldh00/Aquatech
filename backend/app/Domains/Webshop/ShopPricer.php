@@ -163,7 +163,8 @@ final class ShopPricer
 
         $catalogue = [];
         $packPrices = [];
-        foreach ($this->unitPricesOf($rows, [...$articleQuantities, ...$packQuantities], $buyer, $today) as $code => $byQuantity) {
+        // Joined with +: PHP keeps an all-digit code as a number, and spreading would renumber it.
+        foreach ($this->unitPricesOf($rows, $articleQuantities + $packQuantities, $buyer, $today) as $code => $byQuantity) {
             $price = $byQuantity[1];
             if (isset($packOf[$code])) {
                 $packPrices[$code] = $price;

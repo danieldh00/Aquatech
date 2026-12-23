@@ -17,7 +17,7 @@ final class DatabaseConventionsTest extends TestCase
     /** Laravel's own framework tables, which keep Laravel's column types. */
     private const FRAMEWORK_TABLES = [
         'migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
-        'password_reset_tokens', 'sessions',
+        'password_reset_tokens', 'invitation_tokens', 'sessions',
     ];
 
     public function test_tests_run_on_postgresql(): void

@@ -52,7 +52,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
 }
 
 /**
- * Where to go when the API refuses a request mid-session (expired session, 2FA required, customer account).
+ * Where to go when the API refuses a request mid-session (expired session, 2FA or a new password required, customer account).
  * Keeps the UI consistent with the server. Returns null when the current page is already right; for a customer account
  * it leaves the app for the webshop account page and returns null.
  */
@@ -69,8 +69,9 @@ export function onAuthFailure(
     leave(SHOP_ACCOUNT_PATH)
     return null
   }
-  if (reason === 'two-factor-required') {
-    session.markTwoFactorMissing()
+  // The profile screen says what to do: set up 2FA, or choose a new password.
+  if (reason !== 'unauthenticated') {
+    if (reason === 'two-factor-required') session.markTwoFactorMissing()
     return current.name === 'security' ? null : { name: 'security' }
   }
   session.forget()

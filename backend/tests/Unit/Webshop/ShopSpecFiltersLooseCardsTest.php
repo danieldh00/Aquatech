@@ -77,4 +77,24 @@ final class ShopSpecFiltersLooseCardsTest extends TestCase
 
         $this->assertSame(['SL.20'], array_column($result['products'], 'code'));
     }
+
+    public function test_the_stock_and_price_filters_count_per_subartikel_card(): void
+    {
+        $products = self::products();
+        /** @var list<array<string, mixed>> $subItems */
+        $subItems = $products[0]['subItems'];
+        $subItems[2]['inStock'] = false;
+        $products[0] = [...$products[0], 'subItems' => $subItems, 'inStock' => true, 'priceIncl' => 5.0];
+        $codes = static fn (array $query, callable $fits): array => array_column(ShopSpecFilters::apply($products, self::specs(), self::articles(), $query, $fits)['products'], 'code');
+        $inStock = static fn (array $product): bool => $product['inStock'] === true;
+        $from = static fn (float $min): callable => static fn (array $product): bool => $product['priceIncl'] >= $min;
+
+        // SL.30 is out of stock, although its artikelgroep is not.
+        $this->assertSame(['SL.10', 'LOS'], $codes(['f-kleur' => 'Zwart'], $inStock));
+        // SL.20 (9.00) fits "from 8", although the cheapest of its artikelgroep (5.00) does not.
+        $this->assertSame(['SL.20'], $codes(['f-kleur' => 'Groen'], $from(8.0)));
+        // Without a specification filter the artikelgroep is judged as a whole.
+        $this->assertSame(['SL', 'LOS'], $codes([], $inStock));
+        $this->assertSame([], $codes([], $from(8.0)));
+    }
 }

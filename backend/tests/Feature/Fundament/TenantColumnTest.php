@@ -21,7 +21,7 @@ final class TenantColumnTest extends TestCase
     /** Laravel's own framework tables plus `tenants` itself. */
     private const WITHOUT_TENANT = [
         'migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
-        'password_reset_tokens', 'sessions', 'tenants',
+        'password_reset_tokens', 'invitation_tokens', 'sessions', 'tenants',
     ];
 
     public function test_there_is_exactly_one_organisation(): void

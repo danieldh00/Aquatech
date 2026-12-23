@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { runContentAction, type ContentView } from '@/api/webshop-content'
@@ -26,6 +26,8 @@ export function usePartActions(options: {
   previewPath: () => string
   adopt: (view: ContentView) => void
   notify: (message: string) => void
+  /** The action succeeded and the screen has the new state: the form shows what the server holds now. */
+  settled: (action: PartAction) => void
 }) {
   const busy = ref(false)
   const error = ref<string | null>(null)
@@ -39,9 +41,13 @@ export function usePartActions(options: {
       if (action === 'save' || action === 'publish' || action === 'preview') options.adopt(await options.save())
       if (action === 'preview') {
         if (tab) tab.location.href = `/${options.previewPath()}?voorbeeld=1`
+        await nextTick()
+        options.settled(action)
         return true
       }
       if (action !== 'save') options.adopt(await runContentAction(options.part(), action))
+      await nextTick()
+      options.settled(action)
       options.notify(DONE[action])
       return true
     } catch (caught) {

@@ -3,6 +3,7 @@
 namespace App\Domains\Auth\Console;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ final class ResetTwoFactorCommand extends Command
 
     protected $description = 'Noodrem: zet 2FA uit en beëindig alle sessies (bij verloren authenticator)';
 
-    public function handle(AuditLog $audit): int
+    public function handle(AuditLog $audit, ShopSessions $shopSessions): int
     {
         // Deleting rows only ends sessions with the database driver; anything else would report a false success.
         if (config('session.driver') !== 'database') {
@@ -41,6 +42,7 @@ final class ResetTwoFactorCommand extends Command
         ])->save();
         // The sessions table is the framework's and has no tenant_id; the user id is a uuid, unique over all organisations.
         DB::table('sessions')->where('user_id', $user->id)->delete();
+        $shopSessions->endAll($user->id);
         $audit->record('2fa.reset', $user->id, ['via' => 'cli']);
 
         $this->warn('2FA staat uit. Log in en stel direct een nieuwe authenticator in.');

@@ -107,7 +107,7 @@ DELETE FROM settings WHERE key IN ('healthApi', 'backupPullApi');
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['sessions', 'personal_access_tokens', 'password_reset_tokens', 'jobs', 'failed_jobs',
+  FOREACH t IN ARRAY ARRAY['sessions', 'personal_access_tokens', 'password_reset_tokens', 'invitation_tokens', 'jobs', 'failed_jobs',
                            'job_batches', 'cache', 'cache_locks', 'push_subscriptions', 'oauth_grants', 'shop_sessions']
   LOOP
     IF to_regclass(format('%I.%I', current_schema(), t)) IS NOT NULL THEN

@@ -173,6 +173,11 @@ final class WinkelmodellenBestellingTest extends TestCase
             }
             $this->assertInstanceOf(\stdClass::class, $cases[$index]);
             $this->assertInstanceOf(\stdClass::class, $cases[$index]->model);
+            $shipping = data_get($cases[$index]->model, 'page.shipping');
+            if ($shipping instanceof \stdClass && is_string($shipping->caption)) {
+                // Deliberately different: the old shop left the name of the shipping row empty (Melding: TAK-0392).
+                $shipping->caption = (data_get($case, 'order.shipping_method') === 'ophalen' ? 'Ophalen' : 'Verzending').$shipping->caption;
+            }
             $this->assertModel($cases[$index]->model, $case['model'], $model, "order case {$index} {$case['kind']} ?".($case['query'] ?? ''));
         }
     }

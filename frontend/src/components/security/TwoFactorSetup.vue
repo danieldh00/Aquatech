@@ -266,7 +266,7 @@ function finish(): void {
       class="form-error"
       role="alert"
     >
-      {{ fieldError('code') ?? error }}
+      {{ fieldError('code') ?? fieldError('password') ?? error }}
     </p>
   </UiCard>
 </template>

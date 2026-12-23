@@ -13,6 +13,15 @@ use Illuminate\Validation\Validator;
  */
 final class UpdateProfileRequest extends FormRequest
 {
+    /** The address is saved in lower case, so the check on a taken address compares it that way too. */
+    protected function prepareForValidation(): void
+    {
+        $email = $this->input('email');
+        if (is_string($email)) {
+            $this->merge(['email' => mb_strtolower(trim($email))]);
+        }
+    }
+
     /**
      * @return array<string, list<mixed>>
      */

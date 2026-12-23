@@ -291,15 +291,13 @@ trait AccountShopPages
      */
     private static function recentOrders(string $customerId): array
     {
-        $orders = WebOrder::query()->where('customer_id', $customerId)
-            ->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])
+        $orders = WebOrder::query()->where('customer_id', $customerId)->where('status', '!=', 'geannuleerd')
+            ->select(['id', 'number', 'total_incl_cents', 'created_at'])
             ->orderByDesc('created_at')->orderByDesc('number')->limit(5)->get();
         $recent = [];
         foreach ($orders as $order) {
-            if ($order->status !== 'geannuleerd') {
-                $cents = (int) $order->total_incl_cents;
-                $recent[] = ['id' => (string) $order->id, 'number' => (string) $order->number, 'createdAt' => $order->created_at?->toIso8601String(), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100];
-            }
+            $cents = (int) $order->total_incl_cents;
+            $recent[] = ['id' => (string) $order->id, 'number' => (string) $order->number, 'createdAt' => $order->created_at?->toIso8601String(), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100];
         }
 
         return $recent;

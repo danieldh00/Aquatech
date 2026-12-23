@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Accounts;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Auth\PasswordTokens;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\ShopSessions;
@@ -36,6 +37,7 @@ final class ResetPasswordController
                     'remember_token' => Str::random(60),
                 ])->save();
                 $sessions->endAll($user->id);
+                PasswordTokens::forget($user->email);
                 $audit->record('webshop.password_reset', $user->id, []);
             },
         );

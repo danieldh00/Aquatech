@@ -5,7 +5,9 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\StockAvailability;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -126,5 +128,20 @@ final class ShopCustomerPricesTest extends TestCase
         $model = self::drawn('Shop/ProductPage');
         $this->assertNull(data_get($model, 'shown.priceBusiness'));
         $this->assertSame(12.1, data_get($model, 'shown.priceIncl'));
+    }
+
+    public function test_an_article_with_an_all_digit_code_gets_the_agreed_price_too(): void
+    {
+        $beregening = $this->category('Beregening');
+        $article = $this->shopArticle('10023', 1000, ['category_id' => $beregening->id]);
+        $this->packaging($article, 'DOOS10', 10);
+        $group = $this->priceGroup('Installateur T', [$beregening->id => -1500]);
+        $customer = $this->customer('zakelijk', ['price_group_id' => $group]);
+
+        $prices = app(ShopPricer::class)->customerCatalogue(Buyer::fromProfile(['group' => 'zakelijk', 'wholesale' => false, 'wholesale_discount_bp' => 0, 'id' => $customer->id, 'price_group_id' => $group]));
+
+        $this->assertSame([10023], array_keys($prices));
+        $this->assertSame(850, data_get($prices, '10023.business.excl_cents'));
+        $this->assertSame(8500, data_get($prices, '10023.packagings.DOOS10.excl_cents'));
     }
 }

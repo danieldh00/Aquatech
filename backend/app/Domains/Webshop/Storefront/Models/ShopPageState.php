@@ -39,6 +39,9 @@ final class ShopPageState
     /** The shop's Content-Security-Policy: only own scripts; pictures may come from https addresses. */
     private const string CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' https:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
+    /** The pages a personal link from a mail opens: new password, confirm address, confirm new address (also below /test/). */
+    private const string SECRET_LINK_PAGES = '#^/+(test/+)?(wachtwoord-herstellen|e-mail-bevestigen|account/+profiel/+e-mail)/*$#i';
+
     public function __construct(
         private readonly ShopProfile $profile,
         private readonly ShopCustomers $customers,
@@ -67,12 +70,13 @@ final class ShopPageState
         $answer = $request->query('aanvraag');
         // A concept preview is never indexed or measured (pageStateOf in storefront.js).
         $preview = app(ShopPreview::class)->active($request);
+        $unmeasured = $preview || self::hasSecretLink($request);
 
         return [
             'indexing' => ! $preview && app(SeoSettings::class)->indexing() && $baseUrl !== '',
             'baseUrl' => $baseUrl,
-            'analytics' => $preview ? '' : ($measurement['analytics_id'] ?? ''),
-            'clarity' => $preview ? '' : ($measurement['clarity_id'] ?? ''),
+            'analytics' => $unmeasured ? '' : ($measurement['analytics_id'] ?? ''),
+            'clarity' => $unmeasured ? '' : ($measurement['clarity_id'] ?? ''),
             'captcha' => app(ShopCaptcha::class)->siteKey(),
             'footerMethods' => self::footerMethods(app(ParkedSettings::class)->value('shopPayment')),
             'ordering' => $ordering,
@@ -89,6 +93,15 @@ final class ShopPageState
             // The cooling-off days of Beheer > Webshop > Retouren (Melding: TAK-0370).
             'coolingOffDays' => app(ReturnOptions::class)->coolingOffDays(),
         ];
+    }
+
+    /**
+     * Whether the address of this page is (or was) a personal link from a mail. The measuring services read the full
+     * address of the page, so these pages load none of them.
+     */
+    private static function hasSecretLink(Request $request): bool
+    {
+        return preg_match(self::SECRET_LINK_PAGES, $request->getPathInfo()) === 1 || $request->query->has('k');
     }
 
     /** Whether the planner link is in the shop menu (module "Planner in de webshop"). */
