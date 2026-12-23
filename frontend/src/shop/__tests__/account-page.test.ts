@@ -50,7 +50,7 @@ describe('Account pages in Vue equal the old pages', () => {
   })
 
   it('names the e-mail address once when it is the user name too (Melding: TAK-0425)', async () => {
-    const page = { ...modelOf(scenarioOf('account')) }
+    const page = { ...modelOf(scenarioOf('account consumer')) }
     const html = async (username: string) => {
       const model = { ...page, page: { ...page.page, username, email: 'jan@example.nl' } } as AccountPageModel
       return stripVueMarkers(await renderToString(createSSRApp(AccountPage, { model, rootPrefix: '' })))
