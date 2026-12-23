@@ -185,6 +185,7 @@ final class WorkOrderPersonData implements PersonDataSource
         return $report;
     }
 
+    /** A value of the delivery report as an export cell. */
     private static function filled(mixed $value): ?string
     {
         return is_scalar($value) ? (string) $value : null;
