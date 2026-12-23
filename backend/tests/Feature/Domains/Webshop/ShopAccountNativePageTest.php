@@ -129,9 +129,21 @@ final class ShopAccountNativePageTest extends TestCase
         $used = $this->resetToken('jan@example.nl');
         DB::table('password_reset_tokens')->where('email', 'jan@example.nl')->delete();
         $staff = User::factory()->admin()->create(['email' => 'team@example.nl']);
+        $this->account('wacht@example.nl');
+        $this->resetToken('wacht@example.nl');
+        $this->account('oud@example.nl');
+        $old = $this->resetToken('oud@example.nl');
+        DB::table('password_reset_tokens')->where('email', 'oud@example.nl')->update(['created_at' => now()->subDay()]);
+        $this->account('uit@example.nl');
+        $disabled = $this->resetToken('uit@example.nl');
+        User::query()->where('email', 'uit@example.nl')->update(['disabled_at' => now()]);
+        $cases = [
+            'used' => ['jan@example.nl', $used], 'unknown address' => ['niemand@example.nl', $used], 'staff' => [$staff->email, $this->resetToken($staff->email)],
+            'wrong token' => ['wacht@example.nl', $used], 'expired' => ['oud@example.nl', $old], 'disabled' => ['uit@example.nl', $disabled],
+        ];
         $refused = ['heading' => 'Nieuw wachtwoord kiezen', 'kind' => 'reset', 'error' => 'Deze link is ongeldig, al gebruikt of verlopen. Vraag een nieuwe aan.', 'done' => false, 'expired' => true, 'link' => null];
 
-        foreach (['used' => ['jan@example.nl', $used], 'unknown address' => ['niemand@example.nl', $used], 'staff' => [$staff->email, $this->resetToken($staff->email)]] as $case => [$email, $token]) {
+        foreach ($cases as $case => [$email, $token]) {
             $this->visit('/wachtwoord-herstellen/?'.http_build_query(['token' => $token, 'email' => $email]))->assertOk();
             $this->assertSame($refused, self::drawn()['page'], $case);
             Http::swap(new Factory);

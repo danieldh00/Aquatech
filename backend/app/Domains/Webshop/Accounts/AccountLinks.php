@@ -29,8 +29,11 @@ final class AccountLinks
 
     private const int RESET_WINDOW_SECONDS = 15 * 60;
 
-    /** How long that check always takes, as Laravel's password broker does for its own answers. */
-    private const int RESET_MICROSECONDS = 200_000;
+    /**
+     * How long that check always takes. Only an account with an open link costs a password hash check (about a quarter of a
+     * second), so this stays well above that; else the time would tell which addresses have an account.
+     */
+    private const int RESET_MICROSECONDS = 700_000;
 
     public function __construct(private readonly ShopAddress $shop, private readonly MailAccount $mail, private readonly ShopCustomers $customers) {}
 
@@ -96,7 +99,7 @@ final class AccountLinks
         }
 
         return (new Timebox)->call(function () use ($email, $token): bool {
-            $user = User::query()->where('email', mb_strtolower(trim($email)))->first();
+            $user = User::query()->select(['id', 'role_id', 'email', 'disabled_at'])->where('email', mb_strtolower(trim($email)))->first();
             $broker = Password::broker('users');
 
             return $user !== null && ! $user->isDisabled() && $broker instanceof PasswordBroker
