@@ -16,7 +16,11 @@ import { can } from '@/session'
  * The button starts a new shipment for this order; only for users with the right `voorraad`.
  */
 
-const props = defineProps<{ orderId: string }>()
+const props = defineProps<{
+  orderId: string
+  /** The work order delivers the material (status "Via werkorder"), so a shipment is not possible (Melding: TAK-0404). */
+  viaWorkOrder?: boolean
+}>()
 
 const router = useRouter()
 const shipments = ref<SalesShipmentSummary[] | null>(null)
@@ -34,7 +38,7 @@ onMounted(async () => {
 <template>
   <UiCard title="Zendingen (transporteur of eigen transport)">
     <template #actions>
-      <UiButton v-if="can('verkooporders.bewerken|inkoop.bewerken')" @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
+      <UiButton v-if="!viaWorkOrder && can('verkooporders.bewerken|inkoop.bewerken')" @click="router.push({ name: 'shipment', params: { id: 'nieuw' }, query: { soort: 'verkoop', order: orderId } })">
         Zending maken
       </UiButton>
     </template>
@@ -46,7 +50,7 @@ onMounted(async () => {
     </UiAlert>
     <template v-else-if="shipments">
       <p v-if="shipments.length === 0">
-        Nog geen zending. Koerierszendingen lopen via de orderpick.
+        {{ viaWorkOrder ? 'Geen zending nodig: deze bestelling loopt via een werkorder, die het materiaal levert.' : 'Nog geen zending. Koerierszendingen lopen via de orderpick.' }}
       </p>
       <ul
         v-else

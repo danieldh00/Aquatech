@@ -11,6 +11,7 @@ use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Webshop\GuestOrderData;
 use App\Domains\Webshop\WebshopPersonData;
+use App\Domains\WorkOrders\Listeners\WorkOrderOnAcceptance;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderInvoicer;
@@ -164,6 +165,71 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->finalize($id, 0)->assertOk()->assertJsonPath('lines.0.actual_hundredths', 200)->assertJsonPath('cost.materials_cents', 200);
         $this->assertSame(8.0, $this->onHand());
         $this->assertReserved(4.0);
+    }
+
+    public function test_planned_material_is_not_billed_when_the_linked_order_delivers_what_was_registered(): void
+    {
+        foreach ([1000 => 0, 1100 => 400] as $registered => $billed) {
+            $order = $this->order(10);
+            DB::table('web_orders')->where('id', $order)->update(['picking_started_at' => now()]);
+            $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order, 'data' => ['materials' => [$this->planned(1000)]]])->assertCreated());
+            $this->putJson('/api/workorders/'.$id, ['data' => ['materials' => [$this->planned(1000)], 'other_costs' => [['description' => 'Parkeren', 'quantity_hundredths' => 100, 'unit_price_cents' => 500, 'vat_rate' => 21]]]])->assertOk();
+            $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => $registered])->assertCreated();
+            $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
+            $this->assertSame($billed + 500, $this->invoiced($id), (string) $registered);
+        }
+    }
+
+    public function test_an_order_with_only_a_cancelled_work_order_gets_a_new_one(): void
+    {
+        $order = $this->order(4);
+        $first = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $this->getJson('/api/webshop/orders/'.$order)->assertOk()->assertJsonPath('work_order.id', $first)->assertJsonPath('work_order.cancelled', false);
+        $this->putJson('/api/workorders/'.$first, ['status' => 'geannuleerd'])->assertOk();
+        $this->getJson('/api/webshop/orders/'.$order)->assertOk()->assertJsonPath('work_order.id', $first)->assertJsonPath('work_order.cancelled', true);
+        $this->getJson('/api/workorder-sources/orders')->assertOk()->assertJsonPath('data.0.id', $order);
+
+        $second = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated()->assertJsonPath('order_material', true)->assertJsonCount(1, 'data.materials'));
+        $this->assertNotSame($first, $second);
+        $this->assertReserved(4.0);
+        $this->getJson('/api/webshop/orders/'.$order)->assertOk()->assertJsonPath('work_order.id', $second)->assertJsonPath('work_order.cancelled', false);
+        $this->postJson('/api/workorders', ['order_id' => $order])->assertOk()->assertJsonPath('id', $second);
+
+        // The cancelled one cannot come back next to it; deleting and restoring it as cancelled can.
+        $this->putJson('/api/workorders/'.$first, ['status' => 'open'])->assertConflict()->assertJsonPath('code', 'has_work_order');
+        $this->deleteJson('/api/workorders/'.$first)->assertNoContent();
+        $this->postJson('/api/workorders/'.$first.'/restore')->assertOk()->assertJsonPath('status', 'geannuleerd');
+        $this->putJson('/api/workorders/'.$second, ['status' => 'geannuleerd'])->assertOk();
+        $this->putJson('/api/workorders/'.$first, ['status' => 'open'])->assertOk()->assertJsonPath('order_material', true);
+        $this->assertReserved(4.0);
+    }
+
+    public function test_a_quote_with_only_a_cancelled_work_order_gets_a_new_one_by_hand(): void
+    {
+        $quote = $this->acceptedQuote();
+        $first = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->putJson('/api/workorders/'.$first, ['status' => 'geannuleerd'])->assertOk();
+        $this->getJson('/api/workorder-sources/quotes')->assertOk()->assertJsonPath('data.0.id', $quote);
+        // Accepting again does not bring back by itself what was cancelled.
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => true]])->assertOk();
+        app(WorkOrderOnAcceptance::class)->create($quote, null, false);
+        $this->assertSame(1, DB::table('work_orders')->count());
+        $this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated();
+        $this->putJson('/api/workorders/'.$first, ['status' => 'open'])->assertConflict()->assertJsonPath('code', 'has_work_order');
+    }
+
+    public function test_an_order_via_a_work_order_gets_no_shipment_and_an_order_with_a_shipment_keeps_its_material(): void
+    {
+        $order = $this->order(2);
+        $id = $this->idOf($this->postJson('/api/workorders', ['order_id' => $order])->assertCreated());
+        $shipment = ['web_order_id' => $order, 'transport_mode' => 'eigen'];
+        $this->postJson('/api/webshop/sales-shipments', $shipment)->assertUnprocessable()->assertJsonValidationErrors('web_order_id');
+        $this->assertSame(0, DB::table('sales_shipments')->count());
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'geannuleerd'])->assertOk();
+        $this->postJson('/api/webshop/sales-shipments', $shipment)->assertCreated();
+        $this->postJson('/api/workorders', ['order_id' => $order])->assertCreated()->assertJsonPath('order_material', false);
+        $this->assertSame('nieuw', DB::table('web_orders')->where('id', $order)->value('status'));
     }
 
     public function test_the_order_gets_its_reservation_back_when_there_is_no_stock_to_spare(): void

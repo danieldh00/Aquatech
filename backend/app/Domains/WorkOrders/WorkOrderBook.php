@@ -7,6 +7,7 @@ use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -65,7 +66,7 @@ final class WorkOrderBook
 
         return DB::transaction(function () use ($quote, $input, $actor, $ownerId, $order): WorkOrder {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-quote:'.$quote['id']]);
-            if (WorkOrder::query()->where('quote_id', $quote['id'])->whereNull('deleted_at')->exists()) {
+            if (WorkOrder::live()->where('quote_id', $quote['id'])->exists()) {
                 throw WorkOrderRefused::because('has_work_order');
             }
             $customer = $quote['customer'];
@@ -125,13 +126,30 @@ final class WorkOrderBook
     }
 
     /**
-     * The live work order of a sales order, or of the quote the order came from.
+     * The live work order of a sales order, or of the quote the order came from; a cancelled one does not count, so the
+     * order can get a new one (Melding: TAK-0404).
      */
     public function ofOrder(string $orderId, ?string $quoteId): ?WorkOrder
     {
-        return WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNull('deleted_at')
+        return self::forOrder(WorkOrder::live(), $orderId, $quoteId);
+    }
+
+    /**
+     * The work order the screen of a sales order names: the live one, else the last cancelled one.
+     */
+    public function shownWithOrder(string $orderId, ?string $quoteId): ?WorkOrder
+    {
+        return $this->ofOrder($orderId, $quoteId) ?? self::forOrder(WorkOrder::query()->whereNull('deleted_at')->where('status', WorkOrder::CANCELLED), $orderId, $quoteId);
+    }
+
+    /**
+     * @param  Builder<WorkOrder>  $query
+     */
+    private static function forOrder(Builder $query, string $orderId, ?string $quoteId): ?WorkOrder
+    {
+        return $query->select(WorkOrder::COLUMNS)
             ->where(static fn ($query) => $query->where('web_order_id', $orderId)->when($quoteId !== null, static fn ($query) => $query->orWhere('quote_id', $quoteId)))
-            ->orderByRaw('(web_order_id is null)')->first();
+            ->orderByRaw('(web_order_id is null)')->orderByDesc('created_at')->first();
     }
 
     /**
@@ -248,17 +266,8 @@ final class WorkOrderBook
             if ($row === null || ($row->data[self::PURGED] ?? false) === true) {
                 throw WorkOrderRefused::because('not_found');
             }
-            if ($row->quote_id !== null && WorkOrder::query()->where('quote_id', $row->quote_id)->whereNull('deleted_at')->exists()) {
-                throw WorkOrderRefused::because('has_work_order');
-            }
-            if ($row->web_order_id !== null) {
-                // Same lock as fromOrder(): a new work order of this order at the same moment waits.
-                DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$row->web_order_id]);
-            }
-            if ($row->web_order_id !== null && WorkOrder::query()->where('web_order_id', $row->web_order_id)->whereNull('deleted_at')->exists()) {
-                throw WorkOrderRefused::because('has_work_order', 'Van deze bestelling is al een werkorder.');
-            }
             if ($row->status !== WorkOrder::CANCELLED) {
+                $this->refuseSecond($row);
                 $this->takeOrder($row);
             }
             $row->deleted_at = null;
@@ -314,6 +323,10 @@ final class WorkOrderBook
             $row->data = [self::PURGED => true];
             $row->share_hash = null;
             $row->share_token = null;
+            $row->shared_at = null;
+            $row->viewed_at = null;
+            $row->sent_at = null;
+            $row->sent_to = null;
             $row->appointment = [];
             $row->save();
             $this->stock->sync($row);
@@ -407,11 +420,35 @@ final class WorkOrderBook
             throw WorkOrderRefused::because('costing_final');
         }
         if ($before === WorkOrder::CANCELLED) {
+            $this->refuseSecond($workOrder);
             $this->takeOrder($workOrder);
         }
         $empty = $workOrder->status === WorkOrder::DONE ? InstallationWork::withoutMaterial(WorkOrderData::clean($workOrder->data)) : [];
         if ($empty !== []) {
             throw WorkOrderRefused::because('post_without_material', 'Nog geen materiaal ingevuld bij: '.implode(', ', $empty).'. Vul het in, of laat de Beheerder "geen materiaal" aanvinken.');
+        }
+    }
+
+    /**
+     * Before a cancelled or deleted work order comes back: its quote or sales order may have a new one meanwhile. The same
+     * locks as fromQuote() and fromOrder(), so a work order that is made at the same moment waits.
+     *
+     * @throws WorkOrderRefused
+     */
+    private function refuseSecond(WorkOrder $workOrder): void
+    {
+        $others = static fn (): Builder => WorkOrder::live()->whereKeyNot($workOrder->id);
+        if ($workOrder->web_order_id !== null) {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$workOrder->web_order_id]);
+            if ($others()->where('web_order_id', $workOrder->web_order_id)->exists()) {
+                throw WorkOrderRefused::because('has_work_order', 'Van deze bestelling is al een andere werkorder.');
+            }
+        }
+        if ($workOrder->quote_id !== null) {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-quote:'.$workOrder->quote_id]);
+            if ($others()->where('quote_id', $workOrder->quote_id)->exists()) {
+                throw WorkOrderRefused::because('has_work_order');
+            }
         }
     }
 

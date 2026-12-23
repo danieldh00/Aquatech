@@ -4,6 +4,7 @@ namespace App\Domains\WorkOrders;
 
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -147,5 +148,16 @@ final class WorkOrder extends Model
     public function isLocked(): bool
     {
         return in_array($this->status, self::LOCKED, true);
+    }
+
+    /**
+     * The work orders that count for their quote or sales order: not deleted and not cancelled. There is at most one per quote and
+     * per sales order (indexes work_orders_one_per_quote and work_orders_web_order_live).
+     *
+     * @return Builder<self>
+     */
+    public static function live(): Builder
+    {
+        return self::query()->whereNull('deleted_at')->where('status', '!=', self::CANCELLED);
     }
 }

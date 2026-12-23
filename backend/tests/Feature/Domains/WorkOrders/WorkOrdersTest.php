@@ -392,7 +392,9 @@ final class WorkOrdersTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $this->deleteJson('/api/admin/workorders/'.Str::uuid())->assertNotFound();
+        DB::table('work_orders')->where('id', $id)->update(['sent_to' => 'klant@example.nl', 'sent_at' => now(), 'shared_at' => now(), 'viewed_at' => now()]);
         $this->deleteJson('/api/admin/workorders/'.$id)->assertNoContent();
+        $this->assertDatabaseHas('work_orders', ['id' => $id, 'sent_to' => null, 'sent_at' => null, 'shared_at' => null, 'viewed_at' => null]);
         $this->getJson('/api/workorders/'.$id)->assertNotFound();
         $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonCount(0, 'data');
         $this->assertSame(0, DB::table('work_order_hours')->where('work_order_id', $id)->count());

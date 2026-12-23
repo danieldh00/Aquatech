@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { formatMargin, REVENUE_SOURCES } from '@/api/costing'
 import { ApiError } from '@/api/errors'
-import { downloadProjectResults, fetchProjectResults, type ProjectResults, type ResultRow, type ResultsQuery, type ResultTotals } from '@/api/project-results'
-import { workOrderDate } from '@/api/workorders'
+import { downloadProjectResults, fetchProjectResults, saveResultOwner, type ProjectResults, type ResultRow, type ResultsQuery, type ResultTotals } from '@/api/project-results'
+import { fetchStaff, formatHundredths, type StaffMember, workOrderDate } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -24,7 +24,8 @@ import './workorders.css'
 
 /**
  * Resultaat per project (Melding: TAK-0357), only for the administrator: revenue, cost and margin of every finished work
- * order, as its nacalculatie says it, grouped by quote, sales order or plan. The server computes and adds up.
+ * order, as its nacalculatie says it, grouped by quote, sales order or plan. The server computes and adds up. "Marge per
+ * eigen uur" (Melding: TAK-0403) counts the hours of the employee chosen here as owner, for everyone who sees this screen.
  */
 const SEARCH_DELAY_MS = 300
 const STATUS_OPTIONS = [
@@ -44,6 +45,8 @@ const results = ref<ProjectResults | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const exporting = useSubmit()
+const staff = ref<StaffMember[]>([])
+const savingOwner = useSubmit()
 
 /** A line of the table: a work order, the subtotal of a project with more than one, or the total. */
 interface Line {
@@ -84,6 +87,7 @@ const columns = [
   { key: 'planned', label: 'Begroot', align: 'right' as const, sortable: false },
   { key: 'cost', label: 'Kosten', align: 'right' as const, sortable: false },
   { key: 'margin', label: 'Marge', align: 'right' as const, sortable: false },
+  { key: 'ownhour', label: 'Marge per eigen uur', align: 'right' as const, sortable: false },
 ]
 
 function query(): ResultsQuery {
@@ -122,6 +126,26 @@ watch(search, () => {
   timer = setTimeout(() => void load(), SEARCH_DELAY_MS)
 })
 onBeforeUnmount(() => { clearTimeout(timer) })
+
+// Someone who no longer plans stays in the list while he is the choice.
+const ownerOptions = computed(() => {
+  const owner = results.value?.owner ?? null
+  const known = staff.value.map((member) => ({ value: member.id, label: member.name }))
+  if (owner !== null && !known.some((option) => option.value === owner.id)) known.push({ value: owner.id, label: owner.name })
+  return [{ value: '', label: 'Niemand gekozen' }, ...known]
+})
+
+onMounted(async () => {
+  try {
+    staff.value = await fetchStaff()
+  } catch (error) {
+    savingOwner.error.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+})
+
+async function chooseOwner(userId: string): Promise<void> {
+  if (await savingOwner.run(() => saveResultOwner(userId === '' ? null : userId))) await load()
+}
 
 async function exportExcel(): Promise<void> {
   await exporting.run(async () => {
@@ -202,12 +226,25 @@ async function exportExcel(): Promise<void> {
           :options="STATUS_OPTIONS"
         />
       </UiField>
+      <UiField
+        v-if="results"
+        v-slot="{ id }"
+        label="Eigen uren van"
+      >
+        <UiSelect
+          :id="id"
+          :model-value="results.owner?.id ?? ''"
+          :options="ownerOptions"
+          :disabled="savingOwner.busy.value"
+          @update:model-value="chooseOwner"
+        />
+      </UiField>
     </div>
     <UiAlert
-      v-if="loadError ?? exporting.error.value"
+      v-if="loadError ?? savingOwner.error.value ?? exporting.error.value"
       tone="error"
     >
-      {{ loadError ?? exporting.error.value }}
+      {{ loadError ?? savingOwner.error.value ?? exporting.error.value }}
     </UiAlert>
     <UiAlert
       v-if="results?.truncated"
@@ -220,6 +257,14 @@ async function exportExcel(): Promise<void> {
       :items="tiles"
       label="KPI's van de projecten"
     />
+    <p
+      v-if="results"
+      class="wo-sub"
+    >
+      {{ results.owner === null
+        ? 'Kies bij "Eigen uren van" wie de eigenaar is; dan staat hier per project ook de marge per eigen uur.'
+        : `Marge per eigen uur: wat er per uur van ${results.owner.name} overblijft, zonder de kosten van die uren zelf. Reistijd telt mee.` }}
+    </p>
     <UiTable
       :columns="columns"
       :rows="lines"
@@ -273,6 +318,15 @@ async function exportExcel(): Promise<void> {
       <template #cell-margin="{ row }">
         <span :class="{ 'wo-costing__loss': row.totals.margin_cents < 0 }">{{ formatCents(row.totals.margin_cents) }}</span>
         <span class="wo-sub">{{ formatMargin(row.totals.margin_bp) }}</span>
+      </template>
+      <template #cell-ownhour="{ row }">
+        <template v-if="row.totals.margin_per_own_hour_cents === null">
+          –
+        </template>
+        <template v-else>
+          <span :class="{ 'wo-costing__loss': row.totals.margin_per_own_hour_cents < 0 }">{{ formatCents(row.totals.margin_per_own_hour_cents) }}</span>
+          <span class="wo-sub">{{ formatHundredths(row.totals.own_hours_hundredths) }} uur</span>
+        </template>
       </template>
     </UiTable>
   </div>

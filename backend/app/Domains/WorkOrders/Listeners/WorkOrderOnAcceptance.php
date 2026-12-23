@@ -7,6 +7,7 @@ use App\Domains\Quotes\QuoteAccepted;
 use App\Domains\Quotes\QuoteOrderConverter;
 use App\Domains\Settings\Modules;
 use App\Domains\WorkOrders\QuoteSource;
+use App\Domains\WorkOrders\QuoteWorkOrders;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
 use App\Models\User;
@@ -30,6 +31,7 @@ final class WorkOrderOnAcceptance implements ShouldQueue
     public function __construct(
         private readonly QuoteSource $quotes,
         private readonly WorkOrderBook $book,
+        private readonly QuoteWorkOrders $workOrders,
         private readonly Modules $modules,
         private readonly AuditLog $audit,
         private readonly QuoteOrderConverter $orders,
@@ -54,7 +56,8 @@ final class WorkOrderOnAcceptance implements ShouldQueue
         if (! $this->modules->isOn('werkorder-automatisch')) {
             return;
         }
-        $quote = $this->quotes->forWorkOrder($quoteId);
+        // Also a cancelled one: only a person makes another work order of the same quote.
+        $quote = $this->workOrders->exists($quoteId) ? null : $this->quotes->forWorkOrder($quoteId);
         if ($quote === null) {
             return;
         }

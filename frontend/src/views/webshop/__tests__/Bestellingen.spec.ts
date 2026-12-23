@@ -71,6 +71,7 @@ async function router(path: string): Promise<Router> {
       { path: '/bestellingen/funnel', name: 'webshop-funnel', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
+      { path: '/werkorders/:id', name: 'workorder', component: empty },
     ],
   })
   await instance.push(path)
@@ -157,6 +158,27 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Geannuleerd op')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
+  })
+
+  it('makes no shipment of an order that goes via a work order, and a new work order after a cancelled one (Melding: TAK-0404)', async () => {
+    const workOrder = { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0003' }
+    const show = async (status: string, cancelled: boolean) => {
+      stubFetch({
+        [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, status }, payments: [], work_order: { ...workOrder, cancelled } }],
+        [`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`]: [200, { data: [] }],
+      })
+      const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+      await flushPromises()
+      return { text: wrapper.text(), buttons: wrapper.findAll('button').map((button) => button.text()) }
+    }
+    const via = await show('werkorder', false)
+    expect(via.text).toContain('WO-2026-0003')
+    expect(via.buttons).not.toContain('Zending maken')
+    expect(via.buttons).not.toContain('Werkorder maken')
+    const open = await show('nieuw', true)
+    expect(open.text).toMatch(/WO-2026-0003\s*\(geannuleerd\)/)
+    expect(open.buttons).toContain('Zending maken')
+    expect(open.buttons).toContain('Werkorder maken')
   })
 
   it('shows the VAT number of the customer and checks it again', async () => {

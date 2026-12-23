@@ -133,6 +133,44 @@ describe('PwaConversationView', () => {
     expect(button(wrapper, 'Opslaan').attributes('disabled')).toBeDefined()
   })
 
+  it('keeps the chosen supplier and order while the text is typed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const other = { id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', name: 'Zuid', reasons: ['naam'], orders: [] }
+    const second = openOrder({ id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', number: 'IO2026-0002' })
+    const { wrapper, bodies } = await mountConversation(
+      ['mobiel.app', 'mobiel.inkoop'],
+      { [`GET /api/purchasing/orders/${orderId}`]: [200, orderDetail({ status: 'besteld' })] },
+      { order: orderId },
+    )
+    const answer = globalThis.fetch
+    // Like the server: without a chosen supplier only the ones the text points at.
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof input !== 'string' || !input.endsWith('/recognize')) return answer(input, init)
+      const body = JSON.parse(init?.body as string) as { supplier_id?: string }
+      bodies.push({ key: recognizePath, body })
+      const chosen = { id: supplierId, name: 'Groothandel Noord', reasons: ['gekozen'], orders: [openOrder(), second] }
+      return Promise.resolve(new Response(JSON.stringify({ suppliers: body.supplier_id === undefined ? [other] : [chosen, other] }), { status: 200 }))
+    })
+    wrapper.unmount()
+    const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
+    await router.push({ name: 'pwa-conversation', query: { order: orderId } })
+    const view = mount(PwaConversationView, { attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
+    await view.get('textarea').setValue('Zuid: goederen klaar vrijdag')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(bodies[bodies.length - 1]?.body).toEqual({ text: 'Zuid: goederen klaar vrijdag', supplier_id: supplierId })
+    expect(view.get<HTMLInputElement>(`input[name="order"][value="${orderId}"]`).element.checked).toBe(true)
+
+    // "Alleen leverancier" chosen by hand stays as well.
+    await view.get('input[name="order"][value=""]').setValue(true)
+    await view.get('textarea').setValue('Zuid: goederen klaar maandag')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(view.get<HTMLInputElement>('input[name="order"][value=""]').element.checked).toBe(true)
+    vi.useRealTimers()
+  })
+
   it('without the right of the app part, it says so and asks nothing', async () => {
     const { wrapper, calls } = await mountConversation(['mobiel.app'], {}, { text: 'hoi' })
 

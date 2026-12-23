@@ -29,7 +29,7 @@ final class QuoteWorkOrderSource implements QuoteSource
         $quotes = Quote::query()->select(['id', 'number', 'title', 'customer', 'quote_date'])->whereNull('deleted_at')->where('status', 'akkoord')
             ->where('kind', Quote::INSTALLATION)
             ->when($ownerId !== null, static fn (Builder $query): Builder => $query->where('owner_id', $ownerId))
-            ->whereNotIn('id', WorkOrder::query()->select('quote_id')->whereNotNull('quote_id')->whereNull('deleted_at'));
+            ->whereNotIn('id', WorkOrder::live()->select('quote_id')->whereNotNull('quote_id'));
         foreach (array_slice(preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
             $quotes->where(static fn (Builder $query): Builder => $query->whereLike('number', $pattern)->orWhereLike('title', $pattern)->orWhereLike('customer->name', $pattern));

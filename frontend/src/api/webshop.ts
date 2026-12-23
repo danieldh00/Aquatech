@@ -118,8 +118,8 @@ const orderDetailSchema = z.object({
   ),
   /** The quote this order was made from (staff screen only), for the link back. */
   quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
-  /** The work order made from this order (staff screen only). */
-  work_order: z.optional(z.nullable(z.object({ id: z.guid(), number: z.string() }))),
+  /** The work order made from this order (staff screen only); a cancelled one only when there is no other. */
+  work_order: z.optional(z.nullable(z.object({ id: z.guid(), number: z.string(), cancelled: z.boolean() }))),
   /** Picking status (TAK-0042): not started, in picking by someone, or picked. */
   picking: z.optional(z.object({
     status: z.enum(['none', 'in_picking', 'picked']),

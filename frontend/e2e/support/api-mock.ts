@@ -1369,11 +1369,11 @@ const extras = {
   totals: { articles_cents: 500, hours_cents: 8250, total_cents: 8750, approved_cents: 8250 },
 }
 
-const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665 }
+const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665, own_hours_hundredths: 250, margin_per_own_hour_cents: 8350 }
 const resultRow = { ...resultTotals, id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg beregening achtertuin met druppelleiding', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', completed_on: '2026-12-12', status: 'concept', complete: false, revenue_source: 'offerte' }
 const projectResults = {
   groups: [{ key: 'offerte:1', label: 'Offerte O2026-0004', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', rows: [resultRow, { ...resultRow, id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', number: 'WO-2026-0002', status: 'definitief', complete: true }], totals: resultTotals }],
-  totals: resultTotals, count: 2, truncated: false,
+  totals: resultTotals, count: 2, truncated: false, owner: { id: owner.id, name: 'Eigenaar' },
 }
 
 /** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */
