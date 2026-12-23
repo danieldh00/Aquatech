@@ -61,6 +61,19 @@ class InvoiceRequest extends FormRequest
     }
 
     /**
+     * The names of the lines in an error message ("omschrijving is verplicht").
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'lines' => 'regels', 'lines.*.code' => 'artikelcode', 'lines.*.description' => 'omschrijving', 'lines.*.quantity' => 'aantal',
+            'lines.*.unit' => 'eenheid', 'lines.*.unit_price_cents' => 'prijs', 'lines.*.vat_rate' => 'btw-tarief', 'lines.*.revenue_group' => 'omzetgroep',
+        ];
+    }
+
+    /**
      * The validated input as a draft for InvoiceBook.
      *
      * @return Draft

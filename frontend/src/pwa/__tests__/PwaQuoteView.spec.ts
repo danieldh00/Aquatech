@@ -17,7 +17,7 @@ const customer = {
 const settings = {
   number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: null, min_margin_bp: null, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
   intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true, title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null,
-  trade_mail_subject: null, trade_mail_text: null, departure_address: '', km_rate_cents: null, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2,
+  trade_mail_subject: null, trade_mail_text: null, terms_line: null, trade_terms_line: null, departure_address: '', km_rate_cents: null, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2,
   default_installers: 1, travel_in_day: false, helpers: [],
 }
 const hit = { id: ARTICLE, code: 'RB1804', name: 'Pop-up 1804', unit: 'st', unit_price_cents: 1000, vat_rate: 21 }

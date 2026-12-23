@@ -5,6 +5,7 @@ namespace App\Domains\Settings\Http;
 use App\Domains\Settings\Colors;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\SettingsText;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -33,7 +34,15 @@ final class DocumentLayoutRequest extends FormRequest
             'footerCompanyInfo' => ['required', 'boolean'],
             'footerText' => ['nullable', 'string', 'max:'.DocumentLayout::FOOTER_MAX],
             'pageNumbers' => ['required', 'boolean'],
+            'companyEmail' => ['nullable', 'string', 'email:rfc', 'max:'.DocumentLayout::COMPANY_FIELDS['companyEmail'][0]],
+            ...array_map(static fn (array $field): array => ['nullable', 'string', 'max:'.$field[0]], array_diff_key(DocumentLayout::COMPANY_FIELDS, ['companyEmail' => true])),
         ];
+    }
+
+    /** Handel or Installatie (query `kind`); without a kind Handel, the layout every document had before (ADR 0175). */
+    public function kind(): string
+    {
+        return ShowDocumentLayoutController::kind($this);
     }
 
     /**
@@ -45,6 +54,8 @@ final class DocumentLayoutRequest extends FormRequest
             'logoMode' => 'logo', 'logoPosition' => 'positie', 'logoHeight' => 'hoogte van het logo', 'headerStyle' => 'kop',
             'headerColor' => 'kopkleur', 'accentColor' => 'accentkleur', 'font' => 'lettertype', 'footerText' => 'voettekst',
             'showCompanyInHeader' => 'bedrijfsgegevens in de kop', 'footerCompanyInfo' => 'bedrijfsgegevens in de voet', 'pageNumbers' => 'paginanummers',
+            'companyName' => 'naam', 'companyWebsite' => 'website', 'companyEmail' => 'e-mailadres', 'companyPhone' => 'telefoon',
+            'companyAddress' => 'adres', 'companyIban' => 'IBAN',
         ];
     }
 
@@ -72,6 +83,12 @@ final class DocumentLayoutRequest extends FormRequest
             if ($header !== null && ! $errors->has('headerColor') && Colors::contrast($header, Colors::WHITE) < 4.5) {
                 $errors->add('headerColor', SettingsText::get('header_too_light'));
             }
+            // Customers pay to this account, so it takes the same right as the payment details of the invoices. The
+            // sample PDF stores nothing and stays open.
+            $user = $this->user();
+            if ($this->isMethod('PUT') && $this->ibanChanges() && ! ($user instanceof User && $user->hasRight('facturen.volledig'))) {
+                $errors->add('companyIban', SettingsText::get('iban_right'));
+            }
         }];
     }
 
@@ -97,7 +114,14 @@ final class DocumentLayoutRequest extends FormRequest
             'footerCompanyInfo' => $this->boolean('footerCompanyInfo'),
             'footerText' => trim(str_replace("\r", '', $this->text('footerText'))),
             'pageNumbers' => $this->boolean('pageNumbers'),
+            ...array_map(fn (string $field): string => trim(str_replace("\r", '', $this->text($field))), array_combine(array_keys(DocumentLayout::COMPANY_FIELDS), array_keys(DocumentLayout::COMPANY_FIELDS))),
         ];
+    }
+
+    /** Whether the IBAN of this kind is another one than what is stored now. */
+    public function ibanChanges(): bool
+    {
+        return trim($this->text('companyIban')) !== app(DocumentLayout::class)->get($this->kind())['companyIban'];
     }
 
     private function text(string $field): string

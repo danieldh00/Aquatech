@@ -277,6 +277,7 @@
     "sent_to": null,
     "send_error": null,
     "acceptance": null,
+    "terms_file_set": false,
     "locked": false,
     "invoices": [],
     "can_invoice": false,

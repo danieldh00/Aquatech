@@ -439,8 +439,24 @@ async function mockSettings(page: Page): Promise<void> {
     footerCompanyInfo: true,
     footerText: '',
     pageNumbers: true,
+    companyName: 'Voorbeeld Handel',
+    companyWebsite: '',
+    companyEmail: '',
+    companyPhone: '',
+    companyAddress: '',
+    companyIban: '',
   }
-  await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+  const mailTemplate = (key: string, base: string, variant: string | null, group: string, name: string) => ({
+    key, base, variant, followsHandel: variant === 'Installatie', group, name, subject: 'Offerte {nummer}', body: 'Beste {klant},\n\n{link}',
+    defaultSubject: 'Offerte {nummer}', defaultBody: 'Beste {klant},\n\n{link}', custom: variant === 'Handel', required: [],
+    fields: [{ name: 'klant', explanation: 'De naam van de klant, bijvoorbeeld "Jan Jansen".' }],
+  })
+  await page.route('**/api/admin/mail-templates', (route) => route.fulfill({ json: { data: [
+    mailTemplate('quote_followup', 'quote_followup', 'Handel', 'Offertes', 'Opvolging van een offerte zonder reactie'),
+    mailTemplate('quote_followup_installatie', 'quote_followup', 'Installatie', 'Offertes', 'Opvolging van een offerte zonder reactie'),
+    mailTemplate('stock_alert', 'stock_alert', null, 'Webshop: overig', 'Artikel weer op voorraad'),
+  ] } }))
+  await page.route(/\/api\/admin\/document-layout\?/, (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
   const mailLayout = {
     logoMode: 'document', logo: '', logoPosition: 'left', logoHeight: 40, headerStyle: 'band', headerColor: '', buttonColor: '', accentColor: '',
     showCompanyInFooter: true, footerText: '',
@@ -1009,7 +1025,7 @@ async function mockInvoices(page: Page): Promise<void> {
       json: {
         settings: {
           prefix: 'F', payment_days: 14, payment_text: 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken.', footer: '', auto_send: false,
-          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
+          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', installation_mail_subject: '', installation_mail_text: '', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
           categories: {
             'producten:21': category('Omzet producten hoog tarief', '8000'), 'producten:9': category('Omzet producten laag tarief', '8010'),
             'arbeid:21': category('Omzet diensten hoog tarief', '8140'), 'overig:21': category('Overige omzet', '8900'),
@@ -1022,7 +1038,7 @@ async function mockInvoices(page: Page): Promise<void> {
     }),
   )
   const reminderStep = (key: string, title: string, days: number, enabled: boolean) => ({
-    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
+    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, installation_subject: '', installation_text: '', text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
   })
   await page.route('**/api/invoices/reminders/settings', (route) =>
     route.fulfill({
@@ -1157,12 +1173,15 @@ async function mockQuotes(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route('**/api/quotes/terms-files', (route) =>
+    route.fulfill({ json: { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 2, name: 'Algemene-voorwaarden.pdf', uploaded_at: '2026-12-01T09:00:00Z' } } } }),
+  )
   await page.route('**/api/quotes/settings', (route) =>
     route.fulfill({
       json: {
         number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
         intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
-        title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null,
+        title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null, terms_line: 'Op deze offerte zijn de algemene voorwaarden van {bedrijf} van toepassing.', trade_terms_line: '',
         departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
       },
     }),

@@ -4,6 +4,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import {
   downloadPublicQuotePdf,
+  downloadPublicQuoteTerms,
   fetchPublicQuote,
   previewPublicQuote,
   quoteDate,
@@ -45,6 +46,7 @@ const source: QuoteSource = props.source ?? {
   preview: (options) => previewPublicQuote(token, options),
   respond: (input) => respondPublicQuote(token, input),
   pdf: () => downloadPublicQuotePdf(token),
+  terms: () => downloadPublicQuoteTerms(token),
 }
 const quote = ref<PublicQuote | null>(null)
 const preview = ref<PublicQuotePreview | null>(null)
@@ -170,6 +172,16 @@ async function pdf(): Promise<void> {
   }
 }
 
+async function openTerms(): Promise<void> {
+  error.value = null
+  try {
+    const file = await source.terms()
+    saveFile(file.blob, file.filename)
+  } catch (failure) {
+    error.value = messageOf(failure)
+  }
+}
+
 // Signature pad (mouse and touch through pointer events).
 function position(event: PointerEvent): { x: number; y: number } {
   const element = canvas.value
@@ -286,8 +298,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
       </UiAlert>
 
       <article class="qt-doc">
-        <header class="qt-doc-head">
-          <strong>{{ quote.company.name }}</strong>
+        <header
+          class="qt-doc-head"
+          :class="{ 'qt-doc-head--plain': quote.company.logo_url && !quote.company.logo_band }"
+        >
+          <img
+            v-if="quote.company.logo_url"
+            class="qt-doc-logo"
+            :src="quote.company.logo_url"
+            :alt="quote.company.name ?? 'Logo'"
+          >
+          <strong v-else>{{ quote.company.name }}</strong>
           <span>{{ quote.company.website }}</span>
         </header>
         <div class="qt-doc-meta">
@@ -506,6 +527,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
             {{ quote.terms }}
           </p>
         </section>
+        <p v-if="quote.terms_file">
+          Op deze offerte zijn de
+          <button
+            type="button"
+            class="qt-textlink qt-textlink--inline"
+            @click="openTerms"
+          >
+            algemene voorwaarden
+          </button>
+          van {{ quote.company.name }} van toepassing.
+        </p>
         <h3 class="qt-doc-heading">
           Voor akkoord
         </h3>
@@ -576,8 +608,16 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               v-model="termsAccepted"
               type="checkbox"
             >
-            Ik ga akkoord met deze offerte en de voorwaarden.
+            {{ quote.terms_file ? 'Ik ga akkoord met deze offerte en met de algemene voorwaarden.' : 'Ik ga akkoord met deze offerte en de voorwaarden.' }}
           </label>
+          <button
+            v-if="quote.terms_file"
+            type="button"
+            class="qt-textlink"
+            @click="openTerms"
+          >
+            Algemene voorwaarden openen (PDF)
+          </button>
           <div>
             <p class="qt-strong">
               Handtekening

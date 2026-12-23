@@ -8,6 +8,7 @@ use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Settings\Modules;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -62,8 +63,7 @@ final class PaymentReminders
         if ($active === []) {
             return $result;
         }
-        $profile = $this->invoiceSettings->profile();
-        if ($profile['iban'] === '') {
+        if ($this->invoiceSettings->kindsWithIban() === []) {
             Log::warning('Payment reminders are on, but the company details have no IBAN: nothing sent.');
 
             return $result;
@@ -120,7 +120,7 @@ final class PaymentReminders
                 if ($lastSent instanceof InvoiceReminder && $lastSent->sent_at->diffInDays($today, true) < self::MIN_DAYS_BETWEEN_MAILS) {
                     continue;
                 }
-                $outcome = $this->remind($invoice, $target, array_slice($due, 0, -1), array_values($done->pluck('step_key')->all()), $daysOverdue, $profile['email']);
+                $outcome = $this->remind($invoice, $target, array_slice($due, 0, -1), array_values($done->pluck('step_key')->all()), $daysOverdue);
                 if ($outcome === 'sent') {
                     $budget--;
                     $result['sent']++;
@@ -155,15 +155,17 @@ final class PaymentReminders
     }
 
     /**
-     * @param  array{key: string, title: string, enabled: bool, days: int, subject: string, text: string}  $target
-     * @param  list<array{key: string, title: string, enabled: bool, days: int, subject: string, text: string}>  $earlier
+     * @param  array{key: string, title: string, enabled: bool, days: int, subject: string, text: string, installation_subject: string, installation_text: string}  $target
+     * @param  list<array{key: string, title: string, enabled: bool, days: int, subject: string, text: string, installation_subject: string, installation_text: string}>  $earlier
      * @param  list<mixed>  $doneKeys
      * @return 'sent'|'skipped'|'none'
      */
-    private function remind(Invoice $invoice, array $target, array $earlier, array $doneKeys, int $daysOverdue, string $replyTo): string
+    private function remind(Invoice $invoice, array $target, array $earlier, array $doneKeys, int $daysOverdue): string
     {
         $open = $this->payments->outstanding($invoice);
-        if ($open === 0) {
+        $kind = DocumentKind::ofInvoice($invoice);
+        // Without a bank account for this kind of sale the step stays open until there is one.
+        if ($open === 0 || $this->invoiceSettings->profile($kind)['iban'] === '') {
             return 'none';
         }
         $to = trim((string) ($invoice->customer['email'] ?? ''));
@@ -182,12 +184,14 @@ final class PaymentReminders
             // What is still to pay: a part of the invoice may be credited.
             $values = [...$this->sender->values($invoice), 'bedrag' => InvoiceSender::amount($open, $english ? 'en' : 'nl'), 'dagen_te_laat' => (string) $daysOverdue];
             $default = PaymentReminderSettings::STEPS[$target['key']];
-            $subject = InvoiceSettings::fill($english ? $default['subject_en'] : $target['subject'], $values);
-            $text = trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? $default['text_en'] : $target['text'], $values)));
+            $own = PaymentReminderSettings::mail($target, $kind);
+            $subject = InvoiceSettings::fill($english ? $default['subject_en'] : $own['subject'], $values);
+            $text = trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? $default['text_en'] : $own['text'], $values)));
             if ($values['betaallink'] !== '' && ! str_contains($text, $values['betaallink'])) {
                 $text .= "\n\n".str_replace('{link}', $values['betaallink'], $english ? InvoiceSender::PAY_ONLINE_EN : InvoiceSender::PAY_ONLINE);
             }
-            Mail::to($to)->queue(new PaymentReminderMail($reminderId, $invoice->id, $subject, $text, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null));
+            $replyTo = $this->invoiceSettings->profile($kind)['email'];
+            Mail::to($to)->queue((new PaymentReminderMail($reminderId, $invoice->id, $subject, $text, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null))->forKind($kind));
         } catch (Throwable $error) {
             // Not queued: give the step back, the next round tries again.
             InvoiceReminder::query()->whereKey($reminderId)->delete();
@@ -203,7 +207,7 @@ final class PaymentReminders
     /**
      * Records the earlier steps that are already past as skipped.
      *
-     * @param  list<array{key: string, title: string, enabled: bool, days: int, subject: string, text: string}>  $earlier
+     * @param  list<array{key: string, title: string, enabled: bool, days: int, subject: string, text: string, installation_subject: string, installation_text: string}>  $earlier
      * @param  list<mixed>  $doneKeys
      */
     private function skipEarlier(Invoice $invoice, array $earlier, array $doneKeys, int $daysOverdue): void

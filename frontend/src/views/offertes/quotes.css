@@ -293,6 +293,20 @@
   color: var(--color-surface);
 }
 
+.qt-doc-head--plain {
+  border-bottom: 2px solid var(--at-navy);
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+}
+
+.qt-doc-logo {
+  max-width: 60%;
+  height: 40px;
+  object-fit: contain;
+  object-position: left center;
+}
+
 .qt-doc-meta {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -657,6 +671,11 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.qt-textlink--inline {
+  display: inline;
+  min-height: 0;
 }
 
 .qt-textlink {

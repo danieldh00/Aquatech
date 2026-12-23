@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\Pdf\InvoicePdf;
+use App\Domains\Mail\ForSalesKind;
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -21,7 +22,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use ForSalesKind, Queueable;
 
     public int $tries = 5;
 

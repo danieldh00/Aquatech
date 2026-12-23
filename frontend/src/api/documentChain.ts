@@ -18,10 +18,15 @@ const itemSchema = z.object({
 })
 export type ChainItem = z.infer<typeof itemSchema>
 
-const chainSchema = z.object({ items: z.array(itemSchema) })
+/** The general terms the customer accepted with the quote; `id` only for who may open quotes. */
+const termsSchema = z.object({ id: z.nullable(z.string()), version: z.int(), name: z.string(), accepted_at: z.nullable(z.string()) })
+export type AcceptedTerms = z.infer<typeof termsSchema>
+
+const chainSchema = z.object({ items: z.array(itemSchema), terms: z._default(z.nullable(termsSchema), null) })
+export type DocumentChain = z.infer<typeof chainSchema>
 
 /** The documents around this one, itself included. */
-export function fetchDocumentChain(kind: ChainKind, id: string, client: ApiClient = api): Promise<ChainItem[]> {
+export function fetchDocumentChain(kind: ChainKind, id: string, client: ApiClient = api): Promise<DocumentChain> {
   const query = new URLSearchParams({ kind, id })
-  return client.request(`/api/document-chain?${query.toString()}`, { schema: chainSchema }).then((answer) => answer.items)
+  return client.request(`/api/document-chain?${query.toString()}`, { schema: chainSchema })
 }

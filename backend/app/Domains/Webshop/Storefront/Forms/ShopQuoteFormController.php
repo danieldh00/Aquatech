@@ -7,6 +7,7 @@ use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteFlow;
 use App\Domains\Quotes\QuoteRefused;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Http\Accounts\AcceptShopQuoteRequest;
 use App\Domains\Webshop\Storefront\ProfilePageController;
@@ -40,6 +41,26 @@ final class ShopQuoteFormController
      */
     public function pdf(Request $request, string $id, QuotePdf $pdf): Response
     {
+        return $this->download($request, $id, static fn (Quote $quote): array => [$pdf->render($quote), QuotePdf::fileName($quote)]);
+    }
+
+    /**
+     * The general terms (PDF) that go with the quote (GET /account/offertes/{id}/voorwaarden.pdf, Melding: TAK-0400).
+     */
+    public function terms(Request $request, string $id): Response
+    {
+        return $this->download($request, $id, static function (Quote $quote): ?array {
+            $file = QuoteTermsFiles::of($quote);
+
+            return $file === null ? null : [QuoteTermsFiles::bytes($file), $file->name];
+        });
+    }
+
+    /**
+     * @param  \Closure(Quote): (array{0: string, 1: string}|null)  $file  the PDF and its name; null = there is none
+     */
+    private function download(Request $request, string $id, \Closure $file): Response
+    {
         if (! $this->visitor->orderingOn()) {
             return $this->pages->notFound($request, '../../../');
         }
@@ -54,9 +75,13 @@ final class ShopQuoteFormController
         if (! $state instanceof Quote || AccountLimit::exceeded('shop-quote-pdf:'.$user->id, self::MAX_PDF_PER_MINUTE, 60)) {
             return ProfilePageController::relative('../?melding=fout', 303);
         }
-        $name = (string) preg_replace('/[^A-Za-z0-9._-]/', '_', QuotePdf::fileName($state));
+        $found = $file($state);
+        if ($found === null) {
+            return $this->pages->notFound($request, '../../../');
+        }
+        $name = (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $found[1]);
 
-        return response($pdf->render($state), 200, [
+        return response($found[0], 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$name.'"',
             'X-Content-Type-Options' => 'nosniff',

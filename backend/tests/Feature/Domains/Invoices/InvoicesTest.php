@@ -108,6 +108,8 @@ final class InvoicesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('customer_id');
         $this->postJson('/api/invoices', [...$this->draft(), 'vat_reverse_charge' => true])
             ->assertUnprocessable()->assertJsonValidationErrors('vat_reverse_charge');
+        $this->postJson('/api/invoices', [...$this->draft(), 'lines' => [['description' => '', 'quantity' => '1', 'unit_price_cents' => 100, 'vat_rate' => 21]]])
+            ->assertUnprocessable()->assertJsonPath('errors', ['lines.0.description' => ['Omschrijving is verplicht.']]);
         $this->getJson('/api/invoices?status=raar')->assertUnprocessable();
     }
 

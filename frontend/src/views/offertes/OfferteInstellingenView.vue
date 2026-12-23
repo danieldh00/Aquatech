@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchQuoteSettings, saveQuoteSettings, VAT_RATES, type QuoteSettings } from '@/api/quotes'
+import { fetchQuoteTermsFiles, type QuoteTermsFiles } from '@/api/quote-terms'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -17,6 +18,7 @@ import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 import { hasUnreadableHelper, newKey, numberError } from './installation-form'
+import QuoteTermsFileField from './QuoteTermsFileField.vue'
 import QuoteTextsCard from './QuoteTextsCard.vue'
 import './quotes.css'
 import { settingsForm, settingsToSend, type QuoteSettingsForm } from './settings-form'
@@ -30,6 +32,7 @@ const submit = useSubmit()
 const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
 
 const form = ref<QuoteSettingsForm | null>(null)
+const termsFiles = ref<QuoteTermsFiles | null>(null)
 
 function fill(source: QuoteSettings): void {
   form.value = settingsForm(source)
@@ -37,7 +40,9 @@ function fill(source: QuoteSettings): void {
 
 onMounted(async () => {
   try {
-    fill(await fetchQuoteSettings())
+    const [settings, files] = await Promise.all([fetchQuoteSettings(), fetchQuoteTermsFiles()])
+    fill(settings)
+    termsFiles.value = files
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
@@ -388,13 +393,28 @@ function addHelper(): void {
         <QuoteTextsCard
           v-model="form.installation"
           title="Offerteteksten Installatie"
+          mail-follows="Handel"
           :field-error="submit.fieldError"
-        />
+        >
+          <QuoteTermsFileField
+            v-if="termsFiles"
+            v-model="termsFiles"
+            kind="installatie"
+            :may-edit="can('instellingen.bewerken')"
+          />
+        </QuoteTextsCard>
         <QuoteTextsCard
           v-model="form.trade"
           title="Offerteteksten Handel"
           :field-error="(field) => submit.fieldError(`trade_${field}`)"
-        />
+        >
+          <QuoteTermsFileField
+            v-if="termsFiles"
+            v-model="termsFiles"
+            kind="handel"
+            :may-edit="can('instellingen.bewerken')"
+          />
+        </QuoteTextsCard>
         <UiCard title="Aanbetaling">
           <label class="qt-check">
             <input

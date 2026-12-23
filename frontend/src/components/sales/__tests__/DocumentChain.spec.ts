@@ -73,4 +73,34 @@ describe('DocumentChain', () => {
     await flushPromises()
     expect(refused.find('nav').exists()).toBe(false)
   })
+
+  it('names the general terms the customer accepted, as a link only for who may open quotes (TAK-0400)', async () => {
+    const terms = { id: quoteId, version: 3, name: 'Voorwaarden.pdf', accepted_at: '2026-12-01T09:00:00Z' }
+    stubFetch({ [`GET /api/document-chain?kind=order&id=${orderId}`]: [200, { items: [], terms }] })
+    const wrapper = mount(DocumentChain, { props: { kind: 'order', id: orderId }, global: { plugins: [router()] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('versie 3')
+    expect(wrapper.get('button').text()).toBe('Voorwaarden.pdf')
+
+    stubFetch({ [`GET /api/document-chain?kind=order&id=${orderId}`]: [200, { items: [], terms: { ...terms, id: null } }] })
+    const reader = mount(DocumentChain, { props: { kind: 'order', id: orderId }, global: { plugins: [router()] } })
+    await flushPromises()
+    expect(reader.text()).toContain('Voorwaarden.pdf')
+    expect(reader.find('button').exists()).toBe(false)
+  })
+
+  it('drops a late answer for the document that was shown before', async () => {
+    const item = (number: string) => ({ kind: 'order', id: orderId, label: 'Verkooporder', number, status: 'nieuw' })
+    const answers = new Map<string, (response: Response) => void>()
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise<Response>((resolve) => answers.set(url.includes(quoteId) ? 'old' : 'copy', resolve))))
+    const reply = (items: unknown[]) => new Response(JSON.stringify({ items, terms: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    const wrapper = mount(DocumentChain, { props: { kind: 'quote', id: quoteId }, global: { plugins: [router()] } })
+    await wrapper.setProps({ id: '0193a1c2-7d4e-7f00-8a00-0000000000c9' })
+    await flushPromises()
+    answers.get('copy')?.(reply([]))
+    await flushPromises()
+    answers.get('old')?.(reply([item('VO-2026-0001')]))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('VO-2026-0001')
+  })
 })

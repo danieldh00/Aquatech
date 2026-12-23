@@ -2,8 +2,10 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Invoices\Invoice;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Whether a sales order, work order or invoice is Handel or Installatie (ADR 0172). It is not stored on the document: it
@@ -56,6 +58,24 @@ final class DocumentKind
     public static function select(Builder $query, string $table): Builder
     {
         return $query->selectRaw(self::SQL[$table].' as sales_kind');
+    }
+
+    /**
+     * The kind of one document, for its look (ADR 0175). An unknown id is Handel.
+     *
+     * @param  key-of<self::SQL>  $table
+     */
+    public static function find(string $table, string $id): string
+    {
+        $kind = DB::table($table)->where($table.'.id', $id)->selectRaw(self::SQL[$table].' as sales_kind')->value('sales_kind');
+
+        return $kind === Quote::INSTALLATION ? Quote::INSTALLATION : Quote::TRADE;
+    }
+
+    /** The kind of an invoice; a credit note follows the invoice it credits. */
+    public static function ofInvoice(Invoice $invoice): string
+    {
+        return $invoice->exists ? self::find('invoices', $invoice->credit_of_id ?? $invoice->id) : Quote::TRADE;
     }
 
     /**

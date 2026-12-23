@@ -25,6 +25,8 @@ final class InvoiceSettingsRequest extends FormRequest
             'settings.auto_send' => ['required', 'boolean'],
             'settings.mail_subject' => ['nullable', 'string', 'max:200'],
             'settings.mail_text' => ['nullable', 'string', 'max:4000'],
+            'settings.installation_mail_subject' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'settings.installation_mail_text' => ['sometimes', 'nullable', 'string', 'max:4000'],
             'settings.web_orders' => ['required', 'boolean'],
             'settings.web_orders_finalize' => ['required', 'boolean'],
             'settings.supplement_pay_link_from_cents' => ['nullable', 'integer', 'min:1', 'max:100000000'],

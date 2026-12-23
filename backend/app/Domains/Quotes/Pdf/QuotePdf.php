@@ -9,6 +9,8 @@ use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteLine;
 use App\Domains\Quotes\QuoteSettings;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
+use App\Domains\Settings\CompanyProfile;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
 use App\Support\Pdf\PdfDocument;
@@ -48,7 +50,7 @@ final class QuotePdf
 
     private string $language = 'nl';
 
-    public function __construct(private readonly DocumentFrames $frames, private readonly QuoteSettings $settings) {}
+    public function __construct(private readonly DocumentFrames $frames, private readonly QuoteSettings $settings, private readonly CompanyProfile $company) {}
 
     public static function fileName(Quote $quote): string
     {
@@ -60,7 +62,7 @@ final class QuotePdf
         $this->language = $quote->language === 'en' ? 'en' : 'nl';
         // The title per kind (Beheer > Offerteteksten) is Dutch; an English document keeps the plain title.
         $title = ($this->language === 'en' ? $this->t('quote') : QuoteSettings::texts($this->settings->get(), $quote->kind)['title']).' '.$quote->number;
-        $this->frame = $this->frames->make($title);
+        $this->frame = $this->frames->make($title, $quote->kind);
         $this->pdf = $this->frame->pdf;
         $this->primary = $this->frame->palette['navy'];
         $this->green = $this->frame->palette['green'];
@@ -89,6 +91,11 @@ final class QuotePdf
             $this->pdf->text($this->t('terms'), self::LEFT, $this->top, 10, true, $this->primary);
             $this->top += 15;
             $this->paragraph($quote->terms, 8.5, self::MUTED);
+        }
+        $line = $this->language === 'en' ? QuoteSettings::ENGLISH_TERMS_LINE : QuoteSettings::texts($this->settings->get(), $quote->kind)['terms_line'];
+        // Only with a file: the line says the terms are attached.
+        if (trim($line) !== '' && QuoteTermsFiles::of($quote) !== null) {
+            $this->paragraph(QuoteSettings::fill($line, ['bedrijf' => $this->company->get($quote->kind)['name']]), 8.5, self::MUTED);
         }
         $this->evidence($quote);
 

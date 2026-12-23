@@ -35,6 +35,8 @@ final class QuoteSettingsRequest extends FormRequest
             'trade_terms' => ['sometimes', 'nullable', 'string', 'max:6000'],
             'trade_mail_subject' => ['sometimes', 'nullable', 'string', 'max:200', 'not_regex:/[\r\n]/'],
             'trade_mail_text' => ['sometimes', 'nullable', 'string', 'max:4000'],
+            'terms_line' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'trade_terms_line' => ['sometimes', 'nullable', 'string', 'max:500'],
             'departure_address' => ['sometimes', 'nullable', 'string', 'max:200'],
             'km_rate_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000'],
             'travel_rate_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],

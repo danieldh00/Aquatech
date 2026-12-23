@@ -133,6 +133,7 @@ final class SettingsRegistry
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
+            'documentLayoutInstallation' => SettingDefinition::internal(),
             // Company details on documents (name, address, KvK, VAT number, IBAN); edited with Offertes and Facturen.
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.

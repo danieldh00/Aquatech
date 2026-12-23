@@ -59,7 +59,7 @@ const preview = {
 const settings = {
   number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 0, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
   intro: 'Installatietekst', terms: null, mail_subject: null, mail_text: null, deposit_invoice: true, title: 'Offerte', trade_title: 'Offerte', trade_intro: 'Handelstekst',
-  trade_terms: null, trade_mail_subject: null, trade_mail_text: null, departure_address: 'Nunspeet', km_rate_cents: null, travel_rate_cents: null, day_hours_hundredths: 800,
+  trade_terms: null, trade_mail_subject: null, trade_mail_text: null, terms_line: null, trade_terms_line: null, departure_address: 'Nunspeet', km_rate_cents: null, travel_rate_cents: null, day_hours_hundredths: 800,
   installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [helper],
 }
 

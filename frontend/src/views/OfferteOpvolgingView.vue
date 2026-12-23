@@ -115,7 +115,10 @@ async function save(): Promise<void> {
           <p class="muted">
             Heeft een klant na het mailen van een offerte niet gereageerd, dan stuurt AquaTech na het gekozen aantal dagen
             automatisch een vriendelijke herinnering met de knop naar de digitale offerte. Er komt geen herinnering voor een
-            offerte met antwoord, een verlopen offerte of een offerte die alleen via een link is gedeeld.
+            offerte met antwoord, een verlopen offerte of een offerte die alleen via een link is gedeeld. De tekst pas je aan bij
+            <RouterLink :to="{ name: 'mail-layout' }">
+              Mailteksten
+            </RouterLink>.
           </p>
           <UiFormGrid>
             <label class="toggle full">

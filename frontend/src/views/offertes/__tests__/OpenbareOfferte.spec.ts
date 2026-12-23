@@ -11,8 +11,8 @@ const line = {
 }
 const quote: PublicQuote = {
   number: 'O2026-0001', kind: 'installatie', title: 'Beregening', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: null, expired: false,
-  language: 'nl', company: { name: 'AquaTech Service', address: null, email: null, phone: null, website: null, kvk: null, vat_number: null, iban: null },
-  customer: { name: 'Jan Tuin' }, delivery_address: 'Dorpsstraat 1', intro: null, terms: null, layout: 'totaal',
+  language: 'nl', company: { name: 'AquaTech Service', address: null, email: null, phone: null, website: null, kvk: null, vat_number: null, iban: null, logo_url: null, logo_band: false },
+  customer: { name: 'Jan Tuin' }, delivery_address: 'Dorpsstraat 1', intro: null, terms: null, terms_file: null, layout: 'totaal',
   lines: [
     { ...line, key: 'k1', description: 'Pomp plaatsen', optional: false, selected: true, unit_price_cents: null, amount_cents: null, contents: [{ quantity: '1', unit: 'st', name: 'Pomp 230V' }, { quantity: '2.5', unit: 'm', name: 'Leiding' }] },
     { ...line, key: 'k2', description: 'Regensensor', optional: true, selected: false },
@@ -37,6 +37,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       preview: () => new Promise((resolve, reject) => { answers.push({ resolve, reject }) }),
       respond: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
+      terms: () => Promise.reject(new Error('not expected')),
     }
     wrapper = mount(OpenbareOfferteView, { props: { source } })
     await flushPromises()
@@ -81,5 +82,24 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
     expect(wrapper.text()).toContain('242,00')
     expect(wrapper.text()).not.toContain('Er ging iets mis.')
     expect(agree()?.attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows the general terms as a link next to the acceptance (TAK-0400)', async () => {
+    let asked = 0
+    const source: QuoteSource = {
+      load: () => Promise.resolve({ ...structuredClone(quote), terms_file: { name: 'Voorwaarden.pdf' } }),
+      preview: () => Promise.resolve(preview(12100)),
+      respond: () => Promise.reject(new Error('not expected')),
+      pdf: () => Promise.reject(new Error('not expected')),
+      terms: () => { asked += 1; return Promise.reject(new ApiError('HTTP 404', 404, 'Niet gevonden.')) },
+    }
+    const page = mount(OpenbareOfferteView, { props: { source } })
+    await flushPromises()
+    expect(page.text()).toContain('Ik ga akkoord met deze offerte en met de algemene voorwaarden.')
+    await page.findAll('button').find((button) => button.text().startsWith('Algemene voorwaarden openen'))?.trigger('click')
+    await flushPromises()
+    expect(asked).toBe(1)
+    expect(page.text()).toContain('niet gevonden')
+    page.unmount()
   })
 })

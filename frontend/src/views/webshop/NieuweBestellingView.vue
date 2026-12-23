@@ -188,7 +188,7 @@ const input = computed<EntryInput | null>(() => {
 const paymentText = computed(() => {
   const payment = entry.value?.payment
   if (payment === undefined) return ''
-  if (payment.method === 'rekening') return 'Betaling: op rekening.'
+  if (payment.method === 'rekening') return 'Betaling: op rekening, met de betaaltermijn van de klant.'
   const why = payment.reason === 'overdue' ? 'er staat een verlopen factuur open' : payment.reason === 'limit' ? 'het maximaal openstaande bedrag wordt overschreden' : 'op rekening staat niet aan op de klantkaart'
   return `Betaling: vooraf, want ${why}. Picken kan pas als de bestelling betaald is.`
 })
@@ -732,9 +732,6 @@ onBeforeUnmount(() => {
           type="checkbox"
         > Btw verleggen (EU-klant met geldig btw-nummer, bezorging buiten Nederland)
       </label>
-      <p class="wo-note">
-        Betaling: op rekening, met de betaaltermijn van de klant.
-      </p>
       <UiField
         label="Interne notitie"
         hint="Alleen voor jullie; de klant ziet dit niet."

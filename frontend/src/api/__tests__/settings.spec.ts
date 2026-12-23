@@ -51,8 +51,8 @@ describe('settings api', () => {
 
   it('reads and saves the document layout', async () => {
     const overview = { data: documentLayout, defaults: documentLayout }
-    const client = fakeApi({ 'GET /api/admin/document-layout': [200, overview], 'PUT /api/admin/document-layout': [200, overview] })
-    await expect(fetchDocumentLayout(client)).resolves.toEqual(overview)
-    await expect(updateDocumentLayout(documentLayout, client)).resolves.toEqual(overview)
+    const client = fakeApi({ 'GET /api/admin/document-layout?kind=handel': [200, overview], 'PUT /api/admin/document-layout?kind=handel': [200, overview] })
+    await expect(fetchDocumentLayout('handel', client)).resolves.toEqual(overview)
+    await expect(updateDocumentLayout(documentLayout, 'handel', client)).resolves.toEqual(overview)
   })
 })

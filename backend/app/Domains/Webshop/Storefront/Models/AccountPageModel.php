@@ -313,6 +313,7 @@ final class AccountPageModel
                 'kind' => 'quote', 'notice' => self::notice(self::QUOTE_NOTICES, $notice), 'number' => JsValue::string($quote['number'] ?? null), 'status' => self::label($quote['shop_status'] ?? null),
                 'validUntil' => JsValue::truthy($quote['valid_until'] ?? null) ? self::dayOf($quote['valid_until']) : '', 'reference' => self::orEmpty($quote['reference'] ?? null), 'title' => self::orEmpty($quote['title'] ?? null),
                 'deliveryAddress' => self::orEmpty($quote['delivery_address'] ?? null), 'workAddress' => ($quote['kind'] ?? null) === 'installatie', 'intro' => self::orEmpty($quote['intro'] ?? null),
+                ...(is_array($quote['terms_file'] ?? null) ? ['termsFile' => true] : []),
                 'lines' => array_map(static fn (array $line): array => [
                     'description' => JsValue::string($line['description'] ?? null), 'code' => self::orEmpty($line['code'] ?? null),
                     'quantity' => JsValue::string($line['quantity'] ?? null).' '.self::orEmpty($line['unit'] ?? null),

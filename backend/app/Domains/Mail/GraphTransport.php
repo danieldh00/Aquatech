@@ -2,12 +2,14 @@
 
 namespace App\Domains\Mail;
 
+use App\Domains\Settings\DocumentLayout;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
 use Throwable;
@@ -75,7 +77,7 @@ final class GraphTransport extends AbstractTransport
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();
         if ($html !== null) {
-            $html = self::framed(self::stringBody($html));
+            $html = self::framed(self::stringBody($html), self::kind($email));
         }
 
         $payload = [
@@ -108,14 +110,22 @@ final class GraphTransport extends AbstractTransport
         return $payload;
     }
 
+    /** The kind of sale the mail is for (ForSalesKind); the header itself stays here. */
+    private static function kind(Email $email): ?string
+    {
+        $kind = $email->getHeaders()->get(MailFrame::KIND_HEADER)?->getBodyAsString();
+
+        return in_array($kind, DocumentLayout::KINDS, true) ? $kind : null;
+    }
+
     /**
      * The HTML body in the house style of the organisation (ADR 0113). A mail is never lost over its look: when the
      * frame cannot be drawn the body goes out as it is.
      */
-    private static function framed(string $html): string
+    private static function framed(string $html, ?string $kind): string
     {
         try {
-            return app(MailFrame::class)->wrap($html);
+            return app(MailFrame::class)->wrap($html, $kind);
         } catch (Throwable $error) {
             // Never the body: only that the layout fell away and why.
             Log::warning('Mail-opmaak kon niet worden toegepast', ['error' => $error::class]);

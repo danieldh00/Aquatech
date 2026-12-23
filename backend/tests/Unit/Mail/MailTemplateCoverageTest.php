@@ -12,13 +12,12 @@ use PHPUnit\Framework\TestCase;
 final class MailTemplateCoverageTest extends TestCase
 {
     /** Mails whose text is editable. */
-    private const array EDITABLE = ['AccountMail', 'BusinessDecisionMail', 'OrderConfirmationMail', 'OrderPaymentReminderMail', 'ShipmentMail', 'ReturnStatusMail', 'StockAlertMail'];
+    private const array EDITABLE = ['AccountMail', 'BusinessDecisionMail', 'OrderConfirmationMail', 'OrderPaymentReminderMail', 'ShipmentMail', 'ReturnStatusMail', 'StockAlertMail', 'AppointmentMail', 'PurchaseOrderMail', 'QuoteDecisionMail'];
 
     /** Mails that are not editable here, with the reason. Move one to EDITABLE when it gets a template. */
     private const array EXCEPTIONS = [
         'AppInviteMail' => 'fixed install steps for the mobile app (iPhone/Android), Melding: TAK-0036',
         'AppointmentAnsweredMail' => 'notice to the company, text built in code',
-        'AppointmentMail' => 'customer text built in code (planning)',
         'BusinessRequestMail' => 'notice to the company, text built in code',
         'ContactMail' => 'notice to the company',
         'DrawingSubmittedMail' => 'notice to the company',
@@ -28,8 +27,6 @@ final class MailTemplateCoverageTest extends TestCase
         'NewsMail' => 'text is the news message itself',
         'OrderNoticeMail' => 'notice to the company',
         'PaymentReminderMail' => 'text edited in the invoice settings',
-        'PurchaseOrderMail' => 'text built in code (supplier order)',
-        'QuoteDecisionMail' => 'text built in code, answer to a quote',
         'QuoteMail' => 'text edited in the quote settings',
         'QuoteRequestMail' => 'notice to the company',
         'RenderedMail' => 'wrapper of an already rendered mail',

@@ -195,6 +195,9 @@ export const settingsSchema = z.object({
     auto_send: z.boolean(),
     mail_subject: z.string(),
     mail_text: z.string(),
+    /** Empty = the text of Handel above (TAK-0406). */
+    installation_mail_subject: z.string(),
+    installation_mail_text: z.string(),
     web_orders: z.boolean(),
     web_orders_finalize: z.boolean(),
     supplement_pay_link_from_cents: z.nullable(z.int()),
@@ -377,6 +380,9 @@ const reminderStepSchema = z.object({
   days: z.int(),
   subject: z.string(),
   text: z.string(),
+  /** Empty = the text of Handel above (TAK-0406). */
+  installation_subject: z.string(),
+  installation_text: z.string(),
 })
 export type ReminderStep = z.infer<typeof reminderStepSchema>
 

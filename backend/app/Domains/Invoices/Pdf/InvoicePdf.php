@@ -7,6 +7,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
 use App\Domains\Klanten\Debtor;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
@@ -63,12 +64,13 @@ final class InvoicePdf
     public function render(Invoice $invoice): string
     {
         $settings = $this->settings->get();
-        $this->company = $this->settings->profile();
+        $salesKind = DocumentKind::ofInvoice($invoice);
+        $this->company = $this->settings->profile($salesKind);
         $this->language = $invoice->language === 'en' ? 'en' : 'nl';
         $credit = $invoice->isCredit();
         $kind = $this->t($credit ? 'credit' : 'invoice');
         $title = $kind.' '.($invoice->number ?? '('.$this->t('draft').')');
-        $this->frame = $this->frames->make($title);
+        $this->frame = $this->frames->make($title, $salesKind);
         $this->pdf = $this->frame->pdf;
         $this->primary = $this->frame->palette['navy'];
         $this->accent = $this->frame->palette['teal'];

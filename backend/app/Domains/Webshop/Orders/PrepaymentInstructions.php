@@ -3,11 +3,12 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Webshop\PaymentOptions;
 
 /**
- * How a prepaid sales order is paid (Melding: TAK-0371): what is due, the bank account of the invoice settings and
- * whether the customer can pay it online in the shop. For the mail and for the order page of the customer.
+ * How a prepaid sales order is paid (Melding: TAK-0371): what is due, the bank account of its kind of sale (the
+ * same one as on the invoice) and whether the customer can pay it online in the shop. For the mail and for the order page of the customer.
  *
  * @phpstan-type Instructions array{amount_cents: int, transfer: string, online: bool}
  */
@@ -20,7 +21,7 @@ final class PrepaymentInstructions
      */
     public function of(WebOrder $order): array
     {
-        $company = $this->invoices->profile();
+        $company = $this->invoices->profile(DocumentKind::find('web_orders', $order->id));
         $cents = $this->due->cents($order);
 
         if ($cents <= 0) {
