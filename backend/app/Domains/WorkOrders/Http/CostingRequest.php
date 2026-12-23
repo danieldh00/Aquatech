@@ -33,7 +33,7 @@ final class CostingRequest extends FormRequest
             'lines.*.key' => ['required', 'string', 'max:700', 'distinct:strict'],
             'lines.*.kind' => ['required', 'string', Rule::in(WorkOrderCosting::KINDS)],
             'lines.*.article_id' => ['nullable', 'uuid'],
-            'lines.*.description' => ['nullable', 'string', 'max:300'],
+            'lines.*.description' => ['nullable', 'string', 'max:500'],
             'lines.*.unit' => ['nullable', 'string', 'max:20'],
             'lines.*.actual_hundredths' => ['required', 'integer', 'min:0', 'max:10000000'],
             'lines.*.unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:'.WorkOrderData::MAX_PRICE_CENTS],
