@@ -5,6 +5,7 @@ import {
   convertSalesTransportOrder,
   createSalesTransportOrder,
   deleteSalesTransportOrder,
+  fetchSalesShipment,
   SALES_TRANSPORT_STATUS_LABELS,
   salesTransportPdfUrl,
   sendSalesTransportOrder,
@@ -65,6 +66,14 @@ onMounted(async () => {
     problem.value = 'De transporteurs konden niet worden geladen.'
   }
 })
+
+/** Reads the shipment again after GO! changed the status of a transport order (Melding: TAK-0438). */
+async function reload(): Promise<void> {
+  notice.value = null
+  await submit.run(async () => {
+    emit('changed', await fetchSalesShipment(props.shipment.id))
+  })
+}
 
 /** Runs a call that answers with the whole shipment and hands that on. */
 async function run(call: () => Promise<SalesShipmentDetail>, message: string): Promise<boolean> {
@@ -201,6 +210,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
           <TransportUnitsPanel
             v-if="unitsOpen[order.id]"
             :transport-order-id="order.id"
+            @changed="reload"
           />
           <div
             v-if="!closed(order)"

@@ -10,3 +10,4 @@ Payment choice (ADR 0173, Melding: TAK-0371): on account only for a customer wit
 VAT number of a private customer: needs the tick "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370).
 Terms (Melding: TAK-0372): one required tick for the terms, shipping and returns, and the privacy statement; the server checks it and stores the moment and the version of the texts (`shop_terms_versions`). Staff read them on the order ("Voorwaarden bekijken", `GET /api/webshop/orders/{order}/terms`).
 Address (Melding: TAK-0425): the form starts with the address of the customer card when that is a complete Dutch address, and the cart is priced for it.
+Result of the VAT check (Melding: TAK-0437): while a number is filled in, the room for the longest text of `afrekenen.js` is reserved (`[data-vat-check-status]` in `winkel.css`), so the tick below it does not move. A longer text goes in both places; `frontend/e2e/checkout-vat-check.spec.ts` guards it.

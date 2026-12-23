@@ -21,6 +21,8 @@ import { saveFile } from '@/utils/save-file'
  */
 
 const props = defineProps<{ transportOrderId: string }>()
+/** Registering and cancelling also change the status of the transport order itself, which the screen around this shows (Melding: TAK-0438). */
+const emit = defineEmits<{ changed: [] }>()
 
 const state = ref<GoState | null>(null)
 const form = ref<GoRegistration | null>(null)
@@ -78,6 +80,7 @@ async function submit(confirm: boolean): Promise<void> {
   await register.run(async () => {
     try {
       fill(await registerAtGo(props.transportOrderId, current, confirmed.value.oversize, confirmed.value.pending))
+      emit('changed')
     } catch (error) {
       if (error instanceof ApiError && (error.code === 'go_oversize' || error.code === 'go_pending')) {
         confirmation.value = { code: error.code, message: error.userMessage }
@@ -91,6 +94,7 @@ async function submit(confirm: boolean): Promise<void> {
 async function cancel(): Promise<void> {
   await cancelling.run(async () => {
     fill(await cancelAtGo(props.transportOrderId))
+    emit('changed')
   })
 }
 

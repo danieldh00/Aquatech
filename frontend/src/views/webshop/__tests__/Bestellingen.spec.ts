@@ -70,6 +70,7 @@ async function router(path: string): Promise<Router> {
       { path: '/bestellingen/zoektermen', name: 'webshop-search-misses', component: empty },
       { path: '/bestellingen/funnel', name: 'webshop-funnel', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
+      { path: '/zendingen/:id', name: 'shipment', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
       { path: '/werkorders/:id', name: 'workorder', component: empty },
     ],
@@ -184,6 +185,42 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Geannuleerd op')
     expect(cards()).not.toContain('Zendingen')
+  })
+
+  it('offers no new shipment once the order is cancelled, and keeps the existing ones (Melding: TAK-0440)', async () => {
+    await signIn()
+    const cancelled = { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' }
+    const shipment = {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000f0121', number: 'ZV2026-0001', status: 'ingepland', transport_mode: 'eigen', planned_on: null, web_order_id: ORDER_ID, order_number: null, quote_id: null, quote_number: null, customer_name: 'Jan Tuin',
+      pickup_address: '', delivery_address: '', contact_name: '', contact_phone: '', delivery_times: '', unload_tail_lift: false, unload_crane: false, unload_forklift: false, size_weight: '',
+      window_from: '', window_to: '', tracking_url: '', mail_planned: true, mail_underway: true, mail_rescheduled: true, mail_delivered: true, delivered_at: null, notes: '',
+    }
+    const routes: Routes = {
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`]: [200, { shipments: [shipment] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: cancelled }],
+    }
+    stubFetch(routes)
+    const show = async () => {
+      const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+      await flushPromises()
+      return wrapper
+    }
+    const buttons = (wrapper: Awaited<ReturnType<typeof show>>) => wrapper.findAll('button').map((button) => button.text())
+    const wrapper = await show()
+    expect(buttons(wrapper)).toContain('Zending maken')
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await wrapper.findAll('dialog button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await flushPromises()
+    expect(buttons(wrapper)).not.toContain('Zending maken')
+    expect(wrapper.text()).toContain('ZV2026-0001')
+
+    routes[`GET /api/webshop/orders/${ORDER_ID}`] = [200, { order: cancelled, payments: [] }]
+    routes[`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`] = [200, { shipments: [] }]
+    const reloaded = await show()
+    expect(buttons(reloaded)).not.toContain('Zending maken')
+    expect(reloaded.text()).toContain('Geen zending: deze bestelling is geannuleerd.')
   })
 
   it('makes no shipment of an order that goes via a work order, and a new work order after a cancelled one (Melding: TAK-0404)', async () => {

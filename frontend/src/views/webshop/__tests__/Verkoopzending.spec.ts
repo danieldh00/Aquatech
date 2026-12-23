@@ -77,7 +77,8 @@ describe('Verkoopzending', () => {
 
   /** Opens a shipment page and records the bodies sent. */
   async function open(path: string, routes: Parameters<typeof stubFetch>[0]) {
-    const calls = stubFetch({ 'GET /api/suppliers?status=actief&per_page=200': [200, carriers], ...routes })
+    routes['GET /api/suppliers?status=actief&per_page=200'] = [200, carriers]
+    const calls = stubFetch(routes)
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const router = makeRouter()
     await router.push(path)
@@ -96,6 +97,15 @@ describe('Verkoopzending', () => {
       [`GET /api/webshop/sales-shipments/defaults?web_order_id=${orderId}`]: [200, { pickup_address: 'Magazijn 1', delivery_address: 'Dorpsstraat 1', contact_name: 'Jan Tuin', contact_phone: '0612345678' }],
     })
     expect(values()).toEqual(expect.arrayContaining(['Magazijn 1', 'Dorpsstraat 1', 'Jan Tuin', '0612345678']))
+  })
+
+  it('says why a shipment of an order that was cancelled meanwhile is refused (Melding: TAK-0440)', async () => {
+    const reason = 'Deze bestelling is geannuleerd; daar kun je geen zending voor maken.'
+    const { wrapper, press } = await open(`/zendingen/nieuw?soort=verkoop&order=${orderId}`, {
+      'POST /api/webshop/sales-shipments': [422, { message: reason, errors: { web_order_id: [reason] } }],
+    })
+    await press('Opslaan')
+    expect(wrapper.text()).toContain(reason)
   })
 
   it('keeps typed delivery details when a transport order changes', async () => {
@@ -129,5 +139,33 @@ describe('Verkoopzending', () => {
     expect(calls.filter((call) => !call.startsWith('GET '))).toEqual([put, convert])
     const body = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')?.[1]?.body
     expect(JSON.parse(body as string)).toEqual({ amount_cents: 21000 })
+  })
+
+  it('shows the cancelled status right after "Annuleren bij GO!" (Melding: TAK-0438)', async () => {
+    const sent = { ...quoteRequest, kind: 'opdracht', status: 'verstuurd', carrier_booked: true, carrier_cancellable: true }
+    const units = `/api/purchasing/transport-orders/${sent.id}/units`
+    const go = `/api/purchasing/transport-orders/${sent.id}/go`
+    const state = {
+      go: true, ready: true, test: true, reference: '123456789012', registered_at: null, service: 'overnight', services: [], pickup_on: null, pickup_from: '13:00', pickup_to: '17:00',
+      status: 'aangemeld', status_text: 'Aangemeld bij GO!', status_at: null, has_label: true, cancellable: true, tracking_url: null, defaults: null,
+    }
+    const shipmentRoute = `GET /api/webshop/sales-shipments/${shipmentId}`
+    const routes: Record<string, [number, unknown]> = {
+      [shipmentRoute]: [200, { ...detail, transport_orders: [sent] }],
+      [`GET ${units}`]: [200, { transport_order_id: sent.id, units: [], limits: { max_girth_mm: null, max_length_mm: null, max_weight_grams: null, max_pallet_weight_grams: null }, warnings: [] }],
+      [`GET ${go}`]: [200, state],
+      [`POST ${go}/cancel`]: [200, { ...state, status: 'geannuleerd', status_text: 'Geannuleerd bij GO!', cancellable: false }],
+    }
+    const { wrapper, press } = await open(`/zendingen/${shipmentId}?soort=verkoop`, routes)
+    await press('Zendingseenheden')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Annuleren bij GO!')
+    }, 5000)
+    const pill = () => wrapper.get('.transport-list .facts strong + *').text()
+    expect(pill()).toBe('Verstuurd')
+
+    routes[shipmentRoute] = [200, { ...detail, transport_orders: [{ ...sent, status: 'geannuleerd', carrier_booked: false, carrier_cancellable: false }] }]
+    await press('Annuleren bij GO!')
+    expect(pill()).toBe('Geannuleerd')
   })
 })
