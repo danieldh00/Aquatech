@@ -16,7 +16,6 @@ import {
   inviteCustomer,
   loginLabel,
   momentLabel,
-  parsePercent,
   percentLabel,
   restoreCustomer,
   updateCustomer,
@@ -41,6 +40,7 @@ import CustomerFormFields from './CustomerFormFields.vue'
 import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
 import CustomerPriceAgreementsCard from './prijsafspraken/CustomerPriceAgreementsCard.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToBp, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 /**
  * The customer card (ADR 0022): the data of one customer, the VIES check of the VAT number, the sign-in and the
@@ -122,12 +122,14 @@ async function save(decision?: 'approve' | 'reject'): Promise<void> {
   if (current === null) return
   if (decision !== undefined) form.value.customer_group = decision === 'approve' ? 'zakelijk' : 'particulier'
   const isWholesale = business.value && wholesale.value
+  const discountBp = isWholesale ? inputToBp(discount.value) : 0
+  if (saving.refuse({ wholesale_discount_bp: discountBp === undefined && UNREADABLE_NUMBER })) return
   const ok = await saving.run(async () => {
     show(
       await updateCustomer(current.id, {
         ...toCustomerInput(form.value),
         wholesale: isWholesale,
-        wholesale_discount_bp: isWholesale ? (parsePercent(discount.value) ?? 0) : 0,
+        wholesale_discount_bp: discountBp ?? 0,
         reminders_off: remindersOff.value,
         auto_invoice: autoInvoice.value,
         ...(decision === undefined ? {} : { business_decision: decision }),

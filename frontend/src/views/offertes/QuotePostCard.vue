@@ -11,7 +11,7 @@ import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import QuoteCombinations from './QuoteCombinations.vue'
 import QuotePartRow from './QuotePartRow.vue'
-import { countsTime, formatHours, hasOpenChoice, hoursToInput, type PartForm } from './installation-form'
+import { countsTime, formatHours, hasOpenChoice, hasUnreadablePart, hoursToInput, numberError, type PartForm } from './installation-form'
 import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 
 /**
@@ -95,12 +95,14 @@ function toggleLink(key: string): void {
         >{{ calc ? formatHours(calc.normal_minutes_hundredths) : '–' }}</output>
       </UiField>
       <UiField
-        v-slot="{ id, describedBy }"
+        v-slot="{ id, describedBy, invalid }"
         label="Verwacht (u)"
+        :error="numberError(post.expected)"
       >
         <UiInput
           :id="id"
           :model-value="post.expected"
+          :invalid="invalid"
           inputmode="decimal"
           :placeholder="hoursToInput(calc?.normal_minutes_hundredths)"
           :described-by="describedBy"
@@ -108,12 +110,14 @@ function toggleLink(key: string): void {
         />
       </UiField>
       <UiField
-        v-slot="{ id, describedBy }"
+        v-slot="{ id, describedBy, invalid }"
         label="Bedrag excl."
+        :error="numberError(post.amount)"
       >
         <UiInput
           :id="id"
           v-model="post.amount"
+          :invalid="invalid"
           inputmode="decimal"
           :placeholder="calc ? formatCents(calc.calculated_cents) : ''"
           :described-by="describedBy"
@@ -199,7 +203,7 @@ function toggleLink(key: string): void {
         class="qt-post__parts"
       >
         <summary v-if="combined">
-          Alle artikelen, uren en kosten ({{ post.parts.length }})
+          Alle artikelen, uren en kosten ({{ post.parts.length }})<template v-if="hasUnreadablePart(post.parts, timeCounts)"> · een getal is niet te lezen</template>
         </summary>
         <QuotePartRow
           v-for="part in post.parts"
@@ -303,12 +307,14 @@ function toggleLink(key: string): void {
         <template v-if="post.kind === 'werk' || post.unit_minutes !== '' || combined">
           <UiField
             v-if="!combined"
-            v-slot="{ id }"
+            v-slot="{ id, invalid }"
             label="Hoeveelheid"
+            :error="numberError(post.quantity, 'quantity')"
           >
             <UiInput
               :id="id"
               v-model="post.quantity"
+              :invalid="invalid"
               inputmode="decimal"
             />
           </UiField>
@@ -322,12 +328,14 @@ function toggleLink(key: string): void {
             />
           </UiField>
           <UiField
-            v-slot="{ id }"
+            v-slot="{ id, invalid }"
             :label="combined ? 'Tijd zonder artikeltijd (min)' : 'Tijd per eenheid (min)'"
+            :error="numberError(post.unit_minutes)"
           >
             <UiInput
               :id="id"
               v-model="post.unit_minutes"
+              :invalid="invalid"
               inputmode="decimal"
             />
           </UiField>

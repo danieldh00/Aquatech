@@ -21,6 +21,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
+import { readNumber } from '@/utils/number-input'
 
 /**
  * Beheer > Etiketten: the label templates (size of the label, kind of barcode and what is printed on it). Labels are
@@ -85,8 +86,8 @@ function remove(index: number): void {
 
 /** The size as a number; text that is not a number goes to the server as it is, so the server explains. */
 function size(text: string): number | string {
-  const value = Number(text.replace(',', '.'))
-  return text.trim() !== '' && Number.isFinite(value) ? value : text
+  const value = readNumber(text)
+  return typeof value === 'string' ? Number(value) : text
 }
 
 /** Messages of the list as a whole (a double name, too few templates); a size or name error sits under its field. */

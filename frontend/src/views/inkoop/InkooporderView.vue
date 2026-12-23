@@ -15,7 +15,6 @@ import {
   takeHandedDocument,
   formatDate,
   fetchSupplierPacks,
-  inputToQuantity,
   ORIGIN_LABELS,
   placeOrder,
   readOrderDocument,
@@ -54,6 +53,7 @@ import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToPositiveQuantity } from '@/utils/quantity'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const OrderTimelineCard = defineAsyncComponent(() => import('@/components/purchasing/OrderTimelineCard.vue'))
@@ -84,6 +84,8 @@ const freightNote = ref('')
 const documentNotice = ref<string | null>(null)
 const reading = useSubmit()
 const storing = useSubmit()
+/** One key per opened form: saving again after a lost answer returns the first order instead of booking a second one. */
+let attemptKey = crypto.randomUUID()
 /** The PDF that was read for a new receipt: it is kept with the order once that is saved. */
 const pendingFile = ref<File | null>(null)
 
@@ -162,6 +164,7 @@ function show(next: Order): void {
 }
 
 function resetForm(): void {
+  attemptKey = crypto.randomUUID()
   order.value = null
   supplierId.value = ''
   expectedOn.value = ''
@@ -310,7 +313,7 @@ function inputOf(): OrderInput | null {
     body.freight_note = freightNote.value.trim()
   }
   for (const row of lines.value) {
-    const quantity = inputToQuantity(row.quantity)
+    const quantity = inputToPositiveQuantity(row.quantity)
     if (quantity === undefined) {
       localError.value = `${row.code}: vul een aantal groter dan 0 in (hoogstens 4 decimalen).`
       return null
@@ -338,7 +341,7 @@ async function save(): Promise<Order | null> {
   const result: { saved: Order | null } = { saved: null }
   const ok = await saving.run(async () => {
     if (current !== null) result.saved = await updateOrder(current.id, body)
-    else result.saved = direct.value ? await createReceivedOrder(body) : await createOrder(body)
+    else result.saved = direct.value ? await createReceivedOrder(body, undefined, attemptKey) : await createOrder(body, undefined, attemptKey)
   })
   if (!ok || result.saved === null) return null
   return result.saved
@@ -422,7 +425,7 @@ function receiveLines(): ReceiveLineInput[] | null {
   const entries: ReceiveLineInput[] = []
   for (const row of lines.value) {
     if (row.line === null || row.receiveNow.trim() === '' || /^0+([.,]0+)?$/.test(row.receiveNow.trim())) continue
-    const quantity = inputToQuantity(row.receiveNow)
+    const quantity = inputToPositiveQuantity(row.receiveNow)
     if (quantity === undefined) {
       receiveError.value = `${row.code}: vul een geldig aantal in (hoogstens 4 decimalen).`
       return null

@@ -71,7 +71,8 @@ const cardWorkOrderSchema = z.object({
   id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), planned_date: z.nullable(z.string()),
 })
 const cardInvoiceSchema = z.object({
-  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: sensitiveNumber(),
+  /** A concept has no number yet. */
+  id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), kind: z.string(), total_cents: sensitiveNumber(),
   invoice_date: z.nullable(z.string()), due_date: z.nullable(z.string()),
 })
 export type CardQuote = z.infer<typeof cardQuoteSchema>
@@ -409,12 +410,6 @@ export function loginLabel(state: LoginState): { label: string; tone: 'neutral' 
 /** Basis points as a Dutch percentage: 1250 → "12,5%". */
 export function percentLabel(basisPoints: number): string {
   return `${(basisPoints / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })}%`
-}
-
-/** A typed Dutch percentage ("12,5") as basis points, or null when it is not a number. */
-export function parsePercent(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'))
-  return text.trim() === '' || !Number.isFinite(value) ? null : Math.round(value * 100)
 }
 
 /** First data of the Klanten screen: the first page without filters. */

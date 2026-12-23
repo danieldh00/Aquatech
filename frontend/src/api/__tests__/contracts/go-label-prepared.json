@@ -1,0 +1,16 @@
+{
+    "go": {
+        "available": true,
+        "registered": false,
+        "reference": "",
+        "has_label": false,
+        "tracking_url": null,
+        "status_text": "",
+        "pending": false,
+        "units": [],
+        "missing": [
+            "KOP-25 Artikel KOP-25"
+        ],
+        "warnings": []
+    }
+}

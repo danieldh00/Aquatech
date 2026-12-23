@@ -252,14 +252,16 @@ function lineError(index: number, field: string): string | undefined {
         />
       </UiField>
       <UiField
-        v-slot="{ id, describedBy }"
+        v-slot="{ id, describedBy, invalid }"
         :label="form.discount_type === 'amount' ? 'Kortingsbedrag' : 'Kortingspercentage'"
+        :error="fieldError('discount_value')"
       >
         <UiInput
           :id="id"
           v-model="form.discount_value"
           inputmode="decimal"
           :described-by="describedBy"
+          :invalid="invalid"
         />
       </UiField>
       <UiField

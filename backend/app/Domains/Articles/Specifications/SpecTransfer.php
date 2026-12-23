@@ -183,6 +183,10 @@ final class SpecTransfer
 
                     continue;
                 }
+                if ($attribute['type'] === SpecAttribute::NUMBER && in_array($index, $table['numbers'][$row['line']] ?? [], true)) {
+                    // Excel writes its own numbers with a decimal point: 1,125 arrives as "1.125" and is not a thousand.
+                    $cell = str_replace('.', ',', $cell);
+                }
                 $parsed = SpecValueFormat::parse($attribute, $cell);
                 if (isset($parsed['error'])) {
                     $plan['errors'][] = ['line' => $row['line'], 'code' => $code, 'attribute' => $attribute['name'], 'message' => ArticleText::get($parsed['error'])];

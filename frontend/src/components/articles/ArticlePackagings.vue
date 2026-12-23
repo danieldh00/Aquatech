@@ -11,9 +11,10 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { inputToInt } from '@/utils/number-input'
 
 import LocationOptions from './LocationOptions.vue'
-import { allMessages, inputToInt } from './submit-errors'
+import { allMessages } from './submit-errors'
 
 /** Card "Verpakkingen": packagings of an article (box of 12, pallet of 40 boxes), saved as one list. */
 

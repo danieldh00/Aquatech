@@ -9,7 +9,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { can } from '@/session'
 import { formatCents, numberToInput } from '@/utils/money'
-import { hoursToInput, } from './installation-form'
+import { hoursToInput, numberError } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** Travel costs of an Installatie quote, spread over the lines or as a line of their own (Melding: TAK-0364). */
@@ -89,65 +89,75 @@ const shares = computed(() => {
       </UiAlert>
       <UiFormGrid :columns="3">
         <UiField
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           label="Km per bezoek"
           :hint="`Heen en terug vanaf ${settings?.departure_address ?? 'het vertrekpunt'}`"
+          :error="numberError(work.km)"
         >
           <UiInput
             :id="id"
             :model-value="work.km"
+            :invalid="invalid"
             inputmode="decimal"
             :described-by="describedBy"
             @update:model-value="typeTravel('km', $event)"
           />
         </UiField>
         <UiField
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           label="Reistijd per bezoek (u)"
           hint="Heen en terug"
+          :error="numberError(work.travel_hours)"
         >
           <UiInput
             :id="id"
             :model-value="work.travel_hours"
+            :invalid="invalid"
             inputmode="decimal"
             :described-by="describedBy"
             @update:model-value="typeTravel('travel_hours', $event)"
           />
         </UiField>
         <UiField
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           label="Monteurs in de prijs"
           :hint="`Standaard ${settings?.default_installers ?? 1}`"
+          :error="numberError(work.installers, 'whole')"
         >
           <UiInput
             :id="id"
             v-model="work.installers"
+            :invalid="invalid"
             inputmode="numeric"
             :placeholder="String(settings?.default_installers ?? 1)"
             :described-by="describedBy"
           />
         </UiField>
         <UiField
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           label="Werkdagen"
           hint="Leeg = berekend"
+          :error="numberError(work.days, 'whole')"
         >
           <UiInput
             :id="id"
             v-model="work.days"
+            :invalid="invalid"
             inputmode="numeric"
             :placeholder="travel ? String(travel.days) : ''"
             :described-by="describedBy"
           />
         </UiField>
         <UiField
-          v-slot="{ id, describedBy }"
+          v-slot="{ id, describedBy, invalid }"
           label="Bussen"
           hint="Leeg = berekend"
+          :error="numberError(work.vans, 'whole')"
         >
           <UiInput
             :id="id"
             v-model="work.vans"
+            :invalid="invalid"
             inputmode="numeric"
             :placeholder="travel ? String(travel.vans) : ''"
             :described-by="describedBy"

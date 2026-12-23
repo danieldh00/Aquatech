@@ -3,6 +3,7 @@
  * shows centimetres and kilograms. Pure helpers, tested in __tests__/go-units-core.spec.ts.
  */
 import type { GoUnit } from '@/api/orderpick'
+import { inputToInt, inputToScaled } from '@/utils/number-input'
 
 /** One unit as text fields (cm and kg), so a half-typed number is never lost. */
 export interface UnitDraft {
@@ -21,12 +22,6 @@ function fromGrams(value: number | null): string {
   return value === null ? '' : String(Math.round(value / 100) / 10).replace('.', ',')
 }
 
-/** Text of a number with a comma or a point, or null when it is empty or not a positive number. */
-function positive(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'))
-  return text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : null
-}
-
 /** The fields to show for a proposed unit. */
 export function draftOf(unit: GoUnit): UnitDraft {
   return { quantity: String(unit.quantity), length: fromMm(unit.length_mm), width: fromMm(unit.width_mm), height: fromMm(unit.height_mm), weight: fromGrams(unit.weight_grams) }
@@ -34,18 +29,13 @@ export function draftOf(unit: GoUnit): UnitDraft {
 
 /** The unit to send: the edited fields on top of the proposed unit (kind, contents and parts stay). */
 export function unitOf(draft: UnitDraft, base: GoUnit): GoUnit {
-  const quantity = Number(draft.quantity)
-  const length = positive(draft.length)
-  const width = positive(draft.width)
-  const height = positive(draft.height)
-  const weight = positive(draft.weight)
   return {
     ...base,
-    quantity: Number.isInteger(quantity) && quantity >= 1 ? quantity : 1,
-    length_mm: length === null ? null : Math.round(length * 10),
-    width_mm: width === null ? null : Math.round(width * 10),
-    height_mm: height === null ? null : Math.round(height * 10),
-    weight_grams: weight === null ? null : Math.round(weight * 1000),
+    quantity: inputToInt(draft.quantity) || 1,
+    length_mm: inputToScaled(draft.length, 10) ?? null,
+    width_mm: inputToScaled(draft.width, 10) ?? null,
+    height_mm: inputToScaled(draft.height, 10) ?? null,
+    weight_grams: inputToScaled(draft.weight, 1000) ?? null,
   }
 }
 

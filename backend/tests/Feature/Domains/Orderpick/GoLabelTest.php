@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -26,7 +27,7 @@ use Tests\TestCase;
  */
 final class GoLabelTest extends TestCase
 {
-    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
+    use OrderpickTestHelpers, RecordsApiContract, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     private const string PDF = "%PDF-1.4\n% label\n";
 
@@ -209,5 +210,15 @@ final class GoLabelTest extends TestCase
         $units = $result->json('go.units');
         $this->assertIsArray($units);
         $this->assertSame(1, array_sum(array_column($units, 'quantity')));
+    }
+
+    public function test_contract_of_the_go_label_step(): void
+    {
+        $this->configureGo();
+        $id = $this->pickedOrder();
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '123456789012', 'hwbOrPackageLabel' => base64_encode(self::PDF)])]);
+
+        $this->assertContract('go-label-prepared', $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => [['line_id' => $this->lineId($id, 'KOP-25'), 'qty' => 2]]]));
+        $this->assertContract('go-label-registered', $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $this->units()]));
     }
 }

@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,7 @@ use Tests\TestCase;
  */
 final class PurchaseOrdersTest extends TestCase
 {
-    use PurchasingTestHelpers, RefreshDatabase;
+    use PurchasingTestHelpers, RecordsApiContract, RefreshDatabase;
 
     public function test_every_route_needs_login_and_the_right_voorraad(): void
     {
@@ -264,5 +265,44 @@ final class PurchaseOrdersTest extends TestCase
 
         $this->getJson('/api/purchasing/orders?status=geannuleerd')->assertOk()->assertJsonPath('total', 1);
         $this->getJson('/api/purchasing/orders?q=IO')->assertOk()->assertJsonPath('total', 2);
+    }
+
+    public function test_contract_of_a_new_order_and_a_direct_receipt(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $lines = [['article_id' => $this->article('A-1'), 'quantity' => '2.5', 'unit_cost_cents' => 500]];
+
+        $this->assertContract('purchase-order-created', $this->order($supplier, $lines));
+        $this->assertContract('purchase-order-received', $this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id, 'lines' => $lines, 'freight_cents' => 100])->assertCreated());
+    }
+
+    /** The answer got lost and the user saves again (Melding: TAK-0380). */
+    public function test_a_repeated_order_or_receipt_with_the_same_key_is_booked_once(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1');
+        $body = ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article, 'quantity' => '4', 'unit_cost_cents' => 500]]];
+        $headers = ['Idempotency-Key' => 'inkoop-poging-1'];
+
+        $order = $this->text($this->postJson('/api/purchasing/orders', $body, $headers)->assertCreated(), 'id');
+        $this->postJson('/api/purchasing/orders', $body, $headers)->assertCreated()->assertJsonPath('id', $order);
+        $this->assertDatabaseCount('purchase_orders', 1);
+
+        // The key belongs to one route: the receipt is its own booking.
+        $receipt = $this->postJson('/api/purchasing/orders/received', $body, $headers)->assertCreated();
+        $again = $this->postJson('/api/purchasing/orders/received', $body, $headers)->assertCreated()->assertHeader('Idempotent-Replay', 'true');
+        $this->assertSame($receipt->json(), $again->json());
+        $this->assertDatabaseCount('purchase_orders', 2);
+        $this->assertSame(1, StockMovement::query()->where('article_id', $article)->count());
+
+        // Changed after the lost answer: refused, not booked a second time. Freight counts as content too.
+        $this->postJson('/api/purchasing/orders/received', [...$body, 'freight_cents' => 900], $headers)->assertConflict()->assertJsonPath('code', 'idempotency_mismatch');
+        $this->assertDatabaseCount('purchase_orders', 2);
+        // A refused request is not remembered: after the correction the same form books.
+        $this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id], ['Idempotency-Key' => 'inkoop-poging-2'])->assertUnprocessable();
+        $this->postJson('/api/purchasing/orders/received', $body, ['Idempotency-Key' => 'inkoop-poging-2'])->assertCreated();
+        $this->assertDatabaseCount('purchase_orders', 3);
     }
 }

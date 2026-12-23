@@ -12,6 +12,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { inputToScaled, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 import { useSupplierOptions } from '../inkoop/supplier-options'
 
@@ -43,13 +44,7 @@ const saving = useSubmit()
 const testing = useSubmit()
 const suppliers = useSupplierOptions()
 
-const toText = (value: number | null, per: number): string => (value === null ? '' : String(value / per))
-
-/** Text in cm or kg to whole mm or grams; empty or not a positive number means no limit. */
-function toWhole(text: string, per: number): number | null {
-  const value = Number(text.replace(',', '.'))
-  return text.trim() === '' || !Number.isFinite(value) || value <= 0 ? null : Math.round(value * per)
-}
+const toText = (value: number | null, per: number): string => (value === null ? '' : String(value / per).replace('.', ','))
 
 function fill(link: GoLink): void {
   status.value = link
@@ -118,17 +113,26 @@ async function submit(): Promise<void> {
   const current = form.value
   if (current === null) return
   notice.value = null
+  // Text in cm or kg to whole mm or grams; empty or 0 means no limit, an unreadable limit is never dropped silently.
+  const problems: Record<string, string> = {}
+  const limit = (text: string, per: number, field: string): number | null => {
+    if (/^0+([.,]0*)?$/.test(text.trim())) return null
+    const value = inputToScaled(text, per)
+    if (value === undefined) problems[field] = UNREADABLE_NUMBER
+    return value ?? null
+  }
   const input: GoLinkInput = {
     ...current,
-    services: current.services.map((service) => ({
+    services: current.services.map((service, index) => ({
       key: service.key,
       code: service.code,
-      max_girth_mm: toWhole(service.girthCm, 10),
-      max_length_mm: toWhole(service.lengthCm, 10),
-      max_weight_grams: toWhole(service.weightKg, 1000),
-      max_pallet_weight_grams: toWhole(service.palletKg, 1000),
+      max_girth_mm: limit(service.girthCm, 10, `services.${String(index)}.max_girth_mm`),
+      max_length_mm: limit(service.lengthCm, 10, `services.${String(index)}.max_length_mm`),
+      max_weight_grams: limit(service.weightKg, 1000, `services.${String(index)}.max_weight_grams`),
+      max_pallet_weight_grams: limit(service.palletKg, 1000, `services.${String(index)}.max_pallet_weight_grams`),
     })),
   }
+  if (saving.refuse(problems)) return
   const ok = await saving.run(async () => {
     fill(await saveGoLink(input))
   })

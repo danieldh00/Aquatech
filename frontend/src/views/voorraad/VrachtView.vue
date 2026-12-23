@@ -30,6 +30,8 @@ import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { rowKey } from '@/utils/row-key'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
+import { quantityToInput } from '@/utils/quantity'
 
 /**
  * Inkoop > Vracht (ADR 0120): the default percentage and the freight units, booking a freight invoice on receipts with a
@@ -61,7 +63,7 @@ const plan = ref<FreightPlan | null>(null)
 /** Fills the settings form from what the server sent. */
 function fill(loaded: FreightSettings): void {
   settings.value = loaded
-  defaultPct.value = loaded.default_pct
+  defaultPct.value = quantityToInput(loaded.default_pct)
   units.value = loaded.units.map((unit) => ({ label: unit.label, ldm: unit.ldm.replace('.', ',') }))
 }
 
@@ -88,11 +90,17 @@ function removeUnit(index: number): void {
 
 async function saveSettings(): Promise<void> {
   notice.value = null
+  const pct = readNumber(defaultPct.value)
+  const kept = units.value.filter((unit) => unit.label.trim() !== '').map((unit) => ({ label: unit.label.trim(), ldm: readNumber(unit.ldm) }))
+  if (savingSettings.refuse({
+    default_pct: pct === undefined && UNREADABLE_NUMBER,
+    ...Object.fromEntries(kept.map((unit, index) => [`units.${String(index)}.ldm`, unit.ldm === undefined && UNREADABLE_NUMBER])),
+  })) return
   const result: { saved: FreightSettings | null } = { saved: null }
   const ok = await savingSettings.run(async () => {
     result.saved = await updateFreightSettings({
-      default_pct: defaultPct.value.replace(',', '.'),
-      units: units.value.filter((unit) => unit.label.trim() !== '').map((unit) => ({ label: unit.label.trim(), ldm: unit.ldm.replace(',', '.') })),
+      default_pct: pct ?? '',
+      units: kept.map((unit) => ({ label: unit.label, ldm: unit.ldm ?? '' })),
     })
   })
   if (!ok || result.saved === null) return

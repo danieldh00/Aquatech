@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -24,7 +25,7 @@ use Tests\TestCase;
  */
 final class SignUpsTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RecordsApiContract, RefreshDatabase, WebshopTestHelpers;
 
     private string $vies = 'geldig';
 
@@ -130,5 +131,15 @@ final class SignUpsTest extends TestCase
         $this->assertSame('particulier', $customer->customer_group);
         $this->assertNull($customer->price_group_id);
         $this->assertSame('onbereikbaar', $customer->vat_status);
+    }
+
+    public function test_contract_of_the_sign_ups_with_and_without_contact_details(): void
+    {
+        $this->signUp('NL001234567B01');
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->assertContract('sign-ups-admin', $this->getJson('/api/price-agreements/sign-ups'));
+        $this->actingAs(User::factory()->withRights('instellingen.volledig')->withTwoFactor()->create());
+        $this->assertContract('sign-ups-no-contact', $this->getJson('/api/price-agreements/sign-ups')->assertJsonMissingPath('data.0.email'));
     }
 }

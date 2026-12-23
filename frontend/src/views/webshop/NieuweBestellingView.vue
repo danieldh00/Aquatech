@@ -34,6 +34,7 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { inputToInt } from '@/utils/number-input'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs } from './webshop-tabs'
@@ -169,9 +170,9 @@ const input = computed<EntryInput | null>(() => {
   if (shipping === null || shipping === undefined) return null
   const lines: EntryInput['lines'] = []
   for (const line of form.lines) {
-    const qty = Number(line.qty)
+    const qty = inputToInt(line.qty)
     const price = line.price.trim() === '' ? null : inputToCents(line.price)
-    if (!Number.isInteger(qty) || qty < 1 || price === undefined) return null
+    if (!qty || price === undefined) return null
     if (line.code === null) {
       if (line.name.trim() === '' || price === null) return null
       lines.push({ name: line.name.trim(), qty, unit_excl_cents: price, vat_rate: Number(line.vat_rate) })
@@ -242,9 +243,9 @@ let classRequest = 0
 /** What the class cost depends on, or null when there is nothing to calculate (pickup, no priced lines). */
 const classInput = computed(() => {
   if (form.shipping_method === 'ophalen' || entry.value === null || form.customer === null) return null
-  const lines = form.lines.filter((line) => line.code !== null).map((line) => ({ code: line.code ?? '', qty: Number(line.qty) }))
+  const lines = form.lines.filter((line) => line.code !== null).map((line) => ({ code: line.code ?? '', qty: inputToInt(line.qty) ?? 0 }))
   // A line still being typed (empty or not a whole quantity): nothing to calculate yet.
-  if (lines.some((line) => !Number.isInteger(line.qty) || line.qty < 1)) return null
+  if (lines.some((line) => line.qty < 1)) return null
   return {
     customer_id: form.customer.id,
     lines,

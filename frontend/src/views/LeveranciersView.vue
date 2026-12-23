@@ -40,6 +40,8 @@ import { centsToInput, inputToCents } from '@/utils/money'
 import { countryOptions } from './supplier-countries'
 import { rowKey } from '@/utils/row-key'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
+import { quantityToInput } from '@/utils/quantity'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
@@ -225,10 +227,10 @@ function formOf(supplier: Supplier): SupplierForm {
     paymentDays: supplier.payment_days === null ? '' : String(supplier.payment_days),
     minOrder: centsToInput(supplier.min_order_amount_cents),
     franco: centsToInput(supplier.franco_amount_cents),
-    discount: supplier.default_discount_pct ?? '',
+    discount: quantityToInput(supplier.default_discount_pct),
     notes: supplier.notes ?? '',
     prepayment: supplier.prepayment === true ? 'ja' : 'nee',
-    depositPct: supplier.deposit_pct ?? '',
+    depositPct: quantityToInput(supplier.deposit_pct),
     productionDays: supplier.production_days == null ? '' : String(supplier.production_days),
     transportDays: supplier.transport_days == null ? '' : String(supplier.transport_days),
     incoterm: supplier.incoterm ?? '',
@@ -372,6 +374,13 @@ function inputOf(current: SupplierForm): SupplierInput | null {
     }
     return Number(trimmed)
   }
+  const percentage = (text: string, field: string): string | null => {
+    const value = readNumber(text)
+    if (value === undefined) errors[field] = UNREADABLE_NUMBER
+    return value ?? null
+  }
+  const discount = percentage(current.discount, 'default_discount_pct')
+  const deposit = percentage(current.depositPct, 'deposit_pct')
   const productionDays = dayCount(current.productionDays, 'production_days')
   const transportDays = dayCount(current.transportDays, 'transport_days')
   for (const field of TEXT_FIELDS) {
@@ -388,10 +397,10 @@ function inputOf(current: SupplierForm): SupplierInput | null {
     payment_days: days === '' ? null : Number(days),
     min_order_amount_cents: minOrder,
     franco_amount_cents: franco,
-    default_discount_pct: emptyToNull(current.discount.replace(',', '.')),
+    default_discount_pct: discount,
     notes: emptyToNull(current.notes),
     prepayment: current.prepayment === 'ja',
-    deposit_pct: emptyToNull(current.depositPct.replace(',', '.')),
+    deposit_pct: deposit,
     production_days: productionDays,
     transport_days: transportDays,
     incoterm: current.incoterm === '' ? null : current.incoterm,

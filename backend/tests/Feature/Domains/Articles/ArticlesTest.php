@@ -10,11 +10,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 final class ArticlesTest extends TestCase
 {
-    use ArticleTestHelpers, RefreshDatabase;
+    use ArticleTestHelpers, RecordsApiContract, RefreshDatabase;
 
     public function test_guest_gets_401(): void
     {
@@ -348,5 +349,16 @@ final class ArticlesTest extends TestCase
         $rowsJson = $history->json('history');
         $this->assertIsArray($rowsJson);
         $this->assertContains(650, array_column($rowsJson, 'cost_price_cents'));
+    }
+
+    public function test_contract_of_an_article_with_and_without_purchase_prices(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->assertContract('article-admin', $this->postJson('/api/articles', $this->articleInput(['code' => 'SPR-100']))->assertCreated());
+
+        $this->actingAs(User::factory()->withRights('artikelen.volledig')->create());
+        $created = $this->postJson('/api/articles', $this->articleInput(['code' => 'SPR-200']))->assertCreated();
+        $this->assertContract('article-created-no-prices', $created);
+        $this->assertContract('article-no-prices', $this->getJson('/api/articles/'.$this->idOf($created))->assertJsonMissingPath('price.factor'));
     }
 }
