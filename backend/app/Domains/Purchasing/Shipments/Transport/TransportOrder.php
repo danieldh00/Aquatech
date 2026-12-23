@@ -98,4 +98,10 @@ final class TransportOrder extends Model
     {
         return $this->invoiced_cents ?? $this->amount_cents;
     }
+
+    /** Whether the carrier (GO!) has this order booked and did not report it cancelled. */
+    public function bookedAtCarrier(): bool
+    {
+        return $this->carrier_reference !== '' && $this->carrier_status !== 'geannuleerd';
+    }
 }

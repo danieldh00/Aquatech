@@ -28,7 +28,7 @@ const preview = {
 
 async function chooseFile(wrapper: VueWrapper) {
   const input = wrapper.get('[data-test="count-file"]')
-  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'telling.xlsx')] })
+  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'telling.xlsx')], configurable: true })
   await input.trigger('change')
 }
 

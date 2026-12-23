@@ -11,6 +11,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { inputToScaled } from '@/utils/number-input'
 
 /**
@@ -41,6 +42,7 @@ const notice = ref<string | null>(null)
 const localError = ref<string | null>(null)
 const rows = ref<UnitRow[]>([])
 const saving = useSubmit()
+const block = useDirtyBlock('Verzendgegevens', () => rows.value)
 
 /** Millimetres as centimetres text (one decimal at most). */
 function cm(value: number | null): string {
@@ -65,6 +67,7 @@ function fill(shipping: ArticleShipping): void {
     inner: cm(unit.own?.inner_diameter_mm ?? null),
     weight: kg(unit.own?.weight_grams ?? null),
   }))
+  block.markClean()
 }
 
 watch(

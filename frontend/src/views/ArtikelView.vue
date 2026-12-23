@@ -195,7 +195,7 @@ const unitChoices = computed(() => {
   return unit === '' || unitOptions.value.some((option) => option.value === unit) ? unitOptions.value : [...unitOptions.value, { value: unit, label: unit }]
 })
 
-const formBlock = useDirtyBlock('Gegevens', () => form.value)
+const formBlock = useDirtyBlock('Gegevens', () => form.value, guard)
 
 /** The values of an article as they show in the form. */
 function formOf(source: Article): ArticleFormState {

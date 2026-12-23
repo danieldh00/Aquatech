@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrderMail;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Suppliers\Supplier;
@@ -187,5 +188,72 @@ final class TransportOrdersTest extends TestCase
         $this->postJson("/api/purchasing/orders/{$received}/freight-invoices", ['amount_cents' => 2000, 'invoice_number' => 'F-1'])->assertCreated();
         $this->postJson("/api/purchasing/shipments/{$shipment}/apply-freight")->assertStatus(409)->assertJsonPath('code', 'already_invoiced');
         $this->assertSame(2000, (int) StockLayer::query()->where('source', 'ontvangst')->sum('freight_cents'));
+    }
+
+    /** An order that comes in two shipments carries the freight of both (Melding: TAK-0388). */
+    public function test_the_freight_of_a_second_shipment_of_the_same_order_adds_up(): void
+    {
+        $this->stockUser();
+        $supplier = Supplier::query()->create(['name' => 'Bosta']);
+        $article = $this->article('KBI.20.12', 100);
+        $received = $this->text($this->postJson('/api/purchasing/orders/received', [
+            'supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '10', 'unit_cost_cents' => 100]],
+        ])->assertCreated(), 'id');
+        $carrier = $this->carrier();
+        $shipments = [];
+        foreach ([1000, 800, 500] as $cents) {
+            $id = $this->text($this->postJson('/api/purchasing/shipments', ['order_ids' => [$received]])->assertCreated(), 'id');
+            $this->postJson("/api/purchasing/shipments/{$id}/transport-orders", ['supplier_id' => $carrier->id, 'amount_cents' => $cents])->assertCreated();
+            $shipments[] = [$id, $this->text($this->getJson("/api/purchasing/shipments/{$id}"), 'number')];
+        }
+        $booked = static fn (): int => (int) StockLayer::query()->where('source', 'ontvangst')->sum('freight_cents');
+
+        // Only what was spread counts: the freight of a shipment that is still on its way waits for its own click.
+        $this->postJson("/api/purchasing/shipments/{$shipments[0][0]}/apply-freight")->assertOk()->assertJsonPath('applied.amount_cents', 1000)->assertJsonPath('applied.with_shipments', []);
+        $this->assertSame(1000, $booked());
+        $this->postJson("/api/purchasing/shipments/{$shipments[1][0]}/apply-freight")->assertOk()
+            ->assertJsonPath('applied.amount_cents', 1800)->assertJsonPath('applied.with_shipments', [$shipments[0][1]]);
+        $this->assertSame(1800, $booked());
+        // Again on the first shipment: the same total, never twice.
+        $this->postJson("/api/purchasing/shipments/{$shipments[0][0]}/apply-freight")->assertOk()->assertJsonPath('applied.amount_cents', 1800);
+        $this->assertSame(1800, $booked());
+
+        // A cancelled shipment no longer counts.
+        $this->putJson("/api/purchasing/shipments/{$shipments[1][0]}", ['status' => 'geannuleerd'])->assertOk();
+        $this->postJson("/api/purchasing/shipments/{$shipments[0][0]}/apply-freight")->assertOk()->assertJsonPath('applied.amount_cents', 1000);
+    }
+
+    public function test_an_order_registered_at_go_is_not_cancelled_here_and_its_shipment_stays(): void
+    {
+        $this->stockUser();
+        $shipment = $this->text($this->postJson('/api/purchasing/shipments', [])->assertCreated(), 'id');
+        $id = $this->text($this->postJson("/api/purchasing/shipments/{$shipment}/transport-orders", ['supplier_id' => $this->carrier()->id])->assertCreated()
+            ->assertJsonPath('transport_orders.0.carrier_booked', false), 'transport_orders.0.id');
+        TransportOrder::query()->findOrFail($id)->forceFill(['carrier_reference' => '1234567', 'carrier_status' => 'aangemeld'])->save();
+
+        $this->getJson("/api/purchasing/shipments/{$shipment}")->assertJsonPath('transport_orders.0.carrier_booked', true);
+        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', 'Deze transportopdracht is aangemeld bij GO!. Annuleer hem eerst bij GO! (onder Zendingseenheden).');
+        $this->deleteJson("/api/purchasing/transport-orders/{$id}")->assertUnprocessable();
+        $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->assertSame(TransportOrder::CONCEPT, TransportOrder::query()->findOrFail($id)->status);
+
+        // GO! itself reported the cancellation: now it can be closed here as well.
+        TransportOrder::query()->findOrFail($id)->forceFill(['carrier_status' => 'geannuleerd'])->save();
+        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertOk();
+        $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertOk();
+    }
+
+    public function test_a_shipment_with_a_sent_transport_order_is_not_deleted(): void
+    {
+        Mail::fake();
+        $this->stockUser();
+        $shipment = $this->text($this->postJson('/api/purchasing/shipments', [])->assertCreated(), 'id');
+        $id = $this->text($this->postJson("/api/purchasing/shipments/{$shipment}/transport-orders", ['supplier_id' => $this->carrier()->id])->assertCreated(), 'transport_orders.0.id');
+        $this->postJson("/api/purchasing/transport-orders/{$id}/send")->assertOk();
+
+        $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertOk();
+        $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertOk();
     }
 }

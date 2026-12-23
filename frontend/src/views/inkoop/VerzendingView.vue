@@ -31,7 +31,9 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import ShipmentExtrasCard from './ShipmentExtrasCard.vue'
 import TransportOrdersCard from './TransportOrdersCard.vue'
@@ -109,6 +111,9 @@ const form: FormState = reactive({
   notes: '',
 })
 
+const guard = provideUnsavedGuard()
+const block = useDirtyBlock('Zending', () => [form, linkedOrders.value.map((order) => order.id)], guard)
+
 const statusOptions = SHIPMENT_STATUSES.map((value) => ({ value, label: SHIPMENT_STATUS_LABELS[value] }))
 const typeOptions = TRANSPORT_TYPES.map((value) => ({ value, label: TRANSPORT_TYPE_LABELS[value] }))
 
@@ -146,6 +151,14 @@ function fill(loaded: ShipmentDetail): void {
     freeTimeDays: loaded.free_time_days === null ? '' : String(loaded.free_time_days),
     notes: loaded.notes,
   })
+  block.markClean()
+}
+
+/** The average transit time was saved as the transit time of this shipment: the form follows, the rest that is typed stays. */
+function onTransitDays(days: number): void {
+  const wasClean = !block.dirty.value
+  form.transitDays = String(days)
+  if (wasClean) block.markClean()
 }
 
 function dateOrNull(text: string): string | null {
@@ -196,6 +209,7 @@ async function save(): Promise<void> {
   if (!ok || result.saved === null) return
   const saved = result.saved
   if (isNew.value) {
+    block.markClean()
     await router.replace({ name: 'shipment', params: { id: saved.id } })
   }
   fill(saved)
@@ -209,7 +223,9 @@ function unlink(orderId: string): void {
 
 async function remove(): Promise<void> {
   const ok = await submit.run(() => deleteShipment(shipmentId.value))
-  if (ok) await router.push({ name: 'shipments' })
+  if (!ok) return
+  block.markClean()
+  await router.push({ name: 'shipments' })
 }
 
 onMounted(async () => {
@@ -227,6 +243,7 @@ onMounted(async () => {
           expected_on: order.expected_on,
         }]
       }
+      block.markClean()
     } else {
       fill(await fetchShipment(shipmentId.value))
     }
@@ -586,6 +603,7 @@ onMounted(async () => {
         v-if="shipment && !isNew"
         :shipment="shipment"
         @changed="shipment = $event"
+        @transit-days="onTransitDays"
       />
 
       <UiEditArea v-if="shipment && !isNew" right="inkoop.bewerken">
@@ -632,6 +650,11 @@ onMounted(async () => {
       </div>
     </template>
   </div>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>
 
 <style scoped>

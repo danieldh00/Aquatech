@@ -41,7 +41,9 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import OrderActions from './OrderActions.vue'
@@ -90,6 +92,11 @@ let attemptKey = crypto.randomUUID()
 const pendingFile = ref<File | null>(null)
 
 const saving = useSubmit()
+const guard = provideUnsavedGuard()
+const block = useDirtyBlock('Inkooporder', () => [
+  supplierId.value, expectedOn.value, reference.value, notes.value, freight.value, freightNote.value,
+  lines.value.map((row) => [row.articleId, row.quantity, row.price, row.sku, row.pack, row.receiveNow]),
+], guard)
 const confirming = ref<'delete' | 'cancel' | 'close' | null>(null)
 
 const { options: supplierOptions, load: loadSuppliers } = useSupplierOptions()
@@ -161,6 +168,21 @@ function show(next: Order): void {
   lines.value = next.lines.map(rowOf)
   confirming.value = null
   overReceived.value = null
+  block.markClean()
+}
+
+/** An answer of another card on this page (freight, delivery, tracking code, mail): what is typed here stays. */
+function refresh(next: Order): void {
+  if (block.dirty.value && order.value?.status === 'concept' && next.status === 'concept') {
+    order.value = next
+    return
+  }
+  const typed = new Map(lines.value.map((row) => [row.key, row]))
+  show(next)
+  for (const row of lines.value) {
+    const before = typed.get(row.key)
+    if (before?.line && before.line.received_quantity === row.line?.received_quantity) row.receiveNow = before.receiveNow
+  }
 }
 
 function resetForm(): void {
@@ -172,6 +194,7 @@ function resetForm(): void {
   notes.value = ''
   lines.value = []
   confirming.value = null
+  block.markClean()
 }
 
 const leaveSignal = useLeaveSignal()
@@ -196,8 +219,9 @@ async function load(): Promise<void> {
   }
 }
 
-watch(routeId, () => {
-  void load()
+// An order that was just made here is on the screen already; loading it again would wipe its messages.
+watch(routeId, (id) => {
+  if (order.value?.id !== id) void load()
 })
 
 /** True when the article is already a loose (non-pack) line on the order. */
@@ -369,18 +393,28 @@ async function onSave(): Promise<void> {
   const saved = await save()
   if (saved === null) return
   show(saved)
-  if (wasNew) {
-    if (pendingFile.value !== null) await keepDocument(saved.id, pendingFile.value)
-    pendingFile.value = null
-    notice.value = direct.value ? `Ontvangst ${saved.number} is geboekt.` : `Inkooporder ${saved.number} is aangemaakt.`
-    await router.replace({ name: 'purchase-order', params: { id: saved.id } })
-  } else {
-    notice.value = 'De inkooporder is opgeslagen.'
-  }
+  notice.value = !wasNew ? 'De inkooporder is opgeslagen.' : direct.value ? `Ontvangst ${saved.number} is geboekt.` : `Inkooporder ${saved.number} is aangemaakt.`
+  if (wasNew) await openCreated(saved.id)
+}
+
+/** After the first save: keeps the document that was read with the order and moves the page from 'nieuw' to the order. */
+async function openCreated(id: string): Promise<void> {
+  if (pendingFile.value !== null) await keepDocument(id, pendingFile.value)
+  pendingFile.value = null
+  await router.replace({ name: 'purchase-order', params: { id } })
+}
+
+/** Saves a changed concept before it is mailed to the supplier, so the mail holds what is on the screen. */
+async function saveBeforeMail(): Promise<boolean> {
+  if (!editable.value || !block.dirty.value) return true
+  const saved = await save()
+  if (saved !== null) show(saved)
+  return saved !== null
 }
 
 /** Ordering saves the concept first, so what is on the screen is what gets ordered. */
 async function onPlace(): Promise<void> {
+  const wasNew = order.value === null
   const saved = await save()
   if (saved === null) return
   const result: { placed: Order | null } = { placed: null }
@@ -389,6 +423,7 @@ async function onPlace(): Promise<void> {
   })
   show(result.placed ?? saved)
   if (ok) notice.value = `Inkooporder ${saved.number} is besteld.`
+  if (wasNew) await openCreated(saved.id)
 }
 
 /** Deleting, cancelling and closing wait for a second click. */
@@ -402,7 +437,9 @@ async function onConfirmed(action: 'delete' | 'cancel' | 'close'): Promise<void>
   confirming.value = null
   if (action === 'delete') {
     const ok = await saving.run(() => deleteOrder(current.id))
-    if (ok) await router.push({ name: 'purchase-orders' })
+    if (!ok) return
+    block.markClean()
+    await router.push({ name: 'purchase-orders' })
     return
   }
   const result: { changed: Order | null } = { changed: null }
@@ -674,23 +711,29 @@ onMounted(() => {
       <UiEditArea v-if="order && !isNew && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
         <OrderFreightPanel
           :order="order"
-          @changed="show"
+          @changed="refresh"
         />
       </UiEditArea>
 
       <SupplierOrderPanel
         v-if="order && !isNew"
         :order="order"
-        @changed="show"
+        :before-mail="saveBeforeMail"
+        @changed="refresh"
       />
       <UiEditArea v-if="(order && !isNew && (order.status === 'ontvangen' || order.status === 'deels_ontvangen')) && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
         <OrderInvoiceCard
           :order="order"
-          @changed="show"
+          @changed="refresh"
         />
       </UiEditArea>
     </template>
   </div>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>
 
 <style scoped>

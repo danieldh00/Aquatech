@@ -16,6 +16,8 @@ interface Registry {
 const KEY: InjectionKey<Registry> = Symbol('unsaved-changes')
 
 export interface UnsavedGuard {
+  /** Registers a block of the screen itself; `useDirtyBlock` calls it. */
+  register: Registry['register']
   /** Labels of the blocks that are dirty right now (each once, in registration order). */
   dirtyLabels: () => string[]
   /** Labels shown in the dialog, or null while no question is open. */
@@ -32,13 +34,12 @@ export function provideUnsavedGuard(): UnsavedGuard {
   const asking = ref<string[] | null>(null)
   let answer: ((leave: boolean) => void) | null = null
 
-  provide(KEY, {
-    register(label, isDirty) {
-      const id = Symbol(label)
-      entries.set(id, { label, isDirty })
-      return () => entries.delete(id)
-    },
-  })
+  function register(label: string, isDirty: () => boolean): () => void {
+    const id = Symbol(label)
+    entries.set(id, { label, isDirty })
+    return () => entries.delete(id)
+  }
+  provide(KEY, { register })
 
   /** The labels of dirty blocks, without duplicates. */
   function dirtyLabels(): string[] {
@@ -86,6 +87,7 @@ export function provideUnsavedGuard(): UnsavedGuard {
   })
 
   return {
+    register,
     dirtyLabels,
     asking,
     stay: () => {
@@ -106,12 +108,13 @@ export interface DirtyBlock {
 
 /**
  * Registers a block with the screen's guard. `state` returns the values the block edits (plain data, JSON-serialisable).
- * Without a guard above (tests, other screens) the block still works and just reports its own dirty flag.
+ * Without a guard above (tests, other screens) the block still works and just reports its own dirty flag. The screen that
+ * calls `provideUnsavedGuard()` passes its guard along for its own blocks: a component never injects what it provides.
  */
-export function useDirtyBlock(label: string, state: () => unknown): DirtyBlock {
+export function useDirtyBlock(label: string, state: () => unknown, guard?: UnsavedGuard): DirtyBlock {
   const baseline = ref<string | null>(null)
   const dirty = computed(() => baseline.value !== null && JSON.stringify(state()) !== baseline.value)
-  const unregister = inject(KEY, null)?.register(label, () => dirty.value)
+  const unregister = (guard ?? inject(KEY, null))?.register(label, () => dirty.value)
   onBeforeUnmount(() => unregister?.())
   return {
     dirty,

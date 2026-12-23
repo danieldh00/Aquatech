@@ -24,7 +24,7 @@ const preview = {
 
 async function chooseFile(wrapper: VueWrapper): Promise<void> {
   const input = wrapper.get('input[type="file"]')
-  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'nieuw.xlsx')] })
+  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'nieuw.xlsx')], configurable: true })
   await input.trigger('change')
 }
 

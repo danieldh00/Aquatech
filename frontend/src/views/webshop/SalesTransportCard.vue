@@ -236,8 +236,9 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
                 Omzetten naar opdracht
               </UiButton>
             </template>
+            <span v-if="order.carrier_booked">Aangemeld bij GO!: annuleren kan onder Zendingseenheden.</span>
             <UiButton
-              v-if="can('inkoop.bewerken')"
+              v-else-if="can('inkoop.bewerken')"
               variant="ghost"
               :busy="submit.busy.value"
               @click="cancel(order)"

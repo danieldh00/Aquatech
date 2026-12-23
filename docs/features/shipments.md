@@ -3,3 +3,4 @@ Track inbound shipments with expected dates and transport costs and link them to
 Where: frontend/src/views/inkoop/VerzendingenView.vue, backend/app/Domains/Purchasing/Shipments/
 ADR: 0145, 0126
 Ships of open shipments are followed hourly with the free aisstream.io feed (Beheer > Koppelingen > Scheepsvolging); the AIS ETA sits below an ETA typed by hand.
+Freight of a split order (TAK-0388): "Vracht verdelen" adds the freight of other shipments of the same purchase orders that was spread before (`shipments.freight_applied_at`), instead of replacing it. A transport order booked at GO! is only cancelled at GO!; a shipment with a sent or booked transport order cannot be deleted until that order is cancelled.

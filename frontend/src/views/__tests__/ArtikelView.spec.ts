@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { cataloguePreload } from '@/api/articles'
 import { refreshSession, resetSessionForTests } from '@/session'
@@ -93,13 +94,17 @@ async function mountWith(routes: Routes, id = articleId, query: Record<string, s
 }
 
 describe('ArtikelView', () => {
+  let restoreDialog: () => void
+
   beforeEach(async () => {
+    restoreDialog = stubDialogMethods()
     resetSessionForTests()
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     cataloguePreload.take().catch(() => undefined)
   })
 
   afterEach(() => {
+    restoreDialog()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
@@ -595,5 +600,15 @@ describe('ArtikelView', () => {
       expect(wrapper.find('[data-testid="price-proposal"]').exists()).toBe(false)
       expect(wrapper.text()).toContain('Volgt de vracht van de laatste levering.')
     })
+  })
+
+  it('asks before leaving with a changed name: the own form of the screen is guarded too (TAK-0388)', async () => {
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Koppeling 20 mm')?.setValue('Nieuwe naam')
+    const router = wrapper.vm.$router
+    void router.push({ name: 'articles' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).not.toBe('articles')
+    expect(document.body.textContent).toContain('niet-opgeslagen wijzigingen in: Gegevens.')
   })
 })

@@ -115,6 +115,7 @@ const transportOrderSchema = z.object({
   notes: z.string(),
   mail_sent_at: z.nullable(z.string()),
   mail_sent_to: z.string(),
+  carrier_booked: z.optional(z.boolean()),
 })
 export type TransportOrder = z.infer<typeof transportOrderSchema>
 
@@ -331,7 +332,7 @@ export function transportOrderPdfUrl(id: string): string {
   return `${transportPath(id)}/pdf`
 }
 
-const appliedSchema = z.extend(shipmentDetailSchema, { applied: z.object({ layers: z.int(), amount_cents: sensitiveNumber() }) })
+const appliedSchema = z.extend(shipmentDetailSchema, { applied: z.object({ layers: z.int(), amount_cents: sensitiveNumber(), with_shipments: z.array(z.string()) }) })
 
 /** Spreads the freight of the shipment over the received goods of its orders (cost price, TAK-0018). */
 export function applyShipmentFreight(shipmentId: string, client: ApiClient = api): Promise<z.infer<typeof appliedSchema>> {

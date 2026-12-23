@@ -101,6 +101,7 @@ const transportOrderSchema = z.object({
   notes: z.string(),
   mail_sent_at: textOrNull,
   mail_sent_to: z.string(),
+  carrier_booked: z.optional(z.boolean()),
 })
 export type SalesTransportOrder = z.infer<typeof transportOrderSchema>
 

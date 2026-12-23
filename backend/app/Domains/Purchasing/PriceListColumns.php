@@ -94,7 +94,8 @@ final class PriceListColumns
             return ['price' => 0, 'gross' => null, 'discount' => null, 'order_qty' => null, 'lead_days' => null, 'problems' => $problems];
         }
         if ($net !== null) {
-            $discount = $gross !== null && $gross > 0 ? number_format(100 * (1 - $net / $gross), 2, '.', '') : null;
+            // A net price above the gross price is no discount; the row then carries only the net price.
+            $discount = $gross !== null && $gross >= $net ? number_format(100 * (1 - $net / $gross), 2, '.', '') : null;
 
             return ['price' => $net, 'gross' => $gross, 'discount' => $discount, 'order_qty' => $orderQty, 'lead_days' => $leadDays, 'problems' => []];
         }
