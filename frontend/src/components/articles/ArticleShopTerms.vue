@@ -403,6 +403,7 @@ function clearPromo(): void {
           />
         </UiField>
         <UiButton
+          variant="danger"
           type="button"
           @click="removeTier(index)"
         >

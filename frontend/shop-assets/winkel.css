@@ -62,8 +62,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .shop-search { flex: 1 1 280px; display: flex; min-width: 0; position: relative; max-width: 560px; }
 .shop-search input { flex: 1; min-width: 0; font: inherit; padding: 11px 56px 11px 20px; border: 1px solid transparent; border-radius: 999px; background: var(--at-page); color: var(--at-ink); }
 .shop-search input:focus { outline: 2px solid var(--at-shop-teal); outline-offset: 0; }
-.shop-search button { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 38px; border: 0; border-radius: 50%; background: var(--at-shop-green); color: var(--at-white); cursor: pointer; }
-.shop-search button:hover { background: var(--at-shop-green-dark); }
+.shop-search button { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 38px; border: 0; border-radius: 50%; background: var(--at-shop-green-dark); color: var(--at-white); cursor: pointer; }
+.shop-search button:hover { filter: brightness(0.92); }
 .shop-phone { display: flex; align-items: center; gap: 10px; color: var(--at-shop-navy); text-decoration: none; }
 .shop-phone svg { width: 34px; height: 34px; }
 .shop-phone span { display: flex; flex-direction: column; line-height: 1.15; }
@@ -197,8 +197,8 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; background: linear-gradient(120deg, var(--at-shop-navy) 40%, var(--at-shop-teal)); color: var(--at-white); border-radius: 12px; padding: 36px 28px; }
 .hero h1 { color: var(--at-white); font-size: 2rem; margin: 0 0 6px; }
 .hero p { margin: 0; max-width: 40em; }
-.button { display: inline-block; background: var(--at-shop-green); color: var(--at-white); text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 8px; }
-.button:hover { background: var(--at-shop-green-dark); }
+.button { display: inline-block; background: var(--at-shop-green-dark); color: var(--at-white); text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 8px; }
+.button:not(.secondary, .button-secondary, :disabled):hover { filter: brightness(0.92); }
 .crumbs { font-size: 0.9rem; color: var(--at-muted); margin-bottom: 4px; }
 
 .group-grid, .category-grid, .product-grid { display: grid; gap: 14px; }
@@ -273,7 +273,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .slip-upload { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
 .slip-upload .form-field { margin: 0; }
 .price-old { font-size: 0.85rem; font-weight: 400; color: var(--at-muted); }
-.badge-promo { display: inline-block; font-size: 0.75rem; font-weight: 600; color: #fff; background: var(--at-green, #19924f); border-radius: 4px; padding: 0.1rem 0.4rem; vertical-align: middle; }
+.badge-promo { display: inline-block; font-size: 0.75rem; font-weight: 600; color: #fff; background: var(--at-shop-green-dark); border-radius: 4px; padding: 0.1rem 0.4rem; vertical-align: middle; }
 .price-vat, .price-incl { font-size: 0.8rem; font-weight: 400; color: var(--at-muted); }
 .business-fields { display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--at-line); border-radius: 8px; }
 .business-fields legend { padding: 0 6px; font-weight: 600; }
@@ -591,8 +591,8 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .consent-text h2 { margin: 0 0 4px; font-size: 1.1rem; color: var(--at-shop-navy); }
 .consent-text p { margin: 0; font-size: 0.9rem; }
 .consent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 0 0 auto; }
-.consent-actions .button { min-width: 140px; border: 2px solid var(--at-shop-green); text-align: center; }
-.consent-actions .button-secondary { background: var(--at-white); color: var(--at-shop-green); }
+.consent-actions .button { min-width: 140px; border: 2px solid var(--at-shop-green-dark); text-align: center; }
+.consent-actions .button-secondary { background: var(--at-white); color: var(--at-shop-green-dark); }
 .consent-actions .button-secondary:hover { background: var(--at-white); color: var(--at-shop-green-dark); border-color: var(--at-shop-green-dark); }
 .consent-actions .link-button { color: var(--at-shop-navy); padding: 10px 6px; }
 .consent-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 42, 82, 0.55); }
@@ -980,5 +980,6 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
   .order-side .cart-table th.num { white-space: normal; }
 }
 .status-pill { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--at-shop-green-soft); color: var(--at-shop-green-dark); }
+.status-pill.status-cancelled { background: var(--at-badge-bad-bg); color: var(--at-stock-out); }
 @media (min-width: 900px) { .order-layout { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
 .orders-page .tablewrap { margin: 16px 0; padding: 8px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }

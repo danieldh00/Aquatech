@@ -429,6 +429,7 @@ async function removeUnit(id: string, name: string): Promise<void> {
 .card-head h2,
 .card-head h3 {
   margin: 0;
+  font-size: 15px;
 }
 
 .card-head.sub {

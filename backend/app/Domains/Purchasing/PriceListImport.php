@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PurchasePrices;
+use App\Support\LocalDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -504,7 +505,7 @@ final class PriceListImport
             $waits = $waiting->get($article['id']);
             $dropsWaiting = $link !== null && $changes === [] && $waits !== null;
             if ($dropsWaiting) {
-                $warnings[] = PurchasingText::get('price_list.waiting_dropped', ['price' => $this->euro($waits->cost_price_cents), 'date' => $waits->effective_on->format('d-m-Y')]);
+                $warnings[] = PurchasingText::get('price_list.waiting_dropped', ['price' => $this->euro($waits->cost_price_cents), 'date' => LocalDay::label($waits->effective_on->format('Y-m-d'))]);
             }
 
             $results[] = [...$result,

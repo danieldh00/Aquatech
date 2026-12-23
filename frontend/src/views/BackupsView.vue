@@ -36,6 +36,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import UiTabs from '@/components/ui/UiTabs.vue'
 
 /**
  * Beheer > Systeem > Back-ups (ADR 0114, 0115, 0156): the back-up schedule (weekly full, daily incremental), the
@@ -258,22 +259,12 @@ function fileNotes(run: CheckRun): string[] {
         </RouterLink>
       </UiAlert>
 
-      <div
-        class="tabs"
-        role="tablist"
-        aria-label="Onderdelen van Back-ups"
-      >
-        <UiButton
-          v-for="[id, label] in TABS"
-          :key="id"
-          role="tab"
-          :variant="tab === id ? 'primary' : 'secondary'"
-          :aria-selected="tab === id"
-          @click="choose(id)"
-        >
-          {{ label }}
-        </UiButton>
-      </div>
+      <UiTabs
+        label="Onderdelen van Back-ups"
+        :tabs="TABS"
+        :current="tab"
+        @choose="choose"
+      />
 
       <div
         v-show="tab === 'overzicht'"
@@ -374,7 +365,7 @@ function fileNotes(run: CheckRun): string[] {
                 :busy="exportingTest.busy.value"
                 @click="exportRestoreTest"
               >
-                Excel-export
+                Exporteer naar Excel
               </UiButton>
             </div>
           </template>
@@ -631,12 +622,6 @@ function fileNotes(run: CheckRun): string[] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .tab-panel {

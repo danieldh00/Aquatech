@@ -43,7 +43,7 @@ describe('MicrosoftMailView', () => {
       'POST /api/admin/mail/test': [202, { message: 'Testmail in de wachtrij gezet naar beheer@example.test.', source: 'settings' }],
     })
     expect(wrapper.text()).toContain('De mail gaat via de gegevens van deze koppeling.')
-    expect(wrapper.text()).toContain('Overgenomen uit de oude app op 12-12-2026.')
+    expect(wrapper.text()).toContain('Overgenomen uit de oude app op 12 dec 2026.')
     expect(wrapper.text()).toContain('Afzender')
     expect(wrapper.text()).not.toContain('Anthropic')
     await button(wrapper, 'Testmail sturen').trigger('click')

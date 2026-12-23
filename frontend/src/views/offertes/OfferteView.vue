@@ -79,7 +79,7 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
         :busy="acting.busy.value"
         @click="excel"
       >
-        Excel
+        Exporteer naar Excel
       </UiButton>
       <details
         v-if="quote && can('offertes.bewerken')"

@@ -168,7 +168,7 @@ async function submit(): Promise<void> {
             variant="primary"
             :busy="saving.busy.value"
           >
-            Betalen opslaan
+            Opslaan
           </UiButton>
         </div>
       </UiCard>

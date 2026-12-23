@@ -151,7 +151,7 @@ describe('BackupsView', () => {
       'GET /api/admin/backups': [200, answer],
       'GET /api/admin/backups/restore-test/export': [200, 'x'],
     })
-    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')?.trigger('click')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Exporteer naar Excel')?.trigger('click')
     await flushPromises()
     expect((fetchSpy.mock.calls as [string][]).map(([url]) => url)).toContain('/api/admin/backups/restore-test/export')
   })

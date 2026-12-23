@@ -104,6 +104,7 @@ function remove(row: PartFormRow): void {
         <template #cell-actions="{ row }">
           <UiButton
             v-if="can('artikelen.prijzen')"
+            variant="danger"
             :aria-label="`${row.code} verwijderen`"
             @click="remove(row)"
           >

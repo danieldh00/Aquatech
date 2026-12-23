@@ -12,6 +12,7 @@ import {
 } from './menu-model'
 import PartActions from './PartActions.vue'
 import { usePartActions } from './use-part-actions'
+import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * Tab "Menu": the category tree of the shop, as in the old screen. Per heading the categories and subcategories can
@@ -70,10 +71,10 @@ const statusText = computed(() => (props.view.menu.published_at !== null
   ? `Gepubliceerd op ${new Date(props.view.menu.published_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })}`
   : 'Nog niet aangepast: de shop toont de standaardindeling van aquatechshop.nl'))
 
-function move(path: number[], action: MenuMove): void {
+async function move(path: number[], action: MenuMove): Promise<void> {
   const node = rows.value.find((row) => row.path.join('.') === path.join('.'))?.node
   if (action === 'remove' && node && removeAsks(node)
-    && !window.confirm(`"${node.name}" verwijderen${node.children.length > 0 ? ' met alle subcategorieën' : ''}?`)) return
+    && !await askConfirm({ title: 'Categorie verwijderen', text: `"${node.name}" verwijderen${node.children.length > 0 ? ' met alle subcategorieën' : ''}?`, confirm: 'Verwijderen', danger: true })) return
   applyMove(roots.value, path, action)
 }
 

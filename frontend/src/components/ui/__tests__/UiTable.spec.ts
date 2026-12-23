@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import type { SortState } from '../sort'
+import { sortRows } from '@/components/ui/sort'
 import UiTable from '../UiTable.vue'
 
 interface Row {
@@ -100,6 +101,12 @@ describe('UiTable default sorting', () => {
   it('sorts every column by default, except opt-out and unlabeled', () => {
     const wrapper = mountItems()
     expect(wrapper.findAll('th').map((header) => header.find('button').exists())).toEqual([true, true, true, true, false, false])
+  })
+
+  it('sorts dates with a month name by date, with and without a time (TAK-0442)', () => {
+    const days = ['2 mrt 2026', '14 jan 2026', '1 dec 2025, 10:30', '1 dec 2025, 09:15', '3 jan 2027']
+    const sorted = sortRows(days.map((day) => ({ day })), { key: 'day', direction: 'asc' }).map((row) => row.day)
+    expect(sorted).toEqual(['1 dec 2025, 09:15', '1 dec 2025, 10:30', '14 jan 2026', '2 mrt 2026', '3 jan 2027'])
   })
 
   it('sorts text numerically, money and nl dates as values, empty last', async () => {

@@ -123,7 +123,7 @@ async function submit(): Promise<void> {
             variant="primary"
             :busy="saving.busy.value"
           >
-            Regels opslaan
+            Opslaan
           </UiButton>
         </CategoryRows>
       </UiCard>

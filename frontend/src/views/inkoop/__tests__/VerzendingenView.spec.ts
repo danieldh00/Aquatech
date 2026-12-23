@@ -249,12 +249,19 @@ describe('Zendingen', () => {
   it('closes an order GO! no longer cancels after a phone call (TAK-0388)', async () => {
     const late = { ...detail, transport_orders: [{ ...transportOrder, carrier_booked: true, carrier_cancellable: false }] }
     const { press, lastBody, calls } = await open(late, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, late] })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const restore = stubDialogMethods()
+    const answer = async (name: string) => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('dialog[open] button')]
+      buttons.find((entry) => entry.textContent.trim() === name)?.click()
+      await flushPromises()
+    }
     const before = calls.length
     await press('GO! gebeld, geannuleerd')
+    await answer('Annuleren')
     expect(calls).toHaveLength(before)
     await press('GO! gebeld, geannuleerd')
-    expect(confirm).toHaveBeenCalledTimes(2)
+    await answer('Ja, geannuleerd')
+    restore()
     expect(lastBody()).toEqual({ status: 'geannuleerd', carrier_called: true })
   })
 

@@ -129,7 +129,7 @@ describe('Retouren', () => {
     })
     const wrapper = mount(RetourenView, { attachTo: document.body, global: { plugins: [await router('/retouren')] } })
     await flushPromises()
-    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')?.trigger('click')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Exporteer naar Excel')?.trigger('click')
     await flushPromises()
     expect(requests.map((request) => request.key)).toContain('GET /api/webshop/returns/export')
     vi.doUnmock('@/utils/save-file')

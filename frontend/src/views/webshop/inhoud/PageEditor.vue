@@ -17,6 +17,7 @@ import RichText from './RichText.vue'
 import TextField from './TextField.vue'
 import { usePartActions } from './use-part-actions'
 import { rowKey } from '@/utils/row-key'
+import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * One page of the shop in the block editor of the old screen: title, address, search engine texts, menu/footer and the
@@ -88,8 +89,8 @@ async function act(action: 'save' | 'preview' | 'publish' | 'discard' | 'revert'
   await actions.act(action)
 }
 
-function goBack(): void {
-  if (dirty.value && !window.confirm('Deze pagina heeft niet-opgeslagen wijzigingen. Die gaan verloren. Doorgaan?')) return
+async function goBack(): Promise<void> {
+  if (dirty.value && !await askConfirm({ title: 'Pagina verlaten', text: 'Deze pagina heeft niet-opgeslagen wijzigingen. Die gaan verloren.', confirm: 'Doorgaan' })) return
   emit('back')
 }
 

@@ -115,7 +115,7 @@ onMounted(() => {
         :busy="exporting.busy.value"
         @click="exportExcel"
       >
-        Excel
+        Exporteer naar Excel
       </UiButton>
     </template>
   </UiPageHeader>

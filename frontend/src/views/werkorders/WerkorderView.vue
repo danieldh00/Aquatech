@@ -106,7 +106,7 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
             type="button"
             @click="menuOpen = false; exportExcel()"
           >
-            Excel
+            Exporteer naar Excel
           </button>
         </li>
         <li v-if="workOrder.plan_id">

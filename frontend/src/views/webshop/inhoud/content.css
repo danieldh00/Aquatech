@@ -9,9 +9,6 @@
 }
 
 .sc-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   margin: 10px 0 14px;
 }
 

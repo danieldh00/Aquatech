@@ -50,6 +50,7 @@ import OrderShipLines from './OrderShipLines.vue'
 import OrderTerms from './OrderTerms.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './web-orders.css'
+import { shortDay } from '@/utils/day'
 
 /**
  * One webshop order (ADR 0046): customer, addresses, lines, totals and payment attempts. A new, unpaid order can be
@@ -805,7 +806,7 @@ async function confirmRefund(): Promise<void> {
           Contactpersoon: {{ detail.entry.contact_person }}
         </li>
         <li v-if="detail.entry.desired_on">
-          Gewenste leverdatum: {{ detail.entry.desired_on }}
+          Gewenste leverdatum: {{ shortDay(detail.entry.desired_on) }}
         </li>
         <li v-if="detail.entry.internal_note">
           Interne notitie: {{ detail.entry.internal_note }}

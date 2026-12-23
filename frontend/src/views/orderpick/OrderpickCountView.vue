@@ -30,6 +30,7 @@ import { inPwa } from '@/pwa/in-pwa'
 import OrderpickHead from './OrderpickHead.vue'
 import { can } from '@/session'
 import './orderpick.css'
+import { shortDay } from '@/utils/day'
 
 /**
  * Blind counting (ADR 0030, as in the old orderpick app): choose a location of the running count, scan or tap an
@@ -293,7 +294,7 @@ onBeforeUnmount(() => { camera.stop() })
       v-if="offlineSince"
       tone="warning"
     >
-      Geen verbinding: dit is de telling van {{ new Date(offlineSince).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' }) }}. Tel gewoon door; wat je invult wordt verstuurd zodra er weer verbinding is.
+      Geen verbinding: dit is de telling van {{ new Date(offlineSince).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' }) }}. Tel gewoon door; wat je invult wordt verstuurd zodra er weer verbinding is.
     </UiAlert>
 
     <!-- Locations of the running count -->
@@ -310,7 +311,7 @@ onBeforeUnmount(() => { camera.stop() })
         </UiButton>
       </div>
       <p class="op-sub op-note">
-        {{ count ? `Peildatum ${count.reference_date}. Kies een locatie en tel wat je daar ziet: je ziet niet hoeveel er volgens de administratie ligt.` : 'Tel de voorraad per locatie.' }}
+        {{ count ? `Peildatum ${shortDay(count.reference_date)}. Kies een locatie en tel wat je daar ziet: je ziet niet hoeveel er volgens de administratie ligt.` : 'Tel de voorraad per locatie.' }}
       </p>
       <UiCard>
         <UiEmpty v-if="!loading && count === null && !loadError">

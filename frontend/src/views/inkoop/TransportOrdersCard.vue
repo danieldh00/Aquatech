@@ -29,6 +29,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { useSupplierOptions } from './supplier-options'
+import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * Transport orders of one shipment (Melding: TAK-0088): an order to a carrier per leg, mailed as PDF (and sent again
@@ -135,7 +136,7 @@ async function saveInvoice(order: TransportOrder): Promise<void> {
 
 /** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
 async function cancel(order: TransportOrder): Promise<boolean> {
-  if (order.carrier_booked && !window.confirm('Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.')) return false
+  if (order.carrier_booked && !await askConfirm({ title: 'Transportopdracht annuleren', text: 'Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.', confirm: 'Ja, geannuleerd', danger: true })) return false
   return run(() => updateTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'De transportopdracht is geannuleerd.')
 }
 

@@ -463,7 +463,7 @@ async function submit(): Promise<void> {
           variant="primary"
           :busy="saving.busy.value"
         >
-          Verzending opslaan
+          Opslaan
         </UiButton>
       </div>
     </form>

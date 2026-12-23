@@ -15,4 +15,11 @@ final class LocalDayTest extends TestCase
         $this->assertSame('', LocalDay::of(null));
         $this->assertSame('', LocalDay::of(''));
     }
+
+    public function test_the_label_reads_like_the_dates_on_the_screens(): void
+    {
+        $this->assertSame('23 dec 2026', LocalDay::label('2026-12-22T23:30:00.000000Z'));
+        $this->assertSame('2 mrt 2026', LocalDay::label('2026-03-02 09:00:00+00'));
+        $this->assertSame('', LocalDay::label(null));
+    }
 }

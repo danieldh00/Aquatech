@@ -165,7 +165,7 @@ async function withdraw(): Promise<void> {
               >
             </button>
             <figcaption v-if="melding.open">
-              <UiButton @click="removePhoto(photo.id)">
+              <UiButton variant="danger" @click="removePhoto(photo.id)">
                 Verwijderen
               </UiButton>
             </figcaption>

@@ -506,7 +506,7 @@ function incidentKey(row: Incident): string {
             :busy="loading.busy.value"
             @click="exportHistory"
           >
-            Excel
+            Exporteer naar Excel
           </UiButton>
         </template>
         <UiFormGrid>

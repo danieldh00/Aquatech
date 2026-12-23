@@ -103,8 +103,8 @@ h1 {
 
 .btn-primary {
   border: 0;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  background: var(--at-green);
+  color: var(--color-inverse-text);
 }
 
 .btn-secondary {

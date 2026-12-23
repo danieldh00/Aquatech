@@ -188,7 +188,7 @@ async function readFile(event: Event): Promise<void> {
       sheets[name] = rows
     }
     if (sheets.Behuizingen === undefined && sheets.Nozzles === undefined) {
-      throw new Error('geen bladen "Behuizingen" of "Nozzles" gevonden; gebruik het Excel-bestand van Downloaden als sjabloon')
+      throw new Error('geen bladen "Behuizingen" of "Nozzles" gevonden; gebruik het Excel-bestand van Exporteer naar Excel als sjabloon')
     }
     const raw = library.fromSheets(sheets)
     const check = library.sanitize(raw)
@@ -288,7 +288,7 @@ onMounted(load)
         :disabled="busy || loading"
         @click="exportExcel"
       >
-        Downloaden als Excel
+        Exporteer naar Excel
       </UiButton>
       <UiButton
         v-if="can('plannen.inzien+instellingen.bewerken')"

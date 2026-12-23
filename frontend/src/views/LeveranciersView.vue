@@ -266,7 +266,7 @@ const vatNote = computed(() => {
   if (lookupNote.value !== null) return lookupNote.value
   const supplier = editing.value
   if (supplier === null || supplier.vat_status === null) return null
-  const when = supplier.vat_checked_at === null ? '' : ` (${new Date(supplier.vat_checked_at).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' })})`
+  const when = supplier.vat_checked_at === null ? '' : ` (${new Date(supplier.vat_checked_at).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium' })})`
   if (supplier.vat_status === 'geldig') return `VIES${when}: geldig${supplier.vat_name === null ? '' : `, op naam van ${supplier.vat_name}`}. Eigen naam: ${supplier.name}.`
   if (supplier.vat_status === 'ongeldig') return `VIES${when}: dit btw-nummer bestaat niet.`
   return `VIES${when} was niet bereikbaar. Probeer het later opnieuw.`
@@ -907,7 +907,7 @@ async function onDelete(): Promise<void> {
             </UiButton>
             <UiButton
               v-if="can('inkoop.volledig')"
-              :variant="confirmDelete ? 'danger' : 'secondary'"
+              variant="danger"
               :busy="saving.busy.value"
               @click="onDelete"
             >

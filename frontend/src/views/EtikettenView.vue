@@ -161,6 +161,7 @@ async function save(): Promise<void> {
       <template #actions>
         <UiButton
           v-if="drafts.length > 1"
+          variant="danger"
           :disabled="!canSave"
           @click="remove(index)"
         >

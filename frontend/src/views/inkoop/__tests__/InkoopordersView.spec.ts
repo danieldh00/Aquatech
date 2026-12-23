@@ -89,7 +89,7 @@ describe('InkoopordersView', () => {
     await wrapper.find('#io-to').setValue('2026-03-31')
     await flushPromises()
     expect(calls).toContain(dated)
-    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel')
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Exporteer naar Excel')
     await button?.trigger('click')
     await flushPromises()
     expect(calls.some((call) => call.startsWith('GET /api/purchasing/orders/export?') && call.includes('from=2026-03-01'))).toBe(true)

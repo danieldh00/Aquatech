@@ -246,7 +246,7 @@ function onDocumentPicked(event: Event): void {
         title="Excel met de getoonde orders en een overzicht per leverancier"
         @click="exportExcel"
       >
-        Excel
+        Exporteer naar Excel
       </UiButton>
       <UiButton
         v-if="can('inkoop.bewerken+gegevens.inkoopprijzen')"

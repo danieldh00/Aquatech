@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
 
-/** "13-12-2026"; empty when the work order has no date. */
+/** "13 dec 2026"; empty when the work order has no date. */
 function plannedDay(workOrder: WorkOrderItem): string {
   return workOrder.planned_date === null ? '' : workOrderDate(workOrder.planned_date)
 }

@@ -160,7 +160,7 @@ async function remove(): Promise<void> {
     <template #actions>
       <UiButton
         v-if="editing && !editing.in_use && can('artikelen.volledig')"
-        :variant="confirm ? 'danger' : 'secondary'"
+        variant="danger"
         :busy="save.busy.value"
         @click="remove"
       >

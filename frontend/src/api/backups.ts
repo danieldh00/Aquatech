@@ -212,7 +212,7 @@ export const drivePreload = preloaded(() => fetchDrive())
 export function moment(value: string | null): string {
   if (value === null || value === '') return ''
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'short', timeStyle: 'short' })
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
 }
 
 /** Size in readable units (bytes, kB, MB, GB). */

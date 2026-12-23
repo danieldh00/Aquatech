@@ -32,7 +32,7 @@ watch(open, (isOpen) => {
 })
 
 function dateOf(value: string | null | undefined): string {
-  return value ? new Date(value).toLocaleDateString('nl-NL') : ''
+  return value ? new Date(value).toLocaleDateString('nl-NL', { dateStyle: 'medium' }) : ''
 }
 
 async function confirm(): Promise<void> {

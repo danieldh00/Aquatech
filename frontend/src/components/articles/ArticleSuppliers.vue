@@ -258,7 +258,7 @@ async function save(): Promise<void> {
         </template>
         <template #cell-actions="{ row }">
           <UiButton
-            variant="ghost"
+            variant="danger"
             :aria-label="`${row.name} verwijderen`"
             @click="removeRow(row)"
           >
@@ -322,7 +322,7 @@ async function save(): Promise<void> {
             placeholder="Prijs"
           />
           <UiButton
-            variant="ghost"
+            variant="danger"
             :aria-label="`Verpakking ${index + 1} van ${row.name} verwijderen`"
             @click="removePack(row, pack)"
           >
