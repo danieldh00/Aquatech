@@ -96,7 +96,7 @@ const guard = provideUnsavedGuard()
 const block = useDirtyBlock('Inkooporder', () => [
   supplierId.value, expectedOn.value, reference.value, notes.value, freight.value, freightNote.value,
   lines.value.map((row) => [row.articleId, row.quantity, row.price, row.sku, row.pack, row.receiveNow]),
-], guard)
+])
 const confirming = ref<'delete' | 'cancel' | 'close' | null>(null)
 
 const { options: supplierOptions, load: loadSuppliers } = useSupplierOptions()

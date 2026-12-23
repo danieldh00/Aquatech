@@ -31,7 +31,7 @@ final class ListInvoicesController
         }
         $status = $request->filter('status');
         if ($status === 'open' || $status === 'te_laat') {
-            $query->where('status', Invoice::FINAL)->where('kind', Invoice::INVOICE);
+            $query->where('status', Invoice::FINAL)->where('kind', Invoice::INVOICE)->whereNull('credited_at');
             if ($status === 'te_laat') {
                 $query->where('due_date', '<', CarbonImmutable::now('Europe/Amsterdam')->toDateString());
             }
@@ -106,13 +106,14 @@ final class ListInvoicesController
         $row = Invoice::query()
             ->selectRaw(
                 'COALESCE(SUM(total_cents) FILTER (WHERE status = ?), 0) AS open_cents, '
-                .'COUNT(*) FILTER (WHERE status = ?) AS open_count, '
-                .'COALESCE(SUM(total_cents) FILTER (WHERE status = ? AND kind = ? AND due_date < ?), 0) AS overdue_cents, '
-                .'COUNT(*) FILTER (WHERE status = ? AND kind = ? AND due_date < ?) AS overdue_count, '
+                .'COUNT(*) FILTER (WHERE status = ? AND kind = ? AND credited_at IS NULL) AS open_count, '
+                .'COALESCE(SUM(total_cents) FILTER (WHERE status = ? AND kind = ? AND credited_at IS NULL AND due_date < ?), 0) AS overdue_cents, '
+                .'COUNT(*) FILTER (WHERE status = ? AND kind = ? AND credited_at IS NULL AND due_date < ?) AS overdue_count, '
                 .'COALESCE(SUM(excl_cents) FILTER (WHERE status != ? AND invoice_date BETWEEN ? AND ?), 0) AS month_excl_cents, '
                 .'COUNT(*) FILTER (WHERE status = ?) AS draft_count',
                 [
-                    Invoice::FINAL, Invoice::FINAL,
+                    Invoice::FINAL,
+                    Invoice::FINAL, Invoice::INVOICE,
                     Invoice::FINAL, Invoice::INVOICE, $today->toDateString(),
                     Invoice::FINAL, Invoice::INVOICE, $today->toDateString(),
                     Invoice::DRAFT, $today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString(),

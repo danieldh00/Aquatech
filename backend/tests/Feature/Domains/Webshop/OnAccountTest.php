@@ -213,4 +213,27 @@ final class OnAccountTest extends TestCase
         $this->postJson('/api/webshop/orders/'.$id.'/payment-received', ['due_cents' => 0])->assertNotFound();
         $this->getJson('/api/webshop/orders/'.$id.'/terms')->assertNotFound();
     }
+
+    public function test_an_order_at_a_work_order_counts_until_the_work_order_is_invoiced(): void
+    {
+        $customer = $this->customer('zakelijk', ['on_account_limit_cents' => 10000]);
+        $this->stocked('SPR-1', '10');
+        $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['customer_id' => $customer->id]);
+        $ordered = (int) WebOrder::query()->sole()->total_incl_cents;
+        $this->actingAs(User::factory()->admin()->create());
+        $workOrder = $this->postJson('/api/workorders', ['order_id' => $id])->assertCreated()->json('id');
+        $this->assertIsString($workOrder);
+        $this->assertSame(WebOrder::WORK_ORDER, WebOrder::query()->whereKey($id)->value('status'));
+
+        $rule = app(OnAccount::class);
+        $this->assertSame($ordered, $rule->position($customer->id)['open_cents']);
+        $this->assertFalse($rule->decide($customer->id, 10001 - $ordered)['allowed']);
+
+        // Its invoice takes over; a concept is not an invoice yet.
+        $invoice = $this->invoice($customer->id, 5000, now()->addDays(10)->toDateString());
+        DB::table('invoices')->where('id', $invoice)->update(['work_order_id' => $workOrder, 'status' => Invoice::DRAFT, 'number' => null]);
+        $this->assertSame($ordered, $rule->position($customer->id)['open_cents']);
+        DB::table('invoices')->where('id', $invoice)->update(['status' => Invoice::FINAL, 'number' => 'F-1']);
+        $this->assertSame(5000, $rule->position($customer->id)['open_cents']);
+    }
 }

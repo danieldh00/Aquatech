@@ -28,7 +28,7 @@ final class McpLookups
 
     private const array CUSTOMER_COLUMNS = ['id', 'name', 'company_name', 'email', 'phone', 'address', 'customer_group', 'kvk_number', 'vat_number', 'wholesale', 'wholesale_discount_bp', 'payment_days', 'document_language', 'archived_at'];
 
-    private const array INVOICE_COLUMNS = ['id', 'number', 'status', 'kind', 'customer_name', 'invoice_date', 'due_date', 'total_cents', 'paid_at'];
+    private const array INVOICE_COLUMNS = ['id', 'number', 'status', 'kind', 'customer_name', 'invoice_date', 'due_date', 'total_cents', 'paid_at', 'credited_at'];
 
     private const array SEARCHED = ['name', 'company_name', 'email', 'phone', 'address'];
 
@@ -75,8 +75,8 @@ final class McpLookups
         $groups = [];
         $rows = Invoice::query()->toBase()->where('status', Invoice::FINAL)
             ->selectRaw(self::GROUP_KEY.' AS group_key, MAX(customer_id::text) AS customer_id, MAX(customer_name) AS customer_name, COUNT(*) AS invoice_count, '
-                ."SUM(total_cents) AS open_total, SUM(CASE WHEN kind = 'factuur' AND due_date < ? THEN total_cents ELSE 0 END) AS late_total, "
-                ."MIN(CASE WHEN kind = 'factuur' THEN due_date END) AS oldest_due", [$today])
+                ."SUM(total_cents) AS open_total, SUM(CASE WHEN kind = 'factuur' AND credited_at IS NULL AND due_date < ? THEN total_cents ELSE 0 END) AS late_total, "
+                ."MIN(CASE WHEN kind = 'factuur' AND credited_at IS NULL THEN due_date END) AS oldest_due", [$today])
             ->groupByRaw(self::GROUP_KEY)->get();
         foreach ($rows as $row) {
             $open = self::num($row->open_total);
@@ -98,7 +98,7 @@ final class McpLookups
         if ($shown !== []) {
             $keys = array_map(static fn (array $group): string => $group['key'], $shown);
             $ranked = Invoice::query()->toBase()->where('status', Invoice::FINAL)
-                ->selectRaw(self::GROUP_KEY.' AS group_key, number, status, kind, customer_name, invoice_date, due_date, total_cents, '
+                ->selectRaw(self::GROUP_KEY.' AS group_key, number, status, kind, customer_name, invoice_date, due_date, total_cents, credited_at, '
                     .'ROW_NUMBER() OVER (PARTITION BY '.self::GROUP_KEY.' ORDER BY invoice_date, id) AS position')
                 ->whereRaw(self::GROUP_KEY.' IN ('.implode(', ', array_fill(0, count($keys), '?')).')', $keys);
             $rows = DB::query()->fromSub($ranked, 'ranked')->where('position', '<=', self::INVOICES_PER_DEBTOR)->orderBy('group_key')->orderBy('position')->get();
@@ -150,7 +150,7 @@ final class McpLookups
     {
         $today = self::today();
         $sums = Invoice::query()->toBase()->where('status', Invoice::FINAL)->where('customer_id', $customerId)
-            ->selectRaw("COUNT(*) AS invoice_count, COALESCE(SUM(total_cents), 0) AS open_total, COALESCE(SUM(CASE WHEN kind = 'factuur' AND due_date < ? THEN total_cents ELSE 0 END), 0) AS late_total", [$today])
+            ->selectRaw("COUNT(*) AS invoice_count, COALESCE(SUM(total_cents), 0) AS open_total, COALESCE(SUM(CASE WHEN kind = 'factuur' AND credited_at IS NULL AND due_date < ? THEN total_cents ELSE 0 END), 0) AS late_total", [$today])
             ->first();
         $rows = Invoice::query()->toBase()->select(self::INVOICE_COLUMNS)->where('status', Invoice::FINAL)->where('customer_id', $customerId)
             ->orderBy('invoice_date')->orderBy('id')->limit(10)->get();
@@ -239,7 +239,7 @@ final class McpLookups
             'nummer' => self::str($row->number), 'soort' => $row->kind === Invoice::CREDIT ? 'creditnota' : 'factuur',
             'klant' => self::str($row->customer_name), 'datum' => self::day($row->invoice_date), 'vervaldatum' => $due,
             'bedragInclBtw' => ToolInput::euros(self::num($row->total_cents)),
-            'dagenTeLaat' => $row->status === Invoice::FINAL && $row->kind === Invoice::INVOICE && $due !== null && $due < $today
+            'dagenTeLaat' => $row->status === Invoice::FINAL && $row->kind === Invoice::INVOICE && $row->credited_at === null && $due !== null && $due < $today
                 ? (int) CarbonImmutable::parse($due)->diffInDays(CarbonImmutable::parse($today)) : 0,
         ];
     }

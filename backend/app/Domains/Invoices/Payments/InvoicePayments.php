@@ -371,7 +371,8 @@ final class InvoicePayments
     /**
      * Processes the state of a payment. Paid counts once: the row turns paid and the invoice is marked paid. A payment
      * that comes in on an invoice that was credited meanwhile stays visible as paid, but the invoice stays open: the
-     * money has to go back by hand (audit `factuur_betaald_na_creditering`).
+     * money has to go back by hand (audit `factuur_betaald_na_creditering`). The same goes for a payment on an invoice that
+     * was already paid (audit `factuur_dubbel_betaald`).
      *
      * @return 'paid'|'after_credit'|'reverted'|'open'|'failed'
      */
@@ -400,6 +401,12 @@ final class InvoicePayments
             // Lock the invoice: two webhooks at once make it paid only once.
             $current = Invoice::query()->select(Invoice::COLUMNS)->whereKey($invoice->id)->lockForUpdate()->first();
             if ($current === null || $current->status !== Invoice::FINAL) {
+                if ($turnedPaid && $current !== null) {
+                    // Paid before, by bank or by another payment: the customer paid twice.
+                    $this->audit->record('factuur_dubbel_betaald', null, ['invoice' => $current->id, 'number' => (string) $current->number, 'payment' => $payment->id]);
+                    Log::error('Invoice paid online while it was already paid, refund by hand', ['invoice' => $current->number, 'payment' => $payment->id]);
+                }
+
                 return 'paid';
             }
             if ($current->credited_at !== null || $payment->amountCents > $this->outstanding($current)) {

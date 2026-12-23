@@ -9,11 +9,17 @@ use App\Domains\Invoices\Pdf\EpcQr;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\OrderReservations;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\PaymentOptions;
+use App\Domains\Webshop\Returns\WebReturn;
+use App\Domains\Webshop\Returns\WebReturnCompleted;
+use App\Domains\Webshop\Returns\WebReturnLine;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -171,6 +177,8 @@ final class OrderEditTest extends TestCase
         $original = Invoice::query()->where('web_order_id', $id)->firstOrFail();
         $this->assertNull($original->web_order_change_id);
 
+        // The addition comes weeks later: its invoice has the date and the payment term of today.
+        $this->travel(40)->days();
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
         $this->assertSame(Invoice::PAID, Invoice::query()->whereKey($original->id)->value('status'));
 
@@ -182,12 +190,59 @@ final class OrderEditTest extends TestCase
         $this->assertCount(1, $invoice->lines);
         $this->assertSame('PIJP-32', $invoice->lines->firstOrFail()->code);
         $this->assertSame(1210, $invoice->total_cents);
+        $this->assertSame(CarbonImmutable::now('Europe/Amsterdam')->toDateString(), $invoice->invoice_date->toDateString());
         $this->assertSame($original->total_cents + $invoice->total_cents, DB::table('web_orders')->where('id', $id)->value('total_incl_cents'));
         $this->assertSame('Webshopbestelling '.WebOrder::query()->findOrFail($id)->number.' (aanvulling)', $invoice->reference);
 
         // The same change never makes a second invoice.
         app(WebOrderInvoicer::class)->supplement($id, (string) $invoice->web_order_change_id);
         $this->assertSame(1, Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->count());
+    }
+
+    public function test_a_return_is_credited_on_the_invoice_of_the_returned_line_also_with_the_same_code_on_both(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now(), 'status' => 'verzonden']);
+        WebOrderPaid::dispatch($id);
+        $this->travel(1)->minutes();
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'KOP-25', 'qty' => 2]]])->assertOk();
+        $original = Invoice::query()->where('web_order_id', $id)->whereNull('web_order_change_id')->sole();
+        $extra = Invoice::query()->where('web_order_id', $id)->whereNotNull('web_order_change_id')->sole();
+
+        $credit = fn (string $number, bool $added): Invoice => $this->creditOfReturn($id, $number, $added);
+        $this->assertSame([$original->id, -968], [$credit('R2026-0001', false)->credit_of_id, Invoice::query()->where('kind', Invoice::CREDIT)->sole()->total_cents]);
+        $this->assertNull($extra->refresh()->credited_at);
+        $this->assertSame($extra->id, $credit('R2026-0002', true)->credit_of_id);
+        $this->assertSame(2, Invoice::query()->where('kind', Invoice::CREDIT)->count());
+    }
+
+    /** Completes a return of the two couplings ordered first, or of the two added later, and returns its credit note. */
+    private function creditOfReturn(string $orderId, string $number, bool $added): Invoice
+    {
+        $line = DB::table('web_order_lines')->where('web_order_id', $orderId)->whereNull('added_by_change_id', 'and', $added)->value('id');
+        $return = new WebReturn;
+        $return->forceFill(['web_order_id' => $orderId, 'number' => $number, 'status' => WebReturn::COMPLETED, 'reason' => 'niet_nodig'])->save();
+        (new WebReturnLine)->forceFill(['web_return_id' => $return->id, 'web_order_line_id' => $line, 'requested_qty' => 2, 'qty' => 2])->save();
+        WebReturnCompleted::dispatch($return->id, $orderId);
+
+        return Invoice::query()->where('web_return_id', $return->id)->sole();
+    }
+
+    public function test_an_article_added_to_a_private_order_in_prices_excl_vat_keeps_order_and_invoice_equal(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->shopArticle('BUIS-16', 1074);
+        $id = $this->order();
+        // As an order made from a quote.
+        DB::table('web_orders')->where('id', $id)->update(['prices_excl' => true]);
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'BUIS-16', 'qty' => 10]]])->assertOk();
+        DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);
+        WebOrderPaid::dispatch($id);
+
+        // 8,00 + 107,40 excl. and 21% VAT over the sum.
+        $this->assertSame(13963, DB::table('web_orders')->where('id', $id)->value('total_incl_cents'));
+        $this->assertSame(13963, Invoice::query()->where('web_order_id', $id)->sole()->total_cents);
     }
 
     public function test_the_additional_invoice_pdf_carries_an_epc_qr_and_the_mail_has_no_link_by_default(): void
@@ -299,5 +354,30 @@ final class OrderEditTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.customer_allowed', false);
         // Staff themselves can still change the order.
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['send_confirmation' => false, 'changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+    }
+
+    public function test_an_order_that_was_shipped_in_part_is_not_cancelled(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        $this->shipmentRow($id);
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertConflict()->assertJsonPath('code', 'not_cancellable');
+        $this->assertSame('nieuw', DB::table('web_orders')->where('id', $id)->value('status'));
+        DB::table('web_order_shipments')->where('web_order_id', $id)->delete();
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertOk()->assertJsonPath('order.status', 'geannuleerd');
+    }
+
+    public function test_an_order_on_account_that_is_opened_again_keeps_its_stock_for_the_normal_time(): void
+    {
+        $this->stockUp('PIJP-32', '10');
+        $id = $this->order();
+        // Shipped weeks ago, its hold passed (and was released) before that.
+        DB::table('web_orders')->where('id', $id)->update(['status' => 'verzonden', 'reserved_until' => now()->subDays(20), 'reservation_released_at' => now()->subDays(20)]);
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 3]]])->assertOk();
+        $this->assertSame(3, $this->reservedFor($id, 'PIJP-32'));
+
+        $this->assertSame(0, app(OrderReservations::class)->release());
+        $this->travel(app(PaymentOptions::class)->accountHoldDays() + 1)->days();
+        $this->assertSame(1, app(OrderReservations::class)->release());
     }
 }

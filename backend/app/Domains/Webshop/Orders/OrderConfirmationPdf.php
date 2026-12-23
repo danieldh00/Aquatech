@@ -90,7 +90,6 @@ final class OrderConfirmationPdf
             $top += 22;
         };
         $head();
-        $rates = [];
         $lines = WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get();
         foreach ($lines as $line) {
             $description = $pdf->wrap(trim(($line->code !== '' ? $line->code.' ' : '').$line->name), $nameWidth, 9);
@@ -107,19 +106,18 @@ final class OrderConfirmationPdf
             $pdf->text(self::money($excl ? $line->line_excl_cents : $line->line_incl_cents), $columns['amount'], $top, 9, false, self::INK, 'right');
             $top += $rowHeight;
             $pdf->line($left, $top - 3, $right, $top - 3, $palette['line'], 0.4);
-            $rates[$line->vat_rate] ??= ['excl' => 0, 'vat' => 0];
-            $rates[$line->vat_rate]['excl'] += $line->line_excl_cents;
-            $rates[$line->vat_rate]['vat'] += $line->line_incl_cents - $line->line_excl_cents;
         }
         $totals = [];
         if ($order->shipping_excl_cents > 0) {
             $totals[] = ['Verzendkosten', self::money($excl ? $order->shipping_excl_cents : $order->shipping_excl_cents + $order->shipping_vat_cents), false];
         }
         $totals[] = ['Totaal excl. btw', self::money($order->excl_cents), false];
-        krsort($rates);
-        foreach ($order->vat_shifted ? [] : $rates as $rate => $amounts) {
-            if ($amounts['vat'] !== 0) {
-                $totals[] = ['Btw '.$rate.'% over '.self::money($amounts['excl']), self::money($amounts['vat']), false];
+        foreach ($order->vat_shifted ? [] : ManualOrders::vatRows($order, array_values($lines->all())) as $row) {
+            // The VAT on the shipping has its own row below.
+            $shipping = $row['rate'] === WebOrder::SHIPPING_VAT_RATE;
+            $vat = $row['vat_cents'] - ($shipping ? $order->shipping_vat_cents : 0);
+            if ($vat !== 0) {
+                $totals[] = ['Btw '.$row['rate'].'% over '.self::money($row['excl_cents'] - ($shipping ? $order->shipping_excl_cents : 0)), self::money($vat), false];
             }
         }
         if ($order->shipping_vat_cents > 0) {

@@ -45,6 +45,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => env('DB_SCHEMA', 'public'),
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Times come back in UTC, the same on every server; the database of apps01 runs on Dutch time (TAK-0414).
+            'timezone' => 'UTC',
         ],
 
     ],

@@ -1,4 +1,4 @@
-import { computed, inject, onBeforeUnmount, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, provide, ref, type ComputedRef, type ComponentInternalInstance, type InjectionKey, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 /**
@@ -15,9 +15,10 @@ interface Registry {
 
 const KEY: InjectionKey<Registry> = Symbol('unsaved-changes')
 
+/** The registry per screen: `inject` does not see what the same component provides, and a screen has blocks of its own. */
+const screens = new WeakMap<ComponentInternalInstance, Registry>()
+
 export interface UnsavedGuard {
-  /** Registers a block of the screen itself; `useDirtyBlock` calls it. */
-  register: Registry['register']
   /** Labels of the blocks that are dirty right now (each once, in registration order). */
   dirtyLabels: () => string[]
   /** Labels shown in the dialog, or null while no question is open. */
@@ -34,12 +35,16 @@ export function provideUnsavedGuard(): UnsavedGuard {
   const asking = ref<string[] | null>(null)
   let answer: ((leave: boolean) => void) | null = null
 
-  function register(label: string, isDirty: () => boolean): () => void {
-    const id = Symbol(label)
-    entries.set(id, { label, isDirty })
-    return () => entries.delete(id)
+  const registry: Registry = {
+    register(label, isDirty) {
+      const id = Symbol(label)
+      entries.set(id, { label, isDirty })
+      return () => entries.delete(id)
+    },
   }
-  provide(KEY, { register })
+  provide(KEY, registry)
+  const screen = getCurrentInstance()
+  if (screen !== null) screens.set(screen, registry)
 
   /** The labels of dirty blocks, without duplicates. */
   function dirtyLabels(): string[] {
@@ -87,7 +92,6 @@ export function provideUnsavedGuard(): UnsavedGuard {
   })
 
   return {
-    register,
     dirtyLabels,
     asking,
     stay: () => {
@@ -108,13 +112,14 @@ export interface DirtyBlock {
 
 /**
  * Registers a block with the screen's guard. `state` returns the values the block edits (plain data, JSON-serialisable).
- * Without a guard above (tests, other screens) the block still works and just reports its own dirty flag. The screen that
- * calls `provideUnsavedGuard()` passes its guard along for its own blocks: a component never injects what it provides.
+ * Without a guard above (tests, other screens) the block still works and just reports its own dirty flag.
  */
-export function useDirtyBlock(label: string, state: () => unknown, guard?: UnsavedGuard): DirtyBlock {
+export function useDirtyBlock(label: string, state: () => unknown): DirtyBlock {
   const baseline = ref<string | null>(null)
   const dirty = computed(() => baseline.value !== null && JSON.stringify(state()) !== baseline.value)
-  const unregister = (guard ?? inject(KEY, null))?.register(label, () => dirty.value)
+  const screen = getCurrentInstance()
+  const registry = (screen === null ? undefined : screens.get(screen)) ?? inject(KEY, null)
+  const unregister = registry?.register(label, () => dirty.value)
   onBeforeUnmount(() => unregister?.())
   return {
     dirty,

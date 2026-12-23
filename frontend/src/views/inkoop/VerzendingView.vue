@@ -112,7 +112,7 @@ const form: FormState = reactive({
 })
 
 const guard = provideUnsavedGuard()
-const block = useDirtyBlock('Zending', () => [form, linkedOrders.value.map((order) => order.id)], guard)
+const block = useDirtyBlock('Zending', () => [form, linkedOrders.value.map((order) => order.id)])
 
 const statusOptions = SHIPMENT_STATUSES.map((value) => ({ value, label: SHIPMENT_STATUS_LABELS[value] }))
 const typeOptions = TRANSPORT_TYPES.map((value) => ({ value, label: TRANSPORT_TYPE_LABELS[value] }))

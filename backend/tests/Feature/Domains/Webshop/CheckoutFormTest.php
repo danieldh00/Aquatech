@@ -422,4 +422,17 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame(self::termsMark(), $page['termsVersion']);
         $this->assertSame(0, WebOrder::query()->count());
     }
+
+    public function test_an_account_without_a_customer_card_can_open_and_pay_its_order(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+        $response = $this->send(self::guestForm(['guest' => '']), [$session])->assertStatus(303);
+        $order = WebOrder::query()->sole();
+        $this->assertNull($order->customer_id);
+        preg_match('/aquatech_shopgast=[^;]+/', implode("\n", $response->headers->all('set-cookie')), $cookie);
+        $this->assertNotSame([], $cookie);
+        $this->visit('/bestelling/'.$order->id.'/', [$session])->assertDontSee($order->number);
+        $this->visit('/bestelling/'.$order->id.'/', [$session, $cookie[0] ?? ''])->assertOk()->assertSee($order->number);
+    }
 }
