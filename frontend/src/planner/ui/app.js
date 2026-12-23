@@ -473,6 +473,7 @@ export function install(window) {
       }
       const open = planState === this.state;
       const keep = !open || confirm(`"${planState.meta.name}" is intussen ergens anders gewijzigd.\n\nOK: jouw versie bewaren als kopie.\nAnnuleren: de nieuwste versie openen; jouw wijzigingen vervallen.`);
+      if (this._restartLeaveWait) this._restartLeaveWait();
       if (keep) {
         planState.serverId = null;
         planState.serverRevision = null;
@@ -1487,8 +1488,14 @@ export function install(window) {
       if (this._serverAvailable() && (this._syncPending || this._syncing === this.state)) {
         this.busy('Tekening wordt bewaard…');
         let timer;
-        await Promise.race([this._ensureSaved(), new Promise((resolve) => { timer = setTimeout(resolve, LEAVE_WAIT_MS); })]);
+        const waited = new Promise((resolve) => {
+          // Starts again after the conflict question: the time someone needs to read it does not count.
+          this._restartLeaveWait = () => { clearTimeout(timer); timer = setTimeout(resolve, LEAVE_WAIT_MS); };
+          this._restartLeaveWait();
+        });
+        await Promise.race([this._ensureSaved(), waited]);
         clearTimeout(timer);
+        this._restartLeaveWait = null;
         this.busy(null);
         if (this._syncPending || this._syncing === this.state) {
           return confirm(`${question}\n\nDe laatste wijzigingen in "${this.state.meta.name || 'je tekening'}" konden niet worden bewaard${this._syncError ? `: ${this._syncError}` : '.'}\n\nOK: doorgaan, deze wijzigingen gaan verloren.\nAnnuleren: bij deze tekening blijven.`);

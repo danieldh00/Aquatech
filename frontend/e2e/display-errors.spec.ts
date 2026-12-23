@@ -42,13 +42,17 @@ for (const [name, path] of [['Planning', '/pwa/planning'], ['Klant', '/pwa/klant
   test(`Mobile app, ${name}: every button in the bar at the bottom can be read`, async ({ page, viewport }) => {
     test.skip((viewport?.width ?? 1440) > 500, 'phone only')
     await mockApi(page, 'app-user')
+    await page.route('**/api/customers/*/notes', (route) => route.fulfill({ json: { notes: [] } }))
     await page.setViewportSize({ width: 360, height: 780 })
     await page.goto(path)
     const buttons = page.locator('.pwa-action')
     await expect(buttons.first()).toBeVisible()
-    // The house font itself, not the wider fallback that shows while it loads.
+    const clipped = () => buttons.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent.trim()))
     await page.evaluate(() => document.fonts.load('600 14px Montserrat'))
-    expect(await buttons.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent.trim()))).toEqual([])
+    expect(await clipped()).toEqual([])
+    // Also in a wider font, as shows while the house font loads.
+    await page.addStyleTag({ content: '.pwa-action { font-family: "DejaVu Sans", sans-serif !important }' })
+    expect(await clipped()).toEqual([])
   })
 }
 

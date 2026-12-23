@@ -374,8 +374,8 @@ export function useInstallation(host: Host) {
   /** The address the kilometres on the form belong to. */
   let lookedUp = ''
   let travelTimer: ReturnType<typeof setTimeout> | undefined
-  /** Goes up with every typed distance or time, so an answer knows that something was typed while it was on its way. */
-  let typedTravel = 0
+  /** What was typed since the lookup was planned or started: that value is newer than the answer (Melding: TAK-0448). */
+  const typed = { km: false, travel_hours: false }
 
   /** Asks distance and time by road; a typed value is only replaced when the user asks for it (not `automatic`). */
   async function lookUpTravel(automatic = false): Promise<void> {
@@ -384,18 +384,16 @@ export function useInstallation(host: Host) {
       travelMessage.value = 'Vul eerst het adres van de klant of het werkadres in.'
       return
     }
-    if (automatic && work.manual) return
+    if (!automatic) Object.assign(typed, { km: false, travel_hours: false })
     travelBusy.value = true
-    const typedBefore = typedTravel
     try {
       const answer = await fetchTravelTime(address)
       if (address !== workAddress.value) return
       lookedUp = address
-      // Typed after the question: that value is newer than this answer (Melding: TAK-0448).
-      if (typedTravel !== typedBefore) return
+      if (typed.km) return
       travelMessage.value = answer.message
       if (answer.travel === null) return
-      if (automatic && work.km === '' && work.travel_hours !== '') {
+      if (typed.travel_hours || (automatic && work.km === '' && work.travel_hours !== '')) {
         Object.assign(work, { km: numberToInput(answer.travel.km_hundredths), manual: true })
         return
       }
@@ -413,11 +411,13 @@ export function useInstallation(host: Host) {
     // Not charged: only a trip that was looked up before follows the address, nothing is looked up unasked.
     if (work.mode === 'niet' && work.km === '') return
     if (!isInstallation.value || locked.value || work.manual || workAddress.value === '' || workAddress.value === lookedUp) return
+    Object.assign(typed, { km: false, travel_hours: false })
     travelTimer = setTimeout(() => void lookUpTravel(true), 800)
   })
 
   function typeTravel(field: 'km' | 'travel_hours', value: string): void {
-    typedTravel++
+    typed[field] = true
+    if (field === 'km') clearTimeout(travelTimer)
     work[field] = value
     if (field === 'travel_hours') work.travel_stored = null
     // A time for the planning alone does not stop looking up the kilometres once travel is charged.

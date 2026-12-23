@@ -185,7 +185,10 @@ describe('Installatie-offerte', () => {
   })
 
   // Melding: TAK-0448
-  it('keeps kilometres that are typed while the automatic lookup is running', async () => {
+  it.each([
+    ['kilometres', 'Km per bezoek', '77', { km_hundredths: 7700, manual: true }],
+    ['only a travel time', 'Reistijd per bezoek (u)', '1,5', { km_hundredths: 4200, minutes_hundredths: 9000, manual: true }],
+  ])('keeps %s typed while the automatic lookup is running', async (_, label, value, expected) => {
     let answer: () => void = () => undefined
     const { wrapper, saved } = await mountQuote()
     const inner = globalThis.fetch
@@ -198,11 +201,11 @@ describe('Installatie-offerte', () => {
     })
     await wrapper.get('input[type="radio"][value="regel"]').setValue(true)
     await autosave()
-    await wrapper.findAll('.ui-field').find((candidate) => candidate.text().includes('Km per bezoek'))?.get('input').setValue('77')
+    await wrapper.findAll('.ui-field').find((candidate) => candidate.text().includes(label))?.get('input').setValue(value)
     answer()
     await autosave()
     await autosave()
-    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'regel', km_hundredths: 7700, manual: true })
+    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'regel', ...expected })
   })
 
   it('looks up only the kilometres when travel is charged after a time was typed for the planning', async () => {

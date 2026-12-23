@@ -198,6 +198,25 @@ test('a change that cannot be saved is never lost by switching plans without a q
   expect(await state(page)).toMatchObject({ id: null, areas: [] })
 })
 
+test('reading the conflict question for a long time gives no second, wrong question', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  await open(page, planA)
+  const questions: string[] = []
+  page.on('dialog', (dialog) => {
+    questions.push(dialog.message())
+    // Longer than the 10 seconds the planner waits for a save; saving the copy then takes a moment as well.
+    server.hold = new Promise((resolve) => { setTimeout(resolve, 11_000) })
+    setTimeout(() => { void dialog.accept() }, 10_300)
+  })
+  server.plans[planA] = { revision: 2, data: drawing('Van een ander') }
+  await rename(page, 'Plan A2')
+  await page.evaluate(() => (window as unknown as PlannerWindow).App.newProject())
+  expect(questions).toHaveLength(1)
+  expect(questions[0]).toContain('intussen ergens anders gewijzigd')
+  expect(server.plans[created]?.data.meta.name).toBe('Plan A2 (kopie)')
+  expect(await state(page)).toMatchObject({ id: null, areas: [] })
+})
+
 test('a plan opened from the list never pushes out the unsaved draft in this browser', async ({ page }) => {
   const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') }, [planB]: { revision: 1, data: drawing('Plan B', 'Voortuin') } })
   let dialogs = 0

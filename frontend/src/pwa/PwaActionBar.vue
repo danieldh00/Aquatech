@@ -166,13 +166,15 @@ function goBack(): void {
   cursor: pointer;
 }
 
+/* More than three actions: tight enough for a phone of 360 px, also in the wider font that shows before the house font. */
+.pwa-actionbar--crowded,
 .pwa-actionbar--crowded .pwa-actionbar-slot {
   gap: 4px;
 }
 
 .pwa-actionbar--crowded .pwa-action {
   flex: 1 1 auto;
-  padding: 0 4px;
+  padding: 0 2px;
   font-size: 14px;
 }
 
