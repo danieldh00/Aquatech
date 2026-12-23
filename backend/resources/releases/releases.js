@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.110.7',
+      date: '2026-12-23',
+      title: 'Beveiligingsupdate',
+      items: [],
+    },
+    {
+      version: '1.110.6',
+      date: '2026-12-23',
+      title: 'Terugzetten uit een back-up en offertes: niets raakt stil kwijt',
+      items: [
+        { text: 'Zet je één artikel terug uit een back-up, dan krijgt het de kostprijs, transportkosten en onderdelen van die back-up. Kan de samenstelling niet meer, dan zegt het scherm waarom.', for: ['beheer'] },
+        { text: 'Een offerte die je uit een back-up terugzet, krijgt ook haar betaalmomenten terug.', for: ['beheer'] },
+        { text: 'Een offerte kopiëren lukt nu ook als een eigen betaalmoment intussen uit de instellingen is gehaald.', for: ['offertes.inzien'] },
+        { text: 'Wissel je op de pc tussen Handel en Installatie, dan gaan ook de artikelprijzen van een offerte uit de mobiele app mee.', for: ['offertes.inzien'] },
+        { text: 'Bij het wissen van een klant verdwijnt nu ook de vrije tekst in de posten van een Installatie-offerte. Die tekst staat ook in de inzage-export.', for: ['klanten.inzien'] },
+      ],
+    },
+    {
       version: '1.110.5',
       date: '2026-12-23',
       title: 'Weergave, voorraad en verloren invoer hersteld',
