@@ -22,8 +22,8 @@ use App\Support\Money;
  * @phpstan-import-type Block from InstallationInput
  * @phpstan-import-type QuotingSettings from QuoteSettings
  *
- * @phpstan-type PartCalc array{amount_cents: int, minutes_hundredths: int, labour_cents?: int}
- * @phpstan-type PostCalc array{normal_minutes_hundredths: int, expected_minutes_hundredths: int, material_cents: int, labour_cents: int, correction_cents: int, other_cents: int, calculated_cents: int, other_labour_cents: int, missing: int, parts: array<string, PartCalc>, rows: array<string, PartCalc>}
+ * @phpstan-type PartCalc array{amount_cents: int, minutes_hundredths: int, labour_cents?: int, total_cents?: int}
+ * @phpstan-type PostCalc array{normal_minutes_hundredths: int, expected_minutes_hundredths: int, material_cents: int, labour_cents: int, correction_cents: int, other_cents: int, calculated_cents: int, other_labour_cents: int, difference_cents: int, missing: int, parts: array<string, PartCalc>, rows: array<string, PartCalc>}
  * @phpstan-type WorkLine array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, base_unit_price_cents: int|null, price_manual: bool, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool, minutes_hundredths: int|null, time_manual: bool, post: Post|null, calc?: PostCalc}
  * @phpstan-type Result array{hourly_rate_cents: int, loose: array{amount_cents: int, minutes_hundredths: int}|null, normal_minutes_hundredths: int, expected_minutes_hundredths: int, labour_cents: int, missing: int, km_rate_missing: bool, unplaced: array{count: int, amount_cents: int, minutes_hundredths: int, parts: array<string, PartCalc>}, travel: array{amount_cents: int, days: int, vans: int, installers: int, km_hundredths: int, minutes_hundredths: int, km_rate_cents: int, hour_rate_cents: int, km_cents: int, hours_cents: int}, own_crew_result: array<string, int>, crew_prices: list<array{installers: int, days: int, price_cents: int}>}
  */
@@ -57,7 +57,6 @@ final class InstallationCalculator
         $rate = $block['hourly_rate_cents'] ?? $settings['hourly_rate_cents'];
         $loose = self::looseLabour($lines, $settings['vat_rate']);
         $lines = self::posts($loose === null ? $lines : [...$lines, $loose], $rate, $block['correction_bp']);
-        $looseCalc = $loose === null ? null : ($lines[count($lines) - 1]['calc'] ?? null);
 
         $normal = 0;
         $expected = 0;
@@ -104,6 +103,9 @@ final class InstallationCalculator
             $lines[] = self::travelLine($amount, $settings['vat_rate']);
         }
 
+        // Read after the travel costs, so the screen shows the amount the customer reads.
+        $own = array_find($lines, static fn (array $line): bool => $line['key'] === self::LOOSE_LABOUR_KEY);
+
         $crew = CrewCosts::of($block['own_crew'], $expected, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $settings['hourly_cost_cents']);
         $crewPrices = [];
         foreach ([1, 2, 3] as $people) {
@@ -113,7 +115,7 @@ final class InstallationCalculator
 
         return ['lines' => $lines, 'block' => $block, 'result' => [
             'hourly_rate_cents' => $rate,
-            'loose' => $looseCalc === null ? null : ['amount_cents' => $looseCalc['calculated_cents'], 'minutes_hundredths' => $looseCalc['expected_minutes_hundredths']],
+            'loose' => $own === null ? null : ['amount_cents' => LineDiscount::amount($own), 'minutes_hundredths' => $own['calc']['expected_minutes_hundredths'] ?? 0],
             'normal_minutes_hundredths' => $normal,
             'expected_minutes_hundredths' => $expected,
             'labour_cents' => $labour,
@@ -286,7 +288,8 @@ final class InstallationCalculator
                 // The times of articles do not count next to a time per unit; a part shows only the labour that is in the amount.
                 $calc = $calcs[$part['key']];
                 $minutes = $part['kind'] === 'artikel' && ! $combined && $post['unit_minutes_hundredths'] !== null ? 0 : $calc['minutes_hundredths'];
-                $calcs[$part['key']] = [...$calc, 'labour_cents' => Money::mulDiv($minutes, $rate, 6000)];
+                $cents = Money::mulDiv($minutes, $rate, 6000);
+                $calcs[$part['key']] = [...$calc, 'labour_cents' => $cents, 'total_cents' => $calc['amount_cents'] + $cents];
                 $attributed += $minutes;
             }
             $links = [];
@@ -312,7 +315,7 @@ final class InstallationCalculator
             $lines[$index]['calc'] = [
                 'normal_minutes_hundredths' => $normal, 'expected_minutes_hundredths' => $expected, 'material_cents' => $material, 'labour_cents' => $labour,
                 'correction_cents' => 0, 'other_cents' => $other, 'calculated_cents' => $material + $labour + $other,
-                'other_labour_cents' => Money::mulDiv($normal - $attributed, $rate, 6000), 'missing' => $missing, 'parts' => $calcs, 'rows' => $rows,
+                'other_labour_cents' => Money::mulDiv($normal - $attributed, $rate, 6000), 'difference_cents' => 0, 'missing' => $missing, 'parts' => $calcs, 'rows' => $rows,
             ];
             if ($post['amount_cents'] === null && $labour !== 0) {
                 $correctable[$index] = $labour;
@@ -328,6 +331,13 @@ final class InstallationCalculator
                     $lines[$index]['calc'] = [...$line['calc'], 'correction_cents' => $share, 'calculated_cents' => $line['calc']['calculated_cents'] + $share];
                     $lines[$index]['unit_price_cents'] = $line['unit_price_cents'] + $share;
                 }
+            }
+        }
+        foreach ($lines as $index => $line) {
+            if (isset($line['calc'])) {
+                $calc = $line['calc'];
+                // What the parts leave open: typed hours, the correction, a typed amount and rounding.
+                $lines[$index]['calc'] = [...$calc, 'difference_cents' => $line['unit_price_cents'] - array_sum(array_column($calc['parts'], 'total_cents')) - $calc['other_labour_cents']];
             }
         }
 
@@ -382,7 +392,8 @@ final class InstallationCalculator
 
     /**
      * The labour of material lines with an installation time that no labour post links. Not next to an hour line: those
-     * hours were typed for the whole job.
+     * hours were typed for the whole job. Options stay out of both: this line is fixed, so the customer would pay the work
+     * of an option that is declined.
      *
      * @param  list<WorkLine>  $lines
      * @return WorkLine|null
@@ -391,22 +402,20 @@ final class InstallationCalculator
     {
         $linked = [];
         foreach ($lines as $line) {
-            if (self::isHourLine($line)) {
+            if (self::isHourLine($line) && ! $line['optional']) {
                 return null;
             }
             array_push($linked, ...($line['post']['links'] ?? []));
         }
         $keys = [];
-        $timed = false;
         foreach ($lines as $line) {
-            if ($line['section'] !== 'materiaal' || ($line['minutes_hundredths'] ?? 0) === 0 || in_array($line['key'], $linked, true)) {
+            if ($line['section'] !== 'materiaal' || $line['optional'] || ($line['minutes_hundredths'] ?? 0) === 0 || in_array($line['key'], $linked, true)) {
                 continue;
             }
             $keys[] = $line['key'];
-            $timed = $timed || ! $line['optional'] || $line['selected'];
         }
 
-        return $timed ? self::ownLine(self::LOOSE_LABOUR_KEY, 'Arbeid', 'arbeid', 0, $vatRate, [...InstallationInput::post(['kind' => 'werk']), 'links' => $keys]) : null;
+        return $keys !== [] ? self::ownLine(self::LOOSE_LABOUR_KEY, 'Arbeid', 'arbeid', 0, $vatRate, [...InstallationInput::post(['kind' => 'werk']), 'links' => $keys]) : null;
     }
 
     /**

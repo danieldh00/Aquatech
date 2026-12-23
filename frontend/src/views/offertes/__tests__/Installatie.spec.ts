@@ -227,7 +227,7 @@ describe('Installatie-offerte', () => {
   })
 
   it('shows per article its total with labour, the stock, and what the rows leave open (TAK-0361)', async () => {
-    const rowCalc = { ...calc, other_labour_cents: 0, calculated_cents: 11834, parts: { p1: { amount_cents: 8292, minutes_hundredths: 2500, labour_cents: 2292 } } }
+    const rowCalc = { ...calc, other_labour_cents: 0, difference_cents: 1250, calculated_cents: 11834, parts: { p1: { amount_cents: 8292, minutes_hundredths: 2500, labour_cents: 2292, total_cents: 10584 } } }
     const { wrapper } = await mountQuote([{ ...line, calc: rowCalc }])
     await wrapper.get('[aria-label$="uitklappen"]').trigger('click')
     await flushPromises()

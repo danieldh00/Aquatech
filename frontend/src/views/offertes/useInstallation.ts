@@ -2,7 +2,7 @@ import { computed, nextTick, reactive, ref, watch, type ComputedRef, type Ref } 
 
 import { ApiError } from '@/api/errors'
 import {
-  fetchArticleFacts, fetchInstallationTemplates, fetchPlanChanges, fetchTravelTime, postFromTemplate, saveArticleTime,
+  LOOSE_LABOUR_KEY, fetchArticleFacts, fetchInstallationTemplates, fetchPlanChanges, fetchTravelTime, postFromTemplate, saveArticleTime,
   type InstallationResult, type InstallationTemplate, type PlanChange, type PostCalc, type QuoteKind,
 } from '@/api/quote-installation'
 import { applyPlanChanges, fetchQuoteSettings, type ArticleHit, type Quote, type QuotePreview, type QuoteSection, type QuoteSettings } from '@/api/quotes'
@@ -61,6 +61,13 @@ export function useInstallation(host: Host) {
   }, { immediate: true })
 
   const result = computed<InstallationResult | null>(() => (locked.value ? null : preview.value?.installation?.result) ?? quote.value?.installation?.result ?? null)
+
+  /** The labour line the quote made for loose material lines. A saved line keeps its amount, also after other options were chosen. */
+  const looseLabour = computed(() => {
+    const loose = result.value?.loose ?? null
+    if (loose === null || (!locked.value && preview.value !== null)) return loose
+    return { ...loose, amount_cents: quote.value?.lines.find((line) => line.key === LOOSE_LABOUR_KEY)?.amount_cents ?? loose.amount_cents }
+  })
 
   function fillInstallation(source: Quote): void {
     Object.assign(work, installationForm(source.installation))
@@ -497,7 +504,7 @@ export function useInstallation(host: Host) {
   const customerView = ref(false)
 
   return {
-    work, working, isInstallation, seesCrew, canSaveTimes, settings, templates, result, fillInstallation,
+    work, working, isInstallation, seesCrew, canSaveTimes, settings, templates, result, looseLabour, fillInstallation,
     draftInstallation: () => installationToSend(work, seesCrew.value),
     hasUnreadable: () => hasUnreadableInstallation(work, seesCrew.value),
     openPosts, togglePost, calcOf, addPost, addLabourPost, templateChoice, templateQuantity, addFromTemplate, copyPost, setPostKind, typeExpected, resetExpected,

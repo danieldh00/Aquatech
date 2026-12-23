@@ -90,8 +90,8 @@ export const postSchema = z.object({
 })
 export type Post = z.infer<typeof postSchema>
 
-/** `labour_cents`: the labour of a part of a post at the hourly rate (Melding: TAK-0361); a quote from before that has none. */
-const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int(), labour_cents: z.optional(z.int()) })
+/** `labour_cents`, `total_cents`: the labour of a part of a post at the hourly rate, and its amount with that labour (Melding: TAK-0361); a quote from before that has none. */
+const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int(), labour_cents: z.optional(z.int()), total_cents: z.optional(z.int()) })
 const partCalcsSchema = record(partCalcSchema)
 
 export const postCalcSchema = z.object({
@@ -104,6 +104,8 @@ export const postCalcSchema = z.object({
   calculated_cents: sensitiveNumber(),
   /** Labour that belongs to no part: a time per unit, or linked material lines. */
   other_labour_cents: z.optional(z.int()),
+  /** Typed hours, the correction, a typed amount and rounding: with the parts it adds up to the post. */
+  difference_cents: z.optional(z.int()),
   missing: z.int(),
   parts: partCalcsSchema,
   /** Material, costs and hours per combination. */

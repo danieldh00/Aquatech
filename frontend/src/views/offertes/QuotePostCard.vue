@@ -7,7 +7,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { formatCents, inputToCents } from '@/utils/money'
+import { formatCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import QuoteCombinations from './QuoteCombinations.vue'
 import QuotePartRow from './QuotePartRow.vue'
@@ -37,12 +37,7 @@ const contentsHint = computed(() => (post.value?.kind === 'werk'
 const typedAmount = computed(() => post.value !== null && post.value.amount.trim() !== '')
 /** What the rows leave open: labour that belongs to no row, and the difference with typed hours, a correction or a typed amount. */
 const otherLabour = computed(() => calc.value?.other_labour_cents ?? 0)
-const difference = computed(() => {
-  const found = calc.value
-  if (found === null || found.other_labour_cents === undefined || post.value === null) return 0
-  const rows = Object.values(found.parts).reduce((sum, row) => sum + row.amount_cents + (row.labour_cents ?? 0), 0)
-  return (inputToCents(post.value.amount) ?? found.calculated_cents) - rows - found.other_labour_cents
-})
+const difference = computed(() => calc.value?.difference_cents ?? 0)
 const typedHours = computed(() => post.value !== null && post.value.expected.trim() !== '')
 /** The normal hours changed after the expected hours were typed. */
 const changedNormal = computed(() => {
@@ -246,7 +241,7 @@ function toggleLink(key: string): void {
           Arbeid per eenheid of van gekoppelde regels {{ formatCents(otherLabour) }}
         </p>
         <p
-          v-if="difference !== 0 && !Number.isNaN(difference)"
+          v-if="difference !== 0"
           class="qt-sub"
         >
           Afwijking verwacht/aangepast {{ difference > 0 ? '+' : '−' }} {{ formatCents(Math.abs(difference)) }}

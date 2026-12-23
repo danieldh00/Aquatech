@@ -141,6 +141,7 @@ async function refreshPreview(): Promise<void> {
   const current = ++previewNumber
   outdated.value = true
   previewFailed.value = false
+  error.value = null
   try {
     const result = await source.preview(selected.value)
     if (current !== previewNumber) return
@@ -153,10 +154,7 @@ async function refreshPreview(): Promise<void> {
   }
 }
 
-watch(() => selected.value.join('|'), () => {
-  error.value = null
-  void refreshPreview()
-})
+watch(() => selected.value.join('|'), () => { void refreshPreview() })
 
 function toggle(key: string, on: boolean): void {
   selected.value = on ? [...selected.value, key] : selected.value.filter((existing) => existing !== key)

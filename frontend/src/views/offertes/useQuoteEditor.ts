@@ -543,7 +543,8 @@ export function useQuoteEditor() {
   let running: Promise<void> = Promise.resolve()
 
   function autosave(): Promise<void> {
-    running = store()
+    // In a row, so the promise always covers the save that is on its way.
+    running = running.then(store, store)
     return running
   }
 

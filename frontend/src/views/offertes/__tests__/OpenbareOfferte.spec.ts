@@ -79,6 +79,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
     answers[1]?.resolve(preview(24200))
     await flushPromises()
     expect(wrapper.text()).toContain('242,00')
+    expect(wrapper.text()).not.toContain('Er ging iets mis.')
     expect(agree()?.attributes('disabled')).toBeUndefined()
   })
 })

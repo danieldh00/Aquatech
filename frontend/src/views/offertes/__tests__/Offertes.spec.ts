@@ -335,6 +335,24 @@ describe('Offertes', () => {
     expect(calls.filter((call) => call.startsWith('PUT') || call.endsWith('/mail'))).toEqual([`PUT /api/quotes/${ID}`, `GET /api/quotes/${ID}/mail`])
   })
 
+  it('waits for a slow save that is on its way, also when the user kept typing', async () => {
+    const { wrapper, calls, saved, press, input } = await openQuote(full, { [`GET /api/quotes/${ID}/mail`]: [200, { to: 'jan@example.nl', subject: 'Offerte', text: 'Tekst' }] })
+    const quick = globalThis.fetch
+    vi.stubGlobal('fetch', async (target: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await new Promise((resolve) => { setTimeout(resolve, 4000) })
+      return quick(target, init)
+    })
+    await input('Beregening')?.setValue('Eerst')
+    await vi.advanceTimersByTimeAsync(1600)
+    await input('Eerst')?.setValue('Daarna')
+    await vi.advanceTimersByTimeAsync(1600)
+    await press('Versturen per e-mail')
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(wrapper.text()).not.toContain('Niet uitgevoerd')
+    expect(saved.map((sent) => sent.title)).toEqual(['Eerst', 'Daarna'])
+    expect(calls[calls.length - 1]).toBe(`GET /api/quotes/${ID}/mail`)
+  })
+
   it('stops an action with a message while the quote cannot be saved, and keeps what was typed', async () => {
     const { wrapper, calls, press, input } = await openQuote(full, {
       [`PUT /api/quotes/${ID}`]: [422, { message: 'x', errors: { title: ['Te lang.'] } }], [`POST /api/quotes/${ID}/archive`]: [200, full],

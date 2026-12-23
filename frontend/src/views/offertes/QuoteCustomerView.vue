@@ -10,7 +10,7 @@ import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** "Wat de klant ziet": names and amounts, and the contents of a post that is set to show them, as on the PDF and the digital quote. */
 const { amountOf, filledLines, form, installation, preview, quote, totals } = useQuoteEditorContext()
-const { customerView, result, work } = installation
+const { customerView, looseLabour, result, work } = installation
 
 const rows = computed(() => SECTIONS.map((section) => ({
   section,
@@ -20,8 +20,8 @@ const rows = computed(() => SECTIONS.map((section) => ({
       quantity: line.post === null ? `${line.quantity} ${line.unit}`.trim() : '', amount: amountOf(line),
       contents: line.post?.show_contents ? (preview.value?.lines[filledLines.value.indexOf(line)]?.contents ?? quote.value?.lines.find((saved) => saved.key === line.key)?.contents ?? []) : [],
     })),
-    ...(section === 'arbeid' && result.value?.loose
-      ? [{ key: LOOSE_LABOUR_KEY, name: 'Arbeid', quantity: '', amount: result.value.loose.amount_cents, contents: [] }] : []),
+    ...(section === 'arbeid' && looseLabour.value
+      ? [{ key: LOOSE_LABOUR_KEY, name: 'Arbeid', quantity: '', amount: looseLabour.value.amount_cents, contents: [] }] : []),
     ...(section === 'overig' && work.mode === 'regel' && (result.value?.travel.amount_cents ?? 0) > 0
       ? [{ key: TRAVEL_KEY, name: 'Reiskosten', quantity: '', amount: result.value?.travel.amount_cents ?? null, contents: [] }] : []),
   ],

@@ -1059,8 +1059,8 @@ const installationResult = {
   own_crew_result: { days: 1, lead_minutes_hundredths: 16000, helper_minutes_hundredths: 8000, labour_cost_cents: 14000, travel_cost_cents: 2700, company_cost_cents: 0, cost_cents: 16700, price_cents: 33900, margin_cents: 17200 },
 }
 const postCalc = {
-  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, other_labour_cents: 0, missing: 0,
-  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000, labour_cents: 19500 } },
+  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, other_labour_cents: 0, difference_cents: 6500, missing: 0,
+  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000, labour_cents: 19500, total_cents: 37500 } },
 }
 
 const choiceIds = { sprinkler: quotePart.article_id, nozzle: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }

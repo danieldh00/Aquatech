@@ -123,13 +123,24 @@ final class InstallationQuoteTest extends TestCase
             ->assertJsonPath('installation.result.normal_minutes_hundredths', 2500)->assertJsonPath('installation.result.expected_minutes_hundredths', 2500)->assertJsonPath('installation.result.labour_cents', 2292);
         $this->postJson('/api/quotes/preview', $this->draft([$loose], ['correction_bp' => 1000]))->assertOk()->assertJsonPath('excl_cents', 8292 + 2292 + 229);
 
+        // Spread travel costs are in the amount that is shown, as in what the customer reads.
+        $spread = $this->postJson('/api/quotes/preview', $this->draft([$loose], ['travel' => ['mode' => 'verdelen', 'km_hundredths' => 5000, 'minutes_hundredths' => 6000]]))->assertOk();
+        $shown = $spread->json('installation.result.loose.amount_cents');
+        $material = $spread->json('lines.0.amount_cents');
+        $this->assertIsInt($shown);
+        $this->assertIsInt($material);
+        $this->assertGreaterThan(2292, $shown);
+        $spread->assertJsonPath('excl_cents', $material + $shown);
+
         // Never twice: a labour post that links the line, or hours typed for the whole job, take its place.
         $labour = ['description' => 'Montage', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'arbeid'];
         $this->postJson('/api/quotes/preview', $this->draft([$loose, [...$labour, 'post' => ['kind' => 'werk', 'links' => ['a']]]]))->assertOk()
             ->assertJsonPath('excl_cents', 8292 + 2292)->assertJsonPath('installation.result.loose', null)->assertJsonPath('installation.result.normal_minutes_hundredths', 2500);
         $this->postJson('/api/quotes/preview', $this->draft([$loose, [...$labour, 'unit' => 'uur', 'quantity' => '2', 'unit_price_cents' => 5500]]))->assertOk()
             ->assertJsonPath('excl_cents', 8292 + 11000)->assertJsonPath('installation.result.loose', null);
-        $this->postJson('/api/quotes/preview', $this->draft([[...$loose, 'optional' => true, 'selected' => false]]))->assertOk()->assertJsonPath('installation.result.loose', null);
+        // An hour line the customer may decline does not take its place.
+        $this->postJson('/api/quotes/preview', $this->draft([$loose, [...$labour, 'unit' => 'uur', 'quantity' => '2', 'unit_price_cents' => 5500, 'optional' => true, 'selected' => false]]))->assertOk()
+            ->assertJsonPath('excl_cents', 8292 + 2292);
         $this->postJson('/api/quotes/preview', [...$this->draft([$loose]), 'kind' => 'handel'])->assertOk()->assertJsonPath('excl_cents', 8292);
 
         // Saved it is an ordinary line, and saving again does not add another.
@@ -147,6 +158,23 @@ final class InstallationQuoteTest extends TestCase
         $this->assertSame([null, 2500], array_map(static fn (array $line): ?int => $line['post']['expected_minutes'] ?? null, $source['lines'] ?? []));
     }
 
+    public function test_the_customer_never_pays_the_labour_of_an_option_that_is_declined(): void
+    {
+        $this->beheer();
+        $this->settings(['hourly_rate_cents' => 5500]);
+        $fixed = [...$this->material($this->article('VAST.1', 100, ['install_minutes_hundredths' => 2500]), '1', 'a'), 'unit_price_cents' => 1000];
+        $option = [...$this->material($this->article('OPTIE.1', 100, ['install_minutes_hundredths' => 6000]), '1', 'b'), 'unit_price_cents' => 3000, 'optional' => true, 'selected' => true];
+        $id = $this->id($this->postJson('/api/quotes', $this->draft([$fixed, $option]))->assertCreated()->assertJsonPath('excl_cents', 1000 + 3000 + 2292));
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+        $token = ['X-Offerte-Token' => substr($url, (int) strpos($url, '#t=') + 3)];
+        $version = $this->getJson('/api/public/quote', $token)->assertOk()->json('version');
+        $signature = 'data:image/png;base64,'.base64_encode((string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true).str_repeat('x', 200));
+        $this->postJson('/api/public/quote/respond', ['answer' => 'akkoord', 'name' => 'Jan Tuin', 'terms' => true, 'signature' => $signature, 'options' => [], 'version' => $version], $token)->assertOk();
+        $this->actingAs(User::factory()->withRights('beheer')->create())->getJson('/api/quotes/'.$id)->assertOk()
+            ->assertJsonPath('excl_cents', 1000 + 2292)->assertJsonPath('installation.result.loose.amount_cents', 2292);
+    }
+
     public function test_every_part_of_a_post_shows_its_labour_and_the_parts_add_up_to_the_post(): void
     {
         $this->beheer();
@@ -154,7 +182,12 @@ final class InstallationQuoteTest extends TestCase
         $part = static fn (string $key, int $price, int $minutes): array => ['key' => $key, 'kind' => 'artikel', 'description' => $key, 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => $price, 'minutes_hundredths' => $minutes, 'time_manual' => true];
         $post = ['kind' => 'materiaal_werk', 'parts' => [$part('pomp', 8292, 2500), $part('koppeling', 330, 500)]];
         $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Afslag vervangen', $post)]))->assertOk()->assertJsonPath('lines.0.amount_cents', 11372)
-            ->assertJsonPath('lines.0.calc.parts.pomp.labour_cents', 2292)->assertJsonPath('lines.0.calc.parts.koppeling.labour_cents', 458)->assertJsonPath('lines.0.calc.other_labour_cents', 0);
+            ->assertJsonPath('lines.0.calc.parts.pomp.labour_cents', 2292)->assertJsonPath('lines.0.calc.parts.koppeling.labour_cents', 458)->assertJsonPath('lines.0.calc.other_labour_cents', 0)
+            ->assertJsonPath('lines.0.calc.parts.pomp.total_cents', 10584)->assertJsonPath('lines.0.calc.parts.koppeling.total_cents', 788)->assertJsonPath('lines.0.calc.difference_cents', 0);
+        // Typed hours, the correction and a typed amount are the difference, so everything adds up to the post.
+        $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Afslag', [...$post, 'expected_minutes_hundredths' => 6000])], ['correction_bp' => 1000]))->assertOk()
+            ->assertJsonPath('lines.0.amount_cents', 8622 + 5500 + 550)->assertJsonPath('lines.0.calc.difference_cents', 8622 + 6050 - 11372);
+        $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Afslag', [...$post, 'amount_cents' => 12000])]))->assertOk()->assertJsonPath('lines.0.calc.difference_cents', 628);
         // With a time per unit the times of the articles do not count: that labour belongs to no part.
         $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Zone', [...$post, 'quantity' => '2', 'unit_minutes_hundredths' => 6000])]))->assertOk()
             ->assertJsonPath('lines.0.calc.parts.pomp.labour_cents', 0)->assertJsonPath('lines.0.calc.other_labour_cents', 11000);

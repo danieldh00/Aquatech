@@ -13,7 +13,7 @@ import { useQuoteEditorContext } from './useQuoteEditor'
 /** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, except an article the customer may see (TAK-0410). */
 const props = defineProps<{
   list: PartForm[]
-  calc?: { amount_cents: number; minutes_hundredths: number; labour_cents?: number | undefined }
+  calc?: { amount_cents: number; minutes_hundredths: number; labour_cents?: number | undefined; total_cents?: number | undefined }
   /** Where the row can go: value and name per post, plus '' for "Nog in te delen". */
   targets: { value: string; label: string }[]
   /** A template already has a time per unit: the times of the articles do not count. */
@@ -41,7 +41,7 @@ const total = computed(() => {
   if (labour === undefined) return [material === null ? '' : formatCents(material), calc.minutes_hundredths > 0 && !props.timeless ? `${formatHours(calc.minutes_hundredths)} u` : ''].filter((text) => text !== '').join(' · ')
   if (labour === 0) return material === null ? '' : formatCents(material)
   const work = `${formatCents(labour)} arbeid (${numberToInput(calc.minutes_hundredths)} min)`
-  return material === null ? work : `${formatCents(material)} + ${work} = ${formatCents(material + labour)}`
+  return material === null ? work : `${formatCents(material)} + ${work} = ${formatCents(calc.total_cents)}`
 })
 const stock = computed(() => (part.value.kind === 'artikel' ? stockOf(part.value) : null))
 /** The post needs more than there is. */

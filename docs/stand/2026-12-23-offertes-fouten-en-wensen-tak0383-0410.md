@@ -7,7 +7,7 @@
    - TAK-0410: "Inhoud tonen aan klant" per post and template, "Tonen" per article.
    - TAK-0362 (follow-up): a loose material line with an installation time brings its labour in a line "Arbeid" of its own. It counts in the hours, the correction and the total, and goes to the work order.
    - TAK-0361 (follow-up): per row of a post material + labour = total, what the rows leave open, and the free stock.
-2. **What not yet:** the memory of a removed shipping line lasts while the quote is open. After opening it again, a change of the lines adds the line again. An optional material line that the customer ticks later does not add its labour to the price.
+2. **What not yet:** the memory of a removed shipping line lasts while the quote is open. After opening it again, a change of the lines adds the line again. An optional material line never brings labour by itself, because the customer may decline it; the screen says so at the line.
 3. **Choices of the builder:**
    - The switch is off for every existing post and template. Hiding an article is stored as `hidden`, so an article added later is shown.
    - The same article in several combinations is one row for the customer. Rows of hours are never shown.
