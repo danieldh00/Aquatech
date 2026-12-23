@@ -103,10 +103,17 @@ async function loadList(): Promise<void> {
 
 async function preview(): Promise<void> {
   message.value = null
+  const asked = filter()
   await archiving.run(async () => {
-    expected.value = (await previewArchive(filter())).total
+    const { total: found } = await previewArchive(asked)
+    if (JSON.stringify(asked) === JSON.stringify(filter())) expected.value = found
   })
 }
+
+// The number belongs to the filter it was counted for: another filter asks to look again before archiving.
+watch([selectedKinds, before, query], () => {
+  expected.value = null
+}, { deep: true })
 
 async function archive(): Promise<void> {
   message.value = null

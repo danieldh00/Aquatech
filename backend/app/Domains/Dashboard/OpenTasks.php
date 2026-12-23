@@ -5,6 +5,7 @@ namespace App\Domains\Dashboard;
 use App\Domains\Settings\Modules;
 use App\Domains\Stock\StockDirectory;
 use App\Models\User;
+use App\Support\LocalDay;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ final class OpenTasks
         if ($user->hasRight('planning.inzien') && $this->modules->isOn('planning')) {
             $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'open');
             $tasks[] = $this->task('in-te-plannen', 'Werkorders in te plannen', $query, '/planning', ['id', 'number', 'customer_name', 'title', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.LocalDay::of(Cells::text($row, 'created_at')), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('gegevens.nacalculatie') && $this->modules->isOn('werkorders') && $this->modules->isOn('nacalculatie')) {
             // Material only leaves stock with a final nacalculatie (ADR 0170), so a finished work order without one is open work.
@@ -47,7 +48,7 @@ final class OpenTasks
             $query = $this->base('web_orders')->where('status', 'nieuw');
             $amounts = $user->hasRight('gegevens.projectbedragen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => LocalDay::of(Cells::text($row, 'created_at')).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('facturen.inzien') && $this->modules->isOn('webshop')) {
             // Orders on account (paid orders are invoiced at payment, so they are skipped) with a shipment older than 30 days that was never invoiced for real: still a concept or no invoice at all (TAK-0045).
@@ -62,7 +63,7 @@ final class OpenTasks
                     });
             });
             $tasks[] = $this->task('nog-niet-gefactureerd', 'Geleverd, nog niet gefactureerd', $query, '/bestellingen', ['id', 'number', 'name', 'updated_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.substr(Cells::text($row, 'updated_at'), 0, 10), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.LocalDay::of(Cells::text($row, 'updated_at')), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('facturen.inzien') && $this->modules->isOn('facturen')) {
             // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
@@ -74,7 +75,7 @@ final class OpenTasks
         if ($user->hasRight('inkoop.inzien') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.LocalDay::of(Cells::text($row, 'created_at')), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('artikelen.inzien') && $this->modules->isOn('voorraad')) {
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);

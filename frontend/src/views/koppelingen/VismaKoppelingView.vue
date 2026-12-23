@@ -84,13 +84,24 @@ const termOptions = computed(() => {
   return [{ value: '', label: 'Nog niet gekozen' }, ...list]
 })
 
-function fill(source: Visma): void {
+type Block = 'app' | 'choices'
+
+/** Shows the new state and fills only these forms, so what is typed in another block stays. */
+function fill(source: Visma, blocks: Block[] = []): void {
   state.value = source
+  if (blocks.includes('app')) fillApp(source)
+  if (blocks.includes('choices')) fillChoices(source)
+}
+
+function fillApp(source: Visma): void {
   app.client_id = source.app.client_id
   app.environment = source.app.environment
   app.redirect_uri = source.app.redirect_uri
   app.client_secret = ''
   app.clear_secret = false
+}
+
+function fillChoices(source: Visma): void {
   choices.articles = { ...source.settings.articles }
   choices.terms = source.settings.terms_of_payment_id
   choices.auto_sync = source.settings.auto_sync
@@ -108,29 +119,30 @@ onMounted(async () => {
   if (outcome === 'verbonden') notice.value = 'Verbonden met Visma.'
   try {
     const [loaded] = await Promise.all([vismaPreload.take(), loadLog()])
-    fill(loaded)
+    fill(loaded, ['app', 'choices'])
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
 })
 
-async function act(action: () => Promise<Visma>, message: string): Promise<void> {
+async function act(action: () => Promise<Visma>, message: string, blocks: Block[] = []): Promise<boolean> {
   notice.value = null
   const ok = await submit.run(async () => {
-    fill(await action())
+    fill(await action(), blocks)
     await loadLog()
   })
   if (ok) notice.value = message
+  return ok
 }
 
-function saveApp(): Promise<void> {
+function saveApp(): Promise<boolean> {
   return act(() => saveVismaApp({
     client_id: app.client_id.trim(),
     environment: app.environment,
     redirect_uri: app.redirect_uri.trim() === '' ? null : app.redirect_uri.trim(),
     client_secret: app.client_secret.trim() === '' ? null : app.client_secret.trim(),
     clear_secret: app.clear_secret,
-  }), 'App-gegevens opgeslagen.')
+  }), 'App-gegevens opgeslagen.', ['app'])
 }
 
 async function connect(): Promise<void> {
@@ -141,7 +153,7 @@ async function connect(): Promise<void> {
   })
 }
 
-function disconnect(): Promise<void> {
+function disconnect(): Promise<boolean> {
   return act(async () => {
     const result = await disconnectVisma()
     return result
@@ -156,20 +168,20 @@ async function fetchOptions(): Promise<void> {
   })
 }
 
-function saveChoices(): Promise<void> {
+function saveChoices(): Promise<boolean> {
   return act(() => saveVismaSettings({
     articles: Object.fromEntries(Object.entries(choices.articles).filter(([, id]) => id !== '')),
     terms_of_payment_id: choices.terms === '' ? null : choices.terms,
     auto_sync: choices.auto_sync,
     since: choices.since === '' ? null : choices.since,
-  }), 'Keuzes opgeslagen.')
+  }), 'Keuzes opgeslagen.', ['choices'])
 }
 
-function togglePause(paused: boolean): Promise<void> {
+function togglePause(paused: boolean): Promise<boolean> {
   return act(() => saveVismaControls({ paused }), paused ? 'Koppeling gepauzeerd.' : 'Koppeling hervat.')
 }
 
-function togglePart(key: keyof VismaParts, on: boolean): Promise<void> {
+function togglePart(key: keyof VismaParts, on: boolean): Promise<boolean> {
   return act(() => saveVismaControls({ parts: { [key]: on } }), 'Opgeslagen.')
 }
 
@@ -185,12 +197,19 @@ async function sendNow(): Promise<void> {
   if (ok) notice.value = holder.message
 }
 
+/** Saves a tick at once; when that fails the box goes back to what is stored. */
+async function onTick(event: Event, change: (on: boolean) => Promise<boolean>): Promise<void> {
+  const box = event.target as HTMLInputElement
+  const wanted = box.checked
+  if (!(await change(wanted))) box.checked = !wanted
+}
+
 function onPartChange(key: keyof VismaParts, event: Event): void {
-  void togglePart(key, (event.target as HTMLInputElement).checked)
+  void onTick(event, (on) => togglePart(key, on))
 }
 
 function onPauseChange(event: Event): void {
-  void togglePause((event.target as HTMLInputElement).checked)
+  void onTick(event, togglePause)
 }
 
 function onErrorsChange(): void {

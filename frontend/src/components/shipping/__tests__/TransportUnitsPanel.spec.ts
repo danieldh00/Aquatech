@@ -64,4 +64,19 @@ describe('TransportUnitsPanel', () => {
     expect(values.filter((value) => value === '13,75')).toHaveLength(2)
     expect(values.filter((value) => value === '3')).toHaveLength(2)
   })
+
+  it('drops the stacking options when the selection or a measure changes (Melding: TAK-0395)', async () => {
+    const stack = { options: [{ label: 'Op elkaar', length_mm: 500, width_mm: 500, height_mm: 400, girth_mm: 2300 }] }
+    stubFetch({ [`GET ${route}`]: [200, units([roll, roll])], 'POST /api/purchasing/transport-units/stack': [200, stack] })
+    const wrapper = mount(TransportUnitsPanel, { props: { transportOrderId: id }, attachTo: document.body })
+    await flushPromises()
+    for (const box of wrapper.findAll('input[type="checkbox"]')) await box.setValue(true)
+    await click(wrapper, 'Samenvoegen (2 geselecteerd)')
+    expect(wrapper.text()).toContain('Op elkaar (kleinste)')
+
+    const height = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '20')
+    await height?.setValue('90')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Op elkaar (kleinste)')
+  })
 })

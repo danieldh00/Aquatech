@@ -86,6 +86,7 @@ final class DebtorsTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $response = $this->get('/api/debtors/export?q=jan')->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertDatabaseHas('audit_log', ['event' => 'klanten.debtors_exported', 'user_id' => auth()->id()]);
         $this->assertStringContainsString('debiteuren.xlsx', (string) $response->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string) $response->getContent());
 

@@ -110,10 +110,18 @@ async function remove(photo: WorkOrderPhoto): Promise<void> {
 onMounted(() => {
   void load()
 })
+
+// The button Foto's of the block Vandaag links to #fotos; the card only exists once the work order is loaded.
+onMounted(() => {
+  if (window.location.hash === '#fotos') document.getElementById('fotos')?.scrollIntoView()
+})
 </script>
 
 <template>
-  <UiCard title="Foto's">
+  <UiCard
+    id="fotos"
+    title="Foto's"
+  >
     <UiAlert
       v-if="loadError"
       tone="error"

@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Mcp;
 
 use App\Domains\Articles\Article;
 use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Modules;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
 use App\Domains\WorkOrders\WorkOrder;
@@ -93,6 +94,24 @@ final class WorkOrderToolsTest extends TestCase
         // Closed: only with the right planning.
         WorkOrder::query()->where('number', $number)->update(['status' => 'gereed']);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1])->assertOk()->assertJsonPath('result.isError', true);
+    }
+
+    public function test_nothing_is_changed_while_the_module_werkorders_is_off(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $number = $this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated()->json('number');
+        $this->app['auth']->forgetGuards();
+        $token = $this->tokensFor($admin)['access'];
+        $this->app->make(Modules::class)->update(['werkorders' => false]);
+        $this->app->forgetInstance(Modules::class);
+
+        foreach ([['maak_concept_werkorder', ['titel' => 'Winterklaar']], ['boek_uren', ['werkorderNummer' => $number, 'uren' => 1]]] as [$tool, $arguments]) {
+            $this->callTool($token, $tool, $arguments)->assertOk()->assertJsonPath('result.isError', true)
+                ->assertJsonPath('result.content.0.text', fn (mixed $text): bool => is_string($text) && str_contains($text, 'module Werkorders'));
+        }
+        $this->assertSame(1, WorkOrder::query()->count());
+        $this->assertSame(0, DB::table('work_order_hours')->count());
     }
 
     public function test_same_client_id_returns_existing_booking_without_second_audit_line(): void
