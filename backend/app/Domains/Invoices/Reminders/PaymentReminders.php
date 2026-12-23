@@ -63,8 +63,7 @@ final class PaymentReminders
         if ($active === []) {
             return $result;
         }
-        $profile = $this->invoiceSettings->profile();
-        if ($profile['iban'] === '') {
+        if ($this->invoiceSettings->kindsWithIban() === []) {
             Log::warning('Payment reminders are on, but the company details have no IBAN: nothing sent.');
 
             return $result;
@@ -164,7 +163,9 @@ final class PaymentReminders
     private function remind(Invoice $invoice, array $target, array $earlier, array $doneKeys, int $daysOverdue): string
     {
         $open = $this->payments->outstanding($invoice);
-        if ($open === 0) {
+        $kind = DocumentKind::ofInvoice($invoice);
+        // Without a bank account for this kind of sale the step stays open until there is one.
+        if ($open === 0 || $this->invoiceSettings->profile($kind)['iban'] === '') {
             return 'none';
         }
         $to = trim((string) ($invoice->customer['email'] ?? ''));
@@ -183,7 +184,6 @@ final class PaymentReminders
             // What is still to pay: a part of the invoice may be credited.
             $values = [...$this->sender->values($invoice), 'bedrag' => InvoiceSender::amount($open, $english ? 'en' : 'nl'), 'dagen_te_laat' => (string) $daysOverdue];
             $default = PaymentReminderSettings::STEPS[$target['key']];
-            $kind = DocumentKind::ofInvoice($invoice);
             $own = PaymentReminderSettings::mail($target, $kind);
             $subject = InvoiceSettings::fill($english ? $default['subject_en'] : $own['subject'], $values);
             $text = trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? $default['text_en'] : $own['text'], $values)));

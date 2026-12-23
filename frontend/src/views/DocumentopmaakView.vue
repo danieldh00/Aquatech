@@ -84,7 +84,8 @@ async function load(of: QuoteKind): Promise<void> {
   try {
     fill(await (of === 'handel' ? documentLayoutPreload.take() : fetchDocumentLayout(of)), of)
   } catch (error) {
-    loadError.value = errorText(error)
+    // Meanwhile on the other kind: its form stays.
+    if (kind.value === of) loadError.value = errorText(error)
   } finally {
     loading.value = false
   }
@@ -93,6 +94,7 @@ async function load(of: QuoteKind): Promise<void> {
 onMounted(() => load(kind.value))
 watch(kind, (now) => {
   notice.value = null
+  loadError.value = null
   logoError.value = null
   previewReady.value = false
   saving.error.value = null

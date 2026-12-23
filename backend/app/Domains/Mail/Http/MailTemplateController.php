@@ -30,8 +30,10 @@ final class MailTemplateController
     {
         $template = $request->template();
         $text = $request->text();
-        // The default text is no own text: it keeps following the default (for Installatie the text of Handel).
-        $text === ['subject' => $template['subject'], 'body' => $template['body']] ? $texts->reset($template['key']) : $texts->save($template['key'], $text['subject'], $text['body']);
+        // A part that equals the default is no own text: it keeps following the default (for Installatie the text of Handel).
+        $subject = $text['subject'] === $template['subject'] ? '' : $text['subject'];
+        $body = $text['body'] === $template['body'] ? '' : $text['body'];
+        $subject.$body === '' ? $texts->reset($template['key']) : $texts->save($template['key'], $subject, $body);
         $audit->record('mailtekst_gewijzigd', self::userId($request), ['sjabloon' => $template['key']]);
 
         return $this->view($texts);
@@ -66,10 +68,11 @@ final class MailTemplateController
     {
         $data = array_map(static function (array $template) use ($texts): array {
             $own = $texts->get($template['key']);
+            $text = MailTexts::fill($own ?? ['subject' => '', 'body' => ''], $template);
 
             return [
                 'key' => $template['key'], 'base' => $template['base'], 'variant' => $template['variant'], 'followsHandel' => $template['kind'] === DocumentLayout::INSTALLATION, 'group' => $template['group'], 'name' => $template['name'],
-                'subject' => $own['subject'] ?? $template['subject'], 'body' => $own['body'] ?? $template['body'],
+                'subject' => $text['subject'], 'body' => $text['body'],
                 'defaultSubject' => $template['subject'], 'defaultBody' => $template['body'],
                 'custom' => $own !== null, 'required' => $template['required'],
                 'fields' => array_map(static fn (string $field): array => ['name' => $field, 'explanation' => MailTemplateCatalog::FIELDS[$field][0] ?? ''], $template['fields']),

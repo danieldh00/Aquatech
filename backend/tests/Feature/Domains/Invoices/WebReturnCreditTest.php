@@ -20,6 +20,8 @@ use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -144,6 +146,24 @@ final class WebReturnCreditTest extends TestCase
 
         $credit = Invoice::query()->where('web_return_id', $return->id)->sole();
         $this->assertSame([Invoice::FINAL, -2897], [$credit->status, $credit->total_cents]);
+    }
+
+    public function test_the_log_names_the_codes_that_could_not_be_credited(): void
+    {
+        [$order, $lines] = $this->paidOrder();
+        // A code of digits only: PHP makes it a number as the key of a list.
+        WebOrderLine::query()->whereKey($lines[0]->id)->update(['code' => '10025', 'base_code' => '10025']);
+        $return = $this->completedReturn($order, [$lines[0]->id => 1], 'R2026-0001');
+        $codes = [];
+        Log::listen(static function (MessageLogged $entry) use (&$codes): void {
+            if (str_contains($entry->message, 'niet helemaal gecrediteerd')) {
+                $codes[] = $entry->context['codes'] ?? null;
+            }
+        });
+
+        WebReturnCompleted::dispatch($return->id, $order->id);
+
+        $this->assertSame([[10025]], $codes);
     }
 
     public function test_no_credit_without_final_invoice_or_completed_return(): void

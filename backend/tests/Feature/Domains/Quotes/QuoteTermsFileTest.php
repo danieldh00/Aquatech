@@ -117,7 +117,13 @@ final class QuoteTermsFileTest extends TestCase
         $answer = ['answer' => 'akkoord', 'name' => 'Test Klant', 'terms' => true, 'signature' => self::signature(), 'options' => [], 'version' => $seen];
         $this->postJson('/api/public/quote/respond', $answer, $token)->assertConflict()->assertJsonPath('code', 'changed');
         $version = $this->getJson('/api/public/quote', $token)->json('version');
+        DB::enableQueryLog();
         $this->postJson('/api/public/quote/respond', [...$answer, 'version' => $version], $token)->assertOk()->assertJsonPath('status', 'akkoord');
+        // The lock of an upload is taken before the terms are read, so the evidence names the file that was checked.
+        $used = array_values(array_filter(array_map(static fn (array $entry): string => str_contains($entry['query'], 'pg_advisory_xact_lock') && in_array('quote_terms_files:installatie', $entry['bindings'], true)
+            ? 'lock' : (str_contains($entry['query'], 'from "quote_terms_files"') ? 'read' : ''), DB::getQueryLog())));
+        DB::disableQueryLog();
+        $this->assertSame('lock', $used[0] ?? null);
 
         $this->upload('installatie', self::pdf('drie'), 'Nieuwer.pdf')->assertCreated();
         $this->assertSame(self::pdf('twee'), $this->get('/api/public/quote/terms', $token)->assertOk()->getContent());

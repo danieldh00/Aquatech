@@ -13,6 +13,7 @@ use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteDecisionMail;
 use App\Domains\Quotes\QuoteDecisionNotifier;
 use App\Domains\Quotes\QuoteMail;
+use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 use App\Domains\WorkOrders\Mail\AppointmentMail;
@@ -153,6 +154,13 @@ final class SalesKindBrandTest extends TestCase
         $this->assertStringStartsWith('Handel ', $this->subject('/api/quotes/'.$installation.'/mail'));
         $this->putJson('/api/quotes/settings', [...$settings, 'trade_mail_subject' => 'Handel {nummer}', 'mail_subject' => 'Aanleg {nummer}'])->assertOk();
         $this->assertStringStartsWith('Handel ', $this->subject('/api/quotes/'.$trade.'/mail'));
+        $this->assertStringStartsWith('Aanleg ', $this->subject('/api/quotes/'.$installation.'/mail'));
+
+        // An emptied Handel text is the standard text again; the own text of Installatie stays.
+        $this->putJson('/api/quotes/settings', [...$settings, 'trade_mail_subject' => '', 'mail_subject' => 'Aanleg {nummer}', 'terms_line' => ''])->assertOk()
+            ->assertJsonPath('trade_mail_subject', QuoteSettings::DEFAULT_SUBJECT)->assertJsonPath('mail_subject', 'Aanleg {nummer}')
+            // The line about the terms can be switched off.
+            ->assertJsonPath('terms_line', '')->assertJsonPath('trade_terms_line', QuoteSettings::DEFAULT_TERMS_LINE);
         $this->assertStringStartsWith('Aanleg ', $this->subject('/api/quotes/'.$installation.'/mail'));
 
         $current = (array) $this->getJson('/api/invoices/settings')->assertOk()->assertJsonPath('settings.installation_mail_subject', '')->json();

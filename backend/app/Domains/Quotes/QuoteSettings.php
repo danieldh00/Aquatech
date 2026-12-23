@@ -75,14 +75,16 @@ final class QuoteSettings
         $vat = $int('vat_rate', 0, 21, 21);
         $subject = trim(str_replace(["\r", "\n"], ' ', $text('mail_subject', 200, '')));
         $mail = trim($text('mail_text', 4000, ''));
-        // Without an own mail a Handel quote uses the mail that was already set.
+        // Settings from before the mail of Handel existed: Handel uses the mail that was already set. Emptied later is the standard text.
         $tradeSubject = trim(str_replace(["\r", "\n"], ' ', $text('trade_mail_subject', 200, '')));
-        $tradeSubject = $tradeSubject !== '' ? $tradeSubject : ($subject !== '' ? $subject : self::DEFAULT_SUBJECT);
+        $tradeSubject = $tradeSubject !== '' ? $tradeSubject : ($subject !== '' && ! array_key_exists('trade_mail_subject', $raw) ? $subject : self::DEFAULT_SUBJECT);
         $tradeMail = trim($text('trade_mail_text', 4000, ''));
-        $tradeMail = $tradeMail !== '' ? $tradeMail : ($mail !== '' ? $mail : self::DEFAULT_MAIL);
+        $tradeMail = $tradeMail !== '' ? $tradeMail : ($mail !== '' && ! array_key_exists('trade_mail_text', $raw) ? $mail : self::DEFAULT_MAIL);
         $title = trim($text('title', 80, ''));
         $tradeTitle = trim($text('trade_title', 80, ''));
         $departure = trim($text('departure_address', 200, ''));
+        // Emptied (it arrives as null) = no line about the terms on the PDF.
+        $termsLine = static fn (string $key): string => $text($key, 500, array_key_exists($key, $raw) ? '' : self::DEFAULT_TERMS_LINE);
         $optional = static fn (string $key, int $max): ?int => is_int($raw[$key] ?? null) ? max(0, min($max, $raw[$key])) : null;
 
         return [
@@ -105,8 +107,8 @@ final class QuoteSettings
             'trade_terms' => $text('trade_terms', 6000, self::DEFAULT_TRADE_TERMS),
             'trade_mail_subject' => $tradeSubject,
             'trade_mail_text' => $tradeMail,
-            'terms_line' => $text('terms_line', 500, self::DEFAULT_TERMS_LINE),
-            'trade_terms_line' => $text('trade_terms_line', 500, self::DEFAULT_TERMS_LINE),
+            'terms_line' => $termsLine('terms_line'),
+            'trade_terms_line' => $termsLine('trade_terms_line'),
             'deposit_invoice' => ($raw['deposit_invoice'] ?? true) !== false,
             'departure_address' => $departure !== '' ? $departure : self::DEFAULT_DEPARTURE,
             'km_rate_cents' => $optional('km_rate_cents', 100_000),

@@ -98,4 +98,19 @@ describe('DocumentopmaakView', () => {
     await choose('Handel')
     expect((name()?.element as HTMLInputElement).value).toBe('Voorbeeld Handel BV')
   })
+
+  it('shows Handel again, with what was typed, after Installatie failed to load', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/document-layout?kind=handel': [200, { ...overview, data: { ...documentLayout, companyName: 'Voorbeeld' } }],
+      'GET /api/admin/document-layout?kind=installatie': [500, { message: 'Storing' }],
+    })
+    const name = () => wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value.startsWith('Voorbeeld'))
+    await name()?.setValue('Voorbeeld BV')
+    for (const label of ['Installatie', 'Handel']) {
+      await wrapper.findAll('.choice').find((button) => button.text().startsWith(label))?.trigger('click')
+      await flushPromises()
+      expect(wrapper.text().includes('kon niet worden geladen')).toBe(label === 'Installatie')
+    }
+    expect((name()?.element as HTMLInputElement).value).toBe('Voorbeeld BV')
+  })
 })

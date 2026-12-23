@@ -85,6 +85,16 @@ final class InvoiceSettings
         return self::cleanProfile($profile);
     }
 
+    /**
+     * The kinds of sale whose customers know where to pay: with an IBAN of their own or the general one.
+     *
+     * @return list<string>
+     */
+    public function kindsWithIban(): array
+    {
+        return array_values(array_filter(DocumentLayout::KINDS, fn (string $kind): bool => $this->profile($kind)['iban'] !== ''));
+    }
+
     private static function plainIban(mixed $iban): string
     {
         return is_string($iban) ? strtoupper((string) preg_replace('/\s+/', '', $iban)) : '';

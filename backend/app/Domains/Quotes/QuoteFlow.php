@@ -144,6 +144,10 @@ final class QuoteFlow
             if ($answer === Quote::ACCEPTED && $locked->isExpired()) {
                 throw QuoteRefused::text('expired');
             }
+            if ($answer === Quote::ACCEPTED) {
+                // The version that is checked below must be the one the evidence names.
+                QuoteTermsFiles::lock($locked->kind);
+            }
             $full = $this->book->fresh($locked->id);
             if ($answer === Quote::ACCEPTED && $input['version'] !== QuoteBook::version($full)) {
                 throw QuoteRefused::text('changed');

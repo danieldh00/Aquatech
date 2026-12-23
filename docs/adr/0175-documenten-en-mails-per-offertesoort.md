@@ -14,15 +14,18 @@ layout, one set of company details and one text per mail, and the general terms 
 2. **One layout setting per kind** (`documentLayout` = Handel, `documentLayoutInstallation`). Until Installatie is saved it looks like
    Handel, except for its name. The company block of a kind holds name, website, e-mail, phone, address and IBAN; an empty field is
    the general detail. The registration and VAT numbers are always the general ones: it is one company. With an own IBAN the BIC
-   of the general account is dropped.
+   of the general account is dropped. Every place where a customer reads how to pay uses this account (invoice, QR code, reminders, order
+   confirmation, order page). Changing it needs the right `facturen.volledig` and is in the audit log.
 3. **A mail carries its kind** (`ForSalesKind`, internal header `X-Aquatech-Soort`). The Graph transport reads it, takes it off and
    wraps the mail in the look of that kind.
 4. **The general terms are files with versions** (`quote_terms_files`, encrypted, never changed or deleted by an upload). The newest
    one per kind is current. The version of a quote (`QuoteBook::version`) includes the hash of its file, so a customer who was
    reading the old terms is asked to look again. The acceptance keeps id, version, name and moment; order and work order read it
-   from the quote through the document chain, so it is stored once.
+   from the quote through the document chain, so it is stored once. An acceptance holds the lock of an upload, so the
+   version that was checked is the one that is kept.
 5. **An empty text of Installatie is the text of Handel.** This holds for the quote mail, follow-up, confirmation, invoice mail and
-   reminders. A text that equals its default is not stored, so it keeps following.
+   reminders. A text that equals its default is not stored, so it keeps following; subject and body follow each on
+   their own. An emptied text of Handel is the standard text.
 6. **Every mail text has one place.** Texts that already had a screen (quote mail, invoice mail, reminders) stay there with a switch;
    the texts that were built in code moved to the mail template catalogue. A template with versions (kind or language) is shown as one
    mail with a switch.

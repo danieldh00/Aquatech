@@ -65,7 +65,7 @@ final class QuoteTermsFiles
     {
         return DB::transaction(function () use ($kind, $name, $bytes, $userId): QuoteTermsFile {
             // Two uploads at once must not take the same version number.
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['quote_terms_files:'.$kind]);
+            self::lock($kind);
 
             return QuoteTermsFile::query()->create([
                 'kind' => $kind, 'version' => (self::current($kind)->version ?? 0) + 1,
@@ -73,6 +73,12 @@ final class QuoteTermsFiles
                 'data' => Crypt::encryptString($bytes), 'created_by' => $userId,
             ]);
         });
+    }
+
+    /** Holds the terms of a kind until the end of the transaction: no new version comes in between. */
+    public static function lock(string $kind): void
+    {
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['quote_terms_files:'.$kind]);
     }
 
     public static function bytes(QuoteTermsFile $file): string

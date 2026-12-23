@@ -70,7 +70,8 @@ final class MailTemplatesTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => 'Eigen', 'body' => null])->assertOk();
-        $this->assertSame(['subject' => 'Eigen', 'body' => AccountMailText::TEMPLATES['reset']['body']], app(MailTexts::class)->get('account_reset'));
+        $this->assertSame(['subject' => 'Eigen', 'body' => ''], app(MailTexts::class)->get('account_reset'), 'only the changed part is stored');
+        $this->assertSame(['subject' => 'Eigen', 'body' => AccountMailText::TEMPLATES['reset']['body']], MailTexts::resolve('account_reset', AccountMailText::TEMPLATES['reset']));
         $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => null, 'body' => null])->assertOk();
         $this->assertNull(app(MailTexts::class)->get('account_reset'));
     }
@@ -88,6 +89,12 @@ final class MailTemplatesTest extends TestCase
         $this->putJson('/api/admin/mail-templates/quote_followup_installatie', ['subject' => 'Eigen {nummer}', 'body' => '{link}'])->assertOk();
         $this->assertSame('Eigen {nummer}', MailTexts::resolveForKind('quote_followup', 'installatie', $default)['subject']);
         $this->assertSame('Handel {nummer}', MailTexts::resolveForKind('quote_followup', 'handel', $default)['subject']);
+        // Only the subject is its own: the body keeps following Handel, also after a later change.
+        $this->putJson('/api/admin/mail-templates/quote_followup', ['subject' => 'Handel {nummer}', 'body' => 'Nieuw: {link}'])->assertOk();
+        $this->assertSame(['subject' => 'Eigen {nummer}', 'body' => 'Nieuw: {link}'], MailTexts::resolveForKind('quote_followup', 'installatie', $default));
+        $row = collect((array) $this->getJson('/api/admin/mail-templates')->json('data'))->firstWhere('key', 'quote_followup_installatie');
+        $this->assertIsArray($row);
+        $this->assertSame(['Eigen {nummer}', 'Nieuw: {link}', true], [$row['subject'], $row['body'], $row['custom']]);
         $this->postJson('/api/admin/mail-templates/quote_followup_installatie/preview', ['subject' => '{bedrijf} {nummer}', 'body' => '{link}'])->assertOk()->assertJsonPath('subject', 'AquaTechService OF-2026-0042');
     }
 

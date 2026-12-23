@@ -35,7 +35,9 @@ final class MailTexts
             return $default;
         }
 
-        return app(self::class)->get($key) ?? $default;
+        $own = app(self::class)->get($key);
+
+        return $own === null ? $default : self::fill($own, $default);
     }
 
     /**
@@ -53,21 +55,33 @@ final class MailTexts
     }
 
     /**
-     * The own text of one template, or null when it was never changed.
+     * An own text with the default in the part that was not changed.
+     *
+     * @param  array{subject: string, body: string}  $own
+     * @param  array{subject: string, body: string}  $default
+     * @return array{subject: string, body: string}
+     */
+    public static function fill(array $own, array $default): array
+    {
+        return ['subject' => $own['subject'] !== '' ? $own['subject'] : $default['subject'], 'body' => $own['body'] !== '' ? $own['body'] : $default['body']];
+    }
+
+    /**
+     * The own text of one template, or null when it was never changed. An empty part follows the default (`fill`).
      *
      * @return array{subject: string, body: string}|null
      */
     public function get(string $key): ?array
     {
         $own = $this->settings->array('mailTemplates')[$key] ?? null;
-        if (! is_array($own) || ! is_string($own['subject'] ?? null) || ! is_string($own['body'] ?? null) || trim($own['subject']) === '' || trim($own['body']) === '') {
+        if (! is_array($own) || ! is_string($own['subject'] ?? null) || ! is_string($own['body'] ?? null) || trim($own['subject'].$own['body']) === '') {
             return null;
         }
 
         return ['subject' => $own['subject'], 'body' => $own['body']];
     }
 
-    /** Stores the own text of one template. */
+    /** Stores the own text of one template; an empty part keeps following the default. */
     public function save(string $key, string $subject, string $body): void
     {
         $all = $this->settings->array('mailTemplates');
