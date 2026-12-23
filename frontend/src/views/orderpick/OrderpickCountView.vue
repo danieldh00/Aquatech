@@ -145,8 +145,14 @@ async function refreshAfterSending(): Promise<void> {
     return
   }
   try {
-    const fetched = await fetchBlindLines(found.id, place)
-    if (location.value !== place) return
+    let before: CountLine[]
+    let fetched: CountLine[]
+    // A count saved while the list was on its way is not in it yet: then the list is asked again.
+    do {
+      before = lines.value
+      fetched = await fetchBlindLines(found.id, place)
+      if (location.value !== place) return
+    } while (lines.value !== before)
     rememberCountLines(userId(), found.id, place, fetched)
     lines.value = withQueued(fetched, found.id)
     offlineSince.value = null
