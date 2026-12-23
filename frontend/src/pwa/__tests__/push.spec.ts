@@ -75,7 +75,7 @@ describe('turning notifications on', () => {
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(subscription) } }) } })
     vi.stubGlobal('PushManager', Object)
     vi.stubGlobal('Notification', { permission: 'granted' })
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })))
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ devices: 1 }), { status: 201, headers: { 'Content-Type': 'application/json' } })))
     document.cookie = 'XSRF-TOKEN=test'
     localStorage.setItem('aquatech_pwa_push_resume', 'user-1')
 
