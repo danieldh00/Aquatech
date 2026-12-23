@@ -92,7 +92,7 @@ final class KpiValues
     /** @return array{value: int, unit: string, detail: string} */
     private function overdueInvoices(string $today): array
     {
-        $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->where('status', 'definitief')->where('kind', 'factuur')->where('due_date', '<', $today)
+        $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->where('status', 'definitief')->where('kind', 'factuur')->whereNull('credited_at')->where('due_date', '<', $today)
             ->selectRaw('coalesce(sum(total_cents), 0) as amount, count(*) as count')->first();
 
         return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => self::euros($row?->amount).' voorbij de vervaldatum'];

@@ -8,6 +8,7 @@ use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -115,7 +116,7 @@ final class WebOrderInvoicer
     }
 
     /**
-     * The additional invoice for the lines a change added to an already paid order (TAK-0041): final, unpaid, mailed with
+     * The additional invoice for the lines a change added to an already paid order (TAK-0041): dated today, final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
      * off, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
      * change added nothing. Running twice returns the same invoice (unique index per change).
@@ -143,7 +144,7 @@ final class WebOrderInvoicer
 
         try {
             $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): Invoice {
-                $invoice = $this->book->create($this->draft($order, $lines, false, ' (aanvulling)', false), ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
+                $invoice = $this->book->create([...$this->draft($order, $lines, false, ' (aanvulling)', false), 'invoice_date' => null], ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
 
                 return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
             });
@@ -274,14 +275,21 @@ final class WebOrderInvoicer
         $lines = [];
         $wholeOrder = $orderLines === null;
         $orderLines ??= WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get()->all();
+        /** @var array<int, int> $rounding VAT rate => what the lines of the order are more than quantity x unit price */
+        $rounding = [];
         foreach ($orderLines as $line) {
+            $unitCents = $pricesIncl ? $line->unit_incl_cents : $line->unit_excl_cents;
+            // The amount of the order line; of a part delivery its share of it.
+            $ordered = $line->getOriginal('qty');
+            $amount = Money::mulDiv($pricesIncl ? $line->line_incl_cents : $line->line_excl_cents, $line->qty, is_int($ordered) && $ordered > 0 ? $ordered : $line->qty);
+            $rounding[$line->vat_rate] = ($rounding[$line->vat_rate] ?? 0) + $amount - $line->qty * $unitCents;
             $lines[] = [
                 'article_id' => $line->article_id,
                 'code' => $line->code,
                 'description' => $line->name,
                 'quantity_hundredths' => $line->qty * 100,
                 'unit' => $line->unit,
-                'unit_price_cents' => $pricesIncl ? $line->unit_incl_cents : $line->unit_excl_cents,
+                'unit_price_cents' => $unitCents,
                 'vat_rate' => $line->vat_rate,
                 'revenue_group' => 'producten',
             ];
@@ -294,6 +302,16 @@ final class WebOrderInvoicer
                 'vat_rate' => WebOrder::SHIPPING_VAT_RATE,
                 'revenue_group' => 'overig',
             ];
+        }
+        foreach ($rounding as $rate => $cents) {
+            if ($cents !== 0) {
+                // A unit price in whole cents cannot carry every line amount (a line discount, prices incl. VAT): the
+                // customer is billed what the order says.
+                $lines[] = [
+                    'description' => InvoiceText::get('unit_rounding'), 'quantity_hundredths' => 100, 'unit_price_cents' => $cents,
+                    'vat_rate' => $rate, 'revenue_group' => 'producten',
+                ];
+            }
         }
         if ($deductDeposit && $order->quote_id !== null) {
             $base = [];

@@ -352,7 +352,8 @@ final class InvoicesTest extends TestCase
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook);
         }
 
-        $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30'])->assertOk();
+        $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30'])->assertUnprocessable()->assertJsonValidationErrors('exported_at');
+        $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30', 'exported_at' => $export->headers->get('X-Exported-At')])->assertOk();
         $this->assertNotNull(Invoice::query()->findOrFail($id)->exported_at);
     }
 

@@ -102,8 +102,7 @@ final class InvoiceSender
             'soort_klein' => mb_strtolower($kind),
             'nummer' => $invoice->number ?? '('.($english ? 'draft' : 'concept').')',
             'klant' => $contact !== '' ? $contact : ($name !== '' ? $name : ($english ? 'customer' : 'klant')),
-            // A non-breaking space after the euro sign, as the old app (Intl) wrote it, so a mail never wraps there.
-            'bedrag' => str_replace('€ ', "€\u{00A0}", InvoicePdf::money($invoice->total_cents, $language)),
+            'bedrag' => self::amount($invoice->total_cents, $language),
             'datum' => InvoicePdf::date($invoice->invoice_date->toDateString(), $language),
             'vervaldatum' => $dueDate,
             'iban' => $profile['iban'],
@@ -111,6 +110,16 @@ final class InvoiceSender
             'betaallink' => $link,
             'bedrijf' => $profile['company_name'],
         ];
+    }
+
+    /**
+     * An amount in a mail, with a non-breaking space after the euro sign as the old app (Intl) wrote it, so it never wraps there.
+     *
+     * @param  'nl'|'en'  $language
+     */
+    public static function amount(int $cents, string $language): string
+    {
+        return str_replace('€ ', "€\u{00A0}", InvoicePdf::money($cents, $language));
     }
 
     /**

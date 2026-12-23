@@ -51,7 +51,9 @@ final class ReturnText
             'instructie' => $instruction,
             'reden' => $decision,
             'afhandeling' => 'We hebben de artikelen van je retour ontvangen.'.($credit !== null
-                ? ' Je creditnota '.$credit['number'].' is aangemaakt'.($credit['status'] === 'concept' ? ' en volgt zo snel mogelijk' : ' en komt apart in je mailbox').'.'
+                ? ($credit['several'] ?? false
+                    ? ' Je creditnota\'s '.$credit['number'].' zijn aangemaakt'.($credit['status'] === 'concept' ? ' en volgen zo snel mogelijk' : ' en komen apart in je mailbox').'.'
+                    : ' Je creditnota '.$credit['number'].' is aangemaakt'.($credit['status'] === 'concept' ? ' en volgt zo snel mogelijk' : ' en komt apart in je mailbox').'.')
                 : ' Je ontvangt de creditnota van ons.'),
         ];
 

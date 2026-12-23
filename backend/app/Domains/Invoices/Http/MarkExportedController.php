@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\InvoiceExport;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -15,6 +16,6 @@ final class MarkExportedController
         $from = $request->filled('from') ? $request->string('from')->toString() : null;
         $to = $request->filled('to') ? $request->string('to')->toString() : null;
 
-        return new JsonResponse(['marked' => $export->mark($from, $to, $request->boolean('only_new'))]);
+        return new JsonResponse(['marked' => $export->mark($from, $to, $request->boolean('only_new'), CarbonImmutable::parse($request->string('exported_at')->toString()))]);
     }
 }

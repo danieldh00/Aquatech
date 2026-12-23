@@ -53,9 +53,10 @@ final class ReturnMails
             }
         }
         $profile = $this->company->get();
-        $credit = $return->status === WebReturn::COMPLETED
-            ? Invoice::query()->select(['number', 'status'])->where('web_return_id', $return->id)->where('kind', Invoice::CREDIT)->latest('created_at')->first()
-            : null;
+        // An order with an invoice per delivery can have more than one credit note.
+        $credits = $return->status === WebReturn::COMPLETED
+            ? Invoice::query()->select(['number', 'status'])->where('web_return_id', $return->id)->where('kind', Invoice::CREDIT)->orderBy('created_at')->orderBy('id')->get()->all()
+            : [];
         $mailed = [
             'number' => $return->number,
             'status' => $return->status,
@@ -67,7 +68,11 @@ final class ReturnMails
             'decision_note' => $return->decision_note,
             'lines' => $lines,
             'return_address' => $profile['address'],
-            'credit' => $credit === null ? null : ['number' => (string) ($credit->number ?? ''), 'status' => $credit->status],
+            'credit' => $credits === [] ? null : [
+                'number' => implode(' en ', array_filter(array_map(static fn (Invoice $credit): string => (string) $credit->number, $credits))),
+                'status' => in_array(Invoice::DRAFT, array_map(static fn (Invoice $credit): string => $credit->status, $credits), true) ? Invoice::DRAFT : Invoice::FINAL,
+                'several' => count($credits) > 1,
+            ],
         ];
         $replyTo = filter_var($profile['email'], FILTER_VALIDATE_EMAIL) !== false ? $profile['email'] : null;
         $mail = function (string $kind) use ($mailed, $replyTo): ReturnStatusMail {

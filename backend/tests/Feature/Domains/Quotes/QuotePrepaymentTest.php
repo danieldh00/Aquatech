@@ -76,9 +76,9 @@ final class QuotePrepaymentTest extends TestCase
         return $this->providerStatus;
     }
 
-    public function test_an_order_whose_invoice_rounds_differently_is_paid_by_the_amount_that_was_asked(): void
+    public function test_quote_order_payment_and_invoice_of_a_private_customer_are_the_same_amount(): void
     {
-        // 10 x 1,03 excl.: 12,46 on the order, 10 x 1,25 = 12,50 on an invoice in prices incl. VAT.
+        // 10 x 1,03 excl. is 12,46; ten times the rounded price incl. VAT (1,25) would be 12,50.
         $quote = $this->accepted([['description' => 'Sproeier', 'quantity' => '10', 'unit' => 'st', 'unit_price_cents' => 103, 'vat_rate' => 21, 'section' => 'materiaal']], null);
         $order = $this->order($quote);
         $this->assertSame(1246, $order->total_incl_cents);
@@ -87,6 +87,20 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame(1246, WebOrderPayment::query()->sole()->amount_cents);
         $this->assertSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
         $this->assertSame(0, DB::table('web_order_refunds')->count());
+        $this->assertSame(1246, Invoice::query()->where('web_order_id', $order->id)->sole()->total_cents);
+    }
+
+    public function test_a_line_discount_that_no_unit_price_can_carry_is_a_rounding_line_on_the_invoice(): void
+    {
+        // 1000 x 1,03 minus 5% is 978,50; the unit price of 0,98 would make it 980,00.
+        $quote = $this->accepted([['description' => 'Sproeier', 'quantity' => '1000', 'unit' => 'st', 'unit_price_cents' => 103, 'vat_rate' => 21, 'section' => 'materiaal', 'discount_type' => 'pct', 'discount_bp' => 500]], null);
+        $order = $this->order($quote);
+        $this->pay($order);
+
+        $invoice = Invoice::query()->with('lines')->where('web_order_id', $order->id)->sole();
+        $this->assertSame([97850, 118399], [$order->excl_cents, $order->total_incl_cents]);
+        $this->assertSame(118399, $invoice->total_cents);
+        $this->assertSame(['Sproeier', 'Afronding stuksprijzen'], $invoice->lines->pluck('description')->all());
     }
 
     public function test_an_unpaid_deposit_comes_first_and_then_comes_off_one_order_only(): void

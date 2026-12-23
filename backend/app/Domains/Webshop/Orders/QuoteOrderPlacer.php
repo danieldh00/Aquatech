@@ -99,7 +99,10 @@ final class QuoteOrderPlacer
      */
     public function create(array $spec): array
     {
-        $onAccount = $this->onAccount->decide($spec['customer_id'], $spec['total_incl_cents'], $spec['quote_id'])['allowed'];
+        // A quote is in prices excl. VAT, also for a private customer: the order and its invoice count the same way, with
+        // the VAT once per rate, so quote, order, payment and invoice are the same amount.
+        $totals = ManualOrders::totals($spec['lines'], true, 0, $spec['vat_shifted']);
+        $onAccount = $this->onAccount->decide($spec['customer_id'], $totals['incl_cents'], $spec['quote_id'])['allowed'];
         $order = new WebOrder;
         $order->forceFill([
             'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -118,10 +121,10 @@ final class QuoteOrderPlacer
             'shipping_method' => 'eigen',
             'shipping_excl_cents' => 0,
             'shipping_vat_cents' => 0,
-            'prices_excl' => $spec['business'],
-            'excl_cents' => $spec['excl_cents'],
-            'vat_cents' => $spec['vat_cents'],
-            'total_incl_cents' => $spec['total_incl_cents'],
+            'prices_excl' => true,
+            'excl_cents' => $totals['excl_cents'],
+            'vat_cents' => $totals['vat_cents'],
+            'total_incl_cents' => $totals['incl_cents'],
             'note' => mb_substr('Uit offerte '.$spec['quote_number'].(($spec['note'] ?? null) !== null ? "\nProject: ".$spec['note'] : ''), 0, 1000),
             'vat_shifted' => $spec['vat_shifted'],
             'vat_number' => $spec['vat_shifted'] ? $spec['vat_number'] : null,
