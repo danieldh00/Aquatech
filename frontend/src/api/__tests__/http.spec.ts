@@ -323,6 +323,28 @@ describe('update window', () => {
     expect(noticeShown()).toBe(false)
   })
 
+  it('does not send more than the server takes (12 MB): a form with a file or a photo in JSON', async () => {
+    let sent = 0
+    const fetcher: typeof fetch = () => {
+      sent++
+      return Promise.resolve(json(200, { id: 1, name: 'x' }))
+    }
+    const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t' })
+    const form = (bytes: number) => {
+      const data = new FormData()
+      data.append('file', new File([new Uint8Array(bytes)], 'groot.pdf'))
+      return data
+    }
+    for (const body of [form(13 * 1024 * 1024), { photo: 'x'.repeat(13 * 1024 * 1024) }]) {
+      const error: unknown = await client.request('/api/items', { method: 'POST', body }).catch((e: unknown) => e)
+      expect((error as ApiError).status).toBe(413)
+      expect((error as ApiError).userMessage).toContain('te groot')
+    }
+    expect(sent).toBe(0)
+    await client.request('/api/items', { method: 'POST', body: form(10 * 1024 * 1024) })
+    expect(sent).toBe(1)
+  })
+
   it('gives up after the retries with the update message', async () => {
     const fetcher: typeof fetch = () => Promise.resolve(html(502))
     const client = createApiClient({ fetcher, readCookies: () => '', sleep: () => Promise.resolve() })

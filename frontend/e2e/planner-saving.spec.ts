@@ -123,6 +123,17 @@ test('an own save whose answer got lost is no change by someone else', async ({ 
   expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Plan A2' })
   await expect(page.locator('#save-state')).toHaveText('Bewaard')
   expect(server.writes).toEqual(['PUT Plan A2'])
+
+  // The same, but the user went on drawing before the next try.
+  server.loseAnswer = true
+  await rename(page, 'Plan A3')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  await rename(page, 'Plan A4')
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(server.writes).toEqual(['PUT Plan A2', 'PUT Plan A3', 'PUT Plan A4'])
+  expect(await state(page)).toMatchObject({ id: planA, revision: 4, name: 'Plan A4' })
 })
 
 test('a save that is still running stays with its own plan', async ({ page }) => {
