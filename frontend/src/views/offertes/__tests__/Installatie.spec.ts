@@ -175,7 +175,27 @@ describe('Installatie-offerte', () => {
     expect(field?.text()).toContain('alleen voor de planning')
     await field?.get('input').setValue('1,5')
     await autosave()
-    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'niet', minutes_hundredths: 9000 })
+    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'niet', minutes_hundredths: 9000, km_hundredths: null, manual: false })
+  })
+
+  it('looks up only the kilometres when travel is charged after a time was typed for the planning', async () => {
+    const asked: string[] = []
+    const { wrapper, saved } = await mountQuote()
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (!url.includes('/api/quotes/travel-time')) return inner(input, init)
+      asked.push(url)
+      return Promise.resolve(new Response(JSON.stringify({ travel: { km_hundredths: 4200, minutes_hundredths: 6000 }, message: '' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    })
+    await wrapper.findAll('.ui-field').find((candidate) => candidate.text().includes('Reistijd per bezoek (u)'))?.get('input').setValue('1,5')
+    await autosave()
+    expect(asked).toHaveLength(0)
+    await wrapper.get('input[type="radio"][value="regel"]').setValue(true)
+    await autosave()
+    await autosave()
+    expect(asked).toHaveLength(1)
+    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'regel', km_hundredths: 4200, minutes_hundredths: 9000, manual: true })
   })
 
   it('never says "Opgeslagen" while the expected hours cannot be read (Melding: TAK-0425)', async () => {

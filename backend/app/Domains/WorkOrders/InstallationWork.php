@@ -107,8 +107,14 @@ final class InstallationWork
         // The days of a quote are calculated with its travel. Without them the days may not be filled in yet: at most 8 hours a day.
         $spread = $travel === null ? max($days, (int) ceil($onsite / 8)) : $days;
 
+        $hours = $onsite / ($travel['installers'] ?? 1) / max(1, $spread);
+        // Helpers and hired companies make the days fewer, not longer than the working day of the quote.
+        if ($travel !== null && $data['crew_days'] !== []) {
+            $hours = min($hours, $travel['day_minutes_hundredths'] / 6000);
+        }
+
         // Without work on site nobody drives there.
-        return $onsite <= 0.0 ? 0.0 : round($onsite / ($travel['installers'] ?? 1) / max(1, $spread) + ($travel['minutes_hundredths'] ?? 0) / 6000, 2);
+        return $onsite <= 0.0 ? 0.0 : round($hours + ($travel['minutes_hundredths'] ?? 0) / 6000, 2);
     }
 
     /**

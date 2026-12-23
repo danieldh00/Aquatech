@@ -41,7 +41,8 @@ final class InstallationWorkOrderTest extends TestCase
         $quote = $this->accepted();
         // Never a sales order: the material goes with the work order.
         $this->postJson('/api/quotes/'.$quote.'/order', ['mail' => false])->assertConflict();
-        $made = $this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated()->assertJsonPath('days', 5)
+        // 48 h in 5 days because of the helper: a day of 8 h on site plus 2 h of travel, not 9.6 h plus travel.
+        $made = $this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated()->assertJsonPath('days', 5)->assertJsonPath('day_hours', 10)
             ->assertJsonPath('data.posts.0.name', 'Leidingwerk')->assertJsonPath('data.posts.0.situation', 'Bestrating')->assertJsonPath('data.posts.0.note', 'poort op slot')
             ->assertJsonPath('data.posts.0.normal_hours', 40)->assertJsonPath('data.posts.0.expected_hours', 48)->assertJsonPath('data.posts.0.reason', 'veel wortels')
             ->assertJsonPath('data.materials.0.article_id', $this->pipe->id)->assertJsonPath('data.materials.0.quantity_hundredths', 4000)->assertJsonPath('data.materials.0.note', 'langs de haag')

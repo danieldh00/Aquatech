@@ -174,7 +174,7 @@ const shares = computed(() => {
     >
       <UiButton
         :busy="travelBusy"
-        @click="lookUpTravel"
+        @click="lookUpTravel()"
       >
         Afstand opzoeken
       </UiButton>
