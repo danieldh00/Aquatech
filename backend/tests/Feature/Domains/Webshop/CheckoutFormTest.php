@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
+use App\Domains\Stock\StockOrderStock;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\NoStockInformation;
@@ -229,6 +230,19 @@ final class CheckoutFormTest extends TestCase
         // An empty cart: to the cart.
         $this->send(self::guestForm(), [self::cart([])])->assertStatus(303)->assertHeader('Location', '../winkelwagen/');
         $this->assertSame(0, WebOrder::query()->count());
+    }
+
+    public function test_an_article_without_stock_keeping_is_ordered_and_a_shortage_is_named_in_the_cart(): void
+    {
+        $this->app->bind(OrderStock::class, StockOrderStock::class);
+        $this->shopArticle('125-1', 1000, ['stock_managed' => false]);
+        $this->send(self::guestForm(), [self::cart([['125-1', 1]])])->assertStatus(303);
+        $this->assertSame(1, WebOrder::query()->count());
+
+        // SPR-1 is kept in stock and has none; the page still thought it was there.
+        $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c12']))->assertStatus(303)->assertHeader('Location', '../winkelwagen/?tekort=SPR-1');
+        $this->assertSame(1, WebOrder::query()->count());
+        $this->visit('/winkelwagen/?tekort=SPR-1,ANDERS')->assertOk()->assertSee('"short":["Artikel SPR-1"]', false);
     }
 
     public function test_the_limits_per_visitor(): void

@@ -67,6 +67,15 @@ describe('Cart page behaviour', () => {
     expect(real).toContain('href="offerte/"')
   })
 
+  it('names what a refused order was short of (TAK-0420)', async () => {
+    const scenario = scenarios['one consumer cart'] as CartScenario
+    expect(await newPage(scenario)).not.toContain('Je bestelling is niet geplaatst')
+    const model = modelOf(scenario)
+    if (model.page.notices) model.page.notices.short = ['Druppelaar']
+    const html = await renderToString(createSSRApp(CartPage, { model }))
+    expect(html).toContain('Hiervan is niet genoeg op voorraad: Druppelaar.')
+  })
+
   it('blocks checkout while a line has a problem', () => {
     expect(modelOf(scenarios['lines with problems'] as CartScenario).page.canCheckout).toBe(false)
     expect(modelOf(scenarios['one consumer cart'] as CartScenario).page.canCheckout).toBe(true)

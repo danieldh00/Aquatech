@@ -111,7 +111,7 @@ final class CartPageModel
                 'kind' => 'cart',
                 'empty' => false,
                 'plan' => $fromPlan,
-                'notices' => self::notices($query, $cart['missing']),
+                'notices' => self::notices($query, $cart['missing'], array_column($lines, 'name', 'code')),
                 'suffix' => $showExcl ? ' excl. btw' : ($business ? ' incl. btw' : ''),
                 'rows' => array_map(static fn (array $line): array => self::row($line, $showExcl), $lines),
                 'totals' => ['business' => $business, 'subtotal' => $subtotal, 'byRate' => $byRate, 'total' => $total],
@@ -229,12 +229,15 @@ final class CartPageModel
      *
      * @param  array<int|string, mixed>  $query  The query of the address.
      * @param  list<string>  $missing  The codes that are no longer for sale.
+     * @param  array<int|string, string>  $names  The name per code in the cart.
      * @return array<string, mixed>
      */
-    private static function notices(array $query, array $missing): array
+    private static function notices(array $query, array $missing, array $names): array
     {
         $listNotice = self::PROJECT_LIST_NOTICES[self::text($query['projectlijst'] ?? null)] ?? null;
         $quote = $query['offerte'] ?? null;
+        // Only what is in the cart is named: the address can hold anything.
+        $short = array_values(array_intersect_key($names, array_flip(self::codes($query['tekort'] ?? null))));
 
         return [
             'reordered' => array_key_exists('opnieuw', $query) ? ['added' => self::count($query['opnieuw']), 'notOrderable' => self::codes($query['niet'] ?? null)] : null,
@@ -243,6 +246,8 @@ final class CartPageModel
             'quoteError' => is_string($quote) ? (self::QUOTE_ERRORS[$quote] ?? '') : '',
             'full' => ($query['vol'] ?? null) === '1' ? self::FULL : '',
             'missing' => $missing,
+            // After a refused order (Melding: TAK-0420); not in the model of an ordinary visit.
+            ...($short === [] ? [] : ['short' => $short]),
         ];
     }
 
