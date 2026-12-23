@@ -169,7 +169,7 @@ jobs:
             smaak of dingen die goed zijn. Write your comments in English. Keep the verdict line exactly as specified.
           claude_args: >-
             ${{ steps.scope.outputs.model && format('--model {0}', steps.scope.outputs.model) || '' }}
-            --max-turns 40
+            --max-turns 120
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"
       - name: Controleer dat er een oordeel is geplaatst
         if: steps.scope.outputs.review == 'true'
@@ -326,7 +326,7 @@ jobs:
             uitbuitbaar is en vóór het mergen opgelost moet zijn. Write your comments in English. Keep the verdict line exactly as specified.
           claude_args: >-
             ${{ steps.scope.outputs.model && format('--model {0}', steps.scope.outputs.model) || '' }}
-            --max-turns 40
+            --max-turns 120
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"
       - name: Controleer dat er een oordeel is geplaatst
         if: steps.scope.outputs.review == 'true'
