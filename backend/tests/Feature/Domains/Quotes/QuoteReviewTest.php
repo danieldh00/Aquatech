@@ -67,7 +67,7 @@ final class QuoteReviewTest extends TestCase
         $this->accept($copy);
         $invoice = $this->postJson('/api/quotes/'.$copy.'/invoice')->assertCreated()->json('invoice_id');
         $this->assertIsString($invoice);
-        $this->getJson('/api/invoices/'.$invoice)->assertOk()->assertJsonPath('vat_cents', 0)->assertJsonPath('total_cents', 10000 - 5000);
+        $this->getJson('/api/invoices/'.$invoice)->assertOk()->assertJsonPath('vat_cents', 0)->assertJsonPath('total_cents', 10000 - 5000)->assertJsonPath('lines.0.vat_rate', 21);
 
         // Switched off, the rate is back.
         $this->putJson('/api/quotes/'.$id, [...$this->draft(), 'lines' => [['vat_rate' => $made->json('lines.0.vat_rate')] + $this->draft()['lines'][0]]])->assertOk()->assertJsonPath('vat_cents', 2100);

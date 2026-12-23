@@ -10,6 +10,7 @@ titel: Meer ruimte op de schermen en kleine verbeteringen
 - [beheer] Het voorbeeld bij Mailteksten toont het logo weer.
 - [werkorders.inzien] Een lange omschrijving in de nacalculatie loopt door op de volgende regel.
 - Een concept van een offerte of factuur houdt bij het opnieuw openen de keuze "Btw verlegd", ook als die uit staat.
+- Zet je "Btw verlegd" op een conceptfactuur weer uit, dan komt het btw-tarief van elke regel terug. Definitieve facturen veranderen niet.
 
 ## Changelog
 Spacing solved in the shared styles (dialogs, plain forms, table cells, `--space-*` variables that were used but never
@@ -17,4 +18,7 @@ defined) with an automatic check on every screen and dialog at 1440 and 375 px. 
 when opened, without telling whether an account exists. Open tasks need the right to edit. Orderpick sends its queue from
 every screen. Online quote: errors at the button, colours of the kind. Mail text preview embeds the logo.
 A reopened draft quote or invoice shows "Btw verlegd" from the customer's approved foreign VAT number, not from the saved choice.
-Melding: TAK-0426, TAK-0429, TAK-0430, TAK-0431, TAK-0434.
+A draft invoice keeps the real VAT rate of its lines with reverse charge; finalising writes 0%. Every answer of the shop
+password reset takes equally long.
+Melding: TAK-0426, TAK-0429, TAK-0430, TAK-0431, TAK-0434, TAK-0435,
+TAK-0436.

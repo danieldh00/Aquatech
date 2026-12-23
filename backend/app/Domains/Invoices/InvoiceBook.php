@@ -264,7 +264,8 @@ final class InvoiceBook
                 'unit' => self::nullable($line['unit'] ?? null, 12),
                 'unit_price_cents' => $line['unit_price_cents'],
                 'amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']),
-                'vat_rate' => $invoice->vat_reverse_charge ? 0 : $line['vat_rate'],
+                // The real rate, also with reverse charge: it counts again when the choice is switched off (Melding: TAK-0435).
+                'vat_rate' => $line['vat_rate'],
                 'revenue_group' => array_key_exists($group = $line['revenue_group'] ?? 'producten', InvoiceMath::GROUPS) ? $group : 'producten',
                 'is_deposit' => $line['is_deposit'] ?? false,
             ])->save();

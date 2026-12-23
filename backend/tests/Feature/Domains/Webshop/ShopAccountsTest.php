@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Auth\LegacyPassword;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\AccountMail;
 use App\Domains\Webshop\Accounts\BusinessRequestMail;
 use App\Domains\Webshop\Http\Accounts\LoginController;
@@ -221,6 +222,11 @@ final class ShopAccountsTest extends TestCase
         $staffToken = $broker->createToken($admin);
         $this->postJson('/api/shop/account/password/reset', ['token' => $staffToken, 'email' => $admin->email, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
             ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
+        // An unknown address takes as long as any other refusal (Melding: TAK-0436).
+        $start = hrtime(true);
+        $this->postJson('/api/shop/account/password/reset', ['token' => 'fout', 'email' => 'onbekend@example.nl', 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
+            ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
+        $this->assertGreaterThanOrEqual(AccountLinks::RESET_MICROSECONDS * 1000, hrtime(true) - $start);
         $this->postJson('/api/shop/account/password/reset', ['token' => 'fout', 'email' => 'jan@example.nl', 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
             ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
         $this->postJson('/api/shop/account/password/reset', [...$query, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())->assertOk();

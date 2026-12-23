@@ -281,5 +281,6 @@
     "locked": false,
     "invoices": [],
     "can_invoice": false,
-    "can_deposit_invoice": false
+    "can_deposit_invoice": false,
+    "reverse_charge_allowed": false
 }

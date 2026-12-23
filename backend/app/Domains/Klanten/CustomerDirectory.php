@@ -140,6 +140,7 @@ final class CustomerDirectory
         return $profile !== null && self::foreignVatApproved($profile['vat_number'], $profile['vat_status']);
     }
 
+    /** The rule itself: the check of the VAT number said valid, and it is not a Dutch number. */
     public static function foreignVatApproved(?string $vatNumber, ?string $vatStatus): bool
     {
         $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $vatNumber));

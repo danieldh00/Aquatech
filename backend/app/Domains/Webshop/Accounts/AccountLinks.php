@@ -33,7 +33,7 @@ final class AccountLinks
      * How long that check always takes. Only an account with an open link costs a password hash check (about a quarter of a
      * second), so this stays well above that; else the time would tell which addresses have an account.
      */
-    private const int RESET_MICROSECONDS = 700_000;
+    public const int RESET_MICROSECONDS = 700_000;
 
     public function __construct(private readonly ShopAddress $shop, private readonly MailAccount $mail, private readonly ShopCustomers $customers) {}
 
