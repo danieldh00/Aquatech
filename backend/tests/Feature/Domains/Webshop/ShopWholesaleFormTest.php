@@ -151,4 +151,21 @@ final class ShopWholesaleFormTest extends TestCase
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false]);
         $this->send('action=bestellen&q%3ASP-100=1', [$login])->assertNotFound();
     }
+
+    public function test_a_list_of_more_than_sixty_codes_names_only_the_unknown_ones(): void
+    {
+        $login = 'aquatech_shopsessie='.$this->account('jan@example.nl');
+        $list = [];
+        for ($i = 1; $i <= 65; $i++) {
+            $code = 'L-'.$i;
+            // The first ten do not exist; the other 55 fit in the cart.
+            if ($i > 10) {
+                $this->shopArticle($code, 100);
+            }
+            $list[] = $code.';1';
+        }
+        $pasted = $this->send('action=plakken&lijst='.rawurlencode(implode("\n", $list)), [$login])->assertOk()->assertSee('"added":55', false);
+        $this->assertCount(55, self::cartOf($pasted));
+        $this->assertSame(10, substr_count((string) $pasted->getContent(), 'Onbekende artikelcode'));
+    }
 }

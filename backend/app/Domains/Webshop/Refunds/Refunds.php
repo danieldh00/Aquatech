@@ -55,16 +55,21 @@ final class Refunds
      * Writes a refund for an order and queues it for the provider. Call inside or outside a transaction; the order is
      * locked so two refunds never both take the same money.
      *
+     * @param  string|null  $paymentId  the payment that must go back; null = the one with the most left
+     *
      * @throws ReturnRefused
      */
-    public function request(WebOrder $order, int $amountCents, ?string $returnId, string $note, ?User $actor): WebOrderRefund
+    public function request(WebOrder $order, int $amountCents, ?string $returnId, string $note, ?User $actor, ?string $paymentId = null): WebOrderRefund
     {
         if ($amountCents < 1) {
             throw new ReturnRefused(422, 'refund_amount_invalid');
         }
-        $refund = DB::transaction(function () use ($order, $amountCents, $returnId, $note, $actor): WebOrderRefund {
+        $refund = DB::transaction(function () use ($order, $amountCents, $returnId, $note, $actor, $paymentId): WebOrderRefund {
             WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('id');
             $remaining = $this->remaining($order);
+            if ($paymentId !== null) {
+                $remaining = array_intersect_key($remaining, [$paymentId => true]);
+            }
             if ($remaining === []) {
                 throw new ReturnRefused(409, 'not_paid_online');
             }
@@ -114,7 +119,22 @@ final class Refunds
                 ?? $this->gateway->create($refund->provider_payment_id, $refund->amount_cents, 'Terugbetaling bestelling '.$number, $refund->id);
         } catch (RefundError $error) {
             $attempts = $refund->attempts + 1;
-            $failed = $error->permanent || $attempts >= WebOrderRefund::MAX_ATTEMPTS;
+            $failed = $error->permanent;
+            if (! $failed && $attempts >= WebOrderRefund::MAX_ATTEMPTS) {
+                // The last attempt may have timed out after the provider took it. Failed frees the amount for a new refund, so
+                // it is failed only when the provider says it does not have it; without an answer the next round asks again.
+                try {
+                    $made = $this->gateway->find($refund->provider_payment_id, $refund->id);
+                    if ($made !== null) {
+                        $this->apply($refund, $made, WebOrderRefund::REQUESTED);
+
+                        return;
+                    }
+                    $failed = true;
+                } catch (RefundError $lookup) {
+                    $failed = $lookup->permanent;
+                }
+            }
             Log::warning('Webshop refund not sent', ['refund' => $refund->id, 'attempt' => $attempts, 'permanent' => $error->permanent]);
             DB::table('web_order_refunds')->where('id', $refund->id)->where('tenant_id', $refund->tenant_id)->where('status', WebOrderRefund::REQUESTED)
                 ->update(['attempts' => $attempts, 'error' => mb_substr($error->getMessage(), 0, 200), 'status' => $failed ? WebOrderRefund::FAILED : WebOrderRefund::REQUESTED, 'updated_at' => now()]);

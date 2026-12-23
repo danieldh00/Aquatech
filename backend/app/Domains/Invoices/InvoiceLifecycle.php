@@ -10,8 +10,10 @@ use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
 use App\Models\User;
+use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,9 +42,10 @@ final class InvoiceLifecycle
     public function finalize(Invoice $invoice, ?User $actor): Invoice
     {
         $done = DB::transaction(function () use ($invoice, $actor): Invoice {
+            // Lock first, then read: a save that was just ahead is in what is finalised.
+            Invoice::query()->select(['id'])->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             $row = $this->book->fresh($invoice->id);
-            $locked = Invoice::query()->select(['id', 'status'])->whereKey($row->id)->lockForUpdate()->firstOrFail();
-            if (! $locked->isDraft()) {
+            if (! $row->isDraft()) {
                 throw InvoiceRefused::text('already_final');
             }
             if (trim($row->customer_name) === '') {
@@ -54,6 +57,7 @@ final class InvoiceLifecycle
             $original = null;
             if ($row->isCredit() && $row->credit_of_id !== null) {
                 $original = $this->book->fresh($row->credit_of_id);
+                $this->settleRemainder($row, $original);
                 $this->checkCredit($row, $original);
             }
 
@@ -158,17 +162,22 @@ final class InvoiceLifecycle
         }
         $used = $this->creditedQuantities($original->id);
         $lines = [];
+        $last = true;
+        $part = 0;
         foreach ($original->lines as $line) {
             $key = self::lineKey($line);
             $already = min($used[$key] ?? 0, $line->quantity_hundredths);
             $used[$key] = ($used[$key] ?? 0) - $already;
             $left = $line->quantity_hundredths - $already;
             if ($pick !== null && $left > 0) {
-                $left = max(0, min($left, $pick($line, $left)));
+                $picked = max(0, min($left, $pick($line, $left)));
+                $last = $last && $picked === $left;
+                $left = $picked;
             }
             if ($left === 0) {
                 continue;
             }
+            $part += $line->is_deposit ? 0 : InvoiceMath::lineAmount($left, $line->unit_price_cents);
             $lines[] = [
                 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description, 'quantity_hundredths' => -$left,
                 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents, 'vat_rate' => $line->vat_rate,
@@ -195,7 +204,7 @@ final class InvoiceLifecycle
             'vat_reverse_charge' => $original->vat_reverse_charge,
             'discount_type' => $original->discount_type === 'amount' ? 'amount' : 'pct',
             'discount_bp' => $original->discount_bp,
-            'discount_cents' => $original->discount_cents,
+            'discount_cents' => $original->discount_type === 'amount' ? $this->discountPart($original, $part, $last) : 0,
             'discount_note' => $original->discount_note,
             'lines' => $lines,
         ], [
@@ -203,9 +212,87 @@ final class InvoiceLifecycle
             'web_order_id' => $original->web_order_id, 'quote_id' => $original->quote_id, 'work_order_id' => $original->work_order_id,
             'web_return_id' => $links['web_return_id'] ?? null,
         ], $actor?->id);
+        $this->settleRemainder($credit, $original);
         $this->audit->record('factuur_credit_klaargezet', $actor?->id, ['invoice' => $original->id, 'credit' => $credit->id]);
 
         return $credit;
+    }
+
+    /**
+     * The share of a fixed discount for a credit of `$part` of the regular lines: in proportion, and for the last credit
+     * what the credits before it left.
+     */
+    private function discountPart(Invoice $original, int $part, bool $last): int
+    {
+        $regular = array_sum($original->lines->map(static fn (InvoiceLine $line): int => $line->is_deposit ? 0 : $line->amount_cents)->all());
+        if ($regular <= 0 || $original->discount_total_cents <= 0) {
+            return $original->discount_cents;
+        }
+        $given = -(int) $this->finalCredits($original->id)->sum('discount_total_cents');
+        $left = max(0, $original->discount_total_cents - $given);
+
+        return $last ? $left : min($left, Money::mulDiv($original->discount_total_cents, $part, $regular));
+    }
+
+    /**
+     * The credit that takes the last pieces of an invoice gets exactly what the credits before it left: every credit
+     * rounds its own VAT, so together they could be a cent more or less than the invoice. Only for a rounding
+     * difference: a credit with other amounts stays as it is.
+     */
+    private function settleRemainder(Invoice $credit, Invoice $original): void
+    {
+        $before = $this->finalCredits($original->id, $credit->id)->get(['id', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents', 'vat_breakdown']);
+        if ($before->isEmpty()) {
+            return;
+        }
+        $left = $this->creditedQuantities($original->id, $credit->id);
+        foreach ($credit->lines as $line) {
+            $left[self::lineKey($line)] = ($left[self::lineKey($line)] ?? 0) - $line->quantity_hundredths;
+        }
+        foreach ($original->lines as $line) {
+            $left[self::lineKey($line)] = ($left[self::lineKey($line)] ?? 0) - $line->quantity_hundredths;
+        }
+        if (array_filter($left, static fn (int $quantity): bool => $quantity !== 0) !== []) {
+            return;
+        }
+        $rest = [
+            'subtotal_cents' => -$original->subtotal_cents - $before->sum(static fn (Invoice $row): int => $row->subtotal_cents),
+            'discount_total_cents' => -$original->discount_total_cents - $before->sum(static fn (Invoice $row): int => $row->discount_total_cents),
+            'excl_cents' => -$original->excl_cents - $before->sum(static fn (Invoice $row): int => $row->excl_cents),
+            'vat_cents' => -$original->vat_cents - $before->sum(static fn (Invoice $row): int => $row->vat_cents),
+            'total_cents' => -$original->total_cents - $before->sum(static fn (Invoice $row): int => $row->total_cents),
+        ];
+        // Per credit and VAT rate at most a cent of rounding on the discount and one on the VAT.
+        $margin = 2 * ($before->count() + 1) * count(InvoiceMath::VAT_RATES);
+        if ($rest['total_cents'] > 0 || abs($rest['total_cents'] - $credit->total_cents) > $margin || abs($rest['excl_cents'] - $credit->excl_cents) > $margin) {
+            return;
+        }
+        $vat = [];
+        $categories = [];
+        foreach ([$original, ...$before->all()] as $invoice) {
+            foreach ($invoice->vat_breakdown['vat'] ?? [] as $row) {
+                $vat[$row['rate']] ??= ['rate' => $row['rate'], 'excl_cents' => 0, 'vat_cents' => 0];
+                $vat[$row['rate']]['excl_cents'] -= $row['excl_cents'];
+                $vat[$row['rate']]['vat_cents'] -= $row['vat_cents'];
+            }
+            foreach ($invoice->vat_breakdown['categories'] ?? [] as $row) {
+                $key = InvoiceMath::key($row['group'], $row['rate']);
+                $categories[$key] ??= ['group' => $row['group'], 'rate' => $row['rate'], 'excl_cents' => 0, 'vat_cents' => 0];
+                $categories[$key]['excl_cents'] -= $row['excl_cents'];
+                $categories[$key]['vat_cents'] -= $row['vat_cents'];
+            }
+        }
+        $used = static fn (array $row): bool => $row['excl_cents'] !== 0 || $row['vat_cents'] !== 0;
+        $credit->forceFill([...$rest, 'vat_breakdown' => ['vat' => array_values(array_filter($vat, $used)), 'categories' => array_values(array_filter($categories, $used))]])->save();
+    }
+
+    /**
+     * @return Builder<Invoice>
+     */
+    private function finalCredits(string $originalId, ?string $exceptId = null): Builder
+    {
+        return Invoice::query()->where('credit_of_id', $originalId)->where('status', '!=', Invoice::DRAFT)
+            ->when($exceptId !== null, fn (Builder $query) => $query->whereKeyNot($exceptId));
     }
 
     /**
@@ -242,10 +329,7 @@ final class InvoiceLifecycle
     /** What the final credit notes of an invoice add up to, as a positive amount. */
     public function creditedSoFar(string $originalId, ?string $exceptId = null): int
     {
-        $sum = Invoice::query()->where('credit_of_id', $originalId)->where('status', '!=', Invoice::DRAFT)
-            ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))->sum('total_cents');
-
-        return -(int) $sum;
+        return -(int) $this->finalCredits($originalId, $exceptId)->sum('total_cents');
     }
 
     /**
@@ -281,8 +365,7 @@ final class InvoiceLifecycle
      */
     private function creditedQuantities(string $originalId, ?string $exceptId = null): array
     {
-        $ids = Invoice::query()->where('credit_of_id', $originalId)->where('status', '!=', Invoice::DRAFT)
-            ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))->pluck('id')->all();
+        $ids = $this->finalCredits($originalId, $exceptId)->pluck('id')->all();
         $sums = [];
         if ($ids === []) {
             return $sums;

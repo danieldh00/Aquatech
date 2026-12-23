@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { fakeApi, owner, signIn, stubFetch } from '@/__tests__/fake-api'
 import { customer, customerPage } from '@/__tests__/klanten-fixtures'
 import { draftOf, invoicesPath, invoiceDate, statusTone, today } from '@/api/invoices'
 import { refreshSession, resetSessionForTests } from '@/session'
@@ -310,6 +310,107 @@ describe('Facturen', () => {
     await flushPromises()
     const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
     expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ payment_days: 30, lines: [{ unit_price_cents: 125000 }] })
+  })
+
+  it('sends the deposit mark back and never drops a line without a description', async () => {
+    const deposit = { ...final.lines[0], id: '0193a1c2-7d4e-7f00-8a00-0000000a0102', description: 'Af: aanbetaling', quantity: '1', unit_price_cents: -27000, is_deposit: true }
+    const calls = stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, { ...draft, lines: [...draft.lines, deposit] }],
+      'POST /api/invoices/preview': [200, preview],
+      [`PUT /api/invoices/${ID}`]: [422, { message: 'fout', errors: { 'lines.2.description': ['Omschrijving is verplicht.'] } }],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    // An empty row and a row with only a price: the empty one stays behind, the message lands on the other.
+    const add = wrapper.findAll('button').find((button) => button.text().includes('Regel'))
+    await add?.trigger('click')
+    await add?.trigger('click')
+    const prices = wrapper.findAll('.iv-line').slice(-1)[0]?.findAll('input').filter((input) => (input.element as HTMLInputElement).inputMode === 'decimal')
+    await prices?.slice(-1)[0]?.setValue('12,50')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/invoices/${ID}`)
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ lines: [{ is_deposit: false }, { is_deposit: true }, { description: '', unit_price_cents: 1250 }] })
+    expect(wrapper.findAll('.iv-line').map((line) => line.text().includes('Omschrijving is verplicht.'))).toEqual([false, false, false, true])
+  })
+
+  it('asks before an invoice that was paid online is open again', async () => {
+    const paid = { ...final, status: 'betaald', status_label: 'Betaald', paid_at: '2026-12-02T11:00:00Z', paid_via: 'online' }
+    const calls = stubFetch({ [`GET /api/invoices/${ID}`]: [200, paid], [`POST /api/invoices/${ID}/paid`]: [200, final] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    const reopen = () => wrapper.findAll('button').filter((button) => button.text() === 'Weer openzetten')
+    await reopen()[0]?.trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain(`POST /api/invoices/${ID}/paid`)
+    await reopen().slice(-1)[0]?.trigger('click')
+    await flushPromises()
+    const post = fetchSpy.mock.calls.find(([url]) => url === `/api/invoices/${ID}/paid`)
+    expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ paid: false, confirm_online: true })
+  })
+
+  it('asks before leaving a draft with typed input, not after saving', async () => {
+    stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview], [`PUT /api/invoices/${ID}`]: [200, draft] })
+    const instance = await router(`/facturen/${ID}`)
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Sproeier')?.setValue('Pomp')
+    void instance.push('/facturen')
+    await flushPromises()
+    expect(instance.currentRoute.value.name).toBe('invoice')
+    await wrapper.findAll('button').find((button) => button.text() === 'Blijven')?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    await instance.push('/facturen')
+    expect(instance.currentRoute.value.name).toBe('invoices')
+    wrapper.unmount()
+  })
+
+  it('offers mailing the selection only to who may edit invoices', async () => {
+    const list = { [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }] as [number, unknown] }
+    for (const [rights, shown] of [[['facturen.inzien'], false], [['facturen.inzien', 'facturen.bewerken'], true]] as const) {
+      await signIn(rights)
+      stubFetch(list)
+      const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen')] } })
+      await flushPromises()
+      await wrapper.get('tbody input[type="checkbox"]').setValue(true)
+      expect(wrapper.text()).toContain('1 geselecteerd')
+      expect(wrapper.text().includes('Versturen per e-mail')).toBe(shown)
+      wrapper.unmount()
+    }
+  })
+
+  it('marks only the invoices of the downloaded file as exported', async () => {
+    const calls = stubFetch({ [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }] })
+    const answers = globalThis.fetch
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      if (input.startsWith('/api/invoices/export?')) return Promise.resolve(new Response('PK', { headers: { 'X-Exported-At': '2026-12-23T10:00:00Z' } }))
+      if (input === '/api/invoices/export/mark') {
+        bodies.push(JSON.parse(init?.body as string))
+        return Promise.resolve(new Response('{"marked":1}'))
+      }
+      return answers(input, init)
+    })
+    URL.createObjectURL = () => 'blob:test'
+    URL.revokeObjectURL = () => undefined
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen?tab=export')] } })
+    await flushPromises()
+    const button = (label: string) => wrapper.findAll('button').find((candidate) => candidate.text() === label)
+    expect(button('Markeren als geëxporteerd')?.attributes('disabled')).toBeDefined()
+    const from = wrapper.findAll('input[type="date"]')[0]
+    await from?.setValue('2026-10-01')
+    await button('Excel downloaden')?.trigger('click')
+    // Another period while the file is on its way: the mark is for the period of the file.
+    await from?.setValue('2026-01-01')
+    await flushPromises()
+    await button('Markeren als geëxporteerd')?.trigger('click')
+    await flushPromises()
+    expect(bodies).toMatchObject([{ from: '2026-10-01', exported_at: '2026-12-23T10:00:00Z' }])
+    expect(calls.length).toBeGreaterThan(0)
   })
 })
 

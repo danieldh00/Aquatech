@@ -183,6 +183,19 @@ final class OrderPayments
      */
     public function sync(WebOrder $order, ?string $providerId = null): ?string
     {
+        $this->check($order, $providerId);
+        $status = WebOrder::query()->whereKey($order->id)->value('pay_status');
+
+        return is_string($status) ? $status : null;
+    }
+
+    /**
+     * As sync(), but says whether the provider answered: false means "ask again later" (the webhook then gives an error,
+     * so the provider calls again).
+     */
+    public function check(WebOrder $order, ?string $providerId = null): bool
+    {
+        $answered = true;
         $query = WebOrderPayment::query()->select(WebOrderPayment::COLUMNS)->where('web_order_id', $order->id);
         if ($providerId !== null) {
             $query->where('provider_id', $providerId);
@@ -194,6 +207,7 @@ final class OrderPayments
                 $payment = $this->gateway->fetch($row->provider_id);
             } catch (PaymentProviderError $error) {
                 Log::warning('Webshop payment could not be checked', ['order' => $order->number, 'error' => $error->getMessage()]);
+                $answered = false;
 
                 continue;
             }
@@ -206,20 +220,22 @@ final class OrderPayments
 
                 continue;
             }
-            // One conditional update claims the change: of two syncs at once only one sees the payment turn paid, so a
-            // late or double payment is refunded once.
-            $turned = false;
-            if ($payment->status !== $row->status) {
-                $turned = DB::table('web_order_payments')
+            // The order is locked before the payment row changes, and both change in one transaction with what follows from
+            // it (paid, or a refund). So two syncs at once run one after the other, and a crash halfway leaves the row as it
+            // was: the next sync does the whole step again (Melding: TAK-0387).
+            DB::transaction(function () use ($order, $row, $payment): void {
+                $current = $this->locked($order);
+                if ($current === null) {
+                    return;
+                }
+                $turned = $payment->status !== $row->status && DB::table('web_order_payments')
                     ->where('id', $row->id)->where('tenant_id', $order->tenant_id)->where('status', $row->status)
                     ->update(['status' => $payment->status, 'updated_at' => now()]) === 1;
-            }
-            $this->apply($order, $payment, $row->amount_cents, $turned);
+                $this->apply($current, $payment, $row->amount_cents, $turned);
+            });
         }
 
-        $status = WebOrder::query()->whereKey($order->id)->value('pay_status');
-
-        return is_string($status) ? $status : null;
+        return $answered;
     }
 
     /**
@@ -328,32 +344,16 @@ final class OrderPayments
         return true;
     }
 
+    /**
+     * What a payment status means for its order. Call inside a transaction with the order locked.
+     *
+     * @param  bool  $turned  this call saw the payment change; a payment that must not count is refunded only then
+     */
     private function apply(WebOrder $order, ProviderPayment $payment, int $amountCents, bool $turned): void
     {
         if ($payment->status === 'paid') {
-            // The amount must be what is due now, compared under the lock: the order, or the deposit that comes off it, may
-            // have changed since the payment page was opened.
-            $refuse = DB::transaction(function () use ($order, $payment, $amountCents): ?string {
-                $current = $this->locked($order);
-                if ($current === null) {
-                    return null;
-                }
-                if ($current->status === WebOrder::CANCELLED) {
-                    return LatePayments::CANCELLED;
-                }
-                if ($current->pay_status === WebOrder::PAY_PAID) {
-                    return LatePayments::DOUBLE;
-                }
-
-                // Its money went back (or is on its way): it never counts any more, also when the amount fits again later.
-                if (WebOrderRefund::query()->where('web_order_id', $order->id)->where('provider_payment_id', $payment->id)->whereIn('status', WebOrderRefund::HOLDING)->exists()) {
-                    return null;
-                }
-
-                return $this->amountDue->settles($current, $amountCents) && $this->markPaid($current, null) ? null : LatePayments::AMOUNT;
-            });
-            // A payment that must not count goes back at once, and the customer hears so (LatePayments). Only when this call
-            // saw it turn paid.
+            $refuse = $this->settle($order, $payment->id, $amountCents);
+            // A payment that must not count goes back at once, and the customer hears so (LatePayments).
             if ($refuse !== null && $turned) {
                 $this->latePayments->handle($order, $payment->id, $amountCents, $refuse);
             }
@@ -367,11 +367,8 @@ final class OrderPayments
             'expired' => $order->isPrepaidSale() ? WebOrder::PAY_FAILED : WebOrder::PAY_EXPIRED,
             default => null,
         };
-        if ($failed === null) {
-            return;
-        }
         // Another attempt may still be running: then the order stays open.
-        if ($this->running($order)) {
+        if ($failed === null || $this->running($order)) {
             return;
         }
         $changed = DB::table('web_orders')
@@ -383,5 +380,27 @@ final class OrderPayments
         if ($changed === 1 && $failed === WebOrder::PAY_EXPIRED) {
             $this->stock->release($order);
         }
+    }
+
+    /**
+     * Lets a paid payment pay the order, or gives the reason why it must not count. The amount must be what is due now: the
+     * order, or the deposit that comes off it, may have changed since the payment page was opened.
+     *
+     * @return 'dubbel'|'geannuleerd'|'bedrag'|null
+     */
+    private function settle(WebOrder $order, string $paymentId, int $amountCents): ?string
+    {
+        if ($order->status === WebOrder::CANCELLED) {
+            return LatePayments::CANCELLED;
+        }
+        if ($order->pay_status === WebOrder::PAY_PAID) {
+            return LatePayments::DOUBLE;
+        }
+        // Its money went back (or is on its way): it never counts any more, also when the amount fits again later.
+        if (WebOrderRefund::query()->where('web_order_id', $order->id)->where('provider_payment_id', $paymentId)->whereIn('status', WebOrderRefund::HOLDING)->exists()) {
+            return null;
+        }
+
+        return $this->amountDue->settles($order, $amountCents) && $this->markPaid($order, null) ? null : LatePayments::AMOUNT;
     }
 }

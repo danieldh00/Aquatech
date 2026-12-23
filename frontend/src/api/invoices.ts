@@ -218,6 +218,8 @@ export interface DraftLine {
   unit_price_cents: number
   vat_rate: number
   revenue_group?: RevenueGroup
+  /** Settles a deposit: stays outside the discount. The server keeps it only for a line that already did. */
+  is_deposit?: boolean
 }
 
 export interface Draft {
@@ -350,12 +352,14 @@ function periodQuery(period: { from?: string; to?: string; onlyNew?: boolean }):
   return params.toString()
 }
 
-export function downloadInvoiceExport(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
-  return client.download(`${base}/export?${periodQuery(period)}`)
+/** The Excel for the bookkeeping; `exportedAt` is the moment of the file, to mark exactly its invoices as exported. */
+export async function downloadInvoiceExport(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<{ blob: Blob; filename: string; exportedAt: string | null }> {
+  const { blob, filename, headers } = await client.download(`${base}/export?${periodQuery(period)}`)
+  return { blob, filename, exportedAt: headers.get('X-Exported-At') }
 }
 
-export function markInvoicesExported(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<void> {
-  return client.request(`${base}/export/mark`, { method: 'POST', body: { from: period.from || null, to: period.to || null, only_new: period.onlyNew ?? false } })
+export function markInvoicesExported(period: { from?: string; to?: string; onlyNew?: boolean }, exportedAt: string, client: ApiClient = api): Promise<void> {
+  return client.request(`${base}/export/mark`, { method: 'POST', body: { from: period.from || null, to: period.to || null, only_new: period.onlyNew ?? false, exported_at: exportedAt } })
 }
 
 export function fetchInvoiceSettings(client: ApiClient = api): Promise<InvoiceSettings> {
@@ -459,6 +463,7 @@ export function draftOf(invoice: Invoice): Draft {
       unit_price_cents: line.unit_price_cents,
       vat_rate: line.vat_rate,
       revenue_group: (REVENUE_GROUPS as readonly string[]).includes(line.revenue_group) ? (line.revenue_group as RevenueGroup) : 'producten',
+      is_deposit: line.is_deposit,
     })),
   }
 }

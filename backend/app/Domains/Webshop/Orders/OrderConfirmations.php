@@ -119,26 +119,13 @@ final class OrderConfirmations
 
     /**
      * The order in the shape of the confirmation text. The personal link goes only to a guest (an account logs in), as
-     * in the old shop; the VAT per rate comes from the lines and the shipping cost.
+     * in the old shop; the VAT per rate is that of the order total.
      *
      * @param  list<WebOrderLine>  $lines
      * @return ConfirmedOrder
      */
     private function confirmed(WebOrder $order, array $lines, bool $paid): array
     {
-        $rates = [];
-        foreach ($lines as $line) {
-            $rates[$line->vat_rate] ??= ['rate' => $line->vat_rate, 'excl_cents' => 0, 'vat_cents' => 0];
-            $rates[$line->vat_rate]['excl_cents'] += $line->line_excl_cents;
-            $rates[$line->vat_rate]['vat_cents'] += $line->line_incl_cents - $line->line_excl_cents;
-        }
-        if ($order->shipping_excl_cents > 0) {
-            $rate = $order->vat_shifted ? 0 : 21;
-            $rates[$rate] ??= ['rate' => $rate, 'excl_cents' => 0, 'vat_cents' => 0];
-            $rates[$rate]['excl_cents'] += $order->shipping_excl_cents;
-            $rates[$rate]['vat_cents'] += $order->shipping_vat_cents;
-        }
-        krsort($rates);
         $config = $this->shipping->config();
         $label = $order->shipping_method === 'ophalen' ? $config['pickup']['label'] : ($config['carriers'][$order->shipping_method]['label'] ?? $order->shipping_method);
         $address = $order->address ?? [];
@@ -156,7 +143,7 @@ final class OrderConfirmations
                 'code' => $line->code, 'name' => $line->name, 'qty' => $line->qty, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents,
             ], $lines),
             'total_incl_cents' => $order->total_incl_cents,
-            'by_rate' => array_values($rates),
+            'by_rate' => ManualOrders::vatRows($order, $lines),
             'shipping' => ['method' => $order->shipping_method, 'label' => $label, 'excl_cents' => $order->shipping_excl_cents, 'incl_cents' => $order->shipping_excl_cents + $order->shipping_vat_cents],
             'address' => self::place($address),
             'billing_address' => $order->billing_address !== null ? self::place($order->billing_address) : null,

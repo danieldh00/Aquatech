@@ -89,7 +89,9 @@ final class DebtorRegistry
             }
         }
 
-        return $key === null ? null : $query()->where('match_key', $key)->orderBy('number')->first();
+        // Two customers can share a name (or a mailbox): the debtor of another customer is never the one of this customer.
+        return $key === null ? null : $query()->where('match_key', $key)
+            ->when($customerId !== null, static fn ($match) => $match->whereNull('customer_id'))->orderBy('number')->first();
     }
 
     /**

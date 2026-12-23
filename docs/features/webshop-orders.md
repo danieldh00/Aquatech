@@ -9,3 +9,10 @@ Shop session required (TAK-0203): `POST /api/shop/prices` and `POST /api/shop/or
 
 ## VAT once per rate (TAK-0332)
 Order totals (`ManualOrders::totals`, used by `OrderPlacer`, manual orders and `OrderEditor`) compute the VAT of a rate once over its lines plus the shipping (21%), as the invoice (`InvoiceMath`) and the checkout summary do, so order, Mollie amount and invoice match to the cent. With prices excl. VAT `shipping_vat_cents` is the part of the rate's VAT the shipping adds; with prices incl. VAT the shipping keeps its own price incl. VAT.
+## Payments and cancelling (TAK-0387)
+- A status check of a payment (webhook, return page, reconcile round) locks the order first, so two checks at the same time book or refund once. Booking and refund are one transaction.
+- The webhook answers 503 when Mollie does not answer, so Mollie sends it again.
+- A payment that comes in too late or double is sent back on that payment itself, not on the first paid one.
+- An unpaid order that is opened again gets a new reservation time.
+- An order with a shipment, also a partial one, cannot be cancelled: enter a return instead.
+- The confirmation mail and PDF show the VAT per rate, the same split as the invoice.
