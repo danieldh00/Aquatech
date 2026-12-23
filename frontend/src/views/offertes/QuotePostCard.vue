@@ -7,7 +7,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { formatCents } from '@/utils/money'
+import { formatCents, inputToCents } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import QuoteCombinations from './QuoteCombinations.vue'
 import QuotePartRow from './QuotePartRow.vue'
@@ -35,6 +35,14 @@ const contentsHint = computed(() => (post.value?.kind === 'werk'
   ? 'De klant ziet hoeveelheid en eenheid bij de naam. Uren, prijzen en notities blijven intern.'
   : 'De klant ziet aantal, eenheid en naam van de artikelen met een vinkje bij Tonen. Prijzen, uren, kosten en notities blijven intern.'))
 const typedAmount = computed(() => post.value !== null && post.value.amount.trim() !== '')
+/** What the rows leave open: labour that belongs to no row, and the difference with typed hours, a correction or a typed amount. */
+const otherLabour = computed(() => calc.value?.other_labour_cents ?? 0)
+const difference = computed(() => {
+  const found = calc.value
+  if (found === null || found.other_labour_cents === undefined || post.value === null) return 0
+  const rows = Object.values(found.parts).reduce((sum, row) => sum + row.amount_cents + (row.labour_cents ?? 0), 0)
+  return (inputToCents(post.value.amount) ?? found.calculated_cents) - rows - found.other_labour_cents
+})
 const typedHours = computed(() => post.value !== null && post.value.expected.trim() !== '')
 /** The normal hours changed after the expected hours were typed. */
 const changedNormal = computed(() => {
@@ -231,6 +239,18 @@ function toggleLink(key: string): void {
           @remove="removePart(line, part.key)"
           @move="movePart(line, part, $event)"
         />
+        <p
+          v-if="otherLabour !== 0"
+          class="qt-sub"
+        >
+          Arbeid per eenheid of van gekoppelde regels {{ formatCents(otherLabour) }}
+        </p>
+        <p
+          v-if="difference !== 0 && !Number.isNaN(difference)"
+          class="qt-sub"
+        >
+          Afwijking verwacht/aangepast {{ difference > 0 ? '+' : '−' }} {{ formatCents(Math.abs(difference)) }}
+        </p>
       </component>
       <div
         v-if="!locked"

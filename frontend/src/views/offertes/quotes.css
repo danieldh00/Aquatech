@@ -747,6 +747,21 @@
   align-items: end;
 }
 
+.qt-loose {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 12px;
+}
+
+.qt-part__total {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  line-height: 1.3;
+  white-space: normal;
+}
+
 .qt-part__note {
   flex: 1 1 220px;
 }

@@ -4,7 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { planDrawingSchema } from './plan-drawing'
-import { helperSchema, installationSchema, lineWorkShape, postCalcSchema, postContentSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
+import { helperSchema, installationSchema, lineWorkShape, LOOSE_LABOUR_KEY, postCalcSchema, postContentSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
@@ -576,7 +576,7 @@ export function draftOf(quote: Quote): Draft {
     layout: quote.layout,
     deposit: { ...quote.deposit },
     // The line for travel costs is made by the server; the prices here are the ones before the share of the travel costs.
-    lines: quote.lines.filter((line) => line.key !== TRAVEL_KEY).map((line) => ({
+    lines: quote.lines.filter((line) => line.key !== TRAVEL_KEY && line.key !== LOOSE_LABOUR_KEY).map((line) => ({
       key: line.key,
       article_id: line.article_id,
       code: line.code,

@@ -5,7 +5,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { formatCents } from '@/utils/money'
+import { formatCents, numberToInput } from '@/utils/money'
 import ArticlePicker from './ArticlePicker.vue'
 import { formatHours, inputToNumber, numberError, type PartForm } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
@@ -13,7 +13,7 @@ import { useQuoteEditorContext } from './useQuoteEditor'
 /** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, except an article the customer may see (TAK-0410). */
 const props = defineProps<{
   list: PartForm[]
-  calc?: { amount_cents: number; minutes_hundredths: number }
+  calc?: { amount_cents: number; minutes_hundredths: number; labour_cents?: number | undefined }
   /** Where the row can go: value and name per post, plus '' for "Nog in te delen". */
   targets: { value: string; label: string }[]
   /** A template already has a time per unit: the times of the articles do not count. */
@@ -27,10 +27,25 @@ const part = defineModel<PartForm>('part', { required: true })
 const emit = defineEmits<{ remove: []; move: [target: string] }>()
 
 const { form, installation, locked } = useQuoteEditorContext()
-const { canSaveTimes, lacksTime, linkArticle, saveTimeAsDefault, splitPart, timeFieldId, typeTime } = installation
+const { canSaveTimes, lacksTime, linkArticle, saveTimeAsDefault, splitPart, stockOf, timeFieldId, typeTime } = installation
 
 const NOWHERE = 'kies'
 const moves = computed(() => [{ value: NOWHERE, label: 'Verplaatsen naar…' }, ...props.targets])
+/** "€ 82,92 + € 22,92 arbeid (25 min) = € 105,84": what the row costs with its labour (Melding: TAK-0361). */
+const total = computed(() => {
+  const calc = props.calc
+  if (calc === undefined) return ''
+  const material = part.value.kind === 'arbeid' ? null : calc.amount_cents
+  const labour = calc.labour_cents
+  // A quote from before the labour per row: only its hours.
+  if (labour === undefined) return [material === null ? '' : formatCents(material), calc.minutes_hundredths > 0 && !props.timeless ? `${formatHours(calc.minutes_hundredths)} u` : ''].filter((text) => text !== '').join(' · ')
+  if (labour === 0) return material === null ? '' : formatCents(material)
+  const work = `${formatCents(labour)} arbeid (${numberToInput(calc.minutes_hundredths)} min)`
+  return material === null ? work : `${formatCents(material)} + ${work} = ${formatCents(material + labour)}`
+})
+const stock = computed(() => (part.value.kind === 'artikel' ? stockOf(part.value) : null))
+/** The post needs more than there is. */
+const short = computed(() => stock.value !== null && stock.value * 100 < (inputToNumber(part.value.quantity) ?? 0))
 const splitting = ref(false)
 const splitQuantity = ref('')
 const splitError = ref<string | undefined>()
@@ -123,8 +138,8 @@ function split(): void {
       >
         <output
           :id="id"
-          class="qt-line-total"
-        >{{ calc && part.kind !== 'arbeid' ? formatCents(calc.amount_cents) : '' }}{{ calc && calc.minutes_hundredths > 0 && !timeless ? ` · ${formatHours(calc.minutes_hundredths)} u` : '' }}</output>
+          class="qt-line-total qt-part__total"
+        >{{ total }}</output>
       </UiField>
       <UiButton
         class="qt-line-remove"
@@ -152,6 +167,11 @@ function split(): void {
         v-if="part.code"
         class="qt-sub"
       >{{ part.code }}</span>
+      <span
+        v-if="stock !== null"
+        class="qt-sub"
+        :class="{ 'qt-low': short }"
+      >{{ stock }} op voorraad</span>
       <UiPill
         v-if="part.kind === 'artikel' && part.article_id === null"
         tone="warning"

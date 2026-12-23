@@ -168,10 +168,12 @@
                 "parts": {
                     "part-1": {
                         "amount_cents": 34567,
+                        "labour_cents": 1131,
                         "minutes_hundredths": 1234
                     },
                     "part-2": {
                         "amount_cents": 15000,
+                        "labour_cents": 0,
                         "minutes_hundredths": 0
                     }
                 },
@@ -181,6 +183,7 @@
                 "material_cents": 34567,
                 "calculated_cents": 50698,
                 "correction_cents": 0,
+                "other_labour_cents": 0,
                 "normal_minutes_hundredths": 1234,
                 "expected_minutes_hundredths": 1234
             },
@@ -205,6 +208,7 @@
         },
         "unplaced": [],
         "result": {
+            "loose": null,
             "travel": {
                 "days": 1,
                 "vans": 1,

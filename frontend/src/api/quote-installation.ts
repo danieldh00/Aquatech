@@ -33,6 +33,8 @@ export const TEMPLATE_UNITS = ['zone', 'stuk', 'm', 'm²', 'dag', 'klus'] as con
 
 /** The line the server makes for travel costs as a separate line; the editor never holds it. */
 export const TRAVEL_KEY = 'reiskosten'
+/** The line the quote makes itself for the labour of loose material lines (Melding: TAK-0362). */
+export const LOOSE_LABOUR_KEY = 'arbeid-materiaal'
 
 export const partSchema = z.object({
   key: z.string(),
@@ -88,7 +90,8 @@ export const postSchema = z.object({
 })
 export type Post = z.infer<typeof postSchema>
 
-const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int() })
+/** `labour_cents`: the labour of a part of a post at the hourly rate (Melding: TAK-0361); a quote from before that has none. */
+const partCalcSchema = z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int(), labour_cents: z.optional(z.int()) })
 const partCalcsSchema = record(partCalcSchema)
 
 export const postCalcSchema = z.object({
@@ -99,6 +102,8 @@ export const postCalcSchema = z.object({
   correction_cents: sensitiveNumber(),
   other_cents: sensitiveNumber(),
   calculated_cents: sensitiveNumber(),
+  /** Labour that belongs to no part: a time per unit, or linked material lines. */
+  other_labour_cents: z.optional(z.int()),
   missing: z.int(),
   parts: partCalcsSchema,
   /** Material, costs and hours per combination. */
@@ -155,6 +160,8 @@ const travelResultSchema = z.object({
 
 const resultSchema = z.object({
   hourly_rate_cents: sensitiveNumber(),
+  /** Labour of material lines that no labour post links; the quote has a line of its own for it. */
+  loose: z._default(z.nullable(z.object({ amount_cents: sensitiveNumber(), minutes_hundredths: z.int() })), null),
   normal_minutes_hundredths: z.int(),
   expected_minutes_hundredths: z.int(),
   labour_cents: sensitiveNumber(),
@@ -246,6 +253,8 @@ const factSchema = z.object({
   vat_rate: z.int(),
   minutes_hundredths: z.nullable(z.int()),
   category: z.nullable(z.string()),
+  /** Free stock in whole units; null without the right to see stock. */
+  stock: z._default(z.nullable(z.int()), null),
 })
 export type ArticleFact = z.infer<typeof factSchema>
 

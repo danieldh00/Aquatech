@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { TRAVEL_KEY } from '@/api/quote-installation'
+import { LOOSE_LABOUR_KEY, TRAVEL_KEY } from '@/api/quote-installation'
 import { SECTION_LABELS, SECTIONS } from '@/api/quotes'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -20,6 +20,8 @@ const rows = computed(() => SECTIONS.map((section) => ({
       quantity: line.post === null ? `${line.quantity} ${line.unit}`.trim() : '', amount: amountOf(line),
       contents: line.post?.show_contents ? (preview.value?.lines[filledLines.value.indexOf(line)]?.contents ?? quote.value?.lines.find((saved) => saved.key === line.key)?.contents ?? []) : [],
     })),
+    ...(section === 'arbeid' && result.value?.loose
+      ? [{ key: LOOSE_LABOUR_KEY, name: 'Arbeid', quantity: '', amount: result.value.loose.amount_cents, contents: [] }] : []),
     ...(section === 'overig' && work.mode === 'regel' && (result.value?.travel.amount_cents ?? 0) > 0
       ? [{ key: TRAVEL_KEY, name: 'Reiskosten', quantity: '', amount: result.value?.travel.amount_cents ?? null, contents: [] }] : []),
   ],

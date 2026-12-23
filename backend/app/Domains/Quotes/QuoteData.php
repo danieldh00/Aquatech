@@ -276,7 +276,7 @@ final class QuoteData
             ...array_diff_key(InstallationInput::block($quote->installation), ['plan' => true]),
             'unplaced' => array_map(self::part(...), InstallationInput::parts($quote->installation['unplaced'] ?? null)),
             'result' => is_array($result) ? array_intersect_key($result, array_flip([
-                'hourly_rate_cents', 'normal_minutes_hundredths', 'expected_minutes_hundredths', 'labour_cents', 'missing', 'km_rate_missing', 'unplaced',
+                'hourly_rate_cents', 'loose', 'normal_minutes_hundredths', 'expected_minutes_hundredths', 'labour_cents', 'missing', 'km_rate_missing', 'unplaced',
                 'travel', 'own_crew_result', 'crew_prices',
             ])) : null,
         ];

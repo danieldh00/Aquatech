@@ -1053,14 +1053,14 @@ const quotePart = {
 }
 const quoteHelper = { key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: 1 }
 const installationResult = {
-  hourly_rate_cents: 6500, normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, labour_cents: 26000, missing: 1, km_rate_missing: false,
+  hourly_rate_cents: 6500, loose: { amount_cents: 2292, minutes_hundredths: 2116 }, normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, labour_cents: 26000, missing: 1, km_rate_missing: false,
   unplaced: { count: 1, amount_cents: 4500, minutes_hundredths: 0, parts: { u1: { amount_cents: 4500, minutes_hundredths: 0 } } },
   travel: { amount_cents: 7900, days: 1, vans: 1, installers: 1, km_hundredths: 6000, minutes_hundredths: 5000, km_rate_cents: 45, hour_rate_cents: 6500, km_cents: 2700, hours_cents: 5200 },
   own_crew_result: { days: 1, lead_minutes_hundredths: 16000, helper_minutes_hundredths: 8000, labour_cost_cents: 14000, travel_cost_cents: 2700, company_cost_cents: 0, cost_cents: 16700, price_cents: 33900, margin_cents: 17200 },
 }
 const postCalc = {
-  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, missing: 0,
-  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000 } },
+  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, other_labour_cents: 0, missing: 0,
+  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000, labour_cents: 19500 } },
 }
 
 const choiceIds = { sprinkler: quotePart.article_id, nozzle: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }

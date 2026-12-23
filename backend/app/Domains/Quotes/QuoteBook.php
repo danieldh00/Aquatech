@@ -119,7 +119,7 @@ final class QuoteBook
     {
         $lines = [];
         foreach ($quote->lines as $line) {
-            if ($line->isTravel()) {
+            if ($line->isOwnLine()) {
                 continue;
             }
             $lines[] = [
@@ -535,7 +535,7 @@ final class QuoteBook
             if ($kind === Quote::TRADE && ! self::fitsTrade($section, $articleId, $line['code'] ?? null, $codes)) {
                 throw QuoteRefused::text('trade_articles_only', ['line' => $index + 1], 422, field: 'lines.'.$index.'.section');
             }
-            if (($line['key'] ?? null) === InstallationCalculator::TRAVEL_KEY) {
+            if (in_array($line['key'] ?? null, InstallationCalculator::OWN_KEYS, true)) {
                 continue;
             }
             // A post line without its content keeps a price as the typed amount; without a price the parts decide.

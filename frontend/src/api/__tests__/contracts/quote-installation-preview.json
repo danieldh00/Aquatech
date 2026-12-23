@@ -97,15 +97,18 @@
                 "correction_cents": 0,
                 "other_cents": 15000,
                 "calculated_cents": 50698,
+                "other_labour_cents": 0,
                 "missing": 0,
                 "parts": {
                     "part-1": {
                         "amount_cents": 34567,
-                        "minutes_hundredths": 1234
+                        "minutes_hundredths": 1234,
+                        "labour_cents": 1131
                     },
                     "part-2": {
                         "amount_cents": 15000,
-                        "minutes_hundredths": 0
+                        "minutes_hundredths": 0,
+                        "labour_cents": 0
                     }
                 },
                 "rows": []
@@ -132,6 +135,7 @@
         "unplaced": [],
         "result": {
             "hourly_rate_cents": 5500,
+            "loose": null,
             "normal_minutes_hundredths": 1234,
             "expected_minutes_hundredths": 1234,
             "labour_cents": 1131,

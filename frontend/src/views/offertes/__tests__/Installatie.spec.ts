@@ -83,11 +83,12 @@ const combined = {
 
 interface Sent { kind: string; intro: string | null; lines: { description: string; post?: { parts: { key: string; article_id?: string | null; quantity?: string; row?: string | null }[]; rows?: { quantity_hundredths: number }[] } | null }[]; installation?: { own_crew?: unknown; unplaced: unknown[] } }
 
-async function mountQuote(lines: unknown[] = [line]): Promise<{ wrapper: VueWrapper; saved: Sent[]; templates: Sent[] }> {
+async function mountQuote(lines: unknown[] = [line], installation: unknown = quote.installation): Promise<{ wrapper: VueWrapper; saved: Sent[]; templates: Sent[] }> {
   const saved: Sent[] = []
   const templates: Sent[] = []
   stubFetch({
-    [`GET /api/quotes/${ID}`]: [200, { ...quote, lines }], [`PUT /api/quotes/${ID}`]: [200, quote], 'POST /api/quotes/preview': [200, preview],
+    [`GET /api/quotes/${ID}`]: [200, { ...quote, lines, installation }], [`PUT /api/quotes/${ID}`]: [200, quote], 'POST /api/quotes/preview': [200, preview],
+    'POST /api/quotes/article-facts': [200, { data: [{ ...option(ARTICLE, 'RB1804'), stock: 3 }] }],
     'GET /api/quotes/settings': [200, settings], 'GET /api/quotes/installation-templates': [200, { templates: [] }], 'POST /api/quotes/installation-choices': [200, { data: choiceOptions }], 'GET /api/quotes/templates': [200, { templates: [] }], 'PUT /api/quotes/templates': [200, { templates: [] }],
   })
   const inner = globalThis.fetch
@@ -223,6 +224,23 @@ describe('Installatie-offerte', () => {
     await show.setValue(false)
     await autosave()
     expect(saved[saved.length - 1]?.lines[0]?.post).toMatchObject({ show_contents: true, parts: [{ hidden: true }, { hidden: false }] })
+  })
+
+  it('shows per article its total with labour, the stock, and what the rows leave open (TAK-0361)', async () => {
+    const rowCalc = { ...calc, other_labour_cents: 0, calculated_cents: 11834, parts: { p1: { amount_cents: 8292, minutes_hundredths: 2500, labour_cents: 2292 } } }
+    const { wrapper } = await mountQuote([{ ...line, calc: rowCalc }])
+    await wrapper.get('[aria-label$="uitklappen"]').trigger('click')
+    await flushPromises()
+    const text = wrapper.get('.qt-post').text().replace(/\u00a0/g, ' ')
+    expect(text).toContain('€ 82,92 + € 22,92 arbeid (25 min) = € 105,84')
+    expect(text).toContain('Afwijking verwacht/aangepast + € 12,50')
+    // Four are needed and there are three.
+    expect(wrapper.get('.qt-part .qt-low').text()).toBe('3 op voorraad')
+  })
+
+  it('shows the labour the quote adds for loose material lines (TAK-0362)', async () => {
+    const { wrapper } = await mountQuote([line], { ...quote.installation, result: { ...result, loose: { amount_cents: 2292, minutes_hundredths: 2500 } } })
+    expect(wrapper.get('.qt-loose').text().replace(/\u00a0/g, ' ')).toMatch(/Arbeid van losse materiaalregels · 0,4 u.*€ 22,92/)
   })
 
   it('names the address of an Installatie quote "Werkadres" and of a Handel quote "Afleveradres" (TAK-0398)', async () => {

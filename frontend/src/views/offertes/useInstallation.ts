@@ -183,6 +183,26 @@ export function useInstallation(host: Host) {
     if (line.post !== null) line.post.parts = line.post.parts.filter((part) => part.key !== key)
   }
 
+  // --- Stock per article ---
+
+  /** Free stock per article in the posts (Melding: TAK-0361), asked once per article. */
+  const stock = reactive(new Map<string, number | null>())
+
+  watch(() => [...new Set(lines.value.flatMap((line) => line.post?.parts ?? []).map((part) => part.article_id))].filter((id) => id !== null).join(), () => {
+    if (!isInstallation.value || locked.value || !can('voorraad.inzien')) return
+    const unknown = lines.value.flatMap((line) => line.post?.parts ?? []).map((part) => part.article_id).filter((id) => id !== null && !stock.has(id)) as string[]
+    if (unknown.length === 0) return
+    for (const id of unknown) stock.set(id, null)
+    // Extra information: without an answer the quote works the same.
+    fetchArticleFacts(unknown, form.customer_id, 'installatie').then((facts) => {
+      for (const [id, fact] of facts) stock.set(id, fact.stock)
+    }).catch(() => { for (const id of unknown) stock.delete(id) })
+  })
+
+  function stockOf(part: PartForm): number | null {
+    return part.article_id === null ? null : (stock.get(part.article_id) ?? null)
+  }
+
   // --- Installation time per article ---
 
   /** Every place on this quote that shows the time of an article. */
@@ -481,7 +501,7 @@ export function useInstallation(host: Host) {
     draftInstallation: () => installationToSend(work, seesCrew.value),
     hasUnreadable: () => hasUnreadableInstallation(work, seesCrew.value),
     openPosts, togglePost, calcOf, addPost, addLabourPost, templateChoice, templateQuantity, addFromTemplate, copyPost, setPostKind, typeExpected, resetExpected,
-    addPart, addArticle, articleFields, removePart, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
+    addPart, addArticle, articleFields, removePart, stockOf, typeTime, saveTimeAsDefault, lacksTime, goToMissing, timeFieldId,
     selected, selectedParts, toggleSelected, placeOptions, place, movePart, splitPart, linkArticle, suggestPlaces,
     planChanges, planOpen, askPlanUpdate, confirmPlanUpdate,
     travelMessage, travelBusy, lookUpTravel, typeTravel, callOutLine, workAddress,
