@@ -443,7 +443,12 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame(['8071 AB', 'Dorpsstraat 12a', 'Nunspeet'], [$billing['postcode'], $billing['street'], $billing['city']]);
 
         // Another country has another form, and half an address is not filled in.
-        $this->assertSame('', data_get(self::drawn($this->visit('/afrekenen/?country=BE', [$session])->assertOk()), 'page.billing.street'));
+        $shipping = ShippingSettings::defaults();
+        $shipping['carriers']['dpd']['zones'][] = ['country' => 'BE', 'name' => 'België'] + $shipping['carriers']['dpd']['zones'][0];
+        app(ShippingSettings::class)->save($shipping);
+        foreach (['country', 'land'] as $name) {
+            $this->assertSame('', data_get(self::drawn($this->visit("/afrekenen/?$name=BE", [$session])->assertOk()), 'page.billing.street'), $name);
+        }
         $customer->forceFill(['address' => 'Dorpsstraat 12a'])->save();
         $this->assertSame('', data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.billing.street'));
     }

@@ -179,7 +179,7 @@ final class CheckoutPage
         if (! app(ShopVisitor::class)->orderingOn()) {
             return app(ShopFormPages::class)->notFound($request, '../');
         }
-        $known = in_array(strtoupper($query['country'] ?? ''), ['', 'NL'], true) ? self::knownAddress($who) : null;
+        $known = CheckoutView::country(app(ShippingSettings::class)->config(), $query) === 'NL' ? self::knownAddress($who) : null;
         // Priced for the address that is filled in (Wadden Islands), so the first click does not ask to confirm another total.
         $cart = self::cart($request, $who, $known === null ? null : ['country' => 'NL', 'postcode' => $known['postcode']]);
         if ($cart['lines'] === [] || ! $cart['ok']) {

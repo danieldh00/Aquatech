@@ -15,7 +15,7 @@ return new Guide(
         'Keur de retour goed en rond hem af in Retouren.',
     ],
     modules: ['webshop', 'webshop-bestellen'],
-    rights: ['verkooporders.bewerken', 'verkooporders.retour'],
+    rights: ['verkooporders.bewerken', 'verkooporders.retour', 'instellingen.bewerken'],
     settings: [
         'Een verzonden bestelling. Terugbetalen via Mollie werkt alleen met een Mollie-sleutel.',
     ],

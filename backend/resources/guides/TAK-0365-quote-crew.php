@@ -14,7 +14,7 @@ return new Guide(
         'Maak van de offerte met akkoord een werkorder en kijk naar "Ploeg per dag".',
     ],
     modules: ['offertes', 'werkorders', 'nacalculatie'],
-    rights: ['offertes.bewerken', 'gegevens.nacalculatie'],
+    rights: ['offertes.bewerken', 'werkorders.bewerken', 'gegevens.nacalculatie'],
     settings: [
         'Hulpen met kosten per uur en tempo, en "Kostprijs per uur": Beheer > Modules > Offertes: teksten en tarieven.',
     ],

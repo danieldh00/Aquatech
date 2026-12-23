@@ -13,8 +13,8 @@ return new Guide(
         'Verander het plan en klik op de offerte op "Bijwerken uit plan": alleen de verschillen komen over.',
         'Geef akkoord en maak de werkorder: de tekening staat erop.',
     ],
-    modules: ['offertes', 'beregening', 'plannen'],
-    rights: ['offertes.bewerken', 'plannen.inzien'],
+    modules: ['offertes', 'beregening', 'plannen', 'werkorders'],
+    rights: ['offertes.bewerken', 'plannen.bewerken', 'werkorders.bewerken'],
     settings: [
         'Een goedgekeurd plan met een stuklijst.',
     ],
