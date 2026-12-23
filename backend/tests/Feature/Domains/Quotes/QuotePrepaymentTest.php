@@ -316,6 +316,23 @@ final class QuotePrepaymentTest extends TestCase
         });
     }
 
+    public function test_the_confirmation_of_a_change_to_a_covered_order_names_no_payment(): void
+    {
+        $quote = $this->accepted($this->lines(), 12100);
+        $order = $this->order($quote);
+        $this->payDeposit($quote);
+        $this->assertSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+        $article = $this->shopArticle('PIJP-32', 1000);
+        Mail::fake();
+        $this->postJson('/api/webshop/orders/'.$order->id.'/changes', ['changes' => [['op' => 'add', 'code' => $article->code, 'qty' => 5]]])->assertOk();
+
+        Mail::assertQueued(OrderConfirmationMail::class, static function (OrderConfirmationMail $mail): bool {
+            $text = implode("\n", $mail->paragraphs);
+
+            return ! str_contains($text, 'je betaling') && str_contains($text, 'De aanbetaling op de offerte dekt deze bestelling') && preg_match('/later is toegevoegd \(\D*60,50\).*aparte factuur/u', $text) === 1;
+        });
+    }
+
     public function test_an_unpaid_deposit_is_asked_before_the_order(): void
     {
         app(Settings::class)->set('quoteProfile', ['companyName' => 'Algemeen BV', 'iban' => 'NL91ABNA0417164300']);
@@ -326,6 +343,10 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame([7100, false], [$how['amount_cents'], $how['online']]);
         $this->assertStringStartsWith('Betaal eerst de factuur van de aanbetaling', $how['transfer']);
         $this->assertStringContainsString('NL91ABNA0417164300', $how['transfer']);
+
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'Algemeen BV', 'iban' => '']);
+        $this->assertStringEndsWith('We sturen je daarvoor de betaalgegevens.', app(PrepaymentInstructions::class)->of($order)['transfer']);
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'Algemeen BV', 'iban' => 'NL91ABNA0417164300']);
 
         $this->payDeposit($quote);
         $how = app(PrepaymentInstructions::class)->of($order->refresh());

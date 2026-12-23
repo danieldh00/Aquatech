@@ -43,6 +43,7 @@ final class OrderConfirmationText
         $link = (string) $order['link'];
         $days = $order['cooling_off_days'];
         $prepay = $order['prepay'] ?? null;
+        $covered = ($order['received'] ?? false) && ($order['received_cents'] ?? null) === 0;
         $values = [
             'klant' => $order['name'],
             'nummer' => $order['number'],
@@ -60,6 +61,8 @@ final class OrderConfirmationText
         [$key, $body] = match (true) {
             $prepay !== null && $prepay['amount_cents'] <= 0 => ['confirmation_covered', self::BODY_COVERED],
             $prepay !== null => ['confirmation_prepaid', self::BODY_PREPAID],
+            // Nothing was received for an order that the deposit covered, also when lines were added later.
+            $covered => ['confirmation_covered', self::BODY_COVERED],
             $order['received'] ?? false => ['confirmation_received', self::BODY_RECEIVED],
             $order['paid'] => ['confirmation_paid', self::BODY_PAID],
             default => ['confirmation_account', self::BODY_ON_ACCOUNT],
@@ -71,7 +74,7 @@ final class OrderConfirmationText
             'subject' => MailTemplate::subject($text['subject'], $values),
             'paragraphs' => [
                 ...MailTemplate::paragraphs($text['body'], $values),
-                ...($added > 0 ? ['Voor wat na je betaling is toegevoegd ('.self::euro($added).') ontvang je een aparte factuur.'] : []),
+                ...($added > 0 ? ['Voor wat '.($covered ? 'later' : 'na je betaling').' is toegevoegd ('.self::euro($added).') ontvang je een aparte factuur.'] : []),
                 $legal,
             ],
         ];

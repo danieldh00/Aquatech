@@ -17,7 +17,7 @@ final class PrepaymentInstructions
     public function __construct(private readonly OrderAmountDue $due, private readonly InvoiceSettings $invoices, private readonly PaymentGateway $gateway, private readonly PaymentOptions $options) {}
 
     /**
-     * @return Instructions `transfer` is empty while no bank account is filled in; online needs a shop account.
+     * @return Instructions `transfer` is empty while no bank account is filled in and no deposit is open; online needs a shop account.
      */
     public function of(WebOrder $order): array
     {
@@ -34,9 +34,14 @@ final class PrepaymentInstructions
         // (Melding: TAK-0444).
         $depositFirst = $this->due->depositOpen($order);
 
+        $transfer = $iban === '' ? '' : 'Maak '.OrderConfirmationText::euro($cents).' over naar '.$iban.($payee === '' ? '' : ' ten name van '.$payee).', onder vermelding van '.$order->number.'.';
+        if ($depositFirst) {
+            $transfer = 'Betaal eerst de factuur van de aanbetaling op de offerte. Daarna betaal je deze bestelling. '.($transfer === '' ? 'We sturen je daarvoor de betaalgegevens.' : $transfer);
+        }
+
         return [
             'amount_cents' => $cents,
-            'transfer' => ($depositFirst ? 'Betaal eerst de factuur van de aanbetaling op de offerte. Daarna betaal je deze bestelling. ' : '').($iban === '' ? '' : 'Maak '.OrderConfirmationText::euro($cents).' over naar '.$iban.($payee === '' ? '' : ' ten name van '.$payee).', onder vermelding van '.$order->number.'.'),
+            'transfer' => $transfer,
             'online' => ! $depositFirst && $order->customer_id !== null && $this->options->onlineOn() && $this->gateway->available(),
         ];
     }
