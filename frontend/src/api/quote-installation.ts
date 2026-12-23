@@ -17,6 +17,8 @@ export type QuoteKind = (typeof QUOTE_KINDS)[number]
 /** What a quote is until the customer or the user says otherwise. */
 export const DEFAULT_KIND: QuoteKind = 'handel'
 export const QUOTE_KIND_LABELS: Record<QuoteKind, string> = { handel: 'Handel', installatie: 'Installatie' }
+/** The versions of a layout or text that exists per kind of sale (ADR 0175). */
+export const QUOTE_KIND_OPTIONS = QUOTE_KINDS.map((value) => ({ value, label: QUOTE_KIND_LABELS[value] }))
 
 /** The filter Soort of the lists of quotes, orders, work orders and invoices (Melding: TAK-0360). */
 export const KIND_FILTERS: { value: QuoteKind | ''; label: string }[] = [

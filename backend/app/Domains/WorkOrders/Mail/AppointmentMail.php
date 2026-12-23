@@ -2,6 +2,7 @@
 
 namespace App\Domains\WorkOrders\Mail;
 
+use App\Domains\Mail\ForSalesKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -16,7 +17,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class AppointmentMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use ForSalesKind, Queueable;
 
     public int $tries = 5;
 

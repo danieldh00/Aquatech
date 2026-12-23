@@ -8,6 +8,7 @@ use App\Domains\Planner\PlanDrawing;
 use App\Domains\Planner\PlanSummary;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Installation\PostContents;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 
 /**
  * The fields of a quote the API returns (ADR 0070), never the whole model. Quantities as decimal text, money in cents.
@@ -119,6 +120,8 @@ final class QuoteData
                 'total_cents' => is_int($acceptance['total_cents'] ?? null) ? $acceptance['total_cents'] : $quote->total_cents,
                 'options' => array_values(array_filter(is_array($acceptance['options'] ?? null) ? $acceptance['options'] : [], is_string(...))),
             ],
+            // False = the customer gets no general terms with this quote (the send dialog warns).
+            'terms_file_set' => QuoteTermsFiles::current($quote->kind) !== null,
             'locked' => $quote->isLocked(),
             'invoices' => array_map(static fn (array $invoice): array => [
                 'id' => $invoice['id'], 'number' => $invoice['number'], 'status' => $invoice['status'], 'kind' => $invoice['kind'],
@@ -132,7 +135,7 @@ final class QuoteData
     /**
      * What the customer sees through the public link.
      *
-     * @param  array<string, string|null>  $company
+     * @param  array<string, bool|string|null>  $company
      * @return array<string, mixed>
      */
     public static function public(Quote $quote, array $company): array
@@ -156,6 +159,7 @@ final class QuoteData
             'plan' => self::planInfo($quote),
             'intro' => $quote->intro,
             'terms' => $quote->terms,
+            'terms_file' => ($file = QuoteTermsFiles::of($quote)) === null ? null : ['name' => $file->name],
             'layout' => $quote->layout,
             'lines' => array_values(array_map(static fn (QuoteLine $line): array => self::line($quote, $line, false), $quote->lines->all())),
             'sections' => self::sections($quote->vat_breakdown['sections'] ?? []),

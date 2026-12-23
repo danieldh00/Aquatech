@@ -4,6 +4,8 @@ namespace Tests\Feature\Domains\Portal;
 
 use App\Domains\Klanten\Customer;
 use App\Domains\Locations\Locations;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\WorkOrders\WorkOrder;
@@ -181,6 +183,25 @@ final class CustomerPortalTest extends TestCase
         $this->assertIsArray($evidence);
         $this->assertSame('portaal', $evidence['via']);
         $this->assertSame($user->id, $evidence['user_id']);
+    }
+
+    public function test_the_terms_of_a_quote_only_for_own_quotes(): void
+    {
+        [$user, $customer] = $this->customerAccount();
+        [, $other] = $this->customerAccount('Ander');
+        $this->getJson('/api/portal/quotes/'.Str::uuid().'/terms')->assertUnauthorized();
+        $this->actingAs($this->admin);
+        $own = $this->quote($customer, 'verzonden');
+        $draft = $this->quote($customer, 'concept');
+        $foreign = $this->quote($other, 'verzonden');
+
+        $this->actingAs($user)->getJson('/api/portal/quotes/'.$own.'/terms')->assertNotFound();
+        foreach (Quote::KINDS as $kind => $label) {
+            app(QuoteTermsFiles::class)->store($kind, 'voorwaarden.pdf', '%PDF-1.4 '.$label, $this->admin->id);
+        }
+        $this->assertStringStartsWith('%PDF-1.4', (string) $this->get('/api/portal/quotes/'.$own.'/terms')->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent());
+        $this->getJson('/api/portal/quotes/'.$draft.'/terms')->assertNotFound();
+        $this->getJson('/api/portal/quotes/'.$foreign.'/terms')->assertNotFound();
     }
 
     public function test_invoice_pdf_only_for_own_final_invoices(): void

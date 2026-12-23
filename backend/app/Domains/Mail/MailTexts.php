@@ -2,6 +2,7 @@
 
 namespace App\Domains\Mail;
 
+use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 use Illuminate\Container\Container;
 
@@ -12,6 +13,9 @@ use Illuminate\Container\Container;
  */
 final class MailTexts
 {
+    /** Key of the Installatie version of a template that follows the kind of sale. */
+    public const string INSTALLATION_SUFFIX = '_installatie';
+
     public const int SUBJECT_MAX = 200;
 
     public const int BODY_MAX = 5000;
@@ -31,25 +35,53 @@ final class MailTexts
             return $default;
         }
 
-        return app(self::class)->get($key) ?? $default;
+        $own = app(self::class)->get($key);
+
+        return $own === null ? $default : self::fill($own, $default);
     }
 
     /**
-     * The own text of one template, or null when it was never changed.
+     * The text of a mail that follows the kind of sale (ADR 0175): the own text of Installatie, else the text of Handel.
+     *
+     * @param  string|null  $kind  handel or installatie
+     * @param  array{subject: string, body: string}  $default
+     * @return array{subject: string, body: string}
+     */
+    public static function resolveForKind(string $key, ?string $kind, array $default): array
+    {
+        $trade = self::resolve($key, $default);
+
+        return $kind === DocumentLayout::INSTALLATION ? self::resolve($key.self::INSTALLATION_SUFFIX, $trade) : $trade;
+    }
+
+    /**
+     * An own text with the default in the part that was not changed.
+     *
+     * @param  array{subject: string, body: string}  $own
+     * @param  array{subject: string, body: string}  $default
+     * @return array{subject: string, body: string}
+     */
+    public static function fill(array $own, array $default): array
+    {
+        return ['subject' => $own['subject'] !== '' ? $own['subject'] : $default['subject'], 'body' => $own['body'] !== '' ? $own['body'] : $default['body']];
+    }
+
+    /**
+     * The own text of one template, or null when it was never changed. An empty part follows the default (`fill`).
      *
      * @return array{subject: string, body: string}|null
      */
     public function get(string $key): ?array
     {
         $own = $this->settings->array('mailTemplates')[$key] ?? null;
-        if (! is_array($own) || ! is_string($own['subject'] ?? null) || ! is_string($own['body'] ?? null) || trim($own['subject']) === '' || trim($own['body']) === '') {
+        if (! is_array($own) || ! is_string($own['subject'] ?? null) || ! is_string($own['body'] ?? null) || trim($own['subject'].$own['body']) === '') {
             return null;
         }
 
         return ['subject' => $own['subject'], 'body' => $own['body']];
     }
 
-    /** Stores the own text of one template. */
+    /** Stores the own text of one template; an empty part keeps following the default. */
     public function save(string $key, string $subject, string $body): void
     {
         $all = $this->settings->array('mailTemplates');

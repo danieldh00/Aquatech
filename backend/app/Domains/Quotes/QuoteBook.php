@@ -8,6 +8,7 @@ use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Installation\PostContents;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -314,11 +315,15 @@ final class QuoteBook
                 ...array_filter([PostContents::of($line->installation, $line->description)])];
         }
 
+        // The customer agrees to the terms on the screen: another file is another quote. Without a file the version stays as it was.
+        $terms = QuoteTermsFiles::current($quote->kind);
+
         return hash('sha256', (string) json_encode([
             $quote->number, $quote->title, $quote->quote_date->toDateString(), $quote->valid_until->toDateString(), $quote->customer,
             $quote->delivery_same, $quote->delivery_address, $quote->intro, $quote->terms, $quote->discount_type, $quote->discount_bp,
             $quote->discount_cents, $quote->discount_note, $quote->payment_days, $quote->language, $quote->vat_reverse_charge,
             $quote->layout, $quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $lines,
+            ...($terms === null ? [] : [$terms->content_hash]),
         ]));
     }
 

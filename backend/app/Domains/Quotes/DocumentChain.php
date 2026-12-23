@@ -4,6 +4,7 @@ namespace App\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Quotes\Http\QuoteAccess;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\WorkOrders\WorkOrder;
@@ -36,6 +37,25 @@ final class DocumentChain
     public static function mayOpen(User $user, string $kind): bool
     {
         return array_any(self::RIGHTS[$kind] ?? [], $user->hasRight(...));
+    }
+
+    /**
+     * The general terms the customer accepted with the quote behind this document (ADR 0175): which version and when. The
+     * file itself opens with the right for quotes. Only after `of` found the document.
+     *
+     * @return array{id: string|null, version: int, name: string, accepted_at: string|null}|null
+     */
+    public function acceptedTerms(string $kind, string $id, User $user): ?array
+    {
+        $quoteId = $this->start($kind, $id, $user)[0] ?? null;
+        $quote = $quoteId === null ? null : Quote::query()->select(['id', 'acceptance'])->whereKey($quoteId)->whereNull('deleted_at')->first();
+        $terms = $quote === null ? null : QuoteTermsFiles::accepted($quote);
+        if ($quote === null || $terms === null) {
+            return null;
+        }
+        $at = $quote->acceptance['at'] ?? null;
+
+        return ['id' => self::mayOpen($user, 'quote') ? $terms['id'] : null, 'version' => $terms['version'], 'name' => $terms['name'], 'accepted_at' => is_string($at) ? $at : null];
     }
 
     /**

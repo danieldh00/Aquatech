@@ -11,6 +11,12 @@ final class MailLogo
 {
     public static function url(string $hash): string
     {
-        return rtrim(config()->string('app.url'), '/').'/api/mail-logo/'.$hash.'.png';
+        return rtrim(config()->string('app.url'), '/').self::path($hash);
+    }
+
+    /** The address on the app itself, for a page of the app. */
+    public static function path(string $hash): string
+    {
+        return '/api/mail-logo/'.$hash.'.png';
     }
 }

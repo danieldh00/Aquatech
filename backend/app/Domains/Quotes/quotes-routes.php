@@ -21,6 +21,7 @@ use App\Domains\Quotes\Http\QuotePlanUpdateController;
 use App\Domains\Quotes\Http\QuoteSettingsController;
 use App\Domains\Quotes\Http\QuoteStatusController;
 use App\Domains\Quotes\Http\QuoteTemplatesController;
+use App\Domains\Quotes\Http\QuoteTermsFilesController;
 use App\Domains\Quotes\Http\SaveInstallTimeController;
 use App\Domains\Quotes\Http\SendQuoteController;
 use App\Domains\Quotes\Http\ShareQuoteController;
@@ -29,6 +30,7 @@ use App\Domains\Quotes\Http\StoreQuoteController;
 use App\Domains\Quotes\Http\StoreQuoteFromPlanController;
 use App\Domains\Quotes\Http\TravelTimeController;
 use App\Domains\Quotes\Http\UpdateQuoteController;
+use App\Domains\Quotes\Quote;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -42,6 +44,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
     Route::put('/settings', [QuoteSettingsController::class, 'update'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.settings.update');
+    Route::get('/terms-files', [QuoteTermsFilesController::class, 'index'])->name('quotes.terms-files');
+    Route::post('/terms-files/{kind}', [QuoteTermsFilesController::class, 'store'])->whereIn('kind', array_keys(Quote::KINDS))->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.terms-files.store');
+    Route::get('/terms-files/{file}', [QuoteTermsFilesController::class, 'show'])->whereUuid('file')->name('quotes.terms-files.show');
     Route::get('/templates', [QuoteTemplatesController::class, 'index'])->name('quotes.templates');
     Route::put('/templates', [QuoteTemplatesController::class, 'save'])->middleware('module:offertesjablonen')->name('quotes.templates.save');
     Route::delete('/templates/{template}', [QuoteTemplatesController::class, 'destroy'])->middleware('module:offertesjablonen')->name('quotes.templates.destroy');
@@ -98,6 +103,7 @@ Route::middleware(['throttle:60,1,offerte-openbaar', 'module:offertes'])->prefix
     Route::get('/', [PublicQuoteController::class, 'show'])->name('public-quote.show');
     Route::post('/preview', [PublicQuoteController::class, 'preview'])->name('public-quote.preview');
     Route::get('/pdf', [PublicQuoteController::class, 'pdf'])->name('public-quote.pdf');
+    Route::get('/terms', [PublicQuoteController::class, 'terms'])->name('public-quote.terms');
 });
 Route::middleware(['throttle:10,1,offerte-reactie', 'module:offertes'])->prefix('public/quote')->group(function (): void {
     Route::post('/respond', [PublicQuoteController::class, 'respond'])->name('public-quote.respond');

@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -143,6 +144,10 @@ final class QuoteFlow
             if ($answer === Quote::ACCEPTED && $locked->isExpired()) {
                 throw QuoteRefused::text('expired');
             }
+            if ($answer === Quote::ACCEPTED) {
+                // The version that is checked below must be the one the evidence names.
+                QuoteTermsFiles::lock($locked->kind);
+            }
             $full = $this->book->fresh($locked->id);
             if ($answer === Quote::ACCEPTED && $input['version'] !== QuoteBook::version($full)) {
                 throw QuoteRefused::text('changed');
@@ -168,6 +173,7 @@ final class QuoteFlow
                     'user_id' => $who['user_id'] ?? null,
                     'ip' => mb_substr($who['ip'], 0, 64), 'user_agent' => mb_substr($who['user_agent'], 0, 300),
                     'signature' => $answer === Quote::ACCEPTED ? $input['signature'] : null, 'terms_accepted' => $answer === Quote::ACCEPTED,
+                    'terms_file' => $answer === Quote::ACCEPTED ? $this->termsEvidence($full) : null,
                     'reason' => $answer === Quote::REJECTED ? trim(mb_substr((string) $input['reason'], 0, 1000)) : null,
                 ]),
             ])->save();
@@ -220,6 +226,18 @@ final class QuoteFlow
             'followup_count' => 0, 'followup_at' => null,
             'status' => DB::raw("CASE WHEN status = 'concept' THEN 'verzonden' ELSE status END"),
         ]);
+    }
+
+    /**
+     * The version of the general terms the customer agreed to; null when none is set for this kind of quote.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function termsEvidence(Quote $quote): ?array
+    {
+        $file = QuoteTermsFiles::current($quote->kind);
+
+        return $file === null ? null : [...QuoteTermsFiles::view($file), 'hash' => $file->content_hash];
     }
 
     /**

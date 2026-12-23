@@ -6,7 +6,7 @@ import { helperForm, helpersToSend, type HelperForm } from './installation-form'
 
 /** The quote settings as the text in the fields, and back. */
 
-export interface QuoteTexts { title: string; intro: string; terms: string; mail_subject: string; mail_text: string }
+export interface QuoteTexts { title: string; intro: string; terms: string; mail_subject: string; mail_text: string; terms_line: string }
 
 export interface QuoteSettingsForm {
   number_prefix: string
@@ -41,10 +41,10 @@ export function settingsForm(source: QuoteSettings): QuoteSettingsForm {
     vat_rate: String(source.vat_rate),
     call_out: centsToInput(source.call_out_cents),
     deposit_invoice: source.deposit_invoice,
-    installation: { title: source.title, intro: source.intro ?? '', terms: source.terms ?? '', mail_subject: source.mail_subject ?? '', mail_text: source.mail_text ?? '' },
+    installation: { title: source.title, intro: source.intro ?? '', terms: source.terms ?? '', mail_subject: source.mail_subject ?? '', mail_text: source.mail_text ?? '', terms_line: source.terms_line ?? '' },
     trade: {
       title: source.trade_title, intro: source.trade_intro ?? '', terms: source.trade_terms ?? '',
-      mail_subject: source.trade_mail_subject ?? '', mail_text: source.trade_mail_text ?? '',
+      mail_subject: source.trade_mail_subject ?? '', mail_text: source.trade_mail_text ?? '', terms_line: source.trade_terms_line ?? '',
     },
     departure_address: source.departure_address,
     km_rate: centsToInput(source.km_rate_cents),
@@ -90,6 +90,8 @@ export function settingsToSend(form: QuoteSettingsForm): QuoteSettings {
     trade_terms: trade.terms || null,
     trade_mail_subject: trade.mail_subject || null,
     trade_mail_text: trade.mail_text || null,
+    terms_line: installation.terms_line,
+    trade_terms_line: trade.terms_line,
     departure_address: form.departure_address,
     km_rate_cents: inputToCents(form.km_rate) ?? null,
     travel_rate_cents: inputToCents(form.travel_rate) ?? null,

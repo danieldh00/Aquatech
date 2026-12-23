@@ -105,7 +105,7 @@ final class WebReturnCreditor
                 $credits[] = $credit;
             }
         }
-        $rest = array_keys(array_merge(...array_values(array_map(array_filter(...), $wanted))));
+        $rest = array_keys(array_replace([], ...array_values(array_map(array_filter(...), $wanted))));
         if ($rest !== []) {
             Log::warning('Retour niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['return' => $return->number, 'codes' => $rest]);
         }

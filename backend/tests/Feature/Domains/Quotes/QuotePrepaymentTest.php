@@ -90,6 +90,19 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame([$order->excl_cents, $order->vat_cents, 1246], array_values(Invoice::query()->where('web_order_id', $order->id)->sole()->only(['excl_cents', 'vat_cents', 'total_cents'])));
     }
 
+    public function test_the_payment_instruction_names_the_account_of_the_kind_of_quote(): void
+    {
+        $quote = $this->accepted($this->lines(), null);
+        $order = $this->order($quote);
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'Algemeen BV', 'iban' => 'NL91ABNA0417164300']);
+        app(Settings::class)->set('documentLayoutInstallation', ['companyName' => 'Tuinaanleg Test', 'companyIban' => 'NL02RABO0123456789']);
+
+        foreach (['installatie' => 'NL02RABO0123456789 ten name van Tuinaanleg Test', 'handel' => 'NL91ABNA0417164300 ten name van Aquatech Nederland'] as $kind => $account) {
+            DB::table('quotes')->where('id', $quote)->update(['kind' => $kind]);
+            $this->assertStringContainsString($account, app(PrepaymentInstructions::class)->of($order)['transfer']);
+        }
+    }
+
     public function test_an_unpaid_deposit_comes_first_and_then_comes_off_one_order_only(): void
     {
         $quote = $this->accepted($this->lines(), 5000);

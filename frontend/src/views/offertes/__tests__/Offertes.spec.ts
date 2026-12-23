@@ -465,16 +465,30 @@ describe('Offertes', () => {
     const settings = {
       number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21,
       call_out_cents: 0, intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
-      title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null,
+      title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null, terms_line: null, trade_terms_line: null,
       departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
     }
-    const calls = stubFetch({ 'GET /api/quotes/settings': [200, settings], 'PUT /api/quotes/settings': [200, settings] })
+    const calls = stubFetch({
+      'GET /api/quotes/settings': [200, settings], 'PUT /api/quotes/settings': [200, settings],
+      'GET /api/quotes/terms-files': [200, { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 1, name: 'Voorwaarden.pdf', uploaded_at: null } } }],
+      'POST /api/quotes/terms-files/installatie': [201, { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 2, name: 'Voorwaarden-nieuw.pdf', uploaded_at: null } } }],
+    })
     const wrapper = mount(OfferteInstellingenView, { attachTo: document.body, global: { plugins: [await router('/offertes/instellingen')], stubs: { RouterLink: true } } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()
     expect(calls).toContain('PUT /api/quotes/settings')
     expect(wrapper.text()).toContain('Opgeslagen.')
+
+    // The general terms per kind are stored at once, apart from the save button (Melding: TAK-0400).
+    expect(wrapper.text()).toContain('Nog geen bestand.')
+    const field = wrapper.get<HTMLInputElement>('input[aria-label="Algemene voorwaarden (PDF) installatie"]')
+    Object.defineProperty(field.element, 'files', { value: [new File(['%PDF-'], 'Voorwaarden-nieuw.pdf', { type: 'application/pdf' })] })
+    await field.trigger('change')
+    await flushPromises()
+    expect(calls).toContain('POST /api/quotes/terms-files/installatie')
+    expect(wrapper.text()).toContain('Voorwaarden-nieuw.pdf')
+    expect(wrapper.text()).toContain('versie 2')
   })
 
   it('says at the field that a quantity cannot be read, saves nothing, and reads "1.250" as a thousand', async () => {

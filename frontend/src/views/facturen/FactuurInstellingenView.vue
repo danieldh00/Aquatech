@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { fetchInvoiceSettings, saveInvoiceSettings, type InvoiceSettings } from '@/api/invoices'
+import { QUOTE_KIND_OPTIONS, type QuoteKind } from '@/api/quote-installation'
+import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -51,6 +53,8 @@ const form = reactive({
   auto_send: false,
   mail_subject: '',
   mail_text: '',
+  installation_mail_subject: '',
+  installation_mail_text: '',
   web_orders: true,
   web_orders_finalize: true,
   supplement_pay_link_from_cents: '',
@@ -60,6 +64,7 @@ const form = reactive({
 })
 const categories = ref<{ key: string; label: string; name: string; account: string }[]>([])
 const profile = reactive<Record<string, string>>({})
+const mailKind = ref<QuoteKind>('handel')
 const submit = useSubmit()
 
 const ready = computed(() => loaded.value !== null)
@@ -74,6 +79,8 @@ function fill(source: InvoiceSettings): void {
   form.auto_send = settings.auto_send
   form.mail_subject = settings.mail_subject
   form.mail_text = settings.mail_text
+  form.installation_mail_subject = settings.installation_mail_subject
+  form.installation_mail_text = settings.installation_mail_text
   form.web_orders = settings.web_orders
   form.web_orders_finalize = settings.web_orders_finalize
   form.supplement_pay_link_from_cents = settings.supplement_pay_link_from_cents === null ? '' : String(settings.supplement_pay_link_from_cents / 100).replace('.', ',')
@@ -251,7 +258,15 @@ async function save(): Promise<void> {
             >
             Conceptfactuur klaarzetten zodra een werkorder op Gereed gaat (uren en materiaal; je controleert hem zelf)
           </label>
-          <UiFormGrid :columns="2">
+          <ChoiceSwitch
+            v-model="mailKind"
+            label="Factuurmail voor"
+            :options="QUOTE_KIND_OPTIONS"
+          />
+          <UiFormGrid
+            v-if="mailKind === 'handel'"
+            :columns="2"
+          >
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Onderwerp"
@@ -271,6 +286,36 @@ async function save(): Promise<void> {
               <UiTextarea
                 :id="id"
                 v-model="form.mail_text"
+                :described-by="describedBy"
+                :rows="6"
+              />
+            </UiField>
+          </UiFormGrid>
+          <UiFormGrid
+            v-else
+            :columns="2"
+          >
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Onderwerp"
+              hint="Leeg = het onderwerp van Handel."
+              :error="submit.fieldError('settings.installation_mail_subject')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.installation_mail_subject"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst"
+              hint="Leeg = de tekst van Handel."
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.installation_mail_text"
                 :described-by="describedBy"
                 :rows="6"
               />

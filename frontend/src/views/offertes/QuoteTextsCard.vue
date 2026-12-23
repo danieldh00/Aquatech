@@ -8,7 +8,7 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import type { QuoteTexts } from './settings-form'
 
 /** The texts of one kind of quote: title of the document, intro, terms and the mail (Melding: TAK-0360). */
-defineProps<{ title: string; fieldError: (field: keyof QuoteTexts) => string | undefined }>()
+defineProps<{ title: string; mailFollows?: string; fieldError: (field: keyof QuoteTexts) => string | undefined }>()
 const texts = defineModel<QuoteTexts>({ required: true })
 </script>
 
@@ -30,6 +30,7 @@ const texts = defineModel<QuoteTexts>({ required: true })
       <UiField
         v-slot="{ id, describedBy, invalid }"
         label="Onderwerp van de mail"
+        :hint="mailFollows ? `Leeg = het onderwerp van ${mailFollows}.` : undefined"
         :error="fieldError('mail_subject')"
       >
         <UiInput
@@ -55,6 +56,7 @@ const texts = defineModel<QuoteTexts>({ required: true })
       <UiField
         v-slot="{ id, describedBy, invalid }"
         label="Tekst van de mail"
+        :hint="mailFollows ? `Leeg = de tekst van ${mailFollows}.` : undefined"
         :error="fieldError('mail_text')"
       >
         <UiTextarea
@@ -78,6 +80,21 @@ const texts = defineModel<QuoteTexts>({ required: true })
           :rows="5"
         />
       </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Regel over de algemene voorwaarden"
+        hint="Onderaan de PDF, alleen als er een bestand is. {bedrijf} = de naam bij deze soort."
+        :error="fieldError('terms_line')"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="texts.terms_line"
+          :described-by="describedBy"
+          :invalid="invalid"
+          :rows="5"
+        />
+      </UiField>
     </UiFormGrid>
+    <slot />
   </UiCard>
 </template>

@@ -30,7 +30,7 @@ defineProps<{ page: Extract<AccountPageContent, { kind: 'quotes' | 'quote' }> }>
       <h2 class="full">Akkoord, bestellen</h2>
       <label class="full">Ander {{ page.workAddress ? 'werkadres' : 'afleveradres' }} (leeg laten voor het adres van de offerte) <textarea name="delivery_address" rows="3" maxlength="400" placeholder="Straat en huisnummer&#10;Postcode en plaats"></textarea></label>
       <label class="full">Projectnaam of notitie voor deze bestelling <input type="text" name="project_note" maxlength="300"></label>
-      <label class="full"><input type="checkbox" name="terms" value="ja" required> Ik ga akkoord met deze offerte en de voorwaarden.</label>
+      <label class="full"><input type="checkbox" name="terms" value="ja" required> <template v-if="page.termsFile">Ik ga akkoord met deze offerte en met de <a href="voorwaarden.pdf">algemene voorwaarden</a>.</template><template v-else>Ik ga akkoord met deze offerte en de voorwaarden.</template></label>
       <p class="form-actions full"><button class="button" type="submit">Akkoord, bestellen</button></p>
     </form>
     <p><a href="../">Alle offertes</a></p></section>
