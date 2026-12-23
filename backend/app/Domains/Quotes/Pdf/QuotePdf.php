@@ -11,6 +11,7 @@ use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
 use App\Support\Pdf\PdfDocument;
+use Carbon\CarbonImmutable;
 
 /**
  * The PDF of a quote in the house style (ADR 0070): address block and quote details, the lines per section, the totals
@@ -168,7 +169,7 @@ final class QuotePdf
             $this->pdf->text(Quote::SECTIONS[$section], self::LEFT + 4, $this->top, 9.5, true, $this->primary);
             $this->top += 15;
             foreach ($bySection[$section] as $line) {
-                $this->line($line, ! $totalOnly || $line->optional);
+                $this->line($quote, $line);
             }
             if ($totalOnly && isset($sectionTotals[$section])) {
                 $this->ensure(16, true);
@@ -181,7 +182,7 @@ final class QuotePdf
         $this->top += 6;
     }
 
-    private function line(QuoteLine $line, bool $withPrice): void
+    private function line(Quote $quote, QuoteLine $line): void
     {
         $label = $line->description.($line->code !== null && $line->code !== '' ? ' ('.$line->code.')' : '');
         if ($line->optional) {
@@ -197,7 +198,7 @@ final class QuotePdf
         $at = $this->columns();
         $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), $at['qty'], $this->top, 9, false, $color, 'right');
         $this->pdf->text((string) $line->unit, $at['unit'], $this->top, 9, false, $color);
-        if ($withPrice) {
+        if ($quote->showsPriceOf($line)) {
             $this->pdf->text(self::money($line->unit_price_cents), $at['price'], $this->top, 9, false, $color, 'right');
             if ($this->discountColumns) {
                 $has = LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents);
@@ -207,7 +208,7 @@ final class QuotePdf
             }
             $this->pdf->text(self::money($line->amount_cents), self::RIGHT - 4, $this->top, 9, false, $color, 'right');
         }
-        $this->pdf->text($line->vat_rate.'%', $at['vat'], $this->top, 9, false, $color, 'right');
+        $this->pdf->text($quote->vatRateOf($line).'%', $at['vat'], $this->top, 9, false, $color, 'right');
         $this->top += $height;
         $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);
     }
@@ -274,7 +275,7 @@ final class QuotePdf
         }
         $name = is_string($acceptance['name'] ?? null) ? $acceptance['name'] : '';
         $at = is_string($acceptance['at'] ?? null) ? $acceptance['at'] : '';
-        $date = $at !== '' ? $this->day(substr($at, 0, 10)) : '';
+        $date = $at !== '' ? $this->day(CarbonImmutable::parse($at)->setTimezone('Europe/Amsterdam')->toDateString()) : '';
         $accepted = ($acceptance['answer'] ?? null) === Quote::ACCEPTED;
         $this->ensure(90);
         $this->box($this->t($accepted ? 'accepted' : 'rejected', ['name' => $name, 'date' => $date]));

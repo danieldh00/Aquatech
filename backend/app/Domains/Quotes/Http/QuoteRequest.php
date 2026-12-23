@@ -104,7 +104,8 @@ class QuoteRequest extends FormRequest
             'deposit' => ['nullable', 'array:on,type,bp,cents'],
             'deposit.on' => ['nullable', 'boolean'],
             'deposit.type' => ['nullable', Rule::in(['pct', 'amount'])],
-            'deposit.bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            // The range counts only while the percentage does; else the field holds what the screen left in it.
+            'deposit.bp' => ['nullable', 'integer', ...($this->boolean('deposit.on') && $this->input('deposit.type') !== 'amount' ? ['min:'.QuoteBook::MIN_DEPOSIT_BP, 'max:'.QuoteBook::MAX_DEPOSIT_BP] : ['min:0', 'max:10000'])],
             'deposit.cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'plan_id' => ['nullable', 'uuid'],
             'plan_title' => ['nullable', 'string', 'max:200'],
@@ -152,6 +153,16 @@ class QuoteRequest extends FormRequest
 
         // What someone does not see, that person does not change: the crew stays as it is stored.
         return array_filter($rules, fn (string $name): bool => ! str_starts_with($name, 'installation.own_crew') || ! SensitiveData::hides(SensitiveData::COSTING, $this->user()), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        $range = 'Vul een aanbetaling in van '.intdiv(QuoteBook::MIN_DEPOSIT_BP, 100).' tot en met '.intdiv(QuoteBook::MAX_DEPOSIT_BP, 100).'%.';
+
+        return ['deposit.bp.min' => $range, 'deposit.bp.max' => $range];
     }
 
     /**
@@ -291,12 +302,11 @@ class QuoteRequest extends FormRequest
             'deposit_type' => self::text($deposit['type'] ?? null),
             'deposit_bp' => is_int($deposit['bp'] ?? null) ? $deposit['bp'] : null,
             'deposit_cents' => is_int($deposit['cents'] ?? null) ? $deposit['cents'] : null,
-            'plan_id' => self::text($input['plan_id'] ?? null),
-            'plan_title' => self::text($input['plan_title'] ?? null),
             'lines' => $lines,
         ];
-        // Intro and terms only when sent: a new quote without them gets the default texts.
-        foreach (['intro', 'terms'] as $field) {
+        // Intro and terms only when sent: a new quote without them gets the default texts. The plan only when sent: a save without it
+        // keeps the plan the quote was made from.
+        foreach (['intro', 'terms', 'plan_id', 'plan_title'] as $field) {
             if ($this->has($field)) {
                 $draft[$field] = self::text($input[$field] ?? null);
             }

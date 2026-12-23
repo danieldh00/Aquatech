@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\InvoiceRefused;
@@ -54,6 +55,9 @@ final class QuoteInvoicer
             $existing = $this->quoteInvoices->forQuote($locked->id);
             self::refuseSecondFinal($existing);
             $final = $this->finalDraft($this->book->fresh($locked->id));
+            if (array_all($final['draft']['lines'] ?? [], static fn (array $line): bool => ($line['is_deposit'] ?? false) === true)) {
+                throw QuoteRefused::text('nothing_to_invoice');
+            }
 
             return $this->invoices->create($final['draft'], $final['links'], $userId)->id;
         });
@@ -85,7 +89,8 @@ final class QuoteInvoicer
     }
 
     /**
-     * Refuses when the quote already has a final invoice (any status) that is not credited.
+     * Refuses when the quote already has a final invoice (any status) that is not credited, or a deposit invoice that is
+     * still a draft: that deposit would not be deducted and could be sent afterwards.
      *
      * @param  list<QuoteInvoice>  $existing
      *
@@ -96,6 +101,11 @@ final class QuoteInvoicer
         foreach ($existing as $invoice) {
             if ($invoice['kind'] === 'factuur' && ! $invoice['deposit'] && ! $invoice['credited']) {
                 throw QuoteRefused::text('already_invoiced');
+            }
+        }
+        foreach ($existing as $invoice) {
+            if ($invoice['kind'] === 'factuur' && $invoice['deposit'] && ! $invoice['credited'] && $invoice['status'] === Invoice::DRAFT) {
+                throw QuoteRefused::text('deposit_draft');
             }
         }
     }
@@ -122,12 +132,13 @@ final class QuoteInvoicer
             if ($withOrders && $quantity <= 0) {
                 continue;
             }
+            $rate = $full->vatRateOf($line);
             $lines[] = [
                 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
                 'quantity_hundredths' => $withOrders ? $quantity : $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
-                'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+                'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
             ];
-            $base[$line->vat_rate] = ($base[$line->vat_rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
+            $base[$rate] = ($base[$rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
         }
         // A quote without orders deducts every open deposit as before; next to orders never more than this invoice holds.
         $open = $this->deposits->open($full->id);
@@ -189,7 +200,8 @@ final class QuoteInvoicer
 
     /**
      * After an acceptance: the deposit invoice, made final and mailed to the customer (as in the old app). Only with the
-     * setting on, the module part "Aanbetalingsfactuur automatisch versturen bij akkoord" on (it needs Facturen), a deposit on the quote and no invoice yet. Safe to run twice.
+     * setting on, the module part "Aanbetalingsfactuur automatisch versturen bij akkoord" on (it needs Facturen), a deposit on the quote and no other invoice yet. A second try goes on where the first one stopped: a draft is made
+     * final, a final one that was never sent is sent.
      */
     public function afterAccepted(string $quoteId, ?User $actor): void
     {
@@ -200,16 +212,19 @@ final class QuoteInvoicer
         if ($quote === null || $quote->status !== Quote::ACCEPTED || QuoteBook::depositAmount($quote) <= 0) {
             return;
         }
-        foreach ($this->quoteInvoices->forQuote($quote->id) as $invoice) {
-            if ($invoice['kind'] === 'factuur' && ! $invoice['credited']) {
-                return;
+        $invoiceId = null;
+        foreach ($this->quoteInvoices->forQuote($quote->id) as $existing) {
+            if ($existing['kind'] === 'factuur' && ! $existing['credited']) {
+                if (! $existing['deposit']) {
+                    return;
+                }
+                $invoiceId = $existing['id'];
             }
         }
-        $invoiceId = $this->depositInvoice($quote, $actor?->id);
-        $invoice = $this->invoices->fresh($invoiceId);
-        $final = $this->lifecycle->finalize($invoice, $actor);
+        $invoice = $this->invoices->fresh($invoiceId ?? $this->depositInvoice($quote, $actor?->id));
+        $final = $invoice->isDraft() ? $this->lifecycle->finalize($invoice, $actor) : $invoice;
         $to = (string) ($final->customer['email'] ?? '');
-        if ($to !== '' && $this->sender->canSend()) {
+        if ($final->sent_at === null && $to !== '' && $this->sender->canSend()) {
             $this->sender->send($final, $to, null, null, $actor);
         }
     }

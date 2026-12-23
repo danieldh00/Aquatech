@@ -7,6 +7,7 @@ use App\Domains\Quotes\Installation\ArticleFacts;
 use App\Domains\Quotes\Installation\InstallationChoices;
 use App\Domains\Quotes\Installation\InstallationTemplates;
 use App\Domains\Quotes\QuoteData;
+use App\Domains\Team\SensitiveData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -43,7 +44,7 @@ final class InstallationTemplatesController
 
     public function save(InstallationTemplateRequest $request, InstallationTemplates $templates, AuditLog $audit): JsonResponse
     {
-        $saved = $templates->save($request->template());
+        $saved = $templates->save($request->template(), keepPrices: SensitiveData::hides(SensitiveData::PROJECT, $request->user()));
         if ($saved === null) {
             throw ValidationException::withMessages(['template.name' => 'Er is al een sjabloon met deze naam, of de lijst is vol (hoogstens '.InstallationTemplates::MAX_TEMPLATES.').']);
         }

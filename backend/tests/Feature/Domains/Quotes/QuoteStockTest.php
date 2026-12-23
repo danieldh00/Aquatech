@@ -92,12 +92,9 @@ final class QuoteStockTest extends TestCase
         $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated();
 
         // The work order reserves the material; the quote invoice does not take it out of stock a second time.
-        $invoice = $this->postJson('/api/quotes/'.$id.'/invoice');
-        if ($invoice->status() === 201) {
-            $invoiceId = $invoice->json('invoice_id');
-            $this->assertIsString($invoiceId);
-            $this->postJson('/api/invoices/'.$invoiceId.'/finalize')->assertOk();
-        }
+        $invoiceId = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoiceId);
+        $this->postJson('/api/invoices/'.$invoiceId.'/finalize')->assertOk();
         $this->assertSame(10.0, $this->onHand($article->id));
         $this->assertSame(0, DB::table('stock_movements')->where('article_id', $article->id)->where('source', 'like', 'factuur:%')->count());
     }

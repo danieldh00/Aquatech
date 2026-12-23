@@ -96,7 +96,7 @@ final class QuoteData
             'vat_cents' => $quote->vat_cents,
             'vat' => $quote->vat_breakdown['vat'] ?? [],
             'sections' => self::sections($quote->vat_breakdown['sections'] ?? []),
-            'lines' => array_values(array_map(static fn (QuoteLine $line): array => self::line($line, true, true), $quote->lines->all())),
+            'lines' => array_values(array_map(static fn (QuoteLine $line): array => self::line($quote, $line, true), $quote->lines->all())),
             'installation' => self::installation($quote),
             'share' => [
                 'active' => $quote->share_hash !== null,
@@ -136,7 +136,6 @@ final class QuoteData
      */
     public static function public(Quote $quote, array $company): array
     {
-        $totalOnly = $quote->layout === 'totaal';
         $acceptance = $quote->acceptance;
 
         return [
@@ -156,7 +155,7 @@ final class QuoteData
             'intro' => $quote->intro,
             'terms' => $quote->terms,
             'layout' => $quote->layout,
-            'lines' => array_values(array_map(static fn (QuoteLine $line): array => self::line($line, false, ! $totalOnly || $line->optional), $quote->lines->all())),
+            'lines' => array_values(array_map(static fn (QuoteLine $line): array => self::line($quote, $line, false), $quote->lines->all())),
             'sections' => self::sections($quote->vat_breakdown['sections'] ?? []),
             'discount_type' => $quote->discount_type,
             'discount_bp' => $quote->discount_bp,
@@ -183,10 +182,14 @@ final class QuoteData
     }
 
     /**
+     * One line. The customer sees no price that the layout hides and, with reverse charge, the rate 0; the editor keeps the
+     * real rate, for when reverse charge goes off again.
+     *
      * @return array<string, mixed>
      */
-    public static function line(QuoteLine $line, bool $internal, bool $withPrice): array
+    private static function line(Quote $quote, QuoteLine $line, bool $internal): array
     {
+        $withPrice = $internal || $quote->showsPriceOf($line);
         $data = [
             'id' => $line->id,
             'key' => $line->line_key,
@@ -203,7 +206,7 @@ final class QuoteData
             'discount_cents' => $withPrice ? $line->discount_cents : null,
             'net_unit_price_cents' => $withPrice ? $line->netUnitPriceCents() : null,
             'amount_cents' => $withPrice ? $line->amount_cents : null,
-            'vat_rate' => $line->vat_rate,
+            'vat_rate' => $internal ? $line->vat_rate : $quote->vatRateOf($line),
             'optional' => $line->optional,
             'selected' => $line->selected,
         ];

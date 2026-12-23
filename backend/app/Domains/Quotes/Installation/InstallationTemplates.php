@@ -88,9 +88,10 @@ final class InstallationTemplates
      * Saves one template: the same id replaces it. Null when the name is missing, taken by another template or the list is full.
      *
      * @param  array<array-key, mixed>  $input
+     * @param  bool  $keepPrices  for someone who does not see the prices: the stored ones stay
      * @return InstallationTemplate|null
      */
-    public function save(array $input): ?array
+    public function save(array $input, bool $keepPrices = false): ?array
     {
         $template = self::clean($input);
         $templates = $this->all();
@@ -101,6 +102,7 @@ final class InstallationTemplates
         foreach ($templates as $index => $existing) {
             if ($existing['id'] === $template['id']) {
                 $place = $index;
+                $template = $keepPrices ? self::withPricesOf($template, $existing) : $template;
             } elseif (mb_strtolower($existing['name']) === mb_strtolower($template['name'])) {
                 return null;
             }
@@ -112,6 +114,21 @@ final class InstallationTemplates
         $this->settings->set(self::KEY, ['templates' => $templates]);
 
         return $template;
+    }
+
+    /**
+     * @param  InstallationTemplate  $template
+     * @param  InstallationTemplate  $stored
+     * @return InstallationTemplate
+     */
+    private static function withPricesOf(array $template, array $stored): array
+    {
+        $prices = array_column($stored['parts'], 'unit_price_cents', 'key');
+
+        return [
+            ...$template, 'unit_amount_cents' => $template['choices'] === [] ? $stored['unit_amount_cents'] : null,
+            'parts' => array_map(static fn (array $part): array => $part['kind'] === 'kosten' ? [...$part, 'unit_price_cents' => $prices[$part['key']] ?? 0] : $part, $template['parts']),
+        ];
     }
 
     /**
