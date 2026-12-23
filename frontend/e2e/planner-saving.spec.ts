@@ -22,7 +22,7 @@ interface PlannerApp {
   _apply: (data: unknown) => void
   showStep: (step: number) => void
   openServerPlan: (id: string) => Promise<void>
-  newProject: () => void
+  newProject: () => Promise<void>
   undo: () => void
   checkpoint: () => void
   commit: () => void
@@ -159,11 +159,69 @@ test('a save that is still running stays with its own plan', async ({ page }) =>
   let release = (): void => undefined
   server.hold = new Promise((resolve) => { release = resolve })
   await rename(page, 'Plan A2')
-  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; void App._sync(); App.newProject() })
+  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; void App._sync(); void App.newProject() })
   release()
   await expect.poll(() => server.writes).toEqual(['PUT Plan A2'])
   await page.waitForTimeout(200)
   expect(await state(page)).toMatchObject({ id: null, areas: [] })
+})
+
+/** Melding: TAK-0448: switching plans waits for the save, and asks when the save fails. */
+test('a change that cannot be saved is never lost by switching plans without a question', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') }, [planB]: { revision: 1, data: drawing('Plan B', 'Voortuin') } })
+  const questions: string[] = []
+  let answer = false
+  page.on('dialog', (dialog) => { questions.push(dialog.message()); void (answer ? dialog.accept() : dialog.dismiss()) })
+  const startNew = () => page.evaluate(() => (window as unknown as PlannerWindow).App.newProject())
+  await open(page, planA)
+
+  server.offline = true
+  await rename(page, 'Plan A2')
+  await startNew()
+  await open(page, planB)
+  expect(questions).toHaveLength(2)
+  expect(questions[0]).toContain('De laatste wijzigingen in "Plan A2" konden niet worden bewaard')
+  expect(await state(page)).toMatchObject({ id: planA, name: 'Plan A2' })
+
+  // The connection is back: the change goes along without a question.
+  server.offline = false
+  await open(page, planB)
+  expect(questions).toHaveLength(2)
+  expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
+  expect(await state(page)).toMatchObject({ id: planB, areas: ['Voortuin'] })
+
+  server.offline = true
+  await rename(page, 'Plan B2')
+  answer = true
+  await startNew()
+  expect(questions).toHaveLength(3)
+  expect(await state(page)).toMatchObject({ id: null, areas: [] })
+})
+
+test('a plan opened from the list never pushes out the unsaved draft in this browser', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') }, [planB]: { revision: 1, data: drawing('Plan B', 'Voortuin') } })
+  let dialogs = 0
+  page.on('dialog', (dialog) => { dialogs++; void dialog.dismiss() })
+  await open(page, planA)
+  server.offline = true
+  await rename(page, 'Plan A2')
+  await page.goto('./klanten')
+  await expect(page.locator('h1').first()).toBeVisible()
+  server.offline = false
+  await page.goto(`./beregening/?plan=${planB}`)
+  await expect.poll(async () => (await state(page)).id).toBe(planB)
+  expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
+  expect(dialogs).toBe(0)
+
+  // The same plan as the draft: the draft with the newest changes stays.
+  server.offline = true
+  await rename(page, 'Plan B2')
+  await page.goto('./klanten')
+  await expect(page.locator('h1').first()).toBeVisible()
+  server.offline = false
+  await page.goto(`./beregening/?plan=${planB}`)
+  await expect.poll(() => server.plans[planB]?.data.meta.name, { timeout: 8000 }).toBe('Plan B2')
+  expect(await state(page)).toMatchObject({ id: planB, name: 'Plan B2' })
 })
 
 test('browsing through the steps does not save the plan', async ({ page }) => {
@@ -190,7 +248,7 @@ test('undo is saved and never reaches back into the plan that was open before', 
   expect(await state(page)).toMatchObject({ id: planB, areas: ['Voortuin'] })
   expect(await page.evaluate(() => (window as unknown as PlannerWindow).App._analyzeImage)).toBeNull()
 
-  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; App.checkpoint(); App.newProject(); App.undo() })
+  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; App.checkpoint(); return App.newProject().then(() => { App.undo() }) })
   expect(await state(page)).toMatchObject({ id: null, areas: [] })
 })
 

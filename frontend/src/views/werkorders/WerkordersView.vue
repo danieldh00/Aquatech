@@ -354,6 +354,13 @@ async function restore(id: string): Promise<void> {
         aria-label="Soort"
         :options="KIND_FILTERS"
       />
+      <UiSelect
+        v-if="canArchive"
+        id="wo-archive"
+        v-model="archive"
+        aria-label="Archief"
+        :options="ARCHIVE_OPTIONS"
+      />
       <label class="wo-check">
         <input
           v-model="mine"
@@ -368,13 +375,6 @@ async function restore(id: string): Promise<void> {
         >
         Ook gereed en geannuleerd
       </label>
-      <UiSelect
-        v-if="canArchive"
-        id="wo-archive"
-        v-model="archive"
-        aria-label="Archief"
-        :options="ARCHIVE_OPTIONS"
-      />
       <label
         v-if="(counts?.unlinked ?? 0) > 0"
         class="wo-check"

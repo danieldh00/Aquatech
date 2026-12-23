@@ -202,6 +202,9 @@ export function install(window) {
   /** Try a failed save again after this many milliseconds. */
   const RETRY_MS = 30000;
 
+  /** Switching to another plan waits at most this many milliseconds for the save, then the user decides. */
+  const LEAVE_WAIT_MS = 10000;
+
   const App = {
     state: emptyState(),
     // Plans (state objects) with changes the server does not have yet. Per object, because a save that is still
@@ -243,9 +246,12 @@ export function install(window) {
           if (['bom', 'sprinklers'].includes(STEPS[this.step].id)) this.renderStepPanel();
         });
       }
-      this._loadRights().then(() => this._restoreOwnedDraft()).then(() => { this._adoptAnonymousDraft(); this._initReview(); });
+      const draft = this._pendingDraft;
+      const ready = this._loadRights().then(() => this._restoreOwnedDraft()).then(() => { this._adoptAnonymousDraft(); this._initReview(); });
       this._loadShop();
-      this._openFromUrl();
+      // A draft the server does not have (completely) comes back first; the plan of the URL then asks before it takes its place.
+      if (draft && (draft.unsaved !== false || !draft.serverId)) ready.catch(() => {}).then(() => this._openFromUrl());
+      else this._openFromUrl();
       window.addEventListener('beforeunload', () => this._flushSync());
     },
 
@@ -338,10 +344,10 @@ export function install(window) {
       this.editor.heat = sim ? { sim, canvas: Sim.toCanvas(sim) } : null;
     },
 
-    /** Bewaart het plan lokaal en plant de opslag op de server in. */
+    /** Plant de opslag op de server in en bewaart het plan lokaal; in die volgorde, want de lokale kopie onthoudt of de server hem nog mist. */
     _save() {
-      this._saveLocal();
       this._scheduleSync();
+      this._saveLocal();
     },
     /**
      * Bewaart het concept in deze browser, met de eigenaar erbij (wie er was
@@ -787,6 +793,7 @@ export function install(window) {
         let data = null;
         try { data = JSON.parse(sessionStorage.getItem('aquatech-open-copy') || 'null'); sessionStorage.removeItem('aquatech-open-copy'); } catch (error) { /* geen opslag */ }
         if (!data || !Array.isArray(data.areas)) return;
+        if (!(await this._mayReplace('Deze kopie openen?'))) return;
         this._apply(data);
         this._clearHistory();
         this.state.serverId = null;
@@ -802,10 +809,13 @@ export function install(window) {
       const id = params.get('plan');
       if (!id || !this._serverAvailable()) return;
       history.replaceState(null, '', location.pathname);
+      // The draft in this browser was this very plan, with changes that are still on their way to the server.
+      if (this.state.serverId === id) return;
       await this.openServerPlan(id);
     },
     /**
-     * Opent een plan van de server.
+     * Opent een plan van de server. Eerst ophalen, dan pas het open plan laten plaatsmaken: lukt ophalen niet, dan
+     * verandert er niets.
      * @param {string} id id van het plan
      * @returns {Promise<void>} klaar na openen of melding
      */
@@ -813,7 +823,9 @@ export function install(window) {
       try {
         const res = await fetch(`api/plans/${encodeURIComponent(id)}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(res.status === 404 ? 'plan niet gevonden' : AquatechCommon.statusMessage(res.status));
-        await this._showServerPlan(await res.json());
+        const plan = await res.json();
+        if (!(await this._mayReplace('Dit plan openen?'))) return;
+        await this._showServerPlan(plan);
       } catch (error) {
         this.toast(`Kan plan niet openen: ${error.message}`, true);
       }
@@ -880,7 +892,7 @@ export function install(window) {
           </tr>`).join('')}</tbody></table>`;
         list.querySelectorAll('[data-open]').forEach((button) => {
           /** Sluit de lijst en opent het gekozen plan. */
-          button.onclick = async () =>{  { if (!this._mayReplace('Dit plan openen?')) return; dialog.classList.remove('open'); await this.openServerPlan(button.dataset.open); }; };
+          button.onclick = async () => { dialog.classList.remove('open'); await this.openServerPlan(button.dataset.open); };
         });
         list.querySelectorAll('[data-del]').forEach((button) => {
           /** Verwijdert het plan na bevestiging en ververst de lijst. */
@@ -1445,11 +1457,11 @@ export function install(window) {
     openProject(file) {
       const reader = new FileReader();
       /** Neemt het gelezen projectbestand over als nieuw plan. */
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const data = JSON.parse(reader.result);
           if (!data || !Array.isArray(data.areas)) throw new Error('Ongeldig bestand');
-          if (!this._mayReplace('Dit bestand openen?')) return;
+          if (!(await this._mayReplace('Dit bestand openen?'))) return;
           this._apply(data);
           this._clearHistory();
           // Een geopend bestand wordt een nieuw plan in Mijn plannen.
@@ -1466,21 +1478,32 @@ export function install(window) {
       reader.readAsText(file);
     },
     /**
-     * Mag het open plan plaatsmaken? Alleen vragen als er echt iets verloren kan gaan: niet bij een leeg plan of een
-     * plan dat in Mijn plannen staat of daar nu heen gaat (_leavePlan).
+     * Mag het open plan plaatsmaken? Openstaande wijzigingen gaan eerst naar de server (Melding: TAK-0448). Alleen vragen
+     * als er echt iets verloren kan gaan: als dat bewaren niet lukt, of bij een plan dat niet in Mijn plannen staat.
      * @param {string} question de vraag, bijvoorbeeld "Nieuw project starten?"
-     * @returns {boolean} true als het mag
+     * @returns {Promise<boolean>} true als het mag
      */
-    _mayReplace(question) {
+    async _mayReplace(question) {
+      if (this._serverAvailable() && (this._syncPending || this._syncing === this.state)) {
+        this.busy('Tekening wordt bewaard…');
+        let timer;
+        await Promise.race([this._ensureSaved(), new Promise((resolve) => { timer = setTimeout(resolve, LEAVE_WAIT_MS); })]);
+        clearTimeout(timer);
+        this.busy(null);
+        if (this._syncPending || this._syncing === this.state) {
+          return confirm(`${question}\n\nDe laatste wijzigingen in "${this.state.meta.name || 'je tekening'}" konden niet worden bewaard${this._syncError ? `: ${this._syncError}` : '.'}\n\nOK: doorgaan, deze wijzigingen gaan verloren.\nAnnuleren: bij deze tekening blijven.`);
+        }
+      }
       const planState = this.state;
       const content = planState.areas.length || planState.elements.length || planState.sprinklers.length || planState.background;
-      const pending = this._syncPending;
-      const kept = this._serverAvailable() && (pending ? !this._syncError : Boolean(planState.serverId) || this._syncing === planState);
-      return !content || kept || confirm(`${question} Niet-opgeslagen wijzigingen gaan verloren.`);
+      return !content || (this._serverAvailable() && Boolean(planState.serverId)) || confirm(`${question} Niet-opgeslagen wijzigingen gaan verloren.`);
     },
-    /** Start een nieuw, leeg project (met een vraag als er iets verloren kan gaan). */
-    newProject() {
-      if (!this._mayReplace('Nieuw project starten?')) return;
+    /**
+     * Start een nieuw, leeg project (met een vraag als er iets verloren kan gaan).
+     * @returns {Promise<void>} klaar na openen, of als de gebruiker bij het oude plan blijft
+     */
+    async newProject() {
+      if (!(await this._mayReplace('Nieuw project starten?'))) return;
       this._clearHistory();
       this._leavePlan();
       this.state = emptyState();
@@ -2615,9 +2638,12 @@ export function install(window) {
       this._toastT = setTimeout(() => { toastBox.className = 'toast'; }, 3500);
     },
 
-    /** Voorbeeldproject om de werking te tonen. */
-    loadDemo() {
-      if (!this._mayReplace('Voorbeeldproject openen?')) return;
+    /**
+     * Voorbeeldproject om de werking te tonen.
+     * @returns {Promise<void>} klaar na openen, of als de gebruiker bij het oude plan blijft
+     */
+    async loadDemo() {
+      if (!(await this._mayReplace('Voorbeeldproject openen?'))) return;
       this._clearHistory();
       const demoState = emptyState();
       demoState.meta.name = 'Voorbeeldtuin';

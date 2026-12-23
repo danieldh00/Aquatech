@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Composition\ArticleComponent;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -228,5 +229,68 @@ final class ArticleCompositionTest extends TestCase
         $this->postJson("/api/articles/{$part->id}/restore")->assertOk();
         $this->postJson("/api/articles/{$group->id}/restore")->assertOk();
         $this->assertNull($sub->refresh()->archived_at);
+    }
+
+    /**
+     * Another session stores a composition after this request was checked and before it is saved (Melding: TAK-0446): the
+     * check runs again under the lock, so no circle or nested product is stored.
+     *
+     * @param  callable(): void  $other
+     */
+    private function betweenCheckAndSave(callable $other): void
+    {
+        $done = false;
+        DB::listen(function (QueryExecuted $query) use (&$done, $other): void {
+            if (! $done && str_contains($query->sql, 'pg_advisory_xact_lock') && str_contains((string) json_encode($query->bindings), 'article-compositions:')) {
+                $done = true;
+                $other();
+            }
+        });
+    }
+
+    /** Stores one part directly, as the other session does. */
+    private function storePart(string $articleId, string $partId): void
+    {
+        (new ArticleComponent)->forceFill(['article_id' => $articleId, 'component_id' => $partId, 'quantity' => '2', 'sort' => 1])->save();
+    }
+
+    public function test_two_saves_at_once_never_store_a_circle(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->part('A', 100, 200);
+        $second = $this->part('B', 100, 200);
+        $this->betweenCheckAndSave(fn () => $this->storePart($second->id, $first->id));
+
+        $this->putJson("/api/articles/{$first->id}", $this->articleInput(['components' => [['article_id' => $second->id, 'quantity' => '3']]]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['components']);
+        $this->assertFalse(ArticleComponent::query()->where('article_id', $first->id)->exists());
+    }
+
+    public function test_a_new_article_never_gets_a_part_that_was_composed_meanwhile(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $part = $this->part('A', 100, 200);
+        $other = $this->part('B', 100, 200);
+        $this->betweenCheckAndSave(fn () => $this->storePart($part->id, $other->id));
+
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'SET-9', 'components' => [['article_id' => $part->id, 'quantity' => '1']]]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['components']);
+        $this->assertFalse(Article::query()->where('code', 'SET-9')->exists());
+    }
+
+    public function test_a_copy_never_gets_a_part_that_was_composed_meanwhile(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'SETS']), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['20']]]])->assertCreated());
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '20'], 'code' => 'SET-20', 'sale_price_cents' => 300])->assertCreated();
+        $original = Article::query()->where('code', 'SET-20')->firstOrFail();
+        $part = $this->part('A', 100, 200);
+        $other = $this->part('B', 100, 200);
+        $this->storePart($original->id, $part->id);
+        $this->betweenCheckAndSave(fn () => $this->storePart($part->id, $other->id));
+
+        $this->postJson("/api/articles/{$original->id}/copy", ['values' => ['Maat' => '25'], 'code' => 'SET-25', 'sale_price_cents' => 300])
+            ->assertUnprocessable()->assertJsonValidationErrors(['components']);
+        $this->assertFalse(Article::query()->where('code', 'SET-25')->exists());
     }
 }

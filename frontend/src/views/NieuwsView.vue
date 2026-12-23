@@ -454,7 +454,7 @@ async function remove(): Promise<void> {
   margin: 0;
   padding: 16px 18px;
   border: 1px dashed var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   color: var(--color-text-muted);
 }
 
