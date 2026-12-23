@@ -5,7 +5,10 @@ namespace App\Domains\Articles\Composition;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Stock\Quantity;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Composed products (ADR 0174, Melding: TAK-0373): which articles one is made of, with the checks and the amounts for
@@ -19,6 +22,8 @@ final class Compositions
 {
     /** Most different articles in one composed product. */
     public const int MAX_PARTS = 50;
+
+    public function __construct(private readonly Tenancy $tenancy) {}
 
     /**
      * The parts per composed product; an article that is not composed is left out.
@@ -65,13 +70,32 @@ final class Compositions
     }
 
     /**
+     * One composition is saved at a time per organisation, until the end of the transaction: two users who save A = [B] and
+     * B = [A] at the same moment must not both pass the check (Melding: TAK-0446). Taking it twice is harmless.
+     */
+    public function lock(): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtext(?))', ['article-compositions:'.$this->tenancy->id()]);
+    }
+
+    /**
      * Replaces the parts of an article; an empty list makes it a normal article again. The prices follow in the
-     * database. Call inside the transaction that saves the article, after check().
+     * database. Call inside the transaction that saves the article: the check of the request ran before it, so it is
+     * repeated here under the lock.
      *
      * @param  list<Part>  $parts
+     *
+     * @throws ValidationException
      */
     public function save(Article $article, array $parts): void
     {
+        if ($parts !== []) {
+            $this->lock();
+            $problem = $this->problem($article->id, $article->is_group, $parts);
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['components' => [$problem]]);
+            }
+        }
         ArticleComponent::query()->where('article_id', $article->id)->whereNotIn('component_id', array_column($parts, 'article_id'))->delete();
         foreach ($parts as $index => $part) {
             ArticleComponent::query()->updateOrCreate(

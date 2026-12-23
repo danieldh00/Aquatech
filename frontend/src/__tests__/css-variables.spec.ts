@@ -13,13 +13,17 @@ function files(directory: string): string[] {
 
 /**
  * A `var(--x)` that nobody defines makes the browser drop the whole rule without a word: `--space-1` to `--space-4` were
- * used in twenty places and never defined, so those gaps were 0 (Melding: TAK-0430).
+ * used in twenty places and never defined, so those gaps were 0 (Melding: TAK-0430). The planner is a page of its own: what
+ * its css defines does not exist on the other screens (Melding: TAK-0441).
  */
 describe('CSS variables', () => {
   it('are all defined somewhere, or have a fallback', () => {
     const sources = [...files('src'), ...files('public')].map((path) => ({ path, text: readFileSync(path, 'utf8') }))
-    const defined = new Set(sources.flatMap(({ text }) => [...text.matchAll(/['"\s;{](--[\w-]+)['"]?\s*[:,]/g)].map((match) => match[1])))
-    const missing = sources.flatMap(({ path, text }) => [...text.matchAll(/var\((--[\w-]+)\s*\)/g)].filter((match) => !defined.has(match[1])).map((match) => `${path}: ${match[1] ?? ''}`))
+    const inPlanner = (path: string): boolean => path.startsWith(join('src', 'planner', 'ui'))
+    const names = (from: typeof sources): string[] => from.flatMap(({ text }) => [...text.matchAll(/['"\s;{](--[\w-]+)['"]?\s*[:,]/g)].map((match) => match[1] ?? ''))
+    const inApp = new Set(names(sources.filter(({ path }) => !inPlanner(path))))
+    const everywhere = new Set(names(sources))
+    const missing = sources.flatMap(({ path, text }) => [...text.matchAll(/var\((--[\w-]+)\s*\)/g)].filter((match) => !(inPlanner(path) ? everywhere : inApp).has(match[1] ?? '')).map((match) => `${path}: ${match[1] ?? ''}`))
     expect(missing).toEqual([])
   })
 })

@@ -412,9 +412,9 @@ async function submit(): Promise<void> {
   gap: 12px;
   align-items: center;
   padding: 12px 14px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .md-search {
@@ -423,14 +423,14 @@ async function submit(): Promise<void> {
   min-height: var(--target-min);
   padding: 0 10px;
   font: inherit;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
 .md-filter {
   display: flex;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
@@ -439,9 +439,9 @@ async function submit(): Promise<void> {
   padding: 8px 13px;
   font: inherit;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--color-text-muted);
   cursor: pointer;
-  background: var(--panel);
+  background: var(--color-surface);
   border: 0;
 }
 
@@ -453,12 +453,12 @@ async function submit(): Promise<void> {
 
 .md-count {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
 .md-count b {
-  color: var(--text);
+  color: var(--color-text);
 }
 
 .md-dirty {
@@ -486,8 +486,8 @@ async function submit(): Promise<void> {
   font-weight: 600;
   color: var(--at-navy);
   text-decoration: none;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 999px;
 }
 
@@ -495,7 +495,7 @@ async function submit(): Promise<void> {
   margin-left: 4px;
   font-style: normal;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--color-text-muted);
 }
 
 .md-category {
@@ -518,14 +518,14 @@ async function submit(): Promise<void> {
 
 .md-small {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
 .md-rule {
   flex: 1;
   height: 1px;
-  background: var(--line);
+  background: var(--color-border);
 }
 
 .md-all {
@@ -555,7 +555,7 @@ async function submit(): Promise<void> {
   min-width: 0;
   background: var(--at-surface);
   border: 1px solid var(--at-line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   box-shadow: 0 1px 3px rgb(23 47 94 / 8%);
 }
 
@@ -566,7 +566,7 @@ async function submit(): Promise<void> {
 .md-card.off .md-head h4,
 .md-card.off .md-head p,
 .md-card.off .md-part {
-  color: var(--muted);
+  color: var(--color-text-muted);
 }
 
 .md-head {
@@ -587,7 +587,7 @@ async function submit(): Promise<void> {
   grid-column: 1;
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--color-text-muted);
 }
 
 .md-head .md-switch {
@@ -614,7 +614,7 @@ async function submit(): Promise<void> {
   padding: 1px 6px;
   font-size: 11px;
   font-weight: 700;
-  color: color-mix(in srgb, var(--at-warn) 70%, var(--at-ink-strong));
+  color: color-mix(in srgb, var(--at-warn) 70%, var(--color-text));
   background: color-mix(in srgb, var(--at-warn) 14%, var(--at-surface));
   border-radius: 4px;
 }
@@ -622,7 +622,7 @@ async function submit(): Promise<void> {
 .md-parts {
   flex: 1;
   padding: 6px 16px 10px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-border);
 }
 
 .md-part {
@@ -640,7 +640,7 @@ async function submit(): Promise<void> {
 }
 
 .md-part + .md-part {
-  border-top: 1px dashed var(--line);
+  border-top: 1px dashed var(--color-border);
 }
 
 /* Switch: a real checkbox (keyboard, screen reader) with a drawn slider over it. */
@@ -670,7 +670,7 @@ async function submit(): Promise<void> {
   position: relative;
   width: 40px;
   height: 22px;
-  background: color-mix(in srgb, var(--at-muted) 40%, var(--at-surface));
+  background: color-mix(in srgb, var(--color-text-muted) 75%, var(--at-surface));
   border-radius: 999px;
   transition: background 0.15s;
 }
@@ -684,7 +684,7 @@ async function submit(): Promise<void> {
   content: "";
   background: var(--at-surface);
   border-radius: 50%;
-  box-shadow: 0 1px 2px var(--at-shadow);
+  box-shadow: 0 1px 2px var(--color-shadow);
   transition: left 0.15s;
 }
 
@@ -726,9 +726,9 @@ async function submit(): Promise<void> {
 .md-fixed {
   padding: 14px 16px;
   font-size: 13px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .md-fixed ul {

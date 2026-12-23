@@ -8,3 +8,4 @@ ADR: 0174
 - Orders: assembled stock first, parts are held for the rest (Gereserveerd shows "onderdeel van CODE"), the pick screen lists the parts with their location, shipping makes and books them. The purchase proposal proposes the short parts, never the product.
 - Never visible in the webshop or on customer documents. Reusable: `StockBudget` for any question "how many can be delivered".
 - A part of an active composed product is never archived: not on the article, not in bulk and not as a vanished article of a price list (reported as failed there).
+- Saving parts (new, changed or copied article) takes one lock per organisation and repeats the check inside the transaction (`Compositions::save`), so two saves at once never store A = [B] and B = [A] (Melding: TAK-0446).

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Articles\Article;
+use App\Domains\Stock\StockMovement;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use Carbon\CarbonImmutable;
@@ -127,11 +129,13 @@ final class SalesReportTest extends TestCase
     /**
      * A shipped order of 3 pieces (purchase 4,00, sale 10,00 each) of which 1 piece is returned and completed.
      */
-    private function returnedOrder(bool $restock): void
+    private function returnedOrder(bool $restock, bool $stockManaged = true): Article
     {
-        $article = $this->shopArticle('SPR-1', 1000);
+        $article = $this->shopArticle('SPR-1', 1000, $stockManaged ? [] : ['stock_managed' => false, 'cost_price_cents' => 380, 'transport_cost_cents' => 20]);
         $this->actingAs(User::factory()->admin()->create());
-        $this->receive($article, '10', 400);
+        if ($stockManaged) {
+            $this->receive($article, '10', 400);
+        }
         $customer = $this->customer();
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]], ['customer_id' => $customer->id, 'payment_method' => 'rekening']);
         $line = $this->lineId($order, 'SPR-1');
@@ -144,6 +148,43 @@ final class SalesReportTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true, 'lines' => [['line_id' => $line, 'qty' => 1]]])->assertOk();
         $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => $restock])->assertOk();
+
+        return $article;
+    }
+
+    /**
+     * An article without stock keeping (Melding: TAK-0446) has no movements: the report uses its cost price (3,80 plus 0,20
+     * freight), and a return books no stock for pieces that never left it.
+     */
+    public function test_an_article_without_stock_keeping_counts_with_its_cost_price_and_never_comes_back_on_stock(): void
+    {
+        $article = $this->returnedOrder(true, false);
+        $today = $this->today();
+
+        // The same figures as an article with stock: revenue 20,00, purchase value of 2 pieces 8,00.
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 2000)
+            ->assertJsonPath('totals.cost_cents', 800)
+            ->assertJsonPath('totals.profit_cents', 1200)
+            ->assertJsonPath('totals.unknown_qty', 0);
+        $this->assertFalse(StockMovement::query()->where('article_id', $article->id)->exists());
+
+        // Without a purchase price nothing is guessed.
+        $article->forceFill(['cost_price_cents' => null])->save();
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.cost_cents', 0)
+            ->assertJsonPath('totals.profit_cents', 0)
+            ->assertJsonPath('totals.unknown_qty', 3);
+    }
+
+    public function test_a_return_without_restock_of_an_article_without_stock_keeping_keeps_its_cost(): void
+    {
+        $this->returnedOrder(false, false);
+        $today = $this->today();
+
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.cost_cents', 1200)
+            ->assertJsonPath('totals.profit_cents', 800);
     }
 
     public function test_a_return_without_restock_lowers_the_profit_by_its_revenue(): void

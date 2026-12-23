@@ -317,7 +317,7 @@ final class Returns
                 }
                 $skipped = $this->stock->restock($return->number, $pieces, $actor);
                 if ($skipped !== []) {
-                    // Articles that keep no stock (or are gone) are left out; the beheerder sees it in the audit log.
+                    // Articles that cannot hold stock any more (archived or gone) are left out; the beheerder sees it in the audit log.
                     $this->audit->record('webshop.return_restock_skipped', $actor->id, ['return' => $return->number, 'articles' => count($skipped)]);
                 }
             }

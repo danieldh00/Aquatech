@@ -47,7 +47,9 @@ final class CopySubItemController
             'sale_price_cents' => $request->filled('sale_price_cents') ? $request->integer('sale_price_cents') : null,
             'business_price_cents' => null,
         ]);
+        // The locks in the same order as saving an article: first the compositions, then the article rows.
         DB::transaction(function () use ($copy, $article, $group, $request, $prices, $links, $compositions, $actor): void {
+            $compositions->lock();
             // Re-read the group under a lock, so copies made at once keep each other's new values.
             $locked = Article::query()->lockForUpdate()->findOrFail($group->id);
             $locked->options = $request->grownOptions($locked);
