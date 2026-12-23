@@ -56,4 +56,14 @@ describe('ArchiefView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('1 teruggehaald.')
   })
+
+  it('forgets the counted number when the filter changes (Melding: TAK-0394)', async () => {
+    const { wrapper } = await mountWith({ 'POST /api/admin/archive/preview': [200, { kinds: [{ kind: 'plannen', label: 'Plannen', count: 4 }], total: 4 }] })
+    await wrapper.get('fieldset input[type="checkbox"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('4 archiveren')
+    await wrapper.get('form input[type="date"]').setValue('2026-01-01')
+    expect(wrapper.text()).not.toContain('4 archiveren')
+  })
 })

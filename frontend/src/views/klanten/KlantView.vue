@@ -85,6 +85,10 @@ const vatTone = computed(() => {
   return status === 'geldig' ? 'success' : status === 'ongeldig' ? 'danger' : 'warning'
 })
 
+/** Everything on the form as text, to see whether something typed is not saved yet. */
+const formText = computed(() => JSON.stringify([form.value, wholesale.value, discount.value, remindersOff.value, autoInvoice.value]))
+let savedText = formText.value
+
 /** Shows a card from the API and fills the form with it. */
 function show(next: CustomerCard): void {
   card.value = next
@@ -93,6 +97,7 @@ function show(next: CustomerCard): void {
   discount.value = next.customer.wholesale_discount_bp === 0 ? '' : String(next.customer.wholesale_discount_bp / 100).replace('.', ',')
   remindersOff.value = next.customer.reminders_off
   autoInvoice.value = next.customer.auto_invoice
+  savedText = formText.value
   confirming.value = null
 }
 
@@ -139,7 +144,7 @@ async function save(decision?: 'approve' | 'reject'): Promise<void> {
   notice.value = ok ? (decision === 'approve' ? 'Zakelijk account goedgekeurd: prijzen excl. btw.' : decision === 'reject' ? 'Aanvraag afgewezen: de klant blijft particulier.' : 'De klant is opgeslagen.') : null
 }
 
-/** Runs an action on the card and shows the answer. */
+/** Runs an action on the card and shows the answer; typed fields that are not saved yet stay (Melding: TAK-0394). */
 async function act(action: (id: string) => Promise<CustomerCard>, message: string): Promise<void> {
   const current = customer.value
   if (current === null) return
@@ -149,7 +154,8 @@ async function act(action: (id: string) => Promise<CustomerCard>, message: strin
   })
   confirming.value = null
   if (!ok || result.next === null) return
-  show(result.next)
+  if (formText.value === savedText) show(result.next)
+  else card.value = result.next
   notice.value = message
 }
 

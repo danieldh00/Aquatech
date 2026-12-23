@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Support\LocalDay;
+
 /**
  * The view model of the wholesale window /groothandel/ (Melding: TAK-0183): a port of wholesalePageModel in
  * hub/backend/src/webshop/storefront-vue-wholesale-model.js with orderableProducts (storefront-wholesale-pages.js) and
@@ -179,9 +181,9 @@ final class WholesalePageModel
         };
     }
 
-    /** The order date as dd-mm-yyyy: String(createdAt).slice(0, 10).split('-').reverse().join('-'). */
+    /** The Dutch order date as dd-mm-yyyy. */
     private static function date(?string $createdAt): string
     {
-        return implode('-', array_reverse(explode('-', substr($createdAt ?? 'null', 0, 10))));
+        return implode('-', array_reverse(explode('-', LocalDay::of($createdAt))));
     }
 }

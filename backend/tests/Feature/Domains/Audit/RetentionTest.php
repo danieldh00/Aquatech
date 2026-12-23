@@ -2,15 +2,18 @@
 
 namespace Tests\Feature\Domains\Audit;
 
+use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Audit\Retention;
 use App\Domains\Settings\AiUsage;
 use App\Domains\Settings\Settings;
+use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -117,6 +120,35 @@ final class RetentionTest extends TestCase
         $joined = implode("\n", $events);
         $this->assertStringContainsString('model:prune', $joined);
         $this->assertStringContainsString('auth:clear-resets invitations', $joined);
+    }
+
+    public function test_the_scheduled_round_removes_an_ended_ai_connection(): void
+    {
+        // Melding: TAK-0394. model:prune looks in app/Models only, so the scheduled command must name the model.
+        $user = User::factory()->create();
+        foreach (['oud' => 8, 'recent' => 1] as $name => $days) {
+            (new OAuthGrant)->forceFill([
+                'user_id' => $user->id, 'client_id_hash' => hash('sha256', $name), 'client_name' => $name, 'redirect_uri' => 'https://claude.ai/callback', 'scopes' => [], 'resource' => 'x', 'fingerprint' => 'x',
+                'code_hash' => hash('sha256', 'code'.$name), 'code_challenge' => 'x', 'code_expires_at' => now()->subDays($days), 'expires_at' => now()->subDays($days),
+            ])->save();
+        }
+        $command = '';
+        foreach (app(Schedule::class)->events() as $event) {
+            $command = str_contains((string) $event->command, 'model:prune') ? (string) $event->command : $command;
+        }
+
+        $this->assertSame(1, preg_match("/--model='?([A-Za-z\\\\]+)/", $command, $model));
+        Artisan::call('model:prune', ['--model' => [$model[1] ?? '']]);
+
+        $this->assertSame(['recent'], OAuthGrant::query()->pluck('client_name')->all());
+    }
+
+    public function test_a_stuck_visma_round_is_free_again_after_half_an_hour(): void
+    {
+        $visma = array_values(array_filter(app(Schedule::class)->events(), static fn (Event $event): bool => str_contains((string) $event->command, 'visma:sync')));
+        $this->assertCount(1, $visma);
+        $this->assertTrue($visma[0]->withoutOverlapping);
+        $this->assertSame(30, $visma[0]->expiresAt);
     }
 
     private function entry(int $daysAgo): string

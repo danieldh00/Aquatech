@@ -76,6 +76,19 @@ final class CustomerPortalTest extends TestCase
         $overview->assertJsonPath('work_orders.0.appointment_state', 'wacht');
     }
 
+    public function test_only_coming_work_waits_for_an_answer_of_the_customer(): void
+    {
+        [$user, $customer] = $this->customerAccount();
+        $this->actingAs($this->admin);
+        $id = $this->workOrder($customer);
+        $this->actingAs($user);
+
+        foreach ([['gepland', '2026-12-01', 'wacht'], ['gepland', '2026-11-30', 'geen'], ['gereed', '2026-12-08', 'geen'], ['geannuleerd', '2026-12-08', 'geen']] as [$status, $date, $state]) {
+            DB::table('work_orders')->where('id', $id)->update(['status' => $status, 'planned_date' => $date]);
+            $this->getJson('/api/portal')->assertOk()->assertJsonPath('work_orders.0.appointment_state', $state);
+        }
+    }
+
     public function test_work_order_dossier_hides_internal_fields_and_photos(): void
     {
         [$user, $customer] = $this->customerAccount();

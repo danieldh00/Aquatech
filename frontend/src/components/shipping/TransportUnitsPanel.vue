@@ -64,6 +64,11 @@ const merge = ref({ choice: 0, length: '', width: '', height: '' })
 const saving = useSubmit()
 
 const selectedRows = computed(() => rows.value.filter((row) => row.selected))
+/** What the stacking options are calculated from; when it changes they no longer fit and go away. */
+const mergeBasis = computed(() => JSON.stringify(selectedRows.value.map((row) => [rows.value.indexOf(row), row.quantity, row.length, row.width, row.height])))
+watch(mergeBasis, () => {
+  stackings.value = []
+})
 
 /** Millimetres or grams as text with a comma, divided by `scale`. */
 function shown(value: number | null, scale: number): string {
@@ -164,11 +169,12 @@ async function startMerge(): Promise<void> {
     }
     for (let i = 0; i < piece.quantity; i++) pieces.push({ length_mm: piece.length_mm, width_mm: piece.width_mm, height_mm: piece.height_mm })
   }
+  const asked = mergeBasis.value
   const result: { options: Stacking[] } = { options: [] }
   const ok = await saving.run(async () => {
     result.options = await stackPieces(pieces)
   })
-  if (!ok) return
+  if (!ok || asked !== mergeBasis.value) return
   stackings.value = result.options
   choose(0)
 }

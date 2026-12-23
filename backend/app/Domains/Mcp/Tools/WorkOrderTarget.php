@@ -4,6 +4,7 @@ namespace App\Domains\Mcp\Tools;
 
 use App\Domains\Mcp\McpCall;
 use App\Domains\Mcp\McpLookups;
+use App\Domains\Settings\Modules;
 use App\Domains\WorkOrders\WorkOrder;
 use Carbon\CarbonImmutable;
 
@@ -17,6 +18,16 @@ final class WorkOrderTarget
     public const int DUPLICATE_MINUTES = 10;
 
     /**
+     * The answer while the module Werkorders is off (the app refuses the same changes), or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function moduleOff(): ?array
+    {
+        return app(Modules::class)->isOn('werkorders') ? null : ToolResult::error('De module Werkorders staat uit in AquaTech. Zet hem aan in Beheer > Modules.');
+    }
+
+    /**
      * The work order, or the error result to return.
      *
      * @param  array<string, mixed>  $arguments
@@ -24,6 +35,10 @@ final class WorkOrderTarget
      */
     public static function find(array $arguments, McpCall $call): array
     {
+        $off = self::moduleOff();
+        if ($off !== null) {
+            return ['error' => $off];
+        }
         if (! ToolLimits::allow('lezen', $call)) {
             return ['error' => ToolResult::error(ToolLimits::READS_LIMITED)];
         }

@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * The work orders of a customer under the AVG (Melding: TAK-0188): exported, and on erasure the name, contact data,
  * work address, site notes, appointment reactions and the public link are erased and the photos (of the customer's
- * garden and house) are deleted. Hours, material and stock bookings stay. A work order that is not done or cancelled
+ * garden and house) are deleted. The free text of the work order (title, instructions, internal note, delivery notes and
+ * who signed) names the customer too, so it goes as well (Melding: TAK-0394). Steps, hours, material and stock bookings stay. A work order that is not done or cancelled
  * blocks erasing: it still has to be carried out at that address.
  */
 final class WorkOrderPersonData implements PersonDataSource
@@ -28,14 +29,16 @@ final class WorkOrderPersonData implements PersonDataSource
     {
         $rows = [];
         $numbers = [];
-        foreach ($this->query($customer)->select(['id', 'number', 'status', 'planned_date', 'customer', 'customer_name', 'address', 'site_notes', 'sent_to'])
+        foreach ($this->query($customer)->select(['id', 'number', 'status', 'planned_date', 'customer', 'customer_name', 'address', 'site_notes', 'sent_to', 'title', 'instructions', 'internal_note', 'data'])
             ->orderBy('number')->limit(self::EXPORT_LIMIT)->get() as $workOrder) {
             $numbers[$workOrder->id] = $workOrder->number;
             $snapshot = $workOrder->customer;
+            $report = self::report($workOrder->data);
             $rows[] = [
                 $workOrder->number, WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status, $workOrder->planned_date?->toDateString(),
                 $workOrder->customer_name, $snapshot['email'] ?? null, $snapshot['phone'] ?? null, $workOrder->address,
-                $workOrder->site_notes, $workOrder->sent_to,
+                $workOrder->site_notes, $workOrder->sent_to, $workOrder->title, $workOrder->instructions, $workOrder->internal_note,
+                $report['notes'] ?? null, $report['signed_by'] ?? null,
             ];
         }
         $photos = [];
@@ -45,7 +48,7 @@ final class WorkOrderPersonData implements PersonDataSource
         }
 
         return [
-            new PersonSheet('Werkorders', ['Nummer', 'Status', 'Gepland op', 'Naam', 'E-mailadres', 'Telefoon', 'Werkadres', 'Notities locatie', 'Verzonden aan'], $rows),
+            new PersonSheet('Werkorders', ['Nummer', 'Status', 'Gepland op', 'Naam', 'E-mailadres', 'Telefoon', 'Werkadres', 'Notities locatie', 'Verzonden aan', 'Titel', 'Instructies', 'Interne notitie', 'Opmerkingen bij oplevering', 'Voor gezien'], $rows),
             new PersonSheet("Werkorderfoto's", ['Werkorder', 'Bijschrift', 'Soort', 'Gemaakt op', 'Toegevoegd op'], $photos),
         ];
     }
@@ -66,17 +69,40 @@ final class WorkOrderPersonData implements PersonDataSource
     {
         $photos = PersonScrub::count(WorkOrderPhoto::query()->whereIn('work_order_id', $this->query($customer)->select('id'))->delete());
         $count = 0;
-        foreach ($this->query($customer)->select(['id', 'customer'])->get() as $workOrder) {
+        foreach ($this->query($customer)->select(['id', 'customer', 'data'])->get() as $workOrder) {
+            $data = $workOrder->data;
+            if (isset($data['report'])) {
+                $data['report'] = [...self::report($data), 'notes' => '', 'signed_by' => ''];
+            }
             $workOrder->forceFill([
                 'customer' => PersonScrub::customer($workOrder->customer),
                 'customer_name' => CustomerRecordSource::ANONYMOUS_NAME,
-                'address' => '', 'site_notes' => '', 'sent_to' => null, 'appointment' => [],
+                'address' => '', 'site_notes' => '', 'sent_to' => null,
+                'title' => 'Werkorder ('.mb_strtolower(CustomerRecordSource::ANONYMOUS_NAME).')', 'plan_title' => null, 'instructions' => '', 'internal_note' => '', 'data' => $data, 'appointment' => [],
                 'share_hash' => null, 'share_token' => null,
             ])->save();
             $count++;
         }
 
         return ['work_orders' => $count, 'work_order_photos' => $photos];
+    }
+
+    /**
+     * The delivery report in the document of a work order.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, scalar|null>
+     */
+    private static function report(array $data): array
+    {
+        $report = [];
+        foreach (is_array($data['report'] ?? null) ? $data['report'] : [] as $key => $value) {
+            if (is_scalar($value) || $value === null) {
+                $report[(string) $key] = $value;
+            }
+        }
+
+        return $report;
     }
 
     /**

@@ -62,6 +62,19 @@ final class GraphTransportTest extends TestCase
         Mail::to('eigenaar@example.test')->send(new TestMail);
     }
 
+    public function test_a_mail_that_is_too_large_says_so(): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/*' => Http::response(['access_token' => 'tok', 'expires_in' => 3599]),
+            'graph.microsoft.com/*' => Http::response('', 413),
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('de mail met bijlagen is te groot');
+
+        Mail::to('eigenaar@example.test')->send(new TestMail);
+    }
+
     public function test_a_rejected_token_is_fetched_again_on_the_next_send(): void
     {
         Http::fake([

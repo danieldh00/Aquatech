@@ -156,6 +156,13 @@ export async function fetchSalesShipments(owner: { webOrderId?: string; quoteId?
   return (await client.request(`/api/webshop/sales-shipments?${query.toString()}`, { schema: listSchema })).shipments
 }
 
+const defaultsSchema = z.object({ pickup_address: z.string(), delivery_address: z.string(), contact_name: z.string(), contact_phone: sensitiveText() })
+
+/** What a new shipment of this order starts with: our loading address, and the delivery address and contact of the order. */
+export function fetchSalesShipmentDefaults(webOrderId: string, client: ApiClient = api): Promise<z.infer<typeof defaultsSchema>> {
+  return client.request(`/api/webshop/sales-shipments/defaults?web_order_id=${encodeURIComponent(webOrderId)}`, { schema: defaultsSchema })
+}
+
 export function fetchSalesShipment(id: string, client: ApiClient = api): Promise<SalesShipmentDetail> {
   return client.request(path(id), { schema: detailSchema })
 }

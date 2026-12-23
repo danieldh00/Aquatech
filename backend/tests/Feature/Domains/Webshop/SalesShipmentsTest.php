@@ -90,6 +90,7 @@ final class SalesShipmentsTest extends TestCase
             ['POST', "/api/webshop/sales-shipments/{$id}/transport-orders"], ['POST', "/api/webshop/transport-orders/{$id}/convert"],
         ];
         $this->app['auth']->forgetGuards();
+        $routes[] = ['GET', '/api/webshop/sales-shipments/defaults'];
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertUnauthorized();
         }
@@ -111,6 +112,35 @@ final class SalesShipmentsTest extends TestCase
         }
         $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => (string) Str::uuid7()])->assertNotFound();
         $this->postJson('/api/webshop/sales-shipments', [])->assertUnprocessable();
+    }
+
+    public function test_a_new_shipment_starts_with_the_address_and_contact_of_the_order(): void
+    {
+        $order = $this->order();
+        $defaults = $this->getJson('/api/webshop/sales-shipments/defaults?web_order_id='.$order)->assertOk()
+            ->assertJsonPath('contact_name', 'Jan Tuin')->assertJsonStructure(['pickup_address', 'delivery_address', 'contact_name', 'contact_phone']);
+        $this->assertStringContainsString('Nunspeet', $this->text($defaults, 'delivery_address'));
+
+        // The screen sends every field, also the empty ones: they still come from the order (Melding: TAK-0395).
+        $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $order, 'pickup_address' => '', 'delivery_address' => '', 'contact_name' => '', 'contact_phone' => '', 'notes' => ''])->assertCreated()
+            ->assertJsonPath('delivery_address', $defaults->json('delivery_address'))->assertJsonPath('pickup_address', $defaults->json('pickup_address'))->assertJsonPath('contact_name', 'Jan Tuin');
+        $this->postJson('/api/webshop/sales-shipments', ['web_order_id' => $order, 'delivery_address' => 'Bouwplaats 3'])->assertCreated()->assertJsonPath('delivery_address', 'Bouwplaats 3');
+
+        $this->getJson('/api/webshop/sales-shipments/defaults')->assertUnprocessable()->assertJsonValidationErrors('web_order_id');
+        $this->getJson('/api/webshop/sales-shipments/defaults?web_order_id='.Str::uuid7())->assertNotFound();
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson('/api/webshop/sales-shipments/defaults?web_order_id='.$order)->assertNotFound();
+    }
+
+    public function test_the_phone_number_of_a_new_shipment_needs_the_right_for_contact_details(): void
+    {
+        $order = $this->order();
+        DB::table('web_orders')->where('id', $order)->update(['phone' => '0612345678']);
+        $url = '/api/webshop/sales-shipments/defaults?web_order_id='.$order;
+        $this->getJson($url)->assertOk()->assertJsonPath('contact_phone', '0612345678');
+
+        $this->actingAs(User::factory()->withRights('verkooporders.inzien')->create());
+        $this->assertStringNotContainsString('0612345678', (string) $this->getJson($url)->assertOk()->getContent());
     }
 
     public function test_the_document_chain_shows_a_shipment_with_only_the_right_for_sales_orders(): void

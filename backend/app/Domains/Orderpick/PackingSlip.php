@@ -3,6 +3,7 @@
 namespace App\Domains\Orderpick;
 
 use App\Domains\Settings\FramedDocument;
+use App\Support\LocalDay;
 
 /**
  * The packing slip of one shipment (Dutch, goes in the parcel): delivery address, order number, and per line ordered,
@@ -41,7 +42,7 @@ final class PackingSlip
             $pdf->text($line, $left, $top, 10);
             $top += 13;
         }
-        $shippedAt = is_string($shipment['shipped_at'] ?? null) ? substr($shipment['shipped_at'], 0, 10) : '';
+        $shippedAt = LocalDay::of(is_string($shipment['shipped_at'] ?? null) ? $shipment['shipped_at'] : null);
         foreach ([['Bestelling', $order->number], ['Besteld op', self::day($order->createdAt->setTimezone('Europe/Amsterdam')->toDateString())], ['Zending', (string) $number], ['Verzonden', self::day($shippedAt)]] as $index => [$label, $value]) {
             $pdf->text($label, 330, $infoTop + $index * 13, 9, false, $palette['muted']);
             $pdf->text($value, $right, $infoTop + $index * 13, 9.5, true, '#1d2733', 'right');

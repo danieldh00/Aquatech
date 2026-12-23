@@ -2,14 +2,19 @@
 
 namespace Tests\Feature\Domains\Archive;
 
+use App\Domains\Archive\ArchiveKind;
 use App\Domains\Klanten\Customer;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PragmaRX\Google2FA\Google2FA;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /** Beheer > Archief: counts, bulk archiving by filter, restoring and removing for good with password and code. */
@@ -119,6 +124,80 @@ final class ArchiveTest extends TestCase
             ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
         $this->assertDatabaseHas('customers', ['id' => $kept]);
         $this->assertSame($kept, DB::table('plans')->where('id', $planId)->value('customer_id'));
+    }
+
+    /** @return array<string, array{string, array<string, mixed>}> */
+    public static function customerRecords(): array
+    {
+        return [
+            'note' => ['customer_notes', ['kind' => 'gesprek', 'body' => 'Gebeld', 'status' => 'nieuw']],
+            'price agreement' => ['customer_price_agreements', ['kind' => 'netto', 'net_price_cents' => 100]],
+            'project list' => ['shop_project_lists', ['name' => 'Tuin']],
+            'draft order' => ['order_drafts', ['source' => 'telefoon', 'data' => '{}']],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $values */
+    #[DataProvider('customerRecords')]
+    public function test_a_customer_with_own_records_is_never_removed(string $table, array $values): void
+    {
+        // Melding: TAK-0394. These rows went silently with the customer.
+        $this->actingAs(User::factory()->admin()->create());
+        $kept = $this->customer('Heeft gegevens', now()->toIso8601String());
+        if ($table === 'customer_price_agreements') {
+            $article = (string) Str::uuid();
+            DB::table('articles')->insert(['id' => $article, 'tenant_id' => app(Tenancy::class)->id(), 'code' => 'KBI.1', 'name' => 'Knie']);
+            $values = ['article_id' => $article, ...$values];
+        }
+        DB::table($table)->insert([...$values, 'id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'customer_id' => $kept, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->purge('klanten', $kept)->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
+        $this->assertSame(1, DB::table($table)->where('customer_id', $kept)->count());
+    }
+
+    public function test_a_quote_with_a_shipment_is_never_removed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        /** @var string $quoteId */
+        $quoteId = $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
+        DB::table('sales_shipments')->insert(['id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'quote_id' => $quoteId, 'number' => 'ZV-1', 'status' => 'ingepland', 'transport_mode' => 'eigen']);
+        DB::table('quotes')->where('id', $quoteId)->update(['archived_at' => now()]);
+
+        $this->purge('offertes', $quoteId)->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
+        $this->assertDatabaseHas('sales_shipments', ['quote_id' => $quoteId]);
+    }
+
+    public function test_removing_a_plan_empties_its_timeline(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $planId = $this->plan('Tuin Jansen');
+        DB::table('plan_history')->where('plan_id', $planId)->update(['snapshot' => '{"meta":{"customer":"Jansen"}}']);
+        DB::table('plans')->where('id', $planId)->update(['archived_at' => now()]);
+
+        $this->purge('plannen', $planId)->assertOk()->assertJsonPath('removed', 1);
+        $this->assertDatabaseMissing('plans', ['id' => $planId]);
+        $this->assertSame(0, DB::table('plan_history')->where('plan_id', $planId)->whereNotNull('snapshot')->count());
+        $this->assertSame(0, DB::table('plan_history')->where('plan_id', $planId)->whereRaw("plan_history::text ilike '%jansen%'")->count());
+    }
+
+    public function test_every_foreign_key_to_an_archived_record_is_known(): void
+    {
+        foreach (ArchiveKind::REFERENCES as $kind => $references) {
+            $known = [...array_column($references, 0), ...ArchiveKind::OWNED[$kind]];
+            $pointing = DB::table('information_schema.referential_constraints as r')
+                ->join('information_schema.key_column_usage as child', 'child.constraint_name', '=', 'r.constraint_name')
+                ->join('information_schema.constraint_column_usage as parent', 'parent.constraint_name', '=', 'r.unique_constraint_name')
+                ->whereRaw('child.constraint_schema = current_schema()')->where('parent.table_name', ArchiveKind::TABLES[$kind])
+                ->distinct()->pluck('child.table_name')->all();
+            $this->assertNotSame([], $pointing);
+            $this->assertSame([], array_values(array_filter($pointing, static fn (mixed $table): bool => ! in_array($table, $known, true))), "Tables that point to {$kind} and would be emptied or lose the link: add them to ArchiveKind::REFERENCES or OWNED.");
+        }
+    }
+
+    /** @return TestResponse<Response> */
+    private function purge(string $kind, string $id): TestResponse
+    {
+        return $this->postJson('/api/admin/archive/purge', ['kind' => $kind, 'ids' => [$id], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP')]);
     }
 
     public function test_a_plan_or_quote_that_a_work_order_points_to_is_never_removed(): void
