@@ -193,14 +193,14 @@ final class RecordRestore
             $locked = DB::transaction(function () use ($kind, $entity, $live, $id, $tenant, &$created): bool {
                 $target = self::name($live).'.'.self::name($entity['table']);
                 $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
+                if ($kind === 'artikelen') {
+                    // Nobody saves a composition between the check at the end and the commit. Before the row lock, the order of saving an article.
+                    $this->compositions->lock();
+                }
                 $exists = DB::selectOne("SELECT 1 AS present FROM {$target} WHERE tenant_id = ? AND id = ? FOR UPDATE", [$tenant, $id]) !== null;
                 // The customer can answer between the check above and the row lock.
                 if ($exists && $this->locked($entity, $id)) {
                     return true;
-                }
-                if ($kind === 'artikelen') {
-                    // Nobody saves a composition between the check at the end and the commit.
-                    $this->compositions->lock();
                 }
                 $children = $this->children($entity);
                 $kept = $this->keptBelow($entity, $children, $id);
