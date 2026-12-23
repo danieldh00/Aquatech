@@ -67,12 +67,12 @@ test('Bash: admin-merge, pkill, raw-URL, develop, force-push, master', () => {
   assert.ok(!denied(checkBash('kill $(lsof -ti tcp:3300)')));
   assert.ok(denied(checkBash('curl https://raw.githubusercontent.com/danieldh00/Aquatech/master/a.sh')));
   assert.ok(!denied(checkBash(`curl https://raw.githubusercontent.com/danieldh00/Aquatech/${'a'.repeat(40)}/a.sh`)));
-  for (const push of ['develop', 'HEAD:develop', 'HEAD:refs/heads/develop', '+develop', ':develop']) assert.ok(denied(checkBash(`git push origin ${push}`)), push);
+  for (const push of ['develop', 'HEAD:develop', 'HEAD:refs/heads/develop', '+develop', ':develop', '"develop"', "'HEAD:develop'"]) assert.ok(denied(checkBash(`git push origin ${push}`)), push);
   assert.ok(denied(checkBash('git -C /x push origin develop')));
   for (const push of ['git push', 'git push -u origin HEAD', 'git merge x && git push origin']) assert.ok(denied(checkBash(push, { branch: 'develop' })), push);
   assert.ok(!denied(checkBash('git push -u origin claude/x', { branch: 'develop' })));
   // Normal work on develop, the base of every pull request (ADR 0167).
-  for (const work of ['git merge origin/develop', 'git checkout -b claude/x origin/develop', 'git switch develop', 'git push origin claude/develop-x', 'git push origin claude/x\ngit checkout develop']) assert.ok(!denied(checkBash(work)), work);
+  for (const work of ['git merge origin/develop', 'git checkout -b claude/x origin/develop', 'git switch develop', 'git push origin claude/develop-x', 'git push origin claude/x\ngit checkout develop', 'git commit -m "Hook refuses a push to develop"']) assert.ok(!denied(checkBash(work)), work);
   assert.ok(denied(checkBash('git push --force origin claude/x')));
   assert.ok(!denied(checkBash('git push --force-with-lease -u origin claude/x')));
   assert.ok(denied(checkBash('git push origin HEAD:master')));

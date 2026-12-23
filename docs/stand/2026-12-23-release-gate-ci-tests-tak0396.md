@@ -14,3 +14,10 @@
    tests drop leftover functions instead. The existing raw queries without a tenant are in the baseline: they take ids that
    were read for the tenant, and row level security covers them.
 4. **Work for the owner:** none.
+
+## Main frontend bundle
+
+The main bundle was 48 bytes under its limit of 46 KB. Vue, runtime-dom and vue-router now travel as one chunk
+(`frontend/vite.config.ts`): 46.9 kB became 45.5 kB gzip, so about 1.6 kB is free. No source file moved and the limit is
+unchanged. The mobile app loads 1.4 kB less, the planner page 3.6 kB more (the same file is already cached for who comes
+from the app).

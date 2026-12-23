@@ -68,7 +68,7 @@ export const BASH_RULES = [
   { id: 'beveiliging-wijzigen', melding: 'Changing branch protection and rulesets is up to Daniël.', patroon: /\bgh\s+api\b[^|;&]*(?:-X|--method)\s*(?:PUT|PATCH|DELETE|POST)\b[^|;&]*\/(?:branches\/[^\s/]+\/protection|rulesets?)\b/i },
   { id: 'pkill', melding: 'Never pkill -f in the cloud sandbox; stop a test server with kill $(lsof -ti tcp:3300).', patroon: /\bpkill\b[^|;&]*\s-\w*f/ },
   { id: 'raw-github', melding: 'Raw GitHub files always at a fixed commit SHA, never on a branch.', patroon: /raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(?!(?:[0-9a-f]{40})\b)[^\s'"]+/i },
-  { id: 'develop', melding: 'Never push to develop directly: open a PR with base develop (ADR 0167).', patroon: /\bgit\b[^|;&\r\n]*\spush\b[^|;&\r\n]*(?:\s\+?|:)(?:refs\/heads\/)?develop(?=['"\s]|$)/ },
+  { id: 'develop', melding: 'Never push to develop directly: open a PR with base develop (ADR 0167).', patroon: /\bgit(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+push\b[^|;&\r\n]*(?:[\s'"]\+?|:)(?:refs\/heads\/)?develop(?=['"\s]|$)/ },
   { id: 'modelnaam-commit', melding: 'No model names or IDs in commits or PRs (only the required Co-Authored-By line).', patroon: new RegExp(`claude-(?:${MODEL})-[0-9]|\\b(?:${MODEL})[ -]?[0-9]\\.[0-9]`, 'i'), alleenBij: /\bgit\s+commit\b|\bgh\s+pr\s+(?:create|edit)\b/, negeerTekst: /Co-Authored-By:[^"'\r\n]*<noreply@anthropic\.com>/gi },
   { id: 'geheim', melding: 'Never secrets in the repo or in chat.', patroon: /sk-ant-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
 ];

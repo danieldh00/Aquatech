@@ -44,8 +44,9 @@ turns auto-merge on, or merges it at once when all checks are already green.
   the history, so nearly every later change conflicts. Make one commit with the files of `master` and two parents,
   `git commit-tree origin/master^{tree} -p origin/master -p <released develop commit>`, and bring it to `master` in a PR
   without file changes, merged with a merge commit. The next run of `release.yml` merges `master` back into `develop`.
-- **Only a file in `changes/`**: a released fragment was edited on `develop` afterwards. Put the released text back on
-  `develop` and move the addition to an own fragment. An older commit of `develop` from before that repair is no problem:
+- **Only a file in `changes/`**: a released fragment was edited on `develop` afterwards. Delete that fragment
+  on `develop` and put the addition in an own fragment (the check `version-must-increase` refuses every edit of it, also one
+  that restores the text). An older commit of `develop` from before that repair is no problem:
   the gate leaves the fragment out as `develop` did, puts a merge of `master` on the release branch and lists the file in the PR.
 - Anything else: a builder resolves it.
 
