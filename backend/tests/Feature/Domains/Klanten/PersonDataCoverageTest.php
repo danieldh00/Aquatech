@@ -82,7 +82,7 @@ final class PersonDataCoverageTest extends TestCase
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook, "sheet {$sheet} missing");
         }
         // The person's data of the other domains is in the file (shared strings or inline).
-        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1'] as $value) {
+        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1', 'Aanleg '.self::NAME, 'Besproken met '.self::NAME] as $value) {
             $this->assertTrue(str_contains($strings, $value) || str_contains($sheets, $value), "{$value} missing in the export");
         }
     }
@@ -129,6 +129,12 @@ final class PersonDataCoverageTest extends TestCase
         $this->assertSame(self::NAME, DB::table('invoices')->where('status', 'definitief')->value('customer_name'));
         $this->assertSame(0, DB::table('work_order_photos')->count());
         $this->assertSame(0, DB::table('plan_drawing_contacts')->count());
+        // The timeline and the delivery report keep what is not about the person.
+        $this->assertSame(1, DB::table('plan_history')->where('action', 'bijgewerkt')->whereNull('snapshot')->count());
+        $this->assertSame('2026-12-01', DB::table('work_orders')->value('data->report->completed_on'));
+        $this->assertSame('Graven', DB::table('work_orders')->value('data->steps->0->title'));
+        $this->assertSame(1, DB::table('work_order_hours')->count());
+        $this->assertSame('Sproeier', DB::table('quote_lines')->value('description'));
         $this->assertSame(0, DB::table('web_order_slips')->count());
         $this->assertSame(0, DB::table('shop_project_lists')->count());
     }
@@ -177,11 +183,20 @@ final class PersonDataCoverageTest extends TestCase
         $quote = $row(['number' => 'OFF-PRIVE-1', 'customer_id' => $customer->id, 'customer' => $snapshot, 'customer_name' => self::NAME,
             'delivery_address' => self::STREET.' 9', 'quote_date' => $now, 'valid_until' => $now, 'vat_breakdown' => '[]', 'sent_to' => self::EMAIL,
             'status' => 'akkoord', 'acceptance' => json_encode(['answer' => 'akkoord', 'name' => self::NAME, 'ip' => '192.0.2.1', 'at' => $now->toIso8601String()])]);
+        $quote += ['title' => 'Tuin '.self::NAME, 'plan_title' => 'Tuin '.self::NAME, 'reference' => self::NAME, 'intro' => 'Beste '.self::NAME,
+            'internal_note' => 'Bel '.self::PHONE, 'discount_note' => 'Afgesproken met '.self::NAME];
         DB::table('quotes')->insert($quote);
+        DB::table('quote_lines')->insert($row(['quote_id' => $quote['id'], 'line_key' => 'r1', 'position' => 1, 'quantity_hundredths' => 100, 'unit_price_cents' => 0, 'amount_cents' => 0, 'vat_rate' => 21, 'description' => 'Sproeier', 'note' => 'Langs '.self::STREET]));
 
         $workOrder = $row(['number' => 'WO-PRIVE-1', 'customer_id' => $customer->id, 'customer' => $snapshot, 'customer_name' => self::NAME,
-            'address' => self::STREET.' 7', 'site_notes' => 'Bel '.self::PHONE, 'data' => '{}', 'sent_to' => self::EMAIL, 'status' => $open ? 'gepland' : 'gereed']);
+            'address' => self::STREET.' 7', 'site_notes' => 'Bel '.self::PHONE, 'title' => 'Aanleg '.self::NAME, 'plan_title' => 'Tuin '.self::NAME,
+            'instructions' => 'Sleutel bij '.self::STREET.' 9', 'internal_note' => 'Bel '.self::PHONE,
+            'data' => json_encode(['report' => ['notes' => 'Besproken met '.self::NAME, 'signed_by' => self::NAME, 'completed_on' => '2026-12-01'],
+                'posts' => [['id' => 'p1', 'name' => 'Leiding', 'note' => 'Sleutel bij '.self::NAME]], 'steps' => [['id' => 's1', 'title' => 'Graven', 'details' => 'Bel '.self::PHONE]],
+                'materials' => [['id' => 'm1', 'description' => 'Sproeier', 'note' => 'Voor '.self::NAME]]]), 'sent_to' => self::EMAIL, 'status' => $open ? 'gepland' : 'gereed']);
         DB::table('work_orders')->insert($workOrder);
+        DB::table('work_order_hours')->insert($row(['work_order_id' => $workOrder['id'], 'work_date' => $now, 'minutes' => 60, 'note' => 'Koffie bij '.self::NAME]));
+        DB::table('work_order_materials')->insert($row(['work_order_id' => $workOrder['id'], 'used_on' => $now, 'quantity_hundredths' => 100, 'note' => 'Voor '.self::NAME]));
         DB::table('work_order_photos')->insert($row(['work_order_id' => $workOrder['id'], 'kind' => 'voor', 'caption' => 'Tuin '.self::NAME, 'mime' => 'image/jpeg',
             'width' => 1, 'height' => 1, 'size_bytes' => 1, 'image' => 'x', 'thumb' => 'x']));
 
@@ -192,8 +207,10 @@ final class PersonDataCoverageTest extends TestCase
         DB::table('service_request_photos')->insert($row(['request_id' => $request['id'], 'mime' => 'image/jpeg', 'width' => 1, 'height' => 1, 'size_bytes' => 1, 'image' => 'x', 'thumb' => 'x']));
 
         $plan = $row(['title' => 'Tuin '.self::NAME, 'customer_id' => null, 'owner_id' => $account->id, 'customer_name' => self::NAME, 'address' => self::STREET.' 7',
-            'data' => json_encode(['meta' => ['customer' => self::NAME, 'address' => self::STREET.' 7']]), 'background' => 'data:image/png;base64,AAAA', 'submitted_via' => 'website']);
+            'data' => json_encode(['meta' => ['name' => 'Tuin '.self::NAME, 'customer' => self::NAME, 'address' => self::STREET.' 7']]), 'background' => 'data:image/png;base64,AAAA', 'submitted_via' => 'website']);
         DB::table('plans')->insert($plan);
+        DB::table('plan_history')->insert($row(['plan_id' => $plan['id'], 'action' => 'bijgewerkt', 'title' => 'Tuin '.self::NAME, 'summary' => json_encode(['title' => 'Tuin '.self::NAME]),
+            'snapshot' => $plan['data'], 'created_at' => $now, 'updated_at' => $now]));
         DB::table('plan_drawing_contacts')->insert($row(['plan_id' => $plan['id'], 'name' => self::NAME, 'email' => self::EMAIL, 'phone' => self::PHONE,
             'address' => self::STREET.' 7', 'question' => 'Tekening via website', 'consent_at' => $now]));
 

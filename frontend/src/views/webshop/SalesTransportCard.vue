@@ -117,8 +117,18 @@ async function savePrice(order: SalesTransportOrder): Promise<void> {
   await run(() => updateSalesTransportOrder(order.id, { amount_cents: cents }), 'De prijs is opgeslagen.')
 }
 
-function convert(order: SalesTransportOrder): Promise<boolean> {
-  return run(() => convertSalesTransportOrder(order.id, true), 'De prijsaanvraag is omgezet in een opdracht en verstuurd.')
+/** Orders at the price in the field: a typed price that is not saved yet is saved first. */
+async function convert(order: SalesTransportOrder): Promise<void> {
+  problem.value = null
+  const cents = amountOf(priceValue(order))
+  if (cents === undefined || cents === null || cents === 0) {
+    problem.value = 'Vul een bedrag in, bijvoorbeeld 185,00.'
+    return
+  }
+  await run(async () => {
+    if (cents !== order.amount_cents) await updateSalesTransportOrder(order.id, { amount_cents: cents })
+    return convertSalesTransportOrder(order.id, true)
+  }, 'De prijsaanvraag is omgezet in een opdracht en verstuurd.')
 }
 
 /** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */

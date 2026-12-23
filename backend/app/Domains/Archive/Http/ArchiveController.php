@@ -4,6 +4,7 @@ namespace App\Domains\Archive\Http;
 
 use App\Domains\Archive\ArchiveKind;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Planner\PlanStore;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -109,7 +110,7 @@ final class ArchiveController
     }
 
     /** POST /api/admin/archive/purge: removes archived records for good. */
-    public function purge(ArchivePurgeRequest $request): JsonResponse
+    public function purge(ArchivePurgeRequest $request, PlanStore $plans): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -126,10 +127,18 @@ final class ArchiveController
         foreach ($purgeable as $id) {
             try {
                 // Lock the parent row first: a concurrent insert of a referencing row takes a key-share lock on it, so the reference check and the delete cannot interleave with it.
-                $deleted = DB::transaction(static function () use ($kind, $id): int {
+                $deleted = DB::transaction(static function () use ($kind, $id, $plans): int {
                     $locked = ArchiveKind::purgeable($kind)->where('id', $id)->lockForUpdate()->pluck('id');
 
-                    return $locked->isEmpty() ? 0 : ArchiveKind::purgeable($kind)->toBase()->where('id', $id)->delete();
+                    if ($locked->isEmpty()) {
+                        return 0;
+                    }
+                    if ($kind === ArchiveKind::PLANS && is_string($id)) {
+                        // The timeline has no foreign key and holds the name and the drawing: emptied together with the plan.
+                        return ($plans->purge($id)['plan'] ?? false) ? 1 : 0;
+                    }
+
+                    return ArchiveKind::purgeable($kind)->toBase()->where('id', $id)->delete();
                 });
                 $deleted > 0 ? $removed++ : $blocked++;
             } catch (QueryException $error) {

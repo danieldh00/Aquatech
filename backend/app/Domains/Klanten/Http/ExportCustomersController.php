@@ -2,6 +2,7 @@
 
 namespace App\Domains\Klanten\Http;
 
+use App\Domains\Audit\AuditLog;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\Response;
 
@@ -16,7 +17,7 @@ final class ExportCustomersController
     /** @var list<string> */
     public const array HEADER = ['Naam', 'Bedrijf', 'Adres', 'E-mail', 'Telefoon', 'Groep', 'Groothandel', 'Groothandelskorting %', 'Inlog', 'KvK-nummer', 'Btw-nummer', 'Betaaltermijn (dagen)', 'Documenttaal'];
 
-    public function __invoke(ListCustomersRequest $request, XlsxWriter $writer): Response
+    public function __invoke(ListCustomersRequest $request, XlsxWriter $writer, AuditLog $audit): Response
     {
         $rows = [];
         foreach (ListCustomersController::filtered($request)->orderByRaw('lower(name)')->orderBy('id')->limit(self::MAX_ROWS)->get() as $customer) {
@@ -32,6 +33,8 @@ final class ExportCustomersController
             'header' => self::HEADER,
             'rows' => $rows,
         ]]);
+
+        $audit->record('klanten.customers_exported', $request->user()?->id, ['rows' => count($rows)]);
 
         return new Response($bytes, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

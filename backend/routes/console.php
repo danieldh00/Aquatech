@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
@@ -111,7 +112,8 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
 // In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0190).
-Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping();
+// The lock ends after 30 minutes, so a round that was killed halfway does not stop the sending for a day.
+Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping(30);
 
 // Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
 Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
@@ -194,8 +196,8 @@ Schedule::call(fn () => app(Retention::class)->apply())
 Schedule::call(fn () => app(GuestRetention::class)->run(app(Settings::class)->int('guestOrderRetentionDays')))
     ->dailyAt('03:40')->timezone('Europe/Amsterdam')->name('bewaartermijn-gastbestellingen')->withoutOverlapping(30);
 
-// Ended AI-connector consents and unused codes (OAuthGrant::prunable) and expired invitation and password links (each
-// broker has its own table).
-Schedule::command('model:prune')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
+// Ended AI-connector consents and unused codes (OAuthGrant::prunable; named here, because model:prune by itself only
+// looks in app/Models) and expired invitation and password links (each broker has its own table).
+Schedule::command('model:prune', ['--model' => [OAuthGrant::class]])->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
 Schedule::command('auth:clear-resets users')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
 Schedule::command('auth:clear-resets invitations')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);

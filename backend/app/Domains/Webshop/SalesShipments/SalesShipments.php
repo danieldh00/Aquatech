@@ -20,6 +20,8 @@ final class SalesShipments
     public function __construct(private readonly MailAccount $mail, private readonly CompanyProfile $company) {}
 
     /**
+     * An address or contact left empty comes from the order.
+     *
      * @param  array<string, mixed>  $input  validated fields
      */
     public function create(?WebOrder $order, ?string $quoteId, array $input, ?string $actorId): SalesShipment
@@ -31,7 +33,7 @@ final class SalesShipments
             }
             $defaults = $order === null ? [] : $this->orderDefaults($order);
             $shipment = new SalesShipment([
-                ...$defaults, ...$input,
+                ...$input, ...array_filter($defaults, static fn (string $key): bool => ($input[$key] ?? '') === '', ARRAY_FILTER_USE_KEY),
                 'web_order_id' => $order?->id, 'quote_id' => $order === null ? $quoteId : null,
                 'number' => $this->nextNumber(), 'status' => SalesShipment::PLANNED, 'created_by' => $actorId,
             ]);
@@ -92,11 +94,11 @@ final class SalesShipments
     }
 
     /**
-     * Defaults from the order: our warehouse as the loading address, the delivery address and contact of the order.
+     * What an empty field of a new shipment gets from the order: our warehouse as the loading address, the delivery address and contact of the order.
      *
      * @return array<string, string>
      */
-    private function orderDefaults(WebOrder $order): array
+    public function orderDefaults(WebOrder $order): array
     {
         $address = $order->address;
         $text = static fn (string $key): string => trim($address[$key] ?? '');

@@ -74,4 +74,59 @@ describe('Verkoopzending', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Maak een zending vanuit een bestelling.')
   })
+
+  /** Opens a shipment page and records the bodies sent. */
+  async function open(path: string, routes: Parameters<typeof stubFetch>[0]) {
+    const calls = stubFetch({ 'GET /api/suppliers?status=actief&per_page=200': [200, carriers], ...routes })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const router = makeRouter()
+    await router.push(path)
+    const wrapper = mount(VerkoopzendingView, { attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
+    const values = () => wrapper.findAll('textarea, input').map((field) => (field.element as HTMLInputElement).value)
+    const press = async (text: string) => {
+      await wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click')
+      await flushPromises()
+    }
+    return { wrapper, calls, fetchSpy, values, press }
+  }
+
+  it('starts a new shipment with the addresses and contact of the order (Melding: TAK-0395)', async () => {
+    const { values } = await open(`/zendingen/nieuw?soort=verkoop&order=${orderId}`, {
+      [`GET /api/webshop/sales-shipments/defaults?web_order_id=${orderId}`]: [200, { pickup_address: 'Magazijn 1', delivery_address: 'Dorpsstraat 1', contact_name: 'Jan Tuin', contact_phone: '0612345678' }],
+    })
+    expect(values()).toEqual(expect.arrayContaining(['Magazijn 1', 'Dorpsstraat 1', 'Jan Tuin', '0612345678']))
+  })
+
+  it('keeps typed delivery details when a transport order changes', async () => {
+    const { wrapper, values, press } = await open(`/zendingen/${shipmentId}?soort=verkoop`, {
+      [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, detail],
+      [`PUT /api/purchasing/transport-orders/${quoteRequest.id}`]: [200, { ...detail, transport_orders: [{ ...quoteRequest, status: 'geannuleerd' }] }],
+    })
+    await wrapper.findAll('textarea')[1]?.setValue('Bouwplaats 3')
+    await press('Annuleren')
+    expect(wrapper.text()).toContain('Geannuleerd.')
+    expect(values()).toContain('Bouwplaats 3')
+  })
+
+  it('saves a typed price before the price request becomes the order', async () => {
+    const convert = `POST /api/webshop/transport-orders/${quoteRequest.id}/convert`
+    const put = `PUT /api/purchasing/transport-orders/${quoteRequest.id}`
+    const { wrapper, calls, fetchSpy, press } = await open(`/zendingen/${shipmentId}?soort=verkoop`, {
+      [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, detail], [convert]: [200, detail], [put]: [200, detail],
+    })
+    const price = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '185,00')
+    for (const refused of ['geen bedrag', '0']) {
+      await price?.setValue(refused)
+      await press('Omzetten naar opdracht')
+      expect(calls).not.toContain(put)
+      expect(calls).not.toContain(convert)
+    }
+
+    await price?.setValue('210,00')
+    await press('Omzetten naar opdracht')
+    expect(calls.slice(-2)).toEqual([put, convert])
+    const body = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')?.[1]?.body
+    expect(JSON.parse(body as string)).toEqual({ amount_cents: 21000 })
+  })
 })

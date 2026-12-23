@@ -28,6 +28,14 @@ final class SalesShipmentController
         return new JsonResponse(['shipments' => $data->summaries($query->limit(200)->get())]);
     }
 
+    /** What a new shipment of this order starts with, so the form shows it before saving (Melding: TAK-0395). */
+    public function defaults(ShipmentDefaultsRequest $request, SalesShipments $shipments): JsonResponse
+    {
+        $order = WebOrder::query()->findOrFail($request->string('web_order_id')->toString());
+
+        return new JsonResponse($shipments->orderDefaults($order));
+    }
+
     public function store(SalesShipmentRequest $request, SalesShipments $shipments, SalesShipmentData $data, AuditLog $audit): JsonResponse
     {
         $order = $request->filled('web_order_id') ? WebOrder::query()->find($request->string('web_order_id')->toString()) : null;
