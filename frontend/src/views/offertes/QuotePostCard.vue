@@ -47,8 +47,8 @@ const changedNormal = computed(() => {
 
 const kindChoices = POST_KINDS.map((kind) => ({ value: kind, label: POST_KIND_LABELS[kind] }))
 const situations = [{ value: '', label: 'Geen' }, ...Object.entries(SITUATION_LABELS).map(([value, label]) => ({ value, label }))]
-/** A labour post can take the hours of the material lines above it. */
-const materialLines = computed(() => (line.value.section === 'arbeid' ? lines.value.filter((other) => other.section === 'materiaal' && other.article_id !== null) : []))
+/** A labour post can take the hours of the material lines above it; those of an option only when it is optional itself (Melding: TAK-0443). */
+const materialLines = computed(() => (line.value.section === 'arbeid' ? lines.value.filter((other) => other.section === 'materiaal' && other.article_id !== null && (line.value.optional || !other.optional)) : []))
 
 function targetsOf(part: { kind: string }): { value: string; label: string }[] {
   const others = placeOptions(post.value?.parts.filter((other) => other === part) ?? []).filter((option) => option.value !== String(line.value.id))

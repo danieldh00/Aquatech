@@ -49,14 +49,11 @@ final class OnAccount
         if (DB::transactionLevel() > 0) {
             DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['on-account:'.$this->tenancy->id().':'.$customerId]);
         }
-        if ($quoteId !== null) {
-            $orderCents = max(0, $orderCents - $this->openDeposit($quoteId));
-        }
         $open = $this->openInvoices($customerId);
         if ($open['overdue']) {
             return ['allowed' => false, 'reason' => self::OVERDUE];
         }
-        if ($terms['limit_cents'] !== null && $terms['limit_cents'] < $open['cents'] + $this->notInvoiced($customerId) + $this->additionsNotInvoiced($customerId) + $orderCents) {
+        if ($terms['limit_cents'] !== null && $terms['limit_cents'] < $open['cents'] + $this->notInvoiced($customerId, $orderCents, $quoteId) + $this->additionsNotInvoiced($customerId)) {
             return ['allowed' => false, 'reason' => self::LIMIT];
         }
 
@@ -131,17 +128,18 @@ final class OnAccount
      * What is ordered on account but not on a final invoice yet. A deposit of the quote that is still to be deducted
      * already counts as an invoice, so it comes off. An order that was handed to a work order counts until the work order
      * has a final invoice of its own (Melding: TAK-0387).
+     *
+     * @param  int  $newCents  an order that is about to be made, counted with the others: together the orders of one quote
+     *                         use its deposit once (Melding: TAK-0444)
+     * @param  string|null  $newQuoteId  the quote of that order
      */
-    private function notInvoiced(string $customerId): int
+    private function notInvoiced(string $customerId, int $newCents = 0, ?string $newQuoteId = null): int
     {
         $orders = WebOrder::query()->select(['id', 'total_incl_cents', 'quote_id'])->where('customer_id', $customerId)
             ->where('payment_method', WebOrder::ON_ACCOUNT)->whereIn('status', [WebOrder::NEW, WebOrder::WORK_ORDER, WebOrder::SHIPPED])
             ->whereNotIn('id', WorkOrder::query()->select('web_order_id')->whereNotNull('web_order_id')->whereNull('deleted_at')
                 ->whereIn('id', Invoice::query()->select('work_order_id')->whereNotNull('work_order_id')->where('kind', Invoice::INVOICE)->where('status', '!=', Invoice::DRAFT)->whereNull('credited_at')))
             ->whereNull('paid_at')->whereNull('archived_at')->get();
-        if ($orders->isEmpty()) {
-            return 0;
-        }
         $invoiced = [];
         $invoices = Invoice::query()->select(['id', 'web_order_id', 'total_cents', 'prices_incl'])->whereIn('web_order_id', $orders->pluck('id')->all())
             ->where('kind', Invoice::INVOICE)->where('status', '!=', Invoice::DRAFT)->get()->keyBy('id');
@@ -154,8 +152,8 @@ final class OnAccount
                 $invoiced[(string) $invoice->web_order_id] += $invoice->prices_incl ? -$line->amount_cents : Money::incl(-$line->amount_cents, $line->vat_rate);
             }
         }
-        $left = 0;
-        $perQuote = [];
+        $left = $newCents;
+        $perQuote = $newQuoteId === null ? [] : [$newQuoteId => $newCents];
         foreach ($orders as $order) {
             $open = max(0, $order->total_incl_cents - ($invoiced[$order->id] ?? 0));
             $left += $open;

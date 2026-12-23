@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Support\FakesPdok;
@@ -162,17 +163,43 @@ final class InstallationQuoteTest extends TestCase
     {
         $this->beheer();
         $this->settings(['hourly_rate_cents' => 5500]);
-        $fixed = [...$this->material($this->article('VAST.1', 100, ['install_minutes_hundredths' => 2500]), '1', 'a'), 'unit_price_cents' => 1000];
-        $option = [...$this->material($this->article('OPTIE.1', 100, ['install_minutes_hundredths' => 6000]), '1', 'b'), 'unit_price_cents' => 3000, 'optional' => true, 'selected' => true];
+        [$fixed, $option] = $this->fixedLineAndOption(true);
         $id = $this->id($this->postJson('/api/quotes', $this->draft([$fixed, $option]))->assertCreated()->assertJsonPath('excl_cents', 1000 + 3000 + 2292));
-        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
-        $this->assertIsString($url);
-        $token = ['X-Offerte-Token' => substr($url, (int) strpos($url, '#t=') + 3)];
-        $version = $this->getJson('/api/public/quote', $token)->assertOk()->json('version');
-        $signature = 'data:image/png;base64,'.base64_encode((string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true).str_repeat('x', 200));
-        $this->postJson('/api/public/quote/respond', ['answer' => 'akkoord', 'name' => 'Jan Tuin', 'terms' => true, 'signature' => $signature, 'options' => [], 'version' => $version], $token)->assertOk();
+        $this->accept($id, []);
         $this->actingAs(User::factory()->withRights('beheer')->create())->getJson('/api/quotes/'.$id)->assertOk()
             ->assertJsonPath('excl_cents', 1000 + 2292)->assertJsonPath('installation.result.loose.amount_cents', 2292);
+    }
+
+    /**
+     * The customer turns a linked option on or off after the last save: the fixed labour post must not hold its hours.
+     *
+     * @param  list<string>  $chosen
+     */
+    #[TestWith([true, [], 1000 + 2292])]
+    #[TestWith([false, ['b'], 1000 + 3000 + 2292])]
+    public function test_a_fixed_labour_post_never_counts_a_linked_option(bool $selected, array $chosen, int $total): void
+    {
+        $this->beheer();
+        $this->settings(['hourly_rate_cents' => 5500]);
+        [$fixed, $option] = $this->fixedLineAndOption($selected);
+        $labour = ['key' => 'werk', 'description' => 'Arbeid', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'arbeid', 'post' => ['kind' => 'werk', 'links' => ['a', 'b']]];
+        $id = $this->id($this->postJson('/api/quotes', $this->draft([$fixed, $option, $labour]))->assertCreated()
+            ->assertJsonPath('lines.2.amount_cents', 2292)->assertJsonPath('lines.2.post.links', ['a']));
+        $this->accept($id, $chosen);
+        $this->actingAs(User::factory()->withRights('beheer')->create())->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('excl_cents', $total);
+    }
+
+    public function test_an_optional_labour_post_always_holds_the_hours_of_its_option(): void
+    {
+        $this->beheer();
+        $this->settings(['hourly_rate_cents' => 5500]);
+        foreach ([true, false] as $selected) {
+            [$fixed, $option] = $this->fixedLineAndOption($selected);
+            $post = static fn (string $key, bool $optional): array => ['key' => $key, 'description' => 'Arbeid '.$key, 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'arbeid', 'optional' => $optional, 'selected' => $selected, 'post' => ['kind' => 'werk', 'links' => ['b']]];
+            // The fixed post names the option first, but leaves it to the optional one.
+            $this->postJson('/api/quotes/preview', $this->draft([$fixed, $option, $post('vast', false), $post('optie', true)]))->assertOk()
+                ->assertJsonPath('lines.2.amount_cents', 0)->assertJsonPath('lines.3.amount_cents', 5500);
+        }
     }
 
     public function test_every_part_of_a_post_shows_its_labour_and_the_parts_add_up_to_the_post(): void
@@ -705,5 +732,33 @@ final class InstallationQuoteTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    /**
+     * A fixed line of 25 minutes (key a) and an option of 60 minutes (key b).
+     *
+     * @return array{array<string, mixed>, array<string, mixed>}
+     */
+    private function fixedLineAndOption(bool $selected): array
+    {
+        return [
+            [...$this->material($this->article('VAST.'.(int) $selected, 100, ['install_minutes_hundredths' => 2500]), '1', 'a'), 'unit_price_cents' => 1000],
+            [...$this->material($this->article('OPTIE.'.(int) $selected, 100, ['install_minutes_hundredths' => 6000]), '1', 'b'), 'unit_price_cents' => 3000, 'optional' => true, 'selected' => $selected],
+        ];
+    }
+
+    /**
+     * The customer accepts the quote on the public page with these options.
+     *
+     * @param  list<string>  $options
+     */
+    private function accept(string $id, array $options): void
+    {
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+        $token = ['X-Offerte-Token' => substr($url, (int) strpos($url, '#t=') + 3)];
+        $version = $this->getJson('/api/public/quote', $token)->assertOk()->json('version');
+        $signature = 'data:image/png;base64,'.base64_encode((string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true).str_repeat('x', 200));
+        $this->postJson('/api/public/quote/respond', ['answer' => 'akkoord', 'name' => 'Jan Tuin', 'terms' => true, 'signature' => $signature, 'options' => $options, 'version' => $version], $token)->assertOk();
     }
 }
