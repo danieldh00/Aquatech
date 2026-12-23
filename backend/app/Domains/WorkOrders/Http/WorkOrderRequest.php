@@ -27,7 +27,7 @@ final class WorkOrderRequest extends FormRequest
         return [
             'quote_id' => ['nullable', 'uuid'],
             'order_id' => ['nullable', 'uuid', 'prohibits:quote_id'],
-            'title' => ['sometimes', 'string', 'max:200'],
+            'title' => ['sometimes', 'nullable', 'string', 'max:200'],
             'customer' => ['sometimes', 'array:name,contact,address,email,phone'],
             'customer.*' => ['nullable', 'string', 'max:400'],
             'customer_id' => ['sometimes', 'nullable', 'uuid'],
