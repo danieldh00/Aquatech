@@ -215,7 +215,7 @@ describe('Offertes', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
 
-    await wrapper.findAll('label').find((label) => label.text().includes('Aanbetaling vragen'))?.get('input').setValue(false)
+    await wrapper.findAll('select').find((select) => select.text().includes('Geen betaalmomenten'))?.setValue('')
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(calls).toContain(`PUT /api/quotes/${ID}`)

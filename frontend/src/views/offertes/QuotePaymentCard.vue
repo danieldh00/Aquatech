@@ -7,6 +7,7 @@ import { asksMuchUpFront, planForm, planProblem, planToSend, rowForm, type PlanF
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiEditArea from '@/components/ui/UiEditArea.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -118,9 +119,11 @@ async function request(instalmentId: string): Promise<void> {
     v-if="!accepted || saved || form.deposit_on"
     title="Betaalmomenten"
   >
-    <UiPill tone="neutral">
-      Alleen intern
-    </UiPill>
+    <div>
+      <UiPill tone="neutral">
+        Alleen intern
+      </UiPill>
+    </div>
     <UiAlert
       v-if="settingsFailed && !accepted"
       tone="error"
@@ -158,10 +161,9 @@ async function request(instalmentId: string): Promise<void> {
       </div>
     </template>
 
-    <fieldset
+    <UiEditArea
       v-else
-      class="qt-fieldset"
-      :disabled="!accepted && locked"
+      right="offertes.bewerken"
     >
       <UiFormGrid :columns="2">
         <UiField
@@ -224,6 +226,6 @@ async function request(instalmentId: string): Promise<void> {
           Annuleren
         </UiButton>
       </div>
-    </fieldset>
+    </UiEditArea>
   </UiCard>
 </template>

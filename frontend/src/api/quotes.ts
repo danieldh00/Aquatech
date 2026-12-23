@@ -5,6 +5,7 @@ import { preloaded } from '@/preload'
 import { api, type ApiClient } from './http'
 import { planDrawingSchema } from './plan-drawing'
 import { helperSchema, installationSchema, lineWorkShape, LOOSE_LABOUR_KEY, postCalcSchema, postContentSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
+import { paymentPlanSchema, type PlanDraft } from './payment-plans'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
@@ -131,6 +132,8 @@ export const quoteSchema = z.extend(summarySchema, {
   vat_reverse_charge: z.boolean(),
   layout: z.enum(['specificatie', 'totaal']),
   deposit: depositSchema,
+  /** The payment moments (ADR 0176): internal, null without. */
+  payment_plan: z._default(z.nullable(paymentPlanSchema), null),
   deposit_amount_cents: sensitiveNumber(),
   plan_id: z.nullable(z.string()),
   plan_title: z.nullable(z.string()),
@@ -148,7 +151,7 @@ export const quoteSchema = z.extend(summarySchema, {
   /** Whether this kind of quote has general terms (PDF); without them the send dialog warns. */
   terms_file_set: z._default(z.boolean(), true),
   locked: z.boolean(),
-  invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: sensitiveNumber(), deposit: z.boolean() })),
+  invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: sensitiveNumber(), deposit: z.boolean(), instalment: z._default(z.boolean(), false) })),
   can_invoice: z.boolean(),
   can_deposit_invoice: z.boolean(),
 })
@@ -176,6 +179,7 @@ const previewSchema = z.object({
   vat: z.array(vatRowSchema),
   sections: z.array(sectionTotalSchema),
   deposit_amount_cents: sensitiveNumber(),
+  instalments: z._default(z.array(z.object({ amount_cents: sensitiveNumber() })), []),
   lines: z.array(z.object({ amount_cents: sensitiveNumber(), travel_share_cents: z.optional(z.int()), calc: z.optional(z.nullable(postCalcSchema)), contents: z._default(z.array(postContentSchema), []) })),
   installation: z.optional(z.nullable(installationSchema)),
 })
@@ -296,6 +300,8 @@ export interface Draft {
   vat_reverse_charge?: boolean
   layout?: 'specificatie' | 'totaal'
   deposit?: { on: boolean; type: 'pct' | 'amount'; bp: number; cents: number }
+  /** Left out on a new quote: the default schedule of its kind. */
+  payment_plan?: PlanDraft | null
   lines: DraftLine[]
 }
 

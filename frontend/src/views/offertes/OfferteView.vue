@@ -5,11 +5,8 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
-import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
-import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { RouterLink } from 'vue-router'
 import { quoteDate, quoteMoment, statusTone } from '@/api/quotes'
@@ -26,11 +23,12 @@ import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './quotes.css'
 
-/** The Installatie blocks load only for such a quote. */
+/** Blocks that load on their own; the Installatie ones only for such a quote. */
 const QuoteHoursCard = defineAsyncComponent(() => import('./QuoteHoursCard.vue'))
 const QuoteUnplacedCard = defineAsyncComponent(() => import('./QuoteUnplacedCard.vue'))
 const QuoteTravelCard = defineAsyncComponent(() => import('./QuoteTravelCard.vue'))
 const QuoteCrewCard = defineAsyncComponent(() => import('./QuoteCrewCard.vue'))
+const QuotePaymentCard = defineAsyncComponent(() => import('./QuotePaymentCard.vue'))
 const QuoteCustomerView = defineAsyncComponent(() => import('./QuoteCustomerView.vue'))
 
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
@@ -39,7 +37,7 @@ const DocumentChain = defineAsyncComponent(() => import('@/components/sales/Docu
 /** One quote (ADR 0070); the state lives in useQuoteEditor, the big blocks are their own components. */
 const editor = useQuoteEditor()
 provide(QUOTE_EDITOR, editor)
-const { STATUS_NAMES, acting, amountError, archive, canInvoice, chooseStatus, copy, copyLink, deleteOpen, depositOptions, excel, form, formatBp, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
+const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink, deleteOpen, excel, form, formatBp, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
 const { customerView, isInstallation, result: installationResult } = editor.installation
 </script>
 
@@ -386,50 +384,13 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
         </p>
       </UiCard>
 
+      <QuotePaymentCard v-if="quote" />
+
       <fieldset
         class="qt-fieldset"
         :disabled="locked"
       >
         <UiEditArea right="offertes.bewerken">
-          <UiCard title="Betaling in termijnen">
-            <label class="qt-check">
-              <input
-                v-model="form.deposit_on"
-                type="checkbox"
-              >
-              Aanbetaling vragen bij akkoord
-            </label>
-            <UiFormGrid
-              v-if="form.deposit_on"
-              :columns="2"
-            >
-              <UiField
-                v-slot="{ id, describedBy }"
-                label="Soort"
-              >
-                <UiSelect
-                  :id="id"
-                  v-model="form.deposit_type"
-                  :described-by="describedBy"
-                  :options="depositOptions"
-                />
-              </UiField>
-              <UiField
-                v-slot="{ id, describedBy, invalid }"
-                :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
-                :error="amountError(form.deposit_value, form.deposit_type) ?? saving.fieldError(`deposit.${form.deposit_type === 'amount' ? 'cents' : 'bp'}`)"
-              >
-                <UiInput
-                  :id="id"
-                  v-model="form.deposit_value"
-                  inputmode="decimal"
-                  :described-by="describedBy"
-                  :invalid="invalid"
-                />
-              </UiField>
-            </UiFormGrid>
-          </UiCard>
-
           <UiCard title="Voorwaarden">
           <UiField
             v-slot="{ id, describedBy }"
@@ -494,7 +455,7 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
           :key="made.id"
         >
           <RouterLink :to="{ name: 'invoice', params: { id: made.id } }">
-            {{ made.deposit ? 'Aanbetalingsfactuur' : 'Factuur' }} {{ made.number ?? '(concept)' }}
+            {{ made.instalment ? 'Termijnfactuur' : made.deposit ? 'Aanbetalingsfactuur' : 'Factuur' }} {{ made.number ?? '(concept)' }}
           </RouterLink>
           <span class="qt-sub">{{ made.status }} · {{ formatCents(made.total_cents) }}</span>
         </p>

@@ -228,6 +228,7 @@ function removeRow(index: number): void {
 .plan-rows,
 .plan-events {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -240,6 +241,7 @@ function removeRow(index: number): void {
 
 .plan-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   padding: 12px;
@@ -269,8 +271,17 @@ function removeRow(index: number): void {
   gap: 8px;
 }
 
-.plan-row__actions {
-  justify-content: space-between;
+.plan-event {
+  flex-wrap: nowrap;
+}
+
+/* The remove button stays on the right, also without the list of events next to it. */
+.plan-row__actions > :last-child {
+  margin-left: auto;
+}
+
+.plan-row__actions > .plan-row__add:last-child {
+  margin-left: 0;
 }
 
 .plan-event__days {

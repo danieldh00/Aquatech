@@ -54,6 +54,7 @@
         "cents": 0
     },
     "deposit_amount_cents": 0,
+    "payment_plan": null,
     "plan_id": null,
     "plan_title": null,
     "subtotal_cents": 50698,

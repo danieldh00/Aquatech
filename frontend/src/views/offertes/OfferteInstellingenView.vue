@@ -423,6 +423,12 @@ function addHelper(): void {
             >
             Bij akkoord vanzelf een aanbetalingsfactuur maken
           </label>
+          <p>
+            Dit geldt voor offertes met de oude aanbetaling. Betaalmomenten met eigen percentages stel je in bij
+            <RouterLink :to="{ name: 'payment-schedules' }">
+              Beheer &gt; Betaalschema's
+            </RouterLink>.
+          </p>
         </UiCard>
       </UiEditArea>
       <UiCard title="Bedrijfsgegevens">

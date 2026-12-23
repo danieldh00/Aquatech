@@ -87,9 +87,10 @@ export function asksMuchUpFront(rows: readonly RowForm[]): boolean {
   return total(rows.filter((row) => row.moment === ACCEPTED)) > WHOLE / 2
 }
 
-export function rowsToSend(rows: readonly RowForm[]): PlanDraft['rows'] {
+/** The rows for the API; only a change of an accepted quote names the instalments it keeps. */
+export function rowsToSend(rows: readonly RowForm[], withIds = false): PlanDraft['rows'] {
   return rows.map((row) => ({
-    ...(row.id === null ? {} : { id: row.id }),
+    ...(withIds && row.id !== null ? { id: row.id } : {}),
     pct_bp: inputToBp(row.percentage) ?? 0, moment: row.moment, due_on: row.moment === ON_DATE && row.due_on !== '' ? row.due_on : null, description: row.description.trim() || null,
     events: row.events.map((event) => ({ type: event.type, days: event.type === 'mail' ? 0 : (inputToInt(event.days) ?? 0) })),
   }))
@@ -97,6 +98,5 @@ export function rowsToSend(rows: readonly RowForm[]): PlanDraft['rows'] {
 
 export function planToSend(plan: PlanForm | null, withIds = false): PlanDraft | null {
   if (plan === null || plan.rows.length === 0) return null
-  const rows = rowsToSend(plan.rows)
-  return { schedule: plan.schedule, method: plan.method, rows: withIds ? rows : rows.map(({ id: _id, ...row }) => row) }
+  return { schedule: plan.schedule, method: plan.method, rows: rowsToSend(plan.rows, withIds) }
 }

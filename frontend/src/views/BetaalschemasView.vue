@@ -115,7 +115,11 @@ async function save(): Promise<void> {
     title="Betaalschema's"
     subtitle="Wanneer je welk deel van een offerte vraagt. Alleen intern: de klant ziet het schema niet."
   />
-  <UnsavedChangesDialog :guard="guard" />
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 
   <div class="stack">
     <UiAlert
@@ -187,9 +191,7 @@ async function save(): Promise<void> {
           </UiFormGrid>
           <p class="muted">
             De teksten van het betaalverzoek en de herinnering pas je aan bij
-            <RouterLink :to="{ name: 'mail-layout' }">
-              Mail-opmaak
-            </RouterLink>.
+            <RouterLink :to="{ name: 'mail-layout' }">Mail-opmaak</RouterLink>.
           </p>
         </UiCard>
 

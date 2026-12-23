@@ -115,12 +115,11 @@ final class QuoteInstalmentsTest extends TestCase
 
         $copy = $this->postJson("/api/quotes/{$id}/copy")->assertCreated()->json('id');
         $this->assertIsString($copy);
-        $this->assertCount(1, $this->rows($copy));
+        $this->assertSame([5000, 2500, 2500], array_column($this->rows($copy), 'pct_bp'));
 
-        $this->postJson("/api/quotes/{$id}/share")->assertOk();
-        $url = $this->getJson("/api/quotes/{$id}")->json('link');
+        $url = $this->postJson("/api/quotes/{$id}/share")->assertOk()->json('share.url');
         $this->assertIsString($url);
-        $public = $this->getJson('/api/public/quote', ['X-Offerte-Token' => Str::afterLast($url, '#')])->getContent();
+        $public = $this->getJson('/api/public/quote', ['X-Offerte-Token' => Str::after($url, '#t=')])->assertOk()->getContent();
         $this->assertStringNotContainsString('payment_plan', (string) $public);
         $this->assertStringNotContainsString('ermijn', (string) $public);
     }

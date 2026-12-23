@@ -125,7 +125,8 @@ describe('Verkoopzending', () => {
 
     await price?.setValue('210,00')
     await press('Omzetten naar opdracht')
-    expect(calls.slice(-2)).toEqual([put, convert])
+    // The document chain loads on its own time, so only the two saves count.
+    expect(calls.filter((call) => call === put || call === convert)).toEqual([put, convert])
     const body = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')?.[1]?.body
     expect(JSON.parse(body as string)).toEqual({ amount_cents: 21000 })
   })

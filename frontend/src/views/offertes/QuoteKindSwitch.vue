@@ -8,6 +8,14 @@ import { useQuoteEditorContext } from './useQuoteEditor'
 /** "Soort offerte": Handel or Installatie, with the questions a change asks (Melding: TAK-0360). */
 const { form, installation, locked } = useQuoteEditorContext()
 const { askPrices, cancelKind, chooseKind, finishKind, kindRemoves, kindStep, working } = installation
+
+/**
+ * After the click event: the browser puts the old dot back when a click is prevented, also when the kind changed
+ * during the event. Then the dot would stay on the old kind.
+ */
+function choose(kind: (typeof QUOTE_KINDS)[number]): void {
+  setTimeout(() => { chooseKind(kind) })
+}
 </script>
 
 <template>
@@ -27,7 +35,7 @@ const { askPrices, cancelKind, chooseKind, finishKind, kindRemoves, kindStep, wo
         name="soort-offerte"
         :value="kind"
         :checked="form.kind === kind"
-        @click.prevent="chooseKind(kind)"
+        @click.prevent="choose(kind)"
       >
       {{ QUOTE_KIND_LABELS[kind] }}
     </label>

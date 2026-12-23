@@ -60,6 +60,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/etiketten', 'label-templates', 'artikelen.inzien+instellingen.inzien'],
   ['/beheer/instellingen/offerte-opvolging', 'quote-follow-up', 'instellingen.inzien'],
   ['/beheer/installatiesjablonen', 'installation-templates', 'offertes.inzien+instellingen.inzien'],
+  ['/beheer/betaalschemas', 'payment-schedules', 'offertes.inzien+instellingen.inzien'],
   ['/beheer/captcha', 'captcha', 'instellingen.inzien'],
   ['/beheer/webshop/inhoud', 'webshop-content', 'webshop.inzien'],
   ['/beheer/webshop/levermethodes', 'webshop-delivery-rules', 'instellingen.inzien'],
