@@ -57,9 +57,10 @@ final class ExportReturnsController
         }
         /** @var array<string, string> $credits */
         $credits = [];
-        foreach (Invoice::query()->select(['web_return_id', 'number'])->whereIn('web_return_id', $returnIds)->whereNotNull('number')->get() as $credit) {
+        foreach (Invoice::query()->select(['web_return_id', 'number'])->whereIn('web_return_id', $returnIds)->whereNotNull('number')->orderBy('created_at')->orderBy('id')->get() as $credit) {
             if ($credit->web_return_id !== null && $credit->number !== null) {
-                $credits[$credit->web_return_id] = $credit->number;
+                // One credit note per invoice of the order.
+                $credits[$credit->web_return_id] = isset($credits[$credit->web_return_id]) ? $credits[$credit->web_return_id].', '.$credit->number : $credit->number;
             }
         }
 

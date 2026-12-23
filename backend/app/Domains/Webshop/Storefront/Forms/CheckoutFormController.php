@@ -296,8 +296,11 @@ final class CheckoutFormController
         $id = (string) $order->id;
         $response = ProfilePageController::relative($order->payment_method === WebOrder::ONLINE ? "../bestelling/{$id}/?bedankt=1&betalen=1" : "../bestelling/{$id}/?bedankt=1", 303);
         $response->headers->set('Set-Cookie', ShopCart::header($request, []), false);
-        if ($who['guest'] && $guestToken !== null && $guestToken !== '') {
+        // Also for an account without a customer card: its order belongs to no customer, so only the token opens it.
+        if ($guestToken !== null && $guestToken !== '') {
             $response->headers->set('Set-Cookie', self::guestCookie($request, $id, $guestToken), false);
+        }
+        if ($who['guest']) {
             self::rememberGuestOrder($request, $id);
         }
         if (! $replayed) {

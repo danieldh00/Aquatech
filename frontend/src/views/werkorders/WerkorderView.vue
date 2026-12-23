@@ -23,6 +23,8 @@ import WorkOrderSourceCard from './WorkOrderSourceCard.vue'
 import WorkOrderCrewCard from './WorkOrderCrewCard.vue'
 import WorkOrderStockCard from './WorkOrderStockCard.vue'
 import WorkOrderBookingsCard from './WorkOrderBookingsCard.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
 import { useWorkOrderEditor, WORK_ORDER_EDITOR } from './useWorkOrderEditor'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
@@ -37,6 +39,7 @@ const PlanDrawing = defineAsyncComponent(() => import('@/components/plan/PlanDra
 const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 
 /** One work order (ADR 0080); the state lives in useWorkOrderEditor, the big blocks are their own components. */
+const guard = provideUnsavedGuard()
 const editor = useWorkOrderEditor()
 provide(WORK_ORDER_EDITOR, editor)
 const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, invoicing, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
@@ -472,4 +475,10 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
   />
 
   <WorkOrderDialogs />
+
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>

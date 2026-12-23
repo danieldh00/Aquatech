@@ -47,6 +47,7 @@ import type { ExtraArticle } from '@/api/workorder-extras'
 import type { SortState } from '@/components/ui/sort'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import {
   cachedWorkOrder,
   dropBooking,
@@ -294,6 +295,13 @@ export function useWorkOrderEditor() {
   const otherCostList = ref<OtherCost[]>([])
   const postList = ref<WorkPost[]>([])
   const crewList = ref<CrewMember[]>([])
+  /** What Opslaan saves, for the question before leaving; ticking a step saves the steps and materials on its own. */
+  const typedDetails = useDirtyBlock('Werkorder', () => [form, customerId.value, reportForm, otherCostList.value, postList.value, crewList.value])
+  const typedPlan = useDirtyBlock('Werkorder', () => [stepList.value, materialList.value])
+  function markClean(): void {
+    typedDetails.markClean()
+    typedPlan.markClean()
+  }
   /** A post is ticked "geen materiaal" by the Beheerder only. */
   const canTickPost = can('beheer')
   const PHASES = [
@@ -357,23 +365,23 @@ export function useWorkOrderEditor() {
     return (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? current.status : 'open'
   }
 
-  /** The input as it was last loaded or saved, to see whether something was typed since. */
-  let savedInput: WorkOrderInput | null = null
-
+  /** Whether something was typed since the last load or save. */
   function isChanged(): boolean {
-    return savedInput !== null && JSON.stringify(input()) !== JSON.stringify(savedInput)
+    return typedDetails.dirty.value || typedPlan.dirty.value
   }
 
   function fill(current: WorkOrder, remember = true, keepInput = false): void {
     // A tick or a booking can move the status on ("Bezig"); the form follows unless the user chose another one himself.
     const statusUntouched = workOrder.value !== null && form.status === shownStatus(workOrder.value)
+    const detailsUntouched = !typedDetails.dirty.value
     workOrder.value = current
     offlineSince.value = null
     if (remember && userId() !== '') rememberWorkOrder(userId(), current)
     // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
     if (keepInput) {
       if (statusUntouched) form.status = shownStatus(current)
-      if (savedInput !== null) savedInput.status = WORK_ORDER_STATUSES.find((status) => status === shownStatus(current))
+      // The status that moved on is not something the user typed.
+      if (detailsUntouched) typedDetails.markClean()
       return
     }
     stepList.value = current.data.steps.map((step) => ({ ...step }))
@@ -401,7 +409,7 @@ export function useWorkOrderEditor() {
     reportForm.notes = current.data.report.notes
     reportForm.completedOn = current.data.report.completed_on ?? ''
     reportForm.signedBy = current.data.report.signed_by
-    savedInput = JSON.parse(JSON.stringify(input())) as WorkOrderInput
+    markClean()
   }
 
   /**
@@ -474,6 +482,8 @@ export function useWorkOrderEditor() {
       if (current) {
         fill(current)
         void loadStock(current.id)
+      } else {
+        markClean()
       }
     } catch (error) {
       const cached = isOffline(error) && !isNew.value ? cachedWorkOrder(userId(), id.value) : null
@@ -567,7 +577,9 @@ export function useWorkOrderEditor() {
       const done = await saving.run(async () => {
         created.value = await createWorkOrder(input())
       })
-      if (done && created.value) await router.replace({ name: 'workorder', params: { id: created.value.id } })
+      if (!done || !created.value) return
+      markClean()
+      await router.replace({ name: 'workorder', params: { id: created.value.id } })
       return
     }
     const current = workOrder.value
@@ -599,7 +611,7 @@ export function useWorkOrderEditor() {
       // The lists are what was just saved (cleaned by the server); the revision always belongs to them.
       stepList.value = saved.data.steps.map((step) => ({ ...step }))
       materialList.value = saved.data.materials.map((material) => ({ ...material }))
-      if (savedInput?.data) savedInput.data = { ...savedInput.data, steps: structuredClone(saved.data.steps), materials: structuredClone(saved.data.materials) }
+      typedPlan.markClean()
     })
   }
 
@@ -807,7 +819,9 @@ export function useWorkOrderEditor() {
     if (!current) return
     const done = await acting.run(() => purgeWorkOrder(current.id))
     confirmWipe.value = false
-    if (done) await router.push({ name: 'workorders' })
+    if (!done) return
+    markClean()
+    await router.push({ name: 'workorders' })
   }
 
   async function remove(): Promise<void> {
@@ -826,6 +840,7 @@ export function useWorkOrderEditor() {
     })
     if (!result.deleted) return
     confirmDelete.value = false
+    markClean()
     await router.push({ name: 'workorders' })
   }
 

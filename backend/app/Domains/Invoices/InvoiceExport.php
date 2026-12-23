@@ -102,9 +102,11 @@ final class InvoiceExport
         ]);
     }
 
-    public function mark(?string $from, ?string $to, bool $onlyNew): int
+    /** Marks what was in the file made at `$exportedAt`: an invoice that became final after it stays new. */
+    public function mark(?string $from, ?string $to, bool $onlyNew, CarbonImmutable $exportedAt): int
     {
-        return $this->query($from, $to, $onlyNew)->update(['exported_at' => CarbonImmutable::now()]);
+        return $this->query($from, $to, $onlyNew)
+            ->where(static fn (Builder $query) => $query->whereNull('finalized_at')->orWhere('finalized_at', '<=', $exportedAt))->update(['exported_at' => CarbonImmutable::now()]);
     }
 
     /**

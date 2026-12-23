@@ -38,6 +38,7 @@ final class OrderEditor
         private readonly Tenancy $tenancy,
         private readonly OnAccount $onAccount,
         private readonly OrderPayments $payments,
+        private readonly OrderReservations $reservations,
     ) {}
 
     /**
@@ -192,6 +193,8 @@ final class OrderEditor
             if ($reopen) {
                 // Open again for a new round: the earlier picking and pre-pick slip belong to what was shipped already.
                 $order->forceFill(['status' => WebOrder::NEW, 'picking_started_at' => null, 'picking_started_by' => null, 'picked_at' => null, 'packing_slip_printed_at' => null]);
+                // The hold starts again for what is added; the old one passed long ago (Melding: TAK-0387).
+                $order->forceFill(['reserved_until' => $order->payment_method === WebOrder::ON_ACCOUNT ? $this->reservations->accountHoldUntil() : null, 'reservation_released_at' => null]);
             }
             $order->save();
             $this->reserve($order, $shipped);
@@ -250,7 +253,8 @@ final class OrderEditor
         $rate = $order->vat_shifted ? 0 : $found['vat_rate'];
         $override = $op['unit_excl_cents'] ?? null;
         $unit = $override ?? $found['unit_excl_cents'];
-        $amounts = $override === null && ! $order->vat_shifted
+        // The shop amounts only when the order counts the same way: a private customer with an order from a quote has prices excl. VAT.
+        $amounts = $override === null && ! $order->vat_shifted && $buyer->isBusiness() === $order->prices_excl
             ? ['unit_excl_cents' => $found['unit_excl_cents'], 'unit_incl_cents' => $found['unit_incl_cents'], 'line_excl_cents' => $found['line_excl_cents'], 'line_incl_cents' => $found['line_incl_cents']]
             : ManualOrders::amounts($unit, $found['qty'], $rate, $order->prices_excl);
 

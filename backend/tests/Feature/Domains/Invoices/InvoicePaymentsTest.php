@@ -124,6 +124,19 @@ final class InvoicePaymentsTest extends TestCase
         $this->assertSame(1, DB::table('audit_log')->where('event', 'factuur_betaald_na_creditering')->count());
     }
 
+    public function test_an_online_payment_on_an_invoice_that_was_already_paid_is_reported_once(): void
+    {
+        $id = $this->finalInvoice();
+        $this->get($this->link($id))->assertRedirect();
+        $this->postJson('/api/invoices/'.$id.'/paid', ['paid' => true])->assertOk();
+
+        $this->gateway->pay('tr_test1');
+        $this->post('/api/public/invoices/'.$id.'/payments', ['id' => 'tr_test1'])->assertOk();
+        $this->post('/api/public/invoices/'.$id.'/payments', ['id' => 'tr_test1'])->assertOk();
+        $this->assertSame('handmatig', Invoice::query()->whereKey($id)->value('paid_via'));
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'factuur_dubbel_betaald')->count());
+    }
+
     public function test_back_to_open_by_hand_is_never_undone_by_mollie(): void
     {
         $id = $this->finalInvoice();

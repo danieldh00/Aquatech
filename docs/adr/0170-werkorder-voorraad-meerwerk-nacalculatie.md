@@ -53,7 +53,7 @@ One owner per question, across order, work order and nacalculatie:
    that also became a sales order gives a labour-only work order: its material belongs to the order.
 
 ## Additions (2026-12-23, Melding: TAK-0390, TAK-0403, TAK-0404)
-- "Live" in point 1 means not deleted and not cancelled, for orders and for quotes (migration 0662). A cancelled work order
+- "Live" in point 1 means not deleted and not cancelled, for orders and for quotes (migration 0663). A cancelled work order
   stays readable and no longer blocks a new one.
 - An order that already has a shipment that is not cancelled does not hand its material over; it is only linked. An order
   with status `werkorder` gets no shipment.

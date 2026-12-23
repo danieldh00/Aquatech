@@ -6,6 +6,8 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\Refunds\Refunds;
+use App\Domains\Webshop\Returns\ReturnRefused;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -33,7 +35,8 @@ final class LatePayments
     ) {}
 
     /**
-     * Refunds a payment that must not count and tells the customer. Call once per payment, when it turns paid.
+     * Refunds a payment that must not count and tells the customer. Call once per payment, in the transaction in which it
+     * turns paid: a failure of the database then undoes both, and the next check of the payment does it again.
      *
      * @param  'dubbel'|'geannuleerd'|'bedrag'  $reason
      */
@@ -51,18 +54,20 @@ final class LatePayments
                 self::DOUBLE => 'Dubbele betaling',
                 self::CANCELLED => 'Betaling na annulering',
                 self::AMOUNT => 'Bedrag klopt niet meer',
-            }, null);
+            }, null, $providerPaymentId);
             $refunded = true;
-        } catch (Throwable $exception) {
+        } catch (ReturnRefused $exception) {
             // Stays visible for the admin: the refund can still be started by hand at the order.
-            Log::error('Webshop late payment: refund not requested, refund by hand', ['order' => $order->number, 'payment' => $providerPaymentId, 'error' => $exception::class]);
+            Log::error('Webshop late payment: refund not requested, refund by hand', ['order' => $order->number, 'payment' => $providerPaymentId, 'error' => $exception->getMessage()]);
         }
 
-        try {
-            $this->notify($order, $amountCents, $reason, $refunded);
-        } catch (Throwable $exception) {
-            Log::warning('Webshop late payment mail not queued', ['order' => $order->number, 'error' => $exception::class]);
-        }
+        DB::afterCommit(function () use ($order, $amountCents, $reason, $refunded): void {
+            try {
+                $this->notify($order, $amountCents, $reason, $refunded);
+            } catch (Throwable $exception) {
+                Log::warning('Webshop late payment mail not queued', ['order' => $order->number, 'error' => $exception::class]);
+            }
+        });
     }
 
     /**

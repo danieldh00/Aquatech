@@ -11,7 +11,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { centsToInput, formatCents } from '@/utils/money'
 
-import { blankLine, type InvoiceForm, type LineForm } from './invoice-form'
+import { blankLine, filled, type InvoiceForm, type LineForm } from './invoice-form'
 
 /** Lines of a draft invoice with article search and the discount fields; amounts come from the server preview. */
 const props = defineProps<{
@@ -66,8 +66,7 @@ function pickArticle(hit: InvoiceArticleHit): void {
 
 /** The amount of a line as the server calculated it while typing; empty lines have none. */
 function amountOf(line: LineForm): number | null {
-  const filled = lines.value.filter((candidate) => candidate.description.trim() !== '')
-  const index = filled.indexOf(line)
+  const index = lines.value.filter(filled).indexOf(line)
   return index < 0 ? null : (props.amounts?.[index] ?? null)
 }
 

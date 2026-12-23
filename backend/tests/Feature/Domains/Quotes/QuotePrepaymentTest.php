@@ -76,9 +76,9 @@ final class QuotePrepaymentTest extends TestCase
         return $this->providerStatus;
     }
 
-    public function test_an_order_whose_invoice_rounds_differently_is_paid_by_the_amount_that_was_asked(): void
+    public function test_quote_order_payment_and_invoice_of_a_private_customer_are_the_same_amount(): void
     {
-        // 10 x 1,03 excl.: 12,46 on the order, 10 x 1,25 = 12,50 on an invoice in prices incl. VAT.
+        // 10 x 1,03 excl. is 12,46; ten times the rounded price incl. VAT (1,25) would be 12,50.
         $quote = $this->accepted([['description' => 'Sproeier', 'quantity' => '10', 'unit' => 'st', 'unit_price_cents' => 103, 'vat_rate' => 21, 'section' => 'materiaal']], null);
         $order = $this->order($quote);
         $this->assertSame(1246, $order->total_incl_cents);
@@ -87,6 +87,7 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertSame(1246, WebOrderPayment::query()->sole()->amount_cents);
         $this->assertSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
         $this->assertSame(0, DB::table('web_order_refunds')->count());
+        $this->assertSame([$order->excl_cents, $order->vat_cents, 1246], array_values(Invoice::query()->where('web_order_id', $order->id)->sole()->only(['excl_cents', 'vat_cents', 'total_cents'])));
     }
 
     public function test_an_unpaid_deposit_comes_first_and_then_comes_off_one_order_only(): void

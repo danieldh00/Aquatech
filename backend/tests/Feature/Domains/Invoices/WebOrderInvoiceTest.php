@@ -42,7 +42,7 @@ final class WebOrderInvoiceTest extends TestCase
         $this->assertSame(Invoice::PAID, $invoice->status);
         $this->assertSame('webshop', $invoice->source);
         $this->assertSame('webshop', $invoice->paid_via);
-        $this->assertSame($order->total_incl_cents, $invoice->total_cents);
+        $this->assertSame([$order->excl_cents, $order->vat_cents, $order->total_incl_cents], [$invoice->excl_cents, $invoice->vat_cents, $invoice->total_cents]);
         $this->assertSame('Webshopbestelling W2026-0001', $invoice->reference);
         $this->assertSame('Tuin BV', $invoice->customer_name);
         $this->assertSame(['Sproeier', 'Druppelslang', 'Verzendkosten (DPD)'], $invoice->lines->pluck('description')->all());
@@ -273,8 +273,9 @@ final class WebOrderInvoiceTest extends TestCase
             'shipping_vat_cents' => 125,
             'prices_excl' => false,
             // 3 x 12,99 + 2 x 4,50 + 7,20 shipping incl. VAT.
-            'excl_cents' => 0,
-            'vat_cents' => 0,
+            // Inside it: 8,01 VAT of 46,17 at 21% and 0,74 of 9,00 at 9%.
+            'excl_cents' => 5517 - 801 - 74,
+            'vat_cents' => 801 + 74,
             'total_incl_cents' => 3897 + 900 + 720,
             'paid_at' => $paid ? CarbonImmutable::now() : null,
         ])->save();

@@ -3,8 +3,13 @@
 namespace Tests\Feature\Domains\Invoices;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\WebReturnCreditor;
+use App\Domains\Orderpick\Shipment;
+use App\Domains\Orderpick\ShipmentCreated;
+use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
@@ -97,6 +102,48 @@ final class WebReturnCreditTest extends TestCase
 
         $credit = Invoice::query()->with('lines')->where('web_return_id', $return->id)->firstOrFail();
         $this->assertSame(['Sproeier', 'Druppelslang'], $credit->lines->pluck('description')->all());
+    }
+
+    public function test_a_return_over_two_deliveries_credits_both_invoices_and_the_shipping_once(): void
+    {
+        [$order, $lines] = $this->paidOrder(invoiced: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null, 'paid_at' => null])->save();
+        foreach ([[1, $lines[0], 3], [2, $lines[1], 2]] as [$number, $line, $qty]) {
+            $shipment = new Shipment;
+            $shipment->forceFill(['web_order_id' => $order->id, 'number' => $number, 'shipped_by_name' => 'Picker', 'carrier' => 'dpd'])->save();
+            $row = new ShipmentLine;
+            $row->forceFill(['shipment_id' => $shipment->id, 'web_order_line_id' => $line->id, 'qty' => $qty])->save();
+            $this->travel(1)->minutes();
+            ShipmentCreated::dispatch($order->id);
+        }
+        $this->assertSame(2, Invoice::query()->where('kind', Invoice::INVOICE)->count());
+
+        $first = $this->completedReturn($order, [$lines[1]->id => 1], 'R2026-0001');
+        WebReturnCompleted::dispatch($first->id, $order->id);
+        $this->assertSame(-450, Invoice::query()->where('web_return_id', $first->id)->sole()->total_cents);
+
+        $rest = $this->completedReturn($order, [$lines[0]->id => 3, $lines[1]->id => 1], 'R2026-0002');
+        WebReturnCompleted::dispatch($rest->id, $order->id);
+        WebReturnCompleted::dispatch($rest->id, $order->id);
+        $credits = Invoice::query()->with('lines')->where('web_return_id', $rest->id)->get();
+        $this->assertCount(2, $credits);
+        $this->assertSame(-(3897 + 450 + 720), $credits->sum('total_cents'));
+        $this->assertSame(0, Invoice::query()->where('kind', Invoice::INVOICE)->whereNull('credited_at')->count());
+    }
+
+    public function test_a_business_return_of_everything_also_credits_the_settled_deposit(): void
+    {
+        [$order, $lines] = $this->paidOrder(group: 'zakelijk', invoiced: false);
+        $invoice = app(InvoiceBook::class)->create(['customer' => ['name' => 'Jan Tuin'], 'prices_incl' => true, 'lines' => [
+            ['code' => 'C0', 'description' => 'Sproeier', 'quantity_hundredths' => 300, 'unit_price_cents' => 1299, 'vat_rate' => 21],
+            ['description' => 'Af: aanbetaling', 'quantity_hundredths' => 100, 'unit_price_cents' => -1000, 'vat_rate' => 21, 'revenue_group' => 'overig', 'is_deposit' => true],
+        ]], ['source' => 'webshop', 'web_order_id' => $order->id]);
+        app(InvoiceLifecycle::class)->finalize($invoice, null);
+        $return = $this->completedReturn($order, [$lines[0]->id => 3], 'R2026-0001');
+        WebReturnCompleted::dispatch($return->id, $order->id);
+
+        $credit = Invoice::query()->where('web_return_id', $return->id)->sole();
+        $this->assertSame([Invoice::FINAL, -2897], [$credit->status, $credit->total_cents]);
     }
 
     public function test_no_credit_without_final_invoice_or_completed_return(): void
