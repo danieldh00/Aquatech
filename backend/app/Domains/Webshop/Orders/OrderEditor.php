@@ -38,6 +38,7 @@ final class OrderEditor
         private readonly Tenancy $tenancy,
         private readonly OnAccount $onAccount,
         private readonly OrderPayments $payments,
+        private readonly OrderReservations $reservations,
     ) {}
 
     /**
@@ -192,6 +193,8 @@ final class OrderEditor
             if ($reopen) {
                 // Open again for a new round: the earlier picking and pre-pick slip belong to what was shipped already.
                 $order->forceFill(['status' => WebOrder::NEW, 'picking_started_at' => null, 'picking_started_by' => null, 'picked_at' => null, 'packing_slip_printed_at' => null]);
+                // The hold starts again for what is added; the old one passed long ago (Melding: TAK-0387).
+                $order->forceFill(['reserved_until' => $order->payment_method === WebOrder::ON_ACCOUNT ? $this->reservations->accountHoldUntil() : null, 'reservation_released_at' => null]);
             }
             $order->save();
             $this->reserve($order, $shipped);

@@ -29,10 +29,10 @@ final class OrderReservations
     ) {}
 
     /**
-     * Until when a prepaid sales order holds its stock: a bank payment takes days, so as long as an order on account
-     * (Melding: TAK-0371); null = until it is shipped or cancelled.
+     * Until when an order placed (or opened again) now holds its stock: an order on account, and a prepaid sales order,
+     * whose bank payment takes days too (Melding: TAK-0371); null = until it is shipped or cancelled.
      */
-    public function prepaidHoldUntil(): ?CarbonImmutable
+    public function accountHoldUntil(): ?CarbonImmutable
     {
         $days = $this->options->accountHoldDays();
 

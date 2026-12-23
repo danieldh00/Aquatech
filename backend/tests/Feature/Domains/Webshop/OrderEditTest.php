@@ -9,8 +9,10 @@ use App\Domains\Invoices\Pdf\EpcQr;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\OrderReservations;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -299,5 +301,30 @@ final class OrderEditTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.customer_allowed', false);
         // Staff themselves can still change the order.
         $this->postJson('/api/webshop/orders/'.$id.'/changes', ['send_confirmation' => false, 'changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
+    }
+
+    public function test_an_order_that_was_shipped_in_part_is_not_cancelled(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order();
+        $this->shipmentRow($id);
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertConflict()->assertJsonPath('code', 'not_cancellable');
+        $this->assertSame('nieuw', DB::table('web_orders')->where('id', $id)->value('status'));
+        DB::table('web_order_shipments')->where('web_order_id', $id)->delete();
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertOk()->assertJsonPath('order.status', 'geannuleerd');
+    }
+
+    public function test_an_order_on_account_that_is_opened_again_keeps_its_stock_for_the_normal_time(): void
+    {
+        $this->stockUp('PIJP-32', '10');
+        $id = $this->order();
+        // Shipped weeks ago, its hold passed (and was released) before that.
+        DB::table('web_orders')->where('id', $id)->update(['status' => 'verzonden', 'reserved_until' => now()->subDays(20), 'reservation_released_at' => now()->subDays(20)]);
+        $this->postJson('/api/webshop/orders/'.$id.'/changes', ['changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 3]]])->assertOk();
+        $this->assertSame(3, $this->reservedFor($id, 'PIJP-32'));
+
+        $this->assertSame(0, app(OrderReservations::class)->release());
+        $this->travel(app(PaymentOptions::class)->accountHoldDays() + 1)->days();
+        $this->assertSame(1, app(OrderReservations::class)->release());
     }
 }

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteOrderConverter;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\NoStockInformation;
@@ -12,6 +14,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
 
 /**
@@ -20,7 +23,7 @@ use Tests\TestCase;
  */
 final class QuoteRequestTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 
@@ -166,5 +169,27 @@ final class QuoteRequestTest extends TestCase
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $headers)->assertConflict();
         $this->assertSame(0, DB::table('quotes')->count());
         Mail::assertNothingQueued();
+    }
+
+    public function test_a_packaging_in_a_quote_request_is_reserved_per_piece_on_the_order(): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $this->packaging($article, 'PAL', 48, ['business_price_cents' => 40000]);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->receive($article, '100');
+        [$headers] = $this->account('zakelijk');
+        $quoteId = $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1@PAL', 'qty' => 2]]], $headers)->assertCreated()->json('quote.id');
+        $this->assertIsString($quoteId);
+        DB::table('quotes')->where('id', $quoteId)->update(['status' => Quote::ACCEPTED]);
+        // Switched off after the request: the pallet still holds 48 pieces.
+        DB::table('article_packagings')->update(['active' => false]);
+
+        $made = app(QuoteOrderConverter::class)->convertAutomatically($quoteId);
+        $this->assertNotNull($made);
+        $line = DB::table('web_order_lines')->where('web_order_id', $made['order']->id)->first(['code', 'base_code', 'qty', 'stock_per', 'line_excl_cents']);
+        $this->assertNotNull($line);
+        $this->assertEquals(['SPR-1@PAL', 'SPR-1', 2, 48, 80000], [$line->code, $line->base_code, $line->qty, $line->stock_per, $line->line_excl_cents]);
+        $this->assertSame(96.0, (float) DB::table('stock_reservations')->where('web_order_id', $made['order']->id)->sum('quantity'));
+        $this->assertSame([], $made['shortages']);
     }
 }

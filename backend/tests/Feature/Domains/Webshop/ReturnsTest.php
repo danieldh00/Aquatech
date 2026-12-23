@@ -469,4 +469,37 @@ final class ReturnsTest extends TestCase
     {
         return (float) StockLevel::query()->where('article_id', $articleId)->sole()->on_hand;
     }
+
+    public function test_the_last_attempt_that_timed_out_at_the_provider_is_not_a_failed_refund(): void
+    {
+        $order = $this->shippedOrder('online');
+        $this->asAdmin();
+        $ask = function () use ($order): WebOrderRefund {
+            $this->gateway->failNext = false;
+            $id = $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 100])->assertCreated()->json('refund.id');
+            $refund = WebOrderRefund::query()->whereKey($id)->sole();
+            $refund->forceFill(['attempts' => WebOrderRefund::MAX_ATTEMPTS - 1])->save();
+            $this->gateway->failNext = false;
+
+            return $refund;
+        };
+
+        // The provider took it, only its answer never came.
+        $taken = $ask();
+        $this->gateway->takenAnyway = true;
+        app(Refunds::class)->send($taken->id);
+        $this->assertSame(WebOrderRefund::PROCESSING, $taken->refresh()->status);
+        $this->gateway->takenAnyway = false;
+
+        // The provider does not answer at all: its amount stays held, and the next round asks again.
+        $silent = $ask();
+        $this->gateway->silent = true;
+        app(Refunds::class)->send($silent->id);
+        $this->assertSame(WebOrderRefund::REQUESTED, $silent->refresh()->status);
+        $this->gateway->silent = false;
+
+        // The provider does not have it: failed.
+        app(Refunds::class)->send($silent->id);
+        $this->assertSame(WebOrderRefund::FAILED, $silent->refresh()->status);
+    }
 }

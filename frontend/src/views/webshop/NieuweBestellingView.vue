@@ -194,6 +194,8 @@ const paymentText = computed(() => {
 
 let priceTimer: ReturnType<typeof setTimeout> | undefined
 let priceRequest = 0
+/** The input the shown prices belong to; while the form differs from it nothing can be confirmed. */
+const pricedInput = ref<string | null>(null)
 watch(input, (wanted) => {
   clearTimeout(priceTimer)
   if (wanted === null) {
@@ -208,6 +210,7 @@ watch(input, (wanted) => {
     priceEntry(wanted).then((priced) => {
       if (mine !== priceRequest) return
       entry.value = priced
+      pricedInput.value = JSON.stringify(wanted)
       priceError.value = null
     }, (error: unknown) => {
       if (mine !== priceRequest) return
@@ -277,6 +280,7 @@ watch(() => JSON.stringify(classInput.value), () => {
   if (wanted === null) {
     classQuote.value = null
     classError.value = null
+    classBusy.value = false
     return
   }
   classBusy.value = true
@@ -294,7 +298,10 @@ watch(() => JSON.stringify(classInput.value), () => {
     if (mine === classRequest) classBusy.value = false
   })
 })
-const canConfirm = computed(() => entry.value !== null && !pricing.value)
+// Only what is on the screen can be confirmed: not while the shipping cost or the prices of a change are still coming, and
+// not without shipping cost because it could not be calculated (typing an amount, also 0, settles that).
+const canConfirm = computed(() => entry.value !== null && !pricing.value && !classBusy.value && (classError.value === null || shippingCents.value !== null)
+  && pricedInput.value === JSON.stringify(input.value))
 const shortageLines = computed(() => entry.value?.lines.filter((line) => line.backorder > 0) ?? [])
 
 function addressInput(): { street: string; house_number: string; postcode: string; city: string; country: string } | null {
