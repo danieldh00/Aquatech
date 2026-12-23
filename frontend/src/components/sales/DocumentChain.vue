@@ -20,20 +20,21 @@ const terms = ref<AcceptedTerms | null>(null)
 
 const others = computed(() => items.value.filter((item) => !(item.kind === props.kind && item.id === props.id)))
 
-/** Loads the chain; a failure leaves it empty. */
+let latest = 0
+
+/** Loads the chain; a failure leaves it empty. A late answer for the document shown before is dropped. */
 async function load(): Promise<void> {
-  if (props.id === '') {
-    items.value = []
-    terms.value = null
-    return
-  }
+  const request = ++latest
+  items.value = []
+  terms.value = null
+  if (props.id === '') return
   try {
     const chain = await fetchDocumentChain(props.kind, props.id)
+    if (request !== latest) return
     items.value = chain.items
     terms.value = chain.terms
   } catch {
-    items.value = []
-    terms.value = null
+    // Stays empty.
   }
 }
 
