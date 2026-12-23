@@ -10,3 +10,5 @@
 4. **After the release:** host task 043 (PVE) and VPS task 009 with the fixed commands: both restart the stack once. Until
    then Bewaking does not see the host status. The registry clean-up now recognises signatures without a suffix: run its
    workflow with `dry_run` first.
+5. **Found while testing in the browser:** over HTTP/3 the browser never gets the early 413 of nginx, so the app itself
+   refuses a request above 12 MB before sending; a planner save without an answer is recognised at the next save.

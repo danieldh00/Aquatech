@@ -207,6 +207,9 @@ export function install(window) {
     // Plans (state objects) with changes the server does not have yet. Per object, because a save that is still
     // running belongs to the plan it started with, also when another plan is open by then.
     _unsaved: new WeakSet(),
+    // Per plan the saves without an answer since the last one that got through: the server may have any of them, and
+    // then the next save is refused (409).
+    _unanswered: new WeakMap(),
     get _syncPending() { return this._unsaved.has(this.state); },
     step: 0,
     undoStack: [],
@@ -450,9 +453,14 @@ export function install(window) {
      */
     async _resolveConflict(planState, stored = null) {
       const current = stored || await this._fetchPlan(planState.serverId);
-      // The server has exactly this plan: the change was our own save, whose answer never arrived.
-      if (current && samePlan(planState, current.data)) {
+      // The change on the server was our own save, whose answer never arrived: go on from there.
+      const same = Boolean(current) && samePlan(planState, current.data);
+      const sent = this._unanswered.get(planState) || [];
+      if (same || (current && sent.some(({ text, ...rest }) => samePlan({ ...JSON.parse(text), ...rest }, current.data)))) {
         planState.serverRevision = current.revision;
+        this._unanswered.delete(planState);
+        if (planState === this.state && current.review) { this.review = current.review; this._renderReview(); }
+        if (!same) return this._syncPlan(planState);
         this._unsaved.delete(planState);
         this._syncError = null;
         return true;
@@ -540,6 +548,26 @@ export function install(window) {
       if (backgroundLeftOut && !data.background) delete data.background;
       return data;
     },
+    /**
+     * A copy of the plan as it is sent now, for `_unanswered`. The image of the background is shared, not copied.
+     * @param {object} planState The plan state.
+     * @returns {{text: string, background: object|null, backgroundLeftOut: boolean}} The copy.
+     */
+    _sentCopy(planState) {
+      const { background, ...drawing } = this._serverData(planState);
+      return { text: JSON.stringify(drawing), background: background ? { ...background } : null, backgroundLeftOut: Boolean(planState.backgroundLeftOut) };
+    },
+    /**
+     * Remembers a save without an answer; trying the same plan again adds nothing.
+     * @param {object} planState The plan state.
+     * @param {object} copy The copy from `_sentCopy`.
+     */
+    _rememberUnanswered(planState, copy) {
+      const list = this._unanswered.get(planState) || [];
+      const last = list[list.length - 1];
+      if (!last || sortedJson(last) !== sortedJson(copy)) list.push(copy);
+      this._unanswered.set(planState, list);
+    },
     /** Plant het bewaren op de server in, 4 seconden na de laatste wijziging. */
     _scheduleSync() {
       if (!this._serverAvailable()) return;
@@ -575,14 +603,18 @@ export function install(window) {
       const id = planState.serverId;
       this._unsaved.delete(planState);
       this._syncing = planState;
+      let sent = null;
       /**
        * Stuurt het plan naar de server.
        * @param {string} method POST of PUT
        * @param {string} url adres van de API
        * @returns {Promise<Response>} het antwoord
        */
-      const send = (method, url) => fetch(url, { method, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: this._serverData(planState), ...(method === 'PUT' ? { revision: planState.serverRevision || 0 } : {}) }) });
+      const send = (method, url) => {
+        sent = this._sentCopy(planState);
+        const body = JSON.stringify({ data: this._serverData(planState), ...(method === 'PUT' ? { revision: planState.serverRevision || 0 } : {}) });
+        return fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body });
+      };
       let status = 0;
       try {
         let res = await send(id ? 'PUT' : 'POST', id ? `api/plans/${encodeURIComponent(id)}` : 'api/plans');
@@ -597,6 +629,7 @@ export function install(window) {
         const plan = await res.json();
         planState.serverId = plan.id;
         planState.serverRevision = plan.revision;
+        this._unanswered.delete(planState);
         this._syncError = null;
         if (planState === this.state) {
           if (id !== plan.id) {
@@ -612,6 +645,8 @@ export function install(window) {
       } catch (error) {
         // Offline of geen toegang: het plan staat nog in de browser.
         this._unsaved.add(planState);
+        // No answer, or an error of the server or proxy: the save may have arrived all the same.
+        if (id && sent && (status < 300 || status >= 500)) this._rememberUnanswered(planState, sent);
         this._syncError = status === 0 ? AquatechCommon.statusMessage(0) : error.message;
         // Trying again helps for a connection, session or server problem, not for a plan that is refused.
         if (planState === this.state && (status === 0 || status === 401 || status === 419 || status === 429 || status >= 500)) {
@@ -734,6 +769,7 @@ export function install(window) {
       // keepalive mag maar 64 kB meesturen; grotere plannen (met achtergrond)
       // zijn bij de vorige automatische opslag al bewaard.
       if (body.length > 60000) return;
+      this._rememberUnanswered(this.state, this._sentCopy(this.state));
       try {
         fetch(`api/plans/${encodeURIComponent(this.state.serverId)}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body });
       } catch (error) { /* negeren */ }

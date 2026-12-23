@@ -43,7 +43,7 @@ function drawing(name: string, area = 'Gazon'): Drawing {
 
 /** Plan server with revisions, as PlanStore does it. */
 async function plannerWith(page: Page, plans: Record<string, Stored>) {
-  const server = { plans, writes: [] as string[], fail: 0, loseAnswer: false, hold: null as Promise<void> | null }
+  const server = { plans, writes: [] as string[], fail: 0, loseAnswer: false as boolean | number, offline: false, hold: null as Promise<void> | null }
   await mockApi(page)
   await page.route('**/api/catalog', (route) => route.fulfill({ json: { configured: false, syncedAt: null, articles: {}, assortment: [], unknownCodes: 0 } }))
   await page.route('**/api/plan/**', (route) => route.fulfill({ status: 404, json: { message: 'Niet gevonden.' } }))
@@ -57,6 +57,7 @@ async function plannerWith(page: Page, plans: Record<string, Stored>) {
       return plan === undefined ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: { id, title: plan.data.meta.name, review, revision: plan.revision, data: plan.data } })
     }
     if (server.hold !== null) await server.hold
+    if (server.offline) return route.abort()
     if (server.fail > 0) return route.fulfill({ status: server.fail, json: { message: 'fout' } })
     const body = request.postDataJSON() as { data: Drawing; revision?: number }
     const target = id ?? created
@@ -64,6 +65,7 @@ async function plannerWith(page: Page, plans: Record<string, Stored>) {
     if (id !== null && known?.revision !== body.revision) return route.fulfill({ status: 409, json: { code: 'plan_changed', message: 'x' } })
     server.writes.push(`${request.method()} ${body.data.meta.name}`)
     server.plans[target] = { revision: (known?.revision ?? 0) + 1, data: body.data }
+    if (typeof server.loseAnswer === 'number') return route.fulfill({ status: server.loseAnswer, body: '' })
     if (server.loseAnswer) return route.abort()
     return route.fulfill({ status: id === null ? 201 : 200, json: { id: target, title: body.data.meta.name, reviewStatus: 'concept', revision: server.plans[target].revision } })
   })
@@ -123,6 +125,32 @@ test('an own save whose answer got lost is no change by someone else', async ({ 
   expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Plan A2' })
   await expect(page.locator('#save-state')).toHaveText('Bewaard')
   expect(server.writes).toEqual(['PUT Plan A2'])
+
+  // The same, but the user went on drawing before the next try.
+  server.loseAnswer = true
+  await rename(page, 'Plan A3')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  // A second try in the same outage never reaches the server.
+  server.offline = true
+  await rename(page, 'Plan A3b')
+  expect(await sync(page)).toBe(false)
+  server.offline = false
+  await rename(page, 'Plan A4')
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(server.writes).toEqual(['PUT Plan A2', 'PUT Plan A3', 'PUT Plan A4'])
+  expect(await state(page)).toMatchObject({ id: planA, revision: 4, name: 'Plan A4' })
+
+  // The proxy gives an error, but the server did store the plan.
+  server.loseAnswer = 502
+  await rename(page, 'Plan A5')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  await rename(page, 'Plan A6')
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(await state(page)).toMatchObject({ id: planA, revision: 6, name: 'Plan A6' })
 })
 
 test('a save that is still running stays with its own plan', async ({ page }) => {
