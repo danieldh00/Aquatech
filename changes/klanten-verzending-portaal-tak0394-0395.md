@@ -6,7 +6,7 @@ titel: Klanten, zendingen en portaal nagelopen
 - [verkooporders.inzien, inkoop.inzien] Een nieuwe zending bij een bestelling begint met het laadadres, afleveradres en contact van de bestelling. Wat je typt, blijft staan als je een transportopdracht wijzigt.
 - [inkoop.inzien] Omzetten naar opdracht neemt de prijs mee die je net hebt ingevuld. Te grote documenten bij een transportopdracht worden vooraf gemeld in plaats van dat de mail mislukt.
 - [klanten.inzien] Op de klantkaart blijven ingevulde velden staan als je uitnodigt, het btw-nummer controleert of archiveert.
-- [beheer] Klant wissen haalt ook de vrije tekst van werkorders en de geschiedenis van plannen leeg. Definitief verwijderen uit het archief kan niet meer als er nog notities, prijsafspraken, projectlijsten of zendingen aan hangen.
+- [beheer] Klant wissen haalt ook de vrije tekst van offertes en werkorders en de geschiedenis van plannen leeg. Definitief verwijderen uit het archief kan niet meer als er nog notities, prijsafspraken, projectlijsten of zendingen aan hangen.
 - [beheer] De AI-koppeling laat alleen zien waarvoor je toestemming gaf, en rekent bij elk aantal de juiste staffelprijs.
 - [beheer] Instellingen, Visma, Updates en Archief: wat je typt verdwijnt niet meer door een andere knop op dezelfde pagina.
 - [werkorders.inzien] Meldingen: een reactie van een collega wordt niet meer overschreven, en Werkorder maken vraagt eerst om je tekst op te slaan. De knop Foto's bij Vandaag gaat direct naar de foto's.

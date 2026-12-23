@@ -8,8 +8,8 @@
    agreements, project lists and draft orders block removing a customer. Attachments are limited to what Microsoft documents
    for one request instead of asking for an extra mailbox permission. "Werkorder maken" asks to save first instead of
    saving silently, because a changed answer is mailed.
-3. **What not:** no change for `McpLookups::day()` and `ShipmentText::date()`: both only get dates without a time.
-   `ExportOrdersController`, `QuotePdf` and `VerzendingView` (day of a moment) are left to the PRs that change those files.
+3. **What not:** no change for `McpLookups::day()`, `ShipmentText::date()` (both only get dates without a time) and `QuotePdf` (already converts).
+   `ExportOrdersController` and `VerzendingView` (day of a moment) are left to the PRs that change those files.
    Customers erased before this change keep what was left in free text; no migration cleans that. A drawing kept to measure
    the recognition of plans (only with that setting on) is not removed by erasing.
 4. **After the release:** nothing on the server, no migration.
