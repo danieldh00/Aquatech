@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.110.5
+
+Display: the Modules and Nieuws screens used CSS variables that only the planner defines; `css-variables.spec.ts` now checks
+the app and the planner apart. Stock: `SalesReport` falls back to the cost price for articles without stock keeping and
+`StockReturnStock` skips them; saving a composition repeats its check under a lock per organisation. Lost input: the planner
+waits for the save before it switches plans and the unsaved draft in the browser is saved before a plan from the list opens; a
+late automatic distance lookup no longer replaces typed kilometres.
+Melding: TAK-0441, TAK-0446, TAK-0448.
+
 ## 1.110.4
 
 `InstallationCalculator` drops the link of a fixed labour post to an optional material line; an optional labour post always counts

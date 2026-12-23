@@ -13,6 +13,20 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.110.5',
+      date: '2026-12-23',
+      title: 'Weergave, voorraad en verloren invoer hersteld',
+      items: [
+        { text: 'Modules aan/uit: een schakelaar die uit staat, is weer goed zichtbaar.', for: ['instellingen.inzien'] },
+        { text: 'Werkorders: de filters staan naast elkaar, net als bij Offertes en Facturen.', for: ['werkorders.inzien'] },
+        { text: 'Mobiele app: de knoppen onderaan bij Planning en bij een klant zijn helemaal leesbaar.', for: ['werkorders.inzien'] },
+        { text: 'Webshoprapportage: artikelen zonder voorraadbeheer tellen mee met hun kostprijs. Een retour van zo\'n artikel boekt geen voorraad meer.', for: ['verkooporders.inzien'] },
+        { text: 'Beregeningsplanner: wissel je van plan, dan worden je laatste wijzigingen eerst bewaard. Lukt dat niet, dan krijg je een vraag.', for: ['plannen.inzien'] },
+        { text: 'Installatie-offerte: kilometers die je typt tijdens het opzoeken van de afstand, blijven staan.', for: ['offertes.inzien'] },
+        { text: 'Webshop: het zoekveld in de Kennisbank ziet eruit als de andere velden.' },
+      ],
+    },
+    {
       version: '1.110.4',
       date: '2026-12-23',
       title: 'Offertes en betalingen: bedragen kloppen in bijzondere gevallen',
