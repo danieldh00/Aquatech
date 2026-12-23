@@ -13,6 +13,56 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.105.3',
+      date: '2026-12-23',
+      title: 'Nacalculatie met een lange omschrijving',
+      items: [
+        { text: 'De nacalculatie van een werkorder opslaan of definitief maken lukt nu ook als een regel een lange omschrijving heeft.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.105.2',
+      date: '2026-12-23',
+      title: 'Alle onderdelen direct onder Installatie',
+      items: [
+        { text: 'De startpagina Installatie heeft nu een knop voor elk onderdeel, en de menugroep blijft open als je nog eens op Installatie klikt.', for: ['werkorders.inzien', 'planning.inzien', 'plannen.inzien'] },
+      ],
+    },
+    {
+      version: '1.105.1',
+      date: '2026-12-23',
+      title: 'Categorieën in vaste volgorde en kortere Excel bij Voorraad boeken',
+      items: [
+        { text: 'Elke keuzelijst met categorieën staat nu per hoofdcategorie bij elkaar, met de subcategorieën er direct onder, in dezelfde volgorde als bij Indeling.', for: ['voorraad.inzien', 'artikelen.inzien'] },
+        { text: 'De Excel van Voorraad boeken toont bij Omschrijving alleen nog de eigen naam van het artikel. De naam van het hoofdproduct staat in een aparte laatste kolom, zodat je erop kunt filteren.', for: ['voorraad.inzien'] },
+      ],
+    },
+    {
+      version: '1.105.0',
+      date: '2026-12-23',
+      title: 'Werkorder uit bestelling, meerwerk en nacalculatie',
+      items: [
+        { text: 'Maak een werkorder vanuit een offerte, een verkooporder of leeg (+ Nieuwe werkorder). Op een bestelling staat de knop Werkorder maken.', for: ['werkorders.inzien'] },
+        { text: 'Meerwerk: voeg op de werkorder of in de mobiele app extra artikelen en uren toe en stuur ze naar kantoor. Na goedkeuring staan ze apart op de factuur.', for: ['werkorders.inzien'] },
+        { text: 'Materiaal registreren en Gereed melden boekt geen voorraad meer af; het materiaal blijft gereserveerd.', for: ['werkorders.inzien'] },
+        { text: 'Nacalculatie: gepland naast werkelijk, met kosten en marge. Pas Definitief maken boekt het werkelijke materiaal af van de voorraad.', for: ['gegevens.nacalculatie'] },
+        { text: 'Nieuw overzicht Resultaat per project, met filters en Excel.', for: ['gegevens.nacalculatie'] },
+      ],
+    },
+    {
+      version: '1.104.0',
+      date: '2026-12-23',
+      title: 'Rechten per persoon, menu Installatie en menuknop in de planner',
+      items: [
+        { text: 'Eén persoon kan nu meer of minder mogen dan zijn rol. Kies de persoon in Beheer > Gebruikers: je ziet meteen alle rechten, met "+ extra" of "− beperkt" waar hij afwijkt van de rol.', for: ['beheer'] },
+        { text: 'Inkoop, inkoopprijzen, marges en nacalculatie zijn alleen nog voor Beheerder. Beheerder kan altijd alles, op pc en telefoon.', for: ['beheer'] },
+        { text: 'De verkoopprijs van een artikel en de bedragen van een project (met het uurtarief) zet je nu apart aan of uit.', for: ['beheer'] },
+        { text: 'Wie voorraad mag bewerken, boekt een ontvangst zonder prijs. Die telt mee tegen de huidige inkoopprijs.', for: ['voorraad.inzien'] },
+        { text: '"Planner & werk" heet nu "Installatie". Klik erop voor een startpagina met wat er vandaag en deze week gepland is en welke offertes met akkoord nog een werkorder nodig hebben.', for: ['werkorders.inzien', 'planning.inzien', 'plannen.inzien'] },
+        { text: 'In de Beregeningsplanner open je het hoofdmenu met de knop "Menu" linksboven. De tekening krijgt de volle breedte.', for: ['plannen.inzien'] },
+      ],
+    },
+    {
       version: '1.103.0',
       date: '2026-12-22',
       title: 'Rechten per domein',

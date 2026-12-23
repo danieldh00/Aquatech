@@ -1,6 +1,5 @@
 import type { ApiClient, AuthFailure } from '@/api/http'
-import { SHOP_ACCOUNT_PATH } from '@/router/guard'
-import { forgetUser } from '@/session'
+import { forgetUser, SHOP_ACCOUNT_PATH } from '@/session'
 
 import { loginAddress } from './access'
 
