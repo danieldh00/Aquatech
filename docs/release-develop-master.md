@@ -6,8 +6,12 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
 1. Wait until the development environment runs the merge (images about 10 minutes, update timer 15 minutes).
 2. `set-request-status` with `status: testing`, `test_instructions` (a few plain steps, Dutch) and `test_url` (the
    screen on the development environment). Never `done` at this point.
-3. A follow-up fix for the same melding: after its merge set `testing` again. The old approval no longer counts,
-   nor does one given within 25 minutes after that merge (old build).
+3. A fix because the test failed keeps the TAK code of the melding: after its merge set `testing` again. The old approval
+   no longer counts, nor does one given within 25 minutes after that merge (old build).
+   Any other later work on merged code (a review finding, a leftover, an extra wish) gets a new TAK code, also in the commit
+   messages and the squash message. A code that comes back ties releases together: the gate refuses an older commit when one
+   of its meldingen changed later on `develop`, so everything in between has to be approved first. Seen on 2026-12-23: PR 1217
+   named TAK-0361 and TAK-0362 again and held back the approved PRs 1200 and 1203.
 4. Always put `Melding: TAK-xxxx` in the PR: without it the gate treats the change as technical and does not wait for a test.
 
 ## Release run

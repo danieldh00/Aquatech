@@ -173,6 +173,12 @@ final class Invoice extends Model
         return $this->hasMany(InvoiceLine::class)->select(InvoiceLine::COLUMNS)->orderBy('position');
     }
 
+    /** The VAT rate a line is invoiced at: 0 with reverse charge. A line of a draft keeps its real rate (Melding: TAK-0435). */
+    public function vatRateOf(InvoiceLine $line): int
+    {
+        return $this->vat_reverse_charge ? 0 : $line->vat_rate;
+    }
+
     public function isDraft(): bool
     {
         return $this->status === self::DRAFT;

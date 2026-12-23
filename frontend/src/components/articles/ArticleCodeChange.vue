@@ -120,6 +120,7 @@ async function confirm(): Promise<void> {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+  margin-top: 6px;
 }
 
 .old-codes {

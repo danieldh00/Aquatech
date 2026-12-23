@@ -3,7 +3,6 @@
 namespace App\Domains\Invoices;
 
 use App\Domains\Klanten\CustomerDirectory;
-use App\Domains\Klanten\VatCheckResult;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -192,9 +191,7 @@ final class InvoiceBook
         }
         $reverse = (bool) ($draft['vat_reverse_charge'] ?? false);
         if ($reverse) {
-            $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($profile['vat_number'] ?? '')));
-            $allowed = $profile !== null && $profile['vat_status'] === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL');
-            if (! $allowed) {
+            if ($profile === null || ! CustomerDirectory::foreignVatApproved($profile['vat_number'], $profile['vat_status'])) {
                 throw InvoiceRefused::text('reverse_needs_customer', status: 422, field: 'vat_reverse_charge');
             }
             // The VAT number on the invoice is always the checked one of the customer, never typed.
@@ -267,7 +264,8 @@ final class InvoiceBook
                 'unit' => self::nullable($line['unit'] ?? null, 12),
                 'unit_price_cents' => $line['unit_price_cents'],
                 'amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']),
-                'vat_rate' => $invoice->vat_reverse_charge ? 0 : $line['vat_rate'],
+                // The real rate, also with reverse charge: it counts again when the choice is switched off (Melding: TAK-0435).
+                'vat_rate' => $line['vat_rate'],
                 'revenue_group' => array_key_exists($group = $line['revenue_group'] ?? 'producten', InvoiceMath::GROUPS) ? $group : 'producten',
                 'is_deposit' => $line['is_deposit'] ?? false,
             ])->save();

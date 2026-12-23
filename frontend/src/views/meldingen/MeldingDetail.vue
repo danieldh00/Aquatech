@@ -221,7 +221,7 @@ function enlarge(photoId: string, index: number): void {
 
       <div
         v-if="canMakeWorkOrder"
-        class="ml-box"
+        class="ml-box flow"
       >
         <h3>Werkorder maken</h3>
         <p class="pt-muted-small">

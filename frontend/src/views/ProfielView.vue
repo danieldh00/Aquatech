@@ -136,7 +136,10 @@ async function onSecurityChanged(): Promise<void> {
 </script>
 
 <template>
-  <div class="profile">
+  <div
+    class="profile"
+    :class="{ 'profile--first-password': passwordRequired }"
+  >
     <UiPageHeader
       title="Mijn profiel"
       subtitle="Je eigen gegevens, voorkeuren en wachtwoord."
@@ -352,6 +355,14 @@ async function onSecurityChanged(): Promise<void> {
   max-width: 860px;
   margin: 0 auto;
 }
+/* A notice above the cards keeps the same distance as the cards keep from each other. */
+.profile > .ui-alert {
+  margin-bottom: 16px;
+}
+/* With only the two security cards on the page there is no row of buttons to line up with: they follow the fields. */
+.profile--first-password :deep(.off .actions) {
+  margin-top: 0;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -383,7 +394,7 @@ async function onSecurityChanged(): Promise<void> {
   font-size: 17px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--color-primary-dark, var(--color-primary));
+  color: var(--color-primary-dark, var(--color-accent));
 }
 .cell > :deep(.ui-card) .ui-card__head {
   justify-content: flex-start;

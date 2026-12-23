@@ -9,7 +9,7 @@ import { discardWork, flushQueue, queueState, refreshQueue } from './useOrderpic
 
 /**
  * "Wacht op verbinding": the picks and counts made without a connection (ADR 0142). They are sent by themselves when the
- * browser is online again or this screen opens; work the server refused stays here with the reason and can be thrown away.
+ * browser is online again or a screen opens (every orderpick screen shows this, through its tabs or its head); work the server refused stays here with the reason and can be thrown away.
  */
 
 function onOnline(): void {
@@ -31,6 +31,7 @@ function label(work: (typeof queueState.items)[number]): string {
 <template>
   <UiCard
     v-if="queueState.items.length > 0"
+    class="op-queue"
     title="Wacht op verbinding"
   >
     <UiAlert

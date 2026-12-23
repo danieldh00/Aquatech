@@ -9,6 +9,7 @@ use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
+use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -108,15 +110,53 @@ final class ShopAccountNativePageTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>'])]);
-        $this->visit('/test/wachtwoord-herstellen/?token=abc&email=jan%40example.nl')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private');
+        $login = $this->account('jan@example.nl');
+        $token = $this->resetToken('jan@example.nl');
+        $this->visit('/test/wachtwoord-herstellen/?token='.$token.'&email=jan%40example.nl')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private');
         $drawn = self::drawn();
         $this->assertSame('../', $drawn['rootPrefix']);
-        $this->assertSame([['name' => 'token', 'value' => 'abc'], ['name' => 'email', 'value' => 'jan@example.nl']], data_get($drawn['page'], 'link'));
+        $this->assertSame([['name' => 'token', 'value' => $token], ['name' => 'email', 'value' => 'jan@example.nl']], data_get($drawn['page'], 'link'));
 
         // Signed in: straight on, as the storefront redirected.
-        $login = $this->account('jan@example.nl');
         $this->visit('/inloggen/', $login)->assertStatus(302)->assertHeader('Location', '../account/');
         $this->visit('/registreren/?volgende=afrekenen', $login)->assertStatus(302)->assertHeader('Location', '../afrekenen/');
+    }
+
+    public function test_a_reset_link_that_no_longer_works_says_so_at_once_and_the_same_for_every_address(): void
+    {
+        // Melding: TAK-0429.
+        $this->account('jan@example.nl');
+        $used = $this->resetToken('jan@example.nl');
+        DB::table('password_reset_tokens')->where('email', 'jan@example.nl')->delete();
+        $staff = User::factory()->admin()->create(['email' => 'team@example.nl']);
+        $this->account('wacht@example.nl');
+        $this->resetToken('wacht@example.nl');
+        $this->account('oud@example.nl');
+        $old = $this->resetToken('oud@example.nl');
+        DB::table('password_reset_tokens')->where('email', 'oud@example.nl')->update(['created_at' => now()->subDay()]);
+        $this->account('uit@example.nl');
+        $disabled = $this->resetToken('uit@example.nl');
+        User::query()->where('email', 'uit@example.nl')->update(['disabled_at' => now()]);
+        $cases = [
+            'used' => ['jan@example.nl', $used], 'unknown address' => ['niemand@example.nl', $used], 'staff' => [$staff->email, $this->resetToken($staff->email)],
+            'wrong token' => ['wacht@example.nl', $used], 'expired' => ['oud@example.nl', $old], 'disabled' => ['uit@example.nl', $disabled],
+        ];
+        $refused = ['heading' => 'Nieuw wachtwoord kiezen', 'kind' => 'reset', 'error' => 'Deze link is ongeldig, al gebruikt of verlopen. Vraag een nieuwe aan.', 'done' => false, 'expired' => true, 'link' => null];
+
+        foreach ($cases as $case => [$email, $token]) {
+            $this->visit('/wachtwoord-herstellen/?'.http_build_query(['token' => $token, 'email' => $email]))->assertOk();
+            $this->assertSame($refused, self::drawn()['page'], $case);
+            Http::swap(new Factory);
+            Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>'])]);
+        }
+    }
+
+    private function resetToken(string $email): string
+    {
+        $broker = Password::broker('users');
+        $this->assertInstanceOf(PasswordBroker::class, $broker);
+
+        return $broker->createToken(User::query()->where('email', $email)->firstOrFail());
     }
 
     public function test_mijn_account_of_a_business_customer(): void

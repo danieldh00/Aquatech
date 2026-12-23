@@ -1115,6 +1115,13 @@
   min-width: 180px;
 }
 
+/* A table cell keeps its text on one line; a long description wraps within its (on a phone sticky) column. */
+.wo-costing__description {
+  display: block;
+  min-width: min(180px, calc(46vw - 24px));
+  white-space: normal;
+}
+
 .wo-costing__cost {
   display: inline-flex;
   align-items: center;

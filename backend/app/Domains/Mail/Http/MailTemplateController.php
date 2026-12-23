@@ -57,7 +57,8 @@ final class MailTemplateController
             $values['bedrijf'] = $company->get($template['kind'])['name'];
         }
         $subject = MailTemplate::subject($text['subject'], $values);
-        $html = $frame->wrap(MailTemplate::html(MailTemplate::paragraphs($text['body'], $values)), $template['kind']);
+        // The logo is embedded: the preview page may load nothing from an address (its policy allows only data: images).
+        $html = $frame->render(MailTemplate::html(MailTemplate::paragraphs($text['body'], $values)), kind: $template['kind']);
         $token = Str::random(40);
         MailPreviewStore::put(self::userId($request), $token, $html);
 

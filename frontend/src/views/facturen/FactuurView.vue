@@ -135,7 +135,7 @@ function fill(source: Invoice): void {
     ? (draft.discount_cents ? centsToInput(draft.discount_cents) : '')
     : (draft.discount_bp ? centsToInput(draft.discount_bp) : '')
   form.discount_note = draft.discount_note ?? ''
-  reverseChargeAllowed.value = form.vat_reverse_charge
+  reverseChargeAllowed.value = form.vat_reverse_charge || source.reverse_charge_allowed === true
   lines.value = draft.lines.map((line) => ({
     key: newLineKey(),
     article_id: line.article_id ?? null,

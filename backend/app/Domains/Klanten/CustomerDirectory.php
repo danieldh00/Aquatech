@@ -132,6 +132,22 @@ final class CustomerDirectory
         ];
     }
 
+    /** Whether VAT may be reverse-charged to this customer: an approved VAT number of another EU country (Melding: TAK-0434). */
+    public function reverseChargeAllowed(?string $customerId): bool
+    {
+        $profile = $customerId === null ? null : $this->invoiceProfile($customerId);
+
+        return $profile !== null && self::foreignVatApproved($profile['vat_number'], $profile['vat_status']);
+    }
+
+    /** The rule itself: the check of the VAT number said valid, and it is not a Dutch number. */
+    public static function foreignVatApproved(?string $vatNumber, ?string $vatStatus): bool
+    {
+        $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $vatNumber));
+
+        return $vatStatus === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL');
+    }
+
     /** The kind a new quote of this customer starts with (`handel` or `installatie`, Melding: TAK-0360). */
     public function quoteKind(string $customerId): string
     {

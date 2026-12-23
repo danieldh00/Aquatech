@@ -58,6 +58,11 @@ final class InvoiceLifecycle
             if (InstalmentPlans::asksTooMuch($row)) {
                 throw InvoiceRefused::text('instalment_too_much');
             }
+            if ($row->vat_reverse_charge) {
+                // A final invoice says what was invoiced: 0% on every line. Only the draft remembers the real rates.
+                InvoiceLine::query()->where('invoice_id', $row->id)->where('vat_rate', '!=', 0)->update(['vat_rate' => 0]);
+                $row->load('lines');
+            }
             $original = null;
             if ($row->isCredit() && $row->credit_of_id !== null) {
                 $original = $this->book->fresh($row->credit_of_id);

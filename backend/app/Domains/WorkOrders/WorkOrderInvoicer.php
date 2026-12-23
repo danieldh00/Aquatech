@@ -329,14 +329,15 @@ final class WorkOrderInvoicer
         $label = ($english ? 'Discount' : 'Korting').($type === 'pct' ? ' '.rtrim(rtrim(number_format($basisPoints / 100, 2, ',', ''), '0'), ',').'%' : '');
         $note = trim((string) ($draft['discount_note'] ?? ''));
         $label .= $note === '' ? '' : ' ('.$note.')';
-        // With reverse charge every line is at 0%, so a rate says nothing there.
-        $rates = ($draft['vat_reverse_charge'] ?? false) ? 1 : count(array_unique(array_column($before, 'rate')));
+        $rates = count(array_unique(array_column($before, 'rate')));
+        // With reverse charge the invoice is at 0%, but its lines remember their real rate: say which lines the discount is on.
+        $suffix = ($draft['vat_reverse_charge'] ?? false) ? ($english ? ', items normally at %d%% VAT' : ', artikelen met normaal %d%% btw') : ($english ? ', %d%% VAT' : ', %d%% btw');
         $discounts = [];
         foreach ($before as $index => $category) {
             $share = $category['excl_cents'] - $after[$index]['excl_cents'];
             if ($share !== 0) {
                 $discounts[] = [
-                    'description' => $label.($rates > 1 ? ', '.$category['rate'].'% '.($english ? 'VAT' : 'btw') : ''),
+                    'description' => $label.($rates > 1 ? sprintf($suffix, $category['rate']) : ''),
                     'quantity_hundredths' => 100, 'unit_price_cents' => -$share, 'vat_rate' => $category['rate'], 'revenue_group' => $category['group'],
                 ];
             }

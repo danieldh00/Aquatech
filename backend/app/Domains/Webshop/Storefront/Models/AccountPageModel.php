@@ -136,10 +136,15 @@ final class AccountPageModel
      *
      * @param  Input  $input  The page inputs.
      * @param  array<string, string>|null  $link  The fields of the link from the mail, or null.
+     * @param  bool  $expired  The link no longer works: the page says so and offers a new one instead of the form.
      * @return array<string, mixed>
      */
-    public static function reset(array $input, ?array $link): array
+    public static function reset(array $input, ?array $link, bool $expired = false): array
     {
+        if ($expired) {
+            return self::form($input, 'Nieuw wachtwoord', 'Nieuw wachtwoord kiezen', ['kind' => 'reset', 'error' => JsValue::string(__('webshop.reset_invalid')), 'done' => false, 'expired' => true, 'link' => null]);
+        }
+
         return self::form($input, 'Nieuw wachtwoord', 'Nieuw wachtwoord kiezen', ['kind' => 'reset', 'error' => '', 'done' => false, 'expired' => false, 'link' => self::linkFields($link)], $link !== null ? '' : 'account-link.js');
     }
 

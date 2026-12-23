@@ -130,6 +130,8 @@ export const quoteSchema = z.extend(summarySchema, {
   payment_days: z.nullable(z.int()),
   language: z.string(),
   vat_reverse_charge: z.boolean(),
+  /** The customer has an approved foreign VAT number, so the choice "Btw verlegd" shows (TAK-0434). */
+  reverse_charge_allowed: z.optional(z.boolean()),
   layout: z.enum(['specificatie', 'totaal']),
   deposit: depositSchema,
   /** The payment moments (ADR 0176): internal, null without. */
@@ -659,6 +661,9 @@ export const publicQuoteSchema = z.object({
     /** The logo of the kind of quote; `logo_band` = made for a dark band. */
     logo_url: z._default(z.nullable(z.string()), null),
     logo_band: z._default(z.boolean(), false),
+    /** Own colours of the documents of this kind; null = the colours of the app. */
+    header_color: z._default(z.nullable(z.string()), null),
+    accent_color: z._default(z.nullable(z.string()), null),
   }),
   customer: customerSchema,
   delivery_address: z.nullable(z.string()),

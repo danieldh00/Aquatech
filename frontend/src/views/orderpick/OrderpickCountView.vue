@@ -19,6 +19,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiPill from '@/components/ui/UiPill.vue'
 
 import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, parseQuantity } from './counting-core'
 import OrderpickModes from './OrderpickModes.vue'
@@ -135,6 +136,31 @@ async function loadLocation(place: string): Promise<void> {
   focusScan()
 }
 
+/** Counts from the queue were sent: load the state again, but leave the article and quantity the counter is busy with. */
+async function refreshAfterSending(): Promise<void> {
+  const place = location.value
+  const found = count.value
+  if (place === null || found === null) {
+    await show()
+    return
+  }
+  try {
+    let before: CountLine[]
+    let fetched: CountLine[]
+    // A count saved while the list was on its way is not in it yet: then the list is asked again.
+    do {
+      before = lines.value
+      fetched = await fetchBlindLines(found.id, place)
+      if (location.value !== place) return
+    } while (lines.value !== before)
+    rememberCountLines(userId(), found.id, place, fetched)
+    lines.value = withQueued(fetched, found.id)
+    offlineSince.value = null
+  } catch {
+    // The list on the screen stays; the next save or the list of locations shows what is wrong.
+  }
+}
+
 async function show(): Promise<void> {
   feedback.value = null
   saveError.value = null
@@ -147,7 +173,7 @@ async function show(): Promise<void> {
 }
 
 watch(() => route.query.locatie, () => { void show() })
-watch(() => queueState.tick, () => { void show() })
+watch(() => queueState.tick, () => { void refreshAfterSending() })
 /** In the mobile app: the count refreshes itself on return to the foreground instead of a Vernieuwen button. */
 const appPage = inPwa()
 

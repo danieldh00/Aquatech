@@ -56,6 +56,8 @@ const previewFailed = ref(false)
 const loadError = ref<string | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
+/** What went wrong with the answer of the customer; shown at the button that was pressed, not at the top of the page. */
+const answerError = ref<{ answer: 'akkoord' | 'afgewezen'; text: string } | null>(null)
 const busy = ref(false)
 const done = ref(false)
 
@@ -64,6 +66,16 @@ const name = ref('')
 const termsAccepted = ref(false)
 const reason = ref('')
 const declining = ref(false)
+
+const page = useTemplateRef<HTMLElement>('page')
+/** The page takes the colours of the documents of this kind of quote; without own colours those of the app stay. */
+watch([page, () => quote.value?.company], ([element, company]) => {
+  if (element === null) return
+  for (const [name, color] of [['--at-navy', company?.header_color], ['--at-teal', company?.accent_color]] as const) {
+    if (color) element.style.setProperty(name, color)
+    else element.style.removeProperty(name)
+  }
+}, { flush: 'post' })
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const hasInk = ref(false)
@@ -226,11 +238,22 @@ function clearSignature(): void {
 async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
   if (quote.value === null || busy.value) return
   error.value = null
+  answerError.value = null
+  const refuse = (text: string): void => { answerError.value = { answer, text } }
   if (answer === 'akkoord') {
     if (outdated.value) return
-    if (name.value.trim() === '') return void (error.value = 'Vul je naam in.')
-    if (!termsAccepted.value) return void (error.value = 'Ga akkoord met de voorwaarden.')
-    if (!hasInk.value) return void (error.value = 'Zet je handtekening.')
+    if (name.value.trim() === '') {
+      refuse('Vul je naam in.')
+      return
+    }
+    if (!termsAccepted.value) {
+      refuse('Ga akkoord met de voorwaarden.')
+      return
+    }
+    if (!hasInk.value) {
+      refuse('Zet je handtekening.')
+      return
+    }
   }
   busy.value = true
   try {
@@ -245,7 +268,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
     })
     done.value = true
   } catch (failure) {
-    error.value = messageOf(failure)
+    refuse(messageOf(failure))
   } finally {
     busy.value = false
   }
@@ -253,7 +276,10 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
 </script>
 
 <template>
-  <div class="qt-public">
+  <div
+    ref="page"
+    class="qt-public"
+  >
     <p
       v-if="loading"
       class="qt-sub"
@@ -642,6 +668,12 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               </UiButton>
             </div>
           </div>
+          <UiAlert
+            v-if="answerError?.answer === 'akkoord'"
+            tone="error"
+          >
+            {{ answerError.text }}
+          </UiAlert>
           <div class="qt-actions">
             <UiButton
               variant="primary"
@@ -670,6 +702,12 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
                 :rows="3"
               />
             </UiField>
+            <UiAlert
+              v-if="answerError?.answer === 'afgewezen'"
+              tone="error"
+            >
+              {{ answerError.text }}
+            </UiAlert>
             <div class="qt-actions">
               <UiButton
                 variant="danger"

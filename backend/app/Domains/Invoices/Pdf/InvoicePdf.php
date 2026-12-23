@@ -255,7 +255,7 @@ final class InvoicePdf
             $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), 352, $this->top, 9, align: 'right');
             $this->pdf->text((string) $line->unit, 358, $this->top, 9);
             $this->pdf->text($this->amount($line->unit_price_cents), 448, $this->top, 9, align: 'right');
-            $this->pdf->text($line->vat_rate.'%', 488, $this->top, 9, align: 'right');
+            $this->pdf->text($invoice->vatRateOf($line).'%', 488, $this->top, 9, align: 'right');
             $this->pdf->text($this->amount($line->amount_cents), self::RIGHT - 4, $this->top, 9, align: 'right');
             $this->top += $height;
             $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);

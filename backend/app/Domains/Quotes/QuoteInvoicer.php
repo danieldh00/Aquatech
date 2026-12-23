@@ -138,7 +138,7 @@ final class QuoteInvoicer
             foreach (PostContents::of($line->installation, $line->description) as $content) {
                 $contents[array_key_last($lines)][] = [
                     'description' => InvoiceLine::CONTENTS_PREFIX.PostContents::text($content), 'quantity_hundredths' => 0, 'unit_price_cents' => 0,
-                    'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+                    'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
                 ];
             }
             $base[$rate] = ($base[$rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
@@ -210,7 +210,8 @@ final class QuoteInvoicer
         return [
             'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
             'quantity_hundredths' => $quantity, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
-            'vat_rate' => $full->vatRateOf($line), 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+            // The real rate: the invoice itself makes it 0 with reverse charge, and needs it when that is switched off (TAK-0435).
+            'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
         ];
     }
 

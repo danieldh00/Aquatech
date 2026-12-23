@@ -46,12 +46,13 @@ final class QuoteDeposits
             return [];
         }
         $orders = WebOrder::query()->select('id')->where('quote_id', $quoteId);
-        $deducting = Invoice::query()->select(['id', 'prices_incl'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->whereNull('deposit')
+        $deducting = Invoice::query()->select(['id', 'prices_incl', 'vat_reverse_charge'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->whereNull('deposit')
             ->where(static fn ($query) => $query->where('quote_id', $quoteId)->orWhereIn('web_order_id', $orders))->get()->keyBy('id');
         if ($deducting->isNotEmpty()) {
             foreach (InvoiceLine::query()->select(['invoice_id', 'amount_cents', 'vat_rate'])->whereIn('invoice_id', $deducting->keys()->all())->where('is_deposit', true)->get() as $line) {
                 $pricesIncl = (bool) $deducting->get($line->invoice_id)?->prices_incl;
-                $gross[$line->vat_rate] = ($gross[$line->vat_rate] ?? 0) - ($pricesIncl ? -$line->amount_cents : Money::incl(-$line->amount_cents, $line->vat_rate));
+                $rate = $deducting->get($line->invoice_id)?->vatRateOf($line) ?? $line->vat_rate;
+                $gross[$rate] = ($gross[$rate] ?? 0) - ($pricesIncl ? -$line->amount_cents : Money::incl(-$line->amount_cents, $rate));
             }
         }
         $keeping = WebOrder::query()->select(['id', 'deposit_deduction'])->where('quote_id', $quoteId)->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])->whereNotNull('deposit_deduction')

@@ -46,7 +46,7 @@ final class SalesKindBrandTest extends TestCase
 
     public function test_quote_pdf_and_online_quote_carry_the_company_block_of_their_kind(): void
     {
-        $this->saveLayout('installatie', ['companyName' => 'Tuinaanleg Test', 'companyPhone' => '0200000000', 'headerStyle' => 'plain', 'logoMode' => 'none']);
+        $this->saveLayout('installatie', ['companyName' => 'Tuinaanleg Test', 'companyPhone' => '0200000000', 'headerStyle' => 'plain', 'logoMode' => 'none', 'headerColor' => '#7a1f1f', 'accentColor' => '#c98a00']);
 
         foreach (['handel' => ['Aquatech Nederland', '0100000000'], 'installatie' => ['Tuinaanleg Test', '0200000000']] as $kind => [$name, $phone]) {
             $id = $this->quote($kind);
@@ -59,7 +59,8 @@ final class SalesKindBrandTest extends TestCase
             $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
             $this->assertIsString($url);
             $company = $this->getJson('/api/public/quote', ['X-Offerte-Token' => substr($url, (int) strpos($url, '#t=') + 3)])->assertOk()
-                ->assertJsonPath('company.name', $name)->assertJsonPath('company.logo_band', $kind === 'handel')->json('company.logo_url');
+                ->assertJsonPath('company.name', $name)->assertJsonPath('company.logo_band', $kind === 'handel')
+                ->assertJsonPath('company.header_color', $kind === 'handel' ? null : '#7a1f1f')->assertJsonPath('company.accent_color', $kind === 'handel' ? null : '#c98a00')->json('company.logo_url');
             if ($kind === 'handel') {
                 $this->assertIsString($company);
                 $this->get($company)->assertOk()->assertHeader('Content-Type', 'image/png');

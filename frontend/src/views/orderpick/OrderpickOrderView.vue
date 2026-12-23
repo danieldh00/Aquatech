@@ -17,7 +17,7 @@ import {
   type PickResult,
   type Shipment,
 } from '@/api/orderpick'
-import { cachedPickOrder, enqueueWork, isOffline, rememberPickOrder } from '@/offline/orderpick-offline'
+import { cachedPickOrder, enqueueWork, isOffline, queuedWork, rememberPickOrder } from '@/offline/orderpick-offline'
 import { can } from '@/session'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -31,7 +31,7 @@ import OrderpickParts from './OrderpickParts.vue'
 import OrderpickGoLabel from './OrderpickGoLabel.vue'
 import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
-import { refreshQueue, userId } from './useOrderpickQueue'
+import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './orderpick.css'
 
@@ -134,19 +134,30 @@ function reset(found: PickOrder): void {
   actualStock.value = {}
 }
 
+/** Whether a pick of this order still waits for a connection; one the server refused does not wait any more. */
+function waitsInQueue(id: string): boolean {
+  return userId() !== '' && queuedWork(userId()).some((work) => work.kind === 'pick' && work.orderId === id && work.error === undefined)
+}
+
+/** Only the answer of the last load counts: a pick can be sent while an earlier load is still running. */
+let lastLoad = 0
+
 async function load(id: string): Promise<void> {
+  const turn = ++lastLoad
   loading.value = true
   result.value = null
   sendError.value = null
   clearLinks()
-  queuedPick.value = false
+  queuedPick.value = waitsInQueue(id)
   offlineSince.value = null
   try {
     const found = await fetchPickOrder(id)
+    if (turn !== lastLoad) return
     if (userId() !== '') rememberPickOrder(userId(), found)
     reset(found)
     loadError.value = null
   } catch (error) {
+    if (turn !== lastLoad) return
     const cached = userId() === '' ? null : cachedPickOrder(userId(), id)
     if (isOffline(error) && cached !== null) {
       reset(cached.value)
@@ -157,7 +168,7 @@ async function load(id: string): Promise<void> {
       loadError.value = errorText(error)
     }
   } finally {
-    loading.value = false
+    if (turn === lastLoad) loading.value = false
   }
   await nextTick()
   focusScan()
@@ -170,6 +181,12 @@ watch(
   },
   { immediate: true },
 )
+
+/** The pick that waited for a connection was sent while this order is open: show the order as it is now. */
+watch(() => queueState.tick, () => {
+  const id = route.params.id
+  if (typeof id === 'string' && queuedPick.value && !waitsInQueue(id)) void load(id)
+})
 
 function focusScan(): void {
   scanInput.value?.querySelector('input')?.focus()

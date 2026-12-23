@@ -131,7 +131,7 @@ async function confirm(): Promise<void> {
     </UiField>
     <div
       v-if="preview"
-      class="preview"
+      class="preview flow"
     >
       <p>
         <strong>{{ preview.groups }}</strong> {{ preview.groups === 1 ? 'hoofdproduct' : 'hoofdproducten' }} en <strong>{{ preview.articles }}</strong> {{ preview.articles === 1 ? 'artikel' : 'artikelen' }} gaan naar {{ preview.target.name }}.

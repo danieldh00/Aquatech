@@ -308,7 +308,7 @@ async function exportExcel(): Promise<void> {
             </template>
             <span
               v-else
-              class="wo-name"
+              class="wo-name wo-costing__description"
             >{{ row.description }}</span>
             <span class="wo-sub">{{ [row.code, row.origin === 'meerwerk' ? 'meerwerk' : '', row.origin === 'handmatig' ? 'toegevoegd' : ''].filter(Boolean).join(' · ') }}</span>
             <template v-if="row.kind === 'materiaal' && row.articleId === null">

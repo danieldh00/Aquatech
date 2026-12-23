@@ -453,7 +453,7 @@ function open(line: WorkOrderExtra): boolean {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 8px;
 }
 
 .wo-extra__field {

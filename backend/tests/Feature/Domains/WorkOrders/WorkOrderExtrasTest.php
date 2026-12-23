@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\WorkOrders;
 
 use App\Domains\Articles\Article;
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Models\User;
@@ -262,6 +263,27 @@ final class WorkOrderExtrasTest extends TestCase
             $this->assertSame([190000, 18900 + 9000], [$row->excl_cents, $row->vat_cents]);
             $this->assertSame(-10000, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('description', 'like', 'Korting%')->value('unit_price_cents'));
         }
+    }
+
+    /** Melding: TAK-0435. */
+    public function test_with_reverse_charge_each_discount_line_says_which_lines_it_is_on(): void
+    {
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Tuin GmbH', 'vat_number' => 'DE123456789', 'vat_status' => 'geldig'])->save();
+        $line = ['quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 10000, 'section' => 'materiaal'];
+        $quote = $this->idOf($this->postJson('/api/quotes', [
+            'title' => 'Beregening', 'customer_id' => $customer->id, 'customer' => ['name' => 'Tuin GmbH'], 'vat_reverse_charge' => true, 'discount_type' => 'pct', 'discount_bp' => 1000,
+            'lines' => [[...$line, 'description' => 'Pomp', 'vat_rate' => 21], [...$line, 'description' => 'Plant', 'vat_rate' => 9]],
+        ])->assertCreated());
+        $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 200])->assertCreated();
+        $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+
+        $row = DB::table('invoices')->where('id', $invoice)->sole();
+        $this->assertSame([18000 + 800, 0], [$row->excl_cents, $row->vat_cents]);
+        $this->assertEqualsCanonicalizing(['Korting 10%, artikelen met normaal 21% btw', 'Korting 10%, artikelen met normaal 9% btw'],
+            DB::table('invoice_lines')->where('invoice_id', $invoice)->where('description', 'like', 'Korting%')->pluck('description')->all());
     }
 
     public function test_sending_back_and_not_charging(): void
