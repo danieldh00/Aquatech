@@ -6,7 +6,7 @@ ADR: 0050, 0052
 - The invoice of an order made from a quote is in prices excl. VAT with the VAT once per rate, also for a private customer, so quote, order, payment and invoice are the same amount.
 - `is_deposit` (Af: aanbetaling) survives saving a draft; a line typed by hand never becomes a settled deposit.
 - Partial credits together are exactly the invoice: the last one gets the remainder (VAT cents, fixed discount). A fixed discount is credited in proportion.
-- A return credits every final invoice of the order it touches (one per delivery or addition), one credit note per invoice (migration 0662). When nothing of an invoice is left, its settled deposit is credited too.
+- A return credits every final invoice of the order it touches (one per delivery or addition), one credit note per invoice (migration 0662). A line added later is credited on its own additional invoice, never on the original with the same article code. When nothing of an invoice is left, its settled deposit is credited too.
 - The invoice of an addition to a paid order is dated today. A payment reminder asks what is still open after a partial credit. A fully credited invoice is no longer open or overdue.
 - "Markeren als geëxporteerd" works after downloading the Excel and marks only what was in that file (`X-Exported-At`, `exported_at`).
 - A second online payment on a paid invoice is logged (audit `factuur_dubbel_betaald`): refund it by hand.

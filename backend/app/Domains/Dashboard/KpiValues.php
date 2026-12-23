@@ -84,7 +84,7 @@ final class KpiValues
     private function openInvoices(): array
     {
         $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->where('status', 'definitief')
-            ->selectRaw('coalesce(sum(total_cents), 0) as amount, count(*) as count')->first();
+            ->selectRaw("coalesce(sum(total_cents), 0) as amount, count(*) filter (where kind = 'factuur' and credited_at is null) as count")->first();
 
         return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => self::count($row?->count).' open '.self::plural($row?->count, 'factuur', 'facturen').' (incl. btw)'];
     }

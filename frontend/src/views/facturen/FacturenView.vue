@@ -197,28 +197,30 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
 
-/** The moment of the last downloaded file for this period: only its invoices can be marked as exported. */
-const exportedAt = ref<string | null>(null)
+type ExportPeriod = Parameters<typeof downloadInvoiceExport>[0]
+/** The last downloaded file, its period and moment: only its invoices can be marked as exported. */
+const exported = ref<{ period: ExportPeriod, at: string } | null>(null)
 watch([exportFrom, exportTo, exportOnlyNew], () => {
-  exportedAt.value = null
+  exported.value = null
 })
 
 async function exportPeriod(): Promise<void> {
   exportDone.value = null
   await exporting.run(async () => {
-    const file = await downloadInvoiceExport({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value })
+    const period = { from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }
+    const file = await downloadInvoiceExport(period)
     saveFile(file)
-    exportedAt.value = file.exportedAt
+    exported.value = file.exportedAt === null ? null : { period, at: file.exportedAt }
   })
 }
 
 async function markExported(): Promise<void> {
-  const moment = exportedAt.value
-  if (moment === null) return
+  const file = exported.value
+  if (file === null) return
   exportDone.value = null
-  const done = await exporting.run(() => markInvoicesExported({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }, moment))
+  const done = await exporting.run(() => markInvoicesExported(file.period, file.at))
   if (done) {
-    exportedAt.value = null
+    exported.value = null
     exportDone.value = 'De facturen uit het gedownloade bestand staan als geëxporteerd.'
     void load()
   }
@@ -578,8 +580,8 @@ async function mailSelected(): Promise<void> {
       <UiButton
         v-if="can('facturen.boekhouding')"
         variant="ghost"
-        :disabled="exportedAt === null"
-        :title="exportedAt === null ? 'Download eerst de Excel van deze periode' : undefined"
+        :disabled="exported === null"
+        :title="exported === null ? 'Download eerst de Excel van deze periode' : undefined"
         :busy="exporting.busy.value"
         @click="markExported"
       >

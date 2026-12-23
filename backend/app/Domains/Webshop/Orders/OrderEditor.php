@@ -253,7 +253,8 @@ final class OrderEditor
         $rate = $order->vat_shifted ? 0 : $found['vat_rate'];
         $override = $op['unit_excl_cents'] ?? null;
         $unit = $override ?? $found['unit_excl_cents'];
-        $amounts = $override === null && ! $order->vat_shifted
+        // The shop amounts only when the order counts the same way: a private customer with an order from a quote has prices excl. VAT.
+        $amounts = $override === null && ! $order->vat_shifted && $buyer->isBusiness() === $order->prices_excl
             ? ['unit_excl_cents' => $found['unit_excl_cents'], 'unit_incl_cents' => $found['unit_incl_cents'], 'line_excl_cents' => $found['line_excl_cents'], 'line_incl_cents' => $found['line_incl_cents']]
             : ManualOrders::amounts($unit, $found['qty'], $rate, $order->prices_excl);
 

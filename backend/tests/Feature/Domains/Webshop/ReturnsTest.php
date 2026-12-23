@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
+use App\Domains\Invoices\Invoice;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
@@ -131,6 +132,18 @@ final class ReturnsTest extends TestCase
         $this->assertSame('SPR-1', $table['rows'][0]['cells'][7]);
         $this->assertEquals(2, $table['rows'][0]['cells'][9]);
         $this->assertSame('Aangevraagd', $table['rows'][0]['cells'][2]);
+
+        // A return over two deliveries has a credit note on each invoice: both numbers are in the file.
+        $returnId = DB::table('web_returns')->value('id');
+        foreach (['C2026-0001', 'C2026-0002'] as $number) {
+            (new Invoice)->forceFill([
+                'number' => $number, 'status' => Invoice::FINAL, 'kind' => Invoice::CREDIT, 'source' => 'webshop', 'customer' => ['name' => 'Jan Tuin'], 'customer_name' => 'Jan Tuin', 'vat_breakdown' => [],
+                'invoice_date' => '2026-12-01', 'due_date' => '2026-12-01', 'total_cents' => -100, 'web_return_id' => $returnId,
+            ])->save();
+            $this->travel(1)->minutes();
+        }
+        $table = (new XlsxReader)->read((string) $this->get('/api/webshop/returns/export')->assertOk()->getContent());
+        $this->assertSame('C2026-0001, C2026-0002', $table['rows'][0]['cells'][12]);
 
         $none = (new XlsxReader)->read((string) $this->get('/api/webshop/returns/export?status=afgerond')->assertOk()->getContent());
         $this->assertCount(0, $none['rows']);

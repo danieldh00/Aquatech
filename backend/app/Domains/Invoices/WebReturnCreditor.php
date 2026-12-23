@@ -72,13 +72,14 @@ final class WebReturnCreditor
 
     /**
      * Credits the returned pieces on the final invoices of the order (one per delivery and per addition), the newest
-     * first: the shipping is on the first invoice, so by then it is known whether the customer keeps anything.
+     * first: the shipping is on the first invoice, so by then it is known whether the customer keeps anything. A line
+     * added later with its own invoice is credited there and nowhere else, also when the original has the same code.
      *
      * @return list<Invoice>
      */
     private function make(WebReturn $return): array
     {
-        $originals = Invoice::query()->select(['id'])->where('web_order_id', $return->web_order_id)->where('kind', Invoice::INVOICE)
+        $originals = Invoice::query()->select(['id', 'web_order_change_id'])->where('web_order_id', $return->web_order_id)->where('kind', Invoice::INVOICE)
             ->where('status', '!=', Invoice::DRAFT)->orderByDesc('created_at')->orderByDesc('id')->get();
         if ($originals->isEmpty()) {
             // No final invoice (yet): the beheerder credits by hand in Facturen once it is there.
@@ -86,15 +87,16 @@ final class WebReturnCreditor
 
             return [];
         }
-        $wanted = $this->returnedPieces($return->id);
+        $wanted = $this->returnedPieces($return);
         $private = WebOrder::query()->whereKey($return->web_order_id)->value('customer_group') !== Buyer::BUSINESS;
         $keepsPieces = false;
         $credits = [];
         foreach ($wanted === [] ? [] : $originals as $row) {
+            $wanted[(string) $row->web_order_change_id] ??= [];
             $original = $this->book->fresh($row->id);
             $credit = $this->lifecycle->creditPart(
                 $original,
-                $this->picker($wanted, $keepsPieces, $private),
+                $this->picker($wanted[(string) $row->web_order_change_id], $keepsPieces, $private),
                 ['web_return_id' => $return->id],
                 'Creditering van factuur '.$original->number.' voor retour '.$return->number,
                 null,
@@ -103,8 +105,9 @@ final class WebReturnCreditor
                 $credits[] = $credit;
             }
         }
-        if (array_filter($wanted) !== []) {
-            Log::warning('Retour niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['return' => $return->number, 'codes' => array_keys(array_filter($wanted))]);
+        $rest = array_keys(array_merge(...array_values(array_map(array_filter(...), $wanted))));
+        if ($rest !== []) {
+            Log::warning('Retour niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['return' => $return->number, 'codes' => $rest]);
         }
 
         return $credits;
@@ -142,20 +145,23 @@ final class WebReturnCreditor
     }
 
     /**
-     * The approved pieces of the return per order-line code, in hundredths.
+     * The approved pieces of the return in hundredths, per order-line code: under the id of the change for a line that has
+     * its own additional invoice (final or not), under '' for every other line.
      *
-     * @return array<string, int>
+     * @return array<string, array<string, int>>
      */
-    private function returnedPieces(string $returnId): array
+    private function returnedPieces(WebReturn $return): array
     {
+        $changes = Invoice::query()->where('web_order_id', $return->web_order_id)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_change_id')->pluck('web_order_change_id')->all();
         $rows = WebReturnLine::query()->join('web_order_lines', 'web_order_lines.id', '=', 'web_return_lines.web_order_line_id')
-            ->where('web_return_lines.web_return_id', $returnId)->where('web_return_lines.qty', '>', 0)
-            ->select(['web_order_lines.code', 'web_return_lines.qty'])->toBase()->get();
+            ->where('web_return_lines.web_return_id', $return->id)->where('web_return_lines.qty', '>', 0)
+            ->select(['web_order_lines.code', 'web_order_lines.added_by_change_id', 'web_return_lines.qty'])->toBase()->get();
         $wanted = [];
         foreach ($rows as $row) {
-            /** @var object{code: string, qty: int|string} $row */
+            /** @var object{code: string, added_by_change_id: string|null, qty: int|string} $row */
             $code = mb_strtoupper($row->code);
-            $wanted[$code] = ($wanted[$code] ?? 0) + (int) $row->qty * 100;
+            $change = in_array($row->added_by_change_id, $changes, true) ? (string) $row->added_by_change_id : '';
+            $wanted[$change][$code] = ($wanted[$change][$code] ?? 0) + (int) $row->qty * 100;
         }
 
         return $wanted;

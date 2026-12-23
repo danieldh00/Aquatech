@@ -348,7 +348,7 @@ describe('Facturen', () => {
     expect(calls).not.toContain(`POST /api/invoices/${ID}/paid`)
     await reopen().slice(-1)[0]?.trigger('click')
     await flushPromises()
-    const post = fetchSpy.mock.calls.find(([, init]) => init?.method === 'POST')
+    const post = fetchSpy.mock.calls.find(([url]) => url === `/api/invoices/${ID}/paid`)
     expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ paid: false, confirm_online: true })
   })
 
@@ -401,11 +401,15 @@ describe('Facturen', () => {
     await flushPromises()
     const button = (label: string) => wrapper.findAll('button').find((candidate) => candidate.text() === label)
     expect(button('Markeren als geëxporteerd')?.attributes('disabled')).toBeDefined()
+    const from = wrapper.findAll('input[type="date"]')[0]
+    await from?.setValue('2026-10-01')
     await button('Excel downloaden')?.trigger('click')
+    // Another period while the file is on its way: the mark is for the period of the file.
+    await from?.setValue('2026-01-01')
     await flushPromises()
     await button('Markeren als geëxporteerd')?.trigger('click')
     await flushPromises()
-    expect(bodies).toMatchObject([{ exported_at: '2026-12-23T10:00:00Z' }])
+    expect(bodies).toMatchObject([{ from: '2026-10-01', exported_at: '2026-12-23T10:00:00Z' }])
     expect(calls.length).toBeGreaterThan(0)
   })
 })
