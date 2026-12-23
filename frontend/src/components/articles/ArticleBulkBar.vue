@@ -121,6 +121,7 @@ function editDone(text: string): void {
     :ids="ids"
     :catalogue="catalogue"
     @done="editDone"
+    @partial="emit('done')"
   />
   <ArticleToGroupDialog
     v-model:open="groupOpen"

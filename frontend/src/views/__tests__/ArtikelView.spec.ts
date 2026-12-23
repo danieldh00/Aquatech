@@ -6,6 +6,8 @@ import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { cataloguePreload } from '@/api/articles'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
+
 import ArtikelView from '../ArtikelView.vue'
 
 const articleId = '0193a1c2-7d4e-7f00-8a00-0000000000a1'
@@ -175,6 +177,68 @@ describe('ArtikelView', () => {
     expect(calls).toContain(`PUT /api/articles/${articleId}`)
     expect(wrapper.text()).toContain('De gegevens zijn opgeslagen.')
     expect(wrapper.get('h1').text()).toBe('UD.KBI.20.12 Nieuwe naam')
+  })
+
+  describe('another block changes the article while Gegevens is open (TAK-0391)', () => {
+    const line = {
+      article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', unit: 'stuk', archived: false, stock_managed: true,
+      location: '', on_hand: '5', reserved: '0', available: '5', min_qty: '0', reorder_qty: null, below_minimum: false, shortage: false,
+      value_cents: 500, value_complete: true, layers: [], movements: [], reservations: [],
+    }
+    type Mounted = Awaited<ReturnType<typeof mountWith>>['wrapper']
+    const inputWith = (wrapper: Mounted, value: string) => {
+      const found = wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === value)
+      if (found === undefined) throw new Error(`Geen veld met "${value}"`)
+      return found
+    }
+    const press = async (wrapper: Mounted, label: string): Promise<void> => {
+      await wrapper.findAll('button').find((candidate) => candidate.text() === label)?.trigger('click')
+      await flushPromises()
+    }
+    /** Saves Gegevens and returns the body of the PUT. */
+    async function saveBody(wrapper: Mounted): Promise<Record<string, unknown>> {
+      let body = ''
+      vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+        body = init?.body as string
+        return Promise.resolve(new Response(JSON.stringify(article()), { status: 200 }))
+      })
+      await wrapper.findAll('form').find((candidate) => candidate.text().includes('Opslaan'))?.trigger('submit')
+      await flushPromises()
+      return JSON.parse(body) as Record<string, unknown>
+    }
+
+    it('keeps the purchase price of a receipt and the typed name at the next save, and still shows the message', async () => {
+      const routes: Routes = {
+        [`GET /api/articles/${articleId}`]: [200, article()],
+        [`GET /api/stock/articles/${articleId}`]: [200, line],
+      }
+      const { wrapper } = await mountWith(routes)
+      await inputWith(wrapper, 'Koppeling 20 mm').setValue('Nieuwe naam')
+      stubFetch({ [`GET /api/articles/${articleId}`]: [200, article({ cost_price_cents: 175 })], [`GET /api/stock/articles/${articleId}`]: [200, { ...line, on_hand: '15' }] })
+      wrapper.getComponent(ArticleStockHead).vm.$emit('booked')
+      // The card stays while the new figures load, so its message is not lost (C-220).
+      await wrapper.vm.$nextTick()
+      expect(wrapper.findComponent(ArticleStockHead).exists()).toBe(true)
+      await flushPromises()
+      expect(await saveBody(wrapper)).toMatchObject({ name: 'Nieuwe naam', cost_price_cents: 175 })
+    })
+
+    it('keeps an accepted sale price at the next save', async () => {
+      const proposal = { current_cents: 250, proposed_cents: 300 }
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article({ price: { ...article().price, proposal } })] })
+      await inputWith(wrapper, 'Koppeling 20 mm').setValue('Nieuwe naam')
+      stubFetch({ 'POST /api/articles/price-proposals/accept': [200, { changed: 1 }], [`GET /api/articles/${articleId}`]: [200, article({ sale_price_cents: 300 })] })
+      await press(wrapper, 'Overnemen')
+      expect(await saveBody(wrapper)).toMatchObject({ name: 'Nieuwe naam', sale_price_cents: 300 })
+    })
+
+    it('keeps typed fields when the article is archived', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()], [`POST /api/articles/${articleId}/archive`]: [200, article({ archived: true })] })
+      await inputWith(wrapper, 'Koppeling 20 mm').setValue('Nieuwe naam')
+      await press(wrapper, 'Archiveren')
+      expect(wrapper.text()).toContain('Het artikel is gearchiveerd.')
+      expect(await saveBody(wrapper)).toMatchObject({ name: 'Nieuwe naam' })
+    })
   })
 
   it('shows the days field only for nalevering and rejects invalid days', async () => {

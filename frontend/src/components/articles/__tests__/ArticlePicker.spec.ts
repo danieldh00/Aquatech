@@ -25,7 +25,7 @@ describe('ArticlePicker', () => {
     for (const [kind, pick] of [['group', 'groep'], ['loose', 'los'], ['any', 'artikel']] as const) {
       answer([])
       await search(mount(ArticlePicker, { props: { kind, label: 'Zoek' } }), 'koppeling')
-      expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toContain(`pick=${pick}`)
+      expect(vi.mocked(fetch).mock.calls[0]?.[0]).toEqual(expect.stringContaining(`pick=${pick}`))
     }
   })
 

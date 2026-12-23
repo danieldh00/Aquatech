@@ -23,6 +23,7 @@ const pricePreview = {
   changing: 1,
   skipped: 0,
   unknown: 0,
+  basis: 'b'.repeat(64),
   cost_effective_on: null,
   scheduled: false,
   rows: [{ id: ids[0], code: 'A-1', name: 'Artikel', before: { cost: 1000, sale: 2000, factor: null }, after: { cost: 1000, sale: 2200, factor: null }, skip: null }],
@@ -80,6 +81,42 @@ describe('ArticleBulkEdit', () => {
     await flushPromises()
     expect(calls).toEqual(['POST /api/articles/bulk-prices/preview', 'POST /api/articles/bulk-prices'])
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('prijzen: 1 aangepast')
+  })
+
+  it('applies a relative price change once when a later part fails and the button is pressed again (TAK-0391)', async () => {
+    const bodies: { url: string; body: Record<string, unknown> }[] = []
+    let failFields = true
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string) as Record<string, unknown>
+      bodies.push({ url, body })
+      const answer = (status: number, data: unknown) => Promise.resolve(new Response(JSON.stringify(data), { status }))
+      if (url.endsWith('/bulk-prices/preview')) return answer(200, pricePreview)
+      if (url.endsWith('/bulk-prices')) return answer(200, { done: 1, skipped: 0, scheduled: false })
+      if (body.preview === true) return answer(200, setPreview)
+      return failFields ? answer(500, { message: 'Stuk' }) : answer(200, { action: 'set', done: 1, blocked: [] })
+    })
+    document.cookie = 'XSRF-TOKEN=test'
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Verkoopprijs').setValue('raise')
+    await wrapper.find('input').setValue('10')
+    await selectOf(wrapper, 'Laten leveren door leverancier').setValue('yes')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    // One article with two changes is not two articles.
+    expect(wrapper.text()).toContain('Aantal artikelen per onderdeel: prijzen 1, gegevens 1.')
+    const press = async (): Promise<void> => {
+      await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
+      await flushPromises()
+    }
+    await press()
+    expect(wrapper.text()).toContain('Al gedaan: prijzen: 1 aangepast')
+    expect(wrapper.emitted('partial')).toHaveLength(1)
+    failFields = false
+    await press()
+    const applied = bodies.filter(({ url }) => url.endsWith('/bulk-prices'))
+    expect(applied).toHaveLength(1)
+    expect(applied[0]?.body).toHaveProperty('basis', pricePreview.basis)
+    expect(wrapper.emitted('done')?.[0]?.[0]).toContain('velden: 1 aangepast')
   })
 
   it('sends the effective date of the purchase price and says it is planned', async () => {

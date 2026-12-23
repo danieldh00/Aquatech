@@ -22,7 +22,11 @@ import { resizedImage, thumbnailImage } from '@/utils/resize-image'
  * factors), then the change. A field left alone changes nothing.
  */
 const props = defineProps<{ ids: readonly string[]; catalogue: Catalogue | null }>()
-const emit = defineEmits<{ done: [message: string] }>()
+const emit = defineEmits<{
+  done: [message: string]
+  /** Part of the change is done and the rest failed: the list has to be read again, the dialog stays open. */
+  partial: []
+}>()
 const open = defineModel<boolean>('open', { default: false })
 
 const KEEP = '__keep__'
@@ -140,9 +144,8 @@ function articleChanges(): { changes: BulkArticleChanges; problem: string | null
   return { changes, problem: null }
 }
 
-/** Starts again from step one with every field on "Geen verandering". */
-function reset(): void {
-  resetPrices()
+/** The article fields back on "Geen verandering". */
+function resetFields(): void {
   category.value = KEEP
   unit.value = KEEP
   stockManaged.value = KEEP
@@ -156,6 +159,12 @@ function reset(): void {
   promoPercent.value = ''
   promoFrom.value = ''
   promoUntil.value = ''
+}
+
+/** Starts again from step one with every field on "Geen verandering". */
+function reset(): void {
+  resetPrices()
+  resetFields()
   archive.value = KEEP
   image.value = null
   if (fileInput.value) fileInput.value.value = ''
@@ -197,41 +206,62 @@ async function check(): Promise<void> {
   }
 }
 
-/** Number of articles the change touches, per part. */
-const changing = computed(() => (pricePreview.value?.changing ?? 0) + (setPreview.value?.changing ?? 0) + (archivePreview.value?.changing ?? 0) + (image.value === null ? 0 : props.ids.length))
+/** Number of articles the change touches, per part. An article can be in several parts, so they are never added up. */
+const parts = computed(() => [
+  { label: 'prijzen', count: pricePreview.value?.changing ?? 0 },
+  { label: 'gegevens', count: setPreview.value?.changing ?? 0 },
+  { label: 'archief', count: archivePreview.value?.changing ?? 0 },
+  { label: 'afbeelding', count: image.value === null ? 0 : props.ids.length },
+].filter((part) => part.count > 0))
+const changingText = computed(() => {
+  const [first, ...others] = parts.value
+  if (first !== undefined && others.length > 0) return `Aantal artikelen per onderdeel: ${parts.value.map((part) => `${part.label} ${String(part.count)}`).join(', ')}.`
+  const count = first?.count ?? 0
+  return `${String(count)} ${count === 1 ? 'artikel wordt' : 'artikelen worden'} aangepast.`
+})
 const blocked = computed(() => [...(setPreview.value?.blocked ?? []), ...(archivePreview.value?.blocked ?? [])])
 
-/** Step 3: prices, then the fields, then archive, then the picture. Reports what was done in one line. */
+/**
+ * Step 3: prices, then the fields, then archive, then the picture. Reports what was done in one line. A part that is
+ * done goes back to "Geen verandering", so pressing the button again after a failure never applies it twice.
+ */
 async function commit(): Promise<void> {
   busy.value = true
   error.value = null
-  const parts: string[] = []
+  const done: string[] = []
   try {
     if (pricePreview.value !== null) {
-      const applied = await applyBulkPrices(props.ids, buildPrices().changes, costDate.value)
-      parts.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}`)
+      const applied = await applyBulkPrices(props.ids, buildPrices().changes, costDate.value, pricePreview.value.basis)
+      done.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}`)
+      resetPrices()
+      pricePreview.value = null
     }
     if (setPreview.value !== null) {
       const result = await bulkArticles('set', props.ids, articleChanges().changes)
-      parts.push(`velden: ${String(result.done)} aangepast${result.blocked.length > 0 ? `, ${String(result.blocked.length)} overgeslagen` : ''}`)
+      done.push(`velden: ${String(result.done)} aangepast${result.blocked.length > 0 ? `, ${String(result.blocked.length)} overgeslagen` : ''}`)
+      resetFields()
+      setPreview.value = null
     }
     if (archivePreview.value !== null) {
       const result = await bulkArticles(archive.value as BulkArticleAction, props.ids)
-      parts.push(`${archive.value === 'archive' ? 'gearchiveerd' : 'uit archief gehaald'}: ${String(result.done)}`)
+      done.push(`${archive.value === 'archive' ? 'gearchiveerd' : 'uit archief gehaald'}: ${String(result.done)}`)
+      archive.value = KEEP
+      archivePreview.value = null
     }
     if (image.value !== null) {
       const file = await resizedImage(image.value)
       const thumb = await thumbnailImage(image.value)
-      let done = 0
+      let pictures = 0
       for (let start = 0; start < props.ids.length; start += IMAGE_BATCH) {
-        done += (await bulkSetImage(props.ids.slice(start, start + IMAGE_BATCH), file, thumb)).done
+        pictures += (await bulkSetImage(props.ids.slice(start, start + IMAGE_BATCH), file, thumb)).done
       }
-      parts.push(`afbeelding: ${String(done)} artikelen`)
+      done.push(`afbeelding: ${String(pictures)} artikelen`)
     }
     open.value = false
-    emit('done', `Bulk bewerken klaar (${parts.join('; ')}).`)
+    emit('done', `Bulk bewerken klaar (${done.join('; ')}).`)
   } catch (caught) {
-    error.value = `${parts.length > 0 ? `Al gedaan: ${parts.join('; ')}. ` : ''}${failure(caught)}`
+    error.value = `${done.length > 0 ? `Al gedaan: ${done.join('; ')}. ` : ''}${failure(caught)}`
+    if (done.length > 0) emit('partial')
   } finally {
     busy.value = false
   }
@@ -519,7 +549,7 @@ function step(row: { before: number | string | null; after: number | string | nu
     </template>
     <template v-else>
       <UiAlert tone="info">
-        {{ changing }} {{ changing === 1 ? 'artikel wordt' : 'artikelen worden' }} aangepast.
+        {{ changingText }}
         <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ pricePreview.cost_effective_on }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
         <template v-if="image !== null"> De afbeelding vervangt een bestaande afbeelding.</template>
       </UiAlert>
@@ -653,7 +683,7 @@ function step(row: { before: number | string | null; after: number | string | nu
         v-else
         variant="primary"
         :busy="busy"
-        :disabled="changing === 0"
+        :disabled="parts.length === 0"
         @click="commit"
       >
         Doorvoeren

@@ -197,8 +197,9 @@ const unitChoices = computed(() => {
 
 const formBlock = useDirtyBlock('Gegevens', () => form.value)
 
-function fillForm(source: Article): void {
-  form.value = {
+/** The values of an article as they show in the form. */
+function formOf(source: Article): ArticleFormState {
+  return {
     name: source.name,
     unit: source.unit,
     ean: source.ean ?? '',
@@ -225,6 +226,14 @@ function fillForm(source: Article): void {
     parts: (source.composition?.lines ?? []).map((line) => ({ articleId: line.article_id, code: line.code, name: line.name, unit: line.unit, quantity: quantityToInput(line.quantity) })),
     fixed: centsToInput(source.composition?.fixed_sale_price_cents),
   }
+}
+
+/** The form values as last read from the server: what differs from these was typed by the user. */
+let savedForm: ArticleFormState | null = null
+
+function fillForm(source: Article): void {
+  form.value = formOf(source)
+  savedForm = formOf(source)
   priceErrors.value = {}
   formBlock.markClean()
 }
@@ -237,15 +246,53 @@ function replaceArticle(changed: Article, message: string | null): void {
   if (message !== null) notice.value = message
 }
 
+/** Takes over one field from the server, unless the user typed something else in it. A copy: typing must never change `fresh`. */
+function refreshField(key: keyof ArticleFormState, typed: ArticleFormState, before: ArticleFormState, fresh: ArticleFormState): void {
+  if (JSON.stringify(typed[key]) === JSON.stringify(before[key])) Object.assign(typed, { [key]: structuredClone(fresh[key]) })
+}
+
+/**
+ * Puts the values of a changed article in the form and keeps every field the user typed in. Without this the next save
+ * would write the old price back over the one a receipt, a proposal or a supplier just set (Melding: TAK-0391). On a new
+ * article another block only changes the amounts; the rest of the draft is not leading yet.
+ */
+function refreshForm(changed: Article): void {
+  if (savedForm === null) return
+  const before = savedForm
+  const server = formOf(changed)
+  const fresh = isNew.value ? { ...before, cost: server.cost, transport: server.transport, sale: server.sale, business: server.business } : server
+  const typed = { ...form.value }
+  for (const key of Object.keys(fresh) as (keyof ArticleFormState)[]) refreshField(key, typed, before, fresh)
+  // The server values are the clean state; what was typed counts as a change on top of them.
+  form.value = fresh
+  savedForm = fresh
+  formBlock.markClean()
+  form.value = typed
+}
+
 /** The answer of a block's own save (Leveranciers, Verpakkingen, ...): the Gegevens form keeps what is typed in it (Melding: TAK-0053). */
-function replaceFromBlock(changed: Article, message: string): void {
+function replaceFromBlock(changed: Article, message: string | null): void {
   if (!formBlock.dirty.value) {
     replaceArticle(changed, message)
     return
   }
   article.value = changed
+  refreshForm(changed)
   confirmingDelete.value = false
-  notice.value = message
+  if (message !== null) notice.value = message
+}
+
+/** Reads the article again after a block changed it on the server (a booking or a purchase price); typed fields stay. */
+async function reloadFromBlock(id: string): Promise<void> {
+  try {
+    const changed = await fetchArticle(id)
+    // Meanwhile another article may be open.
+    if (article.value?.id !== id) return
+    replaceFromBlock(changed, null)
+    await loadStock(changed)
+  } catch (error) {
+    if (article.value?.id === id) acting.error.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
 }
 
 /**
@@ -256,7 +303,8 @@ let stockRequest = 0
 async function loadStock(source: Article): Promise<void> {
   stockRequest += 1
   const mine = stockRequest
-  stockLine.value = null
+  // The figures of this same article stay until the new ones are there, so the card keeps its message and choices.
+  if (stockLine.value?.article_id !== source.id) stockLine.value = null
   stockError.value = null
   if (source.is_group || !can('voorraad.inzien')) return
   try {
@@ -264,7 +312,9 @@ async function loadStock(source: Article): Promise<void> {
     // A slower answer for an earlier article must not overwrite the current one.
     if (mine === stockRequest) stockLine.value = line
   } catch (error) {
-    if (mine === stockRequest) stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
+    if (mine !== stockRequest) return
+    stockLine.value = null
+    stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
   }
 }
 
@@ -657,7 +707,7 @@ async function toggleArchive(): Promise<void> {
   const ok = await acting.run(async () => {
     result.article = await (current.archived ? restoreArticle(current.id) : archiveArticle(current.id))
   })
-  if (ok && result.article !== null) replaceArticle(result.article, result.article.archived ? 'Het artikel is gearchiveerd.' : 'Het artikel is teruggezet.')
+  if (ok && result.article !== null) replaceFromBlock(result.article, result.article.archived ? 'Het artikel is gearchiveerd.' : 'Het artikel is teruggezet.')
 }
 
 async function onDelete(): Promise<void> {
@@ -789,7 +839,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="stockLine" right="voorraad.bewerken">
         <ArticleStockHead
           :stock="stockLine"
-          @booked="loadStock(article)"
+          @booked="reloadFromBlock(article.id)"
         />
       </UiEditArea>
 
@@ -968,7 +1018,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="hasId && !isGroup && article.suppliers.length > 0 && can('inkoop.inzien+gegevens.inkoopprijzen')" right="inkoop.bewerken">
         <ArticlePriceHistory
           :article="article"
-          @added="load(article.id, false)"
+          @added="reloadFromBlock(article.id)"
         />
       </UiEditArea>
       <UiEditArea v-if="stockLine" right="voorraad.bewerken+gegevens.inkoopprijzen">
