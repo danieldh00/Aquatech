@@ -243,6 +243,13 @@ final class CheckoutFormTest extends TestCase
         $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c12']))->assertStatus(303)->assertHeader('Location', '../winkelwagen/?tekort=SPR-1');
         $this->assertSame(1, WebOrder::query()->count());
         $this->visit('/winkelwagen/?tekort=SPR-1,ANDERS')->assertOk()->assertSee('"short":["Artikel SPR-1"]', false);
+
+        // A packaging has an @ in its code and an own code can have a slash.
+        $this->packaging($this->shopArticle('KBI/20', 1000), 'DOOS', 4);
+        $lines = self::cart([['KBI/20@DOOS', 1]]);
+        $location = $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c13', 'expectedTotal' => '55.35']), [$lines])->assertStatus(303)->headers->get('Location');
+        $this->assertSame('../winkelwagen/?tekort=KBI%2F20%40DOOS', $location);
+        $this->visit('/winkelwagen/?tekort=KBI%2F20%40DOOS', [$lines])->assertOk()->assertSee('"short":["Artikel KBI', false);
     }
 
     public function test_the_limits_per_visitor(): void

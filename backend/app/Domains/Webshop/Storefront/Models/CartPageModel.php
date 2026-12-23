@@ -236,8 +236,8 @@ final class CartPageModel
     {
         $listNotice = self::PROJECT_LIST_NOTICES[self::text($query['projectlijst'] ?? null)] ?? null;
         $quote = $query['offerte'] ?? null;
-        // Only what is in the cart is named: the address can hold anything.
-        $short = array_values(array_intersect_key($names, array_flip(self::codes($query['tekort'] ?? null))));
+        // Only what is in the cart is named, so the codes need no filter (which would drop the @ of a packaging and the /).
+        $short = array_values(array_intersect_key($names, array_flip(explode(',', self::text($query['tekort'] ?? null)))));
 
         return [
             'reordered' => array_key_exists('opnieuw', $query) ? ['added' => self::count($query['opnieuw']), 'notOrderable' => self::codes($query['niet'] ?? null)] : null,
