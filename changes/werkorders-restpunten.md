@@ -5,6 +5,7 @@ titel: Werkorders, nacalculatie en gastgegevens afgerond
 ## Nieuws
 - [gegevens.nacalculatie] Voeg je zelf meerwerk toe nadat de werkorder al gefactureerd is, dan staat erbij "Nog niet op de factuur". Vul aantal en prijs in en klik op "Goedkeuren, op de factuur". Meer regels na elkaar komen op hetzelfde concept.
 - [mobiel.app] Mobiele app: de planning van een dag toont geen werk meer dat op een eerdere dag al klaar was.
+- [mobiel.app] Mobiele app: lukt boeken op de werkbon niet, dan zie je de melding meteen.
 - [gegevens.nacalculatie] Een offerte met een kortingsregel houdt "Definitief maken" van de nacalculatie niet meer tegen.
 - [gegevens.nacalculatie] Resultaat per project laadt sneller bij veel werkorders.
 - [beheer] Gastgegevens (AVG): ook de werkorder van een gastbestelling staat in de export en wordt gewist, op verzoek en na de bewaartermijn.

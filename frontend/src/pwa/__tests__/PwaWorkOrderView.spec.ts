@@ -46,6 +46,24 @@ describe('werkbon in the mobile app', () => {
     document.body.innerHTML = ''
   })
 
+  it('goes to the error at the top of the screen when booking fails', async () => {
+    serve({ ...base, [`POST ${one}/hours`]: noConnection })
+    const wrapper = await mountView()
+    const main = document.createElement('main')
+    main.className = 'app-main'
+    const scrollTo = vi.fn()
+    main.scrollTo = scrollTo
+    document.body.append(main)
+    const form = formOf(wrapper, 'Uren boeken')
+    const [start, end] = form.findAll('input[type="time"]')
+    await start?.setValue('08:00')
+    await end?.setValue('12:00')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+  })
+
   it('keeps the typed report when hours are booked, and sends a retry with the same key', async () => {
     const calls = serve({ ...base, [`POST ${one}/hours`]: lostOnce(workOrderDetail().hours[0]) })
     const wrapper = await mountView()

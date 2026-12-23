@@ -79,10 +79,11 @@ async function load(): Promise<void> {
   }
 }
 
-/** The error text of a failed save, shown at the top of the screen. */
+/** The error text of a failed save, shown at the top of the screen: goes there, or a button lower down seems to do nothing. */
 function fail(error: unknown, fallback: string): void {
   notice.value = ''
   failure.value = error instanceof ApiError ? error.userMessage : fallback
+  document.querySelector('.app-main')?.scrollTo({ top: 0 })
 }
 
 const mapsUrl = computed(() => {
