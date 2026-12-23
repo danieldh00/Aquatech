@@ -143,6 +143,9 @@ final class OrderConfirmations
         $config = $this->shipping->config();
         $label = $order->shipping_method === 'ophalen' ? $config['pickup']['label'] : ($config['carriers'][$order->shipping_method]['label'] ?? $order->shipping_method);
         $address = $order->address ?? [];
+        // Resolved here: what is due comes from the invoices, which lead back to placing (and confirming) orders.
+        $due = app(OrderAmountDue::class);
+        $added = $paid ? $due->addedAfterPayment($order) : 0;
 
         return [
             'number' => $order->number,
@@ -165,8 +168,9 @@ final class OrderConfirmations
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
             'eta' => $order->eta,
             'received' => $paid && ($order->isPrepaidSale() || $order->payment_registered_by !== null),
-            // What was paid now: the deposit of the quote was paid before.
-            'received_cents' => $paid && $order->isPrepaidSale() ? app(OrderAmountDue::class)->cents($order) : null,
+            // What was paid: the deposit of the quote was paid before, and what was added later gets its own invoice.
+            'received_cents' => $paid ? ($order->isPrepaidSale() ? $due->cents($order) : $order->total_incl_cents) - $added : null,
+            'added_cents' => $added,
             'prepay' => ! $paid && $order->isPrepaidSale() ? $this->prepay($order) : null,
             'cooling_off_days' => Returns::selfService($order) ? $this->returns->coolingOffDays() : null,
         ];

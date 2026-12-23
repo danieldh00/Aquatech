@@ -121,6 +121,28 @@ final class OnAccountTest extends TestCase
         $this->assertFalse($rule->decide($customer->id, 6001 - $ordered)['allowed']);
     }
 
+    public function test_the_deposit_of_a_quote_comes_off_its_orders_once(): void
+    {
+        $customer = $this->customer('zakelijk', ['on_account_limit_cents' => 100000]);
+        $rule = app(OnAccount::class);
+        $quote = Str::uuid()->toString();
+        DB::table('quotes')->insert(['id' => $quote, 'tenant_id' => $customer->tenant_id, 'number' => 'OF-TEST-1', 'title' => 'Beregening', 'customer_id' => $customer->id, 'customer' => '{}', 'quote_date' => '2026-01-01', 'valid_until' => '2026-02-01', 'vat_breakdown' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+        // A deposit of 500,00 that is paid but not deducted yet.
+        $deposit = $this->invoice($customer->id, 50000, now()->addDays(10)->toDateString(), Invoice::PAID);
+        Invoice::query()->whereKey($deposit)->update(['quote_id' => $quote, 'deposit' => json_encode(['quote_number' => 'OF-TEST-1']), 'prices_incl' => true]);
+        DB::table('invoice_lines')->insert(['id' => Str::uuid()->toString(), 'tenant_id' => $customer->tenant_id, 'invoice_id' => $deposit, 'position' => 1, 'description' => 'Aanbetaling', 'quantity_hundredths' => 100, 'unit_price_cents' => 50000, 'amount_cents' => 50000, 'vat_rate' => 21]);
+        $this->assertTrue($rule->decide($customer->id, 150000, $quote)['allowed']);
+        $this->assertFalse($rule->decide($customer->id, 150001, $quote)['allowed']);
+
+        // The first order of the quote (12,10) uses its part of the deposit; the next one only gets what is left.
+        $this->stocked('SPR-1', '10');
+        $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['customer_id' => $customer->id]);
+        DB::table('web_orders')->where('id', $id)->update(['quote_id' => $quote, 'total_incl_cents' => 100000]);
+        $this->assertSame(50000, $rule->position($customer->id)['open_cents']);
+        $this->assertTrue($rule->decide($customer->id, 50000, $quote)['allowed']);
+        $this->assertFalse($rule->decide($customer->id, 50001, $quote)['allowed']);
+    }
+
     public function test_additions_to_a_paid_order_count_until_they_are_invoiced(): void
     {
         $this->stocked('SPR-1', '10');

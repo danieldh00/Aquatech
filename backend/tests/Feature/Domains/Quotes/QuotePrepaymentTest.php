@@ -13,9 +13,11 @@ use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
 use App\Models\User;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
 use Tests\Support\FakesPdok;
 use Tests\Support\OrderRows;
 use Tests\TestCase;
@@ -29,8 +31,12 @@ final class QuotePrepaymentTest extends TestCase
     use FakesPdok;
     use OrderRows;
     use RefreshDatabase;
+    use WebshopTestHelpers;
 
     private string $providerStatus = 'open';
+
+    /** What happens to the order while the provider is asked. */
+    private ?Closure $whileAsked = null;
 
     protected function setUp(): void
     {
@@ -73,6 +79,10 @@ final class QuotePrepaymentTest extends TestCase
 
     public function providerStatus(): string
     {
+        if ($this->whileAsked !== null) {
+            ($this->whileAsked)();
+        }
+
         return $this->providerStatus;
     }
 
@@ -279,6 +289,48 @@ final class QuotePrepaymentTest extends TestCase
         $this->assertDatabaseHas('web_order_refunds', ['web_order_id' => $order->id, 'amount_cents' => 12100]);
         $this->assertDatabaseHas('audit_log', ['event' => 'webshop_payment_duplicate']);
         $this->assertNotNull($order->refresh()->payment_registered_by);
+    }
+
+    public function test_a_bank_payment_is_refused_when_the_order_went_to_a_work_order_meanwhile(): void
+    {
+        $order = $this->order($this->accepted($this->lines(), null));
+        app(OrderPayments::class)->start($order);
+        $this->whileAsked = static fn () => DB::table('web_orders')->where('id', $order->id)->update(['status' => WebOrder::WORK_ORDER]);
+
+        $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 12100])->assertConflict()->assertJsonPath('code', 'not_registrable');
+        $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
+    }
+
+    public function test_the_confirmation_of_a_change_names_only_what_was_paid(): void
+    {
+        $order = $this->order($this->accepted($this->lines(), null));
+        $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 12100])->assertOk();
+        $article = $this->shopArticle('PIJP-32', 1000);
+        Mail::fake();
+        $this->postJson('/api/webshop/orders/'.$order->id.'/changes', ['changes' => [['op' => 'add', 'code' => $article->code, 'qty' => 5]]])->assertOk();
+
+        Mail::assertQueued(OrderConfirmationMail::class, static function (OrderConfirmationMail $mail): bool {
+            $text = implode("\n", $mail->paragraphs);
+
+            return preg_match('/betaling van \D*121,00 ontvangen/u', $text) === 1 && preg_match('/na je betaling is toegevoegd \(\D*60,50\).*aparte factuur/u', $text) === 1;
+        });
+    }
+
+    public function test_an_unpaid_deposit_is_asked_before_the_order(): void
+    {
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'Algemeen BV', 'iban' => 'NL91ABNA0417164300']);
+        $quote = $this->accepted($this->lines(), 5000);
+        $order = $this->order($quote);
+        $order->forceFill(['customer_id' => $this->customer()->id])->save();
+        $how = app(PrepaymentInstructions::class)->of($order);
+        $this->assertSame([7100, false], [$how['amount_cents'], $how['online']]);
+        $this->assertStringStartsWith('Betaal eerst de factuur van de aanbetaling', $how['transfer']);
+        $this->assertStringContainsString('NL91ABNA0417164300', $how['transfer']);
+
+        $this->payDeposit($quote);
+        $how = app(PrepaymentInstructions::class)->of($order->refresh());
+        $this->assertSame([7100, true], [$how['amount_cents'], $how['online']]);
+        $this->assertStringStartsWith('Maak ', $how['transfer']);
     }
 
     private function pay(WebOrder $order): void

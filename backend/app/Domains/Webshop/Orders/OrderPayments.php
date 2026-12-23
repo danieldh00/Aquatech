@@ -263,6 +263,10 @@ final class OrderPayments
         }
         DB::transaction(function () use ($order, $actor, $dueCents): void {
             $current = $this->locked($order);
+            // The provider was asked in between: a work order may have taken the order over (Melding: TAK-0444).
+            if ($current !== null && $current->status !== WebOrder::NEW) {
+                throw new OrderRefused(409, 'not_registrable');
+            }
             if ($current === null || $this->amountDue->claim($current) !== $dueCents) {
                 throw new OrderRefused(409, 'amount_changed');
             }
