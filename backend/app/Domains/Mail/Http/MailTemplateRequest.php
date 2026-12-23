@@ -19,8 +19,9 @@ final class MailTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'subject' => ['required', 'string', 'max:'.MailTexts::SUBJECT_MAX],
-            'body' => ['required', 'string', 'max:'.MailTexts::BODY_MAX],
+            // Left empty: the default text applies (Melding: TAK-0408).
+            'subject' => ['present', 'nullable', 'string', 'max:'.MailTexts::SUBJECT_MAX],
+            'body' => ['present', 'nullable', 'string', 'max:'.MailTexts::BODY_MAX],
         ];
     }
 
@@ -35,7 +36,7 @@ final class MailTemplateRequest extends FormRequest
     /**
      * The template this request is about (404 for an unknown key).
      *
-     * @return array{key: string, group: string, name: string, subject: string, body: string, fields: list<string>, required: list<string>}
+     * @return array{key: string, base: string, variant: string|null, kind: string|null, group: string, name: string, subject: string, body: string, fields: list<string>, required: list<string>}
      */
     public function template(): array
     {
@@ -46,14 +47,27 @@ final class MailTemplateRequest extends FormRequest
     }
 
     /**
+     * The text as typed; an empty part is the default of the template.
+     *
+     * @return array{subject: string, body: string}
+     */
+    public function text(): array
+    {
+        $template = $this->template();
+        $subject = trim($this->string('subject')->toString());
+        $body = trim(str_replace("\r", '', $this->string('body')->toString()));
+
+        return ['subject' => $subject !== '' ? $subject : $template['subject'], 'body' => $body !== '' ? $body : $template['body']];
+    }
+
+    /**
      * @return list<\Closure>
      */
     public function after(): array
     {
         return [function (Validator $validator): void {
             $template = $this->template();
-            $subject = $this->string('subject')->toString();
-            $body = $this->string('body')->toString();
+            ['subject' => $subject, 'body' => $body] = $this->text();
             preg_match_all('/\{([A-Za-z_]+)\}/', $subject."\n".$body, $used);
             $unknown = array_values(array_diff(array_unique($used[1]), $template['fields']));
             if ($unknown !== []) {

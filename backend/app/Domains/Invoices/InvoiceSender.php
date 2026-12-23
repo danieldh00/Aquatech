@@ -47,14 +47,14 @@ final class InvoiceSender
      */
     public function draft(Invoice $invoice): array
     {
-        $settings = $this->settings->get();
+        $mail = InvoiceSettings::mail($this->settings->get(), DocumentKind::ofInvoice($invoice));
         $values = $this->values($invoice);
         $english = $invoice->language === 'en';
 
         return [
             'to' => (string) ($invoice->customer['email'] ?? ''),
-            'subject' => InvoiceSettings::fill($english ? self::SUBJECT_EN : $settings['mail_subject'], $values),
-            'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? self::MAIL_EN : $settings['mail_text'], $values))),
+            'subject' => InvoiceSettings::fill($english ? self::SUBJECT_EN : $mail['subject'], $values),
+            'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? self::MAIL_EN : $mail['text'], $values))),
         ];
     }
 

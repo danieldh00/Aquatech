@@ -3,6 +3,8 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 
@@ -13,23 +15,15 @@ use Illuminate\Support\Facades\Mail;
  */
 final class QuoteDecisionNotifier
 {
-    /** @var array<string, array<string, string>> */
-    private const array TEXTS = [
+    /** The built-in confirmation; the Dutch one is editable per kind of quote (Beheer > Mail-opmaak, Melding: TAK-0406). */
+    public const array TEXTS = [
         'nl' => [
-            'subject' => 'Bevestiging: offerte :number geaccordeerd',
-            'greeting' => 'Beste :name,',
-            'thanks' => 'Bedankt voor uw akkoord op offerte :number:about op :when, voor :amount incl. btw.',
-            'link' => 'Via de link hieronder bekijkt u de geaccordeerde offerte met uw handtekening; daar kunt u hem ook als PDF opslaan.',
-            'next' => 'Wij nemen contact met u op om de werkzaamheden in te plannen.',
-            'button' => 'Geaccordeerde offerte bekijken',
+            'subject' => 'Bevestiging: offerte {nummer} geaccordeerd',
+            'body' => "Beste {klant},\n\nBedankt voor uw akkoord op offerte {nummer}{over} op {moment}, voor {bedrag} incl. btw.\n\nVia de link hieronder bekijkt u de geaccordeerde offerte met uw handtekening; daar kunt u hem ook als PDF opslaan.\nGeaccordeerde offerte bekijken: {link}\n\nWij nemen contact met u op om de werkzaamheden in te plannen.",
         ],
         'en' => [
-            'subject' => 'Confirmation: quotation :number approved',
-            'greeting' => 'Dear :name,',
-            'thanks' => 'Thank you for approving quotation :number:about on :when, for :amount incl. VAT.',
-            'link' => 'Use the link below to view the approved quotation with your signature; you can also save it as a PDF there.',
-            'next' => 'We will contact you to schedule the work.',
-            'button' => 'View approved quotation',
+            'subject' => 'Confirmation: quotation {nummer} approved',
+            'body' => "Dear {klant},\n\nThank you for approving quotation {nummer}{over} on {moment}, for {bedrag} incl. VAT.\n\nUse the link below to view the approved quotation with your signature; you can also save it as a PDF there.\nView approved quotation: {link}\n\nWe will contact you to schedule the work.",
         ],
     ];
 
@@ -45,15 +39,13 @@ final class QuoteDecisionNotifier
         $to = $this->address($quote->customer['email'] ?? null);
         if ($to !== null) {
             $language = $quote->language === 'en' ? 'en' : 'nl';
-            $t = self::TEXTS[$language];
-            $about = $quote->title !== '' ? ' ('.$quote->title.')' : '';
-            $lines = [
-                strtr($t['greeting'], [':name' => $name]),
-                strtr($t['thanks'], [':number' => $quote->number, ':about' => $about, ':when' => $this->when($acceptance, $language), ':amount' => $this->amount($quote->total_cents, $language)]),
-                $link !== null ? $t['link']."\n".$t['button'].': '.$link : '',
-                $t['next'],
+            $text = $language === 'nl' ? MailTexts::resolveForKind('quote_accepted', $quote->kind, self::TEXTS['nl']) : self::TEXTS['en'];
+            $values = [
+                'klant' => $name, 'nummer' => $quote->number, 'over' => $quote->title !== '' ? ' ('.$quote->title.')' : '',
+                'moment' => $this->when($acceptance, $language), 'bedrag' => $this->amount($quote->total_cents, $language),
+                'link' => $link, 'bedrijf' => $this->invoiceSettings->profile($quote->kind)['company_name'],
             ];
-            Mail::to($to)->send((new QuoteDecisionMail(strtr($t['subject'], [':number' => $quote->number]), $this->join($lines)))->forKind($quote->kind));
+            Mail::to($to)->send((new QuoteDecisionMail(MailTemplate::subject($text['subject'], $values), $this->join(MailTemplate::paragraphs($text['body'], $values))))->forKind($quote->kind));
         }
         $company = $this->address($this->invoiceSettings->profile()['email']);
         if ($company !== null) {

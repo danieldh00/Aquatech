@@ -3,10 +3,12 @@
 namespace Tests\Feature\Domains\Mail;
 
 use App\Domains\Mail\MailTemplateCatalog;
+use App\Domains\Mail\MailTexts;
 use App\Domains\Webshop\Accounts\AccountMailText;
 use App\Domains\Webshop\Accounts\BusinessDecisionMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\TestCase;
 
 /** The editable mail texts: list, save, reset, preview, and that the mails use the own text. */
@@ -64,12 +66,37 @@ final class MailTemplatesTest extends TestCase
         $this->assertSame(AccountMailText::TEMPLATES['reset']['subject'], AccountMailText::mail(AccountMailText::RESET, 'Jan', 'AquaTech', 'https://x.nl/l')['subject']);
     }
 
+    public function test_an_empty_or_default_text_is_no_own_text(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => 'Eigen', 'body' => null])->assertOk();
+        $this->assertSame(['subject' => 'Eigen', 'body' => AccountMailText::TEMPLATES['reset']['body']], app(MailTexts::class)->get('account_reset'));
+        $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => null, 'body' => null])->assertOk();
+        $this->assertNull(app(MailTexts::class)->get('account_reset'));
+    }
+
+    public function test_installatie_follows_handel_until_it_has_an_own_text(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/mail-templates/quote_followup', ['subject' => 'Handel {nummer}', 'body' => '{link}'])->assertOk();
+        $row = collect((array) $this->getJson('/api/admin/mail-templates')->json('data'))->firstWhere('key', 'quote_followup_installatie');
+        $this->assertIsArray($row);
+        $this->assertSame(['quote_followup', 'Installatie', 'Handel {nummer}', false, true], [$row['base'], $row['variant'], $row['subject'], $row['custom'], $row['followsHandel']]);
+        $default = ['subject' => 'x', 'body' => 'y'];
+        $this->assertSame('Handel {nummer}', MailTexts::resolveForKind('quote_followup', 'installatie', $default)['subject']);
+
+        $this->putJson('/api/admin/mail-templates/quote_followup_installatie', ['subject' => 'Eigen {nummer}', 'body' => '{link}'])->assertOk();
+        $this->assertSame('Eigen {nummer}', MailTexts::resolveForKind('quote_followup', 'installatie', $default)['subject']);
+        $this->assertSame('Handel {nummer}', MailTexts::resolveForKind('quote_followup', 'handel', $default)['subject']);
+        $this->postJson('/api/admin/mail-templates/quote_followup_installatie/preview', ['subject' => '{bedrijf} {nummer}', 'body' => '{link}'])->assertOk()->assertJsonPath('subject', 'AquaTechService OF-2026-0042');
+    }
+
     public function test_a_wrong_text_is_refused(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => 'x', 'body' => 'zonder link'])->assertUnprocessable()->assertJsonValidationErrors('body');
         $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => 'x', 'body' => '{link} {onbekend}'])->assertUnprocessable()->assertJsonValidationErrors('body');
-        $this->putJson('/api/admin/mail-templates/account_reset', ['subject' => '', 'body' => '{link}'])->assertUnprocessable()->assertJsonValidationErrors('subject');
+        $this->putJson('/api/admin/mail-templates/account_reset', ['body' => '{link}'])->assertUnprocessable()->assertJsonValidationErrors('subject');
         $this->putJson('/api/admin/mail-templates/bestaat_niet', ['subject' => 'x', 'body' => 'y'])->assertNotFound();
         $this->deleteJson('/api/admin/mail-templates/bestaat_niet')->assertNotFound();
     }
@@ -89,6 +116,7 @@ final class MailTemplatesTest extends TestCase
 
     public function test_every_template_previews_with_its_built_in_text_and_its_page_opens(): void
     {
+        $this->withoutMiddleware(ThrottleRequests::class);
         $this->actingAs(User::factory()->admin()->create());
         foreach (MailTemplateCatalog::all() as $template) {
             $answer = $this->postJson('/api/admin/mail-templates/'.$template['key'].'/preview', ['subject' => $template['subject'], 'body' => $template['body']])->assertOk();

@@ -255,6 +255,12 @@ final class CustomerOrderSupplyTest extends TestCase
         $mail = $this->getJson("/api/purchasing/orders/{$order}/mail")->assertOk();
         $this->assertStringStartsWith('Bestellung ', $this->text($mail, 'subject'));
         $this->assertStringStartsWith('Guten Tag Hans,', $this->text($mail, 'text'));
+
+        // The own German text of Beheer > Mail-opmaak is the draft, Dutch keeps its own (Melding: TAK-0408).
+        $this->putJson('/api/admin/mail-templates/purchase_order_de', ['subject' => 'Neue Bestellung {nummer}', 'body' => "{aanhef}\n\nBitte liefern.\n\n{afleveradres}\n\n{bedrijf}"])->assertOk();
+        $own = $this->getJson("/api/purchasing/orders/{$order}/mail")->assertOk();
+        $this->assertStringStartsWith('Neue Bestellung ', $this->text($own, 'subject'));
+        $this->assertSame("Guten Tag Hans,\n\nBitte liefern.\n\nAquaTech Service", $this->text($own, 'text'));
         $this->get("/api/purchasing/orders/{$order}/pdf")->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Bestellung-'.PurchaseOrder::query()->findOrFail($order)->number.'.pdf"');
 
         // Automatic (empty) outside the Netherlands becomes English; Dutch chosen on purpose stays Dutch.

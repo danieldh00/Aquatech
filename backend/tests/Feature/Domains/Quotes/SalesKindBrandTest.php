@@ -5,10 +5,13 @@ namespace Tests\Feature\Domains\Quotes;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Invoices\Reminders\PaymentReminderSettings;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailLayout;
 use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteDecisionMail;
+use App\Domains\Quotes\QuoteDecisionNotifier;
 use App\Domains\Quotes\QuoteMail;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
@@ -103,6 +106,9 @@ final class SalesKindBrandTest extends TestCase
         $id = $this->postJson('/api/workorders', ['title' => 'Onderhoud', 'planned_date' => now()->addWeek()->toDateString(), 'customer' => ['name' => 'Test Klant', 'email' => 'klant@example.com']])->assertCreated()->json('id');
         $this->assertIsString($id);
 
+        $this->putJson('/api/admin/mail-templates/appointment_nl', ['subject' => 'Tot snel ({nummer}), {bedrijf}', 'body' => "Dag {klant},\n\nWij komen op {moment}."])->assertOk();
+        $this->assertStringStartsWith('Tot snel (WO-', $this->subject('/api/workorders/'.$id.'/appointment-mail'));
+        $this->deleteJson('/api/admin/mail-templates/appointment_nl')->assertOk();
         $this->postJson('/api/workorders/'.$id.'/send', ['to' => 'klant@example.com'])->assertSuccessful();
         Mail::assertQueued(AppointmentMail::class, fn (AppointmentMail $mail): bool => $mail->salesKind === 'installatie'
             && $mail->replyToAddress === 'aanleg@example.com' && $mail->mailSubject === 'Uw afspraak met Tuinaanleg Test');
@@ -134,6 +140,63 @@ final class SalesKindBrandTest extends TestCase
         $this->assertStringContainsString('Aquatech Nederland', $bodies[0]);
         $this->assertStringContainsString('bgcolor="#0a5a2a"', $bodies[1]);
         $this->assertStringContainsString('Tuinaanleg Test', $bodies[1]);
+    }
+
+    public function test_the_mail_texts_follow_the_kind_and_an_empty_installatie_text_is_that_of_handel(): void
+    {
+        $settings = (array) $this->getJson('/api/quotes/settings')->assertOk()->json();
+        $this->assertSame('', $settings['mail_subject'], 'nothing of its own yet');
+        $this->putJson('/api/quotes/settings', [...$settings, 'trade_mail_subject' => 'Handel {nummer}'])->assertOk();
+        $trade = $this->quote('handel');
+        $installation = $this->quote('installatie');
+        $this->assertStringStartsWith('Handel ', $this->subject('/api/quotes/'.$trade.'/mail'));
+        $this->assertStringStartsWith('Handel ', $this->subject('/api/quotes/'.$installation.'/mail'));
+        $this->putJson('/api/quotes/settings', [...$settings, 'trade_mail_subject' => 'Handel {nummer}', 'mail_subject' => 'Aanleg {nummer}'])->assertOk();
+        $this->assertStringStartsWith('Handel ', $this->subject('/api/quotes/'.$trade.'/mail'));
+        $this->assertStringStartsWith('Aanleg ', $this->subject('/api/quotes/'.$installation.'/mail'));
+
+        $current = (array) $this->getJson('/api/invoices/settings')->assertOk()->assertJsonPath('settings.installation_mail_subject', '')->json();
+        $this->assertIsArray($current['settings']);
+        $this->putJson('/api/invoices/settings', ['settings' => [...$current['settings'], 'installation_mail_subject' => 'Aanlegfactuur {nummer}'], 'profile' => $current['profile']])->assertOk()
+            ->assertJsonPath('settings.installation_mail_subject', 'Aanlegfactuur {nummer}');
+        $this->assertStringStartsWith('Aanlegfactuur', $this->subject('/api/invoices/'.$this->invoice($installation).'/mail'));
+        $this->assertStringStartsWith('Factuur', $this->subject('/api/invoices/'.$this->invoice($trade).'/mail'));
+
+        $reminders = PaymentReminderSettings::clean(['steps' => [['key' => 'herinnering', 'enabled' => true, 'days' => 7, 'installation_subject' => 'Aanleg: {nummer} staat open']]])['steps'][0];
+        $this->assertSame('Aanleg: {nummer} staat open', PaymentReminderSettings::mail($reminders, 'installatie')['subject']);
+        $this->assertSame($reminders['text'], PaymentReminderSettings::mail($reminders, 'installatie')['text']);
+        $this->assertSame($reminders['subject'], PaymentReminderSettings::mail($reminders, 'handel')['subject']);
+    }
+
+    public function test_the_confirmation_after_acceptance_uses_the_own_text_of_its_kind(): void
+    {
+        Mail::fake();
+        $this->putJson('/api/admin/mail-templates/quote_accepted_installatie', ['subject' => 'Top: {nummer}', 'body' => "Dag {klant},\n\nWij plannen {nummer} in.\n\n{link}\n\n{bedrijf}"])->assertOk();
+        foreach (['handel' => 'Bevestiging: offerte ', 'installatie' => 'Top: '] as $kind => $subject) {
+            $id = $this->quote($kind);
+            $this->postJson('/api/quotes/'.$id.'/share')->assertOk();
+            Quote::query()->whereKey($id)->update(['acceptance' => ['name' => 'Test Klant', 'at' => '2026-12-01T09:00:00Z']]);
+            app(QuoteDecisionNotifier::class)->accepted($id);
+            Mail::assertQueued(QuoteDecisionMail::class, fn (QuoteDecisionMail $mail): bool => $mail->hasTo('klant@example.com') && $mail->salesKind === $kind && str_starts_with($mail->mailSubject, $subject)
+                && str_contains($mail->text, $kind === 'handel' ? 'op 1 december 2026 om 10:00, voor € 30,25 incl. btw.' : 'AquaTechService'));
+        }
+    }
+
+    private function subject(string $url): string
+    {
+        $subject = $this->getJson($url)->assertOk()->json('subject');
+        $this->assertIsString($subject);
+
+        return $subject;
+    }
+
+    private function invoice(string $quoteId): string
+    {
+        $this->postJson('/api/quotes/'.$quoteId.'/status', ['status' => 'akkoord'])->assertOk();
+        $id = $this->postJson('/api/quotes/'.$quoteId.'/invoice')->assertSuccessful()->json('invoice_id');
+        $this->assertIsString($id);
+
+        return $id;
     }
 
     /**

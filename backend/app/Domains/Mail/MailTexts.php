@@ -2,6 +2,7 @@
 
 namespace App\Domains\Mail;
 
+use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 use Illuminate\Container\Container;
 
@@ -12,6 +13,9 @@ use Illuminate\Container\Container;
  */
 final class MailTexts
 {
+    /** Key of the Installatie version of a template that follows the kind of sale. */
+    public const string INSTALLATION_SUFFIX = '_installatie';
+
     public const int SUBJECT_MAX = 200;
 
     public const int BODY_MAX = 5000;
@@ -32,6 +36,20 @@ final class MailTexts
         }
 
         return app(self::class)->get($key) ?? $default;
+    }
+
+    /**
+     * The text of a mail that follows the kind of sale (ADR 0175): the own text of Installatie, else the text of Handel.
+     *
+     * @param  string|null  $kind  handel or installatie
+     * @param  array{subject: string, body: string}  $default
+     * @return array{subject: string, body: string}
+     */
+    public static function resolveForKind(string $key, ?string $kind, array $default): array
+    {
+        $trade = self::resolve($key, $default);
+
+        return $kind === DocumentLayout::INSTALLATION ? self::resolve($key.self::INSTALLATION_SUFFIX, $trade) : $trade;
     }
 
     /**

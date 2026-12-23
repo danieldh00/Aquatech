@@ -4,6 +4,8 @@ namespace App\Domains\Purchasing\Mail;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Mail\MailPatterns;
+use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 use App\Domains\Purchasing\CustomerOrders\CustomerOrderSource;
 use App\Domains\Purchasing\CustomerOrders\DeliveryAddress;
 use App\Domains\Purchasing\PurchaseOrder;
@@ -54,23 +56,41 @@ final class PurchaseOrderMailer
         $language = PurchaseOrderLanguage::of($supplier['language'] ?? null, $supplier['country'] ?? null);
         $reference = $order->supplier_reference !== '' ? PurchaseOrderLanguage::text($language, 'reference', ['reference' => $order->supplier_reference]) : '';
         $contact = $supplier['contact_name'] ?? '';
-        $paragraphs = [
-            $contact !== '' ? PurchaseOrderLanguage::text($language, 'greeting', ['name' => $contact]) : PurchaseOrderLanguage::text($language, 'greeting_fallback'),
-            PurchaseOrderLanguage::text($language, 'body', ['number' => $order->number, 'reference' => $reference]),
-        ];
         $delivery = DeliveryAddress::lines($order->delivery_to);
-        if ($delivery !== []) {
-            $paragraphs[] = PurchaseOrderLanguage::text($language, 'delivery')."\n".implode("\n", $delivery);
-        }
-        $paragraphs[] = PurchaseOrderLanguage::text($language, 'closing')."\n".$company;
+        $values = [
+            'aanhef' => $contact !== '' ? PurchaseOrderLanguage::text($language, 'greeting', ['name' => $contact]) : PurchaseOrderLanguage::text($language, 'greeting_fallback'),
+            'nummer' => $order->number,
+            'referentie' => $reference,
+            'afleveradres' => $delivery !== [] ? PurchaseOrderLanguage::text($language, 'delivery')."\n".implode("\n", $delivery) : '',
+            'bedrijf' => $company,
+        ];
+        $text = MailTexts::resolve('purchase_order_'.$language, self::builtIn($language));
         $address = ($supplier['order_email'] ?? '') !== '' ? $supplier['order_email'] : ($supplier['email'] ?? '');
 
         return [
             'to' => (string) $address,
-            'subject' => mb_substr(PurchaseOrderLanguage::text($language, 'subject', ['number' => $order->number, 'company' => $company, 'reference' => $reference]), 0, self::MAX_SUBJECT),
-            'text' => implode("\n\n", $paragraphs),
+            'subject' => MailTemplate::subject($text['subject'], $values),
+            'text' => implode("\n\n", MailTemplate::paragraphs($text['body'], $values)),
             'sent_at' => $order->mail_sent_at?->toIso8601String(),
             'sent_to' => $order->mail_sent_to,
+        ];
+    }
+
+    /**
+     * The built-in subject and text in a language, with the {fields} of Beheer > Mail-opmaak (Melding: TAK-0408).
+     *
+     * @return array{subject: string, body: string}
+     */
+    public static function builtIn(string $language): array
+    {
+        return [
+            'subject' => PurchaseOrderLanguage::text($language, 'subject', ['number' => '{nummer}', 'company' => '{bedrijf}', 'reference' => '{referentie}']),
+            'body' => implode("\n\n", [
+                '{aanhef}',
+                PurchaseOrderLanguage::text($language, 'body', ['number' => '{nummer}', 'reference' => '{referentie}']),
+                '{afleveradres}',
+                PurchaseOrderLanguage::text($language, 'closing')."\n{bedrijf}",
+            ]),
         ];
     }
 

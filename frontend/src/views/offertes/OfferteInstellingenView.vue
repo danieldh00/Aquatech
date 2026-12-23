@@ -393,6 +393,7 @@ function addHelper(): void {
         <QuoteTextsCard
           v-model="form.installation"
           title="Offerteteksten Installatie"
+          mail-follows="Handel"
           :field-error="submit.fieldError"
         >
           <QuoteTermsFileField

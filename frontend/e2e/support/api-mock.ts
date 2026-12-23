@@ -1001,7 +1001,7 @@ async function mockInvoices(page: Page): Promise<void> {
       json: {
         settings: {
           prefix: 'F', payment_days: 14, payment_text: 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken.', footer: '', auto_send: false,
-          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
+          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', installation_mail_subject: '', installation_mail_text: '', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
           categories: {
             'producten:21': category('Omzet producten hoog tarief', '8000'), 'producten:9': category('Omzet producten laag tarief', '8010'),
             'arbeid:21': category('Omzet diensten hoog tarief', '8140'), 'overig:21': category('Overige omzet', '8900'),
@@ -1014,7 +1014,7 @@ async function mockInvoices(page: Page): Promise<void> {
     }),
   )
   const reminderStep = (key: string, title: string, days: number, enabled: boolean) => ({
-    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
+    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, installation_subject: '', installation_text: '', text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
   })
   await page.route('**/api/invoices/reminders/settings', (route) =>
     route.fulfill({

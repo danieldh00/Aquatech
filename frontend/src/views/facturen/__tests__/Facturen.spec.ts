@@ -239,14 +239,14 @@ describe('Facturen', () => {
   it('loads and saves the settings', async () => {
     const settings = {
       settings: {
-        prefix: 'F', payment_days: 14, payment_text: '', footer: '', auto_send: false, mail_subject: 'Factuur', mail_text: 'Beste',
+        prefix: 'F', payment_days: 14, payment_text: '', footer: '', auto_send: false, mail_subject: 'Factuur', mail_text: 'Beste', installation_mail_subject: '', installation_mail_text: '',
         web_orders: true, web_orders_finalize: true, supplement_pay_link_from_cents: null, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true, categories: { 'producten:21': { name: 'Omzet', account: '8000' } },
       },
       profile: { company_name: 'AquaTech Service' },
       groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
       vat_rates: [21, 9, 0],
     }
-    const step = (key: string, title: string, days: number, enabled: boolean) => ({ key, title, enabled, days, subject: `${title} {nummer}`, text: 'Beste {klant}' })
+    const step = (key: string, title: string, days: number, enabled: boolean) => ({ key, title, enabled, days, subject: `${title} {nummer}`, text: 'Beste {klant}', installation_subject: '', installation_text: '' })
     const reminders = {
       stop_after_days: 90,
       steps: [step('herinnering', 'Herinnering', 7, true), step('aanmaning', 'Aanmaning', 21, true), step('laatste_aanmaning', 'Laatste aanmaning', 35, false)],
@@ -267,6 +267,9 @@ describe('Facturen', () => {
     expect(wrapper.text()).toContain('Eerste debiteurnummer')
     expect(wrapper.text()).toContain('Conceptfactuur klaarzetten zodra een werkorder op Gereed gaat')
     expect(wrapper.text()).toContain('Creditfactuur van een retour direct bij goedkeuren')
+    // Both mails have a version for Installatie; empty = the text of Handel (TAK-0406).
+    for (const button of wrapper.findAll('button').filter((candidate) => candidate.text() === 'Installatie')) await button.trigger('click')
+    expect(wrapper.text().match(/Leeg = het onderwerp van Handel/g)).toHaveLength(4)
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()
     expect(calls).toContain('PUT /api/invoices/settings')

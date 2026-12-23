@@ -5,6 +5,8 @@ namespace App\Domains\WorkOrders;
 use App\Domains\Account\ProfileData;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 use App\Domains\Quotes\DocumentKind;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\WorkOrders\Mail\AppointmentAnsweredMail;
@@ -20,16 +22,17 @@ use Throwable;
  */
 final class AppointmentMailer
 {
-    private const array TEXTS = [
+    /** The built-in texts per language, editable in Beheer > Mail-opmaak (Melding: TAK-0408); the button text is fixed. */
+    public const array TEXTS = [
         'nl' => [
             'subject' => 'Uw afspraak met {bedrijf}',
             'button' => 'Afspraak bekijken en bevestigen',
-            'text' => "Beste {klant},\n\nWij komen graag langs voor {titel} op {moment}.\n\nVia de knop hieronder ziet u de afspraak. U kunt hem bevestigen of een ander moment voorstellen.\n\nMet vriendelijke groet,\n{bedrijf}",
+            'body' => "Beste {klant},\n\nWij komen graag langs voor {titel} op {moment}.\n\nVia de knop hieronder ziet u de afspraak. U kunt hem bevestigen of een ander moment voorstellen.\n\nMet vriendelijke groet,\n{bedrijf}",
         ],
         'en' => [
             'subject' => 'Your appointment with {bedrijf}',
             'button' => 'View and confirm the appointment',
-            'text' => "Dear {klant},\n\nWe will be there for {titel} on {moment}.\n\nThe button below shows the appointment. You can confirm it or suggest another moment.\n\nKind regards,\n{bedrijf}",
+            'body' => "Dear {klant},\n\nWe will be there for {titel} on {moment}.\n\nThe button below shows the appointment. You can confirm it or suggest another moment.\n\nKind regards,\n{bedrijf}",
         ],
     ];
 
@@ -48,16 +51,18 @@ final class AppointmentMailer
     public function draft(WorkOrder $workOrder): array
     {
         $language = $this->language($workOrder);
-        $texts = self::TEXTS[$language];
+        $default = self::TEXTS[$language];
+        $texts = MailTexts::resolve('appointment_'.$language, ['subject' => $default['subject'], 'body' => $default['body']]);
         $profile = $this->profile->get(DocumentKind::find('work_orders', $workOrder->id));
         $values = [
-            '{bedrijf}' => $profile['name'],
-            '{klant}' => trim(($workOrder->customer['contact'] ?? '') !== '' ? $workOrder->customer['contact'] : ($workOrder->customer['name'] ?? '')),
-            '{titel}' => $workOrder->title,
-            '{moment}' => self::momentText(Appointments::moment($workOrder), $language),
+            'bedrijf' => $profile['name'],
+            'klant' => trim(($workOrder->customer['contact'] ?? '') !== '' ? $workOrder->customer['contact'] : ($workOrder->customer['name'] ?? '')),
+            'titel' => $workOrder->title,
+            'moment' => self::momentText(Appointments::moment($workOrder), $language),
+            'nummer' => $workOrder->number,
         ];
 
-        return ['to' => (string) ($workOrder->customer['email'] ?? ''), 'subject' => strtr($texts['subject'], $values), 'text' => strtr($texts['text'], $values)];
+        return ['to' => (string) ($workOrder->customer['email'] ?? ''), 'subject' => MailTemplate::subject($texts['subject'], $values), 'text' => implode("\n\n", MailTemplate::paragraphs($texts['body'], $values))];
     }
 
     /**

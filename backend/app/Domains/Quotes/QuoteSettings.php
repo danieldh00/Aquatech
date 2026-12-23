@@ -75,8 +75,11 @@ final class QuoteSettings
         $vat = $int('vat_rate', 0, 21, 21);
         $subject = trim(str_replace(["\r", "\n"], ' ', $text('mail_subject', 200, '')));
         $mail = trim($text('mail_text', 4000, ''));
+        // Without an own mail a Handel quote uses the mail that was already set.
         $tradeSubject = trim(str_replace(["\r", "\n"], ' ', $text('trade_mail_subject', 200, '')));
+        $tradeSubject = $tradeSubject !== '' ? $tradeSubject : ($subject !== '' ? $subject : self::DEFAULT_SUBJECT);
         $tradeMail = trim($text('trade_mail_text', 4000, ''));
+        $tradeMail = $tradeMail !== '' ? $tradeMail : ($mail !== '' ? $mail : self::DEFAULT_MAIL);
         $title = trim($text('title', 80, ''));
         $tradeTitle = trim($text('trade_title', 80, ''));
         $departure = trim($text('departure_address', 200, ''));
@@ -93,15 +96,15 @@ final class QuoteSettings
             'call_out_cents' => $int('call_out_cents', 0, 10000000, 0),
             'intro' => $text('intro', 4000, self::DEFAULT_INTRO),
             'terms' => $text('terms', 6000, self::DEFAULT_TERMS),
-            'mail_subject' => $subject !== '' ? $subject : self::DEFAULT_SUBJECT,
-            'mail_text' => $mail !== '' ? $mail : self::DEFAULT_MAIL,
+            // Empty = the mail of Handel (texts() fills it in); the same text as Handel is no own text.
+            'mail_subject' => $subject === $tradeSubject ? '' : $subject,
+            'mail_text' => $mail === $tradeMail ? '' : $mail,
             'title' => $title !== '' ? $title : self::DEFAULT_TITLE,
             'trade_title' => $tradeTitle !== '' ? $tradeTitle : self::DEFAULT_TRADE_TITLE,
             'trade_intro' => $text('trade_intro', 4000, self::DEFAULT_TRADE_INTRO),
             'trade_terms' => $text('trade_terms', 6000, self::DEFAULT_TRADE_TERMS),
-            // Without an own mail a Handel quote uses the mail that was already set.
-            'trade_mail_subject' => $tradeSubject !== '' ? $tradeSubject : ($subject !== '' ? $subject : self::DEFAULT_SUBJECT),
-            'trade_mail_text' => $tradeMail !== '' ? $tradeMail : ($mail !== '' ? $mail : self::DEFAULT_MAIL),
+            'trade_mail_subject' => $tradeSubject,
+            'trade_mail_text' => $tradeMail,
             'terms_line' => $text('terms_line', 500, self::DEFAULT_TERMS_LINE),
             'trade_terms_line' => $text('trade_terms_line', 500, self::DEFAULT_TERMS_LINE),
             'deposit_invoice' => ($raw['deposit_invoice'] ?? true) !== false,
@@ -125,7 +128,7 @@ final class QuoteSettings
     public static function texts(array $settings, string $kind): array
     {
         return $kind === Quote::INSTALLATION
-            ? ['title' => $settings['title'], 'intro' => $settings['intro'], 'terms' => $settings['terms'], 'mail_subject' => $settings['mail_subject'], 'mail_text' => $settings['mail_text'], 'terms_line' => $settings['terms_line']]
+            ? ['title' => $settings['title'], 'intro' => $settings['intro'], 'terms' => $settings['terms'], 'mail_subject' => $settings['mail_subject'] !== '' ? $settings['mail_subject'] : $settings['trade_mail_subject'], 'mail_text' => $settings['mail_text'] !== '' ? $settings['mail_text'] : $settings['trade_mail_text'], 'terms_line' => $settings['terms_line']]
             : ['title' => $settings['trade_title'], 'intro' => $settings['trade_intro'], 'terms' => $settings['trade_terms'], 'mail_subject' => $settings['trade_mail_subject'], 'mail_text' => $settings['trade_mail_text'], 'terms_line' => $settings['trade_terms_line']];
     }
 

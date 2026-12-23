@@ -4,6 +4,8 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\CompanyProfile;
@@ -26,6 +28,11 @@ use Throwable;
  */
 final class OrderConfirmations
 {
+    /** The subject, and the opening above the order confirmation, of the one mail after an acceptance. */
+    public const string QUOTE_SUBJECT = 'Bedankt voor uw akkoord op offerte {nummer} - orderbevestiging {order}';
+
+    public const string QUOTE_BODY = 'Bedankt voor uw akkoord op offerte {nummer}. Hieronder vindt u de orderbevestiging van verkooporder {order}.';
+
     public function __construct(
         private readonly ShopAddress $shop,
         private readonly MailAccount $mail,
@@ -79,16 +86,20 @@ final class OrderConfirmations
         $kind = DocumentKind::find('web_orders', $order->id);
         $brandAddress = $this->company->get($kind)['email'];
         $customer = OrderConfirmationText::customer($confirmed);
+        $opening = [];
         if ($quoteNumber !== null) {
-            $customer['subject'] = 'Bedankt voor uw akkoord op offerte '.$quoteNumber.' - orderbevestiging '.$order->number;
-            array_splice($customer['paragraphs'], 1, 0, ['Bedankt voor uw akkoord op offerte '.$quoteNumber.'. Hieronder vindt u de orderbevestiging van verkooporder '.$order->number.'.']);
+            $thanks = MailTexts::resolveForKind('quote_accepted_order', $kind, ['subject' => self::QUOTE_SUBJECT, 'body' => self::QUOTE_BODY]);
+            $values = ['nummer' => $quoteNumber, 'order' => $order->number, 'klant' => $order->name, 'bedrijf' => $this->company->get($kind)['name']];
+            $customer['subject'] = MailTemplate::subject($thanks['subject'], $values);
+            $opening = MailTemplate::paragraphs($thanks['body'], $values);
+            array_splice($customer['paragraphs'], 1, 0, $opening);
         }
         // An order that did not come from the shop (manual or from a quote) gets the confirmation as PDF, the quote number
         // and the deposit invoices of the quote attached (TAK-0144); a webshop order stays as the old shop sent it.
         $fromShop = $order->source === WebOrder::SOURCE_SHOP;
         $orderQuoteNumber = $quoteNumber ?? ($order->quote_id === null ? null : Quote::query()->whereKey($order->quote_id)->value('number'));
         if (is_string($orderQuoteNumber) && $orderQuoteNumber !== '') {
-            array_splice($customer['paragraphs'], $quoteNumber !== null ? 2 : 1, 0, ['Uw offerte: '.$orderQuoteNumber]);
+            array_splice($customer['paragraphs'], 1 + count($opening), 0, ['Uw offerte: '.$orderQuoteNumber]);
         }
         $deposits = [];
         // Only with the first order of the quote: a later partial order would send the same deposit invoices again.

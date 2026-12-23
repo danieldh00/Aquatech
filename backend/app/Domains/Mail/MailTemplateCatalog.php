@@ -2,21 +2,30 @@
 
 namespace App\Domains\Mail;
 
+use App\Domains\Purchasing\Mail\PurchaseOrderMailer;
+use App\Domains\Quotes\FollowUp\QuoteFollowUps;
+use App\Domains\Quotes\QuoteDecisionNotifier;
+use App\Domains\Settings\DocumentLayout;
 use App\Domains\Webshop\Accounts\AccountMailText;
 use App\Domains\Webshop\Accounts\BusinessDecisionMail;
+use App\Domains\Webshop\Orders\OrderConfirmations;
 use App\Domains\Webshop\Orders\OrderConfirmationText;
 use App\Domains\Webshop\Orders\OrderPaymentReminderText;
 use App\Domains\Webshop\Orders\ShipmentText;
 use App\Domains\Webshop\Returns\ReturnText;
 use App\Domains\Webshop\StockAlerts\StockAlertText;
+use App\Domains\WorkOrders\AppointmentMailer;
 
 /**
  * Every mail text that Beheer > Mail-opmaak lets an administrator edit: key, name, group, the built-in text, the
  * {fields} the text may use (with a sample value for the preview) and the fields that must stay in it. The built-in
  * texts are read from the text classes themselves, so there is one truth. Mails whose text is built in code (late
- * payment, notices to the company) or edited elsewhere (quotes and invoices) are not here.
+ * payment, notices to the company) or edited elsewhere (quote and invoice mail) are not here.
  *
- * @phpstan-type Template array{key: string, group: string, name: string, subject: string, body: string, fields: list<string>, required: list<string>}
+ * A mail with several versions (Handel and Installatie, or a language each) has one template per version with the same
+ * `base`; the screen shows them as one mail with a switch (ADR 0175).
+ *
+ * @phpstan-type Template array{key: string, base: string, variant: string|null, kind: string|null, group: string, name: string, subject: string, body: string, fields: list<string>, required: list<string>}
  */
 final class MailTemplateCatalog
 {
@@ -25,7 +34,7 @@ final class MailTemplateCatalog
         'klant' => ['De naam van de klant, bijvoorbeeld "Jan Jansen".', 'Jan Jansen'],
         'name' => ['De naam van de klant, bijvoorbeeld "Jan Jansen".', 'Jan Jansen'],
         'bedrijf' => ['De bedrijfsnaam van de afzender.', 'AquaTech Service'],
-        'nummer' => ['Het nummer van de bestelling of retour, bijvoorbeeld B-2026-0042.', 'B-2026-0042'],
+        'nummer' => ['Het nummer waar de mail over gaat: de bestelling, retour, offerte, werkorder of inkooporder.', 'B-2026-0042'],
         'bedrag' => ['Het totaalbedrag van de bestelling inclusief btw.', '€ 123,45'],
         'betaalwijze' => ['Hoe de klant vooraf betaalt: het rekeningnummer uit de factuurinstellingen en, als online betalen aan staat, de link naar de bestelling.', 'Maak € 123,45 over naar NL00 BANK 0123 4567 89 ten name van AquaTech Service, onder vermelding van B-2026-0042.'],
         'link' => ['De persoonlijke link waarop de klant moet klikken. Verplicht in deze mail: zonder werkt de mail niet.', 'voorbeeld.nl/link'],
@@ -44,10 +53,41 @@ final class MailTemplateCatalog
         'specificatie' => ['De regels van de retour: retournummer, bestelnummer en per artikel het aantal en de naam.', "Retour R-2026-0007 bij bestelling B-2026-0042\n1 × Sproeikop (SPR.1)"],
         'instructie' => ['Hoe de klant de artikelen terugstuurt (retouradres en vermelden van het retournummer).', 'Stuur de artikelen terug naar het retouradres en vermeld het retournummer in het pakket.'],
         'reden' => ['De reden van afwijzing, zoals de medewerker die bij de retour heeft genoteerd.', 'De artikelen zijn gebruikt.'],
+        'over' => ['De titel van de offerte achter het nummer. Leeg als de offerte geen titel heeft.', ' (Beregening achtertuin)'],
+        'moment' => ['De datum en tijd, bijvoorbeeld "dinsdag 22 december 2026, 08:00-12:00".', 'dinsdag 22 december 2026, 08:00-12:00'],
+        'geldig_tot' => ['De datum tot wanneer de offerte geldig is.', '31-12-2026'],
+        'order' => ['Het nummer van de verkooporder die uit de offerte is gemaakt.', 'VO-2026-0042'],
+        'titel' => ['De omschrijving van de werkorder.', 'Beregening achtertuin'],
+        'aanhef' => ['De aanhef met de contactpersoon van de leverancier, in de taal van de mail.', 'Beste Jan Jansen,'],
+        'referentie' => ['De referentie van de leverancier tussen haakjes. Leeg als er geen is.', ' (uw referentie 12345)'],
+        'afleveradres' => ['De zin met het afleveradres als de leverancier rechtstreeks levert. Leeg bij levering op het eigen adres.', "Graag afleveren op dit adres:\nVoorbeeldstraat 1\n8071 AB Nunspeet"],
         'afhandeling' => ['Wat er met de retour is gebeurd: ontvangen, en als er een creditnota is, het nummer daarvan.', 'We hebben de artikelen van je retour ontvangen.'],
     ];
 
+    /** Sample values that differ for some mails: start of the key => values. */
+    private const array SAMPLES = [
+        'quote_' => ['nummer' => 'OF-2026-0042', 'link' => 'voorbeeld.nl/offerte'],
+        'appointment_nl' => ['nummer' => 'WO-2026-0042'],
+        'appointment_en' => ['nummer' => 'WO-2026-0042', 'moment' => 'Tuesday 22 December 2026, 08:00-12:00'],
+        'purchase_order_nl' => ['nummer' => 'IO-2026-0042'],
+        'purchase_order_en' => ['nummer' => 'IO-2026-0042', 'aanhef' => 'Dear Jan Jansen,', 'referentie' => ' (your reference 12345)', 'afleveradres' => "Please deliver to this address:\nVoorbeeldstraat 1\n8071 AB Nunspeet"],
+        'purchase_order_de' => ['nummer' => 'IO-2026-0042', 'aanhef' => 'Guten Tag Jan Jansen,', 'referentie' => ' (Ihre Referenz 12345)', 'afleveradres' => "Bitte liefern Sie an diese Adresse:\nVoorbeeldstraat 1\n8071 AB Nunspeet"],
+    ];
+
+    /** Mails with a version for Handel and one for Installatie. */
+    private const array PER_KIND = ['quote_followup', 'quote_accepted', 'quote_accepted_order'];
+
+    /** Mails with a version per language. */
+    private const array PER_LANGUAGE = ['appointment' => ['nl', 'en'], 'purchase_order' => ['nl', 'en', 'de']];
+
+    private const array LANGUAGES = ['nl' => 'Nederlands', 'en' => 'Engels', 'de' => 'Duits'];
+
     private const array NAMES = [
+        'quote_followup' => ['Offertes', 'Opvolging van een offerte zonder reactie'],
+        'quote_accepted' => ['Offertes', 'Bevestiging na akkoord'],
+        'quote_accepted_order' => ['Offertes', 'Bevestiging na akkoord met verkooporder (tekst boven de orderbevestiging)'],
+        'appointment' => ['Planning', 'Afspraak (naar klant)'],
+        'purchase_order' => ['Inkoop', 'Inkooporder (naar leverancier)'],
         'account_verify' => ['Webshop: account', 'E-mailadres bevestigen'],
         'account_reset' => ['Webshop: account', 'Nieuw wachtwoord kiezen'],
         'account_invite' => ['Webshop: account', 'Klantaccount uitnodiging'],
@@ -75,10 +115,13 @@ final class MailTemplateCatalog
         'business_rejected' => ['Webshop: zakelijk account', 'Zakelijk account afgewezen'],
     ];
 
+    /** Fields a mail can fill in that its built-in text does not use. */
+    private const array EXTRA_FIELDS = ['quote_accepted' => ['bedrijf'], 'quote_accepted_order' => ['klant', 'bedrijf'], 'appointment' => ['nummer']];
+
     /** The fields that must stay in the text, or the mail is useless. */
     private const array REQUIRED = [
         'account_verify' => ['link'], 'account_reset' => ['link'], 'account_invite' => ['link'], 'account_email_change' => ['link'],
-        'reminder_open' => ['link'], 'reminder_failed' => ['link'],
+        'reminder_open' => ['link'], 'reminder_failed' => ['link'], 'quote_followup' => ['link'],
     ];
 
     /**
@@ -88,6 +131,7 @@ final class MailTemplateCatalog
      */
     public static function all(): array
     {
+        /** @var array<string, array{subject: string, body: string}> $defaults */
         $defaults = [];
         foreach (AccountMailText::TEMPLATES as $kind => $text) {
             $defaults['account_'.$kind] = $text;
@@ -110,14 +154,59 @@ final class MailTemplateCatalog
             $defaults['business_'.$decision] = BusinessDecisionMail::builtIn($decision === 'approved');
         }
 
+        $defaults['quote_followup'] = QuoteFollowUps::TEXTS['nl'];
+        $defaults['quote_accepted'] = QuoteDecisionNotifier::TEXTS['nl'];
+        $defaults['quote_accepted_order'] = ['subject' => OrderConfirmations::QUOTE_SUBJECT, 'body' => OrderConfirmations::QUOTE_BODY];
+        foreach (self::PER_LANGUAGE['appointment'] as $language) {
+            $defaults['appointment_'.$language] = ['subject' => AppointmentMailer::TEXTS[$language]['subject'], 'body' => AppointmentMailer::TEXTS[$language]['body']];
+        }
+        foreach (self::PER_LANGUAGE['purchase_order'] as $language) {
+            $defaults['purchase_order_'.$language] = PurchaseOrderMailer::builtIn($language);
+        }
+
         $templates = [];
-        foreach (self::NAMES as $key => [$group, $name]) {
-            $text = $defaults[$key];
-            preg_match_all('/\{([a-z_]+)\}/', $text['subject']."\n".$text['body'], $found);
-            $templates[] = ['key' => $key, 'group' => $group, 'name' => $name, 'subject' => $text['subject'], 'body' => $text['body'], 'fields' => array_values(array_unique($found[1])), 'required' => self::REQUIRED[$key] ?? []];
+        foreach (self::NAMES as $base => [$group, $name]) {
+            foreach (self::versions($base) as $key => [$variant, $kind]) {
+                // Without an own text Installatie uses the text of Handel, so that is its default.
+                $text = $kind === DocumentLayout::INSTALLATION ? MailTexts::resolve($base, $defaults[$base]) : $defaults[$key];
+                $fields = self::fields($defaults[$kind === null ? $key : $base]);
+                $templates[] = [
+                    'key' => $key, 'base' => $base, 'variant' => $variant, 'kind' => $kind, 'group' => $group, 'name' => $name,
+                    'subject' => $text['subject'], 'body' => $text['body'], 'fields' => array_values(array_unique([...$fields, ...self::EXTRA_FIELDS[$base] ?? []])), 'required' => self::REQUIRED[$base] ?? [],
+                ];
+            }
         }
 
         return $templates;
+    }
+
+    /**
+     * The versions of a mail: key => [label, kind of sale].
+     *
+     * @return array<string, array{string|null, string|null}>
+     */
+    private static function versions(string $base): array
+    {
+        if (in_array($base, self::PER_KIND, true)) {
+            return [$base => ['Handel', DocumentLayout::TRADE], $base.MailTexts::INSTALLATION_SUFFIX => ['Installatie', DocumentLayout::INSTALLATION]];
+        }
+        $versions = [];
+        foreach (self::PER_LANGUAGE[$base] ?? [] as $language) {
+            $versions[$base.'_'.$language] = [self::LANGUAGES[$language], null];
+        }
+
+        return $versions !== [] ? $versions : [$base => [null, null]];
+    }
+
+    /**
+     * @param  array{subject: string, body: string}  $text
+     * @return list<string>
+     */
+    private static function fields(array $text): array
+    {
+        preg_match_all('/\{([a-z_]+)\}/', $text['subject']."\n".$text['body'], $found);
+
+        return array_values(array_unique($found[1]));
     }
 
     /**
@@ -137,12 +226,17 @@ final class MailTemplateCatalog
     }
 
     /**
-     * The sample values for the preview.
+     * The sample values for the preview of a template.
      *
      * @return array<string, string>
      */
-    public static function samples(): array
+    public static function samples(string $key = ''): array
     {
-        return array_map(static fn (array $field): string => $field[1], self::FIELDS);
+        $samples = array_map(static fn (array $field): string => $field[1], self::FIELDS);
+        foreach (self::SAMPLES as $start => $values) {
+            $samples = str_starts_with($key, $start) ? [...$samples, ...$values] : $samples;
+        }
+
+        return $samples;
     }
 }

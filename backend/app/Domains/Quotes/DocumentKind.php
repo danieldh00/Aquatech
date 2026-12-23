@@ -75,7 +75,7 @@ final class DocumentKind
     /** The kind of an invoice; a credit note follows the invoice it credits. */
     public static function ofInvoice(Invoice $invoice): string
     {
-        return self::find('invoices', $invoice->credit_of_id ?? $invoice->id);
+        return $invoice->exists ? self::find('invoices', $invoice->credit_of_id ?? $invoice->id) : Quote::TRADE;
     }
 
     /**

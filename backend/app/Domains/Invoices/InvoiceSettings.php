@@ -11,7 +11,7 @@ use App\Domains\Settings\Settings;
  * Defaults follow the old app (hub/frontend/facturen/invoice-core.js).
  *
  * @phpstan-type Category array{name: string, account: string}
- * @phpstan-type InvoicingSettings array{prefix: string, payment_days: int, payment_text: string, footer: string, auto_send: bool, mail_subject: string, mail_text: string, web_orders: bool, web_orders_finalize: bool, supplement_pay_link_from_cents: int|null, web_credit_on_approval: bool, debtor_start: int, draft_on_done: bool, categories: array<string, Category>}
+ * @phpstan-type InvoicingSettings array{prefix: string, payment_days: int, payment_text: string, footer: string, auto_send: bool, mail_subject: string, mail_text: string, installation_mail_subject: string, installation_mail_text: string, web_orders: bool, web_orders_finalize: bool, supplement_pay_link_from_cents: int|null, web_credit_on_approval: bool, debtor_start: int, draft_on_done: bool, categories: array<string, Category>}
  * @phpstan-type CompanyProfile array{company_name: string, address: string, email: string, phone: string, website: string, kvk: string, vat_number: string, iban: string, bic: string}
  */
 final class InvoiceSettings
@@ -124,8 +124,11 @@ final class InvoiceSettings
         }
         $prefix = array_key_exists('prefix', $raw) ? (string) preg_replace('/[^0-9A-Za-z._\/-]/', '', self::text($raw['prefix'], 12)) : 'F';
         $days = $raw['payment_days'] ?? 14;
-        $subject = trim(str_replace(["\r", "\n"], ' ', self::text($raw['mail_subject'] ?? null, 200)));
-        $mail = trim(self::text($raw['mail_text'] ?? null, 4000));
+        $line = static fn (string $key): string => trim(str_replace(["\r", "\n"], ' ', self::text($raw[$key] ?? null, 200)));
+        $subject = $line('mail_subject') ?: self::DEFAULT_SUBJECT;
+        $mail = trim(self::text($raw['mail_text'] ?? null, 4000)) ?: self::DEFAULT_MAIL;
+        $installationSubject = $line('installation_mail_subject');
+        $installationMail = trim(self::text($raw['installation_mail_text'] ?? null, 4000));
         $paymentText = $raw['payment_text'] ?? null;
         $start = $raw['debtor_start'] ?? null;
 
@@ -135,8 +138,11 @@ final class InvoiceSettings
             'payment_text' => is_string($paymentText) ? self::text($paymentText, 1000) : self::DEFAULT_PAYMENT_TEXT,
             'footer' => self::text($raw['footer'] ?? null, 1000),
             'auto_send' => ($raw['auto_send'] ?? false) === true,
-            'mail_subject' => $subject !== '' ? $subject : self::DEFAULT_SUBJECT,
-            'mail_text' => $mail !== '' ? $mail : self::DEFAULT_MAIL,
+            'mail_subject' => $subject,
+            'mail_text' => $mail,
+            // Empty = the Handel text above; the same text is no own text.
+            'installation_mail_subject' => $installationSubject === $subject ? '' : $installationSubject,
+            'installation_mail_text' => $installationMail === $mail ? '' : $installationMail,
             'web_orders' => ($raw['web_orders'] ?? true) !== false,
             'web_orders_finalize' => ($raw['web_orders_finalize'] ?? true) !== false,
             'supplement_pay_link_from_cents' => is_int($raw['supplement_pay_link_from_cents'] ?? null) && $raw['supplement_pay_link_from_cents'] > 0 ? min($raw['supplement_pay_link_from_cents'], 100_000_000) : null,
@@ -145,6 +151,19 @@ final class InvoiceSettings
             'draft_on_done' => ($raw['draft_on_done'] ?? true) !== false,
             'categories' => $categories,
         ];
+    }
+
+    /**
+     * The subject and text of the invoice mail for a kind of sale (Melding: TAK-0406).
+     *
+     * @param  InvoicingSettings  $settings
+     * @return array{subject: string, text: string}
+     */
+    public static function mail(array $settings, string $kind): array
+    {
+        $own = $kind === DocumentLayout::INSTALLATION ? ['subject' => $settings['installation_mail_subject'], 'text' => $settings['installation_mail_text']] : ['subject' => '', 'text' => ''];
+
+        return ['subject' => $own['subject'] !== '' ? $own['subject'] : $settings['mail_subject'], 'text' => $own['text'] !== '' ? $own['text'] : $settings['mail_text']];
     }
 
     /**

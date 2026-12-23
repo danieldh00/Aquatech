@@ -7,6 +7,9 @@ import MailTemplatesPanel from '../MailTemplatesPanel.vue'
 
 const row = {
   key: 'account_reset',
+  base: 'account_reset',
+  variant: null as string | null,
+  followsHandel: false,
   group: 'Webshop: account',
   name: 'Nieuw wachtwoord kiezen',
   subject: 'Nieuw wachtwoord kiezen',
@@ -126,5 +129,26 @@ describe('MailTemplatesPanel', () => {
     expect(wrapper.find('iframe').exists()).toBe(false)
     await wrapper.findAll('button').find((candidate) => candidate.text() === 'Inklappen')?.trigger('click')
     expect((details.element as HTMLDetailsElement).open).toBe(false)
+  })
+
+  it('shows the versions of a mail behind a switch and keeps typed text (TAK-0406)', async () => {
+    const trade = { ...row, key: 'quote_accepted', base: 'quote_accepted', variant: 'Handel', name: 'Bevestiging na akkoord', required: [] }
+    const installation = { ...trade, key: 'quote_accepted_installatie', variant: 'Installatie', followsHandel: true }
+    const { wrapper } = await mountWith({
+      'GET /api/admin/mail-templates': [200, { data: [trade, installation] }],
+      'PUT /api/admin/mail-templates/quote_accepted': [200, { data: [{ ...trade, subject: 'Nieuw', custom: true }, { ...installation, subject: 'Nieuw', defaultSubject: 'Nieuw' }] }],
+    })
+    expect(wrapper.findAll('details')).toHaveLength(1)
+    const [first, second] = wrapper.findAll('form')
+    await second?.get('textarea').setValue('Eigen tekst')
+    await first?.get('input').setValue('Nieuw')
+    await first?.trigger('submit')
+    await flushPromises()
+    // Installatie follows the new subject of Handel, the typed text stays.
+    expect(second?.get('input').element.value).toBe('Nieuw')
+    expect(second?.get('textarea').element.value).toBe('Eigen tekst')
+    expect(second?.text()).toContain('de tekst van Handel geldt')
+    await wrapper.findAll('button').find((button) => button.text() === 'Installatie')?.trigger('click')
+    expect(first?.attributes('style')).toContain('display: none')
   })
 })

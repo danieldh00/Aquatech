@@ -4,6 +4,8 @@ namespace App\Domains\Quotes\FollowUp;
 
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteLink;
 use App\Domains\Quotes\QuoteMail;
@@ -24,27 +26,15 @@ final class QuoteFollowUps
 {
     private const int MAILS_PER_RUN = 50;
 
-    /** The mail texts per document language. */
-    private const array TEXTS = [
+    /** The built-in texts per document language; the Dutch one is editable per kind of quote (Melding: TAK-0406). */
+    public const array TEXTS = [
         'nl' => [
             'subject' => 'Herinnering: offerte {nummer}',
-            'greeting' => 'Beste {klant},',
-            'body' => 'Enkele dagen geleden stuurden wij u onze offerte {nummer}{over}. Wij hebben nog geen reactie van u ontvangen en vragen ons af of u de offerte al heeft kunnen bekijken. Via de link hieronder opent u de offerte online en kunt u direct digitaal akkoord geven.',
-            'about' => ' voor {titel}',
-            'valid' => 'De offerte is geldig tot {datum}.',
-            'questions' => 'Heeft u vragen, neem dan gerust contact met ons op.',
-            'closing' => 'Met vriendelijke groet,',
-            'customer' => 'klant',
+            'body' => "Beste {klant},\n\nEnkele dagen geleden stuurden wij u onze offerte {nummer}{over}. Wij hebben nog geen reactie van u ontvangen en vragen ons af of u de offerte al heeft kunnen bekijken. Via de link hieronder opent u de offerte online en kunt u direct digitaal akkoord geven.\n\nDe offerte is geldig tot {geldig_tot}.\n\nHeeft u vragen, neem dan gerust contact met ons op.\n\n{link}\n\nMet vriendelijke groet,\n{bedrijf}",
         ],
         'en' => [
             'subject' => 'Reminder: quotation {nummer}',
-            'greeting' => 'Dear {klant},',
-            'body' => 'A few days ago we sent you our quotation {nummer}{over}. We have not received a reply yet and wonder whether you have had a chance to look at it. Use the link below to open the quotation online and approve it digitally right away.',
-            'about' => ' for {titel}',
-            'valid' => 'The quotation is valid until {datum}.',
-            'questions' => 'If you have any questions, please do not hesitate to contact us.',
-            'closing' => 'Kind regards,',
-            'customer' => 'customer',
+            'body' => "Dear {klant},\n\nA few days ago we sent you our quotation {nummer}{over}. We have not received a reply yet and wonder whether you have had a chance to look at it. Use the link below to open the quotation online and approve it digitally right away.\n\nThe quotation is valid until {geldig_tot}.\n\nIf you have any questions, please do not hesitate to contact us.\n\n{link}\n\nKind regards,\n{bedrijf}",
         ],
     ];
 
@@ -118,24 +108,19 @@ final class QuoteFollowUps
      */
     public function build(Quote $quote, string $link, string $company): array
     {
-        $texts = self::TEXTS[$quote->language] ?? self::TEXTS['nl'];
+        $english = $quote->language === 'en';
+        $text = $english ? self::TEXTS['en'] : MailTexts::resolveForKind('quote_followup', $quote->kind, self::TEXTS['nl']);
         $name = (string) ($quote->customer['contact'] ?? $quote->customer['name'] ?? '');
         $values = [
             'nummer' => $quote->number,
-            'klant' => $name !== '' ? $name : $texts['customer'],
-            'over' => $quote->title !== '' ? strtr($texts['about'], ['{titel}' => mb_strtolower($quote->title)]) : '',
-            'datum' => $quote->valid_until->format('d-m-Y'),
-        ];
-        $paragraphs = [
-            strtr($texts['greeting'], self::braces($values)),
-            strtr($texts['body'], self::braces($values)),
-            strtr($texts['valid'], self::braces($values)),
-            $texts['questions'],
-            $link,
-            $texts['closing']."\n".$company,
+            'klant' => $name !== '' ? $name : ($english ? 'customer' : 'klant'),
+            'over' => $quote->title !== '' ? ($english ? ' for ' : ' voor ').mb_strtolower($quote->title) : '',
+            'geldig_tot' => $quote->valid_until->format('d-m-Y'),
+            'link' => $link,
+            'bedrijf' => $company,
         ];
 
-        return ['subject' => strtr($texts['subject'], self::braces($values)), 'text' => implode("\n\n", $paragraphs)];
+        return ['subject' => MailTemplate::subject($text['subject'], $values), 'text' => implode("\n\n", MailTemplate::paragraphs($text['body'], $values))];
     }
 
     /**
@@ -153,19 +138,5 @@ final class QuoteFollowUps
     {
         Quote::query()->whereKey($quote->id)->where('followup_count', $quote->followup_count + 1)
             ->update(['followup_count' => $quote->followup_count, 'followup_at' => $quote->followup_at]);
-    }
-
-    /**
-     * @param  array<string, string>  $values
-     * @return array<string, string>
-     */
-    private static function braces(array $values): array
-    {
-        $out = [];
-        foreach ($values as $key => $value) {
-            $out['{'.$key.'}'] = $value;
-        }
-
-        return $out;
     }
 }

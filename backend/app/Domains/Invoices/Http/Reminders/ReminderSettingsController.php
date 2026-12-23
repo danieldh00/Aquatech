@@ -37,7 +37,7 @@ final class ReminderSettingsController
     }
 
     /**
-     * @param  array{stop_after_days: int, steps: list<array{key: string, title: string, enabled: bool, days: int, subject: string, text: string}>}  $settings
+     * @param  array{stop_after_days: int, steps: list<array{key: string, title: string, enabled: bool, days: int, subject: string, text: string, installation_subject: string, installation_text: string}>}  $settings
      * @return array<string, mixed>
      */
     private function payload(array $settings): array
