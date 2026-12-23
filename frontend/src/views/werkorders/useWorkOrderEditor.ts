@@ -356,8 +356,10 @@ export function useWorkOrderEditor() {
     materialList.value = materialList.value.filter((material) => material.id !== materialId)
   }
 
-  const plannedHours = computed(() => stepList.value.reduce((sum, step) => sum + step.hours, 0))
-  const actualHours = computed(() => stepList.value.reduce((sum, step) => sum + (step.actual_hours ?? 0), 0))
+  // As text: a sum of hours like 0,5 + 0,42 is not exact.
+  const hoursOfSteps = (hours: (step: WorkOrderStep) => number): string => formatHundredths(Math.round(stepList.value.reduce((sum, step) => sum + hours(step), 0) * 100))
+  const plannedHours = computed(() => hoursOfSteps((step) => step.hours))
+  const actualHours = computed(() => hoursOfSteps((step) => step.actual_hours ?? 0))
   const pickedCount = computed(() => materialList.value.filter((material) => material.picked).length)
 
   /** The status as the form shows it. */

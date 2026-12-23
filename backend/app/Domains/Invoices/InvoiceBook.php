@@ -94,6 +94,34 @@ final class InvoiceBook
     }
 
     /**
+     * Adds lines at the end of a draft; what the office changed on it stays.
+     *
+     * @param  list<DraftLine>  $lines  in the price mode of the invoice
+     *
+     * @throws InvoiceRefused
+     */
+    public function addLines(Invoice $invoice, array $lines): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $lines): Invoice {
+            $locked = Invoice::query()->select(Invoice::COLUMNS)->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $current = [];
+            foreach (InvoiceLine::query()->select(InvoiceLine::COLUMNS)->where('invoice_id', $locked->id)->orderBy('position')->get() as $line) {
+                $current[] = [
+                    'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description, 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit,
+                    'unit_price_cents' => $line->unit_price_cents, 'vat_rate' => $line->vat_rate, 'revenue_group' => $line->revenue_group, 'is_deposit' => $line->is_deposit,
+                ];
+            }
+
+            return $this->update($locked, [
+                'customer_id' => $locked->customer_id, 'customer' => $locked->customer, 'invoice_date' => $locked->invoice_date->toDateString(), 'due_date' => $locked->due_date->toDateString(),
+                'payment_days' => $locked->payment_days, 'language' => $locked->language, 'reference' => $locked->reference, 'intro' => $locked->intro, 'notes' => $locked->notes,
+                'prices_incl' => $locked->prices_incl, 'vat_reverse_charge' => $locked->vat_reverse_charge, 'discount_type' => $locked->discount_type, 'discount_bp' => $locked->discount_bp,
+                'discount_cents' => $locked->discount_cents, 'discount_note' => $locked->discount_note, 'lines' => [...$current, ...$lines],
+            ]);
+        });
+    }
+
+    /**
      * Deletes a draft; a final invoice stays (bewaarplicht).
      *
      * @throws InvoiceRefused

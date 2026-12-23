@@ -23,6 +23,8 @@ const extraSchema = z.object({
   created_at: z.nullable(z.string()),
   submitted_at: z.nullable(z.string()),
   invoiced: z.boolean(),
+  /** Approved after the job or the invoice, and on no invoice yet; only for who decides. */
+  to_bill: z.boolean(),
   editable: z.boolean(),
   article_price_cents: sensitiveNumber(),
   article_amount_cents: sensitiveNumber(),

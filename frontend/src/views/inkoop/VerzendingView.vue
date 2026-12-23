@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { momentDate } from '@/api/invoices'
 import { fetchOrder, formatDate } from '@/api/purchasing'
 import {
   createShipment,
@@ -304,7 +305,7 @@ onMounted(async () => {
           </UiPill>
           <span>Klaar: {{ formatDate(schedule.ready_on) }}</span>
           <span>Vertrek: {{ formatDate(schedule.departure_on) }}</span>
-          <span>Aankomst: {{ formatDate(schedule.arrival_on) }}{{ schedule.arrival_actual ? ' (aangekomen)' : '' }}<template v-if="aisEtaShown"> (volgens scheepssignaal, gezien {{ formatDate(shipment?.ais_seen_at?.slice(0, 10) ?? null) }})</template></span>
+          <span>Aankomst: {{ formatDate(schedule.arrival_on) }}{{ schedule.arrival_actual ? ' (aangekomen)' : '' }}<template v-if="aisEtaShown"> (volgens scheepssignaal, gezien {{ momentDate(shipment?.ais_seen_at ?? null) }})</template></span>
           <span>Levering magazijn: {{ formatDate(schedule.delivery_on) }}</span>
           <span>Uiterste ophaaldatum: {{ formatDate(schedule.pickup_deadline_on) }}</span>
         </div>

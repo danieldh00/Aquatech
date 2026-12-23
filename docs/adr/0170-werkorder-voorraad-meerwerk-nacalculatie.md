@@ -64,6 +64,16 @@ One owner per question, across order, work order and nacalculatie:
 - Marge per eigen uur = (margin + cost of the own hours) / own hours, over the projects that have own hours. Whose hours
   they are is a setting of the tenant, not a role.
 
+## Additions (2026-12-23, Melding: TAK-0422)
+- A quote line below zero is a discount: it lowers the revenue and is never a cost line in the nacalculatie.
+- Meerwerk the administrator adds is approved at once, but after the invoice it is billed only on "Goedkeuren, op de factuur":
+  the screen adds quantity 1 and the real quantity and price follow. It joins the open
+  Meerwerk draft; a draft with a discount of the office is left alone and a new one is made.
+- After a restore from a backup the state of the order decides: a live work order takes the material again when it still can,
+  otherwise the order keeps it. What was booked off or invoiced is never given back.
+- The expected revenue is computed without the locks and refusals of invoicing: a quote that cannot be invoiced now still says
+  what it brings in.
+
 ## Consequences
 - Stock on hand is higher than what lies on the shelf until the nacalculatie is final; "free" stock is right all the time.
   The dashboard lists finished work orders without a final nacalculatie.
