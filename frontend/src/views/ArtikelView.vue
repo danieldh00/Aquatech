@@ -1079,7 +1079,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="hasId && isGroup" right="artikelen.bewerken">
         <ArticleSubItems
           :group="article"
-          @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
+          @saved="replaceFromBlock($event, 'De subartikelen zijn bijgewerkt.')"
         />
       </UiEditArea>
       <ArticlePendingCard

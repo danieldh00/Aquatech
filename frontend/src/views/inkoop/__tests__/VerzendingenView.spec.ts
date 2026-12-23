@@ -246,8 +246,13 @@ describe('Zendingen', () => {
 
   it('closes an order GO! no longer cancels after a phone call (TAK-0388)', async () => {
     const late = { ...detail, transport_orders: [{ ...transportOrder, carrier_booked: true, carrier_cancellable: false }] }
-    const { press, lastBody } = await open(late, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, late] })
+    const { press, lastBody, calls } = await open(late, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, late] })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const before = calls.length
     await press('GO! gebeld, geannuleerd')
+    expect(calls).toHaveLength(before)
+    await press('GO! gebeld, geannuleerd')
+    expect(confirm).toHaveBeenCalledTimes(2)
     expect(lastBody()).toEqual({ status: 'geannuleerd', carrier_called: true })
   })
 

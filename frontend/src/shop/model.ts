@@ -506,6 +506,8 @@ export interface CartPageModel {
       quoteError: string
       full: string
       missing: string[]
+      /** Names of the articles a refused order was short of. */
+      short?: string[]
     }
     suffix?: string
     rows?: CartRow[]
