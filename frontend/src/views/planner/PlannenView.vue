@@ -164,10 +164,12 @@ async function showDetail(plan: PlanRow): Promise<void> {
   historyError.value = null
   detailOpen.value = true
   if (!admin) return
+  // Another plan may be open by the time the answer comes.
   try {
-    history.value = await fetchPlanHistory(plan.id)
+    const entries = await fetchPlanHistory(plan.id)
+    if (selected.value?.id === plan.id) history.value = entries
   } catch (error) {
-    historyError.value = errorText(error)
+    if (selected.value?.id === plan.id) historyError.value = errorText(error)
   }
 }
 
@@ -196,7 +198,10 @@ async function toggleApproval(plan: PlanRow): Promise<void> {
   try {
     plan.review = await reviewPlan(plan.id, approve)
     notice.value = approve ? `"${plan.title}" is goedgekeurd.` : `De goedkeuring van "${plan.title}" is ingetrokken.`
-    if (admin) history.value = await fetchPlanHistory(plan.id)
+    if (admin) {
+      const entries = await fetchPlanHistory(plan.id)
+      if (selected.value?.id === plan.id) history.value = entries
+    }
   } catch (error) {
     actionError.value = errorText(error)
   } finally {

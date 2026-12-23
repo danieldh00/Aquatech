@@ -73,6 +73,8 @@ export function install(window) {
       calc: null,
       // Id van het plan in "Mijn plannen" op de server (null = nog niet bewaard).
       serverId: null,
+      // Revision of the plan on the server this drawing is based on; the server refuses an older one (TAK-0384).
+      serverRevision: null,
     };
   }
 
@@ -166,8 +168,33 @@ export function install(window) {
     };
   }
 
+  /**
+   * JSON text with sorted keys: PostgreSQL gives the keys of a stored plan back in another order.
+   * @param {*} value The value.
+   * @returns {string} The text.
+   */
+  const sortedJson = (value) => JSON.stringify(value, (key, part) => (part && typeof part === 'object' && !Array.isArray(part)
+    ? Object.fromEntries(Object.entries(part).sort(([left], [right]) => (left < right ? -1 : 1))) : part));
+
+  /**
+   * The drawing of a plan as text, to see whether two copies are the same (without background, calculation and ids of the server).
+   * @param {object} data The plan data.
+   * @returns {string} The text.
+   */
+  function drawingText(data) {
+    const { areas, elements, sprinklers, zones, settings, meta } = sanitizePlan(data);
+    return sortedJson({ areas, elements, sprinklers, zones, settings, meta });
+  }
+
+  /** Try a failed save again after this many milliseconds. */
+  const RETRY_MS = 30000;
+
   const App = {
     state: emptyState(),
+    // Plans (state objects) with changes the server does not have yet. Per object, because a save that is still
+    // running belongs to the plan it started with, also when another plan is open by then.
+    _unsaved: new WeakSet(),
+    get _syncPending() { return this._unsaved.has(this.state); },
     step: 0,
     undoStack: [],
     redoStack: [],
@@ -200,7 +227,7 @@ export function install(window) {
           if (['bom', 'sprinklers'].includes(STEPS[this.step].id)) this.renderStepPanel();
         });
       }
-      this._loadRights().then(() => { this._restoreOwnedDraft(); this._adoptAnonymousDraft(); this._initReview(); });
+      this._loadRights().then(() => this._restoreOwnedDraft()).then(() => { this._adoptAnonymousDraft(); this._initReview(); });
       this._loadShop();
       this._openFromUrl();
       window.addEventListener('beforeunload', () => this._flushSync());
@@ -208,12 +235,21 @@ export function install(window) {
 
     // ---------- Status & undo ----------
     /**
-     * Momentopname van het plan (zonder berekening en ondergrond) voor ongedaan maken.
+     * Momentopname van het plan (zonder berekening) voor ongedaan maken. Van de ondergrond alleen plaats en schaal.
      * @returns {string} het plan als JSON
      */
     snapshot() {
-      const { areas, elements, sprinklers, zones, settings, meta } = this.state;
-      return JSON.stringify({ areas, elements, sprinklers, zones, settings, meta });
+      const { areas, elements, sprinklers, zones, settings, meta, background } = this.state;
+      const placement = background && { image: this._imageKey(background), x: background.x, y: background.y, scale: background.scale };
+      return JSON.stringify({ areas, elements, sprinklers, zones, settings, meta, placement });
+    },
+    /**
+     * Recognises the image of a background without keeping it: its length and its last characters.
+     * @param {object} background The background.
+     * @returns {string} The key.
+     */
+    _imageKey(background) {
+      return `${background.dataUrl.length}:${background.dataUrl.slice(-64)}`;
     },
     /** Bewaart de huidige stand voor ongedaan maken (maximaal 80 stappen) en wist opnieuw doen. */
     checkpoint() {
@@ -226,9 +262,20 @@ export function install(window) {
      * @param {string} json momentopname uit snapshot()
      */
     _restore(json) {
-      Object.assign(this.state, JSON.parse(json));
+      const { placement, ...drawing } = JSON.parse(json);
+      Object.assign(this.state, drawing);
+      const background = this.state.background;
+      // Another image was loaded in the meantime: its scale stays.
+      if (placement && background && this._imageKey(background) === placement.image) {
+        Object.assign(background, { x: placement.x, y: placement.y, scale: placement.scale });
+      }
       this.editor.selection = null;
-      this.commit(false);
+      this.commit();
+    },
+    /** Forgets the undo steps: they belong to the plan that was open before. */
+    _clearHistory() {
+      this.undoStack = [];
+      this.redoStack = [];
     },
     /** Maakt de laatste wijziging ongedaan. */
     undo() {
@@ -287,13 +334,15 @@ export function install(window) {
     _saveLocal() {
       if (this._pendingDraft) return; // eerst kijken of het bewaarde concept van deze gebruiker is
       const owner = this._owner || undefined;
+      const unsaved = this._syncPending || this._syncing === this.state;
+      const leftOut = Boolean(this.state.backgroundLeftOut) && !this.state.background;
       try {
-        const data = { ...this.state, calc: null, step: this.step, owner };
+        const data = { ...this.state, calc: null, step: this.step, owner, unsaved, backgroundLeftOut: leftOut };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
       } catch (error) {
         // Opslag vol (bijv. grote achtergrond) of geblokkeerd: zonder achtergrond proberen
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.state, calc: null, background: null, step: this.step, owner }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.state, calc: null, background: null, step: this.step, owner, unsaved, backgroundLeftOut: leftOut || Boolean(this.state.background) }));
         } catch (retryError) { /* negeren */ }
       }
     },
@@ -317,21 +366,44 @@ export function install(window) {
     },
     /**
      * Na api/me: het bewaarde concept alleen tonen als het van deze gebruiker
-     * (en omgeving) is; van iemand anders wordt het gewist.
+     * (en omgeving) is; van iemand anders wordt het gewist. Van een plan dat al op de server staat eerst de stand
+     * daar ophalen: is die nieuwer, dan komt die in beeld en wordt hij nooit ongevraagd overschreven (TAK-0384).
+     * @returns {Promise<void>} klaar na tonen
      */
-    _restoreOwnedDraft() {
+    async _restoreOwnedDraft() {
       const draft = this._pendingDraft;
       // api/me niet gelukt (geen verbinding): niet tonen en niet overschrijven.
       if (!draft || !this.me) return;
-      this._pendingDraft = null;
       if (!this._owner || draft.owner !== this._owner) {
+        this._pendingDraft = null;
         try { localStorage.removeItem(STORAGE_KEY); } catch (error) { /* geen opslag */ }
         return;
       }
-      // Intussen een ander plan geopend (?plan=, kopie of bestand): dat gaat voor.
+      const stored = draft.serverId ? await this._fetchPlan(draft.serverId) : null;
+      this._pendingDraft = null;
+      // Intussen een ander plan geopend (?plan=, kopie of bestand) of al begonnen met tekenen: dat gaat voor.
       const current = this.state;
       if (current.serverId || current.areas.length || current.sprinklers.length) return;
-      this._apply(draft);
+      const { unsaved, ...data } = draft;
+      let changed = unsaved !== false;
+      let conflict = false;
+      if (stored) {
+        // The browser had no room for the background: the one on the server is the only copy.
+        if (data.backgroundLeftOut) Object.assign(data, { background: stored.data.background || null, backgroundLeftOut: false });
+        const same = drawingText(data) === drawingText(stored.data);
+        if (same || data.serverRevision === stored.revision) {
+          data.serverRevision = stored.revision;
+          // The same drawing: only a background the server does not have still has to go there.
+          if (same && unsaved !== true) changed = Boolean(data.background) && !stored.data.background;
+        } else if (unsaved === false) {
+          this._showServerPlan(stored);
+          return;
+        } else conflict = true;
+      }
+      this._apply(data);
+      this._clearHistory();
+      if (stored) this.review = stored.review || null;
+      if (changed) this._unsaved.add(this.state);
       this.step = Math.min(STEPS.length - 1, draft.step || 0);
       this.editor.selection = null;
       this.editor.bgImg = null;
@@ -340,6 +412,43 @@ export function install(window) {
       this.recalc();
       this.editor.render();
       this.refreshBackground().then(() => this.editor.fit());
+      if (conflict) await this._resolveConflict(this.state, stored);
+      else if (changed) this._scheduleSync();
+    },
+    /**
+     * Haalt een plan van de server.
+     * @param {string} id id van het plan
+     * @returns {Promise<object|null>} het plan, of null als dat niet lukt (geen verbinding, verwijderd)
+     */
+    async _fetchPlan(id) {
+      try {
+        const res = await fetch(`api/plans/${encodeURIComponent(id)}`, { cache: 'no-store' });
+        return res.ok ? await res.json() : null;
+      } catch (error) {
+        return null;
+      }
+    },
+    /**
+     * Het plan is op een ander apparaat of door iemand anders gewijzigd terwijl hier ook wijzigingen staan: de
+     * gebruiker kiest. Beide keuzes laten de versie op de server staan.
+     * @param {object} planState de planstand met de eigen wijzigingen
+     * @param {object|null} stored het plan van de server, als dat al is opgehaald
+     * @returns {Promise<boolean>} true als de eigen wijzigingen bewaard zijn of bewust vervallen
+     */
+    async _resolveConflict(planState, stored = null) {
+      const open = planState === this.state;
+      const keep = !open || confirm(`"${planState.meta.name}" is intussen ergens anders gewijzigd.\n\nOK: jouw versie bewaren als kopie.\nAnnuleren: de nieuwste versie openen; jouw wijzigingen vervallen.`);
+      if (keep) {
+        planState.serverId = null;
+        planState.serverRevision = null;
+        planState.meta.name = `${planState.meta.name} (kopie)`;
+        if (open) { this.review = null; this._renderReview(); this.renderStepPanel(); }
+        return this._syncPlan(planState);
+      }
+      const newest = stored || await this._fetchPlan(planState.serverId);
+      if (!newest) { this.toast('De nieuwste versie kon niet worden geladen. Probeer het zo opnieuw.', true); return false; }
+      if (planState === this.state) this._showServerPlan(newest);
+      return false;
     },
     /**
      * Neemt het ontwerp over dat iemand zonder account in deze browser maakte (?tekenen), zodra die inlogt of registreert.
@@ -366,7 +475,7 @@ export function install(window) {
       this.showStep(this.step);
       this.recalc();
       this.editor.render();
-      this._saveLocal();
+      this._save();
       this.refreshBackground().then(() => this.editor.fit());
     },
     /**
@@ -374,7 +483,18 @@ export function install(window) {
      * @param {object} data de plangegevens
      */
     _apply(data) {
+      this._leavePlan();
       this.state = { ...emptyState(), ...sanitizePlan(data), calc: null };
+      this._forgetRecognition();
+    },
+    /** Bewaart openstaande wijzigingen van het plan dat plaatsmaakt voor een ander. */
+    _leavePlan() {
+      if (this._syncPending && this._serverAvailable()) this._sync();
+    },
+    /** De ingelezen tekening en herkenning horen bij de vorige ondergrond. */
+    _forgetRecognition() {
+      this._analyzeImage = null;
+      this.lastRecognition = null;
     },
 
     // ---------- Mijn plannen (opslag op de server) ----------
@@ -390,10 +510,13 @@ export function install(window) {
     },
     /**
      * Plangegevens voor de server (zonder berekening en server-id).
+     * @param {object} planState de planstand
      * @returns {object} de plangegevens
      */
-    _serverData() {
-      const { calc, serverId, ...data } = this.state;
+    _serverData(planState = this.state) {
+      const { calc, serverId, serverRevision, step, owner, unsaved, backgroundLeftOut, ...data } = planState;
+      // Without the key the server keeps the background it has (see _saveLocal: no room in the browser).
+      if (backgroundLeftOut && !data.background) delete data.background;
       return data;
     },
     /** Plant het bewaren op de server in, 4 seconden na de laatste wijziging. */
@@ -401,50 +524,104 @@ export function install(window) {
       if (!this._serverAvailable()) return;
       const planState = this.state;
       if (!planState.areas.length && !planState.sprinklers.length && !planState.serverId) return;
-      this._syncPending = true;
+      this._unsaved.add(planState);
+      this._renderSaveState();
       clearTimeout(this._syncT);
       this._syncT = setTimeout(() => this._sync(), 4000);
     },
     /**
-     * Bewaart het plan op de server (nieuw of bijwerken) en werkt de controlestatus bij.
-     * @returns {Promise<void>} klaar na bewaren of mislukken
+     * Bewaart het plan op de server; loopt er al een opslag, dan daarna.
+     * @returns {Promise<boolean>} true als de server deze stand heeft
      */
     async _sync() {
-      if (this._syncing) { this._scheduleSync(); return; }
-      this._syncPending = false;
-      this._syncing = true;
-      const id = this.state.serverId;
+      const planState = this.state;
+      clearTimeout(this._syncT);
+      while (this._syncRun) await this._syncRun;
+      this._syncRun = this._syncPlan(planState);
+      try {
+        return await this._syncRun;
+      } finally {
+        this._syncRun = null;
+      }
+    },
+    /**
+     * Bewaart één plan op de server (nieuw of bijwerken) en werkt de controlestatus bij. Het antwoord hoort bij het
+     * plan waarmee de opslag begon, ook als er intussen een ander plan open is.
+     * @param {object} planState de planstand
+     * @returns {Promise<boolean>} true als de server deze stand heeft
+     */
+    async _syncPlan(planState) {
+      const id = planState.serverId;
+      this._unsaved.delete(planState);
+      this._syncing = planState;
       /**
        * Stuurt het plan naar de server.
        * @param {string} method POST of PUT
        * @param {string} url adres van de API
        * @returns {Promise<Response>} het antwoord
        */
-      const send = (method, url) => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: this._serverData() }) });
+      const send = (method, url) => fetch(url, { method, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: this._serverData(planState), ...(method === 'PUT' ? { revision: planState.serverRevision || 0 } : {}) }) });
+      let status = 0;
       try {
         let res = await send(id ? 'PUT' : 'POST', id ? `api/plans/${encodeURIComponent(id)}` : 'api/plans');
         // Plan niet (meer) van deze gebruiker: als nieuw plan bewaren.
         if (res.status === 404 && id) res = await send('POST', 'api/plans');
-        if (!res.ok) throw new Error(AquatechCommon.statusMessage(res.status));
-        const plan = await res.json();
-        if (this.state.serverId !== plan.id) {
-          this.state.serverId = plan.id;
-          this._saveLocal();
-          this.review = { status: plan.reviewStatus || 'concept' };
-          this._renderReview();
-        } else if (plan.reviewStatus && this.review && plan.reviewStatus !== this.review.status) {
-          // Een klant wijzigde een goedgekeurd plan: opnieuw ter controle.
-          this.review = { ...this.review, status: plan.reviewStatus };
-          this._renderReview();
+        status = res.status;
+        if (status === 409 && id) {
+          this._unsaved.add(planState);
+          return await this._resolveConflict(planState);
         }
-        this._syncFailed = false;
+        if (!res.ok) throw new Error(status === 422 ? ((await res.json().catch(() => ({}))).message || AquatechCommon.statusMessage(status)) : AquatechCommon.statusMessage(status));
+        const plan = await res.json();
+        planState.serverId = plan.id;
+        planState.serverRevision = plan.revision;
+        this._syncError = null;
+        if (planState === this.state) {
+          if (id !== plan.id) {
+            this.review = { status: plan.reviewStatus || 'concept' };
+            this._renderReview();
+          } else if (plan.reviewStatus && this.review && plan.reviewStatus !== this.review.status) {
+            // Een klant wijzigde een goedgekeurd plan: opnieuw ter controle.
+            this.review = { ...this.review, status: plan.reviewStatus };
+            this._renderReview();
+          }
+        }
+        return true;
       } catch (error) {
         // Offline of geen toegang: het plan staat nog in de browser.
-        if (!this._syncFailed) console.warn('Plan niet op de server bewaard:', error.message);
-        this._syncFailed = true;
+        this._unsaved.add(planState);
+        this._syncError = status === 0 ? AquatechCommon.statusMessage(0) : error.message;
+        // Trying again helps for a connection, session or server problem, not for a plan that is refused.
+        if (planState === this.state && (status === 0 || status === 401 || status === 419 || status === 429 || status >= 500)) {
+          clearTimeout(this._syncT);
+          this._syncT = setTimeout(() => this._sync(), RETRY_MS);
+        }
+        return false;
       } finally {
-        this._syncing = false;
+        this._syncing = null;
+        if (planState === this.state) this._saveLocal();
+        this._renderSaveState();
       }
+    },
+    /**
+     * Bewaart het open plan nu, voor een actie die met de versie op de server werkt (offerte, goedkeuren, ter controle).
+     * @returns {Promise<boolean>} true als de server precies dit plan heeft
+     */
+    async _ensureSaved() {
+      const planState = this.state;
+      if (this._syncRun) await this._syncRun;
+      if (planState === this.state && (this._syncPending || !planState.serverId)) await this._sync();
+      return planState === this.state && Boolean(planState.serverId) && !this._syncPending;
+    },
+    /** Toont of het plan op de server bewaard is, met de reden als dat niet lukt. */
+    _renderSaveState() {
+      const label = $('#save-state');
+      if (!label) return;
+      const failed = this._syncPending && this._syncError;
+      label.classList.toggle('failed', Boolean(failed));
+      label.title = failed ? `${this._syncError} Je tekening staat nog wel in deze browser.` : '';
+      label.textContent = failed ? 'Niet bewaard' : this._syncPending || this._syncing === this.state ? 'Bewaren…' : this.state.serverId ? 'Bewaard' : '';
     },
     /**
      * Which money the parts list shows (Melding: TAK-0350): a colleague without the right for project amounts sees the
@@ -508,10 +685,8 @@ export function install(window) {
      * @returns {Promise<void>} klaar na doorsturen of melding
      */
     async makeQuote() {
-      clearTimeout(this._syncT);
-      if (this._syncPending || !this.state.serverId) await this._sync();
-      if (!this.state.serverId) {
-        this.toast('Het plan kon niet op de server worden bewaard; probeer het zo opnieuw.');
+      if (!await this._ensureSaved()) {
+        this.toast('Het plan kon niet op de server worden bewaard; probeer het zo opnieuw.', true);
         return;
       }
       const button = document.getElementById('btn-quote');
@@ -534,7 +709,7 @@ export function install(window) {
     _flushSync() {
       if (!this._syncPending || !this.state.serverId) return;
       clearTimeout(this._syncT);
-      const body = JSON.stringify({ data: this._serverData() });
+      const body = JSON.stringify({ data: this._serverData(), revision: this.state.serverRevision || 0 });
       // keepalive mag maar 64 kB meesturen; grotere plannen (met achtergrond)
       // zijn bij de vorige automatische opslag al bewaard.
       if (body.length > 60000) return;
@@ -555,9 +730,10 @@ export function install(window) {
         let data = null;
         try { data = JSON.parse(sessionStorage.getItem('aquatech-open-copy') || 'null'); sessionStorage.removeItem('aquatech-open-copy'); } catch (error) { /* geen opslag */ }
         if (!data || !Array.isArray(data.areas)) return;
-        this.checkpoint();
         this._apply(data);
+        this._clearHistory();
         this.state.serverId = null;
+        this.state.serverRevision = null;
         this.editor.selection = null;
         this.editor.bgImg = null;
         await this.refreshBackground();
@@ -580,22 +756,33 @@ export function install(window) {
       try {
         const res = await fetch(`api/plans/${encodeURIComponent(id)}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(res.status === 404 ? 'plan niet gevonden' : AquatechCommon.statusMessage(res.status));
-        const plan = await res.json();
-        this.checkpoint();
-        this._apply(plan.data);
-        this.state.serverId = plan.id;
-        this.review = plan.review || null;
-        this._renderReview();
-        this.editor.selection = null;
-        this.editor.bgImg = null;
-        await this.refreshBackground();
-        this.commit(false);
-        this._saveLocal();
-        this.editor.fit();
-        this.toast(`Plan "${plan.title}" geopend`);
+        await this._showServerPlan(await res.json());
       } catch (error) {
         this.toast(`Kan plan niet openen: ${error.message}`, true);
       }
+    },
+    /**
+     * Zet een plan van de server op het scherm.
+     * @param {object} plan het antwoord van api/plans/{id}
+     * @returns {Promise<void>} klaar na tonen
+     */
+    async _showServerPlan(plan) {
+      // The own changes on the same plan were given up; do not send them after all.
+      if (this.state.serverId === plan.id) this._unsaved.delete(this.state);
+      this._apply(plan.data);
+      this._clearHistory();
+      this.state.serverId = plan.id;
+      this.state.serverRevision = plan.revision;
+      this.review = plan.review || null;
+      this._renderReview();
+      this._renderSaveState();
+      this.editor.selection = null;
+      this.editor.bgImg = null;
+      await this.refreshBackground();
+      this.commit(false);
+      this._saveLocal();
+      this.editor.fit();
+      this.toast(`Plan "${plan.title}" geopend`);
     },
     /**
      * Toont de eigen plannen op de server, met openen en verwijderen.
@@ -611,7 +798,7 @@ export function install(window) {
       }
       list.innerHTML = '<p class="hint">Laden…</p>';
       try {
-        if (this._syncPending) { clearTimeout(this._syncT); await this._sync(); }
+        if (this._syncPending) await this._sync();
         const res = await fetch('api/plans', { cache: 'no-store' });
         if (!res.ok) throw new Error(AquatechCommon.statusMessage(res.status));
         const { items } = await res.json();
@@ -636,7 +823,7 @@ export function install(window) {
           </tr>`).join('')}</tbody></table>`;
         list.querySelectorAll('[data-open]').forEach((button) => {
           /** Sluit de lijst en opent het gekozen plan. */
-          button.onclick = async () =>{  { dialog.classList.remove('open'); await this.openServerPlan(button.dataset.open); }; };
+          button.onclick = async () =>{  { if (!this._mayReplace('Dit plan openen?')) return; dialog.classList.remove('open'); await this.openServerPlan(button.dataset.open); }; };
         });
         list.querySelectorAll('[data-del]').forEach((button) => {
           /** Verwijdert het plan na bevestiging en ververst de lijst. */
@@ -644,7 +831,7 @@ export function install(window) {
             if (!confirm('Dit plan verwijderen uit Mijn plannen?')) return;
             const response = await fetch(`api/plans/${encodeURIComponent(button.dataset.del)}`, { method: 'DELETE' });
             if (!response.ok) { this.toast('Verwijderen mislukt', true); return; }
-            if (button.dataset.del === this.state.serverId) { this.state.serverId = null; this._saveLocal(); }
+            if (button.dataset.del === this.state.serverId) { this.state.serverId = null; this.state.serverRevision = null; this._saveLocal(); this._renderSaveState(); }
             this.showMyPlans();
           };
         });
@@ -1205,10 +1392,12 @@ export function install(window) {
         try {
           const data = JSON.parse(reader.result);
           if (!data || !Array.isArray(data.areas)) throw new Error('Ongeldig bestand');
-          this.checkpoint();
+          if (!this._mayReplace('Dit bestand openen?')) return;
           this._apply(data);
+          this._clearHistory();
           // Een geopend bestand wordt een nieuw plan in Mijn plannen.
           this.state.serverId = null;
+          this.state.serverRevision = null;
           this.editor.selection = null;
           this.refreshBackground().then(() => this.editor.fit());
           this.commit();
@@ -1219,21 +1408,30 @@ export function install(window) {
       };
       reader.readAsText(file);
     },
-    /** Start een nieuw, leeg project (met een vraag als er iets verloren kan gaan). */
-    newProject() {
-      // Alleen vragen als er echt iets verloren kan gaan: een leeg plan of een
-      // plan dat al in Mijn plannen staat (en terug te halen is) niet.
+    /**
+     * Mag het open plan plaatsmaken? Alleen vragen als er echt iets verloren kan gaan: niet bij een leeg plan of een
+     * plan dat in Mijn plannen staat of daar nu heen gaat (_leavePlan).
+     * @param {string} question de vraag, bijvoorbeeld "Nieuw project starten?"
+     * @returns {boolean} true als het mag
+     */
+    _mayReplace(question) {
       const planState = this.state;
       const content = planState.areas.length || planState.elements.length || planState.sprinklers.length || planState.background;
-      const saved = planState.serverId && !this._syncPending && !this._syncing;
-      if (content && !saved && !confirm('Nieuw project starten? Niet-opgeslagen wijzigingen gaan verloren.')) return;
+      const pending = this._syncPending;
+      const kept = this._serverAvailable() && (pending ? !this._syncError : Boolean(planState.serverId) || this._syncing === planState);
+      return !content || kept || confirm(`${question} Niet-opgeslagen wijzigingen gaan verloren.`);
+    },
+    /** Start een nieuw, leeg project (met een vraag als er iets verloren kan gaan). */
+    newProject() {
+      if (!this._mayReplace('Nieuw project starten?')) return;
       this.checkpoint();
+      this._leavePlan();
       this.state = emptyState();
       this.review = null;
       this._renderReview();
+      this._renderSaveState();
       this.conceptWarnings = [];
-      this._analyzeImage = null;
-      this.lastRecognition = null;
+      this._forgetRecognition();
       this.editor.selection = null;
       this.editor.bgImg = null;
       this.editor.heat = null;
@@ -1483,7 +1681,8 @@ export function install(window) {
         this.recalc();
       }
       this.renderStepPanel();
-      this._save();
+      // Alleen lokaal: bladeren is geen wijziging van het plan (de server deelt ontbrekende zones zelf in).
+      this._saveLocal();
       this.editor.render();
     },
 
@@ -2378,7 +2577,11 @@ export function install(window) {
         { id: Geo.uid('e'), kind: 'valvebox', x: 12.8, y: 6 },
         { id: Geo.uid('e'), kind: 'outlet', x: 9.5, y: 7.5 },
       ];
+      this._leavePlan();
       this.state = demoState;
+      this.review = null;
+      this._renderReview();
+      this._forgetRecognition();
       this.editor.selection = null;
       this.editor.bgImg = null;
       this.commit();

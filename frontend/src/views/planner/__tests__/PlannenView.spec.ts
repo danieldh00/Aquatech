@@ -76,6 +76,21 @@ describe('PlannenView', () => {
     expect(document.body.textContent).toContain('is goedgekeurd')
   })
 
+  it('does not show the history of a plan that was closed again (TAK-0384)', async () => {
+    let answer: (response: Response) => void = () => undefined
+    const { wrapper } = await mountWith({ [`GET /api/plans/${otherId}/history`]: [200, { items: [] }] })
+    const network = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      typeof input === 'string' && input.includes(`${planId}/history`) ? new Promise<Response>((resolve) => { answer = resolve }) : network(input, init))
+    await button(wrapper, 'Tuin Jansen').trigger('click')
+    await button(wrapper, 'Voortuin Pietersen').trigger('click')
+    await flushPromises()
+    answer(new Response(JSON.stringify({ items: [{ id: historyId, action: 'bijgewerkt', title: 'Oude titel', user: null, summary: {}, hasSnapshot: true, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' }] }), { headers: { 'Content-Type': 'application/json' } }))
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Oude titel')
+    expect(document.body.textContent).not.toContain('Bijgewerkt')
+  })
+
   it('pairs every detail label with its own value', async () => {
     const { wrapper } = await mountWith({})
     await button(wrapper, 'Tuin Jansen').trigger('click')

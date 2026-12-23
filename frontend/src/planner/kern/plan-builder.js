@@ -5,6 +5,7 @@
 import { install as installGeometry } from './geometry.js';
 import { install as installSprinklerLib } from './sprinklerlib.js';
 import { install as installCatalog } from './catalog.js';
+import { install as installSimulation } from './simulation.js';
 import { install as installPlanner } from './planner.js';
 import { install as installHydraulics } from './hydraulics.js';
 import { install as installBom } from './bom.js';
@@ -12,7 +13,7 @@ import { install as installConcept } from './concept.js';
 import { fromPlan } from './quote-from-plan.js';
 
 /** In deze volgorde: elke bibliotheek leest de vorige van het venster. */
-const INSTALLERS = [installGeometry, installSprinklerLib, installCatalog, installPlanner, installHydraulics, installBom, installConcept];
+const INSTALLERS = [installGeometry, installSprinklerLib, installCatalog, installSimulation, installPlanner, installHydraulics, installBom, installConcept];
 
 /** Welke soorten vlak de bouwer kent (zoals Catalog.areaTypes). */
 export const AREA_TYPES = ['lawn', 'bed', 'hedge', 'planter', 'wet', 'dry'];
