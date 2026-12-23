@@ -39,6 +39,9 @@ final class InstalmentPlans
         self::REQUESTED => 'Aangevraagd', self::PAID => 'Betaald', self::SETTLED => 'Verrekend op de eindfactuur',
     ];
 
+    /** The VAT rates 21, 9 and 0 can each move an instalment one cent. */
+    private const int ROUNDING_CENTS = 3;
+
     public function __construct(private readonly PaymentSchedules $schedules) {}
 
     /**
@@ -57,6 +60,30 @@ final class InstalmentPlans
         }
 
         return $amounts;
+    }
+
+    /**
+     * The amounts of a stored plan. An instalment can be invoiced a cent beside its share, so the final invoice can close
+     * the quote exactly (InstalmentInvoicer::fit); the last instalment takes that difference.
+     *
+     * @param  list<QuoteInstalment>  $rows
+     * @param  array<string, Invoice>  $live
+     * @return list<int>
+     */
+    public static function planned(int $totalCents, array $rows, array $live): array
+    {
+        $amounts = self::amounts($totalCents, array_map(static fn (QuoteInstalment $row): int => $row->pct_bp, $rows));
+        $last = count($rows) - 1;
+        foreach ($rows as $index => $row) {
+            $invoiced = ($live[$row->invoice_id ?? ''] ?? null)?->deposit['amount_cents'] ?? null;
+            // One cent per VAT rate at most; a bigger difference is an instalment that was capped.
+            if ($index < $last && $invoiced !== null && abs($invoiced - $amounts[$index]) <= self::ROUNDING_CENTS) {
+                $amounts[$last] += $amounts[$index] - $invoiced;
+                $amounts[$index] = $invoiced;
+            }
+        }
+
+        return array_values($amounts);
     }
 
     /**
@@ -184,8 +211,8 @@ final class InstalmentPlans
         if ($rows === []) {
             return null;
         }
-        $amounts = self::amounts($quote->total_cents, array_map(static fn (QuoteInstalment $row): int => $row->pct_bp, $rows));
         $live = self::liveInvoices($rows);
+        $amounts = self::planned($quote->total_cents, $rows, $live);
         /** @var list<Invoice> $finals */
         $finals = array_values(self::finals($quote->id)->select(['id', 'number', 'status', 'total_cents', 'due_date', 'sent_at', 'created_at'])->orderBy('created_at')->get()->all());
         $accepted = $quote->status === Quote::ACCEPTED;
@@ -348,7 +375,7 @@ final class InstalmentPlans
     {
         $ids = array_values(array_filter(array_map(static fn (QuoteInstalment $row): ?string => $row->invoice_id, $rows)));
         $live = [];
-        foreach ($ids === [] ? [] : Invoice::query()->select(['id', 'number', 'status', 'total_cents', 'due_date', 'sent_at'])->whereIn('id', $ids)->whereNull('credited_at')->get() as $invoice) {
+        foreach ($ids === [] ? [] : Invoice::query()->select(['id', 'number', 'status', 'total_cents', 'due_date', 'sent_at', 'deposit'])->whereIn('id', $ids)->whereNull('credited_at')->get() as $invoice) {
             $live[$invoice->id] = $invoice;
         }
 

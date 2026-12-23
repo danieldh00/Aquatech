@@ -217,6 +217,46 @@ final class QuoteInstalmentsTest extends TestCase
         $this->assertSame($quote->vat_cents, (int) Invoice::query()->where('quote_id', $id)->sum('vat_cents'));
     }
 
+    /**
+     * The final invoice is in prices excl. VAT, so with 21% some totals do not exist (€ 67,73 is one). An instalment then
+     * moves a cent, so all invoices together are the quote.
+     *
+     * @param  list<int>  $prices
+     * @param  list<int>  $rates
+     */
+    #[DataProvider('awkwardTotals')]
+    public function test_the_invoices_together_are_the_quote_to_the_cent(array $prices, array $rates): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $lines = array_map(static fn (int $price, int $rate): array => ['description' => 'Regel', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => $price, 'vat_rate' => $rate, 'section' => 'materiaal'], $prices, $rates);
+        $id = $this->id([...$this->draft(), 'lines' => $lines, 'payment_plan' => $this->plan()]);
+        $this->postJson("/api/quotes/{$id}/status", ['status' => 'akkoord'])->assertOk();
+        $rows = $this->rows($id);
+        $second = $this->postJson("/api/quotes/{$id}/instalments/{$rows[1]->id}/invoice")->assertCreated()->json('invoice_id');
+        $this->assertIsString($second);
+        $this->postJson("/api/invoices/{$second}/finalize")->assertOk();
+        $this->postJson("/api/quotes/{$id}/instalments/{$rows[2]->id}/invoice")->assertCreated();
+
+        $total = Quote::query()->findOrFail($id)->total_cents;
+        $invoices = Invoice::query()->where('quote_id', $id)->orderBy('id')->pluck('total_cents')->all();
+        $this->assertCount(3, $invoices);
+        $this->assertSame($total, array_sum($invoices));
+        $this->assertEqualsWithDelta(InstalmentPlans::amounts($total, [4000, 2500, 3500]), $invoices, 3);
+        // The screen shows what was really asked.
+        $this->assertSame($invoices, $this->getJson("/api/quotes/{$id}")->json('payment_plan.rows.*.amount_cents'));
+    }
+
+    /**
+     * @return array<string, array{list<int>, list<int>}>
+     */
+    public static function awkwardTotals(): array
+    {
+        return [
+            'last one impossible' => [[14900, 1095], [21, 21]], 'other prices' => [[10001], [21]], 'small' => [[337], [21]],
+            'two rates' => [[14933, 1097], [21, 9]], 'two rates again' => [[8888, 7777], [9, 21]], 'three rates' => [[5555, 3333, 1111], [21, 9, 0]],
+        ];
+    }
+
     public function test_a_plan_changes_after_the_acceptance_but_not_what_is_invoiced(): void
     {
         $this->actingAs(User::factory()->admin()->create());

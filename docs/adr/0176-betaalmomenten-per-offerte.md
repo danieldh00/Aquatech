@@ -39,6 +39,7 @@ work starts, after delivery. Who asks what and when was kept outside the app.
 - An instalment is handled once. A draft that someone removes comes back only with the button.
 - An instalment with a reminder of its own skips the first general reminder step; the later general steps stay.
 - Reminder days are now counted as plain dates. Before, every general reminder went out a day late.
-- A final invoice in prices excl. VAT can be one cent off the plan when no net amount gives the exact deduction (known since TAK-0192);
-  its VAT is always right.
+- With 21% VAT some totals of an invoice in prices excl. VAT do not exist (€ 55,97 gives € 67,72, € 55,98 gives € 67,74). An
+  instalment then moves one cent per VAT rate, so all invoices together are exactly the quote. The screen shows the asked amount.
+  A final invoice that differs from the quote (other hours or material, a discount) can still round by a cent.
 - In an own schedule "Bij akkoord" gets the automatic mail as a start; it can be removed.

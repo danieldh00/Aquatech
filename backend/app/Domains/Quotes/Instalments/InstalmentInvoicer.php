@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Invoices\QuoteDeposits;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteDecisionMail;
@@ -124,7 +125,7 @@ final class InstalmentInvoicer
                 return null;
             }
             $full = $this->book->fresh($locked->id);
-            $amounts = InstalmentPlans::amounts($full->total_cents, array_map(static fn (QuoteInstalment $other): int => $other->pct_bp, $rows));
+            $amounts = InstalmentPlans::planned($full->total_cents, $rows, InstalmentPlans::liveInvoices($rows));
             $asked = InstalmentPlans::asked($locked->id);
             $vat = $full->vat_breakdown['vat'] ?? [];
             $wanted = min($amounts[$index], $full->total_cents - $asked['total']);
@@ -187,6 +188,9 @@ final class InstalmentInvoicer
      * Keeps every VAT rate within what the quote still has on it, and moves the rest to the rates with room: an amount on
      * a rate that was invoiced completely would never be deducted.
      *
+     * Where the rest of a rate would be a total that no final invoice can have, the amount moves one cent: then all
+     * invoices together are the quote exactly.
+     *
      * @param  list<array{rate: int, gross_cents: int}>  $parts
      * @param  array<int, int>  $quoted
      * @param  array<int, int>  $asked
@@ -208,6 +212,9 @@ final class InstalmentInvoicer
         }
         $out = [];
         foreach ($fitted as $rate => $cents) {
+            $room = max(0, $quoted[$rate] - ($asked[$rate] ?? 0));
+            $step = $cents <= 0 ? null : array_find([0, -1, 1], static fn (int $step): bool => $cents + $step <= $room && QuoteDeposits::possibleTotal($room - $cents - $step, $rate));
+            $cents += $step ?? 0;
             if ($cents > 0) {
                 $out[] = ['rate' => $rate, 'gross_cents' => $cents];
             }
