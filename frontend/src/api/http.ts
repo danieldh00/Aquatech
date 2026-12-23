@@ -85,6 +85,21 @@ function isUpdateGap(response: Response): boolean {
 }
 
 
+/**
+ * The most the server takes in one request (`client_max_body_size` in ops/docker/web/laravel-fastcgi.conf). A larger one is
+ * not sent: the server refuses it halfway, and over HTTP/3 the browser then keeps waiting instead of getting the 413.
+ * 16 KB stays free for what the browser puts around the parts of a form.
+ */
+const MAX_BODY_BYTES = 12 * 1024 * 1024 - 16 * 1024
+
+/** The size of a body in bytes: the files of a form, or the text of a JSON body (a photo travels in it as base64). */
+function sizeOf(body: FormData | string): number {
+  if (typeof body === 'string') return new Blob([body]).size
+  let size = 0
+  for (const value of body.values()) size += typeof value === 'string' ? sizeOf(value) : value.size
+  return size
+}
+
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_ENDPOINT = '/sanctum/csrf-cookie'
 
@@ -169,6 +184,11 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   }
 
   async function send(path: string, method: HttpMethod, body: unknown, signal: AbortSignal | undefined, refreshCsrf: boolean, extraHeaders?: Record<string, string>): Promise<Response> {
+    const upload = body instanceof FormData
+    // A Blob is a raw piece of a file (a backup upload in pieces): sent as it is.
+    const raw = body instanceof Blob
+    const payload = body === undefined ? undefined : upload || raw ? body : JSON.stringify(body)
+    if (payload !== undefined && !(payload instanceof Blob) && sizeOf(payload) > MAX_BODY_BYTES) throw errorFromResponse(path, 413, undefined)
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
@@ -177,9 +197,6 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     if (method !== 'GET') {
       headers['X-XSRF-TOKEN'] = await ensureCsrfToken(refreshCsrf)
     }
-    const upload = body instanceof FormData
-    // A Blob is a raw piece of a file (a backup upload in pieces): sent as it is.
-    const raw = body instanceof Blob
     if (raw) {
       headers['Content-Type'] = 'application/octet-stream'
     } else if (body !== undefined && !upload) {
@@ -189,7 +206,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : upload || raw ? body : JSON.stringify(body),
+      body: payload,
       signal,
     })
   }
