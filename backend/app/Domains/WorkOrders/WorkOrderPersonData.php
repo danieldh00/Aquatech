@@ -17,6 +17,10 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class WorkOrderPersonData implements PersonDataSource
 {
+    public const array HEADER = ['Nummer', 'Status', 'Gepland op', 'Naam', 'E-mailadres', 'Telefoon', 'Werkadres', 'Notities locatie', 'Interne notitie', 'Verzonden aan'];
+
+    public const array PHOTO_HEADER = ['Werkorder', 'Bijschrift', 'Soort', 'Gemaakt op', 'Toegevoegd op'];
+
     private const int EXPORT_LIMIT = 2000;
 
     public function tables(): array
@@ -26,16 +30,32 @@ final class WorkOrderPersonData implements PersonDataSource
 
     public function sheets(Customer $customer): array
     {
+        [$workOrders, $photos] = self::rows($this->query($customer));
+
+        return [
+            new PersonSheet('Werkorders', self::HEADER, $workOrders),
+            new PersonSheet("Werkorderfoto's", self::PHOTO_HEADER, $photos),
+        ];
+    }
+
+    /**
+     * The rows of the access export: the work orders and their photos.
+     *
+     * @param  Builder<WorkOrder>  $workOrders
+     * @return array{0: list<list<string|null>>, 1: list<list<string|null>>}
+     */
+    public static function rows(Builder $workOrders): array
+    {
         $rows = [];
         $numbers = [];
-        foreach ($this->query($customer)->select(['id', 'number', 'status', 'planned_date', 'customer', 'customer_name', 'address', 'site_notes', 'sent_to'])
+        foreach ($workOrders->select(['id', 'number', 'status', 'planned_date', 'customer', 'customer_name', 'address', 'site_notes', 'internal_note', 'sent_to'])
             ->orderBy('number')->limit(self::EXPORT_LIMIT)->get() as $workOrder) {
             $numbers[$workOrder->id] = $workOrder->number;
             $snapshot = $workOrder->customer;
             $rows[] = [
                 $workOrder->number, WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status, $workOrder->planned_date?->toDateString(),
                 $workOrder->customer_name, $snapshot['email'] ?? null, $snapshot['phone'] ?? null, $workOrder->address,
-                $workOrder->site_notes, $workOrder->sent_to,
+                $workOrder->site_notes, $workOrder->internal_note, $workOrder->sent_to,
             ];
         }
         $photos = [];
@@ -44,15 +64,23 @@ final class WorkOrderPersonData implements PersonDataSource
             $photos[] = [$numbers[$photo->work_order_id] ?? '', $photo->caption, $photo->kind, $photo->taken_at?->toIso8601String(), $photo->created_at?->toIso8601String()];
         }
 
-        return [
-            new PersonSheet('Werkorders', ['Nummer', 'Status', 'Gepland op', 'Naam', 'E-mailadres', 'Telefoon', 'Werkadres', 'Notities locatie', 'Verzonden aan'], $rows),
-            new PersonSheet("Werkorderfoto's", ['Werkorder', 'Bijschrift', 'Soort', 'Gemaakt op', 'Toegevoegd op'], $photos),
-        ];
+        return [$rows, $photos];
     }
 
     public function blockers(Customer $customer): array
     {
-        $numbers = PersonScrub::strings($this->query($customer)->whereNull('deleted_at')->whereIn('status', WorkOrder::OPEN_STATUSES)->orderBy('number')->pluck('number')->all());
+        return self::unfinished($this->query($customer));
+    }
+
+    /**
+     * Why these work orders cannot be erased yet: one that is not done still has to be carried out at that address.
+     *
+     * @param  Builder<WorkOrder>  $workOrders
+     * @return list<string>
+     */
+    public static function unfinished(Builder $workOrders): array
+    {
+        $numbers = PersonScrub::strings($workOrders->whereNull('deleted_at')->whereIn('status', WorkOrder::OPEN_STATUSES)->orderBy('number')->pluck('number')->all());
 
         return $numbers === [] ? [] : ['Werkorder nog niet gereed of geannuleerd: '.implode(', ', $numbers)];
     }
@@ -64,19 +92,33 @@ final class WorkOrderPersonData implements PersonDataSource
 
     public function anonymize(Customer $customer): array
     {
-        $photos = PersonScrub::count(WorkOrderPhoto::query()->whereIn('work_order_id', $this->query($customer)->select('id'))->delete());
-        $count = 0;
-        foreach ($this->query($customer)->select(['id', 'customer'])->get() as $workOrder) {
+        return self::scrub($this->query($customer));
+    }
+
+    /**
+     * Erases the person from these work orders and deletes their photos. The internal note can hold the remark of a sales order.
+     *
+     * @param  Builder<WorkOrder>  $workOrders
+     * @return array{work_orders: int, work_order_photos: int}
+     */
+    public static function scrub(Builder $workOrders): array
+    {
+        $rows = $workOrders->select(['id', 'customer', 'data'])->lockForUpdate()->get();
+        $photos = PersonScrub::count(WorkOrderPhoto::query()->whereIn('work_order_id', $rows->modelKeys())->delete());
+        foreach ($rows as $workOrder) {
+            $data = $workOrder->data;
+            if (is_array($data['report'] ?? null) && isset($data['report']['signed_by'])) {
+                $data['report']['signed_by'] = '';
+            }
             $workOrder->forceFill([
                 'customer' => PersonScrub::customer($workOrder->customer),
                 'customer_name' => CustomerRecordSource::ANONYMOUS_NAME,
-                'address' => '', 'site_notes' => '', 'sent_to' => null, 'appointment' => [],
-                'share_hash' => null, 'share_token' => null,
+                'address' => '', 'site_notes' => '', 'internal_note' => '', 'sent_to' => null, 'appointment' => [],
+                'share_hash' => null, 'share_token' => null, 'data' => $data,
             ])->save();
-            $count++;
         }
 
-        return ['work_orders' => $count, 'work_order_photos' => $photos];
+        return ['work_orders' => $rows->count(), 'work_order_photos' => $photos];
     }
 
     /**

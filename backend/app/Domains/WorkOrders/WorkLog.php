@@ -187,10 +187,34 @@ final class WorkLog
      */
     public function forWorkOrder(string $workOrderId): array
     {
-        return [
-            'hours' => array_values(WorkOrderHour::query()->select(WorkOrderHour::COLUMNS)->where('work_order_id', $workOrderId)->orderBy('work_date')->orderBy('created_at')->orderBy('id')->get()->all()),
-            'materials' => array_values(WorkOrderMaterial::query()->select(WorkOrderMaterial::COLUMNS)->where('work_order_id', $workOrderId)->orderBy('used_on')->orderBy('created_at')->orderBy('id')->get()->all()),
-        ];
+        return $this->forWorkOrders([$workOrderId])[$workOrderId];
+    }
+
+    /**
+     * The same for several work orders, with one query each for hours and material.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array{hours: list<WorkOrderHour>, materials: list<WorkOrderMaterial>}>
+     */
+    public function forWorkOrders(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $hours = [];
+        $materials = [];
+        foreach (WorkOrderHour::query()->select(WorkOrderHour::COLUMNS)->whereIn('work_order_id', $ids)->orderBy('work_date')->orderBy('created_at')->orderBy('id')->get() as $hour) {
+            $hours[$hour->work_order_id][] = $hour;
+        }
+        foreach (WorkOrderMaterial::query()->select(WorkOrderMaterial::COLUMNS)->whereIn('work_order_id', $ids)->orderBy('used_on')->orderBy('created_at')->orderBy('id')->get() as $material) {
+            $materials[$material->work_order_id][] = $material;
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            $out[$id] = ['hours' => $hours[$id] ?? [], 'materials' => $materials[$id] ?? []];
+        }
+
+        return $out;
     }
 
     /**

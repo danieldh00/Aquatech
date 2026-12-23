@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { deviceLabel, keyBytes, PUSH_CARD_KEY, pushCardLater, pushSupport, sameKey, showPushCard } from '../push'
+import { deviceLabel, enablePush, keyBytes, PUSH_CARD_KEY, pushCardLater, pushSupport, sameKey, showPushCard } from '../push'
 
 /** Push notifications on the phone (Melding: TAK-0146): the helpers around the browser's push API. */
 
@@ -60,5 +60,26 @@ describe('push helpers', () => {
       matchMedia: () => ({ matches: true }),
     } as unknown as Window
     expect(pushSupport(android)).toBe('ok')
+  })
+})
+
+describe('turning notifications on', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'serviceWorker')
+    localStorage.clear()
+  })
+
+  it('forgets that they had to come back after the last sign-in', async () => {
+    const subscription = { options: { applicationServerKey: keyBytes('AQID').buffer }, toJSON: () => ({ endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }) }
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(subscription) } }) } })
+    vi.stubGlobal('PushManager', Object)
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ devices: 1 }), { status: 201, headers: { 'Content-Type': 'application/json' } })))
+    document.cookie = 'XSRF-TOKEN=test'
+    localStorage.setItem('aquatech_pwa_push_resume', 'user-1')
+
+    expect(await enablePush('AQID')).toBe(true)
+    expect(localStorage.getItem('aquatech_pwa_push_resume')).toBeNull()
   })
 })

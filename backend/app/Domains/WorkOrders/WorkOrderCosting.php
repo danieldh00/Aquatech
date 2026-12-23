@@ -5,9 +5,7 @@ namespace App\Domains\WorkOrders;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceLine;
-use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Quotes\Installation\InstallationCalculator;
-use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Stock\Quantity;
 use App\Models\User;
@@ -30,6 +28,7 @@ use Illuminate\Support\Facades\DB;
  * part of the deposit that was deducted here counts: the rest was deducted on the invoice of that order.
  *
  * @phpstan-import-type PlannedJob from InstallationWork
+ * @phpstan-import-type CostingQuote from QuoteSource
  *
  * @phpstan-type CostingLine array{key: string, kind: string, origin: string, article_id: string|null, code: string, description: string, unit: string, planned_hundredths: int, actual_hundredths: int, unit_cost_cents: int|null, edited: bool}
  * @phpstan-type CostingLineInput array{key: string, kind: string, article_id?: string|null, description?: string, unit?: string, actual_hundredths: int, unit_cost_cents?: int|null}
@@ -79,8 +78,7 @@ final class WorkOrderCosting
     }
 
     /**
-     * The nacalculatie of several work orders with one set of queries for hours, material, Meerwerk, articles and invoices;
-     * the quote behind a work order, and what an invoice that is not final yet will be, are read one by one.
+     * The nacalculatie of several work orders, with one set of queries for all of them.
      *
      * @param  list<WorkOrder>  $workOrders
      * @return array<string, Costing>
@@ -90,15 +88,17 @@ final class WorkOrderCosting
         $ids = array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders);
         $records = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->whereIn('work_order_id', $ids)->get()->keyBy('work_order_id');
         $extras = WorkOrderExtra::query()->select(WorkOrderExtra::COLUMNS)->whereIn('work_order_id', $ids)->orderBy('created_at')->orderBy('id')->get()->groupBy('work_order_id');
-        $lines = $this->live(array_values(array_filter($workOrders, static fn (WorkOrder $workOrder): bool => $records->get($workOrder->id)?->status !== WorkOrderCostingRecord::FINAL)), $extras);
+        $quotes = $this->quotesOf($workOrders);
+        $lines = $this->live(array_values(array_filter($workOrders, static fn (WorkOrder $workOrder): bool => $records->get($workOrder->id)?->status !== WorkOrderCostingRecord::FINAL)), $extras, $quotes);
         $invoices = $this->invoices($workOrders);
+        $expected = $this->expected($workOrders, $extras, $quotes, $invoices);
         $out = [];
         foreach ($workOrders as $workOrder) {
             $record = $records->get($workOrder->id);
             $base = $lines[$workOrder->id] ?? ($record === null ? [] : self::stored($record));
             $found = $record === null || $record->status === WorkOrderCostingRecord::FINAL ? $base : self::withChanges($base, self::stored($record));
             $mine = array_values($extras->get($workOrder->id, new Collection)->all());
-            $out[$workOrder->id] = $this->result($workOrder, $record, $base, $found, $mine, $invoices[$workOrder->id] ?? []);
+            $out[$workOrder->id] = $this->result($workOrder, $record, $base, $found, $mine, $invoices[$workOrder->id] ?? [], $expected[$workOrder->id]);
         }
 
         return $out;
@@ -136,7 +136,7 @@ final class WorkOrderCosting
                 throw WorkOrderRefused::because('extra_open');
             }
             $stored = $record === null ? [] : self::stored($record);
-            $base = $wasFinal ? $stored : $this->live([$locked], $extras->groupBy('work_order_id'))[$locked->id];
+            $base = $wasFinal ? $stored : $this->live([$locked], $extras->groupBy('work_order_id'), $this->quotesOf([$locked]))[$locked->id];
             self::refuseOtherBasis($base, $basis);
             $now = $lines === null ? ($wasFinal ? $base : self::withChanges($base, $stored)) : $this->changed($base, $lines);
             $record ??= (new WorkOrderCostingRecord)->forceFill(['work_order_id' => $locked->id, 'revision' => 0]);
@@ -198,10 +198,23 @@ final class WorkOrderCosting
     {
         $record = WorkOrderCostingRecord::query()->select(WorkOrderCostingRecord::COLUMNS)->where('work_order_id', $workOrder->id)->first();
         $extras = WorkOrderExtra::query()->select(WorkOrderExtra::COLUMNS)->where('work_order_id', $workOrder->id)->orderBy('created_at')->orderBy('id')->get();
-        $base = $record?->status === WorkOrderCostingRecord::FINAL ? self::stored($record) : $this->live([$workOrder], $extras->groupBy('work_order_id'))[$workOrder->id];
+        $byWorkOrder = $extras->groupBy('work_order_id');
+        $quotes = $this->quotesOf([$workOrder]);
+        $base = $record?->status === WorkOrderCostingRecord::FINAL ? self::stored($record) : $this->live([$workOrder], $byWorkOrder, $quotes)[$workOrder->id];
         self::refuseOtherBasis($base, $basis);
 
-        return $this->result($workOrder, $record, $base, $this->changed($base, $lines), array_values($extras->all()), $this->invoices([$workOrder])[$workOrder->id] ?? []);
+        $invoices = $this->invoices([$workOrder]);
+
+        return $this->result($workOrder, $record, $base, $this->changed($base, $lines), array_values($extras->all()), $invoices[$workOrder->id] ?? [], $this->expected([$workOrder], $byWorkOrder, $quotes, $invoices)[$workOrder->id]);
+    }
+
+    /**
+     * @param  list<WorkOrder>  $workOrders
+     * @return array<string, CostingQuote>
+     */
+    private function quotesOf(array $workOrders): array
+    {
+        return $this->quotes->forCosting(array_values(array_unique(array_filter(array_map(static fn (WorkOrder $workOrder): ?string => $workOrder->quote_id, $workOrders)))));
     }
 
     /**
@@ -243,9 +256,10 @@ final class WorkOrderCosting
      *
      * @param  list<WorkOrder>  $workOrders
      * @param  Collection<array-key, \Illuminate\Database\Eloquent\Collection<int, WorkOrderExtra>>|Collection<array-key, Collection<int, WorkOrderExtra>>  $extras
+     * @param  array<string, CostingQuote>  $quotes
      * @return array<string, list<CostingLine>>
      */
-    private function live(array $workOrders, Collection $extras): array
+    private function live(array $workOrders, Collection $extras, array $quotes): array
     {
         if ($workOrders === []) {
             return [];
@@ -367,10 +381,10 @@ final class WorkOrderCosting
                     $rows[] = $line('o:'.$cost['id'], self::OTHER, 'opdracht', $cost['description'], '', $cost['quantity_hundredths'], $cost['quantity_hundredths'], $cost['unit_price_cents']);
                 }
             }
-            $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
-            foreach ($quote['lines'] ?? [] as $index => $quoted) {
+            foreach ($quotes[$workOrder->quote_id ?? '']['lines'] ?? [] as $index => $quoted) {
                 // The cost of a post is in its material, hours and other costs; that of travel in the kilometres and travel time.
-                if (! in_array($quoted['section'], ['arbeid', 'materiaal', 'post'], true) && $quoted['key'] !== InstallationCalculator::TRAVEL_KEY) {
+                // A line below zero is a discount to the customer: it lowers the revenue and costs nothing.
+                if ($quoted['quantity_hundredths'] >= 0 && $quoted['unit_price_cents'] >= 0 && ! in_array($quoted['section'], ['arbeid', 'materiaal', 'post'], true) && $quoted['key'] !== InstallationCalculator::TRAVEL_KEY) {
                     $rows[] = $line('q:'.$index, self::OTHER, 'opdracht', $quoted['description'], (string) $quoted['unit'], $quoted['quantity_hundredths'], $quoted['quantity_hundredths'], $quoted['unit_price_cents']);
                 }
             }
@@ -543,9 +557,10 @@ final class WorkOrderCosting
      * @param  list<CostingLine>  $lines
      * @param  list<WorkOrderExtra>  $extras
      * @param  list<array{number: string|null, status: string, excl_cents: int}>  $invoices
+     * @param  int  $expected  the revenue while nothing is invoiced definitively
      * @return Costing
      */
-    private function result(WorkOrder $workOrder, ?WorkOrderCostingRecord $record, array $base, array $lines, array $extras, array $invoices): array
+    private function result(WorkOrder $workOrder, ?WorkOrderCostingRecord $record, array $base, array $lines, array $extras, array $invoices, int $expected): array
     {
         $final = $record?->status === WorkOrderCostingRecord::FINAL;
         $planned = self::costs($lines, 'planned_hundredths');
@@ -558,7 +573,13 @@ final class WorkOrderCosting
             'amount_cents' => array_sum(array_column($billed, 'excl_cents')), 'count' => count($billed), 'concepts' => $concepts,
             'numbers' => array_values(array_filter(array_column($billed, 'number'), static fn (?string $number): bool => $number !== null && $number !== '')),
         ];
-        [$revenue, $source] = $billed !== [] ? [$invoiced['amount_cents'], 'factuur'] : $this->expected($workOrder, $extras, $invoices);
+        $revenue = $billed !== [] ? $invoiced['amount_cents'] : $expected;
+        $source = match (true) {
+            $billed !== [] => 'factuur',
+            $workOrder->quote_id !== null => 'offerte',
+            $workOrder->order_material => 'bestelling',
+            default => 'schatting',
+        };
         $margin = $revenue - $cost['total_cents'];
 
         $warnings = [];
@@ -606,34 +627,31 @@ final class WorkOrderCosting
     }
 
     /**
-     * The revenue before anything is invoiced: the draft invoice when there is one, else what the invoice will be; with every
-     * approved Meerwerk line.
+     * The revenue per work order before anything is invoiced definitively: the draft invoices when there are any, else what the
+     * invoice will be; with every approved Meerwerk line.
      *
-     * @param  list<WorkOrderExtra>  $extras
-     * @param  list<array{number: string|null, status: string, excl_cents: int}>  $invoices  only drafts at this point
-     * @return array{0: int, 1: 'offerte'|'bestelling'|'schatting'}
+     * @param  list<WorkOrder>  $workOrders
+     * @param  Collection<array-key, \Illuminate\Database\Eloquent\Collection<int, WorkOrderExtra>>|Collection<array-key, Collection<int, WorkOrderExtra>>  $extras
+     * @param  array<string, CostingQuote>  $quotes
+     * @param  array<string, list<array{number: string|null, status: string, excl_cents: int}>>  $invoices
+     * @return array<string, int>
      */
-    private function expected(WorkOrder $workOrder, array $extras, array $invoices): array
+    private function expected(array $workOrders, Collection $extras, array $quotes, array $invoices): array
     {
-        $approved = array_values(array_filter($extras, static fn (WorkOrderExtra $extra): bool => $extra->status === WorkOrderExtra::APPROVED));
-        $source = match (true) {
-            $workOrder->quote_id !== null => 'offerte',
-            $workOrder->order_material => 'bestelling',
-            default => 'schatting',
-        };
-        if ($invoices !== []) {
-            return [array_sum(array_column($invoices, 'excl_cents')) + self::extrasCents(array_filter($approved, static fn (WorkOrderExtra $extra): bool => $extra->invoice_id === null)), $source];
+        $approved = [];
+        $open = [];
+        $out = [];
+        foreach ($workOrders as $workOrder) {
+            $approved[$workOrder->id] = array_values(array_filter($extras->get($workOrder->id, new Collection)->all(), static fn (WorkOrderExtra $extra): bool => $extra->status === WorkOrderExtra::APPROVED));
+            if (($invoices[$workOrder->id] ?? []) === []) {
+                $open[] = $workOrder;
+            } else {
+                $out[$workOrder->id] = array_sum(array_column($invoices[$workOrder->id], 'excl_cents'))
+                    + self::extrasCents(array_filter($approved[$workOrder->id], static fn (WorkOrderExtra $extra): bool => $extra->invoice_id === null));
+            }
         }
-        try {
-            return [$this->invoicer->expectedCents($workOrder, $approved), $source];
-        } catch (QuoteRefused|InvoiceRefused) {
-            // The quote was invoiced outside the work order: then the quote itself says what it brings in.
-            $quote = $workOrder->quote_id === null ? null : $this->quotes->forCosting($workOrder->quote_id);
-            $subtotal = array_sum(array_column($quote['lines'] ?? [], 'amount_cents'));
-            $discount = $quote === null ? 0 : ($quote['discount_type'] === 'amount' ? min($quote['discount_cents'], max(0, $subtotal)) : (int) round($subtotal * $quote['discount_bp'] / 10000));
 
-            return [$subtotal - $discount + self::extrasCents($approved), $source];
-        }
+        return $out + $this->invoicer->expectedCents($open, $approved, $quotes);
     }
 
     /**

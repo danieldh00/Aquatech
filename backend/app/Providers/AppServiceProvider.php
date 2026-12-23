@@ -17,6 +17,7 @@ use App\Domains\Quotes\QuotePersonData;
 use App\Domains\ServiceRequests\ServiceRequestPersonData;
 use App\Domains\Webshop\GuestOrderData;
 use App\Domains\Webshop\WebshopPersonData;
+use App\Domains\WorkOrders\GuestWorkOrderData;
 use App\Domains\WorkOrders\WorkOrderPersonData;
 use App\Support\Database\MomentConnection;
 use App\Support\Tenancy\Tenancy;
@@ -60,7 +61,9 @@ class AppServiceProvider extends ServiceProvider
             WebshopPersonData::class, InvoicePersonData::class, CustomerNotePersonData::class,
         ], PersonDataSource::TAG);
         // Guests without a customer card are found by e-mail address (Melding: TAK-0334).
-        $this->app->tag([GuestOrderData::class, GuestInvoiceData::class], GuestDataSource::TAG);
+        // In this order: invoices are also found through their work order and work orders through their order, by the e-mail
+        // address that the next one erases.
+        $this->app->tag([GuestInvoiceData::class, GuestWorkOrderData::class, GuestOrderData::class], GuestDataSource::TAG);
     }
 
     public function boot(): void

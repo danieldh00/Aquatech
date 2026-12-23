@@ -35,6 +35,9 @@ interface OrderSource
     /** Hands the material over: the order gets the status `werkorder` and frees its reservation. False when it is not movable (any more). */
     public function handOver(string $orderId): bool;
 
+    /** Whether the order has handed its material over to a work order and not got it back. */
+    public function handedOver(string $orderId): bool;
+
     /** The work order is gone: the order is new again and reserves what is free. Does nothing when it was not handed over. */
     public function takeBack(string $orderId): void;
 
@@ -61,4 +64,13 @@ interface OrderSource
      * @return Draft|null
      */
     public function invoiceDraft(string $orderId): ?array;
+
+    /**
+     * What the invoices of these orders bring in: the lines, prices and VAT of invoiceDraft(), without customer. An order that
+     * is gone is left out. The number of queries does not depend on the number of orders.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, Draft>
+     */
+    public function agreed(array $orderIds): array;
 }

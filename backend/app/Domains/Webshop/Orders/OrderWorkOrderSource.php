@@ -83,6 +83,11 @@ final class OrderWorkOrderSource implements OrderSource
         return true;
     }
 
+    public function handedOver(string $orderId): bool
+    {
+        return $this->locked($orderId)?->status === WebOrder::WORK_ORDER;
+    }
+
     public function takeBack(string $orderId): void
     {
         $order = $this->locked($orderId);
@@ -135,6 +140,11 @@ final class OrderWorkOrderSource implements OrderSource
     public function invoiceDraft(string $orderId): ?array
     {
         return $this->invoicer->orderDraft($orderId);
+    }
+
+    public function agreed(array $orderIds): array
+    {
+        return $this->invoicer->agreed($orderIds);
     }
 
     /**
