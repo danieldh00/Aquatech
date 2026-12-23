@@ -12,6 +12,8 @@ import { pwaActions } from './in-pwa'
 const router = useRouter()
 /** A screen without actions gets only a small round back button, not a wide empty bar. */
 const bare = computed(() => pwaActions.value.length === 0)
+/** With four actions a phone has no room for equal widths and wide padding: each button then takes what its text needs. */
+const crowded = computed(() => pwaActions.value.length > 3)
 
 /** Back to the previous screen, or to the start screen when the app was opened straight on this one. */
 function goBack(): void {
@@ -23,7 +25,7 @@ function goBack(): void {
 <template>
   <div
     class="pwa-actionbar"
-    :class="{ 'pwa-actionbar--bare': bare }"
+    :class="{ 'pwa-actionbar--bare': bare, 'pwa-actionbar--crowded': crowded }"
     role="toolbar"
     aria-label="Acties"
   >
@@ -162,6 +164,18 @@ function goBack(): void {
   border: 1px solid var(--color-border-strong);
   border-radius: 22px;
   cursor: pointer;
+}
+
+/* More than three actions: tight enough for a phone of 360 px, also in the wider font that shows before the house font. */
+.pwa-actionbar--crowded,
+.pwa-actionbar--crowded .pwa-actionbar-slot {
+  gap: 4px;
+}
+
+.pwa-actionbar--crowded .pwa-action {
+  flex: 1 1 auto;
+  padding: 0 2px;
+  font-size: 14px;
 }
 
 .pwa-actionbar-slot .pwa-action--primary {

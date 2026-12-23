@@ -191,7 +191,7 @@ final class KpiValues
         if (isset($this->profitCache[$from.'|'.$to])) {
             return $this->profitCache[$from.'|'.$to];
         }
-        $report = (new SalesReport)->build($from, $to, 'month');
+        $report = app(SalesReport::class)->build($from, $to, 'month');
         $web = $report['totals'];
         $unknown = [];
         if ($report['truncated']) {

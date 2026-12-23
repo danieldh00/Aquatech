@@ -8,6 +8,7 @@ use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Stock\StockCostEntry;
 use App\Domains\Stock\StockLayer;
+use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
@@ -22,7 +23,8 @@ use DateTimeZone;
  * the batch it came from, freight included), gross profit and margin, per period, per article and per category.
  * Revenue comes from the shipments (a line counts when it left, at the moment of the shipment); a completed return
  * takes its revenue off, and its purchase value too when the goods went back on stock. A sale without a known purchase
- * price counts as "unknown": it stays out of profit and margin, nothing is guessed. Money in cents.
+ * price counts as "unknown": it stays out of profit and margin, nothing is guessed. An article without stock keeping has no
+ * movements, so its sales and returns use the cost price of the article now (Melding: TAK-0446). Money in cents.
  *
  * @phpstan-type Figures array{revenue_cents: int, cost_cents: int, known_revenue_cents: int, qty: float, unknown_qty: float, profit_cents: int, margin_pct: float|null}
  * @phpstan-type SeriesRow array{start: string, revenue_cents: int, cost_cents: int, known_revenue_cents: int, qty: float, unknown_qty: float, profit_cents: int, margin_pct: float|null}
@@ -46,6 +48,8 @@ final class SalesReport
     private const int CHUNK = 500;
 
     public const array INTERVALS = ['day', 'week', 'month'];
+
+    public function __construct(private readonly StockLedger $ledger) {}
 
     /**
      * @return Report
@@ -162,6 +166,7 @@ final class SalesReport
         $orderLines = $this->orderLines(array_values(array_unique(array_map(static fn (ShipmentLine $row): string => $row->web_order_line_id, $shipmentLines))));
         $orderNumbers = $this->orders(array_values($shipments->map(static fn (Shipment $shipment): string => $shipment->web_order_id)->unique()->all()));
         $costs = $this->issueCosts(array_values($orderNumbers));
+        $looseCosts = $this->looseCosts($orderLines);
 
         $lines = [];
         foreach ($shipmentLines as $row) {
@@ -172,7 +177,7 @@ final class SalesReport
                 continue;
             }
             $revenue = $row->qty * $orderLine->unit_excl_cents;
-            $unit = $orderLine->article_id === null ? null : ($costs[$order.'|'.$orderLine->article_id] ?? null);
+            $unit = $orderLine->article_id === null ? null : ($costs[$order.'|'.$orderLine->article_id] ?? $looseCosts[$orderLine->article_id] ?? null);
             $baseQty = $row->qty * max(1, $orderLine->stock_per);
             $lines[] = [
                 'at' => $shipment->created_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
@@ -201,6 +206,7 @@ final class SalesReport
         $orderLines = $this->orderLines(array_values($rows->map(static fn (WebReturnLine $row): string => $row->web_order_line_id)->unique()->all()));
         $orderNumbers = $this->orders(array_values($returns->map(static fn (WebReturn $return): string => $return->web_order_id)->unique()->all()));
         $saleCosts = $this->issueCosts(array_values($orderNumbers));
+        $looseCosts = $this->looseCosts($orderLines);
         $restock = $this->returnCosts(array_values($returns->filter(static fn (WebReturn $return): bool => $return->restocked === true)->map(static fn (WebReturn $return): string => $return->number)->all()));
         $lines = [];
         foreach ($rows as $row) {
@@ -213,8 +219,9 @@ final class SalesReport
             $baseQty = $row->qty * max(1, $orderLine->stock_per);
             $key = $orderLine->article_id === null ? null : ($orderNumbers[$return->web_order_id] ?? '').'|'.$orderLine->article_id;
             // Known only when the original sale had a known purchase price (that sale counted its revenue as known).
-            $saleKnown = $key !== null && isset($saleCosts[$key]);
-            $unit = $orderLine->article_id === null ? null : ($restock[$return->number.'|'.$orderLine->article_id] ?? null);
+            $looseCost = $orderLine->article_id === null ? null : ($looseCosts[$orderLine->article_id] ?? null);
+            $saleKnown = $key !== null && (isset($saleCosts[$key]) || $looseCost !== null);
+            $unit = $orderLine->article_id === null ? null : ($restock[$return->number.'|'.$orderLine->article_id] ?? ($return->restocked === true ? $looseCost : null));
             $lines[] = [
                 'at' => $return->completed_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
                 'order_id' => $return->web_order_id, 'qty' => (float) -$baseQty, 'revenue_cents' => $revenue,
@@ -240,6 +247,29 @@ final class SalesReport
         }
 
         return $found;
+    }
+
+    /**
+     * The cost price per unit (purchase price plus freight) of the articles without stock keeping; one without a purchase
+     * price is left out (unknown).
+     *
+     * @param  array<string, WebOrderLine>  $orderLines
+     * @return array<string, int>
+     */
+    private function looseCosts(array $orderLines): array
+    {
+        $articleIds = array_values(array_unique(array_filter(array_map(static fn (WebOrderLine $line): ?string => $line->article_id, $orderLines))));
+        $costs = [];
+        foreach (array_chunk($articleIds, self::CHUNK) as $chunk) {
+            foreach (Article::query()->select(['id', 'cost_price_cents', 'transport_cost_cents'])->whereIn('id', $this->ledger->untracked($chunk))->get() as $article) {
+                $cost = Article::landedCost($article->cost_price_cents, $article->transport_cost_cents);
+                if ($cost !== null) {
+                    $costs[$article->id] = $cost;
+                }
+            }
+        }
+
+        return $costs;
     }
 
     /**

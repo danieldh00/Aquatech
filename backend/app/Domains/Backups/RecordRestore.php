@@ -198,6 +198,10 @@ final class RecordRestore
                 if ($exists && $this->locked($entity, $id)) {
                     return true;
                 }
+                if ($kind === 'artikelen') {
+                    // Nobody saves a composition between the check at the end and the commit.
+                    $this->compositions->lock();
+                }
                 $children = $this->children($entity);
                 $kept = $this->keptBelow($entity, $children, $id);
                 // The live lines go before the main row changes: the database gives an article that still has parts the cost
