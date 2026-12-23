@@ -67,8 +67,8 @@ final class QuoteLink
     }
 
     /**
-     * The quote behind a token, over all of the quote rows of this organisation; null when unknown, deleted, archived or
-     * expired. The tenant scope stays on: a public request runs in the one organisation (ADR 0011).
+     * The quote behind a token, over all of the quote rows of this organisation; null when unknown, deleted, archived,
+     * expired or back in concept (unfinished changes are not for the customer). The tenant scope stays on: a public request runs in the one organisation (ADR 0011).
      */
     public static function find(string $token): ?Quote
     {
@@ -76,7 +76,7 @@ final class QuoteLink
             return null;
         }
         $quote = Quote::query()->select(Quote::COLUMNS)->where('share_hash', self::hash($token))
-            ->whereNull('deleted_at')->whereNull('archived_at')->first();
+            ->whereNull('deleted_at')->whereNull('archived_at')->where('status', '<>', Quote::DRAFT)->first();
         if ($quote === null) {
             return null;
         }

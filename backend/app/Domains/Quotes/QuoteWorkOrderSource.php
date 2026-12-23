@@ -68,7 +68,7 @@ final class QuoteWorkOrderSource implements QuoteSource
             }
             $lines[] = [
                 'section' => $line->section, 'article_id' => $line->article_id, 'code' => $line->code,
-                'description' => $line->description, 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'note' => $line->note, 'post' => self::post($line),
+                'description' => $line->description, 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'note' => $line->note, 'post' => self::post($line, $quote->vatRateOf($line)),
             ];
         }
 
@@ -84,7 +84,7 @@ final class QuoteWorkOrderSource implements QuoteSource
      *
      * @return QuotePost|null
      */
-    private static function post(QuoteLine $line): ?array
+    private static function post(QuoteLine $line, int $vatRate): ?array
     {
         $raw = $line->installation['post'] ?? null;
         if (! is_array($raw)) {
@@ -99,7 +99,7 @@ final class QuoteWorkOrderSource implements QuoteSource
             if ($part['kind'] === 'artikel') {
                 $materials[] = array_intersect_key($part, ['article_id' => true, 'code' => true, 'description' => true, 'quantity_hundredths' => true, 'unit' => true, 'note' => true]);
             } elseif ($part['kind'] === 'kosten') {
-                $costs[] = ['description' => $part['description'], 'quantity_hundredths' => $part['quantity_hundredths'], 'unit_price_cents' => $part['unit_price_cents'], 'vat_rate' => $line->vat_rate];
+                $costs[] = ['description' => $part['description'], 'quantity_hundredths' => $part['quantity_hundredths'], 'unit_price_cents' => $part['unit_price_cents'], 'vat_rate' => $vatRate];
             } else {
                 $work[] = $part['note'] === null ? $part['description'] : $part['description'].': '.$part['note'];
             }

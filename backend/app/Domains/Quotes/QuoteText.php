@@ -25,6 +25,8 @@ final class QuoteText
         'no_customer' => 'Vul de naam van de klant in.',
         'not_accepted' => 'Alleen van een geaccordeerde offerte kan een factuur worden gemaakt.',
         'already_invoiced' => 'Van deze offerte is al een factuur gemaakt.',
+        'deposit_draft' => 'De aanbetalingsfactuur van deze offerte is nog een concept. Maak hem eerst definitief of verwijder hem.',
+        'nothing_to_invoice' => 'Er is niets te factureren: er staan geen regels op deze offerte, of alles gaat al via de verkooporder.',
         'no_deposit' => 'Deze offerte heeft geen aanbetaling.',
         'deposit_exists' => 'De aanbetalingsfactuur van deze offerte bestaat al.',
         'answered' => 'Op deze offerte is al gereageerd.',

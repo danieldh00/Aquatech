@@ -12,7 +12,7 @@ import {
   tokenFromHash,
   type PublicLine,
   type PublicQuote,
-  type QuotePreview,
+  type PublicQuotePreview,
   type QuoteSource,
 } from '@/api/quotes'
 import PlanDrawing from '@/components/plan/PlanDrawing.vue'
@@ -25,6 +25,8 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { saveFile } from '@/utils/save-file'
 import { formatCents } from '@/utils/money'
 import { formatQuantity } from '@/utils/quantity'
+
+import { contentText } from './post-contents'
 
 import './quotes.css'
 
@@ -45,7 +47,10 @@ const source: QuoteSource = props.source ?? {
   pdf: () => downloadPublicQuotePdf(token),
 }
 const quote = ref<PublicQuote | null>(null)
-const preview = ref<QuotePreview | null>(null)
+const preview = ref<PublicQuotePreview | null>(null)
+/** The total on the screen does not belong to the ticked options (yet): nobody signs for it. */
+const outdated = ref(false)
+const previewFailed = ref(false)
 const loadError = ref<string | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -128,17 +133,28 @@ onMounted(async () => {
   }
 })
 
-watch(() => selected.value.join('|'), () => {
-  const options = selected.value
+let previewNumber = 0
+
+/** Asks the total for the ticked options; only the answer to the last question counts. */
+async function refreshPreview(): Promise<void> {
   if (quote.value === null || !quote.value.lines.some((line) => line.optional)) return
-  source.preview(options)
-    .then((result) => {
-      preview.value = result
-    })
-    .catch((failure: unknown) => {
-      error.value = messageOf(failure)
-    })
-})
+  const current = ++previewNumber
+  outdated.value = true
+  previewFailed.value = false
+  error.value = null
+  try {
+    const result = await source.preview(selected.value)
+    if (current !== previewNumber) return
+    preview.value = result
+    outdated.value = false
+  } catch (failure) {
+    if (current !== previewNumber) return
+    previewFailed.value = true
+    error.value = messageOf(failure)
+  }
+}
+
+watch(() => selected.value.join('|'), () => { void refreshPreview() })
 
 function toggle(key: string, on: boolean): void {
   selected.value = on ? [...selected.value, key] : selected.value.filter((existing) => existing !== key)
@@ -199,6 +215,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
   if (quote.value === null || busy.value) return
   error.value = null
   if (answer === 'akkoord') {
+    if (outdated.value) return
     if (name.value.trim() === '') return void (error.value = 'Vul je naam in.')
     if (!termsAccepted.value) return void (error.value = 'Ga akkoord met de voorwaarden.')
     if (!hasInk.value) return void (error.value = 'Zet je handtekening.')
@@ -287,7 +304,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               v-if="quote.delivery_address"
               class="qt-doc-label qt-pre"
             >
-              Afleveradres: {{ quote.delivery_address }}
+              {{ quote.kind === 'installatie' ? 'Werkadres' : 'Afleveradres' }}: {{ quote.delivery_address }}
             </p>
           </div>
           <dl class="qt-doc-facts">
@@ -394,6 +411,11 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
                 <template v-else>
                   {{ line.description }}
                 </template>
+                <span
+                  v-for="content in line.contents"
+                  :key="contentText(content)"
+                  class="qt-doc-content"
+                >{{ contentText(content) }}</span>
               </td>
               <td class="qt-num">
                 {{ formatQuantity(line.quantity) }}
@@ -521,7 +543,21 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
       >
         <div class="qt-stack">
           <p>
-            Totaal: <strong class="qt-accent">{{ formatCents(totals?.total_cents ?? quote.total_cents) }}</strong> incl. btw
+            <template v-if="previewFailed">
+              Het totaal met deze keuze kon niet worden berekend.
+              <UiButton
+                variant="ghost"
+                @click="refreshPreview"
+              >
+                Opnieuw proberen
+              </UiButton>
+            </template>
+            <template v-else-if="outdated">
+              Totaal berekenen…
+            </template>
+            <template v-else>
+              Totaal: <strong class="qt-accent">{{ formatCents(totals?.total_cents ?? quote.total_cents) }}</strong> incl. btw
+            </template>
           </p>
           <UiField
             v-slot="{ id, describedBy }"
@@ -570,6 +606,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
             <UiButton
               variant="primary"
               :busy="busy"
+              :disabled="outdated"
               @click="respond('akkoord')"
             >
               Akkoord geven

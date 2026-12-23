@@ -15,8 +15,8 @@ import { countsTime, formatHours, hasOpenChoice, hasUnreadablePart, hoursToInput
 import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 
 /**
- * One post of an Installatie quote (Melding: TAK-0361, TAK-0362): the customer sees the name and the amount, everything
- * behind it is internal. Closed it is one row, open it shows articles, hours, costs, situation and notes.
+ * One post of an Installatie quote (Melding: TAK-0361, TAK-0362): the customer sees the name and the amount. What is behind
+ * it is internal, except the articles without prices or hours after "Inhoud tonen aan klant" (Melding: TAK-0410). Closed it is one row, open it shows articles, hours, costs, situation and notes.
  */
 const line = defineModel<LineForm>('line', { required: true })
 
@@ -31,7 +31,13 @@ const toFill = computed(() => line.value.section === 'post' && post.value?.kind 
 /** From a template with choice fields: one row per combination (Melding: TAK-0367). */
 const combined = computed(() => (post.value?.choices.length ?? 0) > 0)
 const timeCounts = (part: PartForm): boolean => post.value !== null && countsTime(post.value, part)
+const contentsHint = computed(() => (post.value?.kind === 'werk'
+  ? 'De klant ziet hoeveelheid en eenheid bij de naam. Uren, prijzen en notities blijven intern.'
+  : 'De klant ziet aantal, eenheid en naam van de artikelen met een vinkje bij Tonen. Prijzen, uren, kosten en notities blijven intern.'))
 const typedAmount = computed(() => post.value !== null && post.value.amount.trim() !== '')
+/** What the rows leave open: labour that belongs to no row, and the difference with typed hours, a correction or a typed amount. */
+const otherLabour = computed(() => calc.value?.other_labour_cents ?? 0)
+const difference = computed(() => calc.value?.difference_cents ?? 0)
 const typedHours = computed(() => post.value !== null && post.value.expected.trim() !== '')
 /** The normal hours changed after the expected hours were typed. */
 const changedNormal = computed(() => {
@@ -190,9 +196,19 @@ function toggleLink(key: string): void {
       v-if="open"
       class="qt-post__body"
     >
-      <p class="qt-sub">
-        Alleen intern: de klant ziet niets van dit blok.
-      </p>
+      <div>
+        <label class="qt-check">
+          <input
+            v-model="post.show_contents"
+            type="checkbox"
+            role="switch"
+          >
+          Inhoud tonen aan klant
+        </label>
+        <p class="qt-sub">
+          {{ post.show_contents ? contentsHint : 'Alleen intern: de klant ziet niets van dit blok.' }}
+        </p>
+      </div>
       <QuoteCombinations
         v-if="combined"
         :line="line"
@@ -212,11 +228,24 @@ function toggleLink(key: string): void {
           :list="post.parts"
           :calc="calc?.parts[part.key]"
           :targets="targetsOf(part)"
+          :shown="post.show_contents"
           :timeless="!timeCounts(part)"
           :units="post.rows.find((row) => row.key === part.row)?.quantity"
           @remove="removePart(line, part.key)"
           @move="movePart(line, part, $event)"
         />
+        <p
+          v-if="otherLabour !== 0"
+          class="qt-sub"
+        >
+          Arbeid per eenheid of van gekoppelde regels {{ formatCents(otherLabour) }}
+        </p>
+        <p
+          v-if="difference !== 0"
+          class="qt-sub"
+        >
+          Afwijking verwacht/aangepast {{ difference > 0 ? '+' : '−' }} {{ formatCents(Math.abs(difference)) }}
+        </p>
       </component>
       <div
         v-if="!locked"

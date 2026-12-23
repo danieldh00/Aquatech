@@ -30,7 +30,7 @@ import './quotes.css'
  * the number of units makes a post of it. Article prices are looked up for the customer then, so they are not kept here.
  */
 
-interface TemplateForm { id: string | null; name: string; kind: PostKind; unit: string; minutes: string; amount: string; parts: PartForm[]; choices: Choice[]; time_choice: string | null }
+interface TemplateForm { id: string | null; name: string; kind: PostKind; unit: string; minutes: string; amount: string; parts: PartForm[]; choices: Choice[]; time_choice: string | null; show_contents: boolean }
 
 const templates = ref<InstallationTemplate[] | null>(null)
 const categories = ref<{ id: string; name: string }[]>([])
@@ -64,11 +64,12 @@ onMounted(async () => {
 
 function edit(template: InstallationTemplate | null, copy = false): void {
   form.value = template === null
-    ? { id: null, name: '', kind: 'materiaal_werk', unit: 'zone', minutes: '', amount: '', parts: [], choices: [], time_choice: null }
+    ? { id: null, name: '', kind: 'materiaal_werk', unit: 'zone', minutes: '', amount: '', parts: [], choices: [], time_choice: null, show_contents: false }
     : {
         id: copy ? null : template.id, name: copy ? `${template.name} (kopie)` : template.name, kind: template.kind, unit: template.unit,
         minutes: numberToInput(template.unit_minutes_hundredths), amount: centsToInput(template.unit_amount_cents), parts: template.parts.map(partForm),
         choices: template.choices.map((choice) => ({ ...choice, article_ids: [...choice.article_ids] })), time_choice: template.time_choice,
+        show_contents: template.show_contents,
       }
   submit.error.value = null
   submit.fieldErrors.value = {}
@@ -99,6 +100,7 @@ async function save(): Promise<void> {
     templates.value = await saveInstallationTemplate({
       id: current.id, name: current.name, kind: current.kind, unit: current.unit, unit_minutes_hundredths: inputToCents(current.minutes) ?? null,
       unit_amount_cents: current.choices.length > 0 ? null : (inputToCents(current.amount) ?? null), parts: partsToSend(current.parts), choices: current.choices, time_choice: current.time_choice,
+      show_contents: current.show_contents,
     })
   })
   if (!ok) return
@@ -276,6 +278,21 @@ function contentOf(template: InstallationTemplate): string {
         </UiField>
       </UiFormGrid>
 
+      <div>
+        <label class="qt-check">
+          <input
+            v-model="form.show_contents"
+            type="checkbox"
+            role="switch"
+            :disabled="!can('instellingen.bewerken')"
+          >
+          Inhoud tonen aan klant
+        </label>
+        <p class="qt-sub">
+          Zo begint een post van dit sjabloon op de offerte. De klant ziet dan aantal, eenheid en naam, nooit prijzen, uren of kosten.
+        </p>
+      </div>
+
       <TemplateChoices
         v-if="form.kind === 'materiaal_werk'"
         v-model:choices="form.choices"
@@ -358,6 +375,19 @@ function contentOf(template: InstallationTemplate): string {
             inputmode="decimal"
           />
         </UiField>
+        <label
+          v-if="form.show_contents && part.kind === 'artikel'"
+          class="qt-check"
+        >
+          <input
+            type="checkbox"
+            :checked="!part.hidden"
+            :aria-label="`${part.description} tonen aan de klant`"
+            :disabled="!can('instellingen.bewerken')"
+            @change="part.hidden = !part.hidden"
+          >
+          Tonen
+        </label>
         <UiButton
           v-if="can('instellingen.bewerken')"
           class="qt-line-remove"

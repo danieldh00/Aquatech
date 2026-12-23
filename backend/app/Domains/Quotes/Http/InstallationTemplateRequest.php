@@ -16,13 +16,14 @@ final class InstallationTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'template' => ['required', 'array:id,name,kind,unit,unit_minutes_hundredths,unit_amount_cents,parts,choices,time_choice'],
+            'template' => ['required', 'array:id,name,kind,unit,unit_minutes_hundredths,unit_amount_cents,parts,choices,time_choice,show_contents'],
             'template.id' => ['nullable', 'string', 'max:40'],
             'template.name' => ['required', 'string', 'max:120'],
             'template.kind' => ['required', Rule::in(['materiaal_werk', 'werk'])],
             'template.unit' => ['required', Rule::in(InstallationTemplates::UNITS)],
             'template.unit_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationInput::MAX_MINUTES],
             'template.unit_amount_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'template.show_contents' => ['nullable', 'boolean:strict'],
             ...QuoteRequest::partRules('template.parts', InstallationTemplates::MAX_PARTS),
             ...QuoteRequest::choiceRules('template'),
         ];

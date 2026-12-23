@@ -121,7 +121,7 @@ const { addressNote, customerHits, customerId, customerSearch, findAddress, form
       </p>
       <UiField
         v-slot="{ id: fieldId, describedBy }"
-        label="Adres van de klus"
+        label="Werkadres"
       >
         <UiTextarea
           :id="fieldId"

@@ -4,7 +4,7 @@ import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
 import { planDrawingSchema } from './plan-drawing'
-import { helperSchema, installationSchema, lineWorkShape, postCalcSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
+import { helperSchema, installationSchema, lineWorkShape, LOOSE_LABOUR_KEY, postCalcSchema, postContentSchema, QUOTE_KINDS, TRAVEL_KEY, type DraftInstallation, type Post, type QuoteKind } from './quote-installation'
 import { sensitiveNullable, sensitiveNumber } from './sensitive'
 
 /**
@@ -174,10 +174,14 @@ const previewSchema = z.object({
   vat: z.array(vatRowSchema),
   sections: z.array(sectionTotalSchema),
   deposit_amount_cents: sensitiveNumber(),
-  lines: z.array(z.object({ amount_cents: sensitiveNumber(), travel_share_cents: z.optional(z.int()), calc: z.optional(z.nullable(postCalcSchema)) })),
+  lines: z.array(z.object({ amount_cents: sensitiveNumber(), travel_share_cents: z.optional(z.int()), calc: z.optional(z.nullable(postCalcSchema)), contents: z._default(z.array(postContentSchema), []) })),
   installation: z.optional(z.nullable(installationSchema)),
 })
 export type QuotePreview = z.infer<typeof previewSchema>
+
+/** The preview of the customer page: a line has no amount when the quote shows only the total. */
+const publicPreviewSchema = z.extend(previewSchema, { lines: z.array(z.object({ amount_cents: sensitiveNullable(z.int()) })) })
+export type PublicQuotePreview = z.infer<typeof publicPreviewSchema>
 
 const mailDraftSchema = z.object({ to: z.nullable(z.string()), subject: z.string(), text: z.string() })
 export type MailDraft = z.infer<typeof mailDraftSchema>
@@ -572,7 +576,7 @@ export function draftOf(quote: Quote): Draft {
     layout: quote.layout,
     deposit: { ...quote.deposit },
     // The line for travel costs is made by the server; the prices here are the ones before the share of the travel costs.
-    lines: quote.lines.filter((line) => line.key !== TRAVEL_KEY).map((line) => ({
+    lines: quote.lines.filter((line) => line.key !== TRAVEL_KEY && line.key !== LOOSE_LABOUR_KEY).map((line) => ({
       key: line.key,
       article_id: line.article_id,
       code: line.code,
@@ -616,11 +620,13 @@ const publicLineSchema = z.object({
   vat_rate: z.int(),
   optional: z.boolean(),
   selected: z.boolean(),
+  contents: z._default(z.array(postContentSchema), []),
 })
 export type PublicLine = z.infer<typeof publicLineSchema>
 
 export const publicQuoteSchema = z.object({
   number: z.string(),
+  kind: z.optional(z.string()),
   title: z.nullable(z.string()),
   status: z.string(),
   status_label: z.string(),
@@ -678,7 +684,7 @@ export interface RespondInput {
 /** Where the page of a quote gets and sends its data: the public link (token) or Mijn portaal (signed in, ADR 0083). */
 export interface QuoteSource {
   load(): Promise<PublicQuote>
-  preview(options: string[]): Promise<QuotePreview>
+  preview(options: string[]): Promise<PublicQuotePreview>
   respond(input: RespondInput): Promise<PublicQuote>
   pdf(): Promise<{ blob: Blob; filename: string }>
 }
@@ -694,8 +700,8 @@ export function fetchPublicQuote(token: string, client: ApiClient = api): Promis
   return client.request('/api/public/quote', { schema: publicQuoteSchema, headers: tokenHeader(token) })
 }
 
-export function previewPublicQuote(token: string, options: string[], client: ApiClient = api): Promise<QuotePreview> {
-  return client.request('/api/public/quote/preview', { method: 'POST', body: { options }, schema: previewSchema, headers: tokenHeader(token) })
+export function previewPublicQuote(token: string, options: string[], client: ApiClient = api): Promise<PublicQuotePreview> {
+  return client.request('/api/public/quote/preview', { method: 'POST', body: { options }, schema: publicPreviewSchema, headers: tokenHeader(token) })
 }
 
 export function respondPublicQuote(token: string, input: RespondInput, client: ApiClient = api): Promise<PublicQuote> {
@@ -711,7 +717,7 @@ export function portalQuoteSource(id: string, client: ApiClient = api): QuoteSou
   const path = `/api/portal/quotes/${encodeURIComponent(id)}`
   return {
     load: () => client.request(path, { schema: publicQuoteSchema }),
-    preview: (options) => client.request(`${path}/preview`, { method: 'POST', body: { options }, schema: previewSchema }),
+    preview: (options) => client.request(`${path}/preview`, { method: 'POST', body: { options }, schema: publicPreviewSchema }),
     respond: (input) => client.request(`${path}/respond`, { method: 'POST', body: input, schema: publicQuoteSchema }),
     pdf: () => client.download(`${path}/pdf`),
   }

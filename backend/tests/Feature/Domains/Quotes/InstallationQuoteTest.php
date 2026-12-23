@@ -14,12 +14,15 @@ use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Support\FakesPdok;
+use Tests\Support\PdfText;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -29,6 +32,7 @@ use Tests\TestCase;
 final class InstallationQuoteTest extends TestCase
 {
     use FakesPdok;
+    use RecordsApiContract;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -104,6 +108,99 @@ final class InstallationQuoteTest extends TestCase
         $this->putJson($url, ['minutes_hundredths' => -1])->assertUnprocessable();
         $this->putJson('/api/quotes/article-times/'.Str::uuid()->toString(), ['minutes_hundredths' => 1])->assertNotFound();
         $this->actingAs(User::factory()->withRights('offertes.volledig')->create())->putJson($url, ['minutes_hundredths' => 1])->assertForbidden();
+    }
+
+    public function test_a_loose_material_line_with_a_time_brings_its_labour_once(): void
+    {
+        $this->beheer();
+        $this->settings(['hourly_rate_cents' => 5500, 'hourly_cost_cents' => 4000]);
+        $flow = $this->article('PRESS.13A', 5000, ['install_minutes_hundredths' => 2500]);
+        $loose = [...$this->material($flow, '1', 'a'), 'unit_price_cents' => 8292];
+
+        // 25 minutes at 55,00 is 22,92, on top of the material, and it counts in the hours.
+        $this->postJson('/api/quotes/preview', $this->draft([$loose]))->assertOk()->assertJsonPath('excl_cents', 8292 + 2292)
+            ->assertJsonPath('installation.result.loose', ['amount_cents' => 2292, 'minutes_hundredths' => 2500])
+            ->assertJsonPath('installation.result.normal_minutes_hundredths', 2500)->assertJsonPath('installation.result.expected_minutes_hundredths', 2500)->assertJsonPath('installation.result.labour_cents', 2292);
+        $this->postJson('/api/quotes/preview', $this->draft([$loose], ['correction_bp' => 1000]))->assertOk()->assertJsonPath('excl_cents', 8292 + 2292 + 229);
+
+        // Spread travel costs are in the amount that is shown, as in what the customer reads.
+        $spread = $this->postJson('/api/quotes/preview', $this->draft([$loose], ['travel' => ['mode' => 'verdelen', 'km_hundredths' => 5000, 'minutes_hundredths' => 6000]]))->assertOk();
+        $shown = $spread->json('installation.result.loose.amount_cents');
+        $material = $spread->json('lines.0.amount_cents');
+        $this->assertIsInt($shown);
+        $this->assertIsInt($material);
+        $this->assertGreaterThan(2292, $shown);
+        $spread->assertJsonPath('excl_cents', $material + $shown);
+
+        // Never twice: a labour post that links the line, or hours typed for the whole job, take its place.
+        $labour = ['description' => 'Montage', 'quantity' => '1', 'unit_price_cents' => 0, 'vat_rate' => 21, 'section' => 'arbeid'];
+        $this->postJson('/api/quotes/preview', $this->draft([$loose, [...$labour, 'post' => ['kind' => 'werk', 'links' => ['a']]]]))->assertOk()
+            ->assertJsonPath('excl_cents', 8292 + 2292)->assertJsonPath('installation.result.loose', null)->assertJsonPath('installation.result.normal_minutes_hundredths', 2500);
+        $this->postJson('/api/quotes/preview', $this->draft([$loose, [...$labour, 'unit' => 'uur', 'quantity' => '2', 'unit_price_cents' => 5500]]))->assertOk()
+            ->assertJsonPath('excl_cents', 8292 + 11000)->assertJsonPath('installation.result.loose', null);
+        // An hour line the customer may decline does not take its place.
+        $this->postJson('/api/quotes/preview', $this->draft([$loose, [...$labour, 'unit' => 'uur', 'quantity' => '2', 'unit_price_cents' => 5500, 'optional' => true, 'selected' => false]]))->assertOk()
+            ->assertJsonPath('excl_cents', 8292 + 2292);
+        $this->postJson('/api/quotes/preview', [...$this->draft([$loose]), 'kind' => 'handel'])->assertOk()->assertJsonPath('excl_cents', 8292);
+
+        // Saved it is an ordinary line, and saving again does not add another.
+        $made = $this->postJson('/api/quotes', $this->draft([$loose]))->assertCreated()->assertJsonCount(2, 'lines')->assertJsonPath('lines.1.description', 'Arbeid')->assertJsonPath('lines.1.amount_cents', 2292);
+        $id = $this->id($made);
+        $sent = $made->json('lines');
+        $this->assertIsArray($sent);
+        $this->putJson('/api/quotes/'.$id, $this->draft([$loose, ['key' => 'arbeid-materiaal', 'description' => 'Arbeid', 'quantity' => '1', 'unit_price_cents' => 2292, 'vat_rate' => 21, 'section' => 'arbeid', 'post' => ['kind' => 'werk']]]))->assertOk()
+            ->assertJsonCount(2, 'lines')->assertJsonPath('excl_cents', 8292 + 2292);
+        $this->assertStringNotContainsString('minutes', $this->publicText($id));
+
+        // The hours go to the work order as planned hours.
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $source = app(QuoteWorkOrderSource::class)->forWorkOrder($id);
+        $this->assertSame([null, 2500], array_map(static fn (array $line): ?int => $line['post']['expected_minutes'] ?? null, $source['lines'] ?? []));
+    }
+
+    public function test_the_customer_never_pays_the_labour_of_an_option_that_is_declined(): void
+    {
+        $this->beheer();
+        $this->settings(['hourly_rate_cents' => 5500]);
+        $fixed = [...$this->material($this->article('VAST.1', 100, ['install_minutes_hundredths' => 2500]), '1', 'a'), 'unit_price_cents' => 1000];
+        $option = [...$this->material($this->article('OPTIE.1', 100, ['install_minutes_hundredths' => 6000]), '1', 'b'), 'unit_price_cents' => 3000, 'optional' => true, 'selected' => true];
+        $id = $this->id($this->postJson('/api/quotes', $this->draft([$fixed, $option]))->assertCreated()->assertJsonPath('excl_cents', 1000 + 3000 + 2292));
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+        $token = ['X-Offerte-Token' => substr($url, (int) strpos($url, '#t=') + 3)];
+        $version = $this->getJson('/api/public/quote', $token)->assertOk()->json('version');
+        $signature = 'data:image/png;base64,'.base64_encode((string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true).str_repeat('x', 200));
+        $this->postJson('/api/public/quote/respond', ['answer' => 'akkoord', 'name' => 'Jan Tuin', 'terms' => true, 'signature' => $signature, 'options' => [], 'version' => $version], $token)->assertOk();
+        $this->actingAs(User::factory()->withRights('beheer')->create())->getJson('/api/quotes/'.$id)->assertOk()
+            ->assertJsonPath('excl_cents', 1000 + 2292)->assertJsonPath('installation.result.loose.amount_cents', 2292);
+    }
+
+    public function test_every_part_of_a_post_shows_its_labour_and_the_parts_add_up_to_the_post(): void
+    {
+        $this->beheer();
+        $this->settings(['hourly_rate_cents' => 5500]);
+        $part = static fn (string $key, int $price, int $minutes): array => ['key' => $key, 'kind' => 'artikel', 'description' => $key, 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => $price, 'minutes_hundredths' => $minutes, 'time_manual' => true];
+        $post = ['kind' => 'materiaal_werk', 'parts' => [$part('pomp', 8292, 2500), $part('koppeling', 330, 500)]];
+        $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Afslag vervangen', $post)]))->assertOk()->assertJsonPath('lines.0.amount_cents', 11372)
+            ->assertJsonPath('lines.0.calc.parts.pomp.labour_cents', 2292)->assertJsonPath('lines.0.calc.parts.koppeling.labour_cents', 458)->assertJsonPath('lines.0.calc.other_labour_cents', 0)
+            ->assertJsonPath('lines.0.calc.parts.pomp.total_cents', 10584)->assertJsonPath('lines.0.calc.parts.koppeling.total_cents', 788)->assertJsonPath('lines.0.calc.difference_cents', 0);
+        // Typed hours, the correction and a typed amount are the difference, so everything adds up to the post.
+        $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Afslag', [...$post, 'expected_minutes_hundredths' => 6000])], ['correction_bp' => 1000]))->assertOk()
+            ->assertJsonPath('lines.0.amount_cents', 8622 + 5500 + 550)->assertJsonPath('lines.0.calc.difference_cents', 8622 + 6050 - 11372);
+        $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Afslag', [...$post, 'amount_cents' => 12000])]))->assertOk()->assertJsonPath('lines.0.calc.difference_cents', 628);
+        // With a time per unit the times of the articles do not count: that labour belongs to no part.
+        $this->postJson('/api/quotes/preview', $this->draft([$this->postLine('Zone', [...$post, 'quantity' => '2', 'unit_minutes_hundredths' => 6000])]))->assertOk()
+            ->assertJsonPath('lines.0.calc.parts.pomp.labour_cents', 0)->assertJsonPath('lines.0.calc.other_labour_cents', 11000);
+    }
+
+    public function test_the_stock_of_an_article_is_for_who_may_see_stock(): void
+    {
+        $this->beheer();
+        $article = $this->article('PRESS.13A');
+        $ask = fn (): TestResponse => $this->postJson('/api/quotes/article-facts', ['article_ids' => [$article->id], 'kind' => 'installatie'])->assertOk();
+        $ask()->assertJsonPath('data.0.stock', 0);
+        $this->actingAs(User::factory()->withRights('offertes.inzien')->create());
+        $ask()->assertJsonPath('data.0.stock', null);
     }
 
     public function test_the_correction_on_labour_leaves_typed_amounts_alone(): void
@@ -361,6 +458,133 @@ final class InstallationQuoteTest extends TestCase
         // Post 400,00 + 240,00 + 50,00; travel 1 day: 50,00 + 1 h x 40,00.
         $this->postJson('/api/quotes/margin', $draft)->assertOk()->assertJsonPath('lines.0.margin.cost_cents', 69000)
             ->assertJsonPath('travel_cost_cents', 9000)->assertJsonPath('cost_cents', 78000)->assertJsonPath('margin_cents', 112000 - 78000);
+    }
+
+    public function test_contract_of_an_installation_quote_for_its_screen(): void
+    {
+        $this->beheer()->forceFill(['name' => 'Beheerder'])->save();
+        $line = [...$this->postLine('Pomp plaatsen', ['kind' => 'materiaal_werk', 'show_contents' => true, 'parts' => [
+            ['key' => 'part-1', 'kind' => 'artikel', 'code' => 'POMP.1', 'description' => 'Pomp 230V', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 34567, 'minutes_hundredths' => 1234],
+            ['key' => 'part-2', 'kind' => 'kosten', 'description' => 'Minikraan', 'quantity' => '1', 'unit_price_cents' => 15000],
+        ]]), 'key' => 'line-1'];
+        $this->assertContract('quote-installation-preview', $this->postJson('/api/quotes/preview', $this->draft([$line])));
+        $this->assertContract('quote-installation-created', $this->postJson('/api/quotes', $this->draft([$line])));
+    }
+
+    public function test_the_customer_reads_the_contents_of_a_post_only_when_they_are_shown_and_never_a_price(): void
+    {
+        $this->beheer();
+        $pump = $this->article('POMP.1');
+        $pipe = $this->article('PE.25');
+        $part = static fn (Article $article, string $name, string $quantity, string $unit, array $more = []): array => [
+            'kind' => 'artikel', 'article_id' => $article->id, 'code' => $article->code, 'description' => $name, 'quantity' => $quantity, 'unit' => $unit, 'unit_price_cents' => 34567, 'minutes_hundredths' => 1234, 'note' => 'let op', ...$more,
+        ];
+        $post = ['kind' => 'materiaal_werk', 'expected_minutes_hundredths' => 36000, 'parts' => [
+            $part($pump, 'Pomp 230V', '1', 'st'), $part($pipe, 'Leiding 25 mm', '2,5', 'm'), $part($pipe, 'Leiding 25 mm', '1', 'm'), $part($pump, 'Fittingen', '6', 'st', ['article_id' => null, 'code' => null, 'hidden' => true]),
+            ['kind' => 'kosten', 'description' => 'Minikraan', 'quantity' => '1', 'unit_price_cents' => 15000], ['kind' => 'arbeid', 'description' => 'Inregelen', 'quantity' => '1', 'minutes_hundredths' => 6000],
+        ]];
+        $work = ['kind' => 'werk', 'quantity' => '40', 'unit' => 'm', 'expected_minutes_hundredths' => 48000, 'show_contents' => true];
+        $lines = [$this->postLine('Pomp plaatsen', [...$post, 'show_contents' => true]), $this->postLine('Sleuven maken', $work), $this->postLine('Extra uren', [...$work, 'unit' => 'uur']), $this->postLine('Stil', $post)];
+        $shown = [['quantity' => '1', 'unit' => 'st', 'name' => 'Pomp 230V'], ['quantity' => '3.5', 'unit' => 'm', 'name' => 'Leiding 25 mm']];
+
+        $this->postJson('/api/quotes/preview', $this->draft($lines))->assertOk()->assertJsonPath('lines.0.contents', $shown);
+        // Also with only a total: what is in it, still without a price per line.
+        $made = $this->postJson('/api/quotes', [...$this->draft($lines), 'layout' => 'totaal'])->assertCreated()->assertJsonPath('lines.0.contents', $shown)
+            ->assertJsonPath('lines.0.post.show_contents', true)->assertJsonPath('lines.0.post.parts.3.hidden', true)->assertJsonPath('lines.3.post.show_contents', false);
+        $id = $this->id($made);
+        $public = $this->publicText($id);
+        foreach ([$shown, [['quantity' => '40', 'unit' => 'm', 'name' => 'Sleuven maken']]] as $contents) {
+            $this->assertStringContainsString('"contents":'.json_encode($contents), $public);
+        }
+        $this->assertSame(2, substr_count($public, '"contents":[]'));
+        $pdf = PdfText::of((string) $this->get('/api/quotes/'.$id.'/pdf')->assertOk()->getContent());
+        $this->assertStringContainsString('1 st Pomp 230V', $pdf);
+        $this->assertStringContainsString('3,5 m Leiding 25 mm', $pdf);
+
+        // The invoice names it under the post, as text without an amount.
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $invoice = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoice);
+        $detail = $this->getJson('/api/invoices/'.$invoice)->assertOk()->assertJsonPath('excl_cents', $made->json('excl_cents'));
+        $this->assertSame(['Pomp plaatsen', '– 1 st Pomp 230V', '– 3,5 m Leiding 25 mm', 'Sleuven maken', '– 40 m Sleuven maken', 'Extra uren', 'Stil'], $detail->json('lines.*.description'));
+        $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
+        $paper = PdfText::of((string) $this->get('/api/invoices/'.$invoice.'/pdf')->assertOk()->getContent());
+        foreach ([$public, $pdf, $paper] as $text) {
+            foreach (['Fittingen', 'Minikraan', 'Inregelen', 'let op', '345,67', '34567', 'minutes', '"post":', '"calc":'] as $hidden) {
+                $this->assertStringNotContainsString($hidden, $text);
+            }
+        }
+    }
+
+    public function test_the_final_invoice_of_the_work_order_names_the_contents_too(): void
+    {
+        $this->beheer();
+        $line = $this->postLine('Pomp plaatsen', ['kind' => 'materiaal_werk', 'show_contents' => true, 'amount_cents' => 50000, 'parts' => [['kind' => 'artikel', 'description' => 'Pomp 230V', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 100]]]);
+        $id = $this->id($this->postJson('/api/quotes', $this->draft([$line]))->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $final = app(QuoteWorkOrderSource::class)->finalInvoiceDraft($id);
+        $this->assertSame(['Pomp plaatsen', '– 1 st Pomp 230V'], array_column($final['draft']['lines'] ?? [], 'description'));
+    }
+
+    public function test_showing_the_contents_changes_the_version_the_customer_accepts(): void
+    {
+        $this->beheer();
+        $post = ['kind' => 'materiaal_werk', 'amount_cents' => 50000, 'parts' => [['key' => 'a', 'kind' => 'artikel', 'description' => 'Pomp 230V', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 100]]];
+        $line = ['key' => 'pomp', ...$this->postLine('Pomp plaatsen', $post)];
+        $id = $this->id($this->postJson('/api/quotes', $this->draft([$line]))->assertCreated());
+        $version = fn (): mixed => (new Collection((array) json_decode($this->publicText($id), true)))->get('version');
+        $this->putJson('/api/quotes/'.$id, $this->draft([$line]))->assertOk();
+        $plain = $version();
+        $this->putJson('/api/quotes/'.$id, $this->draft([[...$line, 'post' => [...$post, 'show_contents' => true]]]))->assertOk();
+        $this->assertNotSame($plain, $version());
+        $this->putJson('/api/quotes/'.$id, $this->draft([$line]))->assertOk();
+        $this->assertSame($plain, $version());
+    }
+
+    public function test_a_template_hands_its_choice_to_show_the_contents_to_the_post(): void
+    {
+        $this->beheer();
+        $template = ['id' => 'pomp-plaatsen', 'name' => 'Pomp plaatsen', 'kind' => 'materiaal_werk', 'unit' => 'stuk', 'show_contents' => true, 'parts' => [['key' => 'klein', 'kind' => 'artikel', 'description' => 'Fittingen', 'quantity' => '6', 'hidden' => true]]];
+        $list = $this->putJson('/api/quotes/installation-templates', ['template' => $template])->assertOk()->json('templates');
+        $this->assertIsArray($list);
+        $this->assertSame(true, array_column($list, 'show_contents', 'id')['pomp-plaatsen'] ?? null);
+        $this->postJson('/api/quotes/installation-templates/pomp-plaatsen/post', ['quantity' => '1'])->assertOk()
+            ->assertJsonPath('post.show_contents', true)->assertJsonPath('post.parts.0.hidden', true);
+    }
+
+    public function test_the_address_is_a_work_address_on_an_installation_quote_only(): void
+    {
+        $this->beheer();
+        $pipe = $this->article('PE.25');
+        $draft = [...$this->draft([$this->material($pipe, '1', 'a')]), 'delivery_same' => false, 'delivery_address' => "Hoofdstraat 1\n8071 AB Nunspeet"];
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+        $pdf = fn (): string => PdfText::of((string) $this->get('/api/quotes/'.$id.'/pdf')->assertOk()->getContent());
+        $this->assertStringContainsString('Werkadres', $pdf());
+        $this->assertStringNotContainsString('Afleveradres', $pdf());
+        $this->assertStringContainsString('"kind":"installatie"', $this->publicText($id));
+
+        $this->putJson('/api/quotes/'.$id, [...$draft, 'kind' => 'handel'])->assertOk()->assertJsonPath('delivery_address', $draft['delivery_address']);
+        $this->assertStringContainsString('Afleveradres', $pdf());
+        $this->assertStringNotContainsString('Werkadres', $pdf());
+    }
+
+    public function test_the_categories_of_a_template_stand_in_the_order_of_the_tree(): void
+    {
+        $this->beheer();
+        $make = static function (string $name, int $sort, ?Category $parent = null): Category {
+            $category = new Category;
+            $category->forceFill(['name' => $name, 'level' => $parent === null ? 1 : $parent->level + 1, 'sort' => $sort, 'parent_id' => $parent?->id])->save();
+
+            return $category;
+        };
+        $second = $make('Aansluiting', 2);
+        $first = $make('Sproeiers', 1);
+        $make('Pop-up', 2, $first);
+        $make('Turbine', 1, $first);
+        $make('Koppeling', 1, $second);
+
+        $this->assertSame(['Sproeiers', 'Sproeiers > Turbine', 'Sproeiers > Pop-up', 'Aansluiting', 'Aansluiting > Koppeling'],
+            $this->getJson('/api/quotes/installation-templates')->assertOk()->json('categories.*.name'));
     }
 
     /**

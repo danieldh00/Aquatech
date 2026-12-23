@@ -16,7 +16,7 @@ const customerLines = computed(() => {
   const customer = props.workOrder.customer
   const contact = customer.contact ?? ''
   const phone = customer.phone ?? ''
-  return [customer.name ?? '', contact !== '' ? `T.a.v. ${contact}` : '', customer.address ?? '', phone !== '' ? `Tel. ${phone}` : ''].filter((line) => line !== '')
+  return [customer.name ?? '', contact !== '' ? `T.a.v. ${contact}` : '', (customer.address ?? '') === '' ? '' : `Werkadres: ${customer.address ?? ''}`, phone !== '' ? `Tel. ${phone}` : ''].filter((line) => line !== '')
 })
 
 const designLine = computed(() => {
@@ -90,7 +90,7 @@ function hoursText(value: number | null): string {
       </table>
     </header>
 
-    <h2>Klant en adres</h2>
+    <h2>Klant en werkadres</h2>
     <p class="wo-print__text">
       {{ customerLines.length > 0 ? customerLines.join('\n') : '–' }}
     </p>

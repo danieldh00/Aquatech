@@ -7,6 +7,7 @@ use App\Domains\Quotes\Installation\ArticleFacts;
 use App\Domains\Quotes\Installation\InstallationChoices;
 use App\Domains\Quotes\Installation\InstallationTemplates;
 use App\Domains\Quotes\QuoteData;
+use App\Domains\Team\SensitiveData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -43,7 +44,7 @@ final class InstallationTemplatesController
 
     public function save(InstallationTemplateRequest $request, InstallationTemplates $templates, AuditLog $audit): JsonResponse
     {
-        $saved = $templates->save($request->template());
+        $saved = $templates->save($request->template(), keepPrices: SensitiveData::hides(SensitiveData::PROJECT, $request->user()));
         if ($saved === null) {
             throw ValidationException::withMessages(['template.name' => 'Er is al een sjabloon met deze naam, of de lijst is vol (hoogstens '.InstallationTemplates::MAX_TEMPLATES.').']);
         }
@@ -69,7 +70,7 @@ final class InstallationTemplatesController
             'id' => $template['id'], 'name' => $template['name'], 'kind' => $template['kind'], 'unit' => $template['unit'],
             'unit_minutes_hundredths' => $template['unit_minutes_hundredths'], 'unit_amount_cents' => $template['unit_amount_cents'],
             'parts' => array_map(QuoteData::part(...), $template['parts']),
-            'choices' => $template['choices'], 'time_choice' => $template['time_choice'],
+            'choices' => $template['choices'], 'time_choice' => $template['time_choice'], 'show_contents' => $template['show_contents'],
         ], $templates->all()), 'categories' => $this->choices->categories()]))->header('Cache-Control', 'no-store');
     }
 }
