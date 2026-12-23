@@ -26,6 +26,12 @@ export default defineConfigWithVueTs(
     },
   },
   {
+    // Questions go in the app's own dialog: askConfirm and askText in src/components/ui/ask-confirm.ts (Melding: TAK-0453).
+    name: 'app/no-browser-dialogs',
+    files: ['src/**/*.{vue,ts}'],
+    rules: { 'no-alert': 'error' },
+  },
+  {
     // Baseline (Melding: TAK-0308): the files below had findings when the a11y lint was added. They are not fixed here
     // because that changes the DOM; fix a file and remove it from this list. New files are checked in full.
     name: 'app/a11y-baseline',

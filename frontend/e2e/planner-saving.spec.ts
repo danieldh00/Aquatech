@@ -26,7 +26,8 @@ interface PlannerApp {
   undo: () => void
   checkpoint: () => void
   commit: () => void
-  calibrate: (measured: number) => void
+  calibrate: (measured: number) => Promise<void>
+  makeConcept: () => Promise<void>
   makeQuote: () => Promise<void>
 }
 type PlannerWindow = Window & { App: PlannerApp }
@@ -79,6 +80,24 @@ const rename = (page: Page, name: string) => page.evaluate((value) => { const { 
 const sync = (page: Page) => page.evaluate(() => (window as unknown as PlannerWindow).App._sync())
 const state = (page: Page) => page.evaluate(() => { const { state: plan } = (window as unknown as PlannerWindow).App; return { id: plan.serverId, revision: plan.serverRevision, name: plan.meta.name, areas: plan.areas.map((area) => area.name), background: plan.background ?? null } })
 
+/** The open question of the planner, in the app's own dialog (Melding: TAK-0453). */
+const question = (page: Page) => page.locator('dialog[open]')
+const press = (page: Page, name: string) => question(page).getByRole('button', { name, exact: true }).click()
+
+/** No question may come up, in the app's dialog or in a browser window. */
+async function watchQuestions(page: Page): Promise<() => Promise<number>> {
+  let windows = 0
+  page.on('dialog', (dialog) => { windows++; void dialog.dismiss() })
+  await page.evaluate(() => {
+    const seen = window as unknown as { questions: number }
+    seen.questions = 0
+    new MutationObserver((changes) => {
+      for (const change of changes) for (const node of change.addedNodes) if (node instanceof HTMLElement && node.querySelector('dialog') !== null) seen.questions++
+    }).observe(document.body, { childList: true })
+  })
+  return async () => windows + await page.evaluate(() => (window as unknown as { questions: number }).questions)
+}
+
 test('an old local copy without own changes gives way to the newer plan on the server', async ({ page }) => {
   const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Van de pc') } })
   await open(page, planA)
@@ -96,16 +115,18 @@ test('own changes on an older version are kept as a copy, or dropped when the us
   await open(page, planA)
   await rename(page, 'Mijn versie')
   server.plans[planA] = { revision: 2, data: drawing('Van de tablet') }
-  page.once('dialog', (dialog) => { void dialog.accept() })
-  expect(await sync(page)).toBe(true)
+  const kept = sync(page)
+  await press(page, 'Mijn versie als kopie bewaren')
+  expect(await kept).toBe(true)
   expect(server.plans[planA].data.meta.name).toBe('Van de tablet')
   expect(await state(page)).toMatchObject({ id: created, name: 'Mijn versie (kopie)' })
 
   await open(page, planA)
   await rename(page, 'Weer anders')
   server.plans[planA] = { revision: 3, data: drawing('Nog nieuwer') }
-  page.once('dialog', (dialog) => { void dialog.dismiss() })
-  await sync(page)
+  const dropped = sync(page)
+  await press(page, 'Nieuwste versie openen')
+  await dropped
   expect(await state(page)).toMatchObject({ id: planA, revision: 3, name: 'Nog nieuwer' })
   expect(server.plans[planA].data.meta.name).toBe('Nog nieuwer')
 })
@@ -113,15 +134,14 @@ test('own changes on an older version are kept as a copy, or dropped when the us
 test('an own save whose answer got lost is no change by someone else', async ({ page }) => {
   const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
   const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
-  let dialogs = 0
-  page.on('dialog', (dialog) => { dialogs++; void dialog.dismiss() })
   await open(page, planA)
+  const questions = await watchQuestions(page)
   server.loseAnswer = true
   await rename(page, 'Plan A2')
   expect(await sync(page)).toBe(false)
   server.loseAnswer = false
   expect(await sync(page)).toBe(true)
-  expect(dialogs).toBe(0)
+  expect(await questions()).toBe(0)
   expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Plan A2' })
   await expect(page.locator('#save-state')).toHaveText('Bewaard')
   expect(server.writes).toEqual(['PUT Plan A2'])
@@ -138,7 +158,7 @@ test('an own save whose answer got lost is no change by someone else', async ({ 
   server.offline = false
   await rename(page, 'Plan A4')
   expect(await sync(page)).toBe(true)
-  expect(dialogs).toBe(0)
+  expect(await questions()).toBe(0)
   expect(server.writes).toEqual(['PUT Plan A2', 'PUT Plan A3', 'PUT Plan A4'])
   expect(await state(page)).toMatchObject({ id: planA, revision: 4, name: 'Plan A4' })
 
@@ -149,7 +169,7 @@ test('an own save whose answer got lost is no change by someone else', async ({ 
   server.loseAnswer = false
   await rename(page, 'Plan A6')
   expect(await sync(page)).toBe(true)
-  expect(dialogs).toBe(0)
+  expect(await questions()).toBe(0)
   expect(await state(page)).toMatchObject({ id: planA, revision: 6, name: 'Plan A6' })
 })
 
@@ -169,58 +189,57 @@ test('a save that is still running stays with its own plan', async ({ page }) =>
 /** Melding: TAK-0448: switching plans waits for the save, and asks when the save fails. */
 test('a change that cannot be saved is never lost by switching plans without a question', async ({ page }) => {
   const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') }, [planB]: { revision: 1, data: drawing('Plan B', 'Voortuin') } })
-  const questions: string[] = []
-  let answer = false
-  page.on('dialog', (dialog) => { questions.push(dialog.message()); void (answer ? dialog.accept() : dialog.dismiss()) })
   const startNew = () => page.evaluate(() => (window as unknown as PlannerWindow).App.newProject())
   await open(page, planA)
 
   server.offline = true
   await rename(page, 'Plan A2')
-  await startNew()
-  await open(page, planB)
-  expect(questions).toHaveLength(2)
-  expect(questions[0]).toContain('De laatste wijzigingen in "Plan A2" konden niet worden bewaard')
+  const first = startNew()
+  await expect(question(page)).toContainText('De laatste wijzigingen in "Plan A2" konden niet worden bewaard')
+  await press(page, 'Annuleren')
+  await first
+  const second = open(page, planB)
+  await press(page, 'Annuleren')
+  await second
   expect(await state(page)).toMatchObject({ id: planA, name: 'Plan A2' })
 
   // The connection is back: the change goes along without a question.
   server.offline = false
+  const questions = await watchQuestions(page)
   await open(page, planB)
-  expect(questions).toHaveLength(2)
+  expect(await questions()).toBe(0)
   expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
   expect(await state(page)).toMatchObject({ id: planB, areas: ['Voortuin'] })
 
   server.offline = true
   await rename(page, 'Plan B2')
-  answer = true
-  await startNew()
-  expect(questions).toHaveLength(3)
+  const third = startNew()
+  await press(page, 'Doorgaan')
+  await third
+  expect(await questions()).toBe(1)
   expect(await state(page)).toMatchObject({ id: null, areas: [] })
 })
 
 test('reading the conflict question for a long time gives no second, wrong question', async ({ page }) => {
   const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
   await open(page, planA)
-  const questions: string[] = []
-  page.on('dialog', (dialog) => {
-    questions.push(dialog.message())
-    // Longer than the 10 seconds the planner waits for a save; saving the copy then takes a moment as well.
-    server.hold = new Promise((resolve) => { setTimeout(resolve, 11_000) })
-    setTimeout(() => { void dialog.accept() }, 10_300)
-  })
+  const questions = await watchQuestions(page)
   server.plans[planA] = { revision: 2, data: drawing('Van een ander') }
   await rename(page, 'Plan A2')
-  await page.evaluate(() => (window as unknown as PlannerWindow).App.newProject())
-  expect(questions).toHaveLength(1)
-  expect(questions[0]).toContain('intussen ergens anders gewijzigd')
+  const started = page.evaluate(() => (window as unknown as PlannerWindow).App.newProject())
+  await expect(question(page)).toContainText('intussen ergens anders gewijzigd')
+  // Longer than the 10 seconds the planner waits for a save; saving the copy then takes a moment as well.
+  await page.waitForTimeout(10_300)
+  server.hold = new Promise((resolve) => { setTimeout(resolve, 700) })
+  await press(page, 'Mijn versie als kopie bewaren')
+  await started
+  expect(await questions()).toBe(1)
   expect(server.plans[created]?.data.meta.name).toBe('Plan A2 (kopie)')
   expect(await state(page)).toMatchObject({ id: null, areas: [] })
 })
 
 test('a plan opened from the list never pushes out the unsaved draft in this browser', async ({ page }) => {
   const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') }, [planB]: { revision: 1, data: drawing('Plan B', 'Voortuin') } })
-  let dialogs = 0
-  page.on('dialog', (dialog) => { dialogs++; void dialog.dismiss() })
   await open(page, planA)
   server.offline = true
   await rename(page, 'Plan A2')
@@ -231,7 +250,7 @@ test('a plan opened from the list never pushes out the unsaved draft in this bro
   await expect(page.locator('#steps')).not.toBeEmpty()
   await expect.poll(async () => (await state(page)).id).toBe(planB)
   expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
-  expect(dialogs).toBe(0)
+  await expect(question(page)).toHaveCount(0)
 
   // The same plan as the draft: the draft with the newest changes stays.
   server.offline = true
@@ -277,11 +296,124 @@ test('undo of a calibration puts the background back too', async ({ page }) => {
   const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
   await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
   await open(page, planA)
-  page.on('dialog', (dialog) => { void dialog.accept(dialog.type() === 'prompt' ? '20' : undefined) })
-  await page.evaluate(() => { (window as unknown as PlannerWindow).App.calibrate(10) })
+  const scaled = page.evaluate(() => (window as unknown as PlannerWindow).App.calibrate(10))
+  await question(page).getByLabel('Werkelijke lengte in meters').fill('20')
+  await page.keyboard.press('Enter')
+  await press(page, 'Meeschalen')
+  await scaled
   expect((await state(page)).background).toMatchObject({ x: 4, scale: 1 })
   await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
   expect((await state(page)).background).toMatchObject({ x: 2, y: 3, scale: 0.5 })
+})
+
+test('"Alleen de ondergrond" leaves the drawing, and cancelling the length changes nothing', async ({ page }) => {
+  const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
+  await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
+  await open(page, planA)
+  const corner = () => page.evaluate(() => (window as unknown as { App: { state: { areas: { pts: { x: number }[] }[] } } }).App.state.areas[0]?.pts[1]?.x)
+  const calibrate = () => page.evaluate(() => (window as unknown as PlannerWindow).App.calibrate(10))
+  const cancelled = calibrate()
+  await press(page, 'Annuleren')
+  await cancelled
+  expect((await state(page)).background).toMatchObject({ scale: 0.5 })
+  const scaled = calibrate()
+  await question(page).getByRole('textbox').fill('20,0')
+  await press(page, 'Schaal instellen')
+  await press(page, 'Alleen de ondergrond')
+  await scaled
+  expect((await state(page)).background).toMatchObject({ scale: 1 })
+  expect(await corner()).toBe(10)
+})
+
+test('keys pressed in a question never change the drawing, and the question fits the screen', async ({ page }) => {
+  await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  await open(page, planA)
+  await page.evaluate(() => {
+    const { App } = window as unknown as { App: PlannerApp & { editor: { selection: unknown } } }
+    App.checkpoint()
+    App.state.meta.name = 'Na de wijziging'
+    App.editor.selection = { kind: 'area', id: 'a1' }
+    App.state.sprinklers = [{ id: 's1', x: 1, y: 1 }]
+  })
+  await page.evaluate((dataUrl) => { (window as unknown as PlannerWindow).App.state.background = { dataUrl, scale: 1, x: 0 } as unknown as Drawing['background'] }, PIXEL)
+  const concept = page.evaluate(() => (window as unknown as PlannerWindow).App.makeConcept())
+  await expect(question(page)).toContainText('vervangen door een nieuw concept')
+  await page.keyboard.press('Delete')
+  await page.keyboard.press('Control+z')
+  expect(await state(page)).toMatchObject({ name: 'Na de wijziging', areas: ['Gazon'] })
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    const box = await question(page).boundingBox()
+    expect(box?.x).toBeGreaterThanOrEqual(8)
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width - 8)
+  }
+  // Space presses the button in focus, which is "Annuleren".
+  await page.keyboard.press('Space')
+  await concept
+  expect(await state(page)).toMatchObject({ name: 'Na de wijziging', areas: ['Gazon'] })
+})
+
+/** A question does not hold back the save, so the conflict question can come on top of another one (Melding: TAK-0453). */
+test.describe('the newest version is opened while another question is still open', () => {
+  const withHeads = (name: string) => ({ ...drawing(name), sprinklers: [{ id: 's1', x: 1, y: 1, type: 'spray' }] })
+  const heads = (page: Page) => page.evaluate(() => (window as unknown as PlannerWindow).App.state.sprinklers.length)
+
+  test('removing all sprinklers then leaves the newest version alone', async ({ page }) => {
+    const server = await plannerWith(page, { [planA]: { revision: 1, data: withHeads('Plan A') } })
+    await open(page, planA)
+    await page.evaluate(() => { (window as unknown as PlannerWindow).App.showStep(3) })
+    await page.evaluate(() => { document.querySelector<HTMLButtonElement>('#clear-spr')?.click() })
+    await expect(question(page)).toContainText('Alle sproeiers verwijderen?')
+    server.plans[planA] = { revision: 2, data: withHeads('Van een ander') }
+    await rename(page, 'Plan A2')
+    const saved = sync(page)
+    await page.getByRole('button', { name: 'Nieuwste versie openen' }).click()
+    await saved
+    await press(page, 'Verwijderen')
+    await expect(question(page)).toHaveCount(0)
+    expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Van een ander' })
+    expect(await heads(page)).toBe(1)
+  })
+
+  test('a concept of the old drawing is not put in the newest version', async ({ page }) => {
+    const background = { dataUrl: PIXEL, width: 1, height: 1, x: 0, y: 0, scale: 1, opacity: 0.6 }
+    const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), areas: [], background } } })
+    await open(page, planA)
+    await page.evaluate(() => {
+      const planner = window as unknown as { LocalRecognizer: { analyze: unknown }; Concept: { build: unknown }; App: PlannerApp }
+      planner.LocalRecognizer.analyze = () => Promise.resolve({ local: true })
+      planner.Concept.build = () => ({
+        scaleInfo: { estimated: true }, gardenWidthPx: 100, backgroundScale: 1, warnings: [], elements: [],
+        areas: [{ id: 'c1', type: 'lawn', name: 'Concept', pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], zone: null }],
+      })
+    })
+    const concept = page.evaluate(() => (window as unknown as PlannerWindow).App.makeConcept())
+    await expect(question(page)).toContainText('Hoe breed is de tuin?')
+    server.plans[planA] = { revision: 2, data: withHeads('Van een ander') }
+    await rename(page, 'Plan A2')
+    const saved = sync(page)
+    await page.getByRole('button', { name: 'Nieuwste versie openen' }).click()
+    await saved
+    await press(page, 'Doorgaan')
+    await concept
+    expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Van een ander', areas: ['Gazon'] })
+    expect(await heads(page)).toBe(1)
+  })
+
+  test('changes given up in the question do not come back as a copy', async ({ page }) => {
+    const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+    await open(page, planA)
+    server.plans[planA] = { revision: 2, data: drawing('Van een ander') }
+    await rename(page, 'Plan A2')
+    const first = sync(page)
+    await expect(question(page)).toBeVisible()
+    // The save timer of a change made during the first save.
+    const second = sync(page)
+    await press(page, 'Nieuwste versie openen')
+    await Promise.all([first, second])
+    expect(server.writes).toEqual([])
+    expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Van een ander' })
+  })
 })
 
 test('a failed save is shown and stops a quote on the older drawing', async ({ page }) => {

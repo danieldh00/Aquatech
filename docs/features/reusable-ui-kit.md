@@ -9,4 +9,4 @@ One style (Melding: TAK-0442), the same on every screen; `e2e/one-style.spec.ts`
 - Dates "12 dec 2026" (`dateStyle: 'medium'`, or `shortDay` from `src/utils/day.ts` for a yyyy-mm-dd text; `LocalDay::label` in the backend), amounts "€ 12,10".
 - Main button green (`variant="primary"`), delete red (`variant="danger"`), export white with the text "Exporteer naar Excel".
 - Page title 26 px navy (22 px in the mobile app), card title 15 px dark grey.
-- Tabs of a page: `UiTabs`. A switch between views or filters: `ChoiceSwitch`. A yes/no question: `askConfirm` from `ui/ask-confirm.ts`, never `window.confirm`.
+- Tabs of a page: `UiTabs`. A switch between views or filters: `ChoiceSwitch`. A yes/no question: `askConfirm` from `ui/ask-confirm.ts`; a question for one line of text: `askText` (Melding: TAK-0453). Never `window.confirm` or `window.prompt` (lint rule `no-alert`). When "Annuleren" does not say what happens, give the question its own `cancel` text.

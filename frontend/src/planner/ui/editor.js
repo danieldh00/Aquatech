@@ -330,6 +330,8 @@ export function install(window) {
       if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(cv.parentElement);
       window.addEventListener('keydown', (event) => {
         if (event.target && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return;
+        // An open question: its keys (space, Enter, Delete, Ctrl+Z) are not for the drawing.
+        if (document.querySelector('dialog[open]')) return;
         if (event.code === 'Space') { this.spaceDown = true; cv.style.cursor = 'grab'; event.preventDefault(); }
         const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
         if (arrows[event.key] && !event.ctrlKey && !event.metaKey && !event.altKey) {
