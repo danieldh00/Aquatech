@@ -235,7 +235,7 @@ const initials = computed(() => {
 /** Test environment only (Melding: TAK-0401): the button to the guides, marked with the number for the open screen. */
 const guides = computed(() => session.user?.guides ?? [])
 const guidesHere = computed(() => guides.value.filter((screens) => isGuideFor(screens, route.path)).length)
-const guidesTitle = computed(() => (guidesHere.value > 0 ? 'Handleiding bij dit scherm' : 'Handleidingen'))
+const guidesTitle = computed(() => (guidesHere.value > 0 ? `Handleidingen bij dit scherm: ${String(guidesHere.value)}` : 'Handleidingen'))
 
 const roleLabel = computed(() => (session.user?.role?.name ?? '').toLowerCase())
 const newsUnread = computed(() => session.user?.news_unread ?? 0)

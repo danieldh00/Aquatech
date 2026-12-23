@@ -132,7 +132,7 @@ describe('AppHeader', () => {
 
     const guides = [['/facturen'], ['/klanten', '/facturen'], ['/planning']]
     const here = await button(guides, '/facturen/abc')
-    expect(here.attributes('aria-label')).toBe('Handleiding bij dit scherm')
+    expect(here.attributes('aria-label')).toBe('Handleidingen bij dit scherm: 2')
     expect(here.attributes('href')).toBe('/handleidingen?scherm=/facturen/abc')
     expect(here.text()).toBe('2')
 
