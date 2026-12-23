@@ -396,7 +396,9 @@ export function useInstallation(host: Host) {
 
   watch([() => work.mode, workAddress, isInstallation], () => {
     clearTimeout(travelTimer)
-    if (!isInstallation.value || work.mode === 'niet' || locked.value || work.manual || workAddress.value === '' || workAddress.value === lookedUp) return
+    // Not charged: only a time that is already there follows the address, nothing is looked up unasked.
+    if (work.mode === 'niet' && work.travel_hours === '') return
+    if (!isInstallation.value || locked.value || work.manual || workAddress.value === '' || workAddress.value === lookedUp) return
     travelTimer = setTimeout(() => void lookUpTravel(), 800)
   })
 

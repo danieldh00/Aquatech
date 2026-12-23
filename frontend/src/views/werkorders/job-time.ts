@@ -14,7 +14,7 @@ export interface JobTime {
 }
 
 /**
- * The same sum as `InstallationWork::duration` on the server, so the screen follows what is typed: the installers of the
+ * The same rules as `InstallationWork::dayHours` on the server, here for the whole job, so the screen follows what is typed: the installers of the
  * quote share the hours on site and travel together, there and back on every working day.
  */
 export function jobTime(data: Pick<WorkOrder['data'], 'steps' | 'travel' | 'workshop_hours'>, days: number): JobTime {

@@ -46,8 +46,8 @@ final class WorkOrderJson
             'days' => $workOrder->days,
             'summary' => WorkOrderData::summary($workOrder->instructions, $workOrder->data),
             'progress' => WorkOrderData::progress($data),
-            // The time on site plus the travel: what the planning reserves.
-            'planned_hours' => InstallationWork::duration($data, $workOrder->days),
+            // The time on site plus the travel of one working day: what the planning reserves on each day.
+            'day_hours' => InstallationWork::dayHours($data, $workOrder->days),
             // State of the appointment with the customer (geen, niet_gedeeld, wacht, bevestigd, ander_moment).
             'appointment_state' => $appointment['state'],
             // What the customer wrote when asking for another moment (the planning shows it next to the work order).

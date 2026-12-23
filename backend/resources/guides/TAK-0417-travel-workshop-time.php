@@ -18,6 +18,6 @@ return new Guide(
     modules: ['offertes', 'werkorders', 'planning'],
     rights: ['offertes.bewerken', 'werkorders.bewerken', 'beheer'],
     settings: [
-        'Reistijd typ je zelf bij Reiskosten. Automatisch ophalen kan alleen met een sleutel bij Beheer > Koppelingen > Reistijd en afstand.',
+        'Reistijd typ je zelf bij Reiskosten, ook bij Niet rekenen. Automatisch ophalen kan alleen met een sleutel bij Beheer > Koppelingen > Reistijd en afstand.',
     ],
 );

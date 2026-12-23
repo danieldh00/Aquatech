@@ -82,7 +82,7 @@ const combined = {
   calc: { ...calc, rows: { r1: { amount_cents: 6000, minutes_hundredths: 4500 } } },
 }
 
-interface Sent { kind: string; intro: string | null; lines: { description: string; prefab?: boolean; post?: { parts: { key: string; prefab?: boolean; article_id?: string | null; quantity?: string; row?: string | null }[]; rows?: { quantity_hundredths: number }[] } | null }[]; installation?: { workshop_minutes_hundredths?: number | null; own_crew?: unknown; unplaced: unknown[] } }
+interface Sent { kind: string; intro: string | null; lines: { description: string; prefab?: boolean; post?: { parts: { key: string; prefab?: boolean; article_id?: string | null; quantity?: string; row?: string | null }[]; rows?: { quantity_hundredths: number }[] } | null }[]; installation?: { workshop_minutes_hundredths?: number | null; own_crew?: unknown; unplaced: unknown[]; travel?: unknown } }
 
 async function mountQuote(lines: unknown[] = [line], installation: unknown = quote.installation): Promise<{ wrapper: VueWrapper; saved: Sent[]; templates: Sent[] }> {
   const saved: Sent[] = []
@@ -165,6 +165,17 @@ describe('Installatie-offerte', () => {
     const sent = saved[saved.length - 1]
     expect(sent?.installation?.workshop_minutes_hundredths).toBe(9000)
     expect(sent?.lines.find((other) => other.description === 'Losse slang')?.prefab).toBe(true)
+  })
+
+  it('takes a travel time for the planning when travel is not charged', async () => {
+    const { wrapper, saved } = await mountQuote()
+    const labels = () => wrapper.findAll('label').map((label) => label.text())
+    expect(labels()).not.toContain('Km per bezoek')
+    const field = wrapper.findAll('.ui-field').find((candidate) => candidate.text().includes('Reistijd per bezoek (u)'))
+    expect(field?.text()).toContain('alleen voor de planning')
+    await field?.get('input').setValue('1,5')
+    await autosave()
+    expect(saved[saved.length - 1]?.installation?.travel).toMatchObject({ mode: 'niet', minutes_hundredths: 9000 })
   })
 
   it('never says "Opgeslagen" while the expected hours cannot be read (Melding: TAK-0425)', async () => {
@@ -346,6 +357,10 @@ describe('installation form', () => {
     work.mode = 'niet'
     expect(hasUnreadableInstallation(work, true)).toBe(false)
     work.mode = 'regel'
+    expect(hasUnreadableInstallation(work, true)).toBe(true)
+    // The travel time counts for the planning, so it is on the screen when travel is not charged as well.
+    work.mode = 'niet'
+    work.travel_hours = 'abc'
     expect(hasUnreadableInstallation(work, true)).toBe(true)
 
     const form = postForm({ ...post, choices: [], time_choice: null, rows: [] } as unknown as Parameters<typeof postForm>[0])

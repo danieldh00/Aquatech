@@ -322,7 +322,8 @@ export function installationForm(source: Installation | DraftInstallation | null
 
 export function hasUnreadableInstallation(form: InstallationForm, withCrew: boolean): boolean {
   return anyUnreadable([[form.hourly_rate], [form.correction, 'correction'], [form.workshop]])
-    || (form.mode !== 'niet' && anyUnreadable([[form.km], [form.travel_hours], [form.installers, 'whole'], [form.days, 'whole'], [form.vans, 'whole']]))
+    || anyUnreadable([[form.travel_hours], [form.installers, 'whole'], [form.days, 'whole']])
+    || (form.mode !== 'niet' && anyUnreadable([[form.km], [form.vans, 'whole']]))
     || hasUnreadablePart(form.unplaced)
     || (withCrew && (hasUnreadableHelper(form.helpers)
       || form.companies.some((company) => company.name.trim() !== '' && anyUnreadable([[company.amount], [company.hours], [company.travel]]))))

@@ -56,7 +56,7 @@ const itemSchema = z.object({
   summary: z.string(),
   progress: progressSchema,
   /** Hours on site plus travel, what the planning reserves (Melding: TAK-0411); an offline copy may still miss it. */
-  planned_hours: z.optional(z.number()),
+  day_hours: z.optional(z.number()),
   logged: z.object({ minutes: z.int(), materials: z.int() }),
   revision: z.int(),
   updated_at: z.nullable(z.string()),

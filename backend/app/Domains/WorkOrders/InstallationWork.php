@@ -94,18 +94,21 @@ final class InstallationWork
     }
 
     /**
-     * How long the job takes on site in hours, travel included: the planned hours without the time in the workshop, shared by
-     * the installers of the quote, plus the travel of every working day (Melding: TAK-0411, TAK-0417).
+     * How long one working day of the job is in hours, travel included: the planned hours without the time in the workshop,
+     * shared by the installers of the quote and spread over the days, plus the travel of a day (Melding: TAK-0411, TAK-0417).
+     * The planning draws the work order this long on each of its days.
      *
      * @param  Document  $data
      */
-    public static function duration(array $data, int $days): float
+    public static function dayHours(array $data, int $days): float
     {
         $onsite = max(0.0, array_sum(array_column($data['steps'], 'hours')) - ($data['workshop_hours'] ?? 0));
         $travel = $data['travel'];
+        // The days of a quote are calculated with its travel. Without them the days may not be filled in yet: at most 8 hours a day.
+        $spread = $travel === null ? max($days, (int) ceil($onsite / 8)) : $days;
 
         // Without work on site nobody drives there.
-        return $onsite <= 0.0 ? 0.0 : round($onsite / ($travel['installers'] ?? 1) + max(1, $days) * ($travel['minutes_hundredths'] ?? 0) / 6000, 2);
+        return $onsite <= 0.0 ? 0.0 : round($onsite / ($travel['installers'] ?? 1) / max(1, $spread) + ($travel['minutes_hundredths'] ?? 0) / 6000, 2);
     }
 
     /**
