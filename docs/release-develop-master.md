@@ -22,7 +22,9 @@ Decision: ADR 0169. The hourly run does this; by hand only when it failed.
    the newer changes wait there. `WAITS` lines next to `READY` are normal then.
 4. `--open` pushes one branch `release/<date>-<sha>` with `git push` (the GitHub proxy refuses the REST call for it). The
    owner allows the hourly run to do that from now on (2026-12-22), only for an approved commit. It never pushes to
-   `master` or `develop`. The PR gets auto-merge, also with workflow files in it.
+   `master` or `develop`. The PR gets auto-merge, also with workflow files in it. The branch always holds one commit more than
+   `develop`: a merge of `master`. GitHub counts checks per commit, so without it the green checks of the push run on `develop`
+   would let the PR merge before its own runs are done (Melding: TAK-0452).
 5. Run it in a cloud session of this project: turning on auto-merge goes through the GitHub proxy of those sessions
    (`pulls/<n>/ccr/auto_merge`). With a plain `gh` that step fails; the next run in a cloud session repairs it.
 
