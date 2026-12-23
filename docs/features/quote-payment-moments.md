@@ -10,3 +10,5 @@ ADR: 0176. Melding: TAK-0402
 - `offertes-betaalmomenten` runs every hour (`InstalmentRound`): notices, and invoices for the moments that came. Needs the module Facturen.
 - Texts: Beheer > Mail-opmaak > Mailteksten, "Betaalverzoek per termijn" and "Herinnering per termijn", per kind.
 - Quotes with the old single deposit keep it until someone chooses a schedule.
+
+A copy of a quote keeps its payment moments, also an own moment that was removed from the settings since (Melding: TAK-0447).

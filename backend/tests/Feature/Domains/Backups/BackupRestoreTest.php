@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Domains\Backups;
 
+use App\Domains\Archive\ArchiveKind;
 use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\DriveClient;
 use App\Domains\Backups\DriveFetch;
 use App\Domains\Backups\DriveSettings;
 use App\Domains\Backups\Jobs\FetchDriveBackupJob;
+use App\Domains\Backups\RecordRestore;
 use App\Domains\Monitoring\MonitoringChecks;
 use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Settings\Settings;
@@ -598,6 +600,110 @@ final class BackupRestoreTest extends TestCase
         $this->postJson('/api/admin/backups/records/offertes/'.$quote, ['password' => 'password'])->assertStatus(409);
         $this->assertTrue($answered);
         $this->assertSame('Nieuw', DB::table('quotes')->where('id', $quote)->value('title'));
+    }
+
+    public function test_an_article_that_became_composed_gets_the_cost_price_of_the_backup(): void
+    {
+        [$article, $part] = $this->articles(['BUIS' => 5000, 'KLEM' => 700]);
+        DB::table('articles')->where('id', $article)->update(['transport_cost_cents' => 120]);
+        $this->openSource(['articles', 'article_components']);
+        $this->copyToSource(['articles']);
+        $this->compose('article_components', $article, $part);
+        $this->assertSame(700, DB::table('articles')->where('id', $article)->value('cost_price_cents'));
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame([5000, 120], array_values((array) DB::table('articles')->where('id', $article)->first(['cost_price_cents', 'transport_cost_cents'])));
+        $this->assertSame(0, DB::table('article_components')->count());
+    }
+
+    /** A backup from before composed products has no table with parts: the article had none then. */
+    public function test_an_older_backup_brings_a_composed_article_back_without_parts(): void
+    {
+        [$article, $part] = $this->articles(['BUIS' => 5000, 'KLEM' => 700]);
+        DB::table('articles')->where('id', $article)->update(['transport_cost_cents' => 120]);
+        $this->openSource(['articles']);
+        $this->copyToSource(['articles']);
+        $this->compose('article_components', $article, $part);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/records/artikelen/'.$article)->assertOk()
+            ->assertJsonFragment(['label' => 'onderdelen', 'backup' => 0, 'current' => 1]);
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame([5000, 120], array_values((array) DB::table('articles')->where('id', $article)->first(['cost_price_cents', 'transport_cost_cents'])));
+        $this->assertSame(0, DB::table('article_components')->count());
+    }
+
+    public function test_a_restore_never_makes_a_nested_or_circular_composition(): void
+    {
+        [$article, $part, $other] = $this->articles(['SET' => 100, 'DEEL' => 200, 'LOS' => 300]);
+        $this->openSource(['articles', 'article_components']);
+        $this->copyToSource(['articles']);
+        $this->compose('hub_herstelbron.article_components', $article, $part);
+        $this->actingAs(User::factory()->admin()->create());
+
+        // By now the part of the backup is composed itself: of another article, or of this one.
+        foreach ([$other, $article] as $inner) {
+            DB::table('article_components')->delete();
+            $this->compose('article_components', $part, $inner);
+            $answer = $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertStatus(409)->assertJsonPath('code', 'conflict');
+            $this->assertStringStartsWith('Terugzetten lukte niet: ', $this->stringOf($answer->json('message')));
+            $this->assertSame([$part], DB::table('article_components')->pluck('article_id')->all());
+        }
+
+        // Without the conflict it comes back composed, at the cost price its part has now.
+        DB::table('article_components')->delete();
+        DB::table('articles')->where('id', $part)->update(['cost_price_cents' => 250]);
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame(250, DB::table('articles')->where('id', $article)->value('cost_price_cents'));
+    }
+
+    public function test_a_removed_quote_comes_back_with_its_payment_moments(): void
+    {
+        $base = ['tenant_id' => app(Tenancy::class)->id(), 'created_at' => now(), 'updated_at' => now()];
+        $quote = (string) Str::uuid();
+        DB::table('quotes')->insert([...$base, 'id' => $quote, 'number' => 'OF-1', 'title' => 'Tuin', 'customer' => '{}', 'customer_name' => 'X', 'vat_breakdown' => '[]', 'quote_date' => '2026-12-01', 'valid_until' => '2026-12-31', 'payment_schedule' => '30-70']);
+        $this->openSource(['quotes', 'quote_lines', 'quote_instalments']);
+        $this->copyToSource(['quotes']);
+        foreach ([3000, 7000] as $index => $share) {
+            // The invoice of the first one no longer exists.
+            DB::table('hub_herstelbron.quote_instalments')->insert([...$base, 'id' => (string) Str::uuid(), 'quote_id' => $quote, 'position' => $index + 1, 'pct_bp' => $share, 'moment' => 'akkoord', 'moment_name' => 'Bij akkoord', 'events' => '[]', 'invoice_id' => $index === 0 ? (string) Str::uuid() : null]);
+        }
+        DB::table('quotes')->where('id', $quote)->delete();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups/records/offertes/'.$quote)->assertOk()->assertJsonPath('record.children.1', ['label' => 'betaalmomenten', 'backup' => 2, 'current' => 0]);
+        $this->postJson('/api/admin/backups/records/offertes/'.$quote, ['password' => 'password'])->assertOk()->assertJsonPath('created', true);
+        $this->assertSame([3000, 7000], DB::table('quote_instalments')->where('quote_id', $quote)->whereNull('invoice_id')->orderBy('position')->pluck('pct_bp')->all());
+    }
+
+    public function test_what_the_archive_removes_comes_back_or_is_a_known_exception(): void
+    {
+        // Known gap: the registration of a work order (hours, material, photos) is tied to stock bookings and files.
+        $exceptions = ['work_order_hours', 'work_order_materials', 'work_order_photos', 'work_order_extras', 'work_order_costings', 'season_reminders_sent'];
+        foreach (array_intersect_key(ArchiveKind::OWNED, RecordRestore::ENTITIES) as $kind => $tables) {
+            $this->assertSame([], array_values(array_diff($tables, array_column(RecordRestore::ENTITIES[$kind]['children'], 'table'), $exceptions)), "{$kind}: removed for good, but not restored");
+        }
+    }
+
+    /**
+     * @param  non-empty-array<string, int>  $costs  cost price per code
+     * @return list<string>
+     */
+    private function articles(array $costs): array
+    {
+        $ids = [];
+        foreach ($costs as $code => $cents) {
+            $ids[] = $id = (string) Str::uuid();
+            DB::table('articles')->insert(['id' => $id, 'tenant_id' => app(Tenancy::class)->id(), 'code' => $code, 'name' => $code, 'unit' => 'st', 'cost_price_cents' => $cents, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return $ids;
+    }
+
+    private function compose(string $table, string $article, string $part): void
+    {
+        DB::table($table)->insert(['id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'article_id' => $article, 'component_id' => $part, 'quantity' => 1, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /**
