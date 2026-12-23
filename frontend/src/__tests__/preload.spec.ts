@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { preloaded } from '@/preload'
+import { dropPreloads, preloaded, PRELOAD_TTL_MS } from '@/preload'
 
 describe('preloaded', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('gives the warmed result to the first taker and loads again after that', async () => {
     const load = vi.fn<() => Promise<number>>().mockResolvedValueOnce(1).mockResolvedValueOnce(2)
     const data = preloaded(load)
@@ -22,5 +26,37 @@ describe('preloaded', () => {
     data.warm()
 
     await expect(data.take()).rejects.toThrow('weg')
+  })
+
+  it('asks again after a warm-up that failed before the screen opened', async () => {
+    const load = vi.fn<() => Promise<number>>().mockRejectedValueOnce(new Error('weg')).mockResolvedValueOnce(2)
+    const data = preloaded(load)
+
+    data.warm()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    await expect(data.take()).resolves.toBe(2)
+  })
+
+  it('does not show the next user what was loaded for the previous one', async () => {
+    const load = vi.fn<() => Promise<string>>().mockResolvedValueOnce('van Bea').mockResolvedValueOnce('van Jan')
+    const data = preloaded(load)
+
+    data.warm()
+    dropPreloads()
+
+    await expect(data.take()).resolves.toBe('van Jan')
+  })
+
+  it('does not keep an answer for a screen that never opened', async () => {
+    vi.useFakeTimers()
+    const load = vi.fn<() => Promise<number>>().mockResolvedValueOnce(1).mockResolvedValueOnce(2)
+    const data = preloaded(load)
+
+    data.warm()
+    await vi.advanceTimersByTimeAsync(PRELOAD_TTL_MS + 1)
+
+    await expect(data.take()).resolves.toBe(2)
   })
 })

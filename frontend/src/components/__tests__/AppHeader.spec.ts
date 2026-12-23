@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { fakeApi, owner as everything, stubFetch } from '@/__tests__/fake-api'
-import { refreshSession, resetSessionForTests } from '@/session'
+import { fakeApi, owner as everything, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { openTasks } from '@/api/tasks'
+import { forgetUser, refreshSession, resetSessionForTests } from '@/session'
 
 import { useBeheerTrail } from '@/composables/useSubmit'
 
@@ -284,5 +285,28 @@ describe('AppHeader sub-headings and badges', () => {
     await flushPromises()
     expect(wrapper.find('.news-count').exists()).toBe(false)
     expect(wrapper.find('.at-count').exists()).toBe(false)
+  })
+
+  it('fills the bell for the user who signs in later, and empties it for the next one', async () => {
+    const task = { key: 'a', title: 'Werkorders in te plannen', count: 2, route: '/werkorders', items: [] }
+    const routes: Routes = { 'GET /api/me': [401, {}], 'GET /api/tasks': [200, { tasks: [task] }], 'GET /api/news': [200, {}] }
+    const calls = stubFetch(routes)
+    await refreshSession()
+    const router = makeRouter()
+    await router.push('/inloggen')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(calls).not.toContain('GET /api/tasks')
+
+    routes['GET /api/me'] = [200, owner]
+    await refreshSession()
+    await flushPromises()
+    expect(calls).toContain('GET /api/tasks')
+    expect(openTasks.tasks).toHaveLength(1)
+
+    forgetUser()
+    await flushPromises()
+    expect(openTasks.tasks).toEqual([])
+    wrapper.unmount()
   })
 })

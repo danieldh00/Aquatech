@@ -65,10 +65,14 @@ final class ShopSessions
         }
     }
 
-    /** Ends every shop session of the account (password reset, disabled account). */
-    public function endAll(string $userId): void
+    /**
+     * Ends every shop session of the account: a new password, a disabled account, or signing out everywhere.
+     *
+     * @return int the number of ended sessions
+     */
+    public function endAll(string $userId): int
     {
-        ShopSession::query()->where('user_id', $userId)->delete();
+        return ShopSession::query()->where('user_id', $userId)->toBase()->delete();
     }
 
     /**

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { saveMenu, type ContentImage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import ImagePicker from './ImagePicker.vue'
 import {
@@ -26,9 +27,16 @@ const emit = defineEmits<{
 }>()
 
 const roots = ref<MenuNode[]>(currentTree(props.view))
+const { markClean } = useDirtyBlock('Menu', () => forServer(roots.value))
+markClean()
+
+function load(): void {
+  roots.value = currentTree(props.view)
+  markClean()
+}
 
 /** Only a changed menu on the server replaces the tree; saving another part or a new picture keeps the edits. */
-watch(() => JSON.stringify(props.view.menu), () => { roots.value = currentTree(props.view) })
+watch(() => JSON.stringify(props.view.menu), load)
 
 const actions = usePartActions({
   part: () => 'menu',
@@ -36,6 +44,7 @@ const actions = usePartActions({
   previewPath: () => '',
   adopt: (view) => { emit('adopt', view) },
   notify: (message) => { emit('notify', message) },
+  settled: load,
 })
 
 interface Row { node: MenuNode, path: number[], depth: number }

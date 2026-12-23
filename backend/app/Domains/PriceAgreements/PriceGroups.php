@@ -68,8 +68,22 @@ final class PriceGroups
     public function rename(PriceGroup $group, string $name, string $actorId): void
     {
         $old = $group->name;
-        $group->forceFill(['name' => $name])->save();
+        DB::transaction(function () use ($group, $name, $old): void {
+            $group->forceFill(['name' => $name])->save();
+            self::followWholesale($group->id, PriceGroup::isWholesaleName($old), PriceGroup::isWholesaleName($name));
+        });
         $this->audit->record('prijsafspraken.group_renamed', $actorId, ['group' => $group->id, 'from' => $old, 'to' => $name]);
+    }
+
+    /**
+     * The name of the group decides the wholesale mark of its business customers (the /groothandel/ window and the
+     * quantity tiers). When that changes, the customers follow; otherwise a mark set by hand stays as it is.
+     */
+    private static function followWholesale(string $groupId, bool $was, bool $becomes): void
+    {
+        if ($was !== $becomes) {
+            Customer::query()->where('price_group_id', $groupId)->where('customer_group', Customer::BUSINESS)->update(['wholesale' => $becomes]);
+        }
     }
 
     public function customerCount(PriceGroup $group): int
@@ -83,6 +97,7 @@ final class PriceGroups
     public function delete(PriceGroup $group, ?string $moveTo, string $actorId): int
     {
         $moved = DB::transaction(function () use ($group, $moveTo): int {
+            self::followWholesale($group->id, PriceGroup::isWholesaleName($group->name), PriceGroup::isWholesaleGroup($moveTo));
             $moved = Customer::query()->where('price_group_id', $group->id)->update(['price_group_id' => $moveTo]);
             $group->delete();
 

@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { owner, stubFetch } from '@/__tests__/fake-api'
+import { owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import TwoFactorSetup from '@/components/security/TwoFactorSetup.vue'
 import { refreshSession, resetSessionForTests } from '@/session'
 
@@ -80,5 +80,26 @@ describe('ProfielView', () => {
     expect(calls.filter((call) => call === 'PUT /api/account/profile')).toHaveLength(1)
     expect(JSON.parse(String(bodies[0]))).toMatchObject({ name: 'Bea', mail_copy: true })
     expect(wrapper.text()).toContain('Je voorkeuren zijn opgeslagen.')
+  })
+
+  it('asks for a new password first when the server demands it, and opens the profile after that', async () => {
+    const routes: Routes = { 'GET /api/me': [200, owner], 'GET /api/account/profile': [403, { message: 'Kies eerst een nieuw wachtwoord.', code: 'password_change_required' }], 'PUT /api/auth/user/password': [200, {}] }
+    stubFetch(routes)
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Kies eerst een eigen wachtwoord.')
+    expect(wrapper.text()).not.toContain('kon niet worden geladen')
+    expect(wrapper.find('input[type="email"]').exists()).toBe(false)
+
+    routes['GET /api/account/profile'] = [200, profile]
+    await wrapper.get('#current-password').setValue('tijdelijk-wachtwoord')
+    await wrapper.get('#new-password').setValue('een-lang-nieuw-wachtwoord')
+    await wrapper.get('#repeat-password').setValue('een-lang-nieuw-wachtwoord')
+    await wrapper.get('.pw-form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Kies eerst een eigen wachtwoord.')
+    expect(wrapper.text()).toContain('Je wachtwoord is gewijzigd.')
+    expect(wrapper.find('input[type="email"]').exists()).toBe(true)
   })
 })

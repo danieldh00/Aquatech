@@ -1,6 +1,8 @@
 import { reactive } from 'vue'
 import * as z from 'zod/mini'
 
+import { preloadGeneration } from '@/preload'
+
 import { api, type ApiClient } from './http'
 
 /** Open tasks of the signed-in user (`/api/tasks`): the dashboard block and the bell show the same list. */
@@ -25,12 +27,21 @@ export const openTasks = reactive<{ tasks: OpenTask[]; loaded: boolean }>({ task
 
 /** Reloads the tasks; a failure keeps what was shown (the block simply stays as it was). */
 export async function refreshTasks(): Promise<void> {
+  const asked = preloadGeneration()
   try {
-    openTasks.tasks = await fetchTasks()
+    const tasks = await fetchTasks()
+    if (asked !== preloadGeneration()) return // the session ended meanwhile: this is the list of someone else
+    openTasks.tasks = tasks
     openTasks.loaded = true
   } catch {
     /* no connection: keep the previous list */
   }
+}
+
+/** Empties the list: another user signs in on this device. */
+export function clearTasks(): void {
+  openTasks.tasks = []
+  openTasks.loaded = false
 }
 
 /** Total number of open points over all tasks. */

@@ -119,12 +119,8 @@ final class ShopCatalogue
             $catalogue['products'][$key] = self::withFeedPrices($product, $byCode, $groupImage);
         }
 
-        // The featured products follow the products (the old shop holds the same objects, so it sees the prices too).
-        $byKey = [];
-        foreach ($catalogue['products'] as $product) {
-            $byKey[self::text($product['slug'])] = $product;
-        }
-        $catalogue['featured'] = array_map(static fn (array $product): array => $byKey[self::text($product['slug'])] ?? $product, $catalogue['featured']);
+        // Only now: the featured products need a picture, and the pictures come from the feed.
+        $catalogue['featured'] = self::pickFeatured($catalogue['products']);
 
         $discounts = [];
         foreach ([...$catalogue['products'], ...$catalogue['subItemProducts']] as $product) {
@@ -408,7 +404,8 @@ final class ShopCatalogue
             'subItemProducts' => $subItemProducts,
             'categories' => $categoryList,
             'groups' => $groups,
-            'featured' => self::pickFeatured($listing),
+            // Chosen in assemble(), once the products have their pictures.
+            'featured' => [],
             // Without sales figures in the feed there are no bestsellers (the old API mode passes an empty map).
             'bestsellers' => [],
             'discountByCode' => [],

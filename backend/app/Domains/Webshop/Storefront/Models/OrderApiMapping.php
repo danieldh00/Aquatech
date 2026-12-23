@@ -59,7 +59,7 @@ trait OrderApiMapping
             'customer' => ['name' => $order['name'] ?? null, 'company' => JsValue::truthy($companyOf) ? JsValue::string($companyOf) : ''],
             'address' => $address, 'billingAddress' => $pickup ? null : ($billing ?? $address), 'deliverySame' => $pickup || $billing === null || $billing === $address,
             'totals' => ['total' => self::euros($order['total_incl_cents'] ?? null), 'byRate' => array_map(static fn (array $row): array => ['rate' => $row['rate'], 'excl' => $row['excl'], 'vat' => $row['vat'], 'incl' => $row['incl']], $totals['by_rate'])],
-            'shipping' => ['method' => $order['shipping_method'] ?? null, 'label' => '', 'price' => round(($shippingExcl + $shippingVat) * 100) / 100, 'priceExcl' => $shippingExcl, 'tracking' => null, 'eta' => self::eta($order['eta'] ?? null)],
+            'shipping' => ['method' => $order['shipping_method'] ?? null, 'label' => $pickup ? 'Ophalen' : 'Verzending', 'price' => round(($shippingExcl + $shippingVat) * 100) / 100, 'priceExcl' => $shippingExcl, 'tracking' => null, 'eta' => self::eta($order['eta'] ?? null)],
             'customerGroup' => JsValue::truthy($order['customer_group'] ?? null) ? JsValue::string($order['customer_group']) : '',
             'vat' => $business ? ['number' => JsValue::truthy($order['vat_number'] ?? null) ? JsValue::string($order['vat_number']) : '', 'shifted' => $shifted] : null,
             'payment' => $online ? 'online' : 'op rekening',

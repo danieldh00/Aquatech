@@ -6,6 +6,8 @@ import { fetchContent, type ContentImage, type ContentView } from '@/api/webshop
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 
 import ImagesTab from './inhoud/ImagesTab.vue'
 import MenuEditor from './inhoud/MenuEditor.vue'
@@ -17,7 +19,8 @@ import './inhoud/content.css'
 /**
  * Beheer > Webshop-inhoud (ADR 0138): the texts and pictures of the shop, as in the old screen. Every change stays a
  * draft until Publiceren; Voorbeeld bekijken shows the draft in the shop. Tabs: home page and details, menu tree, pages,
- * pictures. The menu editor stays mounted, so unsaved changes to the tree survive a switch of tab (as in the old screen).
+ * pictures. The site form and the menu editor stay mounted, so unsaved changes survive a switch of tab; leaving
+ * the screen with unsaved changes asks first.
  */
 type Tab = 'site' | 'menu' | 'pages' | 'images'
 
@@ -27,6 +30,7 @@ const view = ref<ContentView | null>(null)
 const loadError = ref<string | null>(null)
 const tab = ref<Tab>('site')
 const editingPage = ref(false)
+const guard = provideUnsavedGuard()
 const notice = ref<{ text: string, error: boolean } | null>(null)
 
 async function load(): Promise<void> {
@@ -116,8 +120,9 @@ function choose(next: Tab): void {
       @notify="notify"
     />
     </UiEditArea>
-    <UiEditArea v-if="tab === 'site'" right="webshop.bewerken" note>
+    <UiEditArea right="webshop.bewerken" :note="tab === 'site'">
     <SiteForm
+      v-show="tab === 'site'"
       :view="view"
       @adopt="adopt"
       @images="setImages"
@@ -125,7 +130,7 @@ function choose(next: Tab): void {
     />
     </UiEditArea>
     <PagesTab
-      v-else-if="tab === 'pages'"
+      v-if="tab === 'pages'"
       :view="view"
       @adopt="adopt"
       @images="setImages"
@@ -139,4 +144,9 @@ function choose(next: Tab): void {
       @notify="notify"
     />
   </div>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>

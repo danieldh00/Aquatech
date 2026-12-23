@@ -123,6 +123,8 @@ final class ShopFallback
     private static function slashRedirect(string $path, string $query): ?Response
     {
         $base = basename($path);
+        // A colon would make the last segment an address of its own ("http:..."); with "./" in front it stays a path.
+        $base = str_contains($base, ':') ? './'.$base : $base;
         if (strcasecmp($path, '/contact') === 0) {
             // A constant target, keeping only the one known query parameter (contactHandler).
             parse_str(ltrim($query, '?'), $fields);

@@ -3,25 +3,59 @@
  * navigation starts, the screen takes the same promise when it mounts. Without a warm-up `take` just loads.
  */
 export interface Preloaded<T> {
-  /** Starts loading unless a request is already waiting to be taken. Never throws. */
+  /** Starts loading unless a usable request is already waiting to be taken. Never throws. */
   warm: () => void
   /** The warmed result (once), otherwise a fresh load. */
   take: () => Promise<T>
 }
 
+/** How long an answer waits for its screen; a screen that never opened must not leave old data for the next visit. */
+export const PRELOAD_TTL_MS = 10_000
+
+let generation = 0
+
+/** Changes when the session ends: what was loaded ahead for one user is never shown to the next one (TAK-0392). */
+export function preloadGeneration(): number {
+  return generation
+}
+
+/** The session ended: everything that was loaded ahead is void. */
+export function dropPreloads(): void {
+  generation++
+}
+
 export function preloaded<T>(load: () => Promise<T>): Preloaded<T> {
-  let pending: Promise<T> | null = null
+  interface Waiting {
+    promise: Promise<T>
+    generation: number
+    /** When the answer arrived; null while the request is under way. */
+    readyAt: number | null
+  }
+  let waiting: Waiting | null = null
+
+  function usable(): Waiting | null {
+    if (waiting === null || waiting.generation !== generation) return null
+    return waiting.readyAt !== null && Date.now() - waiting.readyAt > PRELOAD_TTL_MS ? null : waiting
+  }
 
   return {
     warm(): void {
-      if (pending !== null) return
-      pending = load()
-      // The screen reports the error when it takes the promise; here it must not become an unhandled rejection.
-      pending.catch(() => undefined)
+      if (usable() !== null) return
+      const started: Waiting = { promise: load(), generation, readyAt: null }
+      waiting = started
+      started.promise.then(
+        () => {
+          started.readyAt = Date.now()
+        },
+        () => {
+          // A screen that already took the promise reports the error; one that opens later asks again.
+          if (waiting === started) waiting = null
+        },
+      )
     },
     take(): Promise<T> {
-      const current = pending ?? load()
-      pending = null
+      const current = usable()?.promise ?? load()
+      waiting = null
       return current
     },
   }

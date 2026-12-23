@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { contentImageUrl, savePage, type ContentImage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import CheckField from './CheckField.vue'
 import {
@@ -37,21 +38,23 @@ let nextUid = 0
 const wrap = (block: PageBlock): EditorBlock => ({ uid: nextUid++, block })
 
 const slugText = ref(props.slug)
+const currentSlug = (): string => slugText.value.trim().toLowerCase()
 const stored = computed(() => props.view.pages.find((page) => page.slug === props.slug))
 const fields = ref<Omit<PageFields, 'blocks'>>({ title: '', description: '', seoTitle: '', menu: false, footer: true, order: 100, type: 'informatie', rubriek: 'tips', intro: '', cover: '', publishedOn: '', codes: '', categories: '', column: 'over-ons' })
 const blocks = ref<EditorBlock[]>([])
+const { dirty, markClean } = useDirtyBlock('Pagina', () => [currentSlug(), fields.value, blocks.value.map((entry) => entry.block)])
 
 function load(): void {
   const start = startFields(props.view, props.slug)
   const { blocks: startBlocks, ...rest } = start
   fields.value = props.isNew && props.kind !== undefined && stored.value === undefined ? { ...rest, type: props.kind, column: props.kind === 'informatie' ? rest.column : 'niet' } : rest
   blocks.value = startBlocks.map(wrap)
+  markClean()
 }
 load()
 
 const slugLocked = computed(() => !props.isNew || props.slug === 'over-ons' || props.view.defaults.legal[props.slug] !== undefined)
 const choices = computed(() => categoryChoices(props.view))
-const currentSlug = (): string => slugText.value.trim().toLowerCase()
 
 const actions = usePartActions({
   part: () => `page:${currentSlug()}`,
@@ -65,6 +68,8 @@ const actions = usePartActions({
   previewPath: () => pagePath(currentSlug(), fields.value.type, fields.value.rubriek),
   adopt: (view) => { emit('adopt', view) },
   notify: (message) => { emit('notify', message) },
+  // After saving, the editor keeps its text blocks (and the cursor); the other two bring back another text.
+  settled: (action) => { if (action === 'discard' || action === 'revert') load(); else markClean() },
 })
 
 watch(() => stored.value?.updated_at, (now, before) => { if (now !== before && !actions.busy.value) load() })
@@ -79,8 +84,12 @@ async function act(action: 'save' | 'preview' | 'publish' | 'discard' | 'revert'
     actions.error.value = 'Er bestaat al een pagina met deze naam in het adres. Kies een andere naam of bewerk die pagina.'
     return
   }
-  const ok = await actions.act(action)
-  if (ok && (action === 'discard' || action === 'revert')) load()
+  await actions.act(action)
+}
+
+function goBack(): void {
+  if (dirty.value && !window.confirm('Deze pagina heeft niet-opgeslagen wijzigingen. Die gaan verloren. Doorgaan?')) return
+  emit('back')
 }
 
 /* ---------- blocks ---------- */
@@ -178,7 +187,7 @@ function removeFaq(block: PageBlock, index: number): void {
     @submit.prevent
   >
     <p>
-      <UiButton @click="emit('back')">
+      <UiButton @click="goBack">
         ← Alle pagina's
       </UiButton>
     </p>

@@ -57,7 +57,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly userMessage: string,
-    /** Fixed code of a refusal (HTTP 409 or a 422 without field errors), such as `count_open`; null otherwise. */
+    /** Fixed code of a refusal (HTTP 409 or a 422 without field errors), such as `count_open`, or `password_change_required` (403); null otherwise. */
     readonly code: string | null = null,
   ) {
     super(message)
@@ -91,6 +91,9 @@ export class ApiContractError extends ApiError {
     this.name = 'ApiContractError'
   }
 }
+
+/** Code of the 403 for someone who first has to choose an own password; the server's Dutch message says where. */
+export const PASSWORD_CHANGE_REQUIRED = 'password_change_required'
 
 const userMessages: Record<number, string> = {
   401: 'Je bent niet (meer) ingelogd.',
@@ -133,6 +136,12 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
         conflict.message,
         conflict.code,
       )
+    }
+  }
+  if (status === 403) {
+    const refusal = conflictOf(body)
+    if (refusal?.code === PASSWORD_CHANGE_REQUIRED) {
+      return new ApiError(`Request to ${path} needs a new password first`, status, refusal.message, refusal.code)
     }
   }
   const general = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'

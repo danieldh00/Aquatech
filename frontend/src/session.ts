@@ -3,6 +3,7 @@ import { readonly, ref } from 'vue'
 import { fetchMe, logout as apiLogout, type Me } from './api/me'
 import { ApiError } from './api/errors'
 import type { ApiClient } from './api/http'
+import { dropPreloads } from './preload'
 
 /**
  * The signed-in user, shared app-wide. `loaded` turns true once /api/me gave an answer (the user or
@@ -21,7 +22,7 @@ export async function refreshSession(client?: ApiClient): Promise<Me | null> {
     if (!isUnauthenticated(error)) {
       throw error
     }
-    user.value = null
+    endSession()
   }
   loaded.value = true
   return user.value
@@ -56,7 +57,13 @@ export async function signOut(client?: ApiClient): Promise<void> {
       throw error
     }
   }
+  endSession()
+}
+
+/** The one end of a session: nothing of this user stays behind for the next person on this device. */
+function endSession(): void {
   user.value = null
+  dropPreloads()
   clearOfflineCopies()
 }
 
@@ -80,8 +87,7 @@ function clearOfflineCopies(): void {
  * too, as on sign-out: on a shared device the next person must not see them (review PR 707).
  */
 export function forgetUser(): void {
-  user.value = null
-  clearOfflineCopies()
+  endSession()
 }
 
 /** The API says 2FA is missing although the local session thinks otherwise: align it, so /beveiliging offers the setup. */

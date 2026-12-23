@@ -112,6 +112,9 @@ final class ShopFallbackTest extends TestCase
         $this->fallback('/planner?account=1')->assertStatus(302)->assertHeader('Location', 'planner/');
         $this->send('GET', '/product/sproeier?pak=1')->assertStatus(302)->assertHeader('Location', 'sproeier/?pak=1');
         $this->send('GET', '/groep/beregening')->assertStatus(302)->assertHeader('Location', 'beregening/');
+        // A segment that looks like an address of its own stays below the shop (Melding: TAK-0392).
+        $this->fallback('/product/http:example.org')->assertStatus(302)->assertHeader('Location', './http:example.org/');
+        $this->fallback('/bestelling/https:example.org')->assertStatus(302)->assertHeader('Location', './https:example.org/');
         // Another method gets no redirect but the 404 page.
         $this->fallback('/kennisbank', 'POST')->assertStatus(404);
     }

@@ -34,13 +34,17 @@ final class ShopSpecFilters
      * @param  array<string, mixed>|null  $specs  The feed specs (attributes, filters per category id).
      * @param  callable(string): ?array<string, mixed>  $articleOf  The feed article by code.
      * @param  array<int|string, mixed>  $query  The parsed query (ShopQuery).
+     * @param  (callable(array<string, mixed>): bool)|null  $fits  The other filters of the page (stock, price). An artikelgroep
+     *                                                             as one card is judged as a whole; as cards of its own and in the counts each subartikel is judged by itself.
      * @return SpecResult
      */
-    public static function apply(array $products, ?array $specs, callable $articleOf, array $query): array
+    public static function apply(array $products, ?array $specs, callable $articleOf, array $query, ?callable $fits = null): array
     {
+        $fits ??= static fn (array $product): bool => true;
+        $whole = array_values(array_filter($products, $fits));
         $attributeList = self::maps($specs['attributes'] ?? []);
         if ($attributeList === [] || $products === []) {
-            return ['products' => $products, 'params' => [], 'model' => null];
+            return ['products' => $whole, 'params' => [], 'model' => null];
         }
         $attributes = [];
         foreach ($attributeList as $attribute) {
@@ -51,12 +55,17 @@ final class ShopSpecFilters
             $items = is_array($product['subItems'] ?? null) && $product['subItems'] !== [] ? array_values($product['subItems']) : [$product];
             $variants = [];
             foreach ($items as $item) {
+                if (! $fits($items === [$product] || ! is_array($item) ? $product : self::looseCard($product, $item))) {
+                    continue;
+                }
                 $article = $articleOf(JsValue::string(is_array($item) ? ($item['code'] ?? null) : null));
                 $values = $article !== null && is_array($article['spec_values'] ?? null) ? $article['spec_values'] : [];
                 $category = $article !== null ? (JsValue::truthy($article['spec_category_id'] ?? null) ? $article['spec_category_id'] : ($article['category_id'] ?? null)) : null;
                 $variants[] = ['item' => $item, 'values' => $values, 'category' => JsValue::truthy($category) ? $category : null];
             }
-            $entries[] = ['product' => $product, 'variants' => $variants];
+            if ($variants !== []) {
+                $entries[] = ['product' => $product, 'variants' => $variants];
+            }
         }
 
         // The filters of this page: the union of the filter settings of the categories of the listed products.
@@ -84,7 +93,7 @@ final class ShopSpecFilters
             }
         }
         if ($filters === []) {
-            return ['products' => $products, 'params' => [], 'model' => null];
+            return ['products' => $whole, 'params' => [], 'model' => null];
         }
 
         $chosen = self::chosen($query, $filters);
@@ -103,17 +112,17 @@ final class ShopSpecFilters
         }
 
         // Per product the variants that fit all choices.
-        $result = [];
-        foreach ($entries as $entry) {
+        $result = $chosen === [] ? $whole : [];
+        foreach ($chosen === [] ? [] : $entries as $entry) {
             $fit = array_values(array_filter($entry['variants'], static fn (array $variant): bool => self::fitsAll($filters, $chosen, $variant['values'])));
             if ($fit === []) {
                 continue;
             }
             $product = $entry['product'];
             $subItems = is_array($product['subItems'] ?? null) ? $product['subItems'] : [];
-            // Without a chosen filter, or for an article without subartikelen, the card stays as it is. With a filter
-            // each fitting subartikel is its own card, next to the others of its artikelgroep (Melding: TAK-0340).
-            if ($subItems === [] || $chosen === []) {
+            // Without a chosen filter the cards stay as they are. With a filter each fitting subartikel is its own card,
+            // next to the others of its artikelgroep (Melding: TAK-0340).
+            if ($subItems === []) {
                 $result[] = $product;
 
                 continue;

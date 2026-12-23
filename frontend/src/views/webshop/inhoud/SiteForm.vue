@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 
 import { saveSite, type ContentImage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import CheckField from './CheckField.vue'
 import { LIST_LIMITS, newRow, workingSite, type Banner, type Benefit, type Brand, type Column, type SiteList } from './content-model'
@@ -26,7 +27,16 @@ const emit = defineEmits<{
 }>()
 
 const site = ref(workingSite(props.view))
-watch(() => props.view.site, () => { site.value = workingSite(props.view) })
+const { markClean } = useDirtyBlock('Startpagina en gegevens', () => site.value)
+markClean()
+
+function load(): void {
+  site.value = workingSite(props.view)
+  markClean()
+}
+
+/** Only a changed site on the server replaces the form; saving another part or a new picture keeps the edits. */
+watch(() => JSON.stringify(props.view.site), load)
 
 const actions = usePartActions({
   part: () => 'site',
@@ -34,6 +44,7 @@ const actions = usePartActions({
   previewPath: () => '',
   adopt: (view) => { emit('adopt', view) },
   notify: (message) => { emit('notify', message) },
+  settled: load,
 })
 
 function addRow(list: SiteList): void {

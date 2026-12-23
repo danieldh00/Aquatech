@@ -50,7 +50,7 @@ final class SearchPageModel
         $found = $search['products'];
         $articleOf = static fn (string $code): ?array => $feed['articles'][$code] ?? null;
         $spec = $text !== '' && ShopKnowledge::listOf($feed['specs']['attributes'] ?? null) !== []
-            ? ShopSpecFilters::apply($found, $feed['specs'], $articleOf, $query)
+            ? ShopSpecFilters::apply($found, $feed['specs'], $articleOf, $query, static fn (array $product): bool => ! $onlyInStock || JsValue::truthy($product['inStock'] ?? null))
             : ['products' => $found, 'params' => [], 'model' => null];
         $products = $spec['products'];
         $params = $spec['params'];

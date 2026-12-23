@@ -141,4 +141,16 @@ describe('TwoFactorSetup', () => {
     expect(calls).toContain('POST /api/account/two-factor/disable')
     expect(wrapper.emitted('changed')).toHaveLength(1)
   })
+
+  it('says that the password is wrong when turning it off', async () => {
+    stubFetch({ 'POST /api/account/two-factor/disable': [422, { message: 'x', errors: { password: ['Het wachtwoord klopt niet.'] } }] })
+    const wrapper = mount(TwoFactorSetup, { props: { enabled: true } })
+
+    await wrapper.get('#off-password').setValue('fout')
+    await wrapper.get('#off-code').setValue('123456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('Het wachtwoord klopt niet.')
+  })
 })
