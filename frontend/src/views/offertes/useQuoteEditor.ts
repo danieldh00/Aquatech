@@ -522,6 +522,8 @@ export function useQuoteEditor() {
   /** The draft as last loaded or saved; a different draft means unsaved changes. */
   let savedDraft = ''
   const saveState = ref('')
+  const UNREADABLE_STATE = 'Niet opgeslagen: een getal is niet te lezen'
+  const PLAN_STATE = 'Niet opgeslagen: de betaalmomenten kloppen nog niet'
 
   function hasUnsavedChanges(): boolean {
     return quote.value !== null && !locked.value && savedDraft !== '' && JSON.stringify(draft()) !== savedDraft
@@ -529,7 +531,12 @@ export function useQuoteEditor() {
 
   function scheduleAutosave(): void {
     clearTimeout(autosaveTimer)
-    if (!hasUnsavedChanges()) return
+    if (!hasUnsavedChanges()) {
+      // "abc" in an empty field sends the same as the empty field, so there is nothing to save; "Opgeslagen" would still be wrong.
+      if (quote.value !== null && !locked.value && !planError() && hasUnreadable()) saveState.value = UNREADABLE_STATE
+      else if (saveState.value === UNREADABLE_STATE || saveState.value === PLAN_STATE) saveState.value = 'Opgeslagen'
+      return
+    }
     saveState.value = ''
     autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
   }
@@ -582,7 +589,7 @@ export function useQuoteEditor() {
     if (current === null || !hasUnsavedChanges()) return
     // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
     if (hasUnreadable()) {
-      saveState.value = planError() ? 'Niet opgeslagen: de betaalmomenten kloppen nog niet' : 'Niet opgeslagen: een getal is niet te lezen'
+      saveState.value = planError() ? PLAN_STATE : UNREADABLE_STATE
       return
     }
     if (saving.busy.value) {

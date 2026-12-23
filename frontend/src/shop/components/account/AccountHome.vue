@@ -12,7 +12,7 @@ const { root } = useShop()
 
 <template>
   <section class="account-card"><h1>Mijn account</h1>
-    <p>Ingelogd als <strong>{{ page.displayName }}</strong> ({{ page.username }}{{ page.email ? `, ${page.email}` : '' }}).</p>
+    <p>Ingelogd als <strong>{{ page.displayName }}</strong> ({{ page.username }}{{ page.email && page.email !== page.username ? `, ${page.email}` : '' }}).</p>
     <p v-if="page.verification.kind === 'verified'" class="note">{{ page.verification.verified ? 'Bedankt, ' : '' }}je e-mailadres is bevestigd.</p>
     <div v-else-if="page.verification.kind === 'resend'" class="business-status"><p v-if="page.verification.sent === 'ja'" class="note" role="status">We hebben een nieuwe bevestigingsmail gestuurd.</p><p v-else-if="page.verification.sent === 'nee'" class="form-error" role="alert">Er is net al een mail verstuurd. Probeer het later opnieuw.</p><p v-else-if="page.verification.sent === 'limiet'" class="form-error" role="alert">Je hebt te vaak een bevestigingsmail gevraagd. Probeer het over een uur opnieuw.</p><form method="post" :action="`${root}account/bevestigen/`"><p>Je e-mailadres is nog niet bevestigd. Klik op de link in de mail die we stuurden. <button class="button secondary" type="submit">Mail opnieuw sturen</button></p></form></div>
     <div v-if="page.business.kind === 'business'" class="business-status"><p><strong>Zakelijk account</strong>{{ page.business.details ? `: ${page.business.details}` : '' }}. Je ziet prijzen excl. btw.</p></div>

@@ -85,6 +85,27 @@ describe('PriceListImportCard', () => {
     expect(wrapper.text()).toContain('0 nieuw, 2 bijgewerkt, 0 ongewijzigd, 1 overgeslagen.')
   })
 
+  it('saves a list without new prices when it withdraws a waiting price (Melding: TAK-0388)', async () => {
+    const same = { ...result(2, 'ongewijzigd'), warnings: ['De klaarstaande prijs van 19,00 per 01-02-2027 vervalt.'], drops_waiting: true }
+    const calls = stubFetch({
+      [suppliers]: [200, supplierPage],
+      [`POST /api/purchasing/price-lists/${supplierId}/preview`]: [200, { ...preview, results: [same], counts: { nieuw: 0, wijzigt: 0, ongewijzigd: 1, onbekend: 0, fout: 0 } }],
+      [`POST /api/purchasing/price-lists/${supplierId}/apply`]: [200, { changed: 0, added: 0, unchanged: 1, skipped: 0, failed: [] }],
+    })
+    const wrapper = mount(PriceListImportCard, { attachTo: document.body })
+    await flushPromises()
+    await chooseFile(wrapper)
+    await button(wrapper, 'Prijslijst controleren').trigger('click')
+    await flushPromises()
+
+    const save = button(wrapper, 'Klaarstaande prijzen laten vervallen (1)')
+    expect(save.attributes('disabled')).toBeUndefined()
+    await save.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/purchasing/price-lists/${supplierId}/apply`)
+    expect(wrapper.text()).toContain('1 ongewijzigd')
+  })
+
   it('sends the effective date, the choices for unknown rows and the articles to archive', async () => {
     const linked = '0193a1c2-7d4e-7f00-8a00-0000000e0101'
     const vanished = '0193a1c2-7d4e-7f00-8a00-0000000e0102'

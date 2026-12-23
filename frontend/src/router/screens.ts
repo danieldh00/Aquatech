@@ -67,6 +67,7 @@ export const screens = {
   vismaReturn: { load: () => import('../views/koppelingen/VismaTerugView.vue') },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
   news: { load: () => import('../views/NieuwsView.vue'), warm: warmWith(() => import('@/api/news'), (module) => module.newsPreload) },
+  guides: { load: () => import('../views/HandleidingenView.vue') },
   connect: { load: () => import('../views/KoppelenView.vue') },
   aiReport: { load: () => import('../views/AiRapportView.vue') },
   aiConnector: {

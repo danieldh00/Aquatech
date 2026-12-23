@@ -394,12 +394,14 @@ onBeforeUnmount(() => {
       </UiFilterMenu>
       <span class="spacer" />
       <RouterLink
+        v-if="can('artikelen.bewerken')"
         class="link-button primary"
         :to="{ name: 'article', params: { id: 'nieuw' } }"
       >
         + Artikel
       </RouterLink>
       <RouterLink
+        v-if="can('artikelen.importexport')"
         class="link-button"
         :to="{ name: 'import-export' }"
         title="Excel-export, voorraadtelling importeren, importsjabloon en artikelen importeren"

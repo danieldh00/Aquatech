@@ -151,6 +151,21 @@ describe('Installatie-offerte', () => {
     expect(wrapper.findAll('input').some((input) => (input.element as HTMLInputElement).value === 'Zone gazon')).toBe(true)
   })
 
+  it('never says "Opgeslagen" while the expected hours cannot be read (Melding: TAK-0425)', async () => {
+    const { wrapper, saved } = await mountQuote()
+    const expected = wrapper.findAll('label').find((label) => label.text().startsWith('Verwacht (u)'))
+    const field = wrapper.get(`[id="${expected?.attributes('for') ?? ''}"]`)
+
+    await field.setValue('abc')
+    await autosave()
+    expect(wrapper.text()).toContain('Niet opgeslagen: een getal is niet te lezen')
+    expect(saved).toHaveLength(0)
+
+    await field.setValue('')
+    await autosave()
+    expect(wrapper.text()).not.toContain('Niet opgeslagen')
+  })
+
   it('hides the crew, and does not send it, without the right to see internal cost', async () => {
     await signIn(ALL_RIGHTS.filter((right) => right !== 'gegevens.nacalculatie' && right !== 'beheer'))
     const { wrapper, saved } = await mountQuote()

@@ -201,6 +201,8 @@ export const priceListPreviewSchema = z.object({
       manual: z.boolean(),
       problems: z.array(z.string()),
       warnings: z.array(z.string()),
+      /** An unchanged row that withdraws the price that still waits for this article, once the list is saved. */
+      drops_waiting: z.optional(z.boolean()),
       changes: z.array(z.object({ label: z.string(), from: z.nullable(z.string()), to: z.nullable(z.string()) })),
       article_id: z.nullable(z.guid()),
       article_code: z.nullable(z.string()),

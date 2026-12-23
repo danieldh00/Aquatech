@@ -119,6 +119,14 @@ export function checkBash(command, context = {}) {
   if (pushSegments.some((segment) => /(?:\s|:)(?:refs\/heads\/)?master(?:\s|$)/.test(segment))) {
     result.deny.push('[master] Nooit naar master pushen: maak een PR.');
   }
+  // On develop a push without a branch name goes to develop as well; the rule `develop` sees the ones that name it.
+  const pushesCurrent = (segment) => {
+    const [, ...refs] = segment.replace(/^.*?\bpush\b/, '').split(/\s+/).filter((word) => word && !word.startsWith('-'));
+    return !refs.length || refs.includes('HEAD');
+  };
+  if (context.branch === 'develop' && pushSegments.some(pushesCurrent)) {
+    result.deny.push('[develop] Never push to develop directly: open a PR with base develop (ADR 0167).');
+  }
   if (pushSegments.some((segment) => /\s(?:--force(?![-\w])|-f)(?:\s|$)/.test(segment))) {
     result.deny.push('[force-push] Geen force-push (gebruik --force-with-lease alleen op je eigen branch na een merge).');
   }

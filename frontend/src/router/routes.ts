@@ -159,6 +159,7 @@ export const routes: RouteRecordRaw[] = [
   // The Google Drive connection moved into Back-ups (TAK-0316); the callback path /beheer/koppelingen/google-drive/terug stays (registered at Google).
   { path: '/beheer/koppelingen/google-drive', redirect: { name: 'backups', hash: '#drive' } },
   { path: '/nieuws', name: 'news', component: screenLoader('news') },
+  { path: '/handleidingen', name: 'guides', component: screenLoader('guides') },
   { path: '/offerte', name: 'public-quote', component: screenLoader('publicQuote'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.
   { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
