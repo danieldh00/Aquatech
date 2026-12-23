@@ -300,22 +300,23 @@ final class PurchasePrices
     }
 
     /**
-     * Per article the codes of the active composed products it is a part of; such an article cannot be archived.
+     * Archives an article that vanished from a price list; never an article group. A part of an active composed product
+     * stays: `used_in` then has the codes of those products. The check and the update run under the lock of the
+     * compositions (Melding: TAK-0455).
      *
-     * @param  list<string>  $articleIds
-     * @return array<string, list<string>>
+     * @return array{archived: bool, used_in: list<string>}
      */
-    public function usedIn(array $articleIds): array
+    public function archive(string $articleId): array
     {
-        return $this->compositions->usedIn($articleIds);
-    }
+        return DB::transaction(function () use ($articleId): array {
+            $this->compositions->lock();
+            $usedIn = $this->compositions->usedIn([$articleId])[$articleId] ?? [];
 
-    /**
-     * Archives an article that vanished from a price list; never an article group. The caller checks usedIn() first.
-     */
-    public function archive(string $articleId): bool
-    {
-        return Article::query()->whereKey($articleId)->where('is_group', false)->whereNull('archived_at')->update(['archived_at' => now()]) === 1;
+            return [
+                'archived' => $usedIn === [] && Article::query()->whereKey($articleId)->where('is_group', false)->whereNull('archived_at')->update(['archived_at' => now()]) === 1,
+                'used_in' => $usedIn,
+            ];
+        });
     }
 
     /**

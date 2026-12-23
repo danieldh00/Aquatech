@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Purchasing;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\Composition\ArticleComponent;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\SupplierDiscountRule;
@@ -12,7 +13,9 @@ use App\Domains\Purchasing\SupplierPriceChange;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -229,6 +232,30 @@ final class PriceListRestTest extends TestCase
         $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['C-3', '10,50']], 'archive' => [$part]])->assertOk()
             ->assertJsonPath('archived', 0)
             ->assertJsonPath('failed.0.message', 'A-1: Dit artikel is een onderdeel van SET-1. Haal het daar eerst uit de samenstelling.');
+        $this->assertNull(Article::query()->findOrFail($part)->archived_at);
+    }
+
+    /** A composition that is saved while the list is applied counts too (Melding: TAK-0455). */
+    public function test_a_vanished_article_that_becomes_a_part_meanwhile_stays(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $part = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($part, [[$supplier, 1000]]);
+        $product = $this->article('SET-1');
+        $this->article('C-3', ['cost_price_cents' => 1000]);
+        $headers = ['Artikelcode', 'Inkoopprijs'];
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['A-1', '10,00']]])->assertOk();
+        $done = false;
+        DB::listen(static function (QueryExecuted $query) use (&$done, $product, $part): void {
+            if (! $done && str_contains((string) json_encode($query->bindings), 'article-compositions:')) {
+                $done = true;
+                (new ArticleComponent)->forceFill(['article_id' => $product, 'component_id' => $part, 'quantity' => '1', 'sort' => 1])->save();
+            }
+        });
+
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['C-3', '10,50']], 'archive' => [$part]])->assertOk()
+            ->assertJsonPath('archived', 0)->assertJsonCount(1, 'failed');
         $this->assertNull(Article::query()->findOrFail($part)->archived_at);
     }
 
