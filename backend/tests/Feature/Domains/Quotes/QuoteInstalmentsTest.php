@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Quotes;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceMail;
+use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Invoices\Reminders\InvoiceReminder;
@@ -13,11 +14,14 @@ use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Mail\MailTexts;
 use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\Instalments\InstalmentRound;
+use App\Domains\Quotes\Instalments\InstalmentTexts;
 use App\Domains\Quotes\Instalments\PaymentSchedules;
 use App\Domains\Quotes\Instalments\QuoteInstalment;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteDecisionMail;
+use App\Domains\Quotes\QuoteFlow;
+use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Settings\Modules;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
@@ -283,6 +287,18 @@ final class QuoteInstalmentsTest extends TestCase
         $this->assertSame(self::TOTAL - 6504, $final->total_cents);
     }
 
+    public function test_a_removed_draft_of_the_last_instalment_does_not_hold_back_the_final_invoice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->quote($this->plan([5000, 5000], ['akkoord', 'start_werk']));
+        $workOrder = $this->workOrder($id, ['status' => WorkOrder::BUSY]);
+        app(InstalmentRound::class)->run();
+        $this->deleteJson('/api/invoices/'.Invoice::query()->where('quote_id', $id)->where('status', Invoice::DRAFT)->sole()->id)->assertSuccessful();
+
+        $this->putJson("/api/workorders/{$workOrder->id}", ['status' => WorkOrder::DONE])->assertOk();
+        $this->assertSame(self::TOTAL - 6504, Invoice::query()->where('quote_id', $id)->whereNull('deposit')->sole()->total_cents);
+    }
+
     public function test_paid_in_full_up_front_leaves_a_final_invoice_of_zero(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -314,6 +330,48 @@ final class QuoteInstalmentsTest extends TestCase
         $this->assertSame(['sent' => 0, 'skipped' => 0], $reminders->run($due->addDays(10)));
         $this->assertSame(['sent' => 1, 'skipped' => 0], $reminders->run($due->addDays(21)));
         $this->assertSame(['aanmaning'], InvoiceReminder::query()->pluck('step_key')->all());
+    }
+
+    public function test_a_quote_goes_out_only_when_every_instalment_on_a_date_has_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        config(['app.url' => 'https://hub.example.test']);
+        $undated = [...$this->draft(), 'payment_plan' => $this->plan([4000, 6000], ['akkoord', 'datum'])];
+        // The default schedule of a new draft cannot hold a date.
+        $id = $this->id($undated);
+        foreach (['verzonden', 'akkoord'] as $status) {
+            $this->postJson("/api/quotes/{$id}/status", ['status' => $status])->assertUnprocessable()->assertJsonPath('code', 'instalment_date_missing');
+        }
+        try {
+            app(QuoteFlow::class)->share(app(QuoteBook::class)->fresh($id));
+            $this->fail('A quote without the date was shared.');
+        } catch (QuoteRefused $refused) {
+            $this->assertSame('instalment_date_missing', $refused->reason);
+        }
+        $this->assertSame(Quote::DRAFT, app(QuoteBook::class)->fresh($id)->status);
+
+        $dated = [...$this->draft(), 'payment_plan' => $this->plan([4000, 6000], ['akkoord', 'datum'], '2027-03-01')];
+        $this->putJson("/api/quotes/{$id}", $dated)->assertOk();
+        $this->postJson("/api/quotes/{$id}/status", ['status' => 'verzonden'])->assertOk();
+        // The customer has it now: the date cannot disappear any more.
+        $this->putJson("/api/quotes/{$id}", $undated)->assertUnprocessable();
+        $this->assertSame('2027-03-01', $this->rows($id)[1]->due_on?->toDateString());
+        $this->postJson("/api/quotes/{$id}/status", ['status' => 'akkoord'])->assertOk();
+    }
+
+    public function test_a_reminder_names_the_qr_code_only_when_the_invoice_has_one_for_that_amount(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => 'NL91ABNA0417164300', 'email' => 'info@example.nl']);
+        $invoice = Invoice::query()->where('quote_id', $this->quote($this->plan([4000, 6000], ['akkoord', 'oplevering'])))->sole();
+        $texts = app(InstalmentTexts::class);
+        $values = app(InvoiceSender::class)->values($invoice);
+
+        $this->assertStringContainsString('QR-code', $texts->mail(InstalmentTexts::REMINDER, $invoice, $invoice->total_cents, $values)['text'] ?? '');
+        // Partly credited: the QR code in the PDF still asks the full amount.
+        $partly = $texts->mail(InstalmentTexts::REMINDER, $invoice, $invoice->total_cents - 100, $values)['text'] ?? '';
+        $this->assertStringContainsString('NL91', $partly);
+        $this->assertStringNotContainsString('QR-code', $partly);
     }
 
     /**

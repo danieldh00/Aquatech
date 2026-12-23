@@ -81,7 +81,7 @@ final class InstalmentTexts
         $filled = [
             'klant' => $values['klant'], 'nummer' => $quote->number, 'factuur' => $values['nummer'], 'bedrag' => $values['bedrag'], 'vervaldatum' => $values['vervaldatum'],
             'termijn' => ($language === 'en' ? "instalment {$row->position} of {$count}" : "termijn {$row->position} van {$count}").($row->description === null ? '' : ' ('.$row->description.')'),
-            'betaalwijze' => $this->payment($quote, $kind, $language, $cents, $values), 'bedrijf' => $values['bedrijf'],
+            'betaalwijze' => $this->payment($quote, $kind, $language, $cents, $values, $invoice->quote_id !== null && $cents === $invoice->total_cents), 'bedrijf' => $values['bedrijf'],
         ];
 
         return ['subject' => MailTemplate::subject($text['subject'], $filled), 'text' => implode("\n\n", MailTemplate::paragraphs($text['body'], $filled))];
@@ -92,8 +92,9 @@ final class InstalmentTexts
      *
      * @param  'nl'|'en'  $language
      * @param  array<string, string>  $values
+     * @param  bool  $qr  the PDF of this invoice has a QR code (InvoicePdf::epcQr) and it asks this same amount
      */
-    private function payment(Quote $quote, string $kind, string $language, int $cents, array $values): string
+    private function payment(Quote $quote, string $kind, string $language, int $cents, array $values, bool $qr): string
     {
         $parts = [];
         if ($quote->payment_method === PaymentSchedules::ONLINE && $values['betaallink'] !== '') {
@@ -101,7 +102,7 @@ final class InstalmentTexts
         } elseif ($values['iban'] !== '') {
             $payee = $this->settings->payee($kind);
             $parts[] = strtr(self::TRANSFER[$language], ['{bedrag}' => $values['bedrag'], '{iban}' => $values['iban'], '{naam}' => $payee, '{factuur}' => $values['nummer']])
-                .(EpcQr::payload($payee, $values['iban'], '', $cents, $values['nummer']) === null ? '' : self::QR[$language]);
+                .(! $qr || EpcQr::payload($payee, $values['iban'], '', $cents, $values['nummer']) === null ? '' : self::QR[$language]);
         }
 
         return implode("\n\n", $parts);

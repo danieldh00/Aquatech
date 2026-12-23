@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,6 +92,23 @@ final class InstalmentPlans
             (new QuoteInstalment)->forceFill(['quote_id' => $quote->id, 'position' => $index + 1, ...self::columns($row, $names[$row['moment']])])->save();
         }
         $this->storeHead($quote, $rows === [] ? null : $plan);
+        if ($quote->status === Quote::SENT) {
+            // The customer can accept it at any moment.
+            self::assertDated($quote->id);
+        }
+    }
+
+    /**
+     * A draft may miss the date of an instalment (a schedule cannot hold one). Sent or accepted it may not: nobody would
+     * ever ask that instalment.
+     *
+     * @throws QuoteRefused
+     */
+    public static function assertDated(string $quoteId): void
+    {
+        if (QuoteInstalment::query()->where('quote_id', $quoteId)->where('moment', PaymentSchedules::ON_DATE)->whereNull('due_on')->exists()) {
+            throw QuoteRefused::text('instalment_date_missing', status: 422);
+        }
     }
 
     /**
@@ -212,27 +230,78 @@ final class InstalmentPlans
     /**
      * What the customer was asked for this quote so far, credit notes taken off: its own invoices, those of its sales orders,
      * and what an order that is paid up front still asks. Meerwerk and later additions to an order come on top of the quote.
+     * Also per VAT rate, incl. VAT, because an instalment is only deducted from an invoice with the same rate.
+     *
+     * @return array{total: int, rates: array<int, int>}
      */
-    public static function asked(string $quoteId): int
+    public static function asked(string $quoteId): array
     {
         $orders = WebOrder::query()->select('id')->where('quote_id', $quoteId);
-        $invoices = Invoice::query()->select(['id', 'total_cents'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->where('source', '<>', 'meerwerk')->whereNull('web_order_change_id')
+        $invoices = Invoice::query()->select(['id', 'total_cents', 'vat_breakdown'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->where('source', '<>', 'meerwerk')->whereNull('web_order_change_id')
             ->where(static fn ($query) => $query->where('quote_id', $quoteId)->orWhereIn('web_order_id', $orders))->get();
-        $credits = Invoice::query()->select(['id', 'total_cents'])->where('kind', Invoice::CREDIT)->whereIn('credit_of_id', $invoices->pluck('id')->all())->where('status', '<>', Invoice::DRAFT)->get();
-        $asked = array_sum(array_map(static fn (Invoice $invoice): int => $invoice->total_cents, [...$invoices->all(), ...$credits->all()]));
-        $prepaid = WebOrder::query()->select(['id', 'total_incl_cents', 'deposit_deduction'])->where('quote_id', $quoteId)->where('status', '<>', WebOrder::CANCELLED)->where('payment_method', '<>', WebOrder::ON_ACCOUNT)
+        $credits = Invoice::query()->select(['id', 'total_cents', 'vat_breakdown'])->where('kind', Invoice::CREDIT)->whereIn('credit_of_id', $invoices->pluck('id')->all())->where('status', '<>', Invoice::DRAFT)->get();
+        $total = 0;
+        $rates = [];
+        foreach ([...$invoices->all(), ...$credits->all()] as $invoice) {
+            $total += $invoice->total_cents;
+            foreach (self::grossByRate($invoice->vat_breakdown['vat'] ?? []) as $rate => $cents) {
+                $rates[$rate] = ($rates[$rate] ?? 0) + $cents;
+            }
+        }
+        $prepaid = WebOrder::query()->select(['id', 'total_incl_cents', 'deposit_deduction', 'prices_excl', 'vat_shifted', 'shipping_excl_cents', 'shipping_vat_cents'])
+            ->where('quote_id', $quoteId)->where('status', '<>', WebOrder::CANCELLED)->where('payment_method', '<>', WebOrder::ON_ACCOUNT)
             ->whereNotIn('id', Invoice::query()->select('web_order_id')->whereNotNull('web_order_id')->where('kind', Invoice::INVOICE)->whereNull('credited_at'))->get();
         foreach ($prepaid as $order) {
-            $asked += max(0, $order->total_incl_cents - array_sum($order->deposit_deduction ?? []));
+            $kept = $order->deposit_deduction ?? [];
+            $total += max(0, $order->total_incl_cents - array_sum($kept));
+            foreach (self::orderByRate($order) as $rate => $cents) {
+                $rates[$rate] = ($rates[$rate] ?? 0) + max(0, $cents - ($kept[$rate] ?? 0));
+            }
         }
 
-        return $asked;
+        return ['total' => $total, 'rates' => $rates];
     }
 
     /**
-     * Whether making this instalment invoice final would ask more than the quote: its sales order was invoiced in full while
-     * this one was still a draft, and nobody would deduct it any more. Call inside a transaction; it waits for an invoice of
-     * the quote that is being made.
+     * The amounts incl. VAT per rate.
+     *
+     * @param  list<array{rate: int, excl_cents: int, vat_cents: int}>  $vat
+     * @return array<int, int>
+     */
+    public static function grossByRate(array $vat): array
+    {
+        $gross = [];
+        foreach ($vat as $row) {
+            $gross[$row['rate']] = ($gross[$row['rate']] ?? 0) + $row['excl_cents'] + $row['vat_cents'];
+        }
+
+        return $gross;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private static function orderByRate(WebOrder $order): array
+    {
+        $amounts = [];
+        foreach (WebOrderLine::query()->select(['vat_rate', 'line_excl_cents', 'line_incl_cents'])->where('web_order_id', $order->id)->get() as $line) {
+            $amounts[$line->vat_rate] = ($amounts[$line->vat_rate] ?? 0) + ($order->prices_excl ? $line->line_excl_cents : $line->line_incl_cents);
+        }
+        if ($order->prices_excl) {
+            foreach ($amounts as $rate => $cents) {
+                $amounts[$rate] = Money::incl($cents, $rate);
+            }
+        }
+        $shipping = $order->vat_shifted ? 0 : WebOrder::SHIPPING_VAT_RATE;
+        $amounts[$shipping] = ($amounts[$shipping] ?? 0) + $order->shipping_excl_cents + $order->shipping_vat_cents;
+
+        return $amounts;
+    }
+
+    /**
+     * Whether making this instalment invoice final would ask more than the quote, in total or on one VAT rate: its sales
+     * order was invoiced while this one was still a draft, and nobody would deduct it any more. Call inside a transaction;
+     * it waits for an invoice of the quote that is being made.
      */
     public static function asksTooMuch(Invoice $invoice): bool
     {
@@ -240,22 +309,33 @@ final class InstalmentPlans
             return false;
         }
         DB::select('select pg_advisory_xact_lock(hashtext(?))', ['quote-deposit:'.$invoice->quote_id]);
-        $quote = Quote::query()->select(['id', 'total_cents'])->whereKey($invoice->quote_id)->first();
-        $others = self::asked($invoice->quote_id) - $invoice->total_cents;
-
+        $quote = Quote::query()->select(['id', 'total_cents', 'vat_breakdown'])->whereKey($invoice->quote_id)->first();
+        if ($quote === null) {
+            return false;
+        }
+        $asked = self::asked($invoice->quote_id);
         // What someone added to the draft by hand comes on top of the quote.
-        return $quote !== null && $others + min($invoice->total_cents, $invoice->deposit['amount_cents'] ?? $invoice->total_cents) > $quote->total_cents;
+        $added = max(0, $invoice->total_cents - ($invoice->deposit['amount_cents'] ?? $invoice->total_cents));
+        $room = self::grossByRate($quote->vat_breakdown['vat'] ?? []);
+        $over = 0;
+        foreach (self::grossByRate($invoice->vat_breakdown['vat'] ?? []) as $rate => $cents) {
+            $free = max(0, ($room[$rate] ?? 0) - (($asked['rates'][$rate] ?? 0) - $cents));
+            $over += max(0, $cents - $free);
+        }
+
+        return $over > $added || $quote->total_cents < $asked['total'] - $added;
     }
 
     /**
-     * Whether the job waits for a later last instalment: then finishing the work order makes no final invoice yet.
+     * Whether the job waits for a later last instalment: then finishing the work order makes no final invoice yet. Once
+     * that moment came the round does nothing more, so a removed draft must not hold back the final invoice.
      */
     public static function finalWaits(string $quoteId): bool
     {
         $rows = QuoteInstalment::ofQuote($quoteId);
         $last = $rows[count($rows) - 1] ?? null;
 
-        return $last !== null && $last->moment !== PaymentSchedules::DELIVERY && self::liveInvoices([$last]) === [];
+        return $last !== null && $last->moment !== PaymentSchedules::DELIVERY && $last->reached_at === null && self::liveInvoices([$last]) === [];
     }
 
     /**

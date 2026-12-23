@@ -17,7 +17,8 @@ work starts, after delivery. Who asks what and when was kept outside the app.
    final one per VAT rate, so revenue and VAT stay right. A last instalment that is asked before the job is done is a deposit
    invoice too; the final invoice then settles at zero.
 4. **Never more than the quote.** An instalment asks at most what is left after the invoices of the quote and its sales orders. The VAT
-   is counted from the start of the plan, so all instalments together have the VAT of the quote to the cent.
+   is counted from the start of the plan, so all instalments together have the VAT of the quote to the cent. The limit also holds per VAT
+   rate: what a sales order already billed on one rate moves the instalment to the rates that have room.
 5. **Moments follow what already happens** (`InstalmentMoments`): acceptance, planned date and status of the work order, sales orders, or a
    date. An own moment never comes by itself; someone presses the button on the quote.
 6. **Mailing is an event of the instalment.** In the supplied schedules only the instalment at the acceptance mails itself; the others are
@@ -32,7 +33,9 @@ work starts, after delivery. Who asks what and when was kept outside the app.
   while the instalment was still a draft (`InstalmentPlans::asksTooMuch`).
 - A sales order that is paid up front asks everything that is left at once; later instalments then have nothing to ask.
 - The final invoice waits while Meerwerk of the job is undecided. The setting "conceptfactuur bij Gereed" does not hold back a plan.
-- With a later last instalment (for example a date) finishing the work order makes no final invoice; the round does it when its moment comes.
+- With a later last instalment (for example a date) finishing the work order makes no final invoice; the round does it when its moment comes. When that
+  instalment was asked and its draft was removed or its invoice credited, finishing the job makes the final invoice again.
+- A draft quote may have an instalment "Op datum" without a date; sharing, sending and accepting it is refused until the date is there.
 - An instalment is handled once. A draft that someone removes comes back only with the button.
 - An instalment with a reminder of its own skips the first general reminder step; the later general steps stay.
 - Reminder days are now counted as plain dates. Before, every general reminder went out a day late.

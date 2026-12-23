@@ -125,14 +125,18 @@ final class InstalmentInvoicer
             }
             $full = $this->book->fresh($locked->id);
             $amounts = InstalmentPlans::amounts($full->total_cents, array_map(static fn (QuoteInstalment $other): int => $other->pct_bp, $rows));
-            $amount = min($amounts[$index], $full->total_cents - InstalmentPlans::asked($locked->id));
+            $asked = InstalmentPlans::asked($locked->id);
+            $vat = $full->vat_breakdown['vat'] ?? [];
+            $wanted = min($amounts[$index], $full->total_cents - $asked['total']);
+            $parts = $wanted <= 0 ? [] : self::fit(self::split($wanted, array_sum(array_slice($amounts, 0, $index)), $vat), InstalmentPlans::grossByRate($vat), $asked['rates']);
+            $amount = array_sum(array_column($parts, 'gross_cents'));
             if ($amount <= 0) {
                 throw QuoteRefused::text('instalment_settled');
             }
             $key = $full->language === 'en' ? 'instalment_line_en' : 'instalment_line';
             $suffix = $current->description === null ? '' : ': '.$current->description;
             $invoiceId = $this->invoicer->partInvoice(
-                $full, self::split($amount, array_sum(array_slice($amounts, 0, $index)), $full->vat_breakdown['vat'] ?? []),
+                $full, $parts,
                 static fn (int $rate): string => QuoteText::get($key, ['number' => $full->number, 'rate' => $rate, 'position' => $index + 1, 'count' => count($rows)]).$suffix,
                 ['quote_number' => $full->number, 'amount_cents' => $amount, 'instalment_id' => $current->id], $actor?->id,
             );
@@ -177,6 +181,39 @@ final class InstalmentInvoicer
         }
 
         return $workOrder === null ? $this->invoicer->invoice($quote, $actor?->id) : $this->workOrders->invoice($workOrder, $actor)['invoice_id'];
+    }
+
+    /**
+     * Keeps every VAT rate within what the quote still has on it, and moves the rest to the rates with room: an amount on
+     * a rate that was invoiced completely would never be deducted.
+     *
+     * @param  list<array{rate: int, gross_cents: int}>  $parts
+     * @param  array<int, int>  $quoted
+     * @param  array<int, int>  $asked
+     * @return list<array{rate: int, gross_cents: int}>
+     */
+    private static function fit(array $parts, array $quoted, array $asked): array
+    {
+        $wanted = array_column($parts, 'gross_cents', 'rate');
+        $left = array_sum($wanted);
+        $fitted = [];
+        foreach ($quoted as $rate => $gross) {
+            $fitted[$rate] = min($wanted[$rate] ?? 0, max(0, $gross - ($asked[$rate] ?? 0)));
+            $left -= $fitted[$rate];
+        }
+        foreach ($quoted as $rate => $gross) {
+            $more = min($left, max(0, $gross - ($asked[$rate] ?? 0)) - $fitted[$rate]);
+            $fitted[$rate] += $more;
+            $left -= $more;
+        }
+        $out = [];
+        foreach ($fitted as $rate => $cents) {
+            if ($cents > 0) {
+                $out[] = ['rate' => $rate, 'gross_cents' => $cents];
+            }
+        }
+
+        return $out;
     }
 
     /**

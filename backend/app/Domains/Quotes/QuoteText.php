@@ -34,6 +34,7 @@ final class QuoteText
         'instalment_invoiced' => 'Termijn :number is al gefactureerd: percentage en moment liggen vast.',
         'instalment_settled' => 'Er is niets meer te vragen voor deze termijn: het bedrag van de offerte is al gefactureerd.',
         'instalment_date' => 'Kies een datum voor deze termijn.',
+        'instalment_date_missing' => 'Een termijn met "Op datum" heeft nog geen datum. Vul die in bij de betaalmomenten.',
         'extras_open' => 'Er is nog meerwerk waar niet over beslist is.',
         'deposit_exists' => 'De aanbetalingsfactuur van deze offerte bestaat al.',
         'answered' => 'Op deze offerte is al gereageerd.',
