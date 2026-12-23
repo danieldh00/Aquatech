@@ -10,4 +10,4 @@
    is spread over all goods of those orders. Freight counts once that shipment was spread, not while it is still on its way.
    A net price above the gross price is a warning, not an error. A GO! registration that was never confirmed can still be
    cancelled here, because there is no waybill to cancel at GO!.
-4. **Manual work for the owner:** none. Migration 0665 only adds nullable columns.
+4. **Manual work for the owner:** none. Migration 0663 only adds nullable columns.
