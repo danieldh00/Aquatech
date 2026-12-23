@@ -4,6 +4,7 @@ namespace App\Domains\Quotes;
 
 use App\Domains\Mail\ForSalesKind;
 use App\Domains\Quotes\Pdf\QuotePdf;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,7 +14,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * A quote by e-mail with the link to the online quote in the text and the PDF attached. Queued (ADR 0019); the PDF is
+ * A quote by e-mail with the link to the online quote in the text and the PDF and the general terms of its kind attached. Queued (ADR 0019); the PDF is
  * drawn when the mail is sent, so the queue never carries the file.
  * Encrypted on the queue: the text carries customer data.
  */
@@ -56,6 +57,12 @@ final class QuoteMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
     {
         $quote = app(QuoteBook::class)->fresh($this->quoteId);
 
-        return [Attachment::fromData(fn (): string => app(QuotePdf::class)->render($quote), QuotePdf::fileName($quote))->withMime('application/pdf')];
+        $attachments = [Attachment::fromData(fn (): string => app(QuotePdf::class)->render($quote), QuotePdf::fileName($quote))->withMime('application/pdf')];
+        $terms = QuoteTermsFiles::of($quote);
+        if ($terms !== null) {
+            $attachments[] = Attachment::fromData(static fn (): string => QuoteTermsFiles::bytes($terms), $terms->name)->withMime('application/pdf');
+        }
+
+        return $attachments;
     }
 }

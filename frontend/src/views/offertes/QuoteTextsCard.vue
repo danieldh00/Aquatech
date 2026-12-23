@@ -78,6 +78,21 @@ const texts = defineModel<QuoteTexts>({ required: true })
           :rows="5"
         />
       </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Regel over de algemene voorwaarden"
+        hint="Onderaan de PDF, alleen als er een bestand is. {bedrijf} = de naam bij deze soort."
+        :error="fieldError('terms_line')"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="texts.terms_line"
+          :described-by="describedBy"
+          :invalid="invalid"
+          :rows="5"
+        />
+      </UiField>
     </UiFormGrid>
+    <slot />
   </UiCard>
 </template>

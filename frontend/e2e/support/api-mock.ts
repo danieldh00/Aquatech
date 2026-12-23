@@ -1149,12 +1149,15 @@ async function mockQuotes(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route('**/api/quotes/terms-files', (route) =>
+    route.fulfill({ json: { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 2, name: 'Algemene-voorwaarden.pdf', uploaded_at: '2026-12-01T09:00:00Z' } } } }),
+  )
   await page.route('**/api/quotes/settings', (route) =>
     route.fulfill({
       json: {
         number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
         intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
-        title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null,
+        title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null, terms_line: 'Op deze offerte zijn de algemene voorwaarden van {bedrijf} van toepassing.', trade_terms_line: '',
         departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
       },
     }),

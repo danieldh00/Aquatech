@@ -145,6 +145,8 @@ export const quoteSchema = z.extend(summarySchema, {
   sent_to: sensitiveNullable(z.string()),
   send_error: z.nullable(z.string()),
   acceptance: z.nullable(acceptanceSchema),
+  /** Whether this kind of quote has general terms (PDF); without them the send dialog warns. */
+  terms_file_set: z._default(z.boolean(), true),
   locked: z.boolean(),
   invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: sensitiveNumber(), deposit: z.boolean() })),
   can_invoice: z.boolean(),
@@ -233,6 +235,8 @@ export const settingsSchema = z.object({
   trade_terms: z.nullable(z.string()),
   trade_mail_subject: z.nullable(z.string()),
   trade_mail_text: z.nullable(z.string()),
+  terms_line: z.nullable(z.string()),
+  trade_terms_line: z.nullable(z.string()),
   departure_address: z.string(),
   km_rate_cents: sensitiveNullable(z.int()),
   travel_rate_cents: sensitiveNullable(z.int()),
@@ -653,6 +657,7 @@ export const publicQuoteSchema = z.object({
   plan: z.optional(z.nullable(z.object({ title: z.nullable(z.string()), lawn_m2: z.number(), sprinklers: z.int(), zones: z.int(), drawing: z._default(z.nullable(planDrawingSchema), null) }))),
   intro: z.nullable(z.string()),
   terms: z.nullable(z.string()),
+  terms_file: z._default(z.nullable(z.object({ name: z.string() })), null),
   layout: z.enum(['specificatie', 'totaal']),
   lines: z.array(publicLineSchema),
   sections: z.array(sectionTotalSchema),
@@ -690,6 +695,8 @@ export interface QuoteSource {
   preview(options: string[]): Promise<PublicQuotePreview>
   respond(input: RespondInput): Promise<PublicQuote>
   pdf(): Promise<{ blob: Blob; filename: string }>
+  /** The general terms (PDF) that go with the quote. */
+  terms(): Promise<{ blob: Blob; filename: string }>
 }
 
 const tokenHeader = (token: string): Record<string, string> => ({ 'X-Offerte-Token': token })
@@ -715,6 +722,10 @@ export function downloadPublicQuotePdf(token: string, client: ApiClient = api): 
   return client.download('/api/public/quote/pdf', undefined, 'GET', tokenHeader(token))
 }
 
+export function downloadPublicQuoteTerms(token: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/public/quote/terms', undefined, 'GET', tokenHeader(token))
+}
+
 /** The quote of Mijn portaal (ADR 0083): same data as the public page, looked up by the signed-in customer. */
 export function portalQuoteSource(id: string, client: ApiClient = api): QuoteSource {
   const path = `/api/portal/quotes/${encodeURIComponent(id)}`
@@ -723,5 +734,6 @@ export function portalQuoteSource(id: string, client: ApiClient = api): QuoteSou
     preview: (options) => client.request(`${path}/preview`, { method: 'POST', body: { options }, schema: publicPreviewSchema }),
     respond: (input) => client.request(`${path}/respond`, { method: 'POST', body: input, schema: publicQuoteSchema }),
     pdf: () => client.download(`${path}/pdf`),
+    terms: () => client.download(`${path}/terms`),
   }
 }

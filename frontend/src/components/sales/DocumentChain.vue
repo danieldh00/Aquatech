@@ -2,7 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
-import { fetchDocumentChain, type ChainItem, type ChainKind } from '@/api/documentChain'
+import { fetchDocumentChain, type AcceptedTerms, type ChainItem, type ChainKind } from '@/api/documentChain'
+import { downloadQuoteTermsFile } from '@/api/quote-terms'
+import { quoteMoment } from '@/api/quotes'
+import { saveFile } from '@/utils/save-file'
 
 /**
  * The chain quote -> sales orders -> work orders / invoices / shipments as links (TAK-0144), on each of those screens.
@@ -13,6 +16,7 @@ import { fetchDocumentChain, type ChainItem, type ChainKind } from '@/api/docume
 const props = defineProps<{ kind: ChainKind; id: string }>()
 
 const items = ref<ChainItem[]>([])
+const terms = ref<AcceptedTerms | null>(null)
 
 const others = computed(() => items.value.filter((item) => !(item.kind === props.kind && item.id === props.id)))
 
@@ -20,12 +24,26 @@ const others = computed(() => items.value.filter((item) => !(item.kind === props
 async function load(): Promise<void> {
   if (props.id === '') {
     items.value = []
+    terms.value = null
     return
   }
   try {
-    items.value = await fetchDocumentChain(props.kind, props.id)
+    const chain = await fetchDocumentChain(props.kind, props.id)
+    items.value = chain.items
+    terms.value = chain.terms
   } catch {
     items.value = []
+    terms.value = null
+  }
+}
+
+/** The version the customer accepted, also when it was replaced since. */
+async function openTerms(id: string): Promise<void> {
+  try {
+    const file = await downloadQuoteTermsFile(id)
+    saveFile(file.blob, file.filename)
+  } catch {
+    // Extra information: the screen itself does not depend on it.
   }
 }
 
@@ -73,6 +91,24 @@ function target(item: ChainItem): RouteLocationRaw {
       </RouterLink>
     </template>
   </nav>
+  <p
+    v-if="terms"
+    class="doc-terms"
+  >
+    Algemene voorwaarden:
+    <button
+      v-if="terms.id"
+      type="button"
+      class="doc-terms-open"
+      @click="openTerms(terms.id)"
+    >
+      {{ terms.name }}
+    </button>
+    <template v-else>
+      {{ terms.name }}
+    </template>
+    (versie {{ terms.version }}){{ terms.accepted_at ? `, akkoord op ${quoteMoment(terms.accepted_at)}` : '' }}
+  </p>
 </template>
 
 <style scoped>
@@ -82,6 +118,23 @@ function target(item: ChainItem): RouteLocationRaw {
   gap: 0.25rem 0.75rem;
   align-items: baseline;
   font-size: 0.9rem;
+}
+
+.doc-terms {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.doc-terms-open {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-navy);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .doc-chain-title {

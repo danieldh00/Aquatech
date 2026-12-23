@@ -8,6 +8,7 @@ use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteFlow;
 use App\Domains\Quotes\QuoteLink;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -48,6 +49,15 @@ final class PublicQuoteController
     public function pdf(Request $request, QuotePdf $pdf): Response
     {
         $response = QuotePdfController::response($pdf, $this->quote($request));
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+
+        return $response;
+    }
+
+    /** The general terms (PDF) that go with the quote (Melding: TAK-0400). */
+    public function terms(Request $request): Response
+    {
+        $response = QuoteTermsFiles::response(QuoteTermsFiles::of($this->quote($request)));
         $response->headers->set('Referrer-Policy', 'no-referrer');
 
         return $response;

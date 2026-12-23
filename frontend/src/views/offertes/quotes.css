@@ -673,6 +673,11 @@
   border: 0;
 }
 
+.qt-textlink--inline {
+  display: inline;
+  min-height: 0;
+}
+
 .qt-textlink {
   min-height: 24px;
   padding: 0;

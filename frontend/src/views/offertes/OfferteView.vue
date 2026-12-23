@@ -19,6 +19,7 @@ import QuoteDetailsCard from './QuoteDetailsCard.vue'
 import QuoteTemplateCard from './QuoteTemplateCard.vue'
 import QuoteLinesCard from './QuoteLinesCard.vue'
 import QuoteKindSwitch from './QuoteKindSwitch.vue'
+import QuoteTermsWarning from './QuoteTermsWarning.vue'
 import QuoteDialogs from './QuoteDialogs.vue'
 import { useQuoteEditor, QUOTE_EDITOR } from './useQuoteEditor'
 import { can } from '@/session'
@@ -198,6 +199,7 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
         >
           {{ installationResult.unplaced.count }} {{ installationResult.unplaced.count === 1 ? 'regel' : 'regels' }} ({{ formatCents(installationResult.unplaced.amount_cents) }}) in "Nog in te delen" {{ installationResult.unplaced.count === 1 ? 'gaat' : 'gaan' }} niet mee naar de klant.
         </UiAlert>
+        <QuoteTermsWarning />
         <div class="qt-actions">
           <UiButton
             variant="primary"

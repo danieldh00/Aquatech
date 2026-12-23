@@ -9,6 +9,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { TEMPLATE_NAME_MAX } from '@/api/quotes'
 import { formatCents } from '@/utils/money'
+import QuoteTermsWarning from './QuoteTermsWarning.vue'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** The dialogs of the quote screen: status, new customer, template, delete and mail. */
@@ -195,6 +196,7 @@ const { isInstallation, result: installationResult } = installation
     v-model:open="mailOpen"
     title="Offerte versturen"
   >
+    <QuoteTermsWarning />
     <UiAlert
       v-if="installationResult && isInstallation && installationResult.unplaced.count > 0"
       tone="warning"

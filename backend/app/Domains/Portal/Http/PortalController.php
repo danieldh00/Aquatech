@@ -13,6 +13,7 @@ use App\Domains\Quotes\Pdf\QuotePdf;
 use App\Domains\Quotes\PublicQuoteView;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteFlow;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Domains\WorkOrders\AppointmentMailer;
 use App\Domains\WorkOrders\Appointments;
 use App\Domains\WorkOrders\WorkOrderPhotos;
@@ -116,6 +117,12 @@ final class PortalController
         $quote = $book->fresh($this->portal->ownQuote($this->portal->requireCustomer($this->user($request)), $id)->id);
 
         return QuotePdfController::response($pdf, $quote);
+    }
+
+    /** GET /api/portal/quotes/{id}/terms: the general terms (PDF) that go with the quote. */
+    public function quoteTerms(Request $request, string $id, QuoteBook $book): Response
+    {
+        return QuoteTermsFiles::response(QuoteTermsFiles::of($book->fresh($this->portal->ownQuote($this->portal->requireCustomer($this->user($request)), $id)->id)));
     }
 
     /** GET /api/portal/invoices/{id}/pdf */

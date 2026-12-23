@@ -25,11 +25,12 @@ final class DocumentChainController
         if (! DocumentChain::mayOpen($user, $kind)) {
             throw new AccessDeniedHttpException;
         }
-        $items = $chain->of($kind, $request->string('id')->toString(), $user);
+        $id = $request->string('id')->toString();
+        $items = $chain->of($kind, $id, $user);
         if ($items === null) {
             throw new NotFoundHttpException;
         }
 
-        return new JsonResponse(['items' => $items]);
+        return new JsonResponse(['items' => $items, 'terms' => $chain->acceptedTerms($kind, $id, $user)]);
     }
 }

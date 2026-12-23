@@ -443,6 +443,8 @@ export type AccountPageContent =
       reference: string
       title: string
       deliveryAddress: string
+      /** Set when general terms (PDF) go with this quote; they open at voorwaarden.pdf. */
+      termsFile?: true
       /** An Installatie quote names the address "Werkadres". */
       workAddress: boolean
       intro: string
