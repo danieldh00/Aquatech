@@ -2,6 +2,7 @@
 
 namespace App\Domains\WorkOrders\Http;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderData;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -16,7 +17,7 @@ final class ExportWorkOrdersController
 
     public function __invoke(ListWorkOrdersRequest $request, XlsxWriter $writer): Response
     {
-        $rows = ListWorkOrdersController::filtered($request, WorkOrder::query()->select(WorkOrder::LIST_COLUMNS))
+        $rows = DocumentKind::select(ListWorkOrdersController::filtered($request, WorkOrder::query()->select(WorkOrder::LIST_COLUMNS)), 'work_orders')
             ->orderByRaw('planned_date is null')->orderBy('planned_date')->orderBy('start_time')->orderByDesc('number')->limit(self::LIMIT)->get();
         $names = ListWorkOrdersController::names(array_values(array_filter($rows->map(static fn (WorkOrder $workOrder): ?string => $workOrder->assignee_id)->all())));
         $lines = [];
@@ -28,11 +29,11 @@ final class ExportWorkOrdersController
                 $workOrder->assignee_id === null ? '' : ($names[$workOrder->assignee_id] ?? ''),
                 WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status,
                 $progress['done'], $progress['steps'], $progress['hours'], $progress['actual_hours'],
-                $workOrder->updated_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i') ?? '',
+                $workOrder->updated_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i') ?? '', DocumentKind::of($workOrder)['sales_kind_label'],
             ];
         }
         $sheet = ['name' => 'Werkorders', 'header' => [
-            'Nummer', 'Offerte of order', 'Omschrijving', 'Klant', 'Adres', 'Datum', 'Starttijd', 'Uitvoerder', 'Status', 'Stappen klaar', 'Stappen', 'Uren gepland', 'Uren werkelijk', 'Laatst gewijzigd',
+            'Nummer', 'Offerte of order', 'Omschrijving', 'Klant', 'Adres', 'Datum', 'Starttijd', 'Uitvoerder', 'Status', 'Stappen klaar', 'Stappen', 'Uren gepland', 'Uren werkelijk', 'Laatst gewijzigd', 'Soort',
         ], 'rows' => $lines];
 
         return new Response($writer->build([$sheet]), 200, [

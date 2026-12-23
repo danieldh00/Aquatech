@@ -29,6 +29,15 @@ final class ListArticlesRequest extends FormRequest
     /** "Laten leveren" choice: only articles we deliver ourselves (TAK-0145). */
     public const string DELIVERS_OFF = 'uit';
 
+    /** Picker choice: only article groups ("hoofdproducten"). */
+    public const string PICK_GROUP = 'groep';
+
+    /** Picker choice: only articles outside a group. */
+    public const string PICK_LOOSE = 'los';
+
+    /** Picker choice: every article that is not a group, so also sub-articles. */
+    public const string PICK_SINGLE = 'artikel';
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -46,6 +55,7 @@ final class ListArticlesRequest extends FormRequest
             'spec_drafts' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
             'supplier_delivers' => ['nullable', 'string', Rule::in([self::DELIVERS_ON, self::DELIVERS_OFF])],
+            'pick' => ['nullable', 'string', Rule::in([self::PICK_GROUP, self::PICK_LOOSE, self::PICK_SINGLE])],
             'grouped' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
@@ -96,6 +106,12 @@ final class ListArticlesRequest extends FormRequest
     public function supplierDelivers(): string
     {
         return $this->string('supplier_delivers')->toString();
+    }
+
+    /** PICK_GROUP, PICK_LOOSE, PICK_SINGLE or '' (no filter): a picker filters before the page is cut off (TAK-0391). */
+    public function pick(): string
+    {
+        return $this->string('pick')->toString();
     }
 
     /**

@@ -51,8 +51,9 @@ export default defineConfig({
         // some 26 small requests (measured 2026-12-12, ADR 0014). They stay out of the main bundle.
         codeSplitting: { includeDependenciesRecursively: false, groups: [
             { name: 'ui', test: /src[\\/]components[\\/]ui[\\/]/ },
-            // Vue's core travels as one file: split in two it gzips about 1 KB worse (main bundle budget).
-            { name: 'vue-core', test: /node_modules[\\/]@vue[\\/](runtime-core|reactivity|shared)[\\/]/ },
+            // Vue and its router travel as one file: as separate files they gzip about 1.4 KB worse (main bundle budget), and this
+            // way they stay cached when only the app itself changes. The planner page loads some 3.6 KB more this way.
+            { name: 'vue-core', test: /node_modules[\\/](@vue[\\/](runtime-core|runtime-dom|reactivity|shared)|vue-router)[\\/]/ },
           ] },
       },
     },

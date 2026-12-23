@@ -26,10 +26,3 @@ export function leadRangeToInput(min: number | null, max: number | null): string
   if (max === null) return ''
   return min !== null && min < max ? `${String(min)}-${String(max)}` : String(max)
 }
-
-/** Whole non-negative number from a typed text: empty gives null, anything else that is not digits gives undefined. */
-export function inputToInt(text: string): number | null | undefined {
-  const value = text.trim()
-  if (value === '') return null
-  return /^\d+$/.test(value) ? Number(value) : undefined
-}

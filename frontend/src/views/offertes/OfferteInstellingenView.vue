@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchQuoteSettings, saveQuoteSettings, VAT_RATES, type QuoteSettings } from '@/api/quotes'
+import { fetchQuoteTermsFiles, type QuoteTermsFiles } from '@/api/quote-terms'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -12,92 +13,58 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { centsToInput, inputToCents } from '@/utils/money'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
+import { hasUnreadableHelper, newKey, numberError } from './installation-form'
+import QuoteTermsFileField from './QuoteTermsFileField.vue'
+import QuoteTextsCard from './QuoteTextsCard.vue'
 import './quotes.css'
+import { settingsForm, settingsToSend, type QuoteSettingsForm } from './settings-form'
 
-/** Offerte-instellingen (ADR 0070): numbering, tariffs, default texts and the mail of the quote. */
+/** Offerte-instellingen (ADR 0070): numbering, tariffs, travel, helpers, and the texts and mail
+ * of each kind of quote. */
 
-const ready = ref(false)
 const loadError = ref<string | null>(null)
 const saved = ref(false)
 const submit = useSubmit()
 const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
 
-const form = reactive({
-  number_prefix: '',
-  valid_days: '30',
-  hourly_rate: '',
-  hourly_cost: '',
-  min_margin: '',
-  markup: '',
-  vat_rate: '21',
-  call_out: '',
-  intro: '',
-  terms: '',
-  mail_subject: '',
-  mail_text: '',
-  deposit_invoice: true,
-})
+const form = ref<QuoteSettingsForm | null>(null)
+const termsFiles = ref<QuoteTermsFiles | null>(null)
 
 function fill(source: QuoteSettings): void {
-  form.number_prefix = source.number_prefix
-  form.valid_days = String(source.valid_days)
-  form.hourly_rate = centsToInput(source.hourly_rate_cents)
-  form.hourly_cost = centsToInput(source.hourly_cost_cents)
-  form.min_margin = centsToInput(source.min_margin_bp)
-  form.markup = centsToInput(source.markup_bp)
-  form.vat_rate = String(source.vat_rate)
-  form.call_out = centsToInput(source.call_out_cents)
-  form.intro = source.intro ?? ''
-  form.terms = source.terms ?? ''
-  form.mail_subject = source.mail_subject ?? ''
-  form.mail_text = source.mail_text ?? ''
-  form.deposit_invoice = source.deposit_invoice
-  ready.value = true
+  form.value = settingsForm(source)
 }
 
 onMounted(async () => {
   try {
-    fill(await fetchQuoteSettings())
+    const [settings, files] = await Promise.all([fetchQuoteSettings(), fetchQuoteTermsFiles()])
+    fill(settings)
+    termsFiles.value = files
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
 })
 
-/** A typed amount or percentage as whole cents or basis points; an unreadable value becomes 0. */
-function whole(text: string): number {
-  const value = inputToCents(text)
-  return typeof value === 'number' ? value : 0
+async function save(): Promise<void> {
+  const current = form.value
+  if (current === null) return
+  saved.value = false
+  // The message is at the field.
+  if ([current.hourly_rate, current.hourly_cost, current.call_out, current.min_margin, current.markup, current.km_rate, current.travel_rate, current.day_hours].some((text) => numberError(text) !== undefined)
+    || hasUnreadableHelper(current.helpers)) {
+    submit.error.value = 'Verbeter eerst het getal dat niet te lezen is.'
+    return
+  }
+  saved.value = await submit.run(async () => {
+    fill(await saveQuoteSettings(settingsToSend(current)))
+  })
 }
 
-async function save(): Promise<void> {
-  saved.value = false
-  const days = Number.parseInt(form.valid_days, 10)
-  const ok = await submit.run(async () => {
-    fill(
-      await saveQuoteSettings({
-        number_prefix: form.number_prefix,
-        valid_days: Number.isInteger(days) ? days : -1,
-        hourly_rate_cents: whole(form.hourly_rate),
-        hourly_cost_cents: whole(form.hourly_cost),
-        min_margin_bp: whole(form.min_margin),
-        markup_bp: whole(form.markup),
-        vat_rate: Number(form.vat_rate),
-        call_out_cents: whole(form.call_out),
-        intro: form.intro || null,
-        terms: form.terms || null,
-        mail_subject: form.mail_subject || null,
-        mail_text: form.mail_text || null,
-        deposit_invoice: form.deposit_invoice,
-      }),
-    )
-  })
-  saved.value = ok
+function addHelper(): void {
+  form.value?.helpers.push({ key: newKey(), name: '', rate: '', tempo: '50', days: '' })
 }
 </script>
 
@@ -111,7 +78,7 @@ async function save(): Promise<void> {
         v-if="can('instellingen.bewerken')"
         variant="primary"
         :busy="submit.busy.value"
-        :disabled="!ready"
+        :disabled="form === null"
         @click="save"
       >
         Opslaan
@@ -139,7 +106,7 @@ async function save(): Promise<void> {
       Opgeslagen.
     </UiAlert>
 
-    <template v-if="ready">
+    <template v-if="form">
       <UiEditArea right="instellingen.bewerken" note>
         <UiCard title="Nummering en geldigheid">
           <UiFormGrid :columns="2">
@@ -176,8 +143,8 @@ async function save(): Promise<void> {
             <UiField
               v-if="can('gegevens.projectbedragen')"
               v-slot="{ id, describedBy, invalid }"
-              label="Uurtarief (excl. btw)"
-              :error="submit.fieldError('hourly_rate_cents')"
+              label="Uurtarief hoofdmonteur (excl. btw)"
+              :error="numberError(form.hourly_rate) ?? submit.fieldError('hourly_rate_cents')"
             >
               <UiInput
                 :id="id"
@@ -191,7 +158,7 @@ async function save(): Promise<void> {
               v-if="can('gegevens.nacalculatie')"
               v-slot="{ id, describedBy, invalid }"
               label="Kostprijs per uur"
-              :error="submit.fieldError('hourly_cost_cents')"
+              :error="numberError(form.hourly_cost) ?? submit.fieldError('hourly_cost_cents')"
             >
               <UiInput
                 :id="id"
@@ -205,7 +172,7 @@ async function save(): Promise<void> {
               v-if="can('gegevens.projectbedragen')"
               v-slot="{ id, describedBy, invalid }"
               label="Voorrijkosten"
-              :error="submit.fieldError('call_out_cents')"
+              :error="numberError(form.call_out) ?? submit.fieldError('call_out_cents')"
             >
               <UiInput
                 :id="id"
@@ -220,7 +187,7 @@ async function save(): Promise<void> {
               v-slot="{ id, describedBy, invalid }"
               label="Minimale marge (%)"
               hint="0 = geen waarschuwing"
-              :error="submit.fieldError('min_margin_bp')"
+              :error="numberError(form.min_margin) ?? submit.fieldError('min_margin_bp')"
             >
               <UiInput
                 :id="id"
@@ -234,7 +201,7 @@ async function save(): Promise<void> {
               v-if="can('gegevens.marges')"
               v-slot="{ id, describedBy, invalid }"
               label="Opslag op materiaal (%)"
-              :error="submit.fieldError('markup_bp')"
+              :error="numberError(form.markup) ?? submit.fieldError('markup_bp')"
             >
               <UiInput
                 :id="id"
@@ -258,57 +225,197 @@ async function save(): Promise<void> {
           </UiFormGrid>
         </UiCard>
 
-        <UiCard title="Standaardteksten">
-          <UiFormGrid :columns="2">
+        <UiCard title="Reiskosten en werkdag">
+          <UiFormGrid :columns="3">
             <UiField
-              v-slot="{ id, describedBy }"
-              label="Inleiding"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.intro"
-                :described-by="describedBy"
-                :rows="4"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Voorwaarden"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.terms"
-                :described-by="describedBy"
-                :rows="4"
-              />
-            </UiField>
-          </UiFormGrid>
-        </UiCard>
-
-        <UiCard title="Mail en aanbetaling">
-          <UiFormGrid :columns="2">
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Onderwerp"
+              v-slot="{ id, describedBy, invalid }"
+              label="Vertrekadres"
+              :error="submit.fieldError('departure_address')"
             >
               <UiInput
                 :id="id"
-                v-model="form.mail_subject"
+                v-model="form.departure_address"
                 :described-by="describedBy"
+                :invalid="invalid"
               />
             </UiField>
             <UiField
-              v-slot="{ id, describedBy }"
-              label="Tekst"
+              v-if="can('gegevens.projectbedragen')"
+              v-slot="{ id, describedBy, invalid }"
+              label="Prijs per km (excl. btw)"
+              hint="Leeg = nog geen reiskosten berekenen"
+              :error="numberError(form.km_rate) ?? submit.fieldError('km_rate_cents')"
             >
-              <UiTextarea
+              <UiInput
                 :id="id"
-                v-model="form.mail_text"
+                v-model="form.km_rate"
+                inputmode="decimal"
                 :described-by="describedBy"
-                :rows="5"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-if="can('gegevens.projectbedragen')"
+              v-slot="{ id, describedBy, invalid }"
+              label="Uurtarief reistijd"
+              hint="Leeg = uurtarief hoofdmonteur"
+              :error="numberError(form.travel_rate) ?? submit.fieldError('travel_rate_cents')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.travel_rate"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Uren per werkdag"
+              :error="numberError(form.day_hours) ?? submit.fieldError('day_hours_hundredths')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.day_hours"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Monteurs per bus"
+              :error="submit.fieldError('installers_per_van')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.installers_per_van"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Standaard aantal monteurs"
+              hint="Waarmee de prijs rekent"
+              :error="submit.fieldError('default_installers')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.default_installers"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
               />
             </UiField>
           </UiFormGrid>
+          <label class="qt-check">
+            <input
+              v-model="form.travel_in_day"
+              type="checkbox"
+            >
+            Reistijd valt binnen de werkdag
+          </label>
+          <p class="qt-sub">
+            De afstand opzoeken gaat via
+            <RouterLink :to="{ name: 'route-service' }">
+              Koppelingen &gt; Reistijd en afstand
+            </RouterLink>. De posten staan bij
+            <RouterLink :to="{ name: 'installation-templates' }">
+              Installatiesjablonen
+            </RouterLink>.
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-if="can('gegevens.nacalculatie')"
+          title="Hulpen"
+        >
+          <p class="qt-sub">
+            Wie er meehelpt en wat dat kost. Alleen intern: een hulp verandert de kosten en de dagen, nooit de prijs voor de klant.
+          </p>
+          <div
+            v-for="(helper, index) in form.helpers"
+            :key="helper.key"
+            class="qt-crew"
+          >
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Naam"
+              :error="submit.fieldError(`helpers.${String(index)}.name`)"
+            >
+              <UiInput
+                :id="id"
+                v-model="helper.name"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, invalid }"
+              label="Kosten per uur"
+              :error="numberError(helper.rate)"
+            >
+              <UiInput
+                :id="id"
+                v-model="helper.rate"
+                :invalid="invalid"
+                inputmode="decimal"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, invalid }"
+              label="Tempo (%)"
+              :error="numberError(helper.tempo, 'whole')"
+            >
+              <UiInput
+                :id="id"
+                v-model="helper.tempo"
+                :invalid="invalid"
+                inputmode="numeric"
+              />
+            </UiField>
+            <UiButton
+              class="qt-line-remove"
+              variant="ghost"
+              :aria-label="`${helper.name || 'Hulp'} verwijderen`"
+              @click="form.helpers.splice(index, 1)"
+            >
+              ×
+            </UiButton>
+          </div>
+          <UiButton @click="addHelper">
+            + Hulp
+          </UiButton>
+        </UiCard>
+
+        <QuoteTextsCard
+          v-model="form.installation"
+          title="Offerteteksten Installatie"
+          mail-follows="Handel"
+          :field-error="submit.fieldError"
+        >
+          <QuoteTermsFileField
+            v-if="termsFiles"
+            v-model="termsFiles"
+            kind="installatie"
+            :may-edit="can('instellingen.bewerken')"
+          />
+        </QuoteTextsCard>
+        <QuoteTextsCard
+          v-model="form.trade"
+          title="Offerteteksten Handel"
+          :field-error="(field) => submit.fieldError(`trade_${field}`)"
+        >
+          <QuoteTermsFileField
+            v-if="termsFiles"
+            v-model="termsFiles"
+            kind="handel"
+            :may-edit="can('instellingen.bewerken')"
+          />
+        </QuoteTextsCard>
+        <UiCard title="Aanbetaling">
           <label class="qt-check">
             <input
               v-model="form.deposit_invoice"
@@ -316,6 +423,12 @@ async function save(): Promise<void> {
             >
             Bij akkoord vanzelf een aanbetalingsfactuur maken
           </label>
+          <p>
+            Dit geldt voor offertes met de oude aanbetaling. Betaalmomenten met eigen percentages stel je in bij
+            <RouterLink :to="{ name: 'payment-schedules' }">
+              Beheer &gt; Betaalschema's
+            </RouterLink>.
+          </p>
         </UiCard>
       </UiEditArea>
       <UiCard title="Bedrijfsgegevens">

@@ -3,6 +3,8 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +42,9 @@ final class QuoteFlow
             if (! in_array($status, self::MOVES[$locked->status] ?? [], true) || ($locked->acceptance !== null && $status !== Quote::DRAFT)) {
                 throw QuoteRefused::text('status_refused', ['status' => Quote::STATUSES[$locked->status] ?? $locked->status], reason: 'status_refused');
             }
+            if ($status === Quote::SENT || $status === Quote::ACCEPTED) {
+                InstalmentPlans::assertDated($locked->id);
+            }
             $now = CarbonImmutable::now();
             $fields = ['status' => $status];
             if ($status === Quote::ACCEPTED || $status === Quote::REJECTED) {
@@ -68,11 +73,14 @@ final class QuoteFlow
 
     /**
      * Makes the public link, or keeps the existing one (the customer may have it already). A concept becomes sent.
+     *
+     * @throws QuoteRefused
      */
     public function share(Quote $quote): Quote
     {
         return DB::transaction(function () use ($quote): Quote {
             $locked = $this->book->lock($quote->id);
+            InstalmentPlans::assertDated($locked->id);
             // A link that no longer opens gets a new token, so a quote sent again always carries a working link.
             if ($locked->share_hash === null || $locked->share_token_sealed === null || QuoteLink::expired($locked->shared_at, $locked->valid_until)) {
                 $token = QuoteLink::newToken();
@@ -143,6 +151,10 @@ final class QuoteFlow
             if ($answer === Quote::ACCEPTED && $locked->isExpired()) {
                 throw QuoteRefused::text('expired');
             }
+            if ($answer === Quote::ACCEPTED) {
+                // The version that is checked below must be the one the evidence names.
+                QuoteTermsFiles::lock($locked->kind);
+            }
             $full = $this->book->fresh($locked->id);
             if ($answer === Quote::ACCEPTED && $input['version'] !== QuoteBook::version($full)) {
                 throw QuoteRefused::text('changed');
@@ -156,6 +168,7 @@ final class QuoteFlow
                     }
                 }
                 $this->book->retotal($locked);
+                $this->book->recount($locked);
                 $full = $this->book->fresh($locked->id);
             }
             $now = CarbonImmutable::now();
@@ -167,6 +180,7 @@ final class QuoteFlow
                     'user_id' => $who['user_id'] ?? null,
                     'ip' => mb_substr($who['ip'], 0, 64), 'user_agent' => mb_substr($who['user_agent'], 0, 300),
                     'signature' => $answer === Quote::ACCEPTED ? $input['signature'] : null, 'terms_accepted' => $answer === Quote::ACCEPTED,
+                    'terms_file' => $answer === Quote::ACCEPTED ? $this->termsEvidence($full) : null,
                     'reason' => $answer === Quote::REJECTED ? trim(mb_substr((string) $input['reason'], 0, 1000)) : null,
                 ]),
             ])->save();
@@ -219,6 +233,18 @@ final class QuoteFlow
             'followup_count' => 0, 'followup_at' => null,
             'status' => DB::raw("CASE WHEN status = 'concept' THEN 'verzonden' ELSE status END"),
         ]);
+    }
+
+    /**
+     * The version of the general terms the customer agreed to; null when none is set for this kind of quote.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function termsEvidence(Quote $quote): ?array
+    {
+        $file = QuoteTermsFiles::current($quote->kind);
+
+        return $file === null ? null : [...QuoteTermsFiles::view($file), 'hash' => $file->content_hash];
     }
 
     /**

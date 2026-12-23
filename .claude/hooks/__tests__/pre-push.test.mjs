@@ -49,13 +49,13 @@ test('refuses when a linter reports findings on changed files', () => {
   assert.match(problems[1] ?? '', /pint zag: --test app\/X\.php/);
 });
 
-test('runs phpstan on changed app code and refuses on findings', () => {
+test('runs phpstan on the whole project when app code changed and refuses on findings', () => {
   const dir = makeRepo({ '.gitignore': 'node_modules\nvendor\n' });
   fakeTool(dir, 'backend/vendor/bin/phpstan', 'echo "phpstan zag: $*"; exit 1');
   const sha = commit(dir, { 'backend/app/Y.php': '<?php\n' });
   const problems = checkPush(featurePush(sha), dir);
   assert.equal(problems.length, 1);
-  assert.match(problems[0] ?? '', /phpstan zag: analyse .*app\/Y\.php/);
+  assert.match(problems[0] ?? '', /phpstan zag: analyse --no-progress --memory-limit=2G$/);
 });
 
 test('only lints the directories that changed, and passes when the linters pass', () => {

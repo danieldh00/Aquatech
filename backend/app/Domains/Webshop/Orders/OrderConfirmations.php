@@ -4,8 +4,13 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Mail\MailTemplate;
+use App\Domains\Mail\MailTexts;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\CompanyProfile;
+use App\Domains\Webshop\Returns\ReturnOptions;
+use App\Domains\Webshop\Returns\Returns;
 use App\Domains\Webshop\ShippingSettings;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
@@ -14,7 +19,8 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, with the text of
+ * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, a prepaid sales
+ * order at entering (with how to pay) and once more when its payment came in, with the text of
  * the old shop (OrderConfirmationText), plus the notice of the new order to the company address. Through the queue
  * (ADR 0019), after the commit. Without mail settings nothing is queued (it would only fail in the queue).
  *
@@ -22,12 +28,18 @@ use Throwable;
  */
 final class OrderConfirmations
 {
+    /** The subject, and the opening above the order confirmation, of the one mail after an acceptance. */
+    public const string QUOTE_SUBJECT = 'Bedankt voor uw akkoord op offerte {nummer} - orderbevestiging {order}';
+
+    public const string QUOTE_BODY = 'Bedankt voor uw akkoord op offerte {nummer}. Hieronder vindt u de orderbevestiging van verkooporder {order}.';
+
     public function __construct(
         private readonly ShopAddress $shop,
         private readonly MailAccount $mail,
         private readonly CompanyProfile $company,
         private readonly ShippingSettings $shipping,
         private readonly QuoteInvoices $quoteInvoices,
+        private readonly ReturnOptions $returns,
     ) {}
 
     public function send(string $orderId, bool $paid): void
@@ -71,17 +83,23 @@ final class OrderConfirmations
         $confirmed = $this->confirmed($order, array_values($lines->all()), $paid);
         $companyAddress = $this->company->get()['email'];
         $replyTo = filter_var($companyAddress, FILTER_VALIDATE_EMAIL) !== false ? $companyAddress : null;
+        $kind = DocumentKind::find('web_orders', $order->id);
+        $brandAddress = $this->company->get($kind)['email'];
         $customer = OrderConfirmationText::customer($confirmed);
+        $opening = [];
         if ($quoteNumber !== null) {
-            $customer['subject'] = 'Bedankt voor uw akkoord op offerte '.$quoteNumber.' - orderbevestiging '.$order->number;
-            array_splice($customer['paragraphs'], 1, 0, ['Bedankt voor uw akkoord op offerte '.$quoteNumber.'. Hieronder vindt u de orderbevestiging van verkooporder '.$order->number.'.']);
+            $thanks = MailTexts::resolveForKind('quote_accepted_order', $kind, ['subject' => self::QUOTE_SUBJECT, 'body' => self::QUOTE_BODY]);
+            $values = ['nummer' => $quoteNumber, 'order' => $order->number, 'klant' => $order->name, 'bedrijf' => $this->company->get($kind)['name']];
+            $customer['subject'] = MailTemplate::subject($thanks['subject'], $values);
+            $opening = MailTemplate::paragraphs($thanks['body'], $values);
+            array_splice($customer['paragraphs'], 1, 0, $opening);
         }
         // An order that did not come from the shop (manual or from a quote) gets the confirmation as PDF, the quote number
         // and the deposit invoices of the quote attached (TAK-0144); a webshop order stays as the old shop sent it.
         $fromShop = $order->source === WebOrder::SOURCE_SHOP;
         $orderQuoteNumber = $quoteNumber ?? ($order->quote_id === null ? null : Quote::query()->whereKey($order->quote_id)->value('number'));
         if (is_string($orderQuoteNumber) && $orderQuoteNumber !== '') {
-            array_splice($customer['paragraphs'], $quoteNumber !== null ? 2 : 1, 0, ['Uw offerte: '.$orderQuoteNumber]);
+            array_splice($customer['paragraphs'], 1 + count($opening), 0, ['Uw offerte: '.$orderQuoteNumber]);
         }
         $deposits = [];
         // Only with the first order of the quote: a later partial order would send the same deposit invoices again.
@@ -92,17 +110,17 @@ final class OrderConfirmations
                 $deposits[] = $invoice['id'];
             }
         }
-        Mail::to($order->email)->queue(new OrderConfirmationMail(
+        Mail::to($order->email)->queue((new OrderConfirmationMail(
             number: $order->number,
             paid: $paid,
             mailSubject: $customer['subject'],
             paragraphs: $customer['paragraphs'],
             url: $confirmed['link'],
             vatShiftedNumber: $order->vat_shifted ? (string) $order->vat_number : null,
-            replyAddress: $replyTo,
+            replyAddress: filter_var($brandAddress, FILTER_VALIDATE_EMAIL) !== false ? $brandAddress : null,
             pdfOrderId: $fromShop ? null : $order->id,
             depositInvoiceIds: $deposits,
-        ));
+        ))->forKind($kind));
         if ($replyTo !== null) {
             $notice = OrderConfirmationText::company($confirmed);
             if ($quoteNumber !== null) {
@@ -115,29 +133,19 @@ final class OrderConfirmations
 
     /**
      * The order in the shape of the confirmation text. The personal link goes only to a guest (an account logs in), as
-     * in the old shop; the VAT per rate comes from the lines and the shipping cost.
+     * in the old shop; the VAT per rate is that of the order total.
      *
      * @param  list<WebOrderLine>  $lines
      * @return ConfirmedOrder
      */
     private function confirmed(WebOrder $order, array $lines, bool $paid): array
     {
-        $rates = [];
-        foreach ($lines as $line) {
-            $rates[$line->vat_rate] ??= ['rate' => $line->vat_rate, 'excl_cents' => 0, 'vat_cents' => 0];
-            $rates[$line->vat_rate]['excl_cents'] += $line->line_excl_cents;
-            $rates[$line->vat_rate]['vat_cents'] += $line->line_incl_cents - $line->line_excl_cents;
-        }
-        if ($order->shipping_excl_cents > 0) {
-            $rate = $order->vat_shifted ? 0 : 21;
-            $rates[$rate] ??= ['rate' => $rate, 'excl_cents' => 0, 'vat_cents' => 0];
-            $rates[$rate]['excl_cents'] += $order->shipping_excl_cents;
-            $rates[$rate]['vat_cents'] += $order->shipping_vat_cents;
-        }
-        krsort($rates);
         $config = $this->shipping->config();
         $label = $order->shipping_method === 'ophalen' ? $config['pickup']['label'] : ($config['carriers'][$order->shipping_method]['label'] ?? $order->shipping_method);
         $address = $order->address ?? [];
+        // Resolved here: what is due comes from the invoices, which lead back to placing (and confirming) orders.
+        $due = app(OrderAmountDue::class);
+        $added = $paid ? $due->addedAfterPayment($order) : 0;
 
         return [
             'number' => $order->number,
@@ -152,14 +160,33 @@ final class OrderConfirmations
                 'code' => $line->code, 'name' => $line->name, 'qty' => $line->qty, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents,
             ], $lines),
             'total_incl_cents' => $order->total_incl_cents,
-            'by_rate' => array_values($rates),
+            'by_rate' => ManualOrders::vatRows($order, $lines),
             'shipping' => ['method' => $order->shipping_method, 'label' => $label, 'excl_cents' => $order->shipping_excl_cents, 'incl_cents' => $order->shipping_excl_cents + $order->shipping_vat_cents],
             'address' => self::place($address),
             'billing_address' => $order->billing_address !== null ? self::place($order->billing_address) : null,
             'note' => $order->note,
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
             'eta' => $order->eta,
+            'received' => $paid && ($order->isPrepaidSale() || $order->payment_registered_by !== null),
+            // What was paid: the deposit of the quote was paid before, and what was added later gets its own invoice.
+            'received_cents' => $paid ? ($order->isPrepaidSale() ? $due->cents($order) : $order->total_incl_cents) - $added : null,
+            'added_cents' => $added,
+            'prepay' => ! $paid && $order->isPrepaidSale() ? $this->prepay($order) : null,
+            'cooling_off_days' => Returns::selfService($order) ? $this->returns->coolingOffDays() : null,
         ];
+    }
+
+    /**
+     * How the customer pays a sales order up front (Melding: TAK-0371).
+     *
+     * @return array{amount_cents: int, transfer: string, page: string|null}
+     */
+    private function prepay(WebOrder $order): array
+    {
+        // Resolved here: what is due comes from the invoices, which lead back to placing (and confirming) orders.
+        $how = app(PrepaymentInstructions::class)->of($order);
+
+        return ['amount_cents' => $how['amount_cents'], 'transfer' => $how['transfer'], 'page' => $how['online'] ? $this->pageLink($order) : null];
     }
 
     /**

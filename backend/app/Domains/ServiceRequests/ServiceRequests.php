@@ -239,7 +239,7 @@ final class ServiceRequests
             $known = [];
             if ($installation !== null) {
                 array_push($lines, '', 'Installatie: werkorder '.$installation->number.' ('.$installation->title.').');
-                $data = [...$installation->data, 'steps' => $steps, 'materials' => [], 'other_costs' => [], 'report' => []];
+                $data = [...$installation->data, 'steps' => $steps, 'materials' => [], 'other_costs' => [], 'posts' => [], 'travel' => null, 'workshop_hours' => null, 'crew_days' => [], 'report' => []];
                 $known = $installation->customer;
             }
             $input = [

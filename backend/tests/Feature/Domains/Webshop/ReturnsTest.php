@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
+use App\Domains\Invoices\Invoice;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
@@ -12,15 +13,21 @@ use App\Domains\Webshop\Refunds\RefundGateway;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Domains\Webshop\Refunds\WebOrderRefunded;
+use App\Domains\Webshop\Returns\ReturnOptions;
 use App\Domains\Webshop\Returns\ReturnStatusMail;
+use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
+use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -126,6 +133,18 @@ final class ReturnsTest extends TestCase
         $this->assertEquals(2, $table['rows'][0]['cells'][9]);
         $this->assertSame('Aangevraagd', $table['rows'][0]['cells'][2]);
 
+        // A return over two deliveries has a credit note on each invoice: both numbers are in the file.
+        $returnId = DB::table('web_returns')->value('id');
+        foreach (['C2026-0001', 'C2026-0002'] as $number) {
+            (new Invoice)->forceFill([
+                'number' => $number, 'status' => Invoice::FINAL, 'kind' => Invoice::CREDIT, 'source' => 'webshop', 'customer' => ['name' => 'Jan Tuin'], 'customer_name' => 'Jan Tuin', 'vat_breakdown' => [],
+                'invoice_date' => '2026-12-01', 'due_date' => '2026-12-01', 'total_cents' => -100, 'web_return_id' => $returnId,
+            ])->save();
+            $this->travel(1)->minutes();
+        }
+        $table = (new XlsxReader)->read((string) $this->get('/api/webshop/returns/export')->assertOk()->getContent());
+        $this->assertSame('C2026-0001, C2026-0002', $table['rows'][0]['cells'][12]);
+
         $none = (new XlsxReader)->read((string) $this->get('/api/webshop/returns/export?status=afgerond')->assertOk()->getContent());
         $this->assertCount(0, $none['rows']);
     }
@@ -229,10 +248,134 @@ final class ReturnsTest extends TestCase
         Mail::assertNotQueued(ReturnStatusMail::class);
     }
 
-    public function test_period_ends_fourteen_days_after_the_last_shipment(): void
+    public function test_the_period_counts_from_the_delivery_or_the_shipping_date_with_the_margin(): void
+    {
+        $this->travelTo('2026-03-02 12:00:00');
+        $order = $this->shippedOrder();
+        $overview = fn () => $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))->assertOk();
+        // Receipt unknown: 2 March + 5 days margin + 14 days, up to the end of that day in Amsterdam.
+        $overview()->assertJsonPath('eligibility.until', '2026-03-21T23:59:59+01:00')->assertJsonPath('eligibility.open', true);
+        app(ReturnOptions::class)->save(['cooling_off_days' => 30, 'receipt_days' => 2]);
+        $overview()->assertJsonPath('eligibility.until', '2026-04-03T23:59:59+02:00');
+
+        // Own transport registered the delivery: that day counts, without margin.
+        $delivery = $this->delivery($order, 'afgeleverd', '2026-03-03 23:30:00');
+        $overview()->assertJsonPath('eligibility.until', '2026-04-03T23:59:59+02:00');
+        $delivery->forceFill(['delivered_at' => '2026-03-03 10:00:00'])->save();
+        $overview()->assertJsonPath('eligibility.until', '2026-04-02T23:59:59+02:00');
+        // A cancelled trip does not count; one still under way does: then the last receipt is not known.
+        $this->delivery($order, 'geannuleerd', null);
+        $overview()->assertJsonPath('eligibility.until', '2026-04-02T23:59:59+02:00');
+        $this->delivery($order, 'onderweg', null);
+        $overview()->assertJsonPath('eligibility.until', '2026-04-03T23:59:59+02:00');
+    }
+
+    private function delivery(string $order, string $status, ?string $deliveredAt): SalesShipment
+    {
+        $delivery = new SalesShipment;
+        $delivery->forceFill(['web_order_id' => $order, 'number' => 'Z-'.Str::random(6), 'status' => $status, 'delivered_at' => $deliveredAt])->save();
+
+        return $delivery;
+    }
+
+    public function test_a_business_order_is_refused_in_the_shop_and_shows_nothing(): void
     {
         $order = $this->shippedOrder();
-        $this->travel(15)->days();
+        foreach ([['customer_group' => 'zakelijk'], ['customer_group' => 'particulier', 'ordered_as_business' => true]] as $fields) {
+            DB::table('web_orders')->where('id', $order)->update($fields);
+            $headers = ShopCustomerSession::headers($this->shopHeaders(), $this->customerId);
+            $this->getJson('/api/shop/orders/'.$order.'/returns', $headers)->assertOk()
+                ->assertJsonPath('eligibility.shipped', false)->assertJsonPath('eligibility.lines', [])->assertJsonPath('returns', []);
+            $this->postJson('/api/shop/orders/'.$order.'/returns', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'], $headers)
+                ->assertForbidden()->assertJsonPath('code', 'business_order');
+        }
+        $this->assertSame(0, WebReturn::query()->count());
+    }
+
+    public function test_staff_enter_a_return_for_every_customer_type_also_after_the_period(): void
+    {
+        Mail::fake();
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech', 'email' => 'info@example.test']);
+        $order = $this->shippedOrder();
+        DB::table('web_orders')->where('id', $order)->update(['customer_group' => 'zakelijk']);
+        $line = $this->lineId($order, 'SPR-1');
+        $this->travel(400)->days();
+        $url = '/api/webshop/orders/'.$order.'/returns';
+        $body = ['lines' => [['line_id' => $line, 'qty' => 2]], 'reason' => 'verkeerd', 'note' => 'Telefonisch gemeld'];
+
+        $this->app->make('auth')->forgetGuards();
+        $this->postJson($url, $body)->assertUnauthorized();
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson($url)->assertForbidden();
+        $this->actingAs(User::factory()->withRights('verkooporders.inzien')->create());
+        $this->getJson($url)->assertOk();
+        $this->postJson($url, $body)->assertForbidden();
+        $employee = User::factory()->withRights('verkooporders.inzien', 'verkooporders.bewerken', 'verkooporders.retour')->create(['name' => 'Medewerker Magazijn']);
+        $this->actingAs($employee);
+        $this->postJson('/api/webshop/orders/'.Str::uuid()->toString().'/returns', $body)->assertNotFound();
+        $tenant = DB::table('web_orders')->where('id', $order)->value('tenant_id');
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson($url)->assertNotFound();
+        $this->postJson($url, $body)->assertNotFound();
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => $tenant]);
+        $this->postJson($url, ['lines' => [], 'reason' => 'zomaar'])->assertUnprocessable()->assertJsonValidationErrors(['lines', 'reason']);
+        $this->getJson($url)->assertOk()->assertJsonPath('lines.0.shipped', 3)->assertJsonPath('lines.0.returnable', 3);
+
+        $id = $this->postJson($url, $body)->assertCreated()->assertJsonPath('return.entered_by', 'Medewerker Magazijn')
+            ->assertJsonPath('return.status', 'aangevraagd')->assertJsonPath('return.note', 'Telefonisch gemeld')->json('return.id');
+        $this->assertIsString($id);
+        $this->assertSame($employee->id, WebReturn::query()->findOrFail($id)->entered_by);
+        // The customer sees it but cannot take it back.
+        DB::table('web_orders')->where('id', $order)->update(['customer_group' => 'particulier']);
+        $headers = ShopCustomerSession::headers($this->shopHeaders(), $this->customerId);
+        $this->getJson('/api/shop/orders/'.$order.'/returns', $headers)->assertOk()->assertJsonPath('returns.0.can_withdraw', false);
+        $this->postJson('/api/shop/orders/'.$order.'/returns/'.$id.'/withdraw', ['customer_id' => $this->customerId], $headers)->assertConflict()->assertJsonPath('code', 'entered_by_staff');
+        DB::table('web_orders')->where('id', $order)->update(['customer_group' => 'zakelijk']);
+        $this->actingAs($employee);
+        $this->assertDatabaseHas('audit_log', ['event' => 'webshop.return_entered', 'user_id' => $employee->id]);
+        Mail::assertNotQueued(ReturnStatusMail::class);
+        $this->getJson($url)->assertJsonPath('lines.0.returnable', 1)->assertJsonPath('returns.0.entered_by', 'Medewerker Magazijn');
+        $this->postJson($url, $body)->assertConflict()->assertJsonPath('code', 'too_many');
+
+        // The normal flow follows; refused pieces can be entered again.
+        $this->postJson('/api/webshop/returns/'.$id.'/decision', ['approve' => true, 'note' => 'Eén stuk', 'lines' => [['line_id' => $line, 'qty' => 1]]])->assertOk();
+        $this->getJson('/api/webshop/returns/'.$id)->assertOk()->assertJsonPath('return.entered_by', 'Medewerker Magazijn');
+        $this->getJson($url)->assertJsonPath('lines.0.returnable', 2);
+        $this->postJson('/api/webshop/returns/'.$id.'/complete', ['restock' => true])->assertOk();
+        $this->assertSame(1, StockMovement::query()->where('kind', StockMovement::RETURN)->count());
+    }
+
+    public function test_staff_cannot_enter_a_return_before_anything_was_shipped(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['customer_id' => $this->customer('zakelijk')->id]);
+        $this->asAdmin();
+        $this->getJson('/api/webshop/orders/'.$order.'/returns')->assertOk()->assertJsonPath('lines', []);
+        $this->postJson('/api/webshop/orders/'.$order.'/returns', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'])
+            ->assertConflict()->assertJsonPath('code', 'not_shipped');
+    }
+
+    public function test_the_cooling_off_period_is_a_setting_with_the_legal_minimum(): void
+    {
+        $url = '/api/webshop/return-settings';
+        $this->getJson($url)->assertUnauthorized();
+        $this->putJson($url, [])->assertUnauthorized();
+        $this->actingAs(User::factory()->withRights('verkooporders.inzien')->create());
+        $this->getJson($url)->assertForbidden();
+        $this->putJson($url, ['cooling_off_days' => 30, 'receipt_days' => 3])->assertForbidden();
+        $this->asAdmin();
+        $this->getJson($url)->assertOk()->assertExactJson(['returns' => ['cooling_off_days' => 14, 'receipt_days' => 5]]);
+        $this->putJson($url, ['cooling_off_days' => 13, 'receipt_days' => -1])->assertUnprocessable()->assertJsonValidationErrors(['cooling_off_days', 'receipt_days']);
+        $this->putJson($url, ['cooling_off_days' => 30, 'receipt_days' => 3])->assertOk()->assertJsonPath('returns.cooling_off_days', 30);
+        $this->getJson($url)->assertOk()->assertJsonPath('returns.receipt_days', 3);
+        $this->assertDatabaseHas('audit_log', ['event' => 'webshop.return_options_updated']);
+    }
+
+    public function test_period_over_is_refused_in_the_shop(): void
+    {
+        $order = $this->shippedOrder();
+        $this->travel(20)->days();
         $this->getJson('/api/shop/orders/'.$order.'/returns', ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
             ->assertOk()->assertJsonPath('eligibility.open', false);
         $this->postJson('/api/shop/orders/'.$order.'/returns', ['customer_id' => $this->customerId, 'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'reason' => 'defect'], ShopCustomerSession::headers($this->shopHeaders(), $this->customerId))
@@ -338,5 +481,38 @@ final class ReturnsTest extends TestCase
     private function onHandOf(string $articleId): float
     {
         return (float) StockLevel::query()->where('article_id', $articleId)->sole()->on_hand;
+    }
+
+    public function test_the_last_attempt_that_timed_out_at_the_provider_is_not_a_failed_refund(): void
+    {
+        $order = $this->shippedOrder('online');
+        $this->asAdmin();
+        $ask = function () use ($order): WebOrderRefund {
+            $this->gateway->failNext = false;
+            $id = $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 100])->assertCreated()->json('refund.id');
+            $refund = WebOrderRefund::query()->whereKey($id)->sole();
+            $refund->forceFill(['attempts' => WebOrderRefund::MAX_ATTEMPTS - 1])->save();
+            $this->gateway->failNext = false;
+
+            return $refund;
+        };
+
+        // The provider took it, only its answer never came.
+        $taken = $ask();
+        $this->gateway->takenAnyway = true;
+        app(Refunds::class)->send($taken->id);
+        $this->assertSame(WebOrderRefund::PROCESSING, $taken->refresh()->status);
+        $this->gateway->takenAnyway = false;
+
+        // The provider does not answer at all: its amount stays held, and the next round asks again.
+        $silent = $ask();
+        $this->gateway->silent = true;
+        app(Refunds::class)->send($silent->id);
+        $this->assertSame(WebOrderRefund::REQUESTED, $silent->refresh()->status);
+        $this->gateway->silent = false;
+
+        // The provider does not have it: failed.
+        app(Refunds::class)->send($silent->id);
+        $this->assertSame(WebOrderRefund::FAILED, $silent->refresh()->status);
     }
 }

@@ -1,6 +1,6 @@
 // The shared state of a shop page (layout model and relative root) for all shop components, via provide/inject.
 import { inject, provide, type InjectionKey } from 'vue'
-import type { LayoutModel, ShopFlags } from './model'
+import type { LayoutModel, ShopFlags, ShopPolicy } from './model'
 
 /** What every shop component may read: the layout model of the page and the relative path to the shop start page. */
 export interface ShopContext {
@@ -27,6 +27,18 @@ export function useShop(): ShopContext {
   const context = inject(KEY)
   if (!context) throw new Error('Shop component outside a shop page')
   return context
+}
+
+/** The addresses while the page Verzenden en retouren is not filled and published yet. */
+const DEFAULT_POLICY: ShopPolicy = { shipping: '', returns: 'pagina/herroepingsrecht/', withdrawal: 'pagina/herroepingsrecht/', days: 14 }
+
+/**
+ * Where the shop explains delivery and returns, as paths below the shop root.
+ * @param layout The layout model.
+ * @returns The addresses and the cooling-off days.
+ */
+export function shopPolicy(layout: LayoutModel): ShopPolicy {
+  return layout.policy ?? DEFAULT_POLICY
 }
 
 /**

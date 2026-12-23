@@ -3,19 +3,26 @@
 namespace App\Domains\Quotes\Pdf;
 
 use App\Domains\Invoices\Http\InvoiceData;
+use App\Domains\Quotes\Installation\PostContents;
 use App\Domains\Quotes\LineDiscount;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteLine;
+use App\Domains\Quotes\QuoteSettings;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
+use App\Domains\Settings\CompanyProfile;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
 use App\Support\Pdf\PdfDocument;
+use Carbon\CarbonImmutable;
 
 /**
  * The PDF of a quote in the house style (ADR 0070): address block and quote details, the lines per section, the totals
  * per VAT rate, the deposit, the terms and (after an answer) the evidence with the drawn signature. With the layout
  * "totaal" the fixed lines show no price; only the section totals and the options do. Header and footer come from the
  * shared frame of Beheer > Documentopmaak (`DocumentFrames`).
+ *
+ * @phpstan-import-type Content from PostContents
  */
 final class QuotePdf
 {
@@ -43,7 +50,7 @@ final class QuotePdf
 
     private string $language = 'nl';
 
-    public function __construct(private readonly DocumentFrames $frames) {}
+    public function __construct(private readonly DocumentFrames $frames, private readonly QuoteSettings $settings, private readonly CompanyProfile $company) {}
 
     public static function fileName(Quote $quote): string
     {
@@ -53,8 +60,9 @@ final class QuotePdf
     public function render(Quote $quote): string
     {
         $this->language = $quote->language === 'en' ? 'en' : 'nl';
-        $title = $this->t('quote').' '.$quote->number;
-        $this->frame = $this->frames->make($title);
+        // The title per kind (Beheer > Offerteteksten) is Dutch; an English document keeps the plain title.
+        $title = ($this->language === 'en' ? $this->t('quote') : QuoteSettings::texts($this->settings->get(), $quote->kind)['title']).' '.$quote->number;
+        $this->frame = $this->frames->make($title, $quote->kind);
         $this->pdf = $this->frame->pdf;
         $this->primary = $this->frame->palette['navy'];
         $this->green = $this->frame->palette['green'];
@@ -83,6 +91,11 @@ final class QuotePdf
             $this->pdf->text($this->t('terms'), self::LEFT, $this->top, 10, true, $this->primary);
             $this->top += 15;
             $this->paragraph($quote->terms, 8.5, self::MUTED);
+        }
+        $line = $this->language === 'en' ? QuoteSettings::ENGLISH_TERMS_LINE : QuoteSettings::texts($this->settings->get(), $quote->kind)['terms_line'];
+        // Only with a file: the line says the terms are attached.
+        if (trim($line) !== '' && QuoteTermsFiles::of($quote) !== null) {
+            $this->paragraph(QuoteSettings::fill($line, ['bedrijf' => $this->company->get($quote->kind)['name']]), 8.5, self::MUTED);
         }
         $this->evidence($quote);
 
@@ -133,7 +146,7 @@ final class QuotePdf
         }
         $this->top = max($recipientTop, $infoTop) + 14;
         if (! $quote->delivery_same && $quote->delivery_address !== null && trim($quote->delivery_address) !== '') {
-            $this->pdf->text($this->t('delivery'), self::LEFT, $this->top, 8, false, self::MUTED);
+            $this->pdf->text($this->t($quote->kind === Quote::INSTALLATION ? 'work_address' : 'delivery'), self::LEFT, $this->top, 8, false, self::MUTED);
             $this->top += 12;
             $this->paragraph($quote->delivery_address, 9.5);
         }
@@ -166,7 +179,7 @@ final class QuotePdf
             $this->pdf->text(Quote::SECTIONS[$section], self::LEFT + 4, $this->top, 9.5, true, $this->primary);
             $this->top += 15;
             foreach ($bySection[$section] as $line) {
-                $this->line($line, ! $totalOnly || $line->optional);
+                $this->line($quote, $line);
             }
             if ($totalOnly && isset($sectionTotals[$section])) {
                 $this->ensure(16, true);
@@ -179,7 +192,7 @@ final class QuotePdf
         $this->top += 6;
     }
 
-    private function line(QuoteLine $line, bool $withPrice): void
+    private function line(Quote $quote, QuoteLine $line): void
     {
         $label = $line->description.($line->code !== null && $line->code !== '' ? ' ('.$line->code.')' : '');
         if ($line->optional) {
@@ -187,7 +200,9 @@ final class QuotePdf
         }
         $description = $this->pdf->wrap($label, $this->discountColumns ? 175 : 290, 9);
         $height = count($description) * 11.5 + 5;
-        $this->ensure($height, true);
+        // The name keeps the first row of its contents on the same page.
+        $contents = PostContents::of($line->installation, $line->description);
+        $this->ensure($height + ($contents === [] ? 0 : 11), true);
         $color = $line->counts() ? '#1d2733' : self::MUTED;
         foreach ($description as $index => $descriptionLine) {
             $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, false, $color);
@@ -195,7 +210,7 @@ final class QuotePdf
         $at = $this->columns();
         $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), $at['qty'], $this->top, 9, false, $color, 'right');
         $this->pdf->text((string) $line->unit, $at['unit'], $this->top, 9, false, $color);
-        if ($withPrice) {
+        if ($quote->showsPriceOf($line)) {
             $this->pdf->text(self::money($line->unit_price_cents), $at['price'], $this->top, 9, false, $color, 'right');
             if ($this->discountColumns) {
                 $has = LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents);
@@ -205,9 +220,27 @@ final class QuotePdf
             }
             $this->pdf->text(self::money($line->amount_cents), self::RIGHT - 4, $this->top, 9, false, $color, 'right');
         }
-        $this->pdf->text($line->vat_rate.'%', $at['vat'], $this->top, 9, false, $color, 'right');
+        $this->pdf->text($quote->vatRateOf($line).'%', $at['vat'], $this->top, 9, false, $color, 'right');
         $this->top += $height;
+        $this->contents($contents);
         $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);
+    }
+
+    /**
+     * What is in a post, under its name, when the customer may see it (Melding: TAK-0410).
+     *
+     * @param  list<Content>  $contents
+     */
+    private function contents(array $contents): void
+    {
+        foreach ($contents as $content) {
+            foreach ($this->pdf->wrap(PostContents::text($content), $this->discountColumns ? 165 : 280, 8.5) as $row) {
+                $this->ensure(11, true);
+                $this->pdf->text($row, self::LEFT + 14, $this->top - 2, 8.5, false, self::MUTED);
+                $this->top += 11;
+            }
+        }
+        $this->top += $contents === [] ? 0 : 2;
     }
 
     /**
@@ -272,7 +305,7 @@ final class QuotePdf
         }
         $name = is_string($acceptance['name'] ?? null) ? $acceptance['name'] : '';
         $at = is_string($acceptance['at'] ?? null) ? $acceptance['at'] : '';
-        $date = $at !== '' ? $this->day(substr($at, 0, 10)) : '';
+        $date = $at !== '' ? $this->day(CarbonImmutable::parse($at)->setTimezone('Europe/Amsterdam')->toDateString()) : '';
         $accepted = ($acceptance['answer'] ?? null) === Quote::ACCEPTED;
         $this->ensure(90);
         $this->box($this->t($accepted ? 'accepted' : 'rejected', ['name' => $name, 'date' => $date]));

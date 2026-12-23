@@ -11,6 +11,8 @@ export const owner = {
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
   rights: [...ALL_RIGHTS],
+  // The test environment has guides (Melding: TAK-0401).
+  guides: [['/offertes']],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -62,6 +64,18 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
     if (state.visitor === 'app-user') return route.fulfill({ json: appUser })
     return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
   })
+  await page.route('**/api/guides', (route) =>
+    route.fulfill({
+      json: {
+        data: [{
+          melding: 'TAK-0361', title: 'Installatieposten op een offerte', what: 'De klant ziet één regel met één bedrag. Het materiaal en de uren erachter zijn alleen voor ons.',
+          screens: ['/offertes'], steps: ['Open een offerte met soort Installatie en klik op "+ Post".', 'Vul de naam in en voeg materiaal toe met "+ Uit voorraad".'],
+          modules: [{ label: 'Offertes', ok: true }, { label: 'Werkorders', ok: false }], rights: [{ label: 'Offertes: bewerken', ok: true }, { label: 'Nacalculatie & winst', ok: false }],
+          settings: ['Uurtarief hoofdmonteur ingevuld bij Beheer > Modules > Offertes: teksten en tarieven.'],
+        }],
+      },
+    }),
+  )
   await page.route('**/api/account/profile', (route) =>
     route.fulfill({ json: { name: owner.name, email: owner.email, phone: '', start_page: '', mail_copy: false, username: owner.email, role: 'Beheerder', created_at: '2026-10-19T10:00:00+00:00', version: '1.77.7', recovery_codes_left: 10 } }),
   )
@@ -264,8 +278,10 @@ function customer(index: number, name: string, extra: Record<string, unknown> = 
     payment_days: null,
     document_language: 'nl',
     reminders_off: false,
+    auto_invoice: true,
     login: 'geen',
     archived: false,
+    anonymized: false,
     archived_at: null,
     created_at: '2026-12-01T09:00:00Z',
     ...extra,
@@ -423,8 +439,24 @@ async function mockSettings(page: Page): Promise<void> {
     footerCompanyInfo: true,
     footerText: '',
     pageNumbers: true,
+    companyName: 'Voorbeeld Handel',
+    companyWebsite: '',
+    companyEmail: '',
+    companyPhone: '',
+    companyAddress: '',
+    companyIban: '',
   }
-  await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+  const mailTemplate = (key: string, base: string, variant: string | null, group: string, name: string) => ({
+    key, base, variant, followsHandel: variant === 'Installatie', group, name, subject: 'Offerte {nummer}', body: 'Beste {klant},\n\n{link}',
+    defaultSubject: 'Offerte {nummer}', defaultBody: 'Beste {klant},\n\n{link}', custom: variant === 'Handel', required: [],
+    fields: [{ name: 'klant', explanation: 'De naam van de klant, bijvoorbeeld "Jan Jansen".' }],
+  })
+  await page.route('**/api/admin/mail-templates', (route) => route.fulfill({ json: { data: [
+    mailTemplate('quote_followup', 'quote_followup', 'Handel', 'Offertes', 'Opvolging van een offerte zonder reactie'),
+    mailTemplate('quote_followup_installatie', 'quote_followup', 'Installatie', 'Offertes', 'Opvolging van een offerte zonder reactie'),
+    mailTemplate('stock_alert', 'stock_alert', null, 'Webshop: overig', 'Artikel weer op voorraad'),
+  ] } }))
+  await page.route(/\/api\/admin\/document-layout\?/, (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
   const mailLayout = {
     logoMode: 'document', logo: '', logoPosition: 'left', logoHeight: 40, headerStyle: 'band', headerColor: '', buttonColor: '', accentColor: '',
     showCompanyInFooter: true, footerText: '',
@@ -494,7 +526,7 @@ const articleSummary = {
   promo: { lowered: true, status: 'actief' },
 }
 
-const article = {
+export const article = {
   ...articleSummary,
   description: 'Messing koppeling.', notes: null, main_group_id: brandId, options: null, sub_values: {}, vat_rate: 21, revenue_group: 'producten',
   business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null,
@@ -502,7 +534,7 @@ const article = {
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
   suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, lead_days_min: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
-  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true, stock: 0, cost_price_cents: 3000 }],
+  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true, location: '', stock: 0, cost_price_cents: 3000 }],
   stock_split: [],
   stock_loose: null,
   sub_items: [],
@@ -700,8 +732,8 @@ async function mockStock(page: Page): Promise<void> {
 
 const pickOrderId = '0193a1c2-7d4e-7f00-8a00-000000100001'
 
-const pickOrder = {
-  id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, pickable: true, shipment_count: 0,
+export const pickOrder = {
+  id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
   lines: [{
     id: '0193a1c2-7d4e-7f00-8a00-000000100002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
     ordered: 3, shipped: 0, remaining: 3, ready: 3, packaging: null, scan_codes: ['8712345678906', 'UD.KBI.20.12'],
@@ -837,7 +869,9 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
     route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' }, default_weight_grams: 1000, carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
   )
-  await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, on_account: 'iedereen', hold_hours: 24, payment_reminder: true } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, hold_hours: 24, payment_reminder: true, account_hold_days: 14 } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/return-settings'), (route) => route.fulfill({ json: { returns: { cooling_off_days: 14, receipt_days: 5 } } }))
+  await page.route((url) => /\/api\/customers\/[^/]+\/on-account$/.test(url.pathname), (route) => route.fulfill({ json: { on_account: { allowed: true, limit_cents: 250000, open_cents: 84500, overdue: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content'), (route) => route.fulfill({ json: webshopContentView() }))
   await page.route((url) => /^\/assets\/[\w.-]+$/.test(url.pathname) || /\/api\/webshop\/content\/images\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
     route.fulfill({ body: tinyPng, contentType: 'image/png' }),
@@ -872,6 +906,7 @@ async function mockWebshopSettings(page: Page): Promise<void> {
     } }),
   )
   await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
+  await page.route('**/api/admin/route-service', (route) => route.fulfill({ json: { route: { enabled: true, api_key_set: true, ready: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
     route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),
   )
@@ -990,7 +1025,7 @@ async function mockInvoices(page: Page): Promise<void> {
       json: {
         settings: {
           prefix: 'F', payment_days: 14, payment_text: 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken.', footer: '', auto_send: false,
-          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
+          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', installation_mail_subject: '', installation_mail_text: '', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
           categories: {
             'producten:21': category('Omzet producten hoog tarief', '8000'), 'producten:9': category('Omzet producten laag tarief', '8010'),
             'arbeid:21': category('Omzet diensten hoog tarief', '8140'), 'overig:21': category('Overige omzet', '8900'),
@@ -1003,7 +1038,7 @@ async function mockInvoices(page: Page): Promise<void> {
     }),
   )
   const reminderStep = (key: string, title: string, days: number, enabled: boolean) => ({
-    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
+    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, installation_subject: '', installation_text: '', text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
   })
   await page.route('**/api/invoices/reminders/settings', (route) =>
     route.fulfill({
@@ -1024,7 +1059,7 @@ const quoteSections = [{ section: 'materiaal', label: 'Materiaal', amount_cents:
 /** A quote as /api/quotes/{id} returns it: sent, with a material and a labour line. */
 function quote(status: 'concept' | 'verzonden') {
   return {
-    id: quoteId, number: 'O2026-0001', status, status_label: status === 'concept' ? 'Concept' : 'Verzonden', title: 'Beregening achtertuin met een lange titel',
+    id: quoteId, number: 'O2026-0001', kind: 'handel', kind_label: 'Handel', status, status_label: status === 'concept' ? 'Concept' : 'Verzonden', title: 'Beregening achtertuin met een lange titel',
     customer_id: null, customer_name: 'Tuinen van Dijk B.V.', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 54000,
     total_cents: 65340, owner: null, sent_at: null, viewed_at: null, responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null,
     reference: null,
@@ -1041,6 +1076,56 @@ function quote(status: 'concept' | 'verzonden') {
   }
 }
 
+const installationQuoteId = '0193a1c2-7d4e-7f00-8a00-0000000b0003'
+const quotePart = {
+  key: 'p1', kind: 'artikel', article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'UD.KBI.20.12', description: 'Pop-up sproeier met een lange omschrijving van het artikel', quantity: '12', unit: 'st',
+  unit_price_cents: 1500, price_manual: false, minutes_hundredths: 1500, time_manual: false, note: 'Langs de haag', plan_key: 'plan-1', prefab: true,
+}
+const quoteHelper = { key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: 1 }
+const installationResult = {
+  hourly_rate_cents: 6500, loose: { amount_cents: 2292, minutes_hundredths: 2116 }, normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, labour_cents: 26000, missing: 1, km_rate_missing: false,
+  unplaced: { count: 1, amount_cents: 4500, minutes_hundredths: 0, parts: { u1: { amount_cents: 4500, minutes_hundredths: 0 } } },
+  travel: { amount_cents: 7900, days: 1, vans: 1, installers: 1, km_hundredths: 6000, minutes_hundredths: 5000, km_rate_cents: 45, hour_rate_cents: 6500, km_cents: 2700, hours_cents: 5200 },
+  own_crew_result: { days: 1, lead_minutes_hundredths: 16000, helper_minutes_hundredths: 8000, labour_cost_cents: 14000, travel_cost_cents: 2700, company_cost_cents: 0, cost_cents: 16700, price_cents: 33900, margin_cents: 17200 },
+  planning: { onsite_minutes_hundredths: 0, travel_minutes_hundredths: 5000, total_minutes_hundredths: 5000, days: 1, installers: 2 },
+}
+const postCalc = {
+  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, other_labour_cents: 0, difference_cents: 6500, missing: 0,
+  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000, labour_cents: 19500, total_cents: 37500 } },
+}
+
+const choiceIds = { sprinkler: quotePart.article_id, nozzle: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }
+const choiceField = (key: string, name: string, id: string) => ({ key, name, category_id: null, article_ids: [id], default_article_id: id, quantity_hundredths: 100 })
+/** The choice fields of a template, and one combination of them in a post (Melding: TAK-0367). */
+const choiceFields = { choices: [choiceField('sproeier', 'Sproeier', choiceIds.sprinkler), choiceField('kop', 'Sproeikop', choiceIds.nozzle), choiceField('koppeling', 'Koppeling', choiceIds.nozzle)], time_choice: 'sproeier' }
+const choiceOption = (id: string, name: string, minutes: number | null) => ({ id, code: 'UD.KBI.20.12', name, unit: 'st', unit_price_cents: 1500, vat_rate: 21, minutes_hundredths: minutes, category: null, fits: [] })
+const combinationParts = ['r1', 'r2'].map((row) => ({ ...quotePart, key: `c-${row}`, plan_key: null, minutes_hundredths: null, row, choice: 'sproeier', per_unit_hundredths: 100 }))
+
+const combinationCalc = { ...postCalc, parts: {}, rows: { r1: { amount_cents: 118000, minutes_hundredths: 4500 }, r2: { amount_cents: 18000, minutes_hundredths: 5000 } } }
+
+/** A concept quote of kind Installatie: one post with material, a travel line, a crew and a part that has no post yet. */
+function installationQuote() {
+  return {
+    ...quote('concept'), id: installationQuoteId, number: 'O2026-0003', kind: 'installatie', kind_label: 'Installatie',
+    lines: [{
+      id: 'l1', key: 'k1', section: 'post', section_label: 'Installatieposten', article_id: null, code: null, description: 'Beregening zone 1 achtertuin langs de borders', quantity: '1', unit: 'post',
+      unit_price_cents: 44000, amount_cents: 44000, vat_rate: 21, optional: false, selected: true, note: 'Let op de kabels', note_checked: false,
+      post: { kind: 'materiaal_werk', situation: 'bestrating', situation_text: 'Klinkers', quantity: null, unit: null, unit_minutes_hundredths: null, expected_minutes_hundredths: 24000, expected_basis_hundredths: 18000, reason: 'Veel wortels', amount_cents: null, links: [], parts: [quotePart] },
+      calc: postCalc,
+    }, {
+      id: 'l2', key: 'k2', section: 'post', section_label: 'Installatieposten', article_id: null, code: null, description: 'Pop-up sproeiers leveren en aanbrengen', quantity: '1', unit: 'post',
+      unit_price_cents: 44000, amount_cents: 44000, vat_rate: 21, optional: false, selected: true, note: null, note_checked: false,
+      post: { kind: 'materiaal_werk', situation: null, situation_text: null, quantity: '5', unit: 'stuk', unit_minutes_hundredths: 2000, expected_minutes_hundredths: null, expected_basis_hundredths: null, reason: null, amount_cents: null, links: [], parts: combinationParts, ...choiceFields, rows: [{ key: 'r1', quantity_hundredths: 300 }, { key: 'r2', quantity_hundredths: 200 }] },
+      calc: combinationCalc,
+    }],
+    payment_plan: paymentPlan,
+    installation: {
+      hourly_rate_cents: null, correction_bp: 0, workshop_minutes_hundredths: 30000, travel: { mode: 'regel', km_hundredths: 6000, minutes_hundredths: 5000, manual: false, installers: null, days: null, vans: null },
+      own_crew: { helpers: [quoteHelper], companies: [] }, unplaced: [{ ...quotePart, key: 'u1', quantity: '3', minutes_hundredths: null, note: null, plan_key: 'plan-2' }], result: installationResult,
+    },
+  }
+}
+
 /** The quote as the public page and Mijn portaal show it. */
 const publicQuote = {
     number: 'O2026-0001', title: 'Beregening achtertuin', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false,
@@ -1054,6 +1139,25 @@ const publicQuote = {
     total_cents: 21780, vat: [{ rate: 21, excl_cents: 18000, vat_cents: 3780 }], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
 }
 
+/** Payment moments (Melding: TAK-0402): the schedules of Beheer, and the plan of the installation quote. */
+const planRows = [
+  { pct_bp: 4000, moment: 'akkoord', due_on: null, description: null, events: [{ type: 'mail', days: 0 }, { type: 'reminder', days: 7 }] },
+  { pct_bp: 2500, moment: 'start', due_on: null, description: 'Leidingwerk en sleuven in de achtertuin', events: [{ type: 'notice', days: 7 }, { type: 'reminder', days: 7 }] },
+  { pct_bp: 3500, moment: 'datum', due_on: '2027-02-01', description: null, events: [] },
+]
+const paymentSchedules = {
+  moments: [['akkoord', 'Bij akkoord'], ['materiaal', 'Vóór levering materiaal'], ['start', 'Bij start van het werk'], ['halverwege', 'Halverwege het werk'], ['oplevering', 'Na oplevering'], ['datum', 'Op datum'], ['pomp', 'Na plaatsen van de pomp']].map(([key, name]) => ({ key, name, own: key === 'pomp' })),
+  schedules: [{ key: 'installatie-40-25-35', name: 'Installatie 40-25-35', rows: planRows }],
+  defaults: { handel: null, installatie: 'installatie-40-25-35' }, material_days: 7,
+}
+const paymentPlan = {
+  schedule: 'Installatie 40-25-35', method: 'overschrijving', can_change: false,
+  rows: planRows.map((row, index) => ({
+    ...row, id: `0193a1c2-7d4e-7f00-8a00-0000000b010${String(index)}`, moment_name: ['Bij akkoord', 'Bij start van het werk', 'Op datum'][index], amount_cents: [25120, 15700, 21979][index],
+    status: 'wacht', status_label: 'Nog niet aan de beurt', invoices: [], can_request: false,
+  })),
+}
+
 /** Offertes: list, one quote, preview, settings and the public page of the customer. */
 async function mockQuotes(page: Page): Promise<void> {
   await page.route(
@@ -1062,11 +1166,21 @@ async function mockQuotes(page: Page): Promise<void> {
   )
   await page.route(
     (url) => /\/api\/quotes\/[0-9a-f-]{36}$/.test(url.pathname),
-    (route) => route.fulfill({ json: url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
+    (route) => route.fulfill({ json: url(route).endsWith('0003') ? installationQuote() : url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
   )
   await page.route((url) => /\/api\/quotes\/[0-9a-f-]{36}\/order$/.test(url.pathname), (route) => route.fulfill({ json: { order: null } }))
+  await page.route('**/api/quotes/payment-schedules', (route) => route.fulfill({ json: paymentSchedules }))
+  await page.route('**/api/quotes/installation-templates', (route) =>
+    route.fulfill({ json: { templates: [{ id: 'zone', name: 'Zone gazonberegening', kind: 'materiaal_werk', unit: 'zone', unit_minutes_hundredths: 12000, unit_amount_cents: null, parts: [quotePart], ...choiceFields }], categories: [{ id: choiceIds.nozzle, name: 'Beregening > Sproeiers' }] } }),
+  )
+  await page.route('**/api/quotes/installation-choices', (route) =>
+    route.fulfill({ json: { data: choiceFields.choices.map((field) => ({ key: field.key, options: [choiceOption(choiceIds.sprinkler, 'Pop-up sproeier met een lange omschrijving van het artikel', 1500), choiceOption(choiceIds.nozzle, 'Sproeikop verstelbaar', null)] })) } }),
+  )
   await page.route('**/api/quotes/preview', (route) =>
-    route.fulfill({ json: { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
+    route.fulfill({ json: (route.request().postDataJSON() as { kind?: string }).kind === 'installatie' ? {
+      subtotal_cents: 51900, discount_total_cents: 0, excl_cents: 51900, vat_cents: 10899, total_cents: 62799, vat: [{ rate: 21, excl_cents: 51900, vat_cents: 10899 }], sections: [], deposit_amount_cents: 0,
+      lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult }, instalments: paymentPlan.rows.map((row) => ({ amount_cents: row.amount_cents })),
+    } : { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
   )
   await page.route('**/api/quotes/templates', (route) =>
     route.fulfill({
@@ -1081,11 +1195,16 @@ async function mockQuotes(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route('**/api/quotes/terms-files', (route) =>
+    route.fulfill({ json: { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 2, name: 'Algemene-voorwaarden.pdf', uploaded_at: '2026-12-01T09:00:00Z' } } } }),
+  )
   await page.route('**/api/quotes/settings', (route) =>
     route.fulfill({
       json: {
         number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
         intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
+        title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null, terms_line: 'Op deze offerte zijn de algemene voorwaarden van {bedrijf} van toepassing.', trade_terms_line: '',
+        departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
       },
     }),
   )
@@ -1141,7 +1260,7 @@ const approvedReturnId = '0193a1c2-7d4e-7f00-8a00-000000120002'
 const webOrder = {
   id: webOrderId, number: 'W2026-0012', customer_id: null, customer_group: 'particulier', status: 'verzonden', payment_method: 'online',
   pay_status: 'betaald', name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
-  paid_at: '2026-12-10T09:05:00Z', created_at: '2026-12-10T09:00:00Z', guest: false, wholesale: false, phone: '0612345678',
+  paid_at: '2026-12-10T09:05:00Z', created_at: '2026-12-10T09:00:00Z', guest: false, wholesale: false, phone: '0612345678', source: 'telefoon', allow_partial: true,
   address: { name: 'Jan Tuin', company: null, street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL' },
   billing_address: null, shipping_excl_cents: 595, shipping_vat_cents: 125, prices_excl: false, excl_cents: 2492, vat_cents: 523, note: null,
   cancelled_at: null,
@@ -1172,7 +1291,7 @@ async function mockReturns(page: Page): Promise<void> {
         data: [['W2026-0012', 'online', 'open'], ['W2026-0011', 'rekening', null]].map(([number, method, pay], index) => ({
           id: index === 0 ? webOrderId : '0193a1c2-7d4e-7f00-8a00-000000150009', number, customer_id: null, customer_group: 'particulier', status: 'nieuw',
           payment_method: method, pay_status: pay, name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
-          paid_at: null, created_at: '2026-12-11T08:00:00Z',
+          paid_at: null, created_at: '2026-12-11T08:00:00Z', source: 'webshop',
         })),
       },
     }),
@@ -1223,7 +1342,10 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
-  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null, prepayment: { due_cents: 0, registered_by: 'Medewerker' }, terms: { accepted_at: '2026-12-10T09:00:00Z', version: 3 }, ordered_as_business: true } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/returns`), (route) =>
+    route.fulfill({ json: { lines: [{ line_id: '0193a1c2-7d4e-7f00-8a00-000000150002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', shipped: 2, returnable: 1 }], reasons: ['niet_nodig', 'verkeerd', 'defect', 'anders'], returns: [{ ...webReturn(approvedReturnId, 'R2026-0002', 'goedgekeurd'), entered_by: 'Medewerker' }] } }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/refunds`), (route) =>
     route.fulfill({ json: { refundable_cents: 2515, refunds: [refund] } }),
   )
@@ -1295,18 +1417,18 @@ const costing = {
 /** Meerwerk as the administrator gets it: an article and hours that wait for a decision. */
 const extras = {
   data: [
-    { id: '0193a1c2-7d4e-7f00-8a00-0000000b0401', kind: 'artikel', status: 'verstuurd', status_label: 'Wacht op goedkeuring', article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm × ½ inch', unit: 'st', quantity_hundredths: 200, created_by_name: 'Installateur', created_at: '2026-12-12T12:00:00Z', submitted_at: '2026-12-12T15:00:00Z', invoiced: false, editable: false, article_price_cents: 250, article_amount_cents: 500, unit_price_cents: 250, amount_cents: 500 },
-    { id: '0193a1c2-7d4e-7f00-8a00-0000000b0402', kind: 'uren', status: 'goedgekeurd', status_label: 'Goedgekeurd', article_id: null, code: '', description: 'Extra sleuf langs de schutting gegraven', unit: 'uur', quantity_hundredths: 150, created_by_name: 'Installateur', created_at: '2026-12-12T12:00:00Z', submitted_at: '2026-12-12T15:00:00Z', invoiced: true, editable: false, unit_price_cents: 5500, amount_cents: 8250 },
+    { id: '0193a1c2-7d4e-7f00-8a00-0000000b0401', kind: 'artikel', status: 'verstuurd', status_label: 'Wacht op goedkeuring', article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm × ½ inch', unit: 'st', quantity_hundredths: 200, created_by_name: 'Installateur', created_at: '2026-12-12T12:00:00Z', submitted_at: '2026-12-12T15:00:00Z', invoiced: false, to_bill: false, editable: false, article_price_cents: 250, article_amount_cents: 500, unit_price_cents: 250, amount_cents: 500 },
+    { id: '0193a1c2-7d4e-7f00-8a00-0000000b0402', kind: 'uren', status: 'goedgekeurd', status_label: 'Goedgekeurd', article_id: null, code: '', description: 'Extra sleuf langs de schutting gegraven', unit: 'uur', quantity_hundredths: 150, created_by_name: 'Installateur', created_at: '2026-12-12T12:00:00Z', submitted_at: '2026-12-12T15:00:00Z', invoiced: true, to_bill: false, editable: false, unit_price_cents: 5500, amount_cents: 8250 },
   ],
   article_amount_cents: 500, can_edit: true, can_decide: true,
   totals: { articles_cents: 500, hours_cents: 8250, total_cents: 8750, approved_cents: 8250 },
 }
 
-const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665 }
+const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665, own_hours_hundredths: 250, margin_per_own_hour_cents: 8350 }
 const resultRow = { ...resultTotals, id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg beregening achtertuin met druppelleiding', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', completed_on: '2026-12-12', status: 'concept', complete: false, revenue_source: 'offerte' }
 const projectResults = {
   groups: [{ key: 'offerte:1', label: 'Offerte O2026-0004', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', rows: [resultRow, { ...resultRow, id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', number: 'WO-2026-0002', status: 'definitief', complete: true }], totals: resultTotals }],
-  totals: resultTotals, count: 2, truncated: false,
+  totals: resultTotals, count: 2, truncated: false, owner: { id: owner.id, name: 'Eigenaar' },
 }
 
 /** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */
@@ -1328,9 +1450,22 @@ function workOrder() {
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },
       ],
-      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', unit_price_cents: 250, vat_rate: 21, from_order: false, picked: false }],
+      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', unit_price_cents: 250, vat_rate: 21, from_order: false, picked: false, post_id: 'p1', note: 'Langs de haag', prefab: true }],
+      posts: [
+        { id: 'p1', name: 'Beregening zone 1 achtertuin langs de borders', kind: 'materiaal_werk', situation: 'Bestrating', situation_text: 'Klinkers', note: 'Let op de kabels', normal_hours: 3, expected_hours: 4, reason: 'veel wortels', no_material: false },
+        { id: 'p2', name: 'Ventielkast', kind: 'materiaal_werk', situation: 'Gazon', situation_text: '', note: '', normal_hours: 1, expected_hours: 1, reason: '', no_material: false },
+      ],
+      travel: { km_hundredths: 6000, minutes_hundredths: 5000, installers: 2 }, workshop_hours: 7,
+      crew_days: [
+        { id: 'c1', kind: 'hulp', name: 'Hulp', days: [1], tempo_pct: 50, cost_rate_cents: 2500, hours_hundredths: 0, hired_cents: 0 },
+        { id: 'c2', kind: 'bedrijf', name: 'Grondwerken Van den Tuinbouwer', days: [], tempo_pct: 0, cost_rate_cents: 0, hours_hundredths: 400, hired_cents: 25000 },
+      ],
       other_costs: [{ id: 'o1', description: 'Huur minigraver', quantity_hundredths: 100, unit_price_cents: 12500, vat_rate: 21 }],
       report: { notes: '', completed_on: null, signed_by: '' },
+    },
+    drawing: {
+      areas: [{ type: 'lawn', points: [[0, 0], [12, 0], [12, 8], [0, 8]] }], elements: [{ kind: 'valvebox', x: 1, y: 1 }],
+      heads: [{ nr: 1, x: 0, y: 0, r: 5, arc: 90, start: 0 }, { nr: 2, x: 12, y: 8, r: 5, arc: 90, start: 180 }],
     },
     locked: false, work_days: ['2026-12-14', '2026-12-15'],
     hours: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0101', user_id: owner.id, user_name: 'Eigenaar', work_date: '2026-12-12', start_time: '08:00', end_time: '09:30', break_minutes: 0, minutes: 90, kind: 'werk', step_id: '', note: '', editable: true }],

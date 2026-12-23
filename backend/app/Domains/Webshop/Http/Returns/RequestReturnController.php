@@ -9,7 +9,7 @@ use App\Domains\Webshop\Returns\Returns;
 use Illuminate\Http\JsonResponse;
 
 /**
- * The customer asks a return through the shop (within 14 days after the last shipment, only shipped pieces).
+ * The customer asks a return through the shop (a private customer, within the cooling-off period, only shipped pieces).
  */
 final class RequestReturnController
 {

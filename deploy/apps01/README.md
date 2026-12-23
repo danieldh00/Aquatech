@@ -47,13 +47,14 @@ Options: `--yes` (or `YES=1`) skips the confirmation; `APPS01_NAME`, `APPS01_CTI
   on a rebuilt server: `docs/noodherstel-nieuwe-stack.md`.
 - **WAL archiving** (structural gaps H-04; host task 024, scripts in `wal/`): PostgreSQL writes every WAL segment (at
   least every 5 minutes, `archive_timeout=300`) compressed to `wal-archive/`. Every night at 03:15 `wal-backup.sh base`
-  makes an encrypted base backup (`backups/basebackup/base-<stamp>.tar.gz.enc` with `.hmac` and `.startwal`, kept 7 days)
-  and removes WAL no longer needed; `wal-backup.sh status` (every 10 minutes) writes `update/status/wal-archive.json` for
+  makes an encrypted base backup (`backups/basebackup/base-<stamp>.tar.gz.enc` with `.hmac` and `.startwal`)
+  and removes WAL no longer needed. Servertaak 0010 keeps only the newest base backup (disk space, TAK-0186), so this goes
+  back to last night at most; for an older moment restore a dump or the backup chain from the app; `wal-backup.sh status` (every 10 minutes) writes `update/status/wal-archive.json` for
   monitoring. Limitation: the archive is on the same disk as the database; it helps against a broken database or a bad
   change, not against losing the server.
 - **Trial restore**: every Sunday 05:00 `pitr-restore.sh test` restores the newest base backup plus all WAL into a
-  throw-away database without network and checks schema `hub` (migrations, organisations, users); result in
-  `update/status/pitr-test.json`. By hand: `servertaken.sh pitr-test`.
+  throw-away database without network, after checking that no WAL file is missing or damaged, and checks schema `hub` (migrations, organisations, users); result in
+  `update/status/pitr-test.json`, which Bewaking in the app reads too (handed on by servertaak 0009). By hand: `servertaken.sh pitr-test`.
 - **Real restore**: `servertaken.sh pitr-herstel "2026-11-30 14:35"` (Dutch time; without a time up to the last archive).
   It stops the app services of `hub-prod` (`app`, `queue`, `scheduler`; the edge shows its maintenance page) and the
   database, keeps the current `pgdata` as `pgdata.voor-pitr-<stamp>`, puts the restored database in place and starts

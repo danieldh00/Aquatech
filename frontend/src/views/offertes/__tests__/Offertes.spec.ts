@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -17,7 +17,7 @@ const vat = [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }]
 
 const stats = { open_cents: 0, open_count: 0, won_cents: 0, won_count: 0 }
 const summary = {
-  id: ID, number: 'O2026-0001', status: 'concept', status_label: 'Concept', title: 'Beregening', customer_id: null, customer_name: 'Jan Tuin',
+  id: ID, number: 'O2026-0001', kind: 'handel', kind_label: 'Handel', status: 'concept', status_label: 'Concept', title: 'Beregening', customer_id: null, customer_name: 'Jan Tuin',
   quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 10000, total_cents: 12100, owner: null, sent_at: null,
   viewed_at: null, responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null,
 }
@@ -73,6 +73,8 @@ describe('Offertes', () => {
     restoreDialog()
     document.body.innerHTML = ''
   })
+  // Runs before the hook above: a screen that stays mounted saves later, in the middle of another test.
+  enableAutoUnmount(afterEach)
 
   it('lists quotes with a link and the archive switch', async () => {
     const calls = stubFetch({
@@ -129,6 +131,31 @@ describe('Offertes', () => {
     await flushPromises()
     expect(calls).toContain(`PUT /api/quotes/${ID}`)
     expect(wrapper.find('.qt-saved').text()).toBe('Opgeslagen')
+  })
+
+  it.each([false, true])('shows "Btw verlegd" after reopening a draft while it is %s, and saves the choice (TAK-0434)', async (on) => {
+    vi.useFakeTimers()
+    const bodies: Record<string, unknown>[] = []
+    const reopened = { ...full, customer_id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', vat_reverse_charge: on, reverse_charge_allowed: true }
+    stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, reopened],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, reopened],
+    })
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body) as Record<string, unknown>)
+      return realFetch(input, init)
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const choice = wrapper.findAll('label').find((label) => label.text().startsWith('Btw verlegd'))
+    expect((choice?.get('input').element)?.checked).toBe(on)
+
+    await choice?.get('input').setValue(!on)
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(bodies[bodies.length - 1]?.vat_reverse_charge).toBe(!on)
   })
 
   it('sends a discount per line as a percentage or an amount and shows it as typed (TAK-0079)', async () => {
@@ -198,6 +225,25 @@ describe('Offertes', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Offerte O2026-0002')
     expect(calls).not.toContain(`PUT /api/quotes/${other}`)
+  })
+
+  it('saves again once the deposit with an unreadable number is switched off', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, { ...full, deposit: { on: true, type: 'pct', bp: 3000, cents: 0 } }],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '30')?.setValue('abc')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
+
+    await wrapper.findAll('select').find((select) => select.text().includes('Geen betaalmomenten'))?.setValue('')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/quotes/${ID}`)
   })
 
   it('does not save the quote it leaves while a discount text is unreadable', async () => {
@@ -286,6 +332,110 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Gekoppeld aan een klant.')
   })
 
+  /** Opens the quote with these answers next to the usual ones and keeps what every PUT sent. */
+  async function openQuote(source: object, routes: Parameters<typeof stubFetch>[0] = {}) {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, source], 'POST /api/quotes/preview': [200, preview], [`PUT /api/quotes/${ID}`]: [200, source], ...routes,
+    })
+    const saved: { title: string | null; customer: Record<string, string | null>; payment_days: number | null; language: string; vat_reverse_charge: boolean; lines: { code: string | null }[] }[] = []
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') saved.push(JSON.parse(init.body) as (typeof saved)[number])
+      return inner(input, init)
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const press = async (text: string) => {
+      await wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click')
+      await flushPromises()
+    }
+    const input = (value: string) => wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === value)
+    return { wrapper, calls, saved, press, input }
+  }
+
+  it('saves first what was just typed, and only then runs an action on the quote', async () => {
+    const { calls, saved, press, input } = await openQuote(full, { [`GET /api/quotes/${ID}/mail`]: [200, { to: 'jan@example.nl', subject: 'Offerte', text: 'Tekst' }] })
+    await input('Beregening')?.setValue('Beregening achtertuin')
+    await press('Versturen per e-mail')
+    expect(saved[0]?.title).toBe('Beregening achtertuin')
+    expect(calls.filter((call) => call.startsWith('PUT') || call.endsWith('/mail'))).toEqual([`PUT /api/quotes/${ID}`, `GET /api/quotes/${ID}/mail`])
+  })
+
+  it('waits for a slow save that is on its way, also when the user kept typing', async () => {
+    const { wrapper, calls, saved, press, input } = await openQuote(full, { [`GET /api/quotes/${ID}/mail`]: [200, { to: 'jan@example.nl', subject: 'Offerte', text: 'Tekst' }] })
+    const quick = globalThis.fetch
+    vi.stubGlobal('fetch', async (target: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await new Promise((resolve) => { setTimeout(resolve, 4000) })
+      return quick(target, init)
+    })
+    await input('Beregening')?.setValue('Eerst')
+    await vi.advanceTimersByTimeAsync(1600)
+    await input('Eerst')?.setValue('Daarna')
+    await vi.advanceTimersByTimeAsync(1600)
+    await press('Versturen per e-mail')
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(wrapper.text()).not.toContain('Niet uitgevoerd')
+    expect(saved.map((sent) => sent.title)).toEqual(['Eerst', 'Daarna'])
+    expect(calls[calls.length - 1]).toBe(`GET /api/quotes/${ID}/mail`)
+  })
+
+  it('stops an action with a message while the quote cannot be saved, and keeps what was typed', async () => {
+    const { wrapper, calls, press, input } = await openQuote(full, {
+      [`PUT /api/quotes/${ID}`]: [422, { message: 'x', errors: { title: ['Te lang.'] } }], [`POST /api/quotes/${ID}/archive`]: [200, full],
+    })
+    await input('Beregening')?.setValue('Beregening achtertuin')
+    await press('Archiveren')
+    expect(calls).not.toContain(`POST /api/quotes/${ID}/archive`)
+    expect(wrapper.text()).toContain('Niet uitgevoerd: de laatste wijzigingen zijn nog niet opgeslagen.')
+    expect(input('Beregening achtertuin')).toBeDefined()
+
+    await wrapper.get('input[placeholder="10% of 2,50"]').setValue('abc')
+    await press('Kopie maken')
+    expect(calls.some((call) => call.endsWith('/copy'))).toBe(false)
+    expect(wrapper.text()).toContain('Niet uitgevoerd: een getal op de offerte is niet te lezen.')
+  })
+
+  it('leaves the shipping costs off after the user removed them, until they are asked for again', async () => {
+    const goods = { ...full.lines[0], code: 'RB1804', quantity: '1' }
+    const shipping = { ...full.lines[0], id: 'l2', key: 'k2', section: 'overig', code: 'VERZENDKOSTEN', description: 'Verzendkosten', quantity: '1', unit_price_cents: 995 }
+    const { wrapper, saved, press, input } = await openQuote({ ...full, lines: [goods, shipping] }, {
+      'POST /api/quotes/shipping-class': [200, { shipping_class: {
+        active: true, class: { id: ID, name: 'Pakket' }, rate_cents: 995, free_from_cents: null, free: false, remaining_cents: null, shipping_excl_cents: 995, island: null,
+        island_surcharge_cents: 0, total_excl_cents: 995, delivery_possible: true, blocked_reason: null, blocked_articles: [],
+      } }],
+    })
+    await vi.advanceTimersByTimeAsync(2500)
+    const remove = wrapper.findAll('button[aria-label="Regel verwijderen"]')
+    await remove[remove.length - 1]?.trigger('click')
+    await vi.advanceTimersByTimeAsync(2500)
+    await input('Sproeier')?.setValue('Sproeier groot')
+    await wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === '1')?.setValue('3')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(saved[saved.length - 1]?.lines.map((line) => line.code)).toEqual(['RB1804'])
+    await press('Opnieuw berekenen')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(saved[saved.length - 1]?.lines.map((line) => line.code)).toEqual(['RB1804', 'VERZENDKOSTEN'])
+  })
+
+  it('takes every field over from a new customer, nothing stays of the one before', async () => {
+    const customer = {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Piet Nieuw', company_name: null, email: null, phone: null, address: null,
+      customer_group: 'particulier', kvk_number: null, vat_number: null, vat_check: null, business_requested: false, wholesale: false,
+      wholesale_discount_bp: 0, payment_days: null, document_language: 'nl', reminders_off: false, auto_invoice: true, login: 'geen', archived: false,
+      anonymized: false, archived_at: null, created_at: null,
+    }
+    const { saved, press } = await openQuote({
+      ...full, payment_days: 60, language: 'en', vat_reverse_charge: true, customer: { ...full.customer, contact: 'Inkoop', vat_number: 'BE0123456749' },
+    }, { 'POST /api/customers': [201, { customer }] })
+    await press('+ Nieuwe klant')
+    await press('Klant maken')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(saved[saved.length - 1]).toMatchObject({
+      customer: { name: 'Piet Nieuw', contact: null, vat_number: null }, payment_days: null, language: 'nl', vat_reverse_charge: false,
+    })
+  })
+
   it('applies and saves a template', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     vi.useFakeTimers()
@@ -340,14 +490,55 @@ describe('Offertes', () => {
     const settings = {
       number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21,
       call_out_cents: 0, intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
+      title: 'Offerte', trade_title: 'Offerte', trade_intro: null, trade_terms: null, trade_mail_subject: null, trade_mail_text: null, terms_line: null, trade_terms_line: null,
+      departure_address: 'Nunspeet', km_rate_cents: 45, travel_rate_cents: null, day_hours_hundredths: 800, installers_per_van: 2, default_installers: 1, travel_in_day: false, helpers: [{ key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: null }],
     }
-    const calls = stubFetch({ 'GET /api/quotes/settings': [200, settings], 'PUT /api/quotes/settings': [200, settings] })
-    const wrapper = mount(OfferteInstellingenView, { attachTo: document.body, global: { plugins: [await router('/offertes/instellingen')] } })
+    const calls = stubFetch({
+      'GET /api/quotes/settings': [200, settings], 'PUT /api/quotes/settings': [200, settings],
+      'GET /api/quotes/terms-files': [200, { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 1, name: 'Voorwaarden.pdf', uploaded_at: null } } }],
+      'POST /api/quotes/terms-files/installatie': [201, { data: { handel: null, installatie: { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', version: 2, name: 'Voorwaarden-nieuw.pdf', uploaded_at: null } } }],
+    })
+    const wrapper = mount(OfferteInstellingenView, { attachTo: document.body, global: { plugins: [await router('/offertes/instellingen')], stubs: { RouterLink: true } } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()
     expect(calls).toContain('PUT /api/quotes/settings')
     expect(wrapper.text()).toContain('Opgeslagen.')
+
+    // The general terms per kind are stored at once, apart from the save button (Melding: TAK-0400).
+    expect(wrapper.text()).toContain('Nog geen bestand.')
+    const field = wrapper.get<HTMLInputElement>('input[aria-label="Algemene voorwaarden (PDF) installatie"]')
+    Object.defineProperty(field.element, 'files', { value: [new File(['%PDF-'], 'Voorwaarden-nieuw.pdf', { type: 'application/pdf' })] })
+    await field.trigger('change')
+    await flushPromises()
+    expect(calls).toContain('POST /api/quotes/terms-files/installatie')
+    expect(wrapper.text()).toContain('Voorwaarden-nieuw.pdf')
+    expect(wrapper.text()).toContain('versie 2')
+  })
+
+  it('says at the field that a quantity cannot be read, saves nothing, and reads "1.250" as a thousand', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const quantity = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '1,5')
+    await quantity?.setValue('veel')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
+    expect(wrapper.text()).toContain('een getal is niet te lezen')
+    expect(quantity?.attributes('aria-invalid')).toBe('true')
+
+    await quantity?.setValue('1.250')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ lines: [{ quantity: '1250' }] })
   })
 })
 

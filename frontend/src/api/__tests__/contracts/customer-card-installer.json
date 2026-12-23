@@ -1,0 +1,39 @@
+{
+    "customer": {
+        "id": "00000000-0000-4000-8000-000000000000",
+        "name": "Jansen",
+        "company_name": null,
+        "email": null,
+        "phone": null,
+        "address": null,
+        "customer_group": "particulier",
+        "kvk_number": null,
+        "vat_number": null,
+        "vat_check": null,
+        "business_requested": false,
+        "wholesale": false,
+        "wholesale_discount_bp": 0,
+        "quote_kind": "handel",
+        "payment_days": null,
+        "document_language": "nl",
+        "reminders_off": false,
+        "auto_invoice": true,
+        "login": "geen",
+        "archived": false,
+        "anonymized": false,
+        "archived_at": null,
+        "created_at": "2026-01-01T12:00:00+00:00"
+    },
+    "debtor": null,
+    "may_manage": false,
+    "work_orders": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "number": "WO-Jansen",
+            "status": "open",
+            "status_label": "Nieuw",
+            "title": "Aanleg",
+            "planned_date": "2026-01-01"
+        }
+    ]
+}

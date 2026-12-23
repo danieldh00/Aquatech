@@ -14,4 +14,10 @@ final class PlanResponses
     {
         return new JsonResponse(['message' => 'Plan niet gevonden.', 'code' => 'not_found'], 404);
     }
+
+    /** Someone else (or the same user on another device) saved the plan after this drawing was opened. */
+    public static function changed(): JsonResponse
+    {
+        return new JsonResponse(['message' => 'Dit plan is intussen ergens anders gewijzigd.', 'code' => 'plan_changed'], 409);
+    }
 }

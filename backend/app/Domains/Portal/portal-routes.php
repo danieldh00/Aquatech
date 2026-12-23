@@ -14,6 +14,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,portaal', 'right:portaal', 'm
     Route::get('/quotes/{id}', [PortalController::class, 'quote'])->whereUuid('id')->middleware('module:offertes')->name('portal.quote');
     Route::post('/quotes/{id}/preview', [PortalController::class, 'quotePreview'])->whereUuid('id')->middleware('module:offertes')->name('portal.quote.preview');
     Route::get('/quotes/{id}/pdf', [PortalController::class, 'quotePdf'])->whereUuid('id')->middleware('module:offertes')->name('portal.quote.pdf');
+    Route::get('/quotes/{id}/terms', [PortalController::class, 'quoteTerms'])->whereUuid('id')->middleware('module:offertes')->name('portal.quote.terms');
     Route::get('/invoices/{id}/pdf', [PortalController::class, 'invoicePdf'])->whereUuid('id')->middleware('module:facturen')->name('portal.invoice.pdf');
 });
 

@@ -111,6 +111,16 @@ export interface ShopFlags {
   captcha: string
 }
 
+/** Where the shop explains delivery and returns, as paths below the shop root. */
+export interface ShopPolicy {
+  /** The part about shipping, empty while there is no such text. */
+  shipping: string
+  returns: string
+  withdrawal: string
+  /** Cooling-off days for consumers. */
+  days: number
+}
+
 /** Header, menu and footer of every shop page. */
 export interface LayoutModel {
   version: string
@@ -127,6 +137,8 @@ export interface LayoutModel {
   menuPages: { slug: string; title: string }[]
   footerColumns: Record<'kennisbank' | 'klantenservice' | 'account' | 'over-ons', FooterLink[]>
   legalLinks: { slug: string; title: string }[]
+  /** Where delivery and returns are explained; absent while the old withdrawal page is still in use (Melding: TAK-0372). */
+  policy?: ShopPolicy
   groups: { slug: string; name: string; categories: MenuCategory[] }[]
 }
 
@@ -431,8 +443,12 @@ export type AccountPageContent =
       reference: string
       title: string
       deliveryAddress: string
+      /** Set when general terms (PDF) go with this quote; they open at voorwaarden.pdf. */
+      termsFile?: true
+      /** An Installatie quote names the address "Werkadres". */
+      workAddress: boolean
       intro: string
-      lines: { description: string; code: string; quantity: string; unit: string; amount: string }[]
+      lines: { description: string; code: string; quantity: string; unit: string; amount: string; contents: string[] }[]
       excl: string
       vat: string
       total: string
@@ -492,6 +508,8 @@ export interface CartPageModel {
       quoteError: string
       full: string
       missing: string[]
+      /** Names of the articles a refused order was short of. */
+      short?: string[]
     }
     suffix?: string
     rows?: CartRow[]
@@ -608,6 +626,8 @@ export interface CheckoutContent {
   /** Which VAT number field: 'private' (optional, checked with VIES), 'business', or none. */
   vat: '' | 'private' | 'business'
   vatNumber: string
+  /** The tick "Ik bestel zakelijk, zonder bedenktijd" is on; absent when it is not (Melding: TAK-0370). */
+  businessOrder?: boolean
   /** The e-mail address of the account (read-only field), empty for a guest or an account without address. */
   accountEmail: string
   email: string
@@ -618,8 +638,11 @@ export interface CheckoutContent {
   delivery: CheckoutAddress
   note: string
   dropship: { on: boolean; proofEmail: string } | null
-  payment: { options: string[]; selected: string }
+  /** No options: ordering is not possible now, `note` says why. With options: why on account is not among them. */
+  payment: { options: string[]; selected: string; note?: string }
   terms: boolean
+  /** Mark of the texts the customer agrees to, sent back with the form (Melding: TAK-0372). */
+  termsVersion?: string
   opened: string
   submit: string
   summary: {
@@ -664,7 +687,7 @@ export interface OrderContent {
   payment:
     | { state: 'paid'; paidOn: string; method: string }
     | { state: 'closed'; cancelled: boolean }
-    | { state: 'open' | 'failed'; error: string }
+    | { state: 'open' | 'failed'; error: string; prepay?: { amount_cents: number; transfer: string; online: boolean } }
     | null
   statusLabel: string
   invoice: string

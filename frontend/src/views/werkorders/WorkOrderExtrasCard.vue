@@ -23,7 +23,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 
 import WorkOrderArticleSearch from './WorkOrderArticleSearch.vue'
 import './workorders.css'
@@ -69,10 +69,16 @@ function show(next: WorkOrderExtras): void {
     const old = before.get(line.id)
     return [line.id, field(typedNow[line.id], old && text(old), text(line))]
   }))
-  quantities.value = texts(quantities.value, (line) => formatHundredths(line.quantity_hundredths))
+  quantities.value = texts(quantities.value, (line) => numberToInput(line.quantity_hundredths))
   prices.value = texts(prices.value, (line) => centsToInput(line.unit_price_cents))
-  // Whatever starts to wait for a decision is ticked, so approving everything is one click.
-  ticked.value = new Set(next.data.filter((line) => line.status === 'verstuurd' && (before.get(line.id)?.status !== 'verstuurd' || ticked.value.has(line.id))).map((line) => line.id))
+  // Whatever starts to wait for a decision is ticked, so approving everything is one click. The same for a line just added
+  // after the job: it is approved, but only comes on an invoice with the button. Not next to lines of the installer that wait:
+  // the decision on those is another one.
+  const alone = !next.data.some((line) => line.status === 'verstuurd')
+  const justAdded = (line: WorkOrderExtra): boolean => alone && block.value !== null && !before.has(line.id) && line.to_bill
+  const starts = (line: WorkOrderExtra): boolean => (line.status === 'verstuurd' ? before.get(line.id)?.status !== 'verstuurd' : justAdded(line))
+  const stays = (line: WorkOrderExtra): boolean => ticked.value.has(line.id) && !line.invoiced && before.get(line.id)?.status === line.status
+  ticked.value = new Set(next.data.filter((line) => starts(line) || stays(line)).map((line) => line.id))
   block.value = next
 }
 
@@ -248,6 +254,12 @@ function open(line: WorkOrderExtra): boolean {
               <span class="wo-sub">{{ [line.code, line.created_by_name, line.created_at ? workOrderDate(line.created_at) : ''].filter(Boolean).join(' · ') }}</span>
               <UiPill :tone="TONES[line.status]">
                 {{ line.invoiced ? 'Op de factuur' : line.status_label }}
+              </UiPill>
+              <UiPill
+                v-if="line.to_bill"
+                tone="warning"
+              >
+                Nog niet op de factuur
               </UiPill>
             </div>
             <div class="wo-extra__numbers">
@@ -441,7 +453,7 @@ function open(line: WorkOrderExtra): boolean {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 8px;
 }
 
 .wo-extra__field {

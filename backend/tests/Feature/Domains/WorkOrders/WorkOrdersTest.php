@@ -27,6 +27,7 @@ use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Support\OrderRows;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -36,6 +37,7 @@ use Tests\TestCase;
 final class WorkOrdersTest extends TestCase
 {
     use OrderRows;
+    use RecordsApiContract;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -102,6 +104,17 @@ final class WorkOrdersTest extends TestCase
             ->assertUnprocessable()->assertJsonPath('code', 'future');
         $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-01', 'quantity_hundredths' => 0])->assertUnprocessable();
         $this->getJson('/api/worklog?from=2025-01-01&to=2026-12-31')->assertUnprocessable()->assertJsonValidationErrors('to');
+    }
+
+    /** An empty title is allowed: the work order is then called "Werkorder" (Melding: TAK-0433). */
+    public function test_an_empty_title_becomes_werkorder(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $made = $this->postJson('/api/workorders', ['title' => ''])->assertCreated()->assertJsonPath('title', 'Werkorder');
+        $url = '/api/workorders/'.$this->id($made);
+        $this->putJson($url, ['title' => 'Reparatie'])->assertOk()->assertJsonPath('title', 'Reparatie');
+        $this->putJson($url, ['title' => ''])->assertOk()->assertJsonPath('title', 'Werkorder');
     }
 
     public function test_the_year_of_the_number_is_the_dutch_year(): void
@@ -390,7 +403,9 @@ final class WorkOrdersTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $this->deleteJson('/api/admin/workorders/'.Str::uuid())->assertNotFound();
+        DB::table('work_orders')->where('id', $id)->update(['sent_to' => 'klant@example.nl', 'sent_at' => now(), 'shared_at' => now(), 'viewed_at' => now()]);
         $this->deleteJson('/api/admin/workorders/'.$id)->assertNoContent();
+        $this->assertDatabaseHas('work_orders', ['id' => $id, 'sent_to' => null, 'sent_at' => null, 'shared_at' => null, 'viewed_at' => null]);
         $this->getJson('/api/workorders/'.$id)->assertNotFound();
         $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonCount(0, 'data');
         $this->assertSame(0, DB::table('work_order_hours')->where('work_order_id', $id)->count());
@@ -417,6 +432,7 @@ final class WorkOrdersTest extends TestCase
                 'zones' => [['name' => 'Zone 1', 'kind' => 'Gazon', 'parts' => '3× Rotor', 'flow_lph' => 900, 'pipe_m' => 12.5, 'pressure_bar' => 3.1, 'required_bar' => 2.8, 'ok' => true]],
                 'heads' => [['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0]],
             ]);
+            $mock->shouldReceive('drawing')->andReturn(null);
         });
         $this->mock(QuoteSource::class, function (MockInterface $mock) use ($quoteId): void {
             $mock->shouldReceive('forWorkOrder')->andReturn([
@@ -589,5 +605,15 @@ final class WorkOrdersTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    public function test_contract_of_the_deleted_list(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Weg'])->assertCreated());
+        $number = $this->textOf($this->getJson('/api/workorders/'.$id)->assertOk()->json('number'));
+        $this->deleteJson('/api/workorders/'.$id.'?confirm='.$number)->assertNoContent();
+
+        $this->assertContract('workorders-deleted', $this->getJson('/api/workorders-deleted')->assertJsonCount(1, 'data'));
     }
 }

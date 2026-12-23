@@ -7,6 +7,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
 use App\Domains\Klanten\Debtor;
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
@@ -48,6 +49,9 @@ final class InvoicePdf
     /** @var array<string, string> */
     private array $company = [];
 
+    /** The name on the bank account, for the payment QR. */
+    private string $payee = '';
+
     private string $language = 'nl';
 
     public function __construct(private readonly InvoiceSettings $settings, private readonly DocumentFrames $frames) {}
@@ -63,12 +67,14 @@ final class InvoicePdf
     public function render(Invoice $invoice): string
     {
         $settings = $this->settings->get();
-        $this->company = $this->settings->profile();
+        $salesKind = DocumentKind::ofInvoice($invoice);
+        $this->company = $this->settings->profile($salesKind);
+        $this->payee = $this->settings->payee($salesKind);
         $this->language = $invoice->language === 'en' ? 'en' : 'nl';
         $credit = $invoice->isCredit();
         $kind = $this->t($credit ? 'credit' : 'invoice');
         $title = $kind.' '.($invoice->number ?? '('.$this->t('draft').')');
-        $this->frame = $this->frames->make($title);
+        $this->frame = $this->frames->make($title, $salesKind);
         $this->pdf = $this->frame->pdf;
         $this->primary = $this->frame->palette['navy'];
         $this->accent = $this->frame->palette['teal'];
@@ -171,16 +177,21 @@ final class InvoicePdf
         return $this->frame->output();
     }
 
+    private static function hasPlan(Invoice $invoice): bool
+    {
+        return $invoice->quote_id !== null && Quote::query()->whereKey($invoice->quote_id)->whereNotNull('payment_method')->exists();
+    }
+
     /**
-     * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041): scan and pay without
-     * typing the IBAN. Skipped when the company has no valid IBAN.
+     * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041) and of the invoices of a quote
+     * with payment moments (TAK-0402): scan and pay without typing the IBAN. Skipped when the company has no valid IBAN.
      */
     private function epcQr(Invoice $invoice): void
     {
-        if ($invoice->web_order_change_id === null || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
+        if (($invoice->web_order_change_id === null && ! self::hasPlan($invoice)) || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
             return;
         }
-        $payload = EpcQr::payload($this->company['company_name'], $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
+        $payload = EpcQr::payload($this->payee, $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
         if ($payload === null) {
             return;
         }
@@ -234,7 +245,7 @@ final class InvoicePdf
                 $this->tableHead();
             }
             foreach ($description as $index => $descriptionLine) {
-                $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, $line->isHeading());
+                $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, $line->isHeading() && ! $line->isContents());
             }
             if ($line->isHeading()) {
                 $this->top += $height;
@@ -244,7 +255,7 @@ final class InvoicePdf
             $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), 352, $this->top, 9, align: 'right');
             $this->pdf->text((string) $line->unit, 358, $this->top, 9);
             $this->pdf->text($this->amount($line->unit_price_cents), 448, $this->top, 9, align: 'right');
-            $this->pdf->text($line->vat_rate.'%', 488, $this->top, 9, align: 'right');
+            $this->pdf->text($invoice->vatRateOf($line).'%', 488, $this->top, 9, align: 'right');
             $this->pdf->text($this->amount($line->amount_cents), self::RIGHT - 4, $this->top, 9, align: 'right');
             $this->top += $height;
             $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);

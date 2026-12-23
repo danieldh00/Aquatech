@@ -10,6 +10,11 @@ export type PushSupport = 'ok' | 'unsupported' | 'needs-home-screen'
 
 /** Key of "Later" on the start card: the card stays away for a week. */
 export const PUSH_CARD_KEY = 'aquatech_pwa_push_card_later'
+
+/** The user who signed out on this phone with notifications on: at the next sign-in of the same user they come back. */
+const RESUME_KEY = 'aquatech_pwa_push_resume'
+/** Signing out never waits longer than this for the push service. */
+const SIGN_OUT_WAIT_MS = 3000
 const CARD_PAUSE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Whether this phone can get push notifications, or what is needed first. */
@@ -101,6 +106,7 @@ export async function enablePush(publicKey: string): Promise<boolean> {
   const phone = asPhone(subscription)
   if (phone === null) return false
   await registerPhone(phone, deviceLabel(navigator.userAgent))
+  localStorage.removeItem(RESUME_KEY)
   return true
 }
 
@@ -113,6 +119,26 @@ export async function disablePush(): Promise<void> {
   await subscription.unsubscribe()
 }
 
+/**
+ * Before signing out: the next person with this phone must not get the notifications of this user. Best effort and
+ * bounded in time, so a failing push service never keeps the user signed in.
+ */
+export async function pausePush(userId: string): Promise<void> {
+  const pause = async (): Promise<void> => {
+    if (!(await phoneSubscribed())) return
+    localStorage.setItem(RESUME_KEY, userId)
+    await disablePush()
+  }
+  await Promise.race([pause().catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, SIGN_OUT_WAIT_MS) })])
+}
+
+/** Whether this user had notifications on this phone when he signed out. The mark of another user goes. */
+function resumes(userId: string): boolean {
+  const paused = localStorage.getItem(RESUME_KEY)
+  if (paused !== null && paused !== userId) localStorage.removeItem(RESUME_KEY)
+  return paused === userId && pushSupport() === 'ok' && pushPermission() === 'granted'
+}
+
 /** Whether this phone has a subscription now. */
 export async function phoneSubscribed(): Promise<boolean> {
   if (pushSupport() !== 'ok' || pushPermission() !== 'granted') return false
@@ -121,14 +147,17 @@ export async function phoneSubscribed(): Promise<boolean> {
 
 /**
  * On opening the app: with permission given and a subscription on this phone, keeps it in step with the server (a new
- * server key, or a subscription the push service renewed). Quiet: a failure only means no notifications until the next
- * open. Asks the server nothing when this phone has no notifications.
+ * server key, or a subscription the push service renewed), and turns it on again for the user who signed out with it on.
+ * Quiet: a failure only means no notifications until the next open. Asks the server nothing when this phone has no
+ * notifications.
  */
-export async function keepPushInStep(): Promise<void> {
+export async function keepPushInStep(userId: string): Promise<void> {
   try {
-    if (!(await phoneSubscribed())) return
+    const resume = resumes(userId)
+    if (!resume && !(await phoneSubscribed())) return
     const state = await fetchPushState()
     if (state.on && state.public_key !== null) await enablePush(state.public_key)
+    localStorage.removeItem(RESUME_KEY)
   } catch {
     // Next open tries again.
   }

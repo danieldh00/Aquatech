@@ -131,7 +131,7 @@ async function confirm(): Promise<void> {
     </UiField>
     <div
       v-if="preview"
-      class="preview"
+      class="preview flow"
     >
       <p>
         <strong>{{ preview.groups }}</strong> {{ preview.groups === 1 ? 'hoofdproduct' : 'hoofdproducten' }} en <strong>{{ preview.articles }}</strong> {{ preview.articles === 1 ? 'artikel' : 'artikelen' }} gaan naar {{ preview.target.name }}.
@@ -144,7 +144,7 @@ async function confirm(): Promise<void> {
         v-if="preview.rules > 0"
         tone="warning"
       >
-        Aan de samengevoegde categorieën hangen {{ preview.rules }} {{ preview.rules === 1 ? 'regel' : 'regels' }} (prijsfactor, kortingen, vracht of kenmerken). Die vervallen: {{ preview.target.name }} houdt zijn eigen regels.
+        Aan de samengevoegde categorieën hangen {{ preview.rules }} {{ preview.rules === 1 ? 'regel' : 'regels' }} (prijsfactor, kortingen, vracht, verzendklasse, installatietijd of kenmerken). Die vervallen: {{ preview.target.name }} houdt zijn eigen regels.
       </UiAlert>
       <p class="hint">
         Samenvoegen kan niet ongedaan worden gemaakt.

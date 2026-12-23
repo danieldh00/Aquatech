@@ -65,7 +65,8 @@ final class CountImportTest extends TestCase
     public function test_several_lines_of_one_article_replace_the_layers(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $article = $this->article('A.1', 100);
+        // Another price than any line, so the price of the last line is seen to arrive.
+        $article = $this->article('A.1', 300);
         $this->receive($article, '1');
 
         $this->postJson('/api/stock/count-import', ['rows' => [
@@ -186,5 +187,26 @@ final class CountImportTest extends TestCase
         $bytes = (new XlsxWriter)->build([['name' => 'Telling', 'header' => ['Artikelcode', 'Geteld aantal', 'Inkoopprijs per eenheid (excl. btw)'], 'rows' => [['A.1', '4', '1,25']]]]);
 
         $this->assertSame('1,25', app(CountSheet::class)->rows($bytes)[0]['cost_price']);
+    }
+
+    public function test_numbers_saved_again_by_excel_are_rounded(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->article('A.1', 100);
+
+        $this->post('/api/stock/count-import', ['file' => $this->sheet([['A.1', 'Artikel', '2.2999999999999998', '1.1200000000000001', '']])], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('counts.fout', 0)->assertJsonPath('rows.0.changes.0.to', '2.3 (verschil +2.3)');
+    }
+
+    public function test_a_sheet_of_more_than_a_thousand_articles_is_read(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->article('A.1', 100);
+        $rows = array_fill(0, 1500, ['A.1', 'Artikel', '', '', '']);
+
+        $this->post('/api/stock/count-import', ['file' => $this->sheet($rows)], ['Accept' => 'application/json'])->assertOk();
+        $this->post('/api/stock/bulk-book', ['kind' => 'telling', 'file' => $this->sheet($rows)], ['Accept' => 'application/json'])->assertOk();
+        $this->post('/api/stock/count-import', ['file' => $this->sheet(array_fill(0, 5001, ['A.1', 'Artikel', '', '', '']))], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
     }
 }

@@ -34,6 +34,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/koppelingen/dpd', 'dpd', 'instellingen.inzien'],
   ['/beheer/koppelingen/go-express', 'go-express', 'goExpress', 'instellingen.inzien'],
   ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream', 'instellingen.inzien'],
+  ['/beheer/koppelingen/reistijd', 'route-service', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail', 'instellingen.inzien'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey', 'instellingen.inzien'],
   ['/beheer/koppelingen/mollie', 'mollie', 'instellingen.inzien'],
@@ -58,6 +59,8 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/documentopmaak', 'document-layout', 'instellingen.inzien'],
   ['/beheer/etiketten', 'label-templates', 'artikelen.inzien+instellingen.inzien'],
   ['/beheer/instellingen/offerte-opvolging', 'quote-follow-up', 'instellingen.inzien'],
+  ['/beheer/installatiesjablonen', 'installation-templates', 'offertes.inzien+instellingen.inzien'],
+  ['/beheer/betaalschemas', 'payment-schedules', 'offertes.inzien+instellingen.inzien'],
   ['/beheer/captcha', 'captcha', 'instellingen.inzien'],
   ['/beheer/webshop/inhoud', 'webshop-content', 'webshop.inzien'],
   ['/beheer/webshop/levermethodes', 'webshop-delivery-rules', 'instellingen.inzien'],
@@ -68,6 +71,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/klanten/aanmeldingen', 'customer-sign-ups', 'instellingen.inzien'],
   ['/beheer/webshop/verzenden', 'webshop-shipping', 'instellingen.inzien'],
   ['/beheer/webshop/betalen', 'webshop-payment', 'instellingen.inzien'],
+  ['/beheer/webshop/retouren', 'webshop-returns-settings', 'instellingen.inzien'],
   ['/beheer/webshop/zoekmachines', 'webshop-seo', 'webshop.inzien'],
 ]
 const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {
@@ -155,6 +159,7 @@ export const routes: RouteRecordRaw[] = [
   // The Google Drive connection moved into Back-ups (TAK-0316); the callback path /beheer/koppelingen/google-drive/terug stays (registered at Google).
   { path: '/beheer/koppelingen/google-drive', redirect: { name: 'backups', hash: '#drive' } },
   { path: '/nieuws', name: 'news', component: screenLoader('news') },
+  { path: '/handleidingen', name: 'guides', component: screenLoader('guides') },
   { path: '/offerte', name: 'public-quote', component: screenLoader('publicQuote'), meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.
   { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },

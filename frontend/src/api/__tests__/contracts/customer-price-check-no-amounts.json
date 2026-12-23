@@ -1,0 +1,13 @@
+{
+    "lines": [
+        {
+            "article_id": "00000000-0000-4000-8000-000000000000",
+            "code": "WC-5915",
+            "name": "Artikel WC-5915",
+            "source": "maatwerk_artikel",
+            "source_label": "Maatwerk artikel",
+            "surcharge": false
+        }
+    ],
+    "missing": []
+}

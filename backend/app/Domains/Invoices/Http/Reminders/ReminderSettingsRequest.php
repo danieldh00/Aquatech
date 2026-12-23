@@ -26,6 +26,8 @@ final class ReminderSettingsRequest extends FormRequest
             'steps.*.days' => ['required', 'integer', 'min:1', 'max:'.(PaymentReminderSettings::MAX_STOP_DAYS - 1)],
             'steps.*.subject' => ['nullable', 'string', 'max:200'],
             'steps.*.text' => ['nullable', 'string', 'max:4000'],
+            'steps.*.installation_subject' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'steps.*.installation_text' => ['sometimes', 'nullable', 'string', 'max:4000'],
         ];
     }
 

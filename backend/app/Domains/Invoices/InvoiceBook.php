@@ -3,7 +3,6 @@
 namespace App\Domains\Invoices;
 
 use App\Domains\Klanten\CustomerDirectory;
-use App\Domains\Klanten\VatCheckResult;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-type DraftLine array{article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, vat_rate: int, revenue_group?: string, is_deposit?: bool}
  * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
  * @phpstan-type Draft array{customer_id?: string|null, invoice_date?: string|null, due_date?: string|null, payment_days?: int|null, language?: string|null, reference?: string|null, customer?: DraftCustomer, intro?: string|null, notes?: string|null, prices_incl?: bool, vat_reverse_charge?: bool, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, lines?: list<DraftLine>}
- * @phpstan-type Links array{source?: string, kind?: string, credit_of_id?: string|null, debtor_id?: string|null, web_order_id?: string|null, web_order_shipment_id?: string|null, web_order_change_id?: string|null, web_return_id?: string|null, quote_id?: string|null, work_order_id?: string|null, deposit?: array{quote_number: string, amount_cents: int}|null}
+ * @phpstan-type Links array{source?: string, kind?: string, credit_of_id?: string|null, debtor_id?: string|null, web_order_id?: string|null, web_order_shipment_id?: string|null, web_order_change_id?: string|null, web_return_id?: string|null, quote_id?: string|null, work_order_id?: string|null, deposit?: array{quote_number: string, amount_cents: int, instalment_id?: string}|null}
  */
 final class InvoiceBook
 {
@@ -63,7 +62,8 @@ final class InvoiceBook
     }
 
     /**
-     * Replaces the content of a draft.
+     * Replaces the content of a draft. A line stays a deposit settlement only when the draft already had one (one flag per
+     * existing line): a new one is made from the quote or the order.
      *
      * @param  Draft  $draft
      *
@@ -76,12 +76,47 @@ final class InvoiceBook
             if (! $locked->isDraft()) {
                 throw InvoiceRefused::text('not_draft', reason: 'locked');
             }
+            $deposits = InvoiceLine::query()->where('invoice_id', $locked->id)->where('is_deposit', true)->count();
+            $lines = [];
+            foreach ($draft['lines'] ?? [] as $line) {
+                $line['is_deposit'] = ($line['is_deposit'] ?? false) && $deposits-- > 0;
+                $lines[] = $line;
+            }
+            $draft['lines'] = $lines;
             $this->fill($locked, $draft);
             $locked->save();
             InvoiceLine::query()->where('invoice_id', $locked->id)->delete();
-            $this->writeLines($locked, $draft['lines'] ?? []);
+            $this->writeLines($locked, $lines);
 
             return $this->fresh($locked->id);
+        });
+    }
+
+    /**
+     * Adds lines at the end of a draft; what the office changed on it stays.
+     *
+     * @param  list<DraftLine>  $lines  in the price mode of the invoice
+     *
+     * @throws InvoiceRefused
+     */
+    public function addLines(Invoice $invoice, array $lines): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $lines): Invoice {
+            $locked = Invoice::query()->select(Invoice::COLUMNS)->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $current = [];
+            foreach (InvoiceLine::query()->select(InvoiceLine::COLUMNS)->where('invoice_id', $locked->id)->orderBy('position')->get() as $line) {
+                $current[] = [
+                    'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description, 'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit,
+                    'unit_price_cents' => $line->unit_price_cents, 'vat_rate' => $line->vat_rate, 'revenue_group' => $line->revenue_group, 'is_deposit' => $line->is_deposit,
+                ];
+            }
+
+            return $this->update($locked, [
+                'customer_id' => $locked->customer_id, 'customer' => $locked->customer, 'invoice_date' => $locked->invoice_date->toDateString(), 'due_date' => $locked->due_date->toDateString(),
+                'payment_days' => $locked->payment_days, 'language' => $locked->language, 'reference' => $locked->reference, 'intro' => $locked->intro, 'notes' => $locked->notes,
+                'prices_incl' => $locked->prices_incl, 'vat_reverse_charge' => $locked->vat_reverse_charge, 'discount_type' => $locked->discount_type, 'discount_bp' => $locked->discount_bp,
+                'discount_cents' => $locked->discount_cents, 'discount_note' => $locked->discount_note, 'lines' => [...$current, ...$lines],
+            ]);
         });
     }
 
@@ -156,9 +191,7 @@ final class InvoiceBook
         }
         $reverse = (bool) ($draft['vat_reverse_charge'] ?? false);
         if ($reverse) {
-            $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($profile['vat_number'] ?? '')));
-            $allowed = $profile !== null && $profile['vat_status'] === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL');
-            if (! $allowed) {
+            if ($profile === null || ! CustomerDirectory::foreignVatApproved($profile['vat_number'], $profile['vat_status'])) {
                 throw InvoiceRefused::text('reverse_needs_customer', status: 422, field: 'vat_reverse_charge');
             }
             // The VAT number on the invoice is always the checked one of the customer, never typed.
@@ -231,7 +264,8 @@ final class InvoiceBook
                 'unit' => self::nullable($line['unit'] ?? null, 12),
                 'unit_price_cents' => $line['unit_price_cents'],
                 'amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']),
-                'vat_rate' => $invoice->vat_reverse_charge ? 0 : $line['vat_rate'],
+                // The real rate, also with reverse charge: it counts again when the choice is switched off (Melding: TAK-0435).
+                'vat_rate' => $line['vat_rate'],
                 'revenue_group' => array_key_exists($group = $line['revenue_group'] ?? 'producten', InvoiceMath::GROUPS) ? $group : 'producten',
                 'is_deposit' => $line['is_deposit'] ?? false,
             ])->save();

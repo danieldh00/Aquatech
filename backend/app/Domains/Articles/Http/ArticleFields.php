@@ -6,7 +6,10 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\Composition\CompositionInput;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\Ean;
+use App\Domains\Articles\InstallationTimes;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\Unit;
 use App\Models\User;
@@ -24,7 +27,7 @@ final class ArticleFields
     private const int MAX_CENTS = 100_000_000_00;
 
     /** Only changed with the right `artikelen.prijzen` (ADR 0168). */
-    private const array PRICE_FIELDS = ['cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'no_customer_discount'];
+    private const array PRICE_FIELDS = ['cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'no_customer_discount', 'composition_fixed_cents'];
 
     /** Longest option value of an article group: as long as an article name, so a whole name fits as a value (TAK-0142). */
     public const VALUE_MAX = 200;
@@ -57,19 +60,21 @@ final class ArticleFields
             'transport_cost_cents' => $cents,
             'sale_price_cents' => $cents,
             'business_price_cents' => $cents,
-            'price_mode' => ['required', 'string', Rule::in([Article::PRICE_FIXED, Article::PRICE_FACTOR])],
+            'price_mode' => ['required', 'string', Rule::in([Article::PRICE_FIXED, Article::PRICE_FACTOR, Article::PRICE_PARTS])],
             'price_factor' => ['nullable', 'numeric', 'min:'.PriceRounding::MIN_FACTOR, 'max:'.PriceRounding::MAX_FACTOR, 'decimal:0,4'],
             'weight_grams' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
             'stock_managed' => ['nullable', 'boolean'],
             'supplier_delivers' => ['nullable', 'boolean'],
             'no_customer_discount' => ['nullable', 'boolean'],
+            'install_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationTimes::MAX],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'specifications' => ['nullable', 'array', 'max:50'],
             'specifications.*' => ['array:name,value'],
             'specifications.*.name' => ['required', 'string', 'max:60'],
             'specifications.*.value' => ['required', 'string', 'max:200'],
+            ...CompositionInput::rules(),
         ];
     }
 
@@ -125,7 +130,18 @@ final class ArticleFields
             $validator->errors()->add('options', ArticleText::get('group_only'));
         }
 
-        if (self::mayPrice($request) && $request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $request->filled('cost_price_cents')) {
+        // The parts decide what the article costs, so they need the same right as a price (Melding: TAK-0373).
+        $composed = self::mayPrice($request) && CompositionInput::composed($request, $articleId);
+        if ($composed) {
+            $problem = app(Compositions::class)->problem($articleId, $isGroup, CompositionInput::parts($request) ?? []);
+            if ($problem !== null) {
+                $validator->errors()->add('components', $problem);
+            }
+        } elseif (self::mayPrice($request) && ! $isGroup && ! $request->exists('components') && $request->string('price_mode')->toString() === Article::PRICE_PARTS) {
+            $validator->errors()->add('price_mode', ArticleText::get('composition_needed'));
+        }
+
+        if (self::mayPrice($request) && $request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $composed && ! $request->filled('cost_price_cents')) {
             $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
         }
     }
@@ -199,7 +215,7 @@ final class ArticleFields
      *
      * @return array<string, mixed>
      */
-    public static function values(FormRequest $request, bool $isGroup): array
+    public static function values(FormRequest $request, bool $isGroup, ?string $articleId = null): array
     {
         $optional = static fn (string $field): ?int => $request->filled($field) ? $request->integer($field) : null;
         $decimal = static fn (string $field): ?string => $request->filled($field) ? number_format((float) $request->string($field)->toString(), 4, '.', '') : null;
@@ -248,6 +264,10 @@ final class ArticleFields
         if ($request->exists('no_customer_discount')) {
             $values['no_customer_discount'] = $request->boolean('no_customer_discount');
         }
+        // Installation time per unit (Melding: TAK-0362): only changed when the caller sends the field; empty = from the category.
+        if ($request->exists('install_minutes_hundredths')) {
+            $values['install_minutes_hundredths'] = $optional('install_minutes_hundredths');
+        }
         // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
         if ($request->exists('supplier_delivers')) {
             $values['supplier_delivers'] = ! $isGroup && $request->boolean('supplier_delivers');
@@ -258,6 +278,6 @@ final class ArticleFields
             return array_diff_key($values, array_flip(self::PRICE_FIELDS));
         }
 
-        return $values;
+        return CompositionInput::apply($request, $values, CompositionInput::composed($request, $articleId));
     }
 }

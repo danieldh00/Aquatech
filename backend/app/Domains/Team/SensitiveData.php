@@ -50,12 +50,15 @@ final class SensitiveData
             'default_discount_pct', 'extra_cents', 'extra_per_unit_cents', 'order_freight_cents', 'gross_price_cents',
             // With the sale price next to it, the factor gives away the cost price.
             'price_factor', 'default_factor', 'factor_price_cents',
+            // The cost price of a composed product (Melding: TAK-0373).
+            'parts_cost_price_cents',
         ],
         self::MARGIN => [
             'margin_pct', 'margin_cents', 'margin_bp', 'new_margin_pct', 'profit_cents', 'after_freight_cents', 'after_freight_pct', 'min_margin_bp', 'markup_bp', 'below_cost',
         ],
-        self::COSTING => ['hourly_cost_cents', 'cost_rate_cents'],
-        self::ARTICLE_PRICE => ['sale_price_cents', 'business_price_cents', 'old_sale_price_cents', 'new_sale_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents'],
+        self::COSTING => ['hourly_cost_cents', 'cost_rate_cents', 'own_crew', 'own_crew_result', 'helpers', 'crew_prices', 'tempo_pct', 'hired_cents'],
+        self::ARTICLE_PRICE => ['sale_price_cents', 'business_price_cents', 'old_sale_price_cents', 'new_sale_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents',
+            'sale_total_cents', 'parts_sale_price_cents', 'fixed_sale_price_cents', 'total_sale_price_cents'],
         self::PROJECT => ['hourly_rate_cents'],
     ];
 
@@ -67,7 +70,7 @@ final class SensitiveData
             ['routes' => ['stock-counts.*'], 'fields' => ['difference_cents', 'booked_cents']],
         ],
         self::ARTICLE_PRICE => [
-            ['routes' => ['quotes.articles', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
+            ['routes' => ['quotes.articles', 'quotes.article-facts', 'quotes.installation-choices', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
             ['routes' => ['planner.catalog'], 'fields' => ['price']],
         ],
         self::PROJECT => [
@@ -133,7 +136,7 @@ final class SensitiveData
 
     /**
      * An array without the fields this user does not see, for example the rules of a form: what someone does not see,
-     * that person cannot change either.
+     * that person cannot change either. A rule of a hidden list (`helpers.*.name`) goes with the list.
      *
      * @template TValue
      *
@@ -144,7 +147,7 @@ final class SensitiveData
     {
         $hidden = self::hiddenFields($user, $route);
 
-        return array_filter($values, static fn (string $name): bool => ! self::matches($name, $hidden), ARRAY_FILTER_USE_KEY);
+        return array_filter($values, static fn (string $name): bool => ! self::matches($name, $hidden) && ! self::matches(Str::before($name, '.'), $hidden), ARRAY_FILTER_USE_KEY);
     }
 
     /**

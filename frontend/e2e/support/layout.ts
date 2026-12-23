@@ -109,6 +109,66 @@ export async function findLayoutProblems(page: Page): Promise<string[]> {
   })
 }
 
+/** The parts that need air around them: fields, notices, cards, tables, inputs and buttons. */
+const SPACED = '.ui-field, .ui-alert, .ui-card, .ui-table-wrap, .ui-button, .btn, .ui-input, .ui-select, .input, textarea, input:not([type="checkbox"], [type="radio"], [type="hidden"]), select'
+
+/** Less than this between two parts reads as touching. The smallest gap on purpose (label, field, button) is 6 px. */
+const MIN_GAP = 4
+
+/** A button right below a field needs more, else it reads as a part of that field. */
+const BUTTON_GAP = 8
+
+/**
+ * Reports fields, notices, cards, tables, inputs and buttons that (almost) touch each other, wherever they stand in the
+ * DOM: two parts of which neither contains the other, next to or below each other with less than 4 px between them
+ * (Melding: TAK-0430). A group that is joined on purpose (a segmented switch) gets `data-layout-joined`.
+ */
+export async function findCrowding(page: Page): Promise<string[]> {
+  return page.evaluate(({ selector, minGap, buttonGap }) => {
+    const describe = (el: Element): string => {
+      const label = el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent.trim().replace(/\s+/g, ' ')
+      return `<${el.tagName.toLowerCase()}.${el.className.trim().split(/\s+/).join('.')}> "${label.slice(0, 30)}"`
+    }
+    // With a dialog open only that dialog counts: the page behind it is another layer.
+    const root = document.querySelector('dialog[open]') ?? document.body
+    const parts = Array.from(root.querySelectorAll(selector)).filter((el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.width > 1 && rect.height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.closest('[data-layout-ignore], [data-layout-joined]') === null
+    }).map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    const problems: string[] = []
+    for (const [index, a] of parts.entries()) {
+      for (const b of parts.slice(index + 1)) {
+        if (a.el.contains(b.el) || b.el.contains(a.el)) continue
+        const vertical = Math.max(a.rect.top, b.rect.top) - Math.min(a.rect.bottom, b.rect.bottom)
+        const horizontal = Math.max(a.rect.left, b.rect.left) - Math.min(a.rect.right, b.rect.right)
+        // Real overlap is the job of the overlap rule; here one axis overlaps and the other has hardly any room.
+        const gap = horizontal < -1 ? vertical : vertical < -1 ? horizontal : Infinity
+        const button = [a.el, b.el].filter((el) => el.matches('.ui-button, .btn')).length === 1
+        const least = button && horizontal < -1 && [a.el, b.el].some((el) => el.matches('input, select, textarea')) ? buttonGap : minGap
+        if (gap > -1 && gap < least) problems.push(`too close (${String(Math.round(gap * 10) / 10)}px): ${describe(a.el)} and ${describe(b.el)}`)
+      }
+    }
+    return problems
+  }, { selector: SPACED, minGap: MIN_GAP, buttonGap: BUTTON_GAP })
+}
+
+/**
+ * The same check inside every dialog of the page. A dialog is in the DOM while it is closed, so it is opened here directly,
+ * without the clicks a user needs; a dialog that is only drawn after a choice needs a test of its own.
+ */
+export async function findDialogCrowding(page: Page): Promise<string[]> {
+  const problems: string[] = []
+  const dialogs = page.locator('dialog.ui-dialog')
+  for (let index = 0; index < await dialogs.count(); index++) {
+    const dialog = dialogs.nth(index)
+    const title = await dialog.getAttribute('aria-label')
+    await dialog.evaluate((el: HTMLDialogElement) => { el.showModal() })
+    problems.push(...(await findCrowding(page)).map((problem) => `dialog "${title ?? ''}": ${problem}`))
+    await dialog.evaluate((el: HTMLDialogElement) => { el.close() })
+  }
+  return problems
+}
+
 /**
  * Scrolls the page top to bottom in steps and reports every sticky element that ends up under the header bar
  * (TAK-0319: content must never sit behind the bar). A frozen table column (`th`/`td`, sticky on the left) is skipped, and

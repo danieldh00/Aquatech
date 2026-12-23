@@ -56,4 +56,10 @@ export const documentLayout: DocumentLayout = {
   footerCompanyInfo: true,
   footerText: '',
   pageNumbers: true,
+  companyName: 'Voorbeeld Handel',
+  companyWebsite: '',
+  companyEmail: '',
+  companyPhone: '',
+  companyAddress: '',
+  companyIban: '',
 }

@@ -93,14 +93,16 @@ export function install(window) {
       };
       for (let i = 1; i < degree.length; i++) {
         const member = members[i - 1];
-        const nominal = Math.min(largestDnAt(i), 32);
+        const largest = largestDnAt(i);
+        // Tees exist in every pipe size of the catalogue, elbows only up to 32 mm.
+        const tee = `FIT-T-${Catalog.articles[`FIT-T-${largest}`] ? largest : 32}`;
         if (member.kind === 'drip') {
           add('DRIP-ADAPT', 1);
-          if (degree[i] >= 2) add(`FIT-T-${nominal}`, degree[i] - 1);
+          if (degree[i] >= 2) add(tee, degree[i] - 1);
           continue;
         }
-        if (degree[i] >= 2) add(`FIT-T-${nominal}`, degree[i] - 1);
-        else add(`FIT-L-${nominal}`, 1);
+        if (degree[i] >= 2) add(tee, degree[i] - 1);
+        else add(`FIT-L-${Math.min(largest, 32)}`, 1);
       }
       if (degree[0] > 1) add(`FIT-T-${largestDnAt(0)}`, degree[0] - 1);
       add('FIT-ADAPT', 1);

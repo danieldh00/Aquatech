@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Auth\LegacyPassword;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\AccountMail;
 use App\Domains\Webshop\Accounts\BusinessRequestMail;
 use App\Domains\Webshop\Http\Accounts\LoginController;
@@ -221,6 +222,11 @@ final class ShopAccountsTest extends TestCase
         $staffToken = $broker->createToken($admin);
         $this->postJson('/api/shop/account/password/reset', ['token' => $staffToken, 'email' => $admin->email, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
             ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
+        // An unknown address takes as long as any other refusal (Melding: TAK-0436).
+        $start = hrtime(true);
+        $this->postJson('/api/shop/account/password/reset', ['token' => 'fout', 'email' => 'onbekend@example.nl', 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
+            ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
+        $this->assertGreaterThanOrEqual(AccountLinks::RESET_MICROSECONDS * 1000, hrtime(true) - $start);
         $this->postJson('/api/shop/account/password/reset', ['token' => 'fout', 'email' => 'jan@example.nl', 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
             ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
         $this->postJson('/api/shop/account/password/reset', [...$query, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())->assertOk();
@@ -257,6 +263,7 @@ final class ShopAccountsTest extends TestCase
         ];
 
         // With a session the customer comes from the session, never from the body.
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
         $this->assertIsString($id);
         $own = Customer::query()->whereNotNull('user_id')->value('id');
@@ -310,6 +317,7 @@ final class ShopAccountsTest extends TestCase
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 1]],
         ];
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
         $this->assertIsString($id);
         $line = DB::table('web_order_lines')->where('web_order_id', $id)->value('id');
@@ -354,6 +362,7 @@ final class ShopAccountsTest extends TestCase
             'form_ms' => 5000, 'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'payment_method' => 'rekening',
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
         ];
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
         $this->assertIsString($id);
         DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'betaald', 'paid_at' => now()]);

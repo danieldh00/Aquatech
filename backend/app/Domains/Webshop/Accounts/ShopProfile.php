@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Accounts;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Auth\PasswordRehash;
+use App\Domains\Auth\PasswordTokens;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Orders\ShopAddress;
 use App\Models\User;
@@ -143,8 +144,9 @@ final class ShopProfile
     {
         $token = self::tokenOf($request);
         $ended = DB::transaction(function () use ($user, $password, $token): int {
-            $full = User::query()->select(['id', 'password', 'remember_token', 'must_change_password'])->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $full = User::query()->select(['id', 'email', 'password', 'remember_token', 'must_change_password'])->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $full->forceFill(['password' => $password, 'must_change_password' => false, 'remember_token' => Str::random(60)])->save();
+            PasswordTokens::forget($full->email);
 
             $others = ShopSession::query()->where('user_id', $user->id);
             if ($token !== null) {

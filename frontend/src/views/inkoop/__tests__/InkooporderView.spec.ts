@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
 import { articleId, lineId, orderDetail, orderId, supplierId } from '@/__tests__/purchasing-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
@@ -16,13 +17,15 @@ const suppliers = { data: [{ id: supplierId, name: 'Groothandel Noord', code: nu
 function stubWithBodies(routes: Routes) {
   const calls: string[] = []
   const bodies: unknown[] = []
+  const keys: (string | null)[] = []
   const answer = routeFetcher(routes, calls)
   document.cookie = 'XSRF-TOKEN=test'
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
+    if (init?.method === 'POST') keys.push(new Headers(init.headers).get('Idempotency-Key'))
     return answer(input, init)
   })
-  return { calls, bodies }
+  return { calls, bodies, keys }
 }
 
 async function mountAt(id: string, routes: Routes, query: Record<string, string> = {}) {
@@ -49,12 +52,16 @@ function button(wrapper: ReturnType<typeof mount>, text: string) {
 }
 
 describe('InkooporderView', () => {
+  let restoreDialog: () => void
+
   beforeEach(async () => {
+    restoreDialog = stubDialogMethods()
     resetSessionForTests()
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
   })
 
   afterEach(() => {
+    restoreDialog()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
@@ -159,6 +166,34 @@ describe('InkooporderView', () => {
     expect(router.currentRoute.value.params.id).toBe(orderId)
   })
 
+  it('sends a failed receipt again with the same key, so it is booked once', async () => {
+    const article = {
+      id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,
+      sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false,
+    }
+    const store = 'POST /api/purchasing/orders/received'
+    const { wrapper, table, keys } = await mountAt('nieuw', {
+      'GET /api/articles?q=kop&page=1&per_page=20': [200, { data: [article], total: 1, page: 1, per_page: 20 }],
+      [store]: [500, { message: 'Server Error' }],
+      [show]: [200, orderDetail()],
+    }, { direct: '1' })
+    await wrapper.get('select').setValue(supplierId)
+    await wrapper.get('input[type="search"]').setValue('kop')
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+    await button(wrapper, 'Toevoegen').trigger('click')
+    await wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').setValue('3')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+
+    table[store] = [201, orderDetail({ status: 'ontvangen', origin: 'ontvangst' })]
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toMatch(/^[\w-]{8,}$/)
+    expect(keys[1]).toBe(keys[0])
+  })
+
   it('offers the packs of the supplier for an article added by hand', async () => {
     const article = {
       id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,
@@ -242,5 +277,75 @@ describe('InkooporderView', () => {
     await input.trigger('change')
     await flushPromises()
     expect(wrapper.text()).toContain('Inlezen met AI staat uit.')
+  })
+
+  /** Fills in a new order and orders it at once, with this answer to the ordering. */
+  async function placeNew(place: [number, unknown]) {
+    const mounted = await mountAt('nieuw', {
+      'POST /api/purchasing/orders': [201, orderDetail({ status: 'concept' })],
+      [`POST /api/purchasing/orders/${orderId}/place`]: place,
+      [show]: [200, orderDetail()],
+    })
+    await mounted.wrapper.get('select').setValue(supplierId)
+    await button(mounted.wrapper, 'Bestellen').trigger('click')
+    await flushPromises()
+    return mounted
+  }
+
+  it('moves to the order after ordering a new one directly (TAK-0388)', async () => {
+    const { wrapper, router } = await placeNew([200, orderDetail()])
+    expect(router.currentRoute.value.params.id).toBe(orderId)
+    expect(wrapper.text()).toContain('is besteld')
+    expect(wrapper.find('input[aria-label="Nu ontvangen UD.KBI.20.12"]').exists()).toBe(true)
+  })
+
+  it('moves to the saved concept and says why when ordering a new one fails (TAK-0388)', async () => {
+    const { wrapper, router } = await placeNew([409, { message: 'Deze order heeft geen regels.', code: 'empty' }])
+    expect(router.currentRoute.value.params.id).toBe(orderId)
+    expect(wrapper.text()).toContain('Deze order heeft geen regels.')
+  })
+
+  const forCustomer = { web_order_id: '0193a1c2-7d4e-7f00-8a00-0000000f0101', origin: 'klantorder', delivery: null, tracking_code: '', tracking_mailed_at: null, mail_sent_at: null, mail_sent_to: '' }
+
+  it('saves the typed lines before a concept is mailed to the supplier (TAK-0388)', async () => {
+    const mail = `GET /api/purchasing/orders/${orderId}/mail`
+    const update = `PUT /api/purchasing/orders/${orderId}`
+    const { wrapper, table, calls, bodies } = await mountAt(orderId, {
+      [show]: [200, orderDetail({ status: 'concept', ...forCustomer })],
+      [update]: [422, { message: 'Ongeldig', errors: { lines: ['Ongeldig'] } }],
+      [mail]: [200, { to: 'a@b.nl', subject: 'Order', text: 'Beste', sent_at: null, sent_to: '' }],
+    })
+    await wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').setValue('20')
+    await button(wrapper, 'Goedkeuren en versturen').trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain(mail)
+    expect(wrapper.text()).toContain('De wijzigingen in de inkooporder konden niet worden opgeslagen.')
+
+    table[update] = [200, orderDetail({ status: 'concept', ...forCustomer }, { quantity: '20' })]
+    await button(wrapper, 'Goedkeuren en versturen').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toMatchObject({ lines: [{ quantity: '20' }] })
+    expect(calls.indexOf(mail)).toBeGreaterThan(calls.lastIndexOf(update))
+  })
+
+  it('keeps typed receive quantities when the tracking code is saved (TAK-0388)', async () => {
+    const { wrapper } = await mountAt(orderId, {
+      [show]: [200, orderDetail(forCustomer)],
+      [`POST /api/purchasing/orders/${orderId}/tracking`]: [200, { ...orderDetail({ ...forCustomer, tracking_code: '3SABC' }), tracking_mailed: false }],
+    })
+    await wrapper.get('input[aria-label="Nu ontvangen UD.KBI.20.12"]').setValue('4')
+    await button(wrapper, 'Volgcode opslaan').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De volgcode is opgeslagen.')
+    expect((wrapper.get('input[aria-label="Nu ontvangen UD.KBI.20.12"]').element as HTMLInputElement).value).toBe('4')
+  })
+
+  it('asks before leaving with unsaved lines (TAK-0388)', async () => {
+    const { wrapper, router } = await mountAt(orderId, { [show]: [200, orderDetail({ status: 'concept' })] })
+    await wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').setValue('20')
+    void router.push('/inkooporders')
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe(orderId)
+    expect(document.body.textContent).toContain('niet-opgeslagen wijzigingen in: Inkooporder.')
   })
 })

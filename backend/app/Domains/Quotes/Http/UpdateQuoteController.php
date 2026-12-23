@@ -13,9 +13,9 @@ final class UpdateQuoteController
 {
     public function __invoke(SaveQuoteRequest $request, Quote $quote, QuoteBook $book, QuoteAccess $access): JsonResponse
     {
-        QuoteAccess::check($request, $quote);
+        $user = QuoteAccess::check($request, $quote);
         $book->update($quote, $request->draft());
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 }

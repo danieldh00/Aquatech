@@ -8,6 +8,7 @@ use App\Domains\Adres\AddressUnavailable;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Settings\Spam\SpamGuard;
+use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutFields;
 use App\Domains\Webshop\Checkout\CheckoutTotals;
 use App\Domains\Webshop\Checkout\CheckoutView;
@@ -17,7 +18,9 @@ use App\Domains\Webshop\Orders\OrderPlacer;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingSettings;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
 use App\Domains\Webshop\Storefront\ProfilePageController;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -37,6 +40,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @phpstan-import-type Who from CheckoutPage
  * @phpstan-import-type NewOrder from OrderPlacer
+ * @phpstan-import-type CartLine from CheckoutCarts
  */
 final class CheckoutFormController
 {
@@ -67,11 +71,15 @@ final class CheckoutFormController
     /** The total on the page no longer fits the input. */
     private const string TOTAL_CHANGED = 'Het totaal is bijgewerkt voor je invoer. Controleer het bedrag en plaats je bestelling opnieuw.';
 
+    /** The texts the customer agrees to changed after the page was opened. */
+    private const string TERMS_CHANGED = 'Onze voorwaarden zijn intussen aangepast. Lees ze via de links bij het vinkje, vink aan dat je akkoord gaat en plaats je bestelling opnieuw.';
+
     /** The texts of the refusals of OrderPlacer, as the storefront showed them (api-web-orders.js REFUSALS). */
     private const array REFUSALS = [
         'customer_not_found' => 'Je account kon niet worden gevonden. Log opnieuw in en probeer het nog eens.',
         'guest_online_only' => 'Een bestelling als gast betaal je direct online.',
         'payment_unavailable' => 'Online betalen is nu niet mogelijk. Kies een andere betaalwijze of probeer het later opnieuw.',
+        'business_vat_invalid' => 'Dit btw-nummer is volgens VIES (de btw-database van de EU) niet geldig. Controleer het nummer, of laat het veld leeg en bestel als particulier.',
         'pickup_is_free' => 'Afhalen is gratis; vernieuw de pagina en probeer het opnieuw.',
         'guest_limit' => self::TOO_MANY_ORDERS,
         'guest_open_orders' => self::OPEN_ORDERS,
@@ -203,8 +211,20 @@ final class CheckoutFormController
         if (! array_key_exists('value', $dropshipping)) {
             return $this->again($request, $who, $fields, $dropshipping['error'], 400);
         }
+        // A VAT number of a private account means a business order, without cooling-off period (Melding: TAK-0370).
+        $typed = $who['user'] !== null && ! $business ? VatNumber::normalize(mb_substr($placed['vatNumber'] ?? '', 0, 40)) : '';
+        if ($typed !== '' && ! VatNumber::isValid($typed)) {
+            return $this->again($request, $who, $fields, 'Vul een geldig btw-nummer in, bijvoorbeeld NL123456789B01, of laat het leeg.', 400);
+        }
+        if ($typed !== '' && ($placed['businessOrder'] ?? '') !== 'ja') {
+            return $this->again($request, $who, $fields, 'Je hebt een btw-nummer ingevuld. Vink aan dat je zakelijk bestelt, zonder bedenktijd, of laat het btw-nummer leeg.', 400);
+        }
         if (($placed['terms'] ?? '') !== 'ja') {
-            return $this->again($request, $who, $fields, 'Ga akkoord met de algemene voorwaarden om te bestellen.', 400);
+            return $this->again($request, $who, $fields, 'Vink aan dat je akkoord gaat met de algemene voorwaarden en de informatie over verzending en retourneren om te bestellen.', 400);
+        }
+        $terms = app(NativeShopPages::class)->termsTexts($request);
+        if (($placed['termsVersion'] ?? '') !== ShopTermsVersions::mark($terms)) {
+            return $this->again($request, $who, $fields, self::TERMS_CHANGED, 409);
         }
         $options = $who['payment_options'];
         $asked = $placed['paymentMethod'] ?? '';
@@ -217,7 +237,7 @@ final class CheckoutFormController
         }
         $cart = CheckoutPage::cart($request, $who, $method === 'ophalen' ? null : ['country' => $country, 'postcode' => CheckoutPage::destination($placed)['postcode']]);
         if ($cart['lines'] === [] || ! $cart['ok'] || in_array(true, array_column($cart['lines'], 'pack_problem'), true)) {
-            return ProfilePageController::relative('../winkelwagen/', 303);
+            return self::backToCart($cart['lines']);
         }
         $option = null;
         foreach (ShippingQuote::quote($cart, $config, $country)['options'] as $candidate) {
@@ -248,12 +268,17 @@ final class CheckoutFormController
             }
         }
         try {
-            $outcome = $placer->place($input, $key);
+            $outcome = $placer->place([...$input, 'terms_version_id' => app(ShopTermsVersions::class)->current($terms)], $key);
         } catch (OrderRefused $refused) {
             if ($refused->reason === 'cart_not_orderable') {
-                return ProfilePageController::relative('../winkelwagen/', 303);
+                $short = $refused->extra['short'] ?? [];
+
+                return self::backToCart(CheckoutPage::cart($request, $who, null)['lines'], is_array($short) ? $short : []);
             }
-            $message = self::REFUSALS[$refused->reason] ?? null;
+            $reason = $refused->extra['reason'] ?? null;
+            $message = $refused->reason === 'on_account_not_allowed'
+                ? (CheckoutPage::ON_ACCOUNT_NOTES[is_string($reason) ? $reason : ''] ?? 'Op rekening bestellen kan niet met dit account. Kies een andere betaalwijze.')
+                : (self::REFUSALS[$refused->reason] ?? null);
             if ($message === null) {
                 throw $refused;
             }
@@ -262,6 +287,19 @@ final class CheckoutFormController
         }
 
         return $this->placed($request, $who, $outcome['order'], $outcome['guest_token'], $outcome['replayed']);
+    }
+
+    /**
+     * Back to the cart, which names the articles that kept the order from being placed (Melding: TAK-0420).
+     *
+     * @param  list<CartLine>  $lines  the cart as it is now
+     * @param  array<mixed>  $short  ids of the articles the stock refused
+     */
+    private static function backToCart(array $lines, array $short = []): Response
+    {
+        $codes = array_column(array_filter($lines, static fn (array $line): bool => ! $line['enough'] || in_array($line['article_id'], $short, true)), 'code');
+
+        return ProfilePageController::relative('../winkelwagen/'.($codes === [] ? '' : '?tekort='.rawurlencode(implode(',', $codes))), 303);
     }
 
     /**
@@ -275,8 +313,11 @@ final class CheckoutFormController
         $id = (string) $order->id;
         $response = ProfilePageController::relative($order->payment_method === WebOrder::ONLINE ? "../bestelling/{$id}/?bedankt=1&betalen=1" : "../bestelling/{$id}/?bedankt=1", 303);
         $response->headers->set('Set-Cookie', ShopCart::header($request, []), false);
-        if ($who['guest'] && $guestToken !== null && $guestToken !== '') {
+        // Also for an account without a customer card: its order belongs to no customer, so only the token opens it.
+        if ($guestToken !== null && $guestToken !== '') {
             $response->headers->set('Set-Cookie', self::guestCookie($request, $id, $guestToken), false);
+        }
+        if ($who['guest']) {
             self::rememberGuestOrder($request, $id);
         }
         if (! $replayed) {
@@ -333,6 +374,7 @@ final class CheckoutFormController
         // A VAT number typed by a signed-in private customer is checked and kept as evidence; the VAT stays 21%.
         if ($who['user'] !== null && ! $who['buyer']->isBusiness() && $typed !== '') {
             $input['vat_number'] = $typed;
+            $input['ordered_as_business'] = ($placed['businessOrder'] ?? '') === 'ja';
         }
 
         return $input;
@@ -519,7 +561,7 @@ final class CheckoutFormController
     {
         $cart = CheckoutPage::cart($request, $who, CheckoutPage::destination($fields));
         if ($cart['lines'] === [] || ! $cart['ok']) {
-            return ProfilePageController::relative('../winkelwagen/', 303);
+            return self::backToCart($cart['lines']);
         }
         $response = $this->page->draw($request, $who, $cart, $fields, ['values' => $fields, 'error' => $error], '');
         if ($response === null) {

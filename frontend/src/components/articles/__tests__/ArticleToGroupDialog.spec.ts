@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { signIn, stubFetch } from '@/__tests__/fake-api'
 import type { Article } from '@/api/articles'
 
 import ArticleToGroupDialog from '../ArticleToGroupDialog.vue'
@@ -17,7 +17,8 @@ function mountDialog() {
 }
 
 describe('ArticleToGroupDialog', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await signIn()
     HTMLDialogElement.prototype.showModal = vi.fn()
     HTMLDialogElement.prototype.close = vi.fn()
   })
@@ -34,6 +35,14 @@ describe('ArticleToGroupDialog', () => {
     expect(names()).toEqual(['20 mm', '25 mm'])
     await wrapper.findAll('button').find((button) => button.text() === 'Sorteer op prijs')?.trigger('click')
     expect(names()).toEqual(['25 mm', '20 mm'])
+  })
+
+  it('offers only an existing main product without the right to merge (TAK-0391)', async () => {
+    await signIn(['artikelen.inzien', 'artikelen.bewerken'])
+    const wrapper = mountDialog()
+    await wrapper.setProps({ open: true })
+    expect(wrapper.find('input[type="radio"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Hoofdproduct zoeken')
   })
 
   it('refuses a new main product without a name', async () => {

@@ -86,6 +86,7 @@ final class DebtorsTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $response = $this->get('/api/debtors/export?q=jan')->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertDatabaseHas('audit_log', ['event' => 'klanten.debtors_exported', 'user_id' => auth()->id()]);
         $this->assertStringContainsString('debiteuren.xlsx', (string) $response->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string) $response->getContent());
 
@@ -140,6 +141,23 @@ final class DebtorsTest extends TestCase
         $this->assertSame($first->id, $registry->ensure(['name' => 'Ander', 'email' => 'jan@example.com'])?->id);
         $this->assertSame(1001, $registry->ensure(['name' => 'Piet'], null, 'woo-12', 'webshop')?->number);
         $this->assertNull($registry->ensure(['name' => ' ']));
+    }
+
+    public function test_two_customers_with_the_same_name_never_share_a_debtor(): void
+    {
+        $registry = app(DebtorRegistry::class);
+        $customers = [];
+        foreach (['Dorpsstraat 1', 'Kerkweg 2'] as $address) {
+            $customer = new Customer;
+            $customer->forceFill(['name' => 'Jansen'])->save();
+            $customers[] = [$customer->id, $address];
+        }
+        $first = $registry->ensure(['name' => 'Jansen', 'address' => $customers[0][1]], $customers[0][0]);
+        $second = $registry->ensure(['name' => 'Jansen', 'address' => $customers[1][1]], $customers[1][0]);
+
+        $this->assertNotSame($first?->id, $second?->id);
+        $this->assertSame(['Dorpsstraat 1', $customers[0][0]], [$first?->refresh()->address, $first?->customer_id]);
+        $this->assertSame($customers[1][0], $second?->customer_id);
     }
 
     /**

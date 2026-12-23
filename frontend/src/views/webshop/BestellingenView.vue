@@ -19,6 +19,7 @@ import {
   type OrderStatus,
   type OrderSummary,
 } from '@/api/webshop'
+import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -53,6 +54,7 @@ const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<OrderStatus | ''>('')
 const source = ref<OrderSource | ''>('')
+const salesKind = ref<QuoteKind | ''>('')
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
 
@@ -63,6 +65,7 @@ const columns = [
   { key: 'number', label: 'Nummer' },
   { key: 'created', label: 'Besteld' },
   { key: 'source', label: 'Bron' },
+  { key: 'kind', label: 'Soort' },
   { key: 'customer', label: 'Klant' },
   { key: 'email', label: 'E-mail', right: 'gegevens.klantcontact' },
   { key: 'total', label: 'Totaal', right: 'gegevens.projectbedragen', align: 'right' as const },
@@ -95,7 +98,7 @@ const countsLine = computed(() => ORDER_STATUSES.map((value) => `${STATUS_LABELS
 /** The orders of the current search and status as an Excel file. */
 async function exportOrders(): Promise<void> {
   await exporting.run(async () => {
-    const file = await downloadOrdersExcel({ search: search.value, status: status.value, source: source.value })
+    const file = await downloadOrdersExcel({ search: search.value, status: status.value, source: source.value, salesKind: salesKind.value })
     saveFile(file.blob, file.filename)
   })
 }
@@ -112,7 +115,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchOrders({ search: search.value, status: status.value, source: source.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchOrders({ search: search.value, status: status.value, source: source.value, salesKind: salesKind.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
@@ -135,7 +138,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, source], () => {
+watch([status, source, salesKind], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -209,6 +212,13 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       aria-label="Bron"
       :options="sourceOptions"
     />
+    <UiSelect
+      id="wo-kind"
+      v-model="salesKind"
+      class="auto"
+      aria-label="Soort"
+      :options="KIND_FILTERS"
+    />
     <UiInput
       id="wo-search"
       v-model="search"
@@ -274,6 +284,9 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       </template>
       <template #cell-created="{ row }">
         {{ orderMoment(row.created_at) }}
+      </template>
+      <template #cell-kind="{ row }">
+        {{ row.sales_kind ? QUOTE_KIND_LABELS[row.sales_kind] : '' }}
       </template>
       <template #cell-source="{ row }">
         {{ SOURCE_LABELS[row.source] }}

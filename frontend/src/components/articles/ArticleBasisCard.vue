@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import type { Article, Category, CodeProposal } from '@/api/articles'
@@ -13,10 +14,13 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
+import { can } from '@/session'
+import { numberToInput } from '@/utils/money'
+
 import type { ArticleFormState, NewArticleMeta, SelectOption } from './article-form'
 
 /** The Basis card of the article screen: code and kind of a new article, name, unit, category, VAT, weight, stock flags and notes. */
-defineProps<{
+const props = defineProps<{
   article: Article
   isNew: boolean
   isGroup: boolean
@@ -35,6 +39,13 @@ defineProps<{
 const emit = defineEmits<{ submit: []; categoryCreated: [id: string]; codeChanged: [article: Article] }>()
 const form = defineModel<ArticleFormState>('form', { required: true })
 const newMeta = defineModel<NewArticleMeta>('newMeta', { required: true })
+/** A new composed product adds up its parts; one that already has a sale price keeps it until the user chooses (Melding: TAK-0373). */
+function toggleComposed(): void {
+  form.value.composed = !form.value.composed
+  if (form.value.composed && form.value.sale.trim() === '') form.value.priceMode = 'onderdelen'
+  if (!form.value.composed && form.value.priceMode === 'onderdelen') form.value.priceMode = 'vast'
+}
+const inheritedMinutes = computed(() => numberToInput(props.article.install_minutes_inherited))
 </script>
 
 <template>
@@ -281,7 +292,7 @@ const newMeta = defineModel<NewArticleMeta>('newMeta', { required: true })
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Inhoud per eenheid"
-          :error="fieldError('unit_content')"
+          :error="priceErrors.unitContent ?? fieldError('unit_content')"
         >
           <UiInput
             :id="id"
@@ -291,6 +302,42 @@ const newMeta = defineModel<NewArticleMeta>('newMeta', { required: true })
             autocomplete="off"
           />
         </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Installatietijd per eenheid (min)"
+          :hint="inheritedMinutes === '' ? 'Voor de uren op een installatie-offerte.' : `Leeg = ${inheritedMinutes} min uit groep.`"
+          :error="priceErrors.installMinutes ?? fieldError('install_minutes_hundredths')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.installMinutes"
+            inputmode="decimal"
+            :placeholder="inheritedMinutes === '' ? undefined : `${inheritedMinutes} (uit groep)`"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <div
+          v-if="!isGroup"
+          class="full checkbox"
+        >
+          <label>
+            <input
+              :checked="form.composed"
+              type="checkbox"
+              aria-describedby="composed-hint"
+              :disabled="!can('artikelen.prijzen')"
+              @change="toggleComposed"
+            >
+            Samengesteld product
+          </label>
+          <p
+            id="composed-hint"
+            class="hint"
+          >
+            Opgebouwd uit andere artikelen. Kies de onderdelen hieronder in het blok Samenstelling.
+          </p>
+        </div>
         <div class="full checkbox">
           <label>
             <input

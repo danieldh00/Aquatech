@@ -8,10 +8,13 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { TEMPLATE_NAME_MAX } from '@/api/quotes'
+import { formatCents } from '@/utils/money'
+import QuoteTermsWarning from './QuoteTermsWarning.vue'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** The dialogs of the quote screen: status, new customer, template, delete and mail. */
-const { STATUS_ACTIONS, acting, confirmStatus, creatingCustomer, deleteConfirm, deleteOpen, mail, mailOpen, newCustomer, newCustomerOpen, quote, remove, saveAsTemplate, saveNewCustomer, send, statusOpen, statusReason, statusTarget, templateName, templateSaveOpen, templating } = useQuoteEditorContext()
+const { STATUS_ACTIONS, acting, confirmStatus, creatingCustomer, deleteConfirm, deleteOpen, installation, mail, mailOpen, newCustomer, newCustomerOpen, quote, remove, saveAsTemplate, saveNewCustomer, send, statusOpen, statusReason, statusTarget, templateName, templateSaveOpen, templating } = useQuoteEditorContext()
+const { isInstallation, result: installationResult } = installation
 </script>
 
 <template>
@@ -193,6 +196,13 @@ const { STATUS_ACTIONS, acting, confirmStatus, creatingCustomer, deleteConfirm, 
     v-model:open="mailOpen"
     title="Offerte versturen"
   >
+    <QuoteTermsWarning />
+    <UiAlert
+      v-if="installationResult && isInstallation && installationResult.unplaced.count > 0"
+      tone="warning"
+    >
+      Let op: {{ installationResult.unplaced.count }} {{ installationResult.unplaced.count === 1 ? 'regel' : 'regels' }} ter waarde van {{ formatCents(installationResult.unplaced.amount_cents) }} in "Nog in te delen" {{ installationResult.unplaced.count === 1 ? 'staat' : 'staan' }} niet op deze offerte.
+    </UiAlert>
     <UiFormGrid :columns="2">
       <UiField
         v-slot="{ id, describedBy, invalid }"

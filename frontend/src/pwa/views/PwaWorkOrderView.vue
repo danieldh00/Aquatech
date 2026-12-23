@@ -8,10 +8,12 @@ import {
   fetchPhotos,
   fetchWorkOrder,
   photoUrl,
+  postSummary,
   PHOTO_KINDS,
   updateWorkOrder,
   uploadPhoto,
   type PhotoKind,
+  type PlannedMaterial,
   type WorkOrder,
   type WorkOrderPhoto,
 } from '@/api/workorders'
@@ -23,16 +25,20 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { hoursLabel, jobTime, preparedLine } from '@/views/werkorders/job-time'
 import WorkOrderExtrasCard from '@/views/werkorders/WorkOrderExtrasCard.vue'
 import { can, moduleOn } from '@/session'
 import { formatQuantity } from '@/utils/quantity'
 import { resizedImage, THUMB_SIDE } from '@/utils/resize-image'
 
+import { attemptKeys } from '../attempt-keys'
 import { dayLabel, todayIso } from '../dates'
 import { usePwaActions } from '../in-pwa'
 import PwaSignaturePad from '../PwaSignaturePad.vue'
 import { screenAllowed } from '../pwa-screens'
+import PlanDrawing from '@/components/plan/PlanDrawing.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 /*
  * Werkbon afmelden in the mobile app (Melding: TAK-0036): what to do and where, tick off the steps, book hours and
@@ -49,6 +55,12 @@ const failure = ref('')
 const notice = ref('')
 const closed = computed(() => order.value === null || order.value.locked || order.value.status === 'gereed' || order.value.status === 'geannuleerd')
 
+// One key per booking, so a retry after a lost answer never books twice.
+const keys = attemptKeys()
+
+/** The report as the server had it: what the user typed since stays when the work order is read again. */
+let loadedReport = { notes: '', signedBy: '' }
+
 async function load(): Promise<void> {
   const id = props.id
   try {
@@ -57,8 +69,10 @@ async function load(): Promise<void> {
     if (id !== props.id) return
     order.value = found
     photos.value = list?.data ?? []
-    report.value.notes = found.data.report.notes
-    report.value.signedBy = found.data.report.signed_by
+    const fresh = { notes: found.data.report.notes, signedBy: found.data.report.signed_by }
+    if (report.value.notes === loadedReport.notes) report.value.notes = fresh.notes
+    if (report.value.signedBy === loadedReport.signedBy) report.value.signedBy = fresh.signedBy
+    loadedReport = fresh
     failure.value = ''
   } catch (error) {
     if (id !== props.id) return
@@ -66,10 +80,13 @@ async function load(): Promise<void> {
   }
 }
 
-/** The error text of a failed save, shown at the top of the screen. */
+/** The error text of a failed save, shown at the top of the screen: goes there, or a button lower down seems to do nothing. */
 function fail(error: unknown, fallback: string): void {
   notice.value = ''
   failure.value = error instanceof ApiError ? error.userMessage : fallback
+  // On a phone the screen scrolls inside `.app-main`, on a wide tablet the page itself does.
+  document.querySelector('.app-main')?.scrollTo({ top: 0 })
+  window.scrollTo({ top: 0 })
 }
 
 const mapsUrl = computed(() => {
@@ -77,6 +94,15 @@ const mapsUrl = computed(() => {
   return address === '' ? '' : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
 })
 const phone = computed(() => order.value?.customer.phone ?? '')
+
+/** What to prepare in the workshop and how long the job takes on site (Melding: TAK-0411, TAK-0417). */
+const time = computed(() => (order.value === null ? null : jobTime(order.value.data, order.value.days)))
+const prepared = computed(() => order.value?.data.materials.filter((line) => line.prefab) ?? [])
+
+/** The planned material of an installation post. */
+function materialOf(postId: string): PlannedMaterial[] {
+  return order.value?.data.materials.filter((line) => line.post_id === postId) ?? []
+}
 
 // Steps: a tap ticks a step off or on.
 const savingStep = ref(false)
@@ -90,10 +116,9 @@ async function toggleStep(stepId: string): Promise<void> {
     // Another work order was opened while saving: never show this answer on it.
     if (props.id === current.id && order.value?.id === current.id) order.value = saved
   } catch (error) {
-    if (props.id === current.id) {
-      fail(error, 'De stap kon niet worden opgeslagen.')
-      await load()
-    }
+    // First the steps as they are, then the error: loading clears it.
+    if (props.id === current.id) await load()
+    if (props.id === current.id) fail(error, 'De stap kon niet worden opgeslagen.')
   }
   savingStep.value = false
 }
@@ -102,16 +127,14 @@ async function toggleStep(stepId: string): Promise<void> {
 const hours = ref({ date: todayIso(), start: '', end: '', pause: '0' })
 const savingHours = ref(false)
 async function bookHours(): Promise<void> {
+  const pause = inputToInt(hours.value.pause)
+  if (pause === undefined) return
   savingHours.value = true
+  const booking = { work_date: hours.value.date, start_time: hours.value.start || null, end_time: hours.value.end || null, break_minutes: pause ?? 0, kind: 'werk' as const }
+  const attempt = [props.id, booking]
   try {
-    await addHours(props.id, {
-      work_date: hours.value.date,
-      start_time: hours.value.start || null,
-      end_time: hours.value.end || null,
-      break_minutes: Number.parseInt(hours.value.pause, 10) || 0,
-      kind: 'werk',
-      client_id: crypto.randomUUID(),
-    })
+    await addHours(props.id, { ...booking, client_id: keys.of(attempt) })
+    keys.done(attempt)
     hours.value = { date: hours.value.date, start: '', end: '', pause: '0' }
     notice.value = 'Uren geboekt.'
     await load()
@@ -130,32 +153,33 @@ function minutesLabel(minutes: number): string {
 const material = ref({ description: '', quantity: '1', unit: 'st' })
 const savingMaterial = ref(false)
 
-/** "2,5" or "2.5" as hundredths; null when it is not a positive number. */
-function hundredthsOf(text: string): number | null {
-  const value = Number.parseFloat(text.replace(',', '.'))
-  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : null
-}
-
-async function useMaterial(line: { article_id?: string | null; code?: string; description: string; unit: string; quantity_hundredths: number }): Promise<void> {
+/** Books a line of material; false when that failed. */
+async function useMaterial(line: { article_id?: string | null; code?: string; description: string; unit: string; quantity_hundredths: number }): Promise<boolean> {
   savingMaterial.value = true
+  let booked = false
+  const booking = { ...line, used_on: todayIso() }
+  const attempt = [props.id, booking]
   try {
-    await addMaterial(props.id, { ...line, used_on: todayIso(), client_id: crypto.randomUUID() })
+    await addMaterial(props.id, { ...booking, client_id: keys.of(attempt) })
+    keys.done(attempt)
+    booked = true
     notice.value = `${line.description} geboekt.`
     await load()
   } catch (error) {
     fail(error, 'Het materiaal kon niet worden geboekt.')
   }
   savingMaterial.value = false
+  return booked
 }
 
 async function addFreeMaterial(): Promise<void> {
-  const quantity = hundredthsOf(material.value.quantity)
-  if (quantity === null || material.value.description.trim() === '') {
-    fail(null, 'Vul een omschrijving en een aantal groter dan 0 in.')
+  const quantity = inputToHundredths(material.value.quantity)
+  if (typeof quantity !== 'number' || quantity <= 0 || material.value.description.trim() === '') {
+    fail(null, 'Vul een omschrijving en een aantal groter dan 0 in (hoogstens twee decimalen).')
     return
   }
-  await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
-  material.value = { description: '', quantity: '1', unit: 'st' }
+  const booked = await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
+  if (booked) material.value = { description: '', quantity: '1', unit: 'st' }
 }
 
 // Photos.
@@ -171,7 +195,9 @@ async function addPhoto(event: Event): Promise<void> {
   uploading.value = true
   try {
     const [image, thumb] = await Promise.all([resizedImage(file), resizedImage(file, THUMB_SIDE)])
-    await uploadPhoto(props.id, { image, thumb, kind: photoKind.value, caption: '', customerVisible: photoKind.value === 'oplevering', takenAt: null })
+    const attempt = [props.id, file.name, file.size, file.lastModified, photoKind.value]
+    await uploadPhoto(props.id, { image, thumb, kind: photoKind.value, caption: '', customerVisible: photoKind.value === 'oplevering', takenAt: null }, undefined, keys.of(attempt))
+    keys.done(attempt)
     photos.value = (await fetchPhotos(props.id)).data
     notice.value = 'Foto toegevoegd.'
   } catch (error) {
@@ -187,6 +213,8 @@ const signed = ref(false)
 const closing = ref(false)
 /** The signature went up already: a retry after a failed close must not add it a second time. */
 const signatureSent = ref(false)
+/** Counts the drawings, so each one has a key of its own. */
+let drawing = 0
 
 /**
  * The pad changed: a new or wiped drawing must be sent again on the next close.
@@ -194,6 +222,7 @@ const signatureSent = ref(false)
  * @param empty whether the pad is empty now
  */
 function signChanged(empty: boolean): void {
+  drawing++
   signed.value = !empty
   signatureSent.value = false
 }
@@ -213,7 +242,7 @@ async function close(): Promise<void> {
       // The signature is kept as a delivery photo the customer also sees in the hand-over file.
       const image = new File([drawn], 'handtekening.png', { type: 'image/png' })
       const thumb = await resizedImage(image, THUMB_SIDE)
-      await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null })
+      await uploadPhoto(current.id, { image, thumb, kind: 'oplevering', caption: `Handtekening voor akkoord: ${report.value.signedBy.trim()}`, customerVisible: true, takenAt: null }, undefined, keys.of([current.id, 'handtekening', drawing, report.value.signedBy.trim()]))
       signatureSent.value = true
     }
     const updated = await updateWorkOrder(current.id, {
@@ -250,6 +279,8 @@ onMounted(() => {
 watch(() => props.id, () => {
   order.value = null
   photos.value = []
+  report.value = { notes: '', signedBy: '' }
+  loadedReport = { notes: '', signedBy: '' }
   failure.value = ''
   notice.value = ''
   signed.value = false
@@ -309,6 +340,7 @@ watch(() => props.id, () => {
             </template>
           </p>
           <p v-if="order.customer.address">
+            Werkadres:
             <a
               :href="mapsUrl"
               target="_blank"
@@ -330,6 +362,90 @@ watch(() => props.id, () => {
           >
             {{ order.site_notes }}
           </p>
+        </UiCard>
+
+        <UiCard
+          v-if="time !== null && time.expected > 0 && (time.travel > 0 || time.workshop > 0)"
+          title="Tijd"
+        >
+          <ul class="pwa-lines">
+            <li><span>Verwacht</span><strong>{{ hoursLabel(time.expected) }} u</strong></li>
+            <li v-if="time.workshop > 0">
+              <span>In de werkplaats</span><strong>{{ hoursLabel(time.workshop) }} u</strong>
+            </li>
+            <li><span>Op locatie</span><strong>{{ hoursLabel(time.onsite) }} u</strong></li>
+            <li v-if="time.travel > 0">
+              <span>Reistijd</span><strong>{{ hoursLabel(time.travel) }} u</strong>
+            </li>
+            <li><span>Totaal voor de planning</span><strong>{{ hoursLabel(time.total) }} u</strong></li>
+          </ul>
+        </UiCard>
+
+        <UiCard
+          v-if="prepared.length > 0 || (time !== null && time.workshop > 0)"
+          :title="`Voorbereiden in werkplaats${time !== null && time.workshop > 0 ? ` (${hoursLabel(time.workshop)} u)` : ''}`"
+        >
+          <ul
+            v-if="prepared.length > 0"
+            class="pwa-lines"
+          >
+            <li
+              v-for="line in prepared"
+              :key="line.id"
+            >
+              <span>{{ preparedLine(line) }}</span>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="pwa-muted"
+          >
+            Geen onderdelen aangevinkt.
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-if="order.data.posts.length > 0"
+          title="Per post"
+        >
+          <section
+            v-for="post in order.data.posts"
+            :key="post.id"
+           
+          >
+            <h3>{{ post.name }}</h3>
+            <p
+              v-if="postSummary(post) !== ''"
+              class="pwa-muted"
+            >
+              {{ postSummary(post) }}
+            </p>
+            <p
+              v-if="post.note"
+              class="pwa-pre"
+            >
+              {{ post.note }}
+            </p>
+            <ul
+              v-if="materialOf(post.id).length > 0"
+              class="pwa-lines"
+            >
+              <li
+                v-for="line in materialOf(post.id)"
+                :key="line.id"
+              >
+                <span>{{ line.description }}<template v-if="line.note"> · {{ line.note }}</template></span>
+                <strong>{{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }}</strong>
+              </li>
+            </ul>
+          </section>
+        </UiCard>
+
+        <UiCard
+          v-if="order.drawing"
+          title="Tekening"
+        >
+          <PlanDrawing :drawing="order.drawing" />
         </UiCard>
 
         <UiEditArea v-if="order.data.steps.length > 0" right="werkorders.bewerken">
@@ -409,6 +525,7 @@ watch(() => props.id, () => {
               <UiField
                 v-slot="field"
                 label="Pauze (minuten)"
+                :error="inputToInt(hours.pause) === undefined ? UNREADABLE_NUMBER : undefined"
               >
                 <UiInput
                   v-bind="field"

@@ -12,6 +12,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { inputToInt } from '@/utils/number-input'
 import { rowKey } from '@/utils/row-key'
 
 /**
@@ -70,28 +71,21 @@ function removeRule(index: number): void {
   rows.value.splice(index, 1)
 }
 
-/** A whole number from a field; null for empty, undefined for unreadable text. */
-function wholeNumber(text: string): number | null | undefined {
-  const trimmed = text.trim()
-  if (trimmed === '') return null
-  return /^\d{1,7}$/.test(trimmed) ? Number(trimmed) : undefined
-}
-
 async function save(): Promise<void> {
   notice.value = null
   localError.value = null
   const rules: DeliveryRule[] = []
   for (const row of rows.value) {
-    const min = wholeNumber(row.min)
-    const max = wholeNumber(row.max)
+    const min = inputToInt(row.min)
+    const max = inputToInt(row.max)
     if (min === undefined || min === null || max === undefined) {
       localError.value = 'Vul bij elke regel een heel aantal in voor minimaal en optioneel maximaal.'
       return
     }
     rules.push({ method: row.method as 'dpd' | 'eigen' | 'pallet', min_qty: min, max_qty: max })
   }
-  const lowest = wholeNumber(leadMin.value)
-  const highest = wholeNumber(leadMax.value)
+  const lowest = inputToInt(leadMin.value)
+  const highest = inputToInt(leadMax.value)
   if (lowest === undefined || highest === undefined || (lowest === null) !== (highest === null)) {
     localError.value = 'Vul de levertijd in met zowel vanaf als tot, of laat beide leeg.'
     return

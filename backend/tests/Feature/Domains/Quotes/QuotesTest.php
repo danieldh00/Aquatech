@@ -173,6 +173,30 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/quotes?sort=owner_id')->assertUnprocessable();
     }
 
+    /** Melding: TAK-0434. */
+    public function test_a_reopened_draft_keeps_the_reverse_charge_choice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Tuin GmbH', 'vat_number' => 'DE123456789', 'vat_status' => 'geldig'])->save();
+        $draft = [...$this->draft(), 'customer_id' => $customer->id];
+        $id = $this->id($this->postJson('/api/quotes', [...$draft, 'vat_reverse_charge' => true])->assertCreated());
+
+        $on = $this->getJson('/api/quotes/'.$id)->assertOk()
+            ->assertJsonPath('reverse_charge_allowed', true)->assertJsonPath('vat_reverse_charge', true)->assertJsonPath('vat_cents', 0);
+        $this->putJson('/api/quotes/'.$id, [...$draft, 'vat_reverse_charge' => $on->json('vat_reverse_charge')])->assertOk()->assertJsonPath('vat_cents', 0);
+
+        $this->putJson('/api/quotes/'.$id, [...$draft, 'vat_reverse_charge' => false])->assertOk();
+        $off = $this->getJson('/api/quotes/'.$id)->assertOk()
+            ->assertJsonPath('reverse_charge_allowed', true)->assertJsonPath('vat_reverse_charge', false);
+        $this->assertGreaterThan(0, $off->json('vat_cents'));
+
+        foreach ([['DE123456789', 'onbereikbaar'], ['NL123456789B01', 'geldig'], [null, null]] as [$number, $status]) {
+            $customer->forceFill(['vat_number' => $number, 'vat_status' => $status])->save();
+            $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('reverse_charge_allowed', false);
+        }
+    }
+
     public function test_unknown_or_foreign_quote_gives_404(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -304,6 +328,23 @@ final class QuotesTest extends TestCase
         $this->deleteJson('/api/quotes/'.$id.'/share')->assertOk()->assertJsonPath('share.active', false);
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
+    }
+
+    public function test_the_customer_link_is_only_given_to_who_may_send_the_quote(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+
+        // The link shows every amount and can accept or decline, so reading or editing alone does not give it.
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle')->create());
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('share.active', true)->assertJsonPath('share.url', null);
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle', 'offertes.bewerken')->create());
+        $this->postJson('/api/quotes/'.$id.'/archive', ['archived' => true])->assertOk()->assertJsonPath('share.url', null);
+
+        $this->actingAs(User::factory()->withRights('offertes.inzien', 'offertes.alle', 'offertes.versturen')->create());
+        $this->getJson('/api/quotes/'.$id)->assertOk()->assertJsonPath('share.url', $url);
     }
 
     public function test_send_without_mail_server_is_refused_and_changes_nothing(): void
@@ -548,7 +589,7 @@ final class QuotesTest extends TestCase
         $this->app['auth']->forgetGuards();
         $public = $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()
             ->assertJsonPath('reference', 'Achtertuin Jansen')
-            ->assertJsonPath('plan', ['title' => 'Achtertuin', 'lawn_m2' => 100, 'sprinklers' => 3, 'zones' => 1]);
+            ->assertJsonPath('plan', ['title' => 'Achtertuin', 'lawn_m2' => 100, 'sprinklers' => 3, 'zones' => 1, 'drawing' => null]);
         $this->assertStringNotContainsString('Geheimstraat', (string) $public->getContent());
     }
 

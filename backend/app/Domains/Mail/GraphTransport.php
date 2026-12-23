@@ -2,12 +2,14 @@
 
 namespace App\Domains\Mail;
 
+use App\Domains\Settings\DocumentLayout;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
 use Throwable;
@@ -18,9 +20,16 @@ use Throwable;
  * Always sends as the configured sender mailbox, whatever From the message carries; Exchange Online
  * RBAC for Applications limits the app registration to that mailbox. Mail is sent from queued
  * jobs only: the queue container has egress, the app container has not.
+ *
+ * Files go inside the request, which Microsoft documents for attachments below 3 MB; above that it wants a draft with an
+ * upload session, and that needs Mail.ReadWrite on the mailbox. So a screen where people choose files to mail refuses
+ * more than MAX_ATTACHMENT_BYTES together (Melding: TAK-0394).
  */
 final class GraphTransport extends AbstractTransport
 {
+    /** Most bytes of attachments in one mail. */
+    public const int MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+
     public function __construct(
         private readonly GraphTokenProvider $tokens,
         private readonly MailAccount $account,
@@ -56,6 +65,9 @@ final class GraphTransport extends AbstractTransport
 
         // Graph answers 202 Accepted. Anything else fails the job, so the queue retries it.
         if ($response->status() !== 202) {
+            if ($response->status() === 413) {
+                throw new RuntimeException('Microsoft Graph sendMail failed with HTTP 413: de mail met bijlagen is te groot voor Microsoft 365. Stuur minder of kleinere bijlagen mee.');
+            }
             $code = $response->json('error.code');
 
             throw new RuntimeException('Microsoft Graph sendMail failed with HTTP '.$response->status().(is_string($code) ? " ({$code})" : '').'.');
@@ -75,7 +87,7 @@ final class GraphTransport extends AbstractTransport
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();
         if ($html !== null) {
-            $html = self::framed(self::stringBody($html));
+            $html = self::framed(self::stringBody($html), self::kind($email));
         }
 
         $payload = [
@@ -108,14 +120,22 @@ final class GraphTransport extends AbstractTransport
         return $payload;
     }
 
+    /** The kind of sale the mail is for (ForSalesKind); the header itself stays here. */
+    private static function kind(Email $email): ?string
+    {
+        $kind = $email->getHeaders()->get(MailFrame::KIND_HEADER)?->getBodyAsString();
+
+        return in_array($kind, DocumentLayout::KINDS, true) ? $kind : null;
+    }
+
     /**
      * The HTML body in the house style of the organisation (ADR 0113). A mail is never lost over its look: when the
      * frame cannot be drawn the body goes out as it is.
      */
-    private static function framed(string $html): string
+    private static function framed(string $html, ?string $kind): string
     {
         try {
-            return app(MailFrame::class)->wrap($html);
+            return app(MailFrame::class)->wrap($html, $kind);
         } catch (Throwable $error) {
             // Never the body: only that the layout fell away and why.
             Log::warning('Mail-opmaak kon niet worden toegepast', ['error' => $error::class]);

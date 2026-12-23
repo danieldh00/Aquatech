@@ -17,6 +17,6 @@ final class QuoteStatusController
         $reason = $request->filled('reason') ? $request->string('reason')->toString() : null;
         $flow->setStatus($quote, $request->string('status')->toString(), $reason, $user);
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 }

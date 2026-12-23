@@ -66,8 +66,10 @@ final class SettingsRegistry
             'shippingClassesSeeded' => SettingDefinition::internal(),
             // Google Analytics and Clarity IDs of the shop (switch = the modules): only via /api/webshop/measurement.
             'shopMeasurement' => SettingDefinition::internal(),
-            // How customers may pay (online, on account, hold hours): only via /api/webshop/payment.
+            // How customers may pay (online, hold hours): only via /api/webshop/payment.
             'shopPaymentOptions' => SettingDefinition::internal(),
+            // Cooling-off period of private customers (Melding: TAK-0370): only via /api/webshop/return-settings.
+            'shopReturnOptions' => SettingDefinition::internal(),
             // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
             // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
@@ -131,12 +133,15 @@ final class SettingsRegistry
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
+            'documentLayoutInstallation' => SettingDefinition::internal(),
             // Company details on documents (name, address, KvK, VAT number, IBAN); edited with Offertes and Facturen.
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
             // Ship tracking by AIS (TAK-0088): on/off and the encrypted aisstream.io key, only via /api/admin/ais-stream.
             'aisStream' => SettingDefinition::internal(),
+            // Route service for travel time (TAK-0364): on/off and the encrypted key, only via /api/admin/route-service.
+            'routeService' => SettingDefinition::internal(),
             // GO! Express link (TAK-0035): account, pickup address and limits per service; the password is stored encrypted inside it.
             'goExpress' => SettingDefinition::internal(),
             // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
@@ -150,8 +155,13 @@ final class SettingsRegistry
 
             // Quotes (ADR 0065): numbering, validity, rates, default texts and the mail.
             'quoting' => SettingDefinition::internal(),
+            // Resultaat per project (Melding: TAK-0403): whose hours are the own hours of the owner.
+            'projectResults' => SettingDefinition::internal(),
             // Quote templates (ADR 0112): fixed texts and standard lines, chosen on a new quote.
             'quoteTemplates' => SettingDefinition::internal(),
+            'paymentSchedules' => SettingDefinition::internal(),
+            // Templates of an installation post (ADR 0172, Melding: TAK-0361).
+            'installationTemplates' => SettingDefinition::internal(),
             // Layout of the e-mails (ADR 0113): logo, header, colours and footer.
             'mailLayout' => SettingDefinition::internal(),
             // Own subject and text per mail template (Beheer > Mail-opmaak); only the changed templates are stored.

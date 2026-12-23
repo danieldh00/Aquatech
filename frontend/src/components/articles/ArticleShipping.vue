@@ -11,6 +11,8 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { inputToScaled } from '@/utils/number-input'
 
 /**
  * Card "Verzendgegevens" of an article (Melding: TAK-0035): per unit (the base unit and each packaging) a shape with
@@ -40,6 +42,7 @@ const notice = ref<string | null>(null)
 const localError = ref<string | null>(null)
 const rows = ref<UnitRow[]>([])
 const saving = useSubmit()
+const block = useDirtyBlock('Verzendgegevens', () => rows.value)
 
 /** Millimetres as centimetres text (one decimal at most). */
 function cm(value: number | null): string {
@@ -49,15 +52,6 @@ function cm(value: number | null): string {
 /** Grams as kilogram text. */
 function kg(value: number | null): string {
   return value === null ? '' : String(value / 1000).replace('.', ',')
-}
-
-/** A typed number times `scale`, rounded; null for empty, undefined for unreadable or zero. */
-function scaled(text: string, scale: number): number | null | undefined {
-  const trimmed = text.trim().replace(',', '.')
-  if (trimmed === '') return null
-  if (!/^\d{1,6}(\.\d{1,3})?$/.test(trimmed)) return undefined
-  const value = Math.round(Number(trimmed) * scale)
-  return value >= 1 ? value : undefined
 }
 
 /** Fills the form from what the server sent. */
@@ -73,6 +67,7 @@ function fill(shipping: ArticleShipping): void {
     inner: cm(unit.own?.inner_diameter_mm ?? null),
     weight: kg(unit.own?.weight_grams ?? null),
   }))
+  block.markClean()
 }
 
 watch(
@@ -108,12 +103,12 @@ async function save(): Promise<void> {
   for (const row of rows.value) {
     if (row.shape === NONE) continue
     const values = {
-      length_mm: row.shape === 'rol' ? null : scaled(row.length, 10),
-      width_mm: row.shape === 'rol' ? null : scaled(row.width, 10),
-      height_mm: scaled(row.height, 10),
-      outer_diameter_mm: row.shape === 'rol' ? scaled(row.outer, 10) : null,
-      inner_diameter_mm: row.shape === 'rol' ? scaled(row.inner, 10) : null,
-      weight_grams: scaled(row.weight, 1000),
+      length_mm: row.shape === 'rol' ? null : inputToScaled(row.length, 10),
+      width_mm: row.shape === 'rol' ? null : inputToScaled(row.width, 10),
+      height_mm: inputToScaled(row.height, 10),
+      outer_diameter_mm: row.shape === 'rol' ? inputToScaled(row.outer, 10) : null,
+      inner_diameter_mm: row.shape === 'rol' ? inputToScaled(row.inner, 10) : null,
+      weight_grams: inputToScaled(row.weight, 1000),
     }
     if (Object.values(values).some((value) => value === undefined)) {
       localError.value = `Vul bij ${row.unit.name} maten in cm en het gewicht in kg in, groter dan 0.`

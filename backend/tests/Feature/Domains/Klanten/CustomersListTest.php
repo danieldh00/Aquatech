@@ -54,6 +54,7 @@ final class CustomersListTest extends TestCase
                     'business_requested' => false,
                     'wholesale' => false,
                     'wholesale_discount_bp' => 0,
+                    'quote_kind' => 'handel',
                     'payment_days' => null,
                     'document_language' => 'nl',
                     'reminders_off' => false,
@@ -140,6 +141,8 @@ final class CustomersListTest extends TestCase
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
         $this->assertStringStartsWith('PK', (string) $response->getContent());
         $this->assertSame(ExportCustomersController::HEADER, WorkbookText::header((string) $response->getContent()));
+        // The download of a customer list is on record, as every export of personal data.
+        $this->assertDatabaseHas('audit_log', ['event' => 'klanten.customers_exported', 'user_id' => auth()->id()]);
         $this->getJson('/api/customers/export?group=vip')->assertUnprocessable();
     }
 

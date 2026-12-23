@@ -22,7 +22,7 @@ final class CustomerNotePersonData implements PersonDataSource
         $rows = [];
         foreach (CustomerNote::query()->with(['author', 'forUser'])->where('customer_id', $customer->id)->orderBy('created_at')->get() as $note) {
             $rows[] = [
-                $note->created_at?->toDateTimeString(), CustomerNote::KINDS[$note->kind] ?? $note->kind, $note->body,
+                $note->created_at?->setTimezone('Europe/Amsterdam')->toDateTimeString(), CustomerNote::KINDS[$note->kind] ?? $note->kind, $note->body,
                 $note->author?->name, $note->forUser?->name, $note->status === CustomerNote::HANDLED ? 'Afgehandeld' : 'Nieuw',
             ];
         }

@@ -7,6 +7,7 @@ use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,6 +22,7 @@ use Throwable;
  * Reads the order through the models of the domain Webshop, read-only, until that domain offers a directory for it.
  *
  * @phpstan-import-type Draft from InvoiceBook
+ * @phpstan-import-type DraftLine from InvoiceBook
  */
 final class WebOrderInvoicer
 {
@@ -98,7 +100,46 @@ final class WebOrderInvoicer
     }
 
     /**
-     * The additional invoice for the lines a change added to an already paid order (TAK-0041): final, unpaid, mailed with
+     * What the invoices of these orders bring in: the amounts of orderDraft() before a deposit, without customer.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, Draft>
+     */
+    public function agreed(array $orderIds): array
+    {
+        if ($orderIds === []) {
+            return [];
+        }
+        $lines = WebOrderLine::query()->select(WebOrderLine::COLUMNS)->whereIn('web_order_id', $orderIds)->orderBy('position')->get()->groupBy('web_order_id');
+        $out = [];
+        foreach (WebOrder::query()->select(WebOrder::COLUMNS)->whereIn('id', $orderIds)->get() as $order) {
+            $out[$order->id] = [
+                'prices_incl' => self::pricesIncl($order), 'vat_reverse_charge' => $order->vat_shifted,
+                'lines' => self::orderLines($order, array_values($lines->get($order->id)?->all() ?? []), true),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Takes back the invoice of a cancelled order that the deposit of its quote paid completely: a final invoice (of zero)
+     * is credited, a draft is removed. The deposit is then open again for the other orders and invoices of the quote.
+     */
+    public function withdrawCovered(string $orderId, ?User $actor): void
+    {
+        foreach (Invoice::query()->select('id')->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->get() as $row) {
+            $invoice = $this->book->fresh($row->id);
+            if ($invoice->isDraft()) {
+                $this->book->delete($invoice);
+            } else {
+                $this->lifecycle->finalize($this->lifecycle->credit($invoice, $actor), $actor);
+            }
+        }
+    }
+
+    /**
+     * The additional invoice for the lines a change added to an already paid order (TAK-0041): dated today, final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
      * off, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
      * change added nothing. Running twice returns the same invoice (unique index per change).
@@ -126,7 +167,7 @@ final class WebOrderInvoicer
 
         try {
             $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): Invoice {
-                $invoice = $this->book->create($this->draft($order, $lines, false, ' (aanvulling)', false), ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
+                $invoice = $this->book->create([...$this->draft($order, $lines, false, ' (aanvulling)', false), 'invoice_date' => null], ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
 
                 return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
             });
@@ -253,39 +294,26 @@ final class WebOrderInvoicer
      */
     private function draft(WebOrder $order, ?array $orderLines = null, bool $withShipping = true, string $referenceSuffix = '', bool $deductDeposit = true): array
     {
-        $pricesIncl = ! $order->prices_excl;
-        $lines = [];
+        $pricesIncl = self::pricesIncl($order);
         $wholeOrder = $orderLines === null;
-        $orderLines ??= WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get()->all();
-        foreach ($orderLines as $line) {
-            $lines[] = [
-                'article_id' => $line->article_id,
-                'code' => $line->code,
-                'description' => $line->name,
-                'quantity_hundredths' => $line->qty * 100,
-                'unit' => $line->unit,
-                'unit_price_cents' => $pricesIncl ? $line->unit_incl_cents : $line->unit_excl_cents,
-                'vat_rate' => $line->vat_rate,
-                'revenue_group' => 'producten',
-            ];
-        }
-        if ($withShipping && $order->shipping_excl_cents > 0) {
-            $lines[] = [
-                'description' => InvoiceText::get('web_order_line', ['method' => strtoupper($order->shipping_method)]),
-                'quantity_hundredths' => 100,
-                'unit_price_cents' => $pricesIncl ? $order->shipping_excl_cents + $order->shipping_vat_cents : $order->shipping_excl_cents,
-                'vat_rate' => WebOrder::SHIPPING_VAT_RATE,
-                'revenue_group' => 'overig',
-            ];
-        }
+        $lines = self::orderLines($order, $orderLines ?? array_values(WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get()->all()), $withShipping);
         if ($deductDeposit && $order->quote_id !== null) {
             $base = [];
             foreach ($lines as $line) {
                 $base[$line['vat_rate']] = ($base[$line['vat_rate']] ?? 0) + intdiv($line['quantity_hundredths'] * $line['unit_price_cents'], 100);
             }
-            $open = $this->deposits->open($order->quote_id);
+            $open = $this->deposits->open($order->quote_id, $order->id);
+            if ($order->paid_at !== null && $order->deposit_deduction !== null) {
+                // Paid up front: exactly the deposit that was not asked again (OrderAmountDue), however much is open now.
+                $kept = $order->deposit_deduction;
+                $open = array_values(array_filter(array_map(static function (array $deposit) use ($kept): array {
+                    $gross = min($deposit['gross_cents'], $kept[$deposit['rate']] ?? 0);
+
+                    return $gross === $deposit['gross_cents'] ? $deposit : QuoteDeposits::part($deposit, $gross);
+                }, $open), static fn (array $deposit): bool => $deposit['gross_cents'] > 0));
+            }
             $quoteNumber = $open === [] ? '' : $open[0]['quote_number'];
-            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate])) as $deduction) {
+            foreach (QuoteDeposits::lines($open, $base, $pricesIncl, static fn (int $rate): string => InvoiceText::get('deposit_deducted', ['number' => $quoteNumber, 'rate' => $rate]), $pricesIncl ? null : $base) as $deduction) {
                 $lines[] = $deduction;
             }
         }
@@ -315,13 +343,55 @@ final class WebOrderInvoicer
 
         $totals = InvoiceMath::totals(array_map(static fn (array $line): array => [
             'quantity_hundredths' => $line['quantity_hundredths'], 'unit_price_cents' => $line['unit_price_cents'],
-            'vat_rate' => $line['vat_rate'], 'revenue_group' => $line['revenue_group'],
+            'vat_rate' => $line['vat_rate'], 'revenue_group' => $line['revenue_group'] ?? 'producten',
         ], array_values(array_filter($lines, static fn (array $line): bool => ! ($line['is_deposit'] ?? false)))), $pricesIncl, reverseCharge: $order->vat_shifted);
         if ($wholeOrder && $totals['total_cents'] !== $order->total_incl_cents) {
             Log::warning('Factuur van webshopbestelling wijkt af van het besteltotaal', ['order' => $order->number, 'invoice' => $totals['total_cents'], 'order_total' => $order->total_incl_cents]);
         }
 
         return $draft;
+    }
+
+    /**
+     * A quote is in prices excl. VAT, so the invoice of its order is too, also of a private customer: a rounded unit price
+     * incl. VAT times the quantity would be another amount than was agreed and paid (orders of before TAK-0382 say incl.).
+     */
+    private static function pricesIncl(WebOrder $order): bool
+    {
+        return ! $order->prices_excl && $order->quote_id === null;
+    }
+
+    /**
+     * @param  list<WebOrderLine>  $orderLines
+     * @return list<DraftLine>
+     */
+    private static function orderLines(WebOrder $order, array $orderLines, bool $withShipping): array
+    {
+        $pricesIncl = self::pricesIncl($order);
+        $lines = [];
+        foreach ($orderLines as $line) {
+            $lines[] = [
+                'article_id' => $line->article_id,
+                'code' => $line->code,
+                'description' => $line->name,
+                'quantity_hundredths' => $line->qty * 100,
+                'unit' => $line->unit,
+                'unit_price_cents' => $pricesIncl ? $line->unit_incl_cents : $line->unit_excl_cents,
+                'vat_rate' => $line->vat_rate,
+                'revenue_group' => 'producten',
+            ];
+        }
+        if ($withShipping && $order->shipping_excl_cents > 0) {
+            $lines[] = [
+                'description' => InvoiceText::get('web_order_line', ['method' => strtoupper($order->shipping_method)]),
+                'quantity_hundredths' => 100,
+                'unit_price_cents' => $pricesIncl ? $order->shipping_excl_cents + $order->shipping_vat_cents : $order->shipping_excl_cents,
+                'vat_rate' => WebOrder::SHIPPING_VAT_RATE,
+                'revenue_group' => 'overig',
+            ];
+        }
+
+        return $lines;
     }
 
     /**

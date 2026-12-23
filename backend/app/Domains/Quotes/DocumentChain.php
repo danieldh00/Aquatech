@@ -4,6 +4,7 @@ namespace App\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Quotes\Http\QuoteAccess;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\WorkOrders\WorkOrder;
@@ -21,10 +22,41 @@ final class DocumentChain
 {
     public const array KINDS = ['quote', 'order', 'work_order', 'invoice', 'shipment'];
 
-    /** The right that opens the screen of each kind. */
-    public const array RIGHTS = ['quote' => 'offertes.inzien', 'order' => 'verkooporders.inzien', 'work_order' => 'werkorders.inzien', 'invoice' => 'facturen.inzien', 'shipment' => 'inkoop.inzien'];
+    /** The rights that open the screen of each kind; one of them is enough. */
+    public const array RIGHTS = [
+        'quote' => ['offertes.inzien'],
+        'order' => ['verkooporders.inzien'],
+        'work_order' => ['werkorders.inzien'],
+        'invoice' => ['facturen.inzien'],
+        'shipment' => ['verkooporders.inzien', 'inkoop.inzien'],
+    ];
 
     private const int LIMIT = 50;
+
+    /** Whether the user may open the screen of this kind of document. */
+    public static function mayOpen(User $user, string $kind): bool
+    {
+        return array_any(self::RIGHTS[$kind] ?? [], $user->hasRight(...));
+    }
+
+    /**
+     * The general terms the customer accepted with the quote behind this document (ADR 0175): which version and when. The
+     * file itself opens with the right for quotes. Only after `of` found the document.
+     *
+     * @return array{id: string|null, version: int, name: string, accepted_at: string|null}|null
+     */
+    public function acceptedTerms(string $kind, string $id, User $user): ?array
+    {
+        $quoteId = $this->start($kind, $id, $user)[0] ?? null;
+        $quote = $quoteId === null ? null : Quote::query()->select(['id', 'acceptance'])->whereKey($quoteId)->whereNull('deleted_at')->first();
+        $terms = $quote === null ? null : QuoteTermsFiles::accepted($quote);
+        if ($quote === null || $terms === null) {
+            return null;
+        }
+        $at = $quote->acceptance['at'] ?? null;
+
+        return ['id' => self::mayOpen($user, 'quote') ? $terms['id'] : null, 'version' => $terms['version'], 'name' => $terms['name'], 'accepted_at' => is_string($at) ? $at : null];
+    }
 
     /**
      * The chain of the document, or null when it does not exist in this organization (or is a quote the user may not
@@ -48,23 +80,23 @@ final class DocumentChain
             $workOrderIds = array_values(array_unique([...$workOrderIds, ...self::ids(WorkOrder::query()->whereIn('web_order_id', $orderIds)->whereNull('deleted_at')->limit(self::LIMIT)->pluck('id')->all())]));
         }
         $items = [];
-        if ($quoteId !== null && $user->hasRight('offertes.inzien')) {
+        if ($quoteId !== null && self::mayOpen($user, 'quote')) {
             $quote = Quote::query()->select(['id', 'number', 'status', 'owner_id'])->whereKey($quoteId)->whereNull('deleted_at')->first();
             if ($quote !== null && (QuoteAccess::seesAll($user) || $quote->owner_id === $user->id)) {
                 $items[] = ['kind' => 'quote', 'id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'label' => 'Offerte'];
             }
         }
-        if ($orderIds !== [] && $user->hasRight('verkooporders.inzien')) {
+        if ($orderIds !== [] && self::mayOpen($user, 'order')) {
             foreach (WebOrder::query()->select(['id', 'number', 'status', 'created_at'])->whereIn('id', $orderIds)->orderBy('created_at')->get() as $order) {
                 $items[] = ['kind' => 'order', 'id' => $order->id, 'number' => $order->number, 'status' => $order->status, 'label' => 'Verkooporder'];
             }
         }
-        if ($workOrderIds !== [] && $user->hasRight('werkorders.inzien')) {
+        if ($workOrderIds !== [] && self::mayOpen($user, 'work_order')) {
             foreach (WorkOrder::query()->select(['id', 'number', 'status', 'created_at'])->whereIn('id', $workOrderIds)->whereNull('deleted_at')->orderBy('created_at')->get() as $workOrder) {
                 $items[] = ['kind' => 'work_order', 'id' => $workOrder->id, 'number' => $workOrder->number, 'status' => $workOrder->status, 'label' => 'Werkorder'];
             }
         }
-        if ($user->hasRight('facturen.inzien') && ($quoteId !== null || $orderIds !== [] || $workOrderIds !== [])) {
+        if (self::mayOpen($user, 'invoice') && ($quoteId !== null || $orderIds !== [] || $workOrderIds !== [])) {
             $invoices = Invoice::query()->select(['id', 'number', 'status', 'kind', 'deposit', 'web_order_change_id', 'created_at'])
                 ->where(static function ($query) use ($quoteId, $orderIds, $workOrderIds): void {
                     $query->whereRaw('false');
@@ -81,6 +113,7 @@ final class DocumentChain
             foreach ($invoices as $invoice) {
                 $label = match (true) {
                     $invoice->kind === Invoice::CREDIT => 'Creditfactuur',
+                    isset($invoice->deposit['instalment_id']) => 'Termijnfactuur',
                     $invoice->deposit !== null => 'Aanbetalingsfactuur',
                     $invoice->web_order_change_id !== null => 'Bijfactuur',
                     default => 'Factuur',
@@ -88,7 +121,7 @@ final class DocumentChain
                 $items[] = ['kind' => 'invoice', 'id' => $invoice->id, 'number' => $invoice->number ?? 'concept', 'status' => $invoice->status, 'label' => $label];
             }
         }
-        if ($user->hasRight('inkoop.inzien') && ($quoteId !== null || $orderIds !== [])) {
+        if (self::mayOpen($user, 'shipment') && ($quoteId !== null || $orderIds !== [])) {
             $shipments = SalesShipment::query()->select(['id', 'number', 'status', 'created_at'])
                 ->where(static function ($query) use ($quoteId, $orderIds): void {
                     $query->whereRaw('false');

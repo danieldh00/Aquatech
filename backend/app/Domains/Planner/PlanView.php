@@ -84,12 +84,13 @@ final class PlanView
     {
         $names = self::names(array_values(array_filter([$plan->owner_id, $plan->reviewed_by])));
         $data = $plan->data;
-        $background = Plan::query()->whereKey($plan->id)->value('background');
-        if (is_string($background) && $background !== '') {
+        $stored = Plan::query()->whereKey($plan->id)->value('background');
+        $background = PlanBackground::unpack(is_string($stored) ? $stored : null);
+        if ($background !== null) {
             $data['background'] = $background;
         }
 
-        return [...self::base($plan, $names), 'data' => $data === [] ? new \stdClass : $data];
+        return [...self::base($plan, $names), 'revision' => $plan->revision, 'data' => $data === [] ? new \stdClass : $data];
     }
 
     /**
@@ -107,6 +108,7 @@ final class PlanView
             'createdAt' => $plan->created_at?->toIso8601String(),
             'updatedAt' => $plan->updated_at?->toIso8601String(),
             'reviewStatus' => $plan->review_status,
+            'revision' => $plan->revision,
         ];
     }
 

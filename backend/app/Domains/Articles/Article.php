@@ -40,8 +40,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $sale_price_cents
  * @property int|null $business_price_cents
  * @property bool $no_customer_discount
+ * @property int|null $install_minutes_hundredths installation time per unit in hundredths of a minute; null = the category decides
  * @property string $price_mode
  * @property string|null $price_factor
+ * @property int $composition_fixed_cents fixed amount on top of the parts in price mode `onderdelen` (Melding: TAK-0373)
  * @property int|null $weight_grams
  * @property string|null $unit_content
  * @property bool $stock_managed
@@ -66,6 +68,9 @@ final class Article extends Model
 
     public const string PRICE_FACTOR = 'factor';
 
+    /** The sale price of a composed product is the sum of its parts plus a fixed amount; the database keeps it (ADR 0174). */
+    public const string PRICE_PARTS = 'onderdelen';
+
     /** VAT rates an article can have. */
     public const array VAT_RATES = [21, 9, 0];
 
@@ -87,7 +92,7 @@ final class Article extends Model
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
         'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'supplier_delivers',
-        'no_customer_discount',
+        'no_customer_discount', 'install_minutes_hundredths', 'composition_fixed_cents',
     ];
 
     /** @var list<string> */
@@ -111,10 +116,12 @@ final class Article extends Model
             'sale_price_cents' => 'integer',
             'business_price_cents' => 'integer',
             'price_factor' => 'decimal:4',
+            'composition_fixed_cents' => 'integer',
             'weight_grams' => 'integer',
             'unit_content' => 'decimal:4',
             'stock_managed' => 'boolean',
             'no_customer_discount' => 'boolean',
+            'install_minutes_hundredths' => 'integer',
             'supplier_delivers' => 'boolean',
             'specifications' => 'array',
             'specifications_draft' => 'array',

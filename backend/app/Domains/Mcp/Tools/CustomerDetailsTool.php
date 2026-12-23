@@ -10,8 +10,8 @@ use App\Domains\Mcp\McpLookups;
 
 /**
  * klant_details: the customer card of one customer: group, wholesale discount, payment term, document language, contact
- * details and, with the right facturen, what is still open. Recent quotes and work orders come with their domain
- * (golf 4).
+ * details and what is still open, recent quotes and recent work orders. Those last three need the right of the user
+ * and the scope the user gave the AI app: the consent screen promises no more than what was ticked.
  */
 final class CustomerDetailsTool implements McpTool
 {
@@ -42,7 +42,7 @@ final class CustomerDetailsTool implements McpTool
         return [
             'title' => 'Klantkaart bekijken',
             'description' => 'Geeft de klantkaart van één klant (id uit zoek_klant): klantgroep (particulier/zakelijk), groothandelskorting, betaaltermijn, documenttaal, '
-                .'contactgegevens en, als de gebruiker dat in AquaTech mag zien, het openstaande bedrag en de recente offertes en werkorders.',
+                .'contactgegevens en, als de gebruiker dat in AquaTech mag zien en de koppeling daar toestemming voor heeft, het openstaande bedrag en de recente offertes en werkorders.',
             'inputSchema' => ['type' => 'object', 'properties' => ['klantId' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64]], 'required' => ['klantId'], 'additionalProperties' => false],
             'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
         ];
@@ -74,13 +74,13 @@ final class CustomerDetailsTool implements McpTool
             'documenttaal' => $customer->document_language === 'en' ? 'Engels' : 'Nederlands',
             'email' => $customer->email ?? '', 'telefoon' => $customer->phone ?? '', 'adres' => FindCustomerTool::address($customer->address),
         ];
-        if ($call->can('facturen.inzien')) {
+        if ($call->allows('facturen.lezen', 'facturen.inzien')) {
             $card['openstaand'] = $this->lookups->customerBalance($customer->id);
         }
-        if ($call->can('offertes.inzien')) {
+        if ($call->allows('status.lezen', 'offertes.inzien')) {
             $card['recenteOffertes'] = $this->lookups->recentQuotes($customer->id, $call->user);
         }
-        if ($call->can('werkorders.inzien')) {
+        if ($call->allows('status.lezen', 'werkorders.inzien')) {
             $card['recenteWerkorders'] = $this->lookups->recentWorkOrders($customer->id);
         }
         $card['link'] = Endpoints::url('/app/klanten/'.rawurlencode($customer->id));

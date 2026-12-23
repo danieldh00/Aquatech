@@ -70,8 +70,13 @@ const manualLines = computed(() => writableRows.value.filter((row) => row.manual
 const chosenUnknown = computed(() => Object.entries(unknownChoice.value).filter(([, choice]) => choice !== ''))
 const toWrite = computed(() => writableRows.value.length - (overwriteManual.value ? 0 : manualLines.value.length) + chosenUnknown.value.length)
 const archivable = computed(() => (preview.value?.vanished ?? []).filter((item) => item.can_archive))
-const writeLabel = computed(() => (preview.value?.deferred === true ? `${String(toWrite.value)} prijzen klaarzetten` : `${String(toWrite.value)} prijzen opslaan`))
-const canWrite = computed(() => toWrite.value > 0 || archive.value.length > 0)
+/** Unchanged rows that withdraw a waiting price: saving such a list matters too, also without a new price (Melding: TAK-0388). */
+const withdrawn = computed(() => (preview.value?.results ?? []).filter((row) => row.drops_waiting === true).length)
+const writeLabel = computed(() => {
+  if (toWrite.value === 0 && archive.value.length === 0 && withdrawn.value > 0) return `Klaarstaande prijzen laten vervallen (${String(withdrawn.value)})`
+  return `${String(toWrite.value)} prijzen ${preview.value?.deferred === true ? 'klaarzetten' : 'opslaan'}`
+})
+const canWrite = computed(() => toWrite.value > 0 || archive.value.length > 0 || withdrawn.value > 0)
 
 watch(effectiveOn, () => {
   preview.value = null

@@ -12,7 +12,8 @@ import { sensitiveNullable } from './sensitive'
  * settings needs `beheer`.
  */
 
-const factorSchema = z.nullable(z.string())
+/** The factor gives away the cost price, so it is left out without the right on purchase prices. */
+const factorSchema = sensitiveNullable(z.string())
 
 export const articleSummarySchema = z.object({
   id: z.guid(),
@@ -60,6 +61,27 @@ const specificationSchema = z.object({ name: z.string(), value: z.string() })
 export const specDraftSchema = z.object({ name: z.string(), value: z.string(), source: z.string(), quote: z.string() })
 export type SpecDraft = z.infer<typeof specDraftSchema>
 
+/** What a composed product is made of, with the amounts of its parts (Melding: TAK-0373). Internal: never shown to a customer. */
+export const compositionSchema = z.object({
+  lines: z.array(z.object({
+    article_id: z.guid(),
+    code: z.string(),
+    name: z.string(),
+    unit: z.string(),
+    quantity: z.string(),
+    stock_managed: z.boolean(),
+    archived: z.boolean(),
+    cost_price_cents: sensitiveNullable(z.int()),
+    sale_price_cents: sensitiveNullable(z.int()),
+    sale_total_cents: sensitiveNullable(z.int()),
+  })),
+  parts_cost_price_cents: sensitiveNullable(z.int()),
+  parts_sale_price_cents: sensitiveNullable(z.int()),
+  fixed_sale_price_cents: sensitiveNullable(z.int()),
+  total_sale_price_cents: sensitiveNullable(z.int()),
+})
+export type Composition = z.infer<typeof compositionSchema>
+
 export const articleSchema = z.extend(articleSummarySchema, {
   description: z.nullable(z.string()),
   notes: z.nullable(z.string()),
@@ -77,6 +99,9 @@ export const articleSchema = z.extend(articleSummarySchema, {
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
   supplier_delivers: z.optional(z.boolean()),
   no_customer_discount: z.optional(z.boolean()),
+  /** Installation time per unit in hundredths of a minute, and what the article group or category gives without one (Melding: TAK-0362). */
+  install_minutes_hundredths: z.optional(z.nullable(z.int())),
+  install_minutes_inherited: z.optional(z.nullable(z.int())),
   stock_display: z.string(),
   stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
@@ -112,6 +137,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     supplier_note: z.string(),
     packs: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: sensitiveNullable(z.int()) })),
   })),
+  /** Null for a normal article. */
+  composition: z.optional(z.nullable(compositionSchema)),
   packagings: z.array(z.object({
     id: z.guid(),
     code: z.string(),
@@ -158,6 +185,7 @@ const categorySchema = z.object({
   price_factor: sensitiveNullable(z.string()),
   archived: z.boolean(),
   article_count: z.int().check(z.nonnegative()),
+  install_minutes_hundredths: z.optional(z.nullable(z.int())),
 })
 export type Category = z.infer<typeof categorySchema>
 
@@ -236,6 +264,8 @@ export interface ArticleQuery {
   group?: string
   /** The article list: a search shows the group of a matching sub-article, never the sub-article as a loose row. */
   grouped?: boolean
+  /** Pickers: only article groups, only loose articles, or everything that is not a group. */
+  pick?: 'groep' | 'los' | 'artikel'
   page?: number
   perPage?: number
 }
@@ -261,6 +291,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.supplierDelivers === 'aan' || query.supplierDelivers === 'uit') params.set('supplier_delivers', query.supplierDelivers)
   if (query.group !== undefined && query.group !== '') params.set('group', query.group)
   if (query.grouped === true && search !== '') params.set('grouped', '1')
+  if (query.pick !== undefined) params.set('pick', query.pick)
   if (query.low === true) params.set('stock', 'onder-minimum')
   else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))
@@ -292,10 +323,20 @@ export interface ArticleInput {
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
   supplier_delivers?: boolean
   no_customer_discount?: boolean
+  install_minutes_hundredths?: number | null
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
   stock_display?: string
   stock_display_days?: number | null
   specifications: { name: string; value: string }[] | null
+  /** The parts of a composed product; an empty list makes it a normal article, left out = unchanged (Melding: TAK-0373). */
+  components?: CompositionPart[]
+  composition_fixed_cents?: number
+}
+
+/** One part of a composed product with the quantity per piece ("0.6"). */
+export interface CompositionPart {
+  article_id: string
+  quantity: string
 }
 
 /** A new article: with a kind the server builds the code from brand, kind, diameter and thread; otherwise a free code. */
@@ -321,6 +362,8 @@ export interface SupplierLinkInput {
 }
 
 export interface PackagingInput {
+  /** Id of a stored packaging, so it keeps its prices under a new code; null for a new one. */
+  id: string | null
   code: string
   name: string
   parent_code: string | null
@@ -394,6 +437,11 @@ export function createArticle(input: NewArticleInput, client: ApiClient = api): 
 
 export function updateArticle(id: string, input: ArticleInput, client: ApiClient = api): Promise<Article> {
   return client.request(articlePath(id), { method: 'PUT', body: input, schema: articleSchema })
+}
+
+/** The amounts of a composition that is not saved yet; the server calculates, the screen only shows. */
+export function previewComposition(parts: CompositionPart[], fixedCents: number, client: ApiClient = api): Promise<Composition> {
+  return client.request('/api/articles/composition/preview', { method: 'POST', body: { components: parts, composition_fixed_cents: fixedCents }, schema: compositionSchema })
 }
 
 export function archiveArticle(id: string, client: ApiClient = api): Promise<Article> {
@@ -483,6 +531,8 @@ export interface CategoryInput {
   parent_id: string | null
   sort: number | null
   archived: boolean
+  /** Installation time per unit in hundredths of a minute; left out = unchanged. */
+  install_minutes_hundredths?: number | null
 }
 
 export function createCategory(input: CategoryInput, client: ApiClient = api): Promise<{ id: string }> {

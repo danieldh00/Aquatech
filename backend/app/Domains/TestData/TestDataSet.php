@@ -3,6 +3,7 @@
 namespace App\Domains\TestData;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Klanten\Customer;
@@ -46,13 +47,19 @@ final class TestDataSet
 
     /** @var array<string, array{name: string, unit: string, cost: int, sale: int}> */
     public const array ARTICLES = [
-        'TEST-SPR-10' => ['name' => 'Pop-up sproeier 10 cm (test)', 'unit' => 'stuk', 'cost' => 450, 'sale' => 1095],
+        'TEST-SPR-10' => ['name' => 'Pop-up sproeier 10 cm (test)', 'unit' => 'st', 'cost' => 450, 'sale' => 1095],
         'TEST-PE-25' => ['name' => 'PE-buis 25 mm (test)', 'unit' => 'm', 'cost' => 60, 'sale' => 145],
-        'TEST-KLEP-1' => ['name' => 'Magneetklep 1 inch (test)', 'unit' => 'stuk', 'cost' => 1800, 'sale' => 3995],
-        'TEST-CTRL-6' => ['name' => 'Beregeningscomputer 6 zones (test)', 'unit' => 'stuk', 'cost' => 6500, 'sale' => 14900],
-        'TEST-KOP-25' => ['name' => 'Koppeling 25 mm (test)', 'unit' => 'stuk', 'cost' => 90, 'sale' => 225],
+        'TEST-KLEP-1' => ['name' => 'Magneetklep 1 inch (test)', 'unit' => 'st', 'cost' => 1800, 'sale' => 3995],
+        'TEST-CTRL-6' => ['name' => 'Beregeningscomputer 6 zones (test)', 'unit' => 'st', 'cost' => 6500, 'sale' => 14900],
+        'TEST-KOP-25' => ['name' => 'Koppeling 25 mm (test)', 'unit' => 'st', 'cost' => 90, 'sale' => 225],
         'TEST-DRUP-16' => ['name' => 'Druppelslang 16 mm (test)', 'unit' => 'm', 'cost' => 35, 'sale' => 89],
     ];
+
+    /** A composed product (TAK-0373) of the articles above, with a few pieces already assembled. */
+    public const string COMPOSED_CODE = 'TEST-SET-6';
+
+    /** @var array<string, string> code => quantity per piece */
+    private const array COMPOSED_PARTS = ['TEST-SPR-10' => '6', 'TEST-PE-25' => '12.5', 'TEST-KLEP-1' => '1'];
 
     public const string SUPPLIER_CODE = 'TEST';
 
@@ -64,6 +71,7 @@ final class TestDataSet
         private readonly InvoiceBook $invoices,
         private readonly WorkOrderBook $workOrders,
         private readonly StockLedger $stock,
+        private readonly Compositions $compositions,
     ) {}
 
     /**
@@ -76,6 +84,7 @@ final class TestDataSet
         $added = [];
         $customers = $this->customers($added);
         $articles = $this->articles($added);
+        $this->composedArticle($articles, $added);
         $this->supplier($added);
         $orders = $this->orders($customers, $articles, $added);
         $this->quoteSet($customers, $articles, $added);
@@ -97,6 +106,8 @@ final class TestDataSet
             if (! $customer->exists) {
                 $customer->forceFill([
                     'name' => $spec['name'], 'company_name' => $spec['company'], 'email' => $email, 'phone' => '0612345678',
+                    // One customer on account, the others pay up front (ADR 0173).
+                    'on_account_allowed' => $email === 'testklant-zakelijk@example.test',
                     'address' => "Teststraat 1\n8071 AB Nunspeet", 'customer_group' => $spec['group'], 'wholesale' => $spec['wholesale'],
                     'wholesale_discount_bp' => $spec['wholesale'] ? 1000 : 0, 'payment_days' => $spec['payment_days'], 'document_language' => 'nl',
                 ])->save();
@@ -114,6 +125,8 @@ final class TestDataSet
      */
     private function articles(array &$added): array
     {
+        // Sets filled before TAK-0415 have the unit "stuk", which is not in the unit list, so those articles could not be saved.
+        Article::query()->whereIn('code', [...array_keys(self::ARTICLES), self::COMPOSED_CODE])->where('unit', 'stuk')->update(['unit' => 'st']);
         $result = [];
         foreach (self::ARTICLES as $code => $spec) {
             $article = Article::query()->where('code', $code)->first() ?? new Article;
@@ -132,6 +145,32 @@ final class TestDataSet
         }
 
         return $result;
+    }
+
+    /**
+     * @param  array<string, Article>  $articles
+     * @param  array<string, int>  $added
+     */
+    private function composedArticle(array $articles, array &$added): void
+    {
+        if (Article::query()->where('code', self::COMPOSED_CODE)->exists()) {
+            return;
+        }
+        DB::transaction(function () use ($articles): void {
+            $article = new Article;
+            $article->forceFill([
+                'code' => self::COMPOSED_CODE, 'name' => 'Beregeningsset 6 sproeiers (test)', 'unit' => 'st', 'vat_rate' => 21,
+                'price_mode' => Article::PRICE_PARTS, 'composition_fixed_cents' => 2500, 'stock_managed' => true,
+                'notes' => 'Testdata: niet in de webshop gepubliceerd.',
+            ])->save();
+            $parts = [];
+            foreach (self::COMPOSED_PARTS as $code => $quantity) {
+                $parts[] = ['article_id' => $articles[$code]->id, 'quantity' => Quantity::parse($quantity)];
+            }
+            $this->compositions->save($article, $parts);
+            $this->stock->book($article->id, 2 * Quantity::SCALE, StockMovement::CORRECTION, 'testdata', 'Beginvoorraad testdata', null);
+        });
+        $added['artikelen'] = ($added['artikelen'] ?? 0) + 1;
     }
 
     /** @param  array<string, int>  $added */
@@ -172,6 +211,8 @@ final class TestDataSet
             'TEST-W-0006' => [$gardener, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 8, WebReturn::APPROVED, ['TEST-PE-25' => 100, 'TEST-SPR-10' => 20]],
             'TEST-W-0007' => [$business, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 30, WebReturn::COMPLETED, ['TEST-KLEP-1' => 3]],
             'TEST-W-0008' => [$private, WebOrder::CANCELLED, WebOrder::ONLINE, WebOrder::PAY_EXPIRED, null, null, ['TEST-DRUP-16' => 20]],
+            // A consumer inside the return period (ADR 0173); the business order 0004 can only get a return from staff.
+            'TEST-W-0009' => [$private, WebOrder::SHIPPED, WebOrder::ON_ACCOUNT, null, 2, null, ['TEST-KOP-25' => 6, 'TEST-DRUP-16' => 25]],
         ];
 
         $result = [];
@@ -226,7 +267,7 @@ final class TestDataSet
             $line = new WebOrderLine;
             $line->forceFill([
                 'web_order_id' => $order->id, 'position' => $position + 1, 'article_id' => $row['article']->id, 'code' => $row['article']->code,
-                'base_code' => $row['article']->code, 'name' => $row['article']->name, 'unit' => $row['article']->unit ?? 'stuk', 'qty' => $row['qty'],
+                'base_code' => $row['article']->code, 'name' => $row['article']->name, 'unit' => $row['article']->unit ?? 'st', 'qty' => $row['qty'],
                 'vat_rate' => 21, 'unit_excl_cents' => $row['unit_excl'], 'unit_incl_cents' => $row['unit_incl'],
                 'line_excl_cents' => $row['unit_excl'] * $row['qty'], 'line_incl_cents' => $row['unit_incl'] * $row['qty'],
             ])->save();
@@ -307,7 +348,7 @@ final class TestDataSet
     {
         return [
             'article_id' => $article->id, 'code' => $article->code, 'description' => $article->name, 'quantity_hundredths' => $qty * 100,
-            'unit' => $article->unit, 'unit_price_cents' => (int) round((int) $article->sale_price_cents / 1.21), 'vat_rate' => 21, 'section' => 'Materiaal',
+            'unit' => $article->unit, 'unit_price_cents' => (int) round((int) $article->sale_price_cents / 1.21), 'vat_rate' => 21, 'section' => 'materiaal',
         ];
     }
 

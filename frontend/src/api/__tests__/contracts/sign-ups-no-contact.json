@@ -1,0 +1,37 @@
+{
+    "data": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Klant",
+            "company_name": "Groen BV",
+            "kvk_number": "12345678",
+            "vat_number": "NL001234567B01",
+            "vat_status": null,
+            "requested_at": "2026-01-01T12:00:00+00:00",
+            "customer_group": "particulier",
+            "price_group_id": null
+        }
+    ],
+    "groups": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Basis"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Installateur S"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Installateur M"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Installateur L"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Groothandel"
+        }
+    ]
+}

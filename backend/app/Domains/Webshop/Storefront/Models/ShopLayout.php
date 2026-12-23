@@ -26,7 +26,7 @@ final class ShopLayout
     public const array RUBRIEK_TITLES = ['installatiegidsen' => 'Installatiegidsen', 'tips' => 'Tips', 'blog' => 'Blog'];
 
     /** Pages with a fixed place in the footer or under Over ons; they do not come in a column again. */
-    private const array FIXED_SLUGS = ['over-ons', 'algemene-voorwaarden', 'privacyverklaring', 'cookieverklaring', 'herroepingsrecht'];
+    private const array FIXED_SLUGS = ['over-ons', 'algemene-voorwaarden', 'privacyverklaring', 'cookieverklaring', 'herroepingsrecht', ShopPolicyPage::SLUG];
 
     /**
      * The layout part of a page model.
@@ -48,7 +48,12 @@ final class ShopLayout
         $contact = is_array($site['contact'] ?? null) ? $site['contact'] : [];
         $footer = is_array($site['footer'] ?? null) ? $site['footer'] : [];
         $legal = [];
+        $policy = ShopPolicyPage::of($pages, $today, $shop['coolingOffDays'] ?? ShopPolicyPage::DEFAULT_DAYS);
         foreach (self::LEGAL_TITLES as $slug => $title) {
+            // The right of withdrawal is a part of the page about shipping and returns once it is filled in there (Melding: TAK-0372).
+            if ($slug === 'herroepingsrecht' && ShopPolicyPage::replacesWithdrawal($policy)) {
+                continue;
+            }
             $own = null;
             foreach ($pages as $page) {
                 if ($page['slug'] === $slug) {
@@ -80,6 +85,8 @@ final class ShopLayout
             'menuPages' => array_values(array_map(static fn (array $page): array => ['slug' => $page['slug'], 'title' => $page['title']], array_filter($pages, static fn (array $page): bool => ($page['menu'] ?? false) === true && $page['slug'] !== 'over-ons'))),
             'footerColumns' => self::footerColumns($pages, $today),
             'legalLinks' => $legal,
+            // Only when it differs from the page Herroepingsrecht with 14 days, which the pages use without it.
+            ...(ShopPolicyPage::isDefault($policy) ? [] : ['policy' => $policy]),
             'groups' => array_map(static fn (array $group): array => ['slug' => $group['slug'], 'name' => $group['name'], 'categories' => self::menuTree(self::maps($group['categories'] ?? null))], $groups),
         ];
     }

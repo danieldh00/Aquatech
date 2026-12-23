@@ -4,6 +4,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import {
   downloadPublicQuotePdf,
+  downloadPublicQuoteTerms,
   fetchPublicQuote,
   previewPublicQuote,
   quoteDate,
@@ -12,9 +13,10 @@ import {
   tokenFromHash,
   type PublicLine,
   type PublicQuote,
-  type QuotePreview,
+  type PublicQuotePreview,
   type QuoteSource,
 } from '@/api/quotes'
+import PlanDrawing from '@/components/plan/PlanDrawing.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -24,6 +26,8 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { saveFile } from '@/utils/save-file'
 import { formatCents } from '@/utils/money'
 import { formatQuantity } from '@/utils/quantity'
+
+import { contentText } from './post-contents'
 
 import './quotes.css'
 
@@ -42,12 +46,18 @@ const source: QuoteSource = props.source ?? {
   preview: (options) => previewPublicQuote(token, options),
   respond: (input) => respondPublicQuote(token, input),
   pdf: () => downloadPublicQuotePdf(token),
+  terms: () => downloadPublicQuoteTerms(token),
 }
 const quote = ref<PublicQuote | null>(null)
-const preview = ref<QuotePreview | null>(null)
+const preview = ref<PublicQuotePreview | null>(null)
+/** The total on the screen does not belong to the ticked options (yet): nobody signs for it. */
+const outdated = ref(false)
+const previewFailed = ref(false)
 const loadError = ref<string | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
+/** What went wrong with the answer of the customer; shown at the button that was pressed, not at the top of the page. */
+const answerError = ref<{ answer: 'akkoord' | 'afgewezen'; text: string } | null>(null)
 const busy = ref(false)
 const done = ref(false)
 
@@ -56,6 +66,16 @@ const name = ref('')
 const termsAccepted = ref(false)
 const reason = ref('')
 const declining = ref(false)
+
+const page = useTemplateRef<HTMLElement>('page')
+/** The page takes the colours of the documents of this kind of quote; without own colours those of the app stay. */
+watch([page, () => quote.value?.company], ([element, company]) => {
+  if (element === null) return
+  for (const [name, color] of [['--at-navy', company?.header_color], ['--at-teal', company?.accent_color]] as const) {
+    if (color) element.style.setProperty(name, color)
+    else element.style.removeProperty(name)
+  }
+}, { flush: 'post' })
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const hasInk = ref(false)
@@ -127,17 +147,28 @@ onMounted(async () => {
   }
 })
 
-watch(() => selected.value.join('|'), () => {
-  const options = selected.value
+let previewNumber = 0
+
+/** Asks the total for the ticked options; only the answer to the last question counts. */
+async function refreshPreview(): Promise<void> {
   if (quote.value === null || !quote.value.lines.some((line) => line.optional)) return
-  source.preview(options)
-    .then((result) => {
-      preview.value = result
-    })
-    .catch((failure: unknown) => {
-      error.value = messageOf(failure)
-    })
-})
+  const current = ++previewNumber
+  outdated.value = true
+  previewFailed.value = false
+  error.value = null
+  try {
+    const result = await source.preview(selected.value)
+    if (current !== previewNumber) return
+    preview.value = result
+    outdated.value = false
+  } catch (failure) {
+    if (current !== previewNumber) return
+    previewFailed.value = true
+    error.value = messageOf(failure)
+  }
+}
+
+watch(() => selected.value.join('|'), () => { void refreshPreview() })
 
 function toggle(key: string, on: boolean): void {
   selected.value = on ? [...selected.value, key] : selected.value.filter((existing) => existing !== key)
@@ -147,6 +178,16 @@ async function pdf(): Promise<void> {
   error.value = null
   try {
     const file = await source.pdf()
+    saveFile(file.blob, file.filename)
+  } catch (failure) {
+    error.value = messageOf(failure)
+  }
+}
+
+async function openTerms(): Promise<void> {
+  error.value = null
+  try {
+    const file = await source.terms()
     saveFile(file.blob, file.filename)
   } catch (failure) {
     error.value = messageOf(failure)
@@ -197,10 +238,22 @@ function clearSignature(): void {
 async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
   if (quote.value === null || busy.value) return
   error.value = null
+  answerError.value = null
+  const refuse = (text: string): void => { answerError.value = { answer, text } }
   if (answer === 'akkoord') {
-    if (name.value.trim() === '') return void (error.value = 'Vul je naam in.')
-    if (!termsAccepted.value) return void (error.value = 'Ga akkoord met de voorwaarden.')
-    if (!hasInk.value) return void (error.value = 'Zet je handtekening.')
+    if (outdated.value) return
+    if (name.value.trim() === '') {
+      refuse('Vul je naam in.')
+      return
+    }
+    if (!termsAccepted.value) {
+      refuse('Ga akkoord met de voorwaarden.')
+      return
+    }
+    if (!hasInk.value) {
+      refuse('Zet je handtekening.')
+      return
+    }
   }
   busy.value = true
   try {
@@ -215,7 +268,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
     })
     done.value = true
   } catch (failure) {
-    error.value = messageOf(failure)
+    refuse(messageOf(failure))
   } finally {
     busy.value = false
   }
@@ -223,7 +276,10 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
 </script>
 
 <template>
-  <div class="qt-public">
+  <div
+    ref="page"
+    class="qt-public"
+  >
     <p
       v-if="loading"
       class="qt-sub"
@@ -268,8 +324,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
       </UiAlert>
 
       <article class="qt-doc">
-        <header class="qt-doc-head">
-          <strong>{{ quote.company.name }}</strong>
+        <header
+          class="qt-doc-head"
+          :class="{ 'qt-doc-head--plain': quote.company.logo_url && !quote.company.logo_band }"
+        >
+          <img
+            v-if="quote.company.logo_url"
+            class="qt-doc-logo"
+            :src="quote.company.logo_url"
+            :alt="quote.company.name ?? 'Logo'"
+          >
+          <strong v-else>{{ quote.company.name }}</strong>
           <span>{{ quote.company.website }}</span>
         </header>
         <div class="qt-doc-meta">
@@ -286,7 +351,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               v-if="quote.delivery_address"
               class="qt-doc-label qt-pre"
             >
-              Afleveradres: {{ quote.delivery_address }}
+              {{ quote.kind === 'installatie' ? 'Werkadres' : 'Afleveradres' }}: {{ quote.delivery_address }}
             </p>
           </div>
           <dl class="qt-doc-facts">
@@ -328,6 +393,10 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
         >
           <strong>Ontwerp{{ quote.plan?.title ? ` ${quote.plan.title}` : '' }}:</strong> {{ designLine }}
         </p>
+        <PlanDrawing
+          v-if="quote.plan?.drawing"
+          :drawing="quote.plan.drawing"
+        />
 
         <table class="qt-doc-table">
           <thead>
@@ -389,6 +458,11 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
                 <template v-else>
                   {{ line.description }}
                 </template>
+                <span
+                  v-for="content in line.contents"
+                  :key="contentText(content)"
+                  class="qt-doc-content"
+                >{{ contentText(content) }}</span>
               </td>
               <td class="qt-num">
                 {{ formatQuantity(line.quantity) }}
@@ -479,6 +553,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
             {{ quote.terms }}
           </p>
         </section>
+        <p v-if="quote.terms_file">
+          Op deze offerte zijn de
+          <button
+            type="button"
+            class="qt-textlink qt-textlink--inline"
+            @click="openTerms"
+          >
+            algemene voorwaarden
+          </button>
+          van {{ quote.company.name }} van toepassing.
+        </p>
         <h3 class="qt-doc-heading">
           Voor akkoord
         </h3>
@@ -516,7 +601,21 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
       >
         <div class="qt-stack">
           <p>
-            Totaal: <strong class="qt-accent">{{ formatCents(totals?.total_cents ?? quote.total_cents) }}</strong> incl. btw
+            <template v-if="previewFailed">
+              Het totaal met deze keuze kon niet worden berekend.
+              <UiButton
+                variant="ghost"
+                @click="refreshPreview"
+              >
+                Opnieuw proberen
+              </UiButton>
+            </template>
+            <template v-else-if="outdated">
+              Totaal berekenen…
+            </template>
+            <template v-else>
+              Totaal: <strong class="qt-accent">{{ formatCents(totals?.total_cents ?? quote.total_cents) }}</strong> incl. btw
+            </template>
           </p>
           <UiField
             v-slot="{ id, describedBy }"
@@ -535,8 +634,16 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               v-model="termsAccepted"
               type="checkbox"
             >
-            Ik ga akkoord met deze offerte en de voorwaarden.
+            {{ quote.terms_file ? 'Ik ga akkoord met deze offerte en met de algemene voorwaarden.' : 'Ik ga akkoord met deze offerte en de voorwaarden.' }}
           </label>
+          <button
+            v-if="quote.terms_file"
+            type="button"
+            class="qt-textlink"
+            @click="openTerms"
+          >
+            Algemene voorwaarden openen (PDF)
+          </button>
           <div>
             <p class="qt-strong">
               Handtekening
@@ -561,10 +668,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               </UiButton>
             </div>
           </div>
+          <UiAlert
+            v-if="answerError?.answer === 'akkoord'"
+            tone="error"
+          >
+            {{ answerError.text }}
+          </UiAlert>
           <div class="qt-actions">
             <UiButton
               variant="primary"
               :busy="busy"
+              :disabled="outdated"
               @click="respond('akkoord')"
             >
               Akkoord geven
@@ -588,6 +702,12 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
                 :rows="3"
               />
             </UiField>
+            <UiAlert
+              v-if="answerError?.answer === 'afgewezen'"
+              tone="error"
+            >
+              {{ answerError.text }}
+            </UiAlert>
             <div class="qt-actions">
               <UiButton
                 variant="danger"

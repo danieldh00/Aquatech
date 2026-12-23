@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $number
  * @property string $status
  * @property string $title
+ * @property string $kind `handel` (articles only) or `installatie` (ADR 0172)
+ * @property array<string, mixed>|null $installation what only an Installatie quote has: rate, travel, crew, unplaced parts, result
  * @property string|null $owner_id
  * @property string|null $customer_id
  * @property array<string, string|null> $customer
@@ -43,6 +45,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $deposit_type
  * @property int $deposit_bp
  * @property int $deposit_cents
+ * @property string|null $payment_schedule
+ * @property string|null $payment_method
  * @property string|null $plan_id
  * @property string|null $plan_title
  * @property int $subtotal_cents
@@ -85,21 +89,30 @@ final class Quote extends Model
 
     public const string SOURCE_WEBSHOP = 'webshop';
 
-    public const array SECTIONS = ['materiaal' => 'Materialen', 'arbeid' => 'Arbeid', 'overig' => 'Overig'];
+    public const string TRADE = 'handel';
+
+    public const string INSTALLATION = 'installatie';
+
+    public const array KINDS = [self::TRADE => 'Handel', self::INSTALLATION => 'Installatie'];
+
+    /** The code of the shipping costs, the only line without an article on a Handel quote. */
+    public const string SHIPPING_CODE = 'VERZENDKOSTEN';
+
+    public const array SECTIONS = ['materiaal' => 'Materialen', 'arbeid' => 'Arbeid', 'post' => 'Installatieposten', 'overig' => 'Overig'];
 
     /** The columns every reader of a quote needs; never SELECT *. */
     public const array COLUMNS = [
-        'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer', 'customer_name', 'delivery_same', 'delivery_address',
+        'id', 'number', 'status', 'kind', 'installation', 'title', 'owner_id', 'customer_id', 'customer', 'customer_name', 'delivery_same', 'delivery_address',
         'quote_date', 'valid_until', 'reference', 'intro', 'terms', 'internal_note', 'source', 'discount_type', 'discount_bp', 'discount_cents',
         'discount_note', 'payment_days', 'language', 'vat_reverse_charge', 'layout', 'deposit_on', 'deposit_type', 'deposit_bp',
-        'deposit_cents', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
+        'deposit_cents', 'payment_schedule', 'payment_method', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at',
         'sent_to', 'send_error', 'followup_count', 'followup_at', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
     ];
 
     /** The columns of the list. */
     public const array LIST_COLUMNS = [
-        'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer_name', 'source', 'quote_date', 'valid_until', 'excl_cents',
+        'id', 'number', 'status', 'kind', 'title', 'owner_id', 'customer_id', 'customer_name', 'source', 'quote_date', 'valid_until', 'excl_cents',
         'total_cents', 'sent_at', 'viewed_at', 'responded_at', 'archived_at', 'created_at', 'updated_at',
     ];
 
@@ -108,6 +121,7 @@ final class Quote extends Model
      */
     protected $attributes = [
         'status' => self::DRAFT,
+        'kind' => self::TRADE,
         'language' => 'nl',
         'layout' => 'specificatie',
         'discount_type' => 'pct',
@@ -140,6 +154,7 @@ final class Quote extends Model
     {
         return [
             'customer' => 'array',
+            'installation' => 'array',
             'delivery_same' => 'boolean',
             'quote_date' => 'immutable_date',
             'valid_until' => 'immutable_date',
@@ -189,6 +204,18 @@ final class Quote extends Model
     public function scopeAlive(Builder $query): Builder
     {
         return $query->whereNull('deleted_at');
+    }
+
+    /** The VAT rate a line is sold at: 0 with reverse charge. The line itself keeps its real rate. */
+    public function vatRateOf(QuoteLine $line): int
+    {
+        return $this->vat_reverse_charge ? 0 : $line->vat_rate;
+    }
+
+    /** Whether the customer sees the price of a line: with the layout "totaal" only that of an option. */
+    public function showsPriceOf(QuoteLine $line): bool
+    {
+        return $this->layout !== 'totaal' || $line->optional;
     }
 
     public function isLocked(): bool

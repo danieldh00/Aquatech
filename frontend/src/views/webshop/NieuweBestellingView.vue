@@ -34,6 +34,7 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { inputToInt } from '@/utils/number-input'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs } from './webshop-tabs'
@@ -169,9 +170,9 @@ const input = computed<EntryInput | null>(() => {
   if (shipping === null || shipping === undefined) return null
   const lines: EntryInput['lines'] = []
   for (const line of form.lines) {
-    const qty = Number(line.qty)
+    const qty = inputToInt(line.qty)
     const price = line.price.trim() === '' ? null : inputToCents(line.price)
-    if (!Number.isInteger(qty) || qty < 1 || price === undefined) return null
+    if (!qty || price === undefined) return null
     if (line.code === null) {
       if (line.name.trim() === '' || price === null) return null
       lines.push({ name: line.name.trim(), qty, unit_excl_cents: price, vat_rate: Number(line.vat_rate) })
@@ -183,8 +184,19 @@ const input = computed<EntryInput | null>(() => {
   return { customer_id: form.customer.id, shipping_method: form.shipping_method, shipping_excl_cents: shipping, vat_shift: form.vat_shift, lines }
 })
 
+/** How the server will let this order be paid, in one line (ADR 0173). */
+const paymentText = computed(() => {
+  const payment = entry.value?.payment
+  if (payment === undefined) return ''
+  if (payment.method === 'rekening') return 'Betaling: op rekening, met de betaaltermijn van de klant.'
+  const why = payment.reason === 'overdue' ? 'er staat een verlopen factuur open' : payment.reason === 'limit' ? 'het maximaal openstaande bedrag wordt overschreden' : 'op rekening staat niet aan op de klantkaart'
+  return `Betaling: vooraf, want ${why}. Picken kan pas als de bestelling betaald is.`
+})
+
 let priceTimer: ReturnType<typeof setTimeout> | undefined
 let priceRequest = 0
+/** The input the shown prices belong to; while the form differs from it nothing can be confirmed. */
+const pricedInput = ref<string | null>(null)
 watch(input, (wanted) => {
   clearTimeout(priceTimer)
   if (wanted === null) {
@@ -199,6 +211,7 @@ watch(input, (wanted) => {
     priceEntry(wanted).then((priced) => {
       if (mine !== priceRequest) return
       entry.value = priced
+      pricedInput.value = JSON.stringify(wanted)
       priceError.value = null
     }, (error: unknown) => {
       if (mine !== priceRequest) return
@@ -230,9 +243,9 @@ let classRequest = 0
 /** What the class cost depends on, or null when there is nothing to calculate (pickup, no priced lines). */
 const classInput = computed(() => {
   if (form.shipping_method === 'ophalen' || entry.value === null || form.customer === null) return null
-  const lines = form.lines.filter((line) => line.code !== null).map((line) => ({ code: line.code ?? '', qty: Number(line.qty) }))
+  const lines = form.lines.filter((line) => line.code !== null).map((line) => ({ code: line.code ?? '', qty: inputToInt(line.qty) ?? 0 }))
   // A line still being typed (empty or not a whole quantity): nothing to calculate yet.
-  if (lines.some((line) => !Number.isInteger(line.qty) || line.qty < 1)) return null
+  if (lines.some((line) => line.qty < 1)) return null
   return {
     customer_id: form.customer.id,
     lines,
@@ -268,6 +281,7 @@ watch(() => JSON.stringify(classInput.value), () => {
   if (wanted === null) {
     classQuote.value = null
     classError.value = null
+    classBusy.value = false
     return
   }
   classBusy.value = true
@@ -285,7 +299,10 @@ watch(() => JSON.stringify(classInput.value), () => {
     if (mine === classRequest) classBusy.value = false
   })
 })
-const canConfirm = computed(() => entry.value !== null && !pricing.value)
+// Only what is on the screen can be confirmed: not while the shipping cost or the prices of a change are still coming, and
+// not without shipping cost because it could not be calculated (typing an amount, also 0, settles that).
+const canConfirm = computed(() => entry.value !== null && !pricing.value && !classBusy.value && (classError.value === null || shippingCents.value !== null)
+  && pricedInput.value === JSON.stringify(input.value))
 const shortageLines = computed(() => entry.value?.lines.filter((line) => line.backorder > 0) ?? [])
 
 function addressInput(): { street: string; house_number: string; postcode: string; city: string; country: string } | null {
@@ -616,6 +633,12 @@ onBeforeUnmount(() => {
     </UiCard>
 
     <UiCard title="Levering en betaling">
+      <p
+        v-if="paymentText"
+        class="wo-note"
+      >
+        {{ paymentText }}
+      </p>
       <UiFormGrid :columns="3">
         <UiField label="Levering">
           <template #default="slot">
@@ -709,9 +732,6 @@ onBeforeUnmount(() => {
           type="checkbox"
         > Btw verleggen (EU-klant met geldig btw-nummer, bezorging buiten Nederland)
       </label>
-      <p class="wo-note">
-        Betaling: op rekening, met de betaaltermijn van de klant.
-      </p>
       <UiField
         label="Interne notitie"
         hint="Alleen voor jullie; de klant ziet dit niet."

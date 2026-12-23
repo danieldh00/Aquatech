@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { momentDate } from '@/api/invoices'
 import { fetchOrder, formatDate } from '@/api/purchasing'
 import {
   createShipment,
@@ -31,12 +32,15 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import ShipmentExtrasCard from './ShipmentExtrasCard.vue'
 import TransportOrdersCard from './TransportOrdersCard.vue'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToInt } from '@/utils/number-input'
 
 /**
  * Inkoop > Zendingen > one shipment (Melding: TAK-0033). The planner types the lead times and any date that must
@@ -108,6 +112,9 @@ const form: FormState = reactive({
   notes: '',
 })
 
+const guard = provideUnsavedGuard()
+const block = useDirtyBlock('Zending', () => [form, linkedOrders.value.map((order) => order.id)])
+
 const statusOptions = SHIPMENT_STATUSES.map((value) => ({ value, label: SHIPMENT_STATUS_LABELS[value] }))
 const typeOptions = TRANSPORT_TYPES.map((value) => ({ value, label: TRANSPORT_TYPE_LABELS[value] }))
 
@@ -145,11 +152,14 @@ function fill(loaded: ShipmentDetail): void {
     freeTimeDays: loaded.free_time_days === null ? '' : String(loaded.free_time_days),
     notes: loaded.notes,
   })
+  block.markClean()
 }
 
-function wholeNumber(text: string): number | null {
-  const trimmed = text.trim()
-  return trimmed === '' ? null : Math.trunc(Number(trimmed))
+/** The average transit time was saved as the transit time of this shipment: the form follows, the rest that is typed stays. */
+function onTransitDays(days: number): void {
+  const wasClean = !block.dirty.value
+  form.transitDays = String(days)
+  if (wasClean) block.markClean()
 }
 
 function dateOrNull(text: string): string | null {
@@ -170,16 +180,16 @@ function input(): ShipmentInput {
     discharge_port: form.dischargePort,
     tracking_url: form.trackingUrl,
     product_type: form.productType,
-    expected_weight_kg: wholeNumber(form.weightKg),
+    expected_weight_kg: inputToInt(form.weightKg) ?? null,
     production_start_on: dateOrNull(form.productionStart),
-    production_days: wholeNumber(form.productionDays),
+    production_days: inputToInt(form.productionDays) ?? null,
     ready_on: dateOrNull(form.ready),
     departure_on: dateOrNull(form.departure),
-    transit_days: wholeNumber(form.transitDays),
+    transit_days: inputToInt(form.transitDays) ?? null,
     eta_on: dateOrNull(form.eta),
     arrival_on: dateOrNull(form.arrival),
-    handling_days: wholeNumber(form.handlingDays) ?? 0,
-    free_time_days: wholeNumber(form.freeTimeDays),
+    handling_days: inputToInt(form.handlingDays) ?? 0,
+    free_time_days: inputToInt(form.freeTimeDays) ?? null,
     notes: form.notes,
     order_ids: linkedOrders.value.map((order) => order.id),
   }
@@ -189,7 +199,7 @@ const NUMBER_FIELDS = ['weightKg', 'productionDays', 'transitDays', 'handlingDay
 
 async function save(): Promise<void> {
   notice.value = null
-  numberProblem.value = NUMBER_FIELDS.some((field) => Number.isNaN(wholeNumber(form[field])))
+  numberProblem.value = NUMBER_FIELDS.some((field) => inputToInt(form[field]) === undefined)
     ? 'Vul bij gewicht en dagen alleen hele getallen in.'
     : null
   if (numberProblem.value !== null) return
@@ -200,6 +210,7 @@ async function save(): Promise<void> {
   if (!ok || result.saved === null) return
   const saved = result.saved
   if (isNew.value) {
+    block.markClean()
     await router.replace({ name: 'shipment', params: { id: saved.id } })
   }
   fill(saved)
@@ -213,7 +224,9 @@ function unlink(orderId: string): void {
 
 async function remove(): Promise<void> {
   const ok = await submit.run(() => deleteShipment(shipmentId.value))
-  if (ok) await router.push({ name: 'shipments' })
+  if (!ok) return
+  block.markClean()
+  await router.push({ name: 'shipments' })
 }
 
 onMounted(async () => {
@@ -231,6 +244,7 @@ onMounted(async () => {
           expected_on: order.expected_on,
         }]
       }
+      block.markClean()
     } else {
       fill(await fetchShipment(shipmentId.value))
     }
@@ -291,7 +305,7 @@ onMounted(async () => {
           </UiPill>
           <span>Klaar: {{ formatDate(schedule.ready_on) }}</span>
           <span>Vertrek: {{ formatDate(schedule.departure_on) }}</span>
-          <span>Aankomst: {{ formatDate(schedule.arrival_on) }}{{ schedule.arrival_actual ? ' (aangekomen)' : '' }}<template v-if="aisEtaShown"> (volgens scheepssignaal, gezien {{ formatDate(shipment?.ais_seen_at?.slice(0, 10) ?? null) }})</template></span>
+          <span>Aankomst: {{ formatDate(schedule.arrival_on) }}{{ schedule.arrival_actual ? ' (aangekomen)' : '' }}<template v-if="aisEtaShown"> (volgens scheepssignaal, gezien {{ momentDate(shipment?.ais_seen_at ?? null) }})</template></span>
           <span>Levering magazijn: {{ formatDate(schedule.delivery_on) }}</span>
           <span>Uiterste ophaaldatum: {{ formatDate(schedule.pickup_deadline_on) }}</span>
         </div>
@@ -590,6 +604,7 @@ onMounted(async () => {
         v-if="shipment && !isNew"
         :shipment="shipment"
         @changed="shipment = $event"
+        @transit-days="onTransitDays"
       />
 
       <UiEditArea v-if="shipment && !isNew" right="inkoop.bewerken">
@@ -636,6 +651,11 @@ onMounted(async () => {
       </div>
     </template>
   </div>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>
 
 <style scoped>

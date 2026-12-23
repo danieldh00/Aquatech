@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { applyBulkPrices, previewBulkPrices, type BulkPricePreview } from '@/api/articleBulkPrices'
 import { bulkArticles, bulkSetImage, categoryLabels, previewBulkArticles, type BulkArticleAction, type BulkArticleChanges, type BulkArticlesPreview, type Catalogue } from '@/api/articles'
@@ -13,6 +13,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { BULK_PRICE_LABELS, BULK_PRICE_MODES, BULK_PRICE_UNITS, useBulkPriceFields } from '@/composables/useBulkPriceFields'
 import { formatCents, formatFactor } from '@/utils/money'
+import { readNumber } from '@/utils/number-input'
 import { resizedImage, thumbnailImage } from '@/utils/resize-image'
 
 /**
@@ -22,8 +23,18 @@ import { resizedImage, thumbnailImage } from '@/utils/resize-image'
  * factors), then the change. A field left alone changes nothing.
  */
 const props = defineProps<{ ids: readonly string[]; catalogue: Catalogue | null }>()
-const emit = defineEmits<{ done: [message: string] }>()
+const emit = defineEmits<{
+  done: [message: string]
+  /** Part of the change is done and the rest failed: the list has to be read again, the dialog stays open. */
+  partial: []
+}>()
 const open = defineModel<boolean>('open', { default: false })
+
+/** The articles as chosen when the dialog opened: reloading the list after a partial failure clears the selection. */
+const chosenIds = ref<readonly string[]>([])
+watch(open, (isOpen) => {
+  if (isOpen) chosenIds.value = [...props.ids]
+}, { immediate: true, flush: 'sync' })
 
 const KEEP = '__keep__'
 /** Largest selection the image route takes in one call; a larger selection goes in parts. */
@@ -133,16 +144,15 @@ function articleChanges(): { changes: BulkArticleChanges; problem: string | null
   else if (brand.value.trim() !== '') changes.brand = brand.value.trim()
   if (promoMode.value === 'clear') changes.promo_clear = true
   else if (promoMode.value !== '') {
-    const percent = Number(promoPercent.value.replace(',', '.'))
-    if (promoPercent.value.trim() === '' || !Number.isFinite(percent) || percent <= 0 || percent > (promoMode.value === 'lower' ? 99.99 : 500)) return { changes, problem: 'Aanbieding: vul een percentage groter dan 0 in (korting maximaal 99,99).' }
+    const percent = Number(readNumber(promoPercent.value) ?? Number.NaN)
+    if (!Number.isFinite(percent) || percent <= 0 || percent > (promoMode.value === 'lower' ? 99.99 : 500)) return { changes, problem: 'Aanbieding: vul een percentage groter dan 0 in (korting maximaal 99,99).' }
     changes.promo = { percent: promoMode.value === 'lower' ? -percent : percent, ...(promoFrom.value === '' ? {} : { from: promoFrom.value }), ...(promoUntil.value === '' ? {} : { until: promoUntil.value }) }
   }
   return { changes, problem: null }
 }
 
-/** Starts again from step one with every field on "Geen verandering". */
-function reset(): void {
-  resetPrices()
+/** The article fields back on "Geen verandering". */
+function resetFields(): void {
   category.value = KEEP
   unit.value = KEEP
   stockManaged.value = KEEP
@@ -156,6 +166,12 @@ function reset(): void {
   promoPercent.value = ''
   promoFrom.value = ''
   promoUntil.value = ''
+}
+
+/** Starts again from step one with every field on "Geen verandering". */
+function reset(): void {
+  resetPrices()
+  resetFields()
   archive.value = KEEP
   image.value = null
   if (fileInput.value) fileInput.value.value = ''
@@ -182,9 +198,9 @@ async function check(): Promise<void> {
   try {
     const setKeys = Object.keys(set.changes).length > 0
     const [priceResult, setResult, archiveResult] = await Promise.all([
-      pricesChosen() ? previewBulkPrices(props.ids, prices.changes, costDate.value) : Promise.resolve(null),
-      setKeys ? previewBulkArticles('set', props.ids, set.changes) : Promise.resolve(null),
-      archive.value === KEEP ? Promise.resolve(null) : previewBulkArticles(archive.value as BulkArticleAction, props.ids),
+      pricesChosen() ? previewBulkPrices(chosenIds.value, prices.changes, costDate.value) : Promise.resolve(null),
+      setKeys ? previewBulkArticles('set', chosenIds.value, set.changes) : Promise.resolve(null),
+      archive.value === KEEP ? Promise.resolve(null) : previewBulkArticles(archive.value as BulkArticleAction, chosenIds.value),
     ])
     pricePreview.value = priceResult
     setPreview.value = setResult
@@ -197,41 +213,62 @@ async function check(): Promise<void> {
   }
 }
 
-/** Number of articles the change touches, per part. */
-const changing = computed(() => (pricePreview.value?.changing ?? 0) + (setPreview.value?.changing ?? 0) + (archivePreview.value?.changing ?? 0) + (image.value === null ? 0 : props.ids.length))
+/** Number of articles the change touches, per part. An article can be in several parts, so they are never added up. */
+const parts = computed(() => [
+  { label: 'prijzen', count: pricePreview.value?.changing ?? 0 },
+  { label: 'gegevens', count: setPreview.value?.changing ?? 0 },
+  { label: 'archief', count: archivePreview.value?.changing ?? 0 },
+  { label: 'afbeelding', count: image.value === null ? 0 : chosenIds.value.length },
+].filter((part) => part.count > 0))
+const changingText = computed(() => {
+  const [first, ...others] = parts.value
+  if (first !== undefined && others.length > 0) return `Aantal artikelen per onderdeel: ${parts.value.map((part) => `${part.label} ${String(part.count)}`).join(', ')}.`
+  const count = first?.count ?? 0
+  return `${String(count)} ${count === 1 ? 'artikel wordt' : 'artikelen worden'} aangepast.`
+})
 const blocked = computed(() => [...(setPreview.value?.blocked ?? []), ...(archivePreview.value?.blocked ?? [])])
 
-/** Step 3: prices, then the fields, then archive, then the picture. Reports what was done in one line. */
+/**
+ * Step 3: prices, then the fields, then archive, then the picture. Reports what was done in one line. A part that is
+ * done goes back to "Geen verandering", so pressing the button again after a failure never applies it twice.
+ */
 async function commit(): Promise<void> {
   busy.value = true
   error.value = null
-  const parts: string[] = []
+  const done: string[] = []
   try {
     if (pricePreview.value !== null) {
-      const applied = await applyBulkPrices(props.ids, buildPrices().changes, costDate.value)
-      parts.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}`)
+      const applied = await applyBulkPrices(chosenIds.value, buildPrices().changes, costDate.value, pricePreview.value.basis)
+      done.push(`prijzen: ${String(applied.done)} ${applied.scheduled ? `ingepland op ${costDate.value}` : 'aangepast'}`)
+      resetPrices()
+      pricePreview.value = null
     }
     if (setPreview.value !== null) {
-      const result = await bulkArticles('set', props.ids, articleChanges().changes)
-      parts.push(`velden: ${String(result.done)} aangepast${result.blocked.length > 0 ? `, ${String(result.blocked.length)} overgeslagen` : ''}`)
+      const result = await bulkArticles('set', chosenIds.value, articleChanges().changes)
+      done.push(`velden: ${String(result.done)} aangepast${result.blocked.length > 0 ? `, ${String(result.blocked.length)} overgeslagen` : ''}`)
+      resetFields()
+      setPreview.value = null
     }
     if (archivePreview.value !== null) {
-      const result = await bulkArticles(archive.value as BulkArticleAction, props.ids)
-      parts.push(`${archive.value === 'archive' ? 'gearchiveerd' : 'uit archief gehaald'}: ${String(result.done)}`)
+      const result = await bulkArticles(archive.value as BulkArticleAction, chosenIds.value)
+      done.push(`${archive.value === 'archive' ? 'gearchiveerd' : 'uit archief gehaald'}: ${String(result.done)}`)
+      archive.value = KEEP
+      archivePreview.value = null
     }
     if (image.value !== null) {
       const file = await resizedImage(image.value)
       const thumb = await thumbnailImage(image.value)
-      let done = 0
-      for (let start = 0; start < props.ids.length; start += IMAGE_BATCH) {
-        done += (await bulkSetImage(props.ids.slice(start, start + IMAGE_BATCH), file, thumb)).done
+      let pictures = 0
+      for (let start = 0; start < chosenIds.value.length; start += IMAGE_BATCH) {
+        pictures += (await bulkSetImage(chosenIds.value.slice(start, start + IMAGE_BATCH), file, thumb)).done
       }
-      parts.push(`afbeelding: ${String(done)} artikelen`)
+      done.push(`afbeelding: ${String(pictures)} artikelen`)
     }
     open.value = false
-    emit('done', `Bulk bewerken klaar (${parts.join('; ')}).`)
+    emit('done', `Bulk bewerken klaar (${done.join('; ')}).`)
   } catch (caught) {
-    error.value = `${parts.length > 0 ? `Al gedaan: ${parts.join('; ')}. ` : ''}${failure(caught)}`
+    error.value = `${done.length > 0 ? `Al gedaan: ${done.join('; ')}. ` : ''}${failure(caught)}`
+    if (done.length > 0) emit('partial')
   } finally {
     busy.value = false
   }
@@ -269,7 +306,7 @@ function step(row: { before: number | string | null; after: number | string | nu
   >
     <template v-if="!checked">
       <p class="hint">
-        {{ ids.length }} {{ ids.length === 1 ? 'rij' : 'rijen' }} gekozen. Alleen wat je kiest verandert; je ziet eerst een controle. Een subartikel volgt categorie en eenheid van zijn groep: kies de groep zelf.
+        {{ chosenIds.length }} {{ chosenIds.length === 1 ? 'rij' : 'rijen' }} gekozen. Alleen wat je kiest verandert; je ziet eerst een controle. Een subartikel volgt categorie en eenheid van zijn groep: kies de groep zelf.
       </p>
       <form
         id="article-bulk-edit-form"
@@ -519,8 +556,8 @@ function step(row: { before: number | string | null; after: number | string | nu
     </template>
     <template v-else>
       <UiAlert tone="info">
-        {{ changing }} {{ changing === 1 ? 'artikel wordt' : 'artikelen worden' }} aangepast.
-        <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ pricePreview.cost_effective_on }}; "Inkoop straks" en de verkoopprijs op factor gelden vanaf dan.</template>
+        {{ changingText }}
+        <template v-if="pricePreview?.scheduled && pricePreview.cost_effective_on"> De nieuwe inkoopprijs gaat in op {{ pricePreview.cost_effective_on }}. De andere wijzigingen gelden meteen. Een nieuwe verkoopprijs op factor staat vanaf die dag bij Prijzen na te kijken.</template>
         <template v-if="image !== null"> De afbeelding vervangt een bestaande afbeelding.</template>
       </UiAlert>
       <UiAlert
@@ -653,7 +690,7 @@ function step(row: { before: number | string | null; after: number | string | nu
         v-else
         variant="primary"
         :busy="busy"
-        :disabled="changing === 0"
+        :disabled="parts.length === 0"
         @click="commit"
       >
         Doorvoeren

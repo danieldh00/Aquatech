@@ -5,6 +5,7 @@ import {
   applyShipmentFreight,
   createTransportOrder,
   deleteTransportOrder,
+  fetchShipment,
   fetchTransportMailDraft,
   sendTransportOrder,
   TRANSPORT_ORDER_STATUS_LABELS,
@@ -56,6 +57,14 @@ onMounted(async () => {
     problem.value = 'De transporteurs konden niet worden geladen.'
   }
 })
+
+/** Reads the shipment again after GO! changed the status of a transport order (Melding: TAK-0438). */
+async function reload(): Promise<void> {
+  notice.value = null
+  await submit.run(async () => {
+    emit('changed', await fetchShipment(props.shipment.id))
+  })
+}
 
 /** Runs a call that answers with the whole shipment and hands that on. */
 async function run(call: () => Promise<ShipmentDetail>, message: string): Promise<boolean> {
@@ -114,16 +123,20 @@ async function send(order: TransportOrder): Promise<boolean> {
 
 async function saveInvoice(order: TransportOrder): Promise<void> {
   problem.value = null
-  const cents = inputToCents(invoiceInputs[order.id] ?? '')
+  const cents = inputToCents(invoiceValue(order))
   if (cents === undefined) {
     problem.value = 'Vul bij de factuur een bedrag in, bijvoorbeeld 2.600,00.'
     return
   }
-  await run(() => updateTransportOrder(order.id, { invoiced_cents: cents }), 'Het factuurbedrag is opgeslagen.')
+  const ok = await run(() => updateTransportOrder(order.id, { invoiced_cents: cents }), 'Het factuurbedrag is opgeslagen.')
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+  if (ok) delete invoiceInputs[order.id]
 }
 
-function cancel(order: TransportOrder): Promise<boolean> {
-  return run(() => updateTransportOrder(order.id, { status: 'geannuleerd' }), 'De transportopdracht is geannuleerd.')
+/** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
+async function cancel(order: TransportOrder): Promise<boolean> {
+  if (order.carrier_booked && !window.confirm('Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.')) return false
+  return run(() => updateTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'De transportopdracht is geannuleerd.')
 }
 
 function remove(order: TransportOrder): Promise<boolean> {
@@ -139,6 +152,8 @@ async function applyFreight(): Promise<void> {
   if (!ok || result.saved === null) return
   emit('changed', result.saved)
   notice.value = `${formatCents(result.saved.applied.amount_cents)} vracht is verdeeld over ${String(result.saved.applied.layers)} ontvangen regel(s).`
+  const others = result.saved.applied.with_shipments
+  if (others.length > 0) notice.value += ` Dat is samen met de vracht van ${others.join(', ')}: die zending hoort bij dezelfde inkooporder.`
 }
 
 /** The invoice field of an order shows the amount that was typed before, or the saved one. */
@@ -193,6 +208,7 @@ function invoiceValue(order: TransportOrder): string {
           <TransportUnitsPanel
             v-if="unitsOpen[order.id]"
             :transport-order-id="order.id"
+            @changed="reload"
           />
           <div
             v-if="mails[order.id]"
@@ -278,12 +294,14 @@ function invoiceValue(order: TransportOrder): string {
             >
               Factuurbedrag opslaan
             </UiButton>
+            <span v-if="order.carrier_cancellable">Aangemeld bij GO!: annuleren kan onder Zendingseenheden.</span>
             <UiButton
+              v-else
               variant="ghost"
               :busy="submit.busy.value"
               @click="cancel(order)"
             >
-              Annuleren
+              {{ order.carrier_booked ? 'GO! gebeld, geannuleerd' : 'Annuleren' }}
             </UiButton>
             <UiButton
               v-if="order.status === 'concept' && !order.mail_sent_at"

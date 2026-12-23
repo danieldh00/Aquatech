@@ -40,5 +40,9 @@ return [
     'book_failed' => 'Boeken mislukt; probeer dit artikel opnieuw.',
     'book_kind' => 'Kies ontvangst, afboeken of telling.',
     'book_reason' => 'Kies de reden van het afboeken.',
+    'assemble_not_composed' => 'Dit artikel is geen samengesteld product.',
+    'assemble_short' => 'Te weinig voorraad van :code: nodig :needed, op voorraad :stock.',
+    'assemble_archived' => 'Onderdeel :code is gearchiveerd. Pas de samenstelling aan.',
+    'assemble_quantity' => 'Vul een heel aantal van 1 of meer in.',
     'layer_price_fixed' => 'De inkoopprijs van een ontvangst ligt vast. Alleen een onbekende prijs of de beginstand kun je invullen.',
 ];

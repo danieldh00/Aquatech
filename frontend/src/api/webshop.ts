@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -43,6 +44,8 @@ const orderSummarySchema = z.object({
   paid_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
   source: z.enum(ORDER_SOURCES),
+  /** Handel or Installatie, only in the list (ADR 0172). */
+  sales_kind: z.optional(z.enum(QUOTE_KINDS)),
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
@@ -115,8 +118,8 @@ const orderDetailSchema = z.object({
   ),
   /** The quote this order was made from (staff screen only), for the link back. */
   quote: z.optional(z.nullable(z.object({ id: z.string(), number: z.string() }))),
-  /** The work order made from this order (staff screen only). */
-  work_order: z.optional(z.nullable(z.object({ id: z.guid(), number: z.string() }))),
+  /** The work order made from this order (staff screen only); a cancelled one only when there is no other. */
+  work_order: z.optional(z.nullable(z.object({ id: z.guid(), number: z.string(), cancelled: z.boolean() }))),
   /** Picking status (TAK-0042): not started, in picking by someone, or picked. */
   picking: z.optional(z.object({
     status: z.enum(['none', 'in_picking', 'picked']),
@@ -147,6 +150,12 @@ const orderDetailSchema = z.object({
     internal_note: z.nullable(z.string()),
     source_message: z.nullable(z.string()),
   })),
+  /** Only for an order paid online or up front: what is still due and who registered a bank payment (ADR 0173). */
+  prepayment: z.optional(z.nullable(z.object({ due_cents: sensitiveNumber(), registered_by: z.nullable(z.string()) }))),
+  /** When the customer agreed to the terms at the checkout and the version of the texts. */
+  terms: z.optional(z.nullable(z.object({ accepted_at: z.string(), version: z.nullable(z.int()) }))),
+  /** The customer ticked "Ik bestel zakelijk, zonder bedenktijd". */
+  ordered_as_business: z.optional(z.boolean()),
 })
 export type OrderDetail = z.infer<typeof orderDetailSchema>
 
@@ -154,6 +163,7 @@ export interface OrderQuery {
   search?: string
   status?: OrderStatus | ''
   source?: OrderSource | ''
+  salesKind?: QuoteKind | ''
   page?: number
   perPage?: number
 }
@@ -164,6 +174,7 @@ export function ordersPath(query: OrderQuery = {}): string {
   if (search !== '') params.set('q', search)
   if (query.status) params.set('status', query.status)
   if (query.source) params.set('source', query.source)
+  if (query.salesKind) params.set('sales_kind', query.salesKind)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `/api/webshop/orders?${params.toString()}`
@@ -188,6 +199,20 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
     schema: z.object({ order: orderSchema }),
   })
   return result.order
+}
+
+/** Registers that a bank transfer for a prepaid order came in: the order is paid and can be picked. */
+export async function registerPayment(id: string, dueCents: number, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/payment-received`, { method: 'POST', body: { due_cents: dueCents }, schema: z.object({ order: orderSchema }) })
+  return result.order
+}
+
+const agreedTermsSchema = z.object({ number: z.int(), since: z.nullable(z.string()), texts: z.array(z.object({ title: z.string(), text: z.string() })) })
+export type AgreedTerms = z.infer<typeof agreedTermsSchema>
+
+/** The texts the customer agreed to, as they were when ordering. */
+export function fetchOrderTerms(id: string, client: ApiClient = api): Promise<AgreedTerms> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(id)}/terms`, { schema: agreedTermsSchema })
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
@@ -268,9 +293,10 @@ export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', werk
 
 const PAY_LABELS: Record<string, string> = { open: 'Open', betaald: 'Betaald', mislukt: 'Mislukt', verlopen: 'Verlopen' }
 
-/** How the order is paid, in Dutch: "Op rekening" or "Online: Betaald". */
-export function paymentLabel(order: Pick<OrderSummary, 'payment_method' | 'pay_status'>): string {
+/** How the order is paid, in Dutch: "Op rekening", "Online: Betaald" or, for a sales order, "Vooraf betalen: Open". */
+export function paymentLabel(order: Pick<OrderSummary, 'payment_method' | 'pay_status'> & { source?: string | undefined }): string {
   if (order.payment_method === 'rekening') return 'Op rekening'
+  if (order.source !== undefined && order.source !== 'webshop') return `Vooraf betalen: ${PAY_LABELS[order.pay_status ?? 'open'] ?? 'Open'}`
   return `Online: ${PAY_LABELS[order.pay_status ?? 'open'] ?? 'Open'}`
 }
 

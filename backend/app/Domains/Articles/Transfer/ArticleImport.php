@@ -169,7 +169,8 @@ final class ArticleImport
         $request = FormRequest::create('/', 'POST', $row['input']);
         $article = $row['existing'] ?? new Article;
         $isGroup = (bool) $article->is_group;
-        $article->fill(ArticleFields::values($request, $isGroup));
+        // With the id, so a composed product keeps its price from the parts and its fixed amount (Melding: TAK-0385).
+        $article->fill(ArticleFields::values($request, $isGroup, $row['existing']?->id));
         if ($row['existing'] === null) {
             $article->forceFill(['code' => $row['code'], 'is_group' => false, 'sub_values' => []]);
         }
@@ -198,7 +199,8 @@ final class ArticleImport
             $terms = ShopArticleTerms::query()->where('article_id', $article->id)->first() ?? new ShopArticleTerms;
             $terms->forceFill(['article_id' => $article->id, 'keywords' => $row['keywords']])->save();
         }
-        $this->prices->reprice($actorId, 'import', $ids);
+        // A new article gets its factor price at once; an existing one shows the difference as a proposal (TAK-0165).
+        $this->prices->reprice($actorId, 'import', $ids, direct: $row['existing'] === null);
     }
 
     /**
@@ -548,9 +550,12 @@ final class ArticleImport
         }
         if (($values['price_mode'] ?? '') !== '') {
             $mode = Str::lower($values['price_mode']);
-            in_array($mode, [Article::PRICE_FIXED, Article::PRICE_FACTOR], true)
-                ? $out['price_mode'] = $mode
-                : $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label('price_mode'), 'value' => $values['price_mode']]);
+            // The export writes `onderdelen` for a composed product; the import leaves that choice as it is (Melding: TAK-0373).
+            match (true) {
+                $mode === Article::PRICE_PARTS => null,
+                in_array($mode, [Article::PRICE_FIXED, Article::PRICE_FACTOR], true) => $out['price_mode'] = $mode,
+                default => $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label('price_mode'), 'value' => $values['price_mode']]),
+            };
         }
         if (($values['stock_managed'] ?? '') !== '') {
             $answer = Str::lower($values['stock_managed']);

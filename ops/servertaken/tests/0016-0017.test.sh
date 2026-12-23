@@ -46,7 +46,7 @@ grep -q 'MAIL_SETTINGS_WIN: \${MAIL_SETTINGS_WIN:-true}' "$OPS0/compose.yaml" ||
 # Tokens of production never work on the copy, with or without --geheimen-houden (the DELETE stands outside the \if).
 wipe="$(sed -n '/^\\endif/,/^SQL/p' "$T17")"
 grep -q "key IN ('healthApi', 'backupPullApi')" <<<"$wipe" || fail "API tokens wiped also when secrets are kept"
-for t in sessions personal_access_tokens oauth_grants shop_sessions push_subscriptions; do
+for t in sessions personal_access_tokens password_reset_tokens invitation_tokens oauth_grants shop_sessions push_subscriptions; do
   grep -q "'$t'" <<<"$wipe" || fail "table $t is emptied"
 done
 grep -q 'rm -f "\$DUMP"' "$T17" || fail "0017 removes the copy after a good run"

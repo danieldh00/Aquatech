@@ -16,6 +16,7 @@ the signed-in tests are skipped:
 | `SMOKE_TOTP_SECRET` | Setup key (text, base32) of that account's authenticator; the test computes the 6-digit code with it (RFC 6238) |
 | `HEALTH_API_TOKEN` | Token of the health API (Beheer > Systeem > Bewaking > Health-API, Melding: TAK-0314). `wait-for-version.js` reads the version from `/health` with it, and the public test checks the contract. Without it the wait for the version and that test are skipped: the public `/api/health` no longer exists. |
 
-Optional repository variable `SMOKE_BASE_URL` (default `https://aquatech.den-hollander.com`).
+Repository variable `SMOKE_BASE_URL`: the environment that follows `master`, so the VPS (ADR 0167). Without it the tests run
+against `https://aquatech.den-hollander.com`, which follows `develop`.
 Start by hand: Actions > Rooktests > Run workflow (optionally without waiting for a version).
 Locally: `cd tests/smoke && npm ci && npx playwright install chromium && SMOKE_BASE_URL=… npx playwright test`.

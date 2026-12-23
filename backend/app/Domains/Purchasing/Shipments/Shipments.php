@@ -3,6 +3,8 @@
 namespace App\Domains\Purchasing\Shipments;
 
 use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -59,6 +61,13 @@ final class Shipments
     {
         if (! in_array($shipment->status, [Shipment::PLANNED, Shipment::CANCELLED], true)) {
             throw ValidationException::withMessages(['status' => 'Een zending die onderweg is of is aangekomen kan niet worden verwijderd; annuleer hem.']);
+        }
+        // Deleting the shipment takes its transport orders along; a carrier that already has one still comes.
+        $running = TransportOrder::query()->where('shipment_id', $shipment->id)->where('status', '!=', TransportOrder::CANCELLED)
+            ->where(static fn (Builder $query) => $query->whereIn('status', [TransportOrder::SENT, TransportOrder::INVOICED])->orWhereNotNull('mail_sent_at')->orWhere('carrier_reference', '!=', ''))
+            ->orderBy('number')->first(['id', 'number']);
+        if ($running !== null) {
+            throw ValidationException::withMessages(['status' => "Transportopdracht {$running->number} is al verstuurd of aangemeld bij de vervoerder. Annuleer die eerst."]);
         }
         $shipment->delete();
     }

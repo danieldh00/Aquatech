@@ -36,6 +36,7 @@ use App\Domains\Webshop\Storefront\ProfilePageController;
 use App\Domains\Webshop\Storefront\Routes\ShopGate;
 use App\Domains\Webshop\Storefront\ShopFallback;
 use App\Domains\Webshop\Storefront\ShopPageRenderer;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,6 +53,7 @@ use Symfony\Component\HttpFoundation\Response;
  * @phpstan-import-type CheckoutCart from CheckoutCarts
  * @phpstan-import-type Choice from CheckoutView
  * @phpstan-import-type Who from CheckoutPage
+ * @phpstan-import-type Policy from ShopPolicyPage
  */
 final class NativeShopPages
 {
@@ -131,6 +133,10 @@ final class NativeShopPages
     {
         $started = hrtime(true);
         $input = $this->input($request);
+        if (trim($path, '/') === trim(ShopPolicyPage::OLD_WITHDRAWAL_PATH, '/') && ShopPolicyPage::replacesWithdrawal(self::policyOf($input))) {
+            // Temporary: when the owner takes the new page away, the old one answers again.
+            return ProfilePageController::relative('../'.ShopPolicyPage::SLUG.'/#herroepingsrecht', 302);
+        }
         $query = $request->query('q');
         $model = self::cmsModel($path, is_string($query) ? $query : '', $input, self::cookieServices($input['shop']));
         if ($model === null) {
@@ -265,7 +271,7 @@ final class NativeShopPages
         // A business customer gets the project lists and, from the minimum amount, the quote request (on the API).
         $businessCustomer = $customer !== null && $buyer->isBusiness();
         $model = CartPageModel::of($priced, app(ShippingSettings::class)->config(), ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'paymentOptions' => CheckoutPage::paymentOptions($buyer->isBusiness()),
+            'paymentOptions' => $customer === null ? (CheckoutPage::onlineAvailable() ? ['online'] : []) : CheckoutPage::paymentOptions($customer['id'], $priced['cart']['totals']['incl_cents']),
             'quoteRequest' => $businessCustomer && $priced['quote_request'],
             'projectList' => $businessCustomer,
             'continuePath' => CartPageModel::lastListPath(ShopVisitor::cookie($request, 'aquatech_laatste_lijst')),
@@ -333,16 +339,27 @@ final class NativeShopPages
      * @param  Choice  $choice  The country, method and totals.
      * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again; null for the page itself.
      * @param  string  $rootPrefix  Extra steps up for relative links.
-     * @param  int  $status  The status of the answer (a refused form keeps its own).
+     * @param  array{postcode: string, street: string, city: string}|null  $known  The address the form starts with (customer card).
      * @return Response|null The page; null when it could not be drawn.
      */
-    public function checkout(Request $request, array $who, array $cart, array $choice, ?array $form, string $rootPrefix, int $status = 200): ?Response
+    public function checkout(Request $request, array $who, array $cart, array $choice, ?array $form, string $rootPrefix, ?array $known = null): ?Response
     {
         $started = hrtime(true);
         $input = $this->input($request);
-        $model = OrderPageModel::checkout($input, $cart, $choice, self::viewerOf($who), $who['payment_options'], $who['user'] === null, $form, (string) Str::uuid(), (string) (int) floor(microtime(true) * 1000));
+        $model = OrderPageModel::checkout($input, $cart, $choice, self::viewerOf($who), $who['payment_options'], $who['user'] === null, $form, (string) Str::uuid(), (string) (int) floor(microtime(true) * 1000), $who['payment_note']);
+        if (is_array($model['page'] ?? null)) {
+            // Which texts the customer agrees to; a tick for other texts does not count for these (Melding: TAK-0372).
+            $mark = ShopTermsVersions::mark($this->termsTexts($request));
+            $model['page']['termsVersion'] = $mark;
+            if ($form !== null && ($form['values']['termsVersion'] ?? '') !== $mark) {
+                $model['page']['terms'] = false;
+            }
+            if ($known !== null && is_array($model['page']['billing'] ?? null)) {
+                $model['page']['billing'] = [...$model['page']['billing'], ...$known];
+            }
+        }
 
-        return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started, $status);
+        return $this->draw($request, $model, 'Shop/OrderPage', $rootPrefix, $input['shop'], 'no-store', $started);
     }
 
     /**
@@ -646,7 +663,7 @@ final class NativeShopPages
         if ($first === 'pagina' && $count === 2) {
             $page = self::firstPage($pages, static fn (array $page): bool => ($page['slug'] ?? null) === $segments[1] && ShopKnowledge::typeOf($page) === 'informatie');
             // Without an own page a legal slug shows the default text (legalDefaults in storefront.js).
-            $page ??= $services !== null ? ShopLegalPages::page($segments[1], self::contactOf($input), $services) : null;
+            $page ??= $services !== null ? ShopLegalPages::page($segments[1], self::contactOf($input), $services, self::policyOf($input)) : null;
 
             return $page !== null ? CmsPageModel::content($page, $input) : null;
         }
@@ -701,8 +718,44 @@ final class NativeShopPages
             'clarity' => $flags['clarity'] !== '',
             'captcha' => $flags['captcha'] !== '',
             'guestOrders' => CheckoutPage::guestAllowed(),
-            'onlinePayment' => in_array('online', CheckoutPage::paymentOptions(false), true),
+            'onlinePayment' => CheckoutPage::onlineAvailable(),
         ];
+    }
+
+    /**
+     * Where the links about shipping, returns and withdrawal go (Melding: TAK-0372).
+     *
+     * @param  Input  $input  The page inputs.
+     * @return Policy
+     */
+    public static function policyOf(array $input): array
+    {
+        return ShopPolicyPage::of($input['content']['pages'], $input['today'], $input['shop']['coolingOffDays'] ?? ShopPolicyPage::DEFAULT_DAYS);
+    }
+
+    /**
+     * The terms, shipping and returns, withdrawal and privacy texts as the shop shows them now (Melding: TAK-0372), kept
+     * with an order as the version the customer agreed to.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @return list<array{slug: string, title: string, html: string}> A page that does not exist is left out.
+     */
+    public function termsTexts(Request $request): array
+    {
+        $input = $this->input($request);
+        $texts = [];
+        foreach (['algemene-voorwaarden', ShopPolicyPage::SLUG, 'herroepingsrecht', 'privacyverklaring'] as $slug) {
+            $page = self::firstPage($input['content']['pages'], static fn (array $page): bool => ($page['slug'] ?? null) === $slug && ShopKnowledge::typeOf($page) === 'informatie');
+            if ($slug === 'herroepingsrecht' && ShopPolicyPage::replacesWithdrawal(self::policyOf($input))) {
+                continue;
+            }
+            $page ??= ShopLegalPages::page($slug, self::contactOf($input), self::cookieServices($input['shop']), self::policyOf($input));
+            if ($page !== null) {
+                $texts[] = ['slug' => $slug, 'title' => JsValue::string($page['title'] ?? null), 'html' => ShopKnowledge::htmlOf($page)];
+            }
+        }
+
+        return $texts;
     }
 
     /**

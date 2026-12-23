@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { serve } from '@/__tests__/json-server'
+import { workOrderItem } from '@/__tests__/work-order-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import { pwaActions } from '../in-pwa'
 import { pwaRoutes } from '../router'
 import PwaInvoiceView from '../views/PwaInvoiceView.vue'
 import PwaInvoicesView from '../views/PwaInvoicesView.vue'
@@ -81,6 +84,55 @@ describe('PwaPlanningView', () => {
     expect(wrapper.text()).toContain('Piet')
     expect(wrapper.text()).toContain('Verzetten')
     expect(wrapper.text()).toContain('In te plannen')
+    vi.useRealTimers()
+  })
+})
+
+describe('PwaPlanningView with work of earlier days', () => {
+  it('shows an earlier work order only while it still runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-16T09:00:00Z'))
+    const { router } = await signIn(['mobiel.app', 'mobiel.planning'], {})
+    // The API gives everything that started in the 30 days before, because it may take several days.
+    serve({ 'GET /api/workorders': (call) => ({
+      data: call.path.includes('from=') ? [
+        workOrderItem({ customer_name: 'Klant van gisteren', planned_date: '2026-12-15', days: 1 }),
+        workOrderItem({ id: noteId, customer_name: 'Klant van drie dagen', planned_date: '2026-12-15', days: 3 }),
+      ] : [], total: 2, page: 1, per_page: 500,
+    }) })
+    const wrapper = mount(PwaPlanningView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Klant van drie dagen')
+    expect(wrapper.text()).not.toContain('Klant van gisteren')
+    vi.useRealTimers()
+  })
+})
+
+describe('PwaPlanningView after quick browsing', () => {
+  it('ignores the slow answer of a day the user already left (Melding: TAK-0393)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T09:00:00Z'))
+    const { router } = await signIn(['mobiel.app', 'mobiel.planning'], {})
+    const answers: (() => void)[] = []
+    serve({ 'GET /api/workorders': (call) => {
+      const from = /from=([\d-]+)/.exec(call.path)?.[1] ?? ''
+      const body = { data: from === '' ? [] : [workOrderItem({ customer_name: `Klant ${from}`, planned_date: from })], total: 1, page: 1, per_page: 500 }
+      return from === '' || from === '2026-12-14' ? body : new Promise((resolve) => { answers.push(() => { resolve(body) }) })
+    } })
+    const wrapper = mount(PwaPlanningView, { global: { plugins: [router] } })
+    await flushPromises()
+    const next = () => { pwaActions.value.find((action) => action.label === 'Volgende')?.run?.() }
+    next()
+    await flushPromises()
+    next()
+    await flushPromises()
+    expect(answers).toHaveLength(2)
+    answers[1]?.()
+    await flushPromises()
+    answers[0]?.()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Klant 2026-12-16')
+    expect(wrapper.text()).not.toContain('Klant 2026-12-15')
     vi.useRealTimers()
   })
 })

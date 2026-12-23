@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
@@ -33,7 +33,9 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { can } from '@/session'
+import { createAttempt } from '@/utils/attempt'
 import { formatCents } from '@/utils/money'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { formatQuantity } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
@@ -60,12 +62,16 @@ const prices = ref<Record<string, string>>({})
 const loading = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
-const preview = ref<CountImportPreview | null>(null)
+/** The last check and the input it belongs to: other input makes it void, so nothing unchecked is ever booked. */
+const checked = ref<{ input: string; result: CountImportPreview } | null>(null)
 const done = ref<BookingDone | null>(null)
-// Key of the booking attempt that is running or broke: sending it again books no article twice (TAK-0333).
-let batchKey: string | null = null
+// Key of the booking attempt that is running or broke: sending the same input again books no article twice (TAK-0333).
+const attempt = createAttempt()
 const skipErrors = ref(false)
 const file = ref<File | null>(null)
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+/** Every chosen file is new input, also one with the same name. */
+let fileNumber = 0
 
 const supplierOptions = computed(() => [{ value: '', label: 'Alle' }, ...suppliers.value.map((item) => ({ value: item.id, label: item.name }))])
 const reasonOptions = computed(() => [{ value: '', label: 'Kies een reden…' }, ...WRITE_OFF_REASONS.map((item) => ({ value: item, label: item }))])
@@ -95,15 +101,19 @@ const filled = computed(() => lines.value.filter((line) => (quantities.value[lin
 const filledTotal = computed(() => filled.value.reduce((sum, line) => sum + toNumber(quantities.value[line.article_id] ?? ''), 0))
 
 function toNumber(text: string): number {
-  const value = Number(text.trim().replace(',', '.'))
-  return Number.isFinite(value) ? value : 0
+  return Number(readNumber(text) ?? 0)
+}
+
+/** Whether a typed quantity or price cannot be read; such a line is never sent. */
+function unreadable(text: string | undefined): boolean {
+  return readNumber(text ?? '') === undefined
 }
 
 /** The stock after booking, for the column "Na boeken" (a plain sum of quantities; amounts come from the check). */
 function after(line: BookLine): string {
   const typed = (quantities.value[line.article_id] ?? '').trim()
   if (typed === '') return ''
-  const stock = toNumber(line.on_hand)
+  const stock = Number(line.on_hand)
   const amount = toNumber(typed)
   const result = kind.value === 'ontvangst' ? stock + amount : kind.value === 'afboeken' ? stock - amount : amount
   return formatQuantity(String(Math.round(result * 10000) / 10000))
@@ -133,7 +143,7 @@ let loadNumber = 0
 
 async function load(): Promise<void> {
   const current = ++loadNumber
-  preview.value = null
+  checked.value = null
   done.value = null
   if (!hasFilter.value) {
     lines.value = []
@@ -190,26 +200,50 @@ function options(): BookOptions {
 function rows(): BookRowInput[] {
   return filled.value.map((line) => ({
     code: line.code,
-    quantity: (quantities.value[line.article_id] ?? '').trim(),
-    cost_price: showsPrice.value ? (prices.value[line.article_id] ?? '').trim() : '',
+    quantity: readNumber(quantities.value[line.article_id] ?? '') ?? '',
+    cost_price: showsPrice.value ? (readNumber(prices.value[line.article_id] ?? '') ?? '') : '',
   }))
 }
 
-function check(): Promise<void> {
-  return run(async () => {
+/** What a check is about: kind, reason and the lines or the file. */
+const checkInput = computed(() => JSON.stringify([kind.value, reason.value, file.value === null ? rows() : fileNumber]))
+const preview = computed(() => (checked.value?.input === checkInput.value ? checked.value.result : null))
+
+/** Names the first line with a number that cannot be read; true when there is one, so nothing is sent. */
+function refused(): boolean {
+  const wrongLine = file.value === null ? filled.value.find((line) => unreadable(quantities.value[line.article_id]) || (showsPrice.value && unreadable(prices.value[line.article_id]))) : undefined
+  if (wrongLine === undefined) return false
+  error.value = `${wrongLine.code}: ${UNREADABLE_NUMBER}`
+  return true
+}
+
+async function check(): Promise<void> {
+  if (refused()) return
+  await run(async () => {
     done.value = null
-    preview.value = await (file.value === null ? previewBooking(rows(), options()) : previewBookingFile(file.value, options()))
+    const input = checkInput.value
+    const result = await (file.value === null ? previewBooking(rows(), options()) : previewBookingFile(file.value, options()))
+    checked.value = { input, result }
   })
 }
 
-function book(): Promise<void> {
-  return run(async () => {
+async function book(): Promise<void> {
+  if (refused()) return
+  await run(async () => {
     const chosen = file.value
-    batchKey ??= crypto.randomUUID()
-    const input = { ...options(), batch: batchKey }
-    const result = chosen === null ? await applyBooking(rows(), input) : await applyBookingFile(chosen, input, skipErrors.value)
-    batchKey = null
-    file.value = null
+    const input = { ...options(), batch: attempt.keyFor([checkInput.value, note.value.trim()]) }
+    let result: BookingDone
+    try {
+      result = chosen === null ? await applyBooking(rows(), input) : await applyBookingFile(chosen, input, skipErrors.value)
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 0) {
+        error.value = 'De server is niet bereikbaar. Misschien is er al geboekt: klik nog eens op Boeken zonder iets te wijzigen, dan wordt niets dubbel geboekt.'
+        return
+      }
+      throw caught
+    }
+    attempt.done()
+    clearFile()
     await load()
     done.value = result
   })
@@ -222,9 +256,18 @@ function download(): Promise<void> {
   })
 }
 
+/** Lets go of the file; the field is emptied too, so the same file can be chosen again after a correction. */
+function clearFile(): void {
+  file.value = null
+  if (fileInput.value !== null) fileInput.value.value = ''
+}
+
 function pick(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
-  preview.value = null
+  const chosen = (event.target as HTMLInputElement).files?.[0]
+  if (chosen === undefined) return
+  fileNumber += 1
+  file.value = chosen
+  skipErrors.value = false
   done.value = null
   error.value = null
 }
@@ -250,6 +293,43 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
   />
 
   <div class="stack">
+    <div class="excel">
+      <div class="excel__buttons">
+        <UiButton
+          :disabled="busy"
+          data-test="book-upload"
+          @click="fileInput?.click()"
+        >
+          Excel inlezen
+        </UiButton>
+        <UiButton
+          :busy="busy"
+          :disabled="!hasFilter || lines.length === 0"
+          data-test="book-download"
+          @click="download"
+        >
+          Excel downloaden
+        </UiButton>
+        <input
+          ref="fileInput"
+          hidden
+          data-test="book-file"
+          type="file"
+          aria-label="Ingevuld Excel-bestand"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          @change="pick"
+        >
+      </div>
+      <p class="sub">
+        <template v-if="lines.length === 0">
+          Downloaden kan zodra je een categorie of leverancier kiest. Een ingevuld bestand inlezen kan meteen.
+        </template>
+        <template v-else>
+          Vul het gedownloade bestand in en lees het weer in. Daarin kun je ook {{ seesCost ? 'Fabrikantcode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad' }} aanpassen; een lege cel verandert niets.
+        </template>
+      </p>
+    </div>
+
     <UiAlert
       v-if="error"
       tone="error"
@@ -334,24 +414,18 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
     </UiCard>
 
     <UiCard>
-      <div class="head">
-        <h2 class="title">
-          2. Aantallen invullen
-        </h2>
-        <div class="head__actions">
-          <UiButton
-            :busy="busy"
-            :disabled="!hasFilter || lines.length === 0"
-            data-test="book-download"
-            @click="download"
-          >
-            Excel downloaden
-          </UiButton>
-        </div>
-      </div>
+      <h2 class="title">
+        {{ file === null ? '2. Aantallen invullen' : '2. Excel-bestand' }}
+      </h2>
 
       <p
-        v-if="!hasFilter"
+        v-if="file !== null"
+        class="sub"
+      >
+        De aantallen komen uit het bestand. Kies hierboven de soort boeking en klik op Controleren.
+      </p>
+      <p
+        v-else-if="!hasFilter"
         class="sub"
       >
         Kies een categorie of leverancier om de artikelen te tonen.
@@ -462,6 +536,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
                   class="cell"
                   inputmode="decimal"
                   :aria-label="`Aantal voor ${line.code}`"
+                  :aria-invalid="unreadable(quantities[line.article_id]) ? 'true' : undefined"
                   :data-test="`qty-${line.code}`"
                 >
               </td>
@@ -474,6 +549,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
                   class="cell"
                   inputmode="decimal"
                   :aria-label="`Inkoopprijs voor ${line.code}`"
+                  :aria-invalid="unreadable(prices[line.article_id]) ? 'true' : undefined"
                 >
               </td>
               <td
@@ -496,7 +572,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         </table>
       </div>
       <p
-        v-if="lines.length > 0"
+        v-if="file === null && lines.length > 0"
         class="sub"
       >
         Een leeg Aantal wordt overgeslagen.
@@ -506,27 +582,6 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         </template>
       </p>
 
-      <div
-        v-if="lines.length > 0"
-        class="excel"
-      >
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Of: ingevuld Excel-bestand inlezen"
-          :hint="`Het bestand dat je hierboven downloadt, ingevuld. Daarin kun je ook ${seesCost ? 'Fabrikantcode, Minimum, Maximum voorraad en Bestellen per' : 'Minimum en Maximum voorraad'} aanpassen; een lege cel verandert niets.`"
-        >
-          <input
-            :id="id"
-            class="file"
-            data-test="book-file"
-            type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            :aria-describedby="describedBy"
-            @change="pick"
-          >
-        </UiField>
-      </div>
-
       <div class="foot">
         <span
           class="sub"
@@ -535,6 +590,14 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           <template v-if="file !== null">Bestand gekozen: {{ file.name }}</template>
           <template v-else>{{ filled.length }} regels ingevuld, {{ formatQuantity(String(Math.round(filledTotal * 10000) / 10000)) }} stuks</template>
         </span>
+        <UiButton
+          v-if="file !== null"
+          :disabled="busy"
+          data-test="book-file-clear"
+          @click="clearFile"
+        >
+          Bestand weghalen
+        </UiButton>
         <UiButton
           variant="primary"
           :busy="busy"
@@ -647,7 +710,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           >
           Artikelen met fouten overslaan
         </label>
-        <UiButton @click="preview = null">
+        <UiButton @click="checked = null">
           Annuleren
         </UiButton>
         <UiButton
@@ -675,11 +738,18 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
   font-size: 1.125rem;
 }
 
-.head {
+.excel {
+  display: grid;
+  gap: 4px;
+}
+
+.excel .sub {
+  margin: 0;
+}
+
+.excel__buttons {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 
@@ -731,15 +801,8 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
   text-align: right;
 }
 
-.excel {
-  margin-top: 16px;
-}
-
-.file {
-  box-sizing: border-box;
-  max-width: 100%;
-  min-height: var(--target-min);
-  padding: 8px 0;
+.cell[aria-invalid='true'] {
+  border-color: var(--color-danger);
 }
 
 .foot {

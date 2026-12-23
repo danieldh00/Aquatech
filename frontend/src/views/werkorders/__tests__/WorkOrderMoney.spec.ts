@@ -9,6 +9,7 @@ import { refreshSession, resetSessionForTests } from '@/session'
 import ProjectResultatenView from '../ProjectResultatenView.vue'
 import WerkorderNacalculatie from '../WerkorderNacalculatie.vue'
 import WerkorderView from '../WerkorderView.vue'
+import WorkOrderArticleSearch from '../WorkOrderArticleSearch.vue'
 import WorkOrderExtrasCard from '../WorkOrderExtrasCard.vue'
 
 /** The money screens of a work order (ADR 0170): Meerwerk, nacalculatie, the source of a new one and the result per project. */
@@ -41,7 +42,7 @@ const costing = {
 
 const extra = {
   id: EXTRA, kind: 'artikel', status: 'concept', status_label: 'Concept', article_id: ARTICLE, code: 'KBI.20.12', description: 'Knie', unit: 'st', quantity_hundredths: 100,
-  created_by_name: 'Installateur', created_at: '2026-12-22T09:00:00Z', submitted_at: null, invoiced: false, editable: true, article_price_cents: 250, article_amount_cents: 250,
+  created_by_name: 'Installateur', created_at: '2026-12-22T09:00:00Z', submitted_at: null, invoiced: false, to_bill: false, editable: true, article_price_cents: 250, article_amount_cents: 250,
 }
 const installerBlock = { data: [extra], article_amount_cents: 250, can_edit: true, can_decide: false }
 const officeBlock = {
@@ -124,6 +125,27 @@ describe('money of a work order', () => {
     // Once for the price that was saved on leaving the field, once for the approval.
     expect(calls.map((call) => call.method)).toEqual(['GET', 'POST', 'POST'])
     expect(wrapper.emitted('changed')).toHaveLength(2)
+  })
+
+  it('ticks a line the administrator adds after the job, and bills it with the quantity filled in afterwards', async () => {
+    const approved = { ...officeBlock.data[0], status: 'goedgekeurd', status_label: 'Goedgekeurd', to_bill: true }
+    const changed = { ...officeBlock, data: [{ ...approved, quantity_hundredths: 1000 }] }
+    const calls = stub({
+      [`GET /api/workorders/${ID}/extras`]: [200, { ...officeBlock, data: [] }],
+      [`POST /api/workorders/${ID}/extras`]: [201, { ...officeBlock, data: [approved] }],
+      [`POST /api/workorders/${ID}/extras/decide`]: [200, changed],
+    })
+    const wrapper = mount(WorkOrderExtrasCard, { attachTo: document.body, props: { workOrder: parsed() } })
+    await flushPromises()
+    wrapper.getComponent(WorkOrderArticleSearch).vm.$emit('pick', { id: ARTICLE, code: 'KBI.20.12', name: 'Knie', unit: 'st', article_price_cents: 250, free: '5' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nog niet op de factuur')
+    await wrapper.get('input[aria-label="Aantal Knie"]').setValue('10')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(true)
+    await wrapper.findAll('button').find((button) => button.text() === 'Goedkeuren, op de factuur')?.trigger('click')
+    await flushPromises()
+    expect(calls[calls.length - 1]?.body).toEqual({ decision: 'goedkeuren', lines: [{ id: EXTRA, quantity_hundredths: 1000, unit_price_cents: 250 }] })
   })
 
   it('keeps a line unticked, and what was typed elsewhere, when another line is saved', async () => {
@@ -230,12 +252,19 @@ describe('money of a work order', () => {
   })
 
   it('groups the result per project with a subtotal and a total', async () => {
-    const totals = { revenue_cents: 12000, cost_cents: 6400, materials_cents: 400, labour_cents: 6000, other_cents: 0, planned_cost_cents: 6400, margin_cents: 5600, margin_bp: 4667 }
+    const totals = { revenue_cents: 12000, cost_cents: 6400, materials_cents: 400, labour_cents: 6000, other_cents: 0, planned_cost_cents: 6400, margin_cents: 5600, margin_bp: 4667, own_hours_hundredths: 4800, margin_per_own_hour_cents: 3125 }
     const row = { ...totals, id: ID, number: 'WO-2026-0001', title: 'Reparatie', customer_name: 'Jan Tuin', completed_on: '2026-12-20', status: 'definitief', complete: true, revenue_source: 'offerte' }
+    const second = { ...row, id: EXTRA, number: 'WO-2026-0002', own_hours_hundredths: 0, margin_per_own_hour_cents: null }
+    let chosen: { id: string; name: string } | null = null
     const calls = stub({})
-    vi.stubGlobal('fetch', (input: string) => {
-      calls.push({ method: 'GET', path: input, body: null })
-      return Promise.resolve(new Response(JSON.stringify({ groups: [{ key: 'offerte:1', label: 'Offerte O-1', customer_name: 'Jan Tuin', rows: [row, { ...row, id: EXTRA, number: 'WO-2026-0002' }], totals }], totals, count: 2, truncated: false }), { headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? 'GET', path: input, body: typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : null })
+      if (input === '/api/workorder-staff') return Promise.resolve(new Response(JSON.stringify({ data: [{ id: owner.id, name: 'Eigenaar' }] })))
+      if (init?.method === 'PUT') {
+        chosen = { id: owner.id, name: 'Eigenaar' }
+        return Promise.resolve(new Response(JSON.stringify({ owner: chosen })))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ groups: [{ key: 'offerte:1', label: 'Offerte O-1', customer_name: 'Jan Tuin', rows: [row, second], totals }], totals, count: 2, truncated: false, owner: chosen }), { headers: { 'Content-Type': 'application/json' } }))
     })
     const wrapper = mount(ProjectResultatenView, { attachTo: document.body, global: { plugins: [await router('/werkorders')] } })
     await flushPromises()
@@ -243,5 +272,48 @@ describe('money of a work order', () => {
     expect(wrapper.text()).toContain('Subtotaal Offerte O-1')
     expect(wrapper.get('tbody a').attributes('href')).toBe(`/werkorders/${ID}`)
     expect(calls[0]?.path).toContain('from=')
+
+    // Margin per own hour (Melding: TAK-0403): a dash without own hours, and choosing the owner reads the report again.
+    const lastCells = () => wrapper.findAll('tbody tr').map((line) => line.get('td:last-child').text().replace(/\s+/g, ' '))
+    expect(lastCells()[0]).toContain('31,25')
+    expect(lastCells()[0]).toContain('48 uur')
+    expect(lastCells()[1]).toBe('–')
+    expect(lastCells()[3]).toContain('31,25')
+    expect(wrapper.text()).toContain('Kies bij "Eigen uren van" wie de eigenaar is')
+    await wrapper.findAll('select')[2]?.setValue(owner.id)
+    await flushPromises()
+    expect(calls.find((call) => call.method === 'PUT')).toMatchObject({ path: '/api/workorders-results/owner', body: { user_id: owner.id } })
+    expect(calls.filter((call) => call.path.startsWith('/api/workorders-results?'))).toHaveLength(2)
+    expect(wrapper.text()).toContain('per uur van Eigenaar')
+  })
+
+  it('refuses to save a plan with a number it cannot read, and reads "1.250" as a thousand', async () => {
+    const step = { id: 's1', phase: 'uitvoering', title: 'Graven', details: '', hours: 3, actual_hours: null, done: false }
+    const material = { id: 'm1', article_id: null, code: 'KBI', description: 'Zand', quantity_hundredths: 400, unit: 'kg', picked: false }
+    const open = { ...workOrder, status: 'gepland', status_label: 'Gepland', data: { ...workOrder.data, steps: [step], materials: [material] } }
+    const calls = stub({
+      [`GET /api/workorders/${ID}`]: [200, open],
+      'GET /api/workorder-staff': [200, { data: [] }],
+      [`PUT /api/workorders/${ID}`]: [200, { ...open, revision: 2 }],
+    })
+    const puts = () => calls.filter((call) => call.method === 'PUT')
+    const wrapper = mount(WerkorderView, { attachTo: document.body, global: { plugins: [await router(`/werkorders/${ID}`)] } })
+    await flushPromises()
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Opslaan')
+    await wrapper.get('input[aria-label="Geplande uren"]').setValue('drie')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(puts()).toHaveLength(0)
+    expect(wrapper.text()).toContain('Geen geldig getal')
+
+    // The "0" of "0,5" stays in the field while typing.
+    const planned = wrapper.get<HTMLInputElement>('input[aria-label="Geplande uren"]')
+    await planned.setValue('0')
+    expect(planned.element.value).toBe('0')
+    await planned.setValue('2,5')
+    await wrapper.get('input[aria-label="Aantal"]').setValue('1.250')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(puts()[0]?.body).toMatchObject({ data: { steps: [{ hours: 2.5 }], materials: [{ quantity_hundredths: 125000 }] } })
   })
 })

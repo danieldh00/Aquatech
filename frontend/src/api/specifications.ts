@@ -1,5 +1,7 @@
 import * as z from 'zod/mini'
 
+import { readNumber } from '@/utils/number-input'
+
 import { api, type ApiClient } from './http'
 import { record } from './record'
 
@@ -177,7 +179,7 @@ export function isHorsepower(attribute: Pick<SpecAttribute, 'type' | 'unit'>): b
 
 /** Horsepower from kilowatt, two decimals, Dutch comma; empty for text that is not a number. */
 export function horsepowerFromKw(kwText: string): string {
-  const kw = Number(kwText.trim().replace(/\./g, '').replace(',', '.'))
-  if (kwText.trim() === '' || !Number.isFinite(kw)) return ''
-  return (Math.round(kw * 1.36 * 100) / 100).toString().replace('.', ',')
+  const kw = readNumber(kwText)
+  if (kw === null || kw === undefined) return ''
+  return (Math.round(Number(kw) * 1.36 * 100) / 100).toString().replace('.', ',')
 }

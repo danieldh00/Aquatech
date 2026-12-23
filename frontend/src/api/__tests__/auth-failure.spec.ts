@@ -62,4 +62,12 @@ describe('auth failure handler', () => {
     const client = createApiClient({ readCookies: () => '', fetcher: routeFetcher({ 'GET /api/x': [401, {}] }) })
     await expect(client.request('/api/x')).rejects.toThrow()
   })
+
+  it('reports that a new password is needed on a 403 with code password_change_required, with the message of the server', async () => {
+    const { client, handler } = clientWith({
+      'GET /api/projects': [403, { message: 'Kies eerst een nieuw wachtwoord via Beveiliging in het menu.', code: 'password_change_required' }],
+    })
+    await expect(client.request('/api/projects')).rejects.toMatchObject({ status: 403, code: 'password_change_required', userMessage: 'Kies eerst een nieuw wachtwoord via Beveiliging in het menu.' })
+    expect(handler).toHaveBeenCalledWith('password-change-required')
+  })
 })

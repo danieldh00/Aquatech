@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 
+import { ApiError, PASSWORD_CHANGE_REQUIRED } from '@/api/errors'
 import { fetchProfile, saveProfile, type Profile } from '@/api/profile'
 import OtherSessions from '@/components/security/OtherSessions.vue'
 import PasswordChange from '@/components/security/PasswordChange.vue'
@@ -30,6 +31,8 @@ const savedProfile = ref<Profile | null>(null)
 const original = ref('')
 const loading = ref(true)
 const loadError = ref<string | null>(null)
+/** An administrator made or reset this account: the server refuses everything until there is an own password. */
+const passwordRequired = ref(false)
 const notice = ref<string | null>(null)
 const prefsNotice = ref<string | null>(null)
 const saving = useSubmit()
@@ -72,8 +75,10 @@ async function loadProfile(): Promise<void> {
     const profile = await fetchProfile()
     applyProfile(profile)
     loadError.value = null
-  } catch {
-    loadError.value = 'Je profiel kon niet worden geladen.'
+    passwordRequired.value = false
+  } catch (error) {
+    passwordRequired.value = error instanceof ApiError && error.code === PASSWORD_CHANGE_REQUIRED
+    if (!passwordRequired.value) loadError.value = 'Je profiel kon niet worden geladen.'
   } finally {
     loading.value = false
   }
@@ -116,6 +121,11 @@ async function submitPrefs(): Promise<void> {
   if (ok) prefsNotice.value = 'Je voorkeuren zijn opgeslagen.'
 }
 
+/** With the first own password the server opens the rest of the app: load what it refused before. */
+async function onPasswordChanged(): Promise<void> {
+  if (passwordRequired.value) await loadProfile()
+}
+
 /** After a 2FA change the session must reflect it, otherwise the guard keeps the owner on the security page. */
 async function onSecurityChanged(): Promise<void> {
   await security.run(async () => {
@@ -126,12 +136,21 @@ async function onSecurityChanged(): Promise<void> {
 </script>
 
 <template>
-  <div class="profile">
+  <div
+    class="profile"
+    :class="{ 'profile--first-password': passwordRequired }"
+  >
     <UiPageHeader
       title="Mijn profiel"
       subtitle="Je eigen gegevens, voorkeuren en wachtwoord."
     />
 
+    <UiAlert
+      v-if="passwordRequired"
+      tone="warning"
+    >
+      Kies eerst een eigen wachtwoord. Daarna werkt de rest van de app. Vul bij Huidig wachtwoord het wachtwoord in waarmee je net hebt ingelogd.
+    </UiAlert>
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -152,7 +171,7 @@ async function onSecurityChanged(): Promise<void> {
     </UiAlert>
 
     <div class="grid">
-      <template v-if="!loading && !loadError && twoFactorEnabled">
+      <template v-if="!loading && !loadError && !passwordRequired && twoFactorEnabled">
         <form
           class="cell"
           novalidate
@@ -306,10 +325,13 @@ async function onSecurityChanged(): Promise<void> {
           </UiCard>
         </form>
 
-        <div class="cell">
-          <PasswordChange />
-        </div>
       </template>
+      <div
+        v-if="!loading && !loadError && twoFactorEnabled"
+        class="cell"
+      >
+        <PasswordChange @changed="onPasswordChanged" />
+      </div>
       <div class="cell">
         <TwoFactorSetup
           :enabled="twoFactorEnabled"
@@ -318,7 +340,7 @@ async function onSecurityChanged(): Promise<void> {
         />
       </div>
       <div
-        v-if="twoFactorEnabled"
+        v-if="twoFactorEnabled && !passwordRequired"
         class="cell wide"
       >
         <OtherSessions />
@@ -332,6 +354,14 @@ async function onSecurityChanged(): Promise<void> {
 .profile {
   max-width: 860px;
   margin: 0 auto;
+}
+/* A notice above the cards keeps the same distance as the cards keep from each other. */
+.profile > .ui-alert {
+  margin-bottom: 16px;
+}
+/* With only the two security cards on the page there is no row of buttons to line up with: they follow the fields. */
+.profile--first-password :deep(.off .actions) {
+  margin-top: 0;
 }
 .grid {
   display: grid;
@@ -364,7 +394,7 @@ async function onSecurityChanged(): Promise<void> {
   font-size: 17px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--color-primary-dark, var(--color-primary));
+  color: var(--color-primary-dark, var(--color-accent));
 }
 .cell > :deep(.ui-card) .ui-card__head {
   justify-content: flex-start;

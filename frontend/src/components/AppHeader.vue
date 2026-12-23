@@ -3,10 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect, type Com
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
-import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
+import { clearTasks, openTasks, refreshTasks, taskTotal } from '@/api/tasks'
 import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
-import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
-import { can, moduleOn, session, signOut, TASK_RIGHTS } from '@/session'
+import { blocksOf, navigation, TASK_RIGHTS, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
+import { isGuideFor } from '@/guide-screens'
+import { can, moduleOn, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
 import NavLink from './NavLink.vue'
@@ -96,6 +97,7 @@ function isCurrent(item: NavItem): boolean {
 /** Trail to the open screen (group > sub-heading > page > record), shown in the top bar; empty on the overview. */
 const crumbs = computed<Crumb[]>(() => {
   if (customerOnly.value) return [{ label: 'Mijn portaal' }]
+  if (route.name === 'guides') return [{ label: 'Handleidingen' }]
   const trail = route.path.startsWith('/beheer') ? currentBeheerTrail.value : null
   if (trail !== null) {
     return [{ label: 'Beheer', to: { name: 'plan-requests' } }, { label: trail.group }, { label: trail.page }]
@@ -196,15 +198,24 @@ function taskRoute(task: { count: number; route: string; items: readonly { route
   return task.count === 1 && task.items[0] ? task.items[0].route : task.route
 }
 
-onMounted(() => {
-  document.addEventListener('keydown', onKeydown)
-  document.addEventListener('click', onDocumentClick)
-  if (showBell.value) {
+// The header stays mounted from the sign-in page on: the bell follows the user who signs in, and another user starts empty.
+watch(
+  () => (showBell.value ? (session.user?.id ?? null) : null),
+  (userId) => {
+    clearInterval(bellTimer)
+    clearTasks()
+    if (userId === null) return
     void refreshTasks()
     bellTimer = setInterval(() => {
       if (document.visibilityState === 'visible') void refreshTasks()
     }, 3 * 60 * 1000)
-  }
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  document.addEventListener('click', onDocumentClick)
 })
 onBeforeUnmount(() => {
   clearInterval(bellTimer)
@@ -220,6 +231,11 @@ const initials = computed(() => {
   const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : ''
   return (first + last).toUpperCase()
 })
+
+/** Test environment only (Melding: TAK-0401): the button to the guides, marked with the number for the open screen. */
+const guides = computed(() => session.user?.guides ?? [])
+const guidesHere = computed(() => guides.value.filter((screens) => isGuideFor(screens, route.path)).length)
+const guidesTitle = computed(() => (guidesHere.value > 0 ? `Handleidingen bij dit scherm: ${String(guidesHere.value)}` : 'Handleidingen'))
 
 const roleLabel = computed(() => (session.user?.role?.name ?? '').toLowerCase())
 const newsUnread = computed(() => session.user?.news_unread ?? 0)
@@ -293,6 +309,34 @@ async function onSignOut(): Promise<void> {
         v-if="signedIn"
         class="account"
       >
+        <RouterLink
+          v-if="guides.length > 0"
+          class="bell-btn"
+          :to="{ name: 'guides', query: guidesHere > 0 ? { scherm: route.path } : {} }"
+          :title="guidesTitle"
+          :aria-label="guidesTitle"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-layout-ignore
+          >
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.7M12 17h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"
+            />
+          </svg>
+          <span
+            v-if="guidesHere > 0"
+            class="bell-count"
+          >{{ guidesHere }}</span>
+        </RouterLink>
         <div
           v-if="showBell"
           class="bell-menu"

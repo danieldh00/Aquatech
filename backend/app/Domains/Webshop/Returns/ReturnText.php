@@ -12,7 +12,7 @@ use App\Domains\Mail\MailTexts;
  * and the customer's explanation, the return address, and on completion the credit note.
  * `tests/Unit/Pariteit/RetourmailTest.php` holds it to the old output.
  *
- * @phpstan-type MailedReturn array{number: string, status: string, order_number: string, name: string, email: string, reason: string, note: ?string, decision_note: ?string, lines: list<array{code: string, name: string, requested_qty: int, qty: int}>, return_address: string, credit: array{number: string, status: string}|null}
+ * @phpstan-type MailedReturn array{number: string, status: string, order_number: string, name: string, email: string, reason: string, note: ?string, decision_note: ?string, lines: list<array{code: string, name: string, requested_qty: int, qty: int}>, return_address: string, credit: array{number: string, status: string, several?: bool}|null}
  */
 final class ReturnText
 {
@@ -51,7 +51,9 @@ final class ReturnText
             'instructie' => $instruction,
             'reden' => $decision,
             'afhandeling' => 'We hebben de artikelen van je retour ontvangen.'.($credit !== null
-                ? ' Je creditnota '.$credit['number'].' is aangemaakt'.($credit['status'] === 'concept' ? ' en volgt zo snel mogelijk' : ' en komt apart in je mailbox').'.'
+                ? ($credit['several'] ?? false
+                    ? ' Je creditnota\'s '.$credit['number'].' zijn aangemaakt'.($credit['status'] === 'concept' ? ' en volgen zo snel mogelijk' : ' en komen apart in je mailbox').'.'
+                    : ' Je creditnota '.$credit['number'].' is aangemaakt'.($credit['status'] === 'concept' ? ' en volgt zo snel mogelijk' : ' en komt apart in je mailbox').'.')
                 : ' Je ontvangt de creditnota van ons.'),
         ];
 

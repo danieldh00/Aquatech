@@ -97,6 +97,12 @@ final class WinkelmodellenTest extends TestCase
         foreach ($this->golden['catalogues'] as $index => $case) {
             $catalogue = ShopCatalogue::build($case['feed'], $this->golden['trees'][$case['menu']]);
             foreach ((array) $this->expected('catalogues', $index, 'catalogue') as $key => $expected) {
+                if ($key === 'featured') {
+                    // Deliberately different: the old shop chose these before the pictures were in, so it never had any (ShopFeaturedProductsTest).
+                    $this->assertSame([], $expected);
+
+                    continue;
+                }
                 // The discounts are a map from code to percentage (a Map in the old shop): empty is an empty map.
                 $actual = $key === 'discountByCode' ? (object) $catalogue[$key] : $catalogue[$key] ?? null;
                 $this->assertSame(self::canonical($expected), self::canonical($actual), "case {$index} {$key}");
@@ -136,6 +142,8 @@ final class WinkelmodellenTest extends TestCase
         foreach ($this->golden['cmsCases'] as $index => $case) {
             $content = ShopPublicContent::from([...$case['api'], 'menu' => $this->golden['menus'][$case['menu']]]);
             $catalogue = ShopCatalogue::build($this->golden['cmsFeeds'][$case['feed']], $content['tree']);
+            // The old shop never had featured products (see the catalogue test); the rest of the home page is the same.
+            $catalogue['featured'] = [];
             /** @var list<array<string, mixed>> $groups */
             $groups = $catalogue['groups'];
             $input = [

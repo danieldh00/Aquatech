@@ -2,6 +2,7 @@
 
 namespace App\Domains\WorkOrders\Http;
 
+use App\Domains\Quotes\Quote;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,6 +29,7 @@ final class ListWorkOrdersRequest extends FormRequest
             'unplanned' => ['nullable', 'boolean'],
             'unlinked' => ['nullable', 'boolean'],
             'archief' => ['nullable', Rule::in(['verberg', 'toon', 'alleen'])],
+            'sales_kind' => ['nullable', 'string', Rule::in(array_keys(Quote::KINDS))],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:500'],
         ];

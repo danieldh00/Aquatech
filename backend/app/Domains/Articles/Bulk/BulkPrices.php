@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Bulk;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\PriceSettings;
@@ -26,21 +27,25 @@ final class BulkPrices
     /** At most this many rows in the preview; the counts cover all articles. */
     public const int PREVIEW_ROWS = 200;
 
-    public function __construct(private readonly PriceFactors $factors, private readonly ArticleCostChanges $costChanges) {}
+    public function __construct(private readonly PriceFactors $factors, private readonly ArticleCostChanges $costChanges, private readonly Compositions $compositions) {}
 
     /**
      * What happens to each article. `patch` holds the columns that change; `skip` is the reason an article stays as it is.
      *
      * @param  list<string>  $ids
      * @param  array{cost?: array{mode: string, unit: string, value: string}, sale?: array{mode: string, unit: string, value: string}, factor?: array{mode: string, unit: string, value: string}}  $changes
+     * @param  string|null  $costEffectiveOn  Y-m-d; with a later date the sale price is still based on the current purchase price
      * @return list<array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}>
      */
-    public function plan(array $ids, array $changes): array
+    public function plan(array $ids, array $changes, ?string $costEffectiveOn = null): array
     {
+        $costLater = self::isLater($costEffectiveOn);
         $articles = Article::query()
             ->select(['id', 'code', 'name', 'is_group', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_mode', 'price_factor', 'archived_at'])
             ->whereIn('id', $ids)->get()->keyBy('id');
         $current = $this->factors->forArticles($articles->all());
+
+        $composed = isset($changes['cost']) ? $this->compositions->partsOf($ids) : [];
 
         $plans = [];
         foreach ($ids as $id) {
@@ -51,9 +56,9 @@ final class BulkPrices
             $factorNow = $article->price_mode === Article::PRICE_FACTOR ? ($article->price_factor ?? $current[$id]['factor']) : null;
             $before = ['cost' => $article->cost_price_cents, 'sale' => $article->sale_price_cents, 'factor' => $factorNow];
             $plan = ['article' => $article, 'before' => $before, 'after' => $before, 'patch' => [], 'skip' => null];
-            $plan['skip'] = $this->skipReason($article);
+            $plan['skip'] = $this->skipReason($article) ?? (isset($composed[$id]) ? ArticleText::get('bulkprice_composed') : null);
             if ($plan['skip'] === null) {
-                $plan = $this->apply($plan, $changes, $current[$id]['factor']);
+                $plan = $this->change($plan, $changes, $current[$id]['factor'], $costLater);
             }
             $plans[] = $plan;
         }
@@ -103,6 +108,38 @@ final class BulkPrices
         });
 
         return count($changed);
+    }
+
+    /**
+     * Applies the change to the prices as they are now, unless they differ from the ones in the preview. A repeat of a
+     * request whose answer got lost would otherwise raise the prices a second time (Melding: TAK-0391).
+     *
+     * @param  list<string>  $ids
+     * @param  array{cost?: array{mode: string, unit: string, value: string}, sale?: array{mode: string, unit: string, value: string}, factor?: array{mode: string, unit: string, value: string}}  $changes
+     * @param  string|null  $basis  the `basis` of the preview; null skips the comparison
+     * @return array{done: int, skipped: int}|null null when the prices changed since the preview
+     */
+    public function apply(array $ids, array $changes, ?string $actorId, ?string $costEffectiveOn, ?string $basis): ?array
+    {
+        return DB::transaction(function () use ($ids, $changes, $actorId, $costEffectiveOn, $basis): ?array {
+            Article::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+            $plans = $this->plan($ids, $changes, $costEffectiveOn);
+            if ($basis !== null && $basis !== self::basis($plans)) {
+                return null;
+            }
+
+            return ['done' => $this->commit($plans, $actorId, $costEffectiveOn), 'skipped' => count(array_filter($plans, static fn (array $plan): bool => $plan['skip'] !== null))];
+        });
+    }
+
+    /**
+     * A short mark of the prices a plan starts from.
+     *
+     * @param  list<array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}>  $plans
+     */
+    public static function basis(array $plans): string
+    {
+        return hash('sha256', json_encode(array_map(static fn (array $plan): array => [$plan['article']->id, $plan['before']], $plans), JSON_THROW_ON_ERROR));
     }
 
     /** Whether the effective date lies after today (Europe/Amsterdam). */
@@ -155,7 +192,7 @@ final class BulkPrices
      * @param  array<string, array{mode: string, unit: string, value: string}>  $changes
      * @return array{article: Article, before: array{cost: int|null, sale: int|null, factor: string|null}, after: array{cost: int|null, sale: int|null, factor: string|null}, patch: array<string, mixed>, skip: string|null}
      */
-    private function apply(array $plan, array $changes, ?string $resolvedFactor): array
+    private function change(array $plan, array $changes, ?string $resolvedFactor, bool $costLater): array
     {
         $article = $plan['article'];
         $cost = $plan['before']['cost'];
@@ -195,7 +232,7 @@ final class BulkPrices
         // leaves the sale price as it is: that becomes a price proposal (Melding: TAK-0165).
         if (array_key_exists('price_factor', $plan['patch']) && $resolvedFactor !== null) {
             $settings = PriceSettings::current();
-            $price = PriceRounding::priceFrom(Article::landedCost($cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
+            $price = PriceRounding::priceFrom(Article::landedCost($costLater ? $plan['before']['cost'] : $cost, $article->transport_cost_cents), $plan['after']['factor'] ?? $resolvedFactor, $settings->rounding_mode, $settings->rounding_direction);
             if ($price !== null) {
                 $plan['after']['sale'] = $price;
             }

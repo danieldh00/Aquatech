@@ -3,7 +3,7 @@ import type { Router } from 'vue-router'
 
 import { isStaleChunkError, reloadOnStaleChunk } from '../stale-chunk'
 
-function setup() {
+function setup(mayReload?: () => boolean) {
   const store = new Map<string, string>()
   const listeners: Record<string, (event: Event) => void> = {}
   const reload = vi.fn()
@@ -14,7 +14,7 @@ function setup() {
   } as unknown as Window
   let onError: (error: unknown) => void = () => undefined
   const router = { onError: (handler: (error: unknown) => void) => { onError = handler } } as unknown as Router
-  reloadOnStaleChunk(target, router)
+  reloadOnStaleChunk(target, router, mayReload)
   return { listeners, reload, fail: (error: unknown) => { onError(error); } }
 }
 
@@ -29,6 +29,16 @@ describe('reloadOnStaleChunk', () => {
     const event = { preventDefault: vi.fn() } as unknown as Event
     listeners['vite:preloadError']?.(event)
     listeners['vite:preloadError']?.(event)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload while typed input would be lost, and does after that', () => {
+    let typed = true
+    const { fail, reload } = setup(() => !typed)
+    fail(new TypeError('error loading dynamically imported module'))
+    expect(reload).not.toHaveBeenCalled()
+    typed = false
+    fail(new TypeError('error loading dynamically imported module'))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 

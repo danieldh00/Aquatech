@@ -9,6 +9,9 @@ use App\Domains\Mcp\McpCall;
 use App\Domains\Mcp\McpLookups;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanStore;
+use App\Domains\Quotes\Installation\InstallationInput;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteData;
 use App\Domains\Quotes\QuoteDrafts;
 use App\Domains\Quotes\QuoteFromPlan;
 use App\Domains\Quotes\QuoteRefused;
@@ -17,10 +20,12 @@ use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
 
 /**
- * plan_omzetten: a stored plan (from plan_maken) to a CONCEPT quote (material with the prices of AquaTech, labour and
- * call-out fee by the quote settings) or a new work order (steps with hours and the material, which reserves stock).
+ * plan_omzetten: a stored plan (from plan_maken) to a CONCEPT quote of the kind Installatie (material and work wait in
+ * "Nog in te delen", ADR 0172) or a new work order (steps with hours and the material, which reserves stock).
  * Same name, input and answer as the old app (ADR 0070); the lines come from QuoteFromPlan, the same as the button
  * in the planner. Without a customer it asks back first; nothing is sent.
+ *
+ * @phpstan-import-type Part from InstallationInput
  */
 final class ConvertPlanTool implements McpTool
 {
@@ -61,7 +66,7 @@ final class ConvertPlanTool implements McpTool
     {
         return [
             'title' => 'Plan omzetten naar concept-offerte of werkorder',
-            'description' => 'Zet een bewaard beregeningsplan (uit plan_maken) om naar een CONCEPT-offerte (materiaal uit de stuklijst met de prijzen en het uurtarief van AquaTech, arbeid en voorrijkosten volgens het bedrijfsprofiel) '
+            'description' => 'Zet een bewaard beregeningsplan (uit plan_maken) om naar een CONCEPT-offerte Installatie (materiaal uit de stuklijst met de prijzen van AquaTech en het werk, als lijst "Nog in te delen" die de medewerker onder installatieposten plaatst) '
                 .'of naar een nieuwe werkorder (stappen met uren en het materiaal, dat reserveert voorraad). De gebruiker heeft het plan eerst gecontroleerd. Is iets onduidelijk (geen klant), dan maakt deze tool niets aan maar geeft status "terugvragen": '
                 .'stel de vraag aan de gebruiker en roep opnieuw aan (of ookMetOpenPunten=true als de gebruiker bewust zonder klant door wil). Er wordt niets verstuurd; de medewerker controleert alles in AquaTech.',
             'inputSchema' => [
@@ -135,12 +140,12 @@ final class ConvertPlanTool implements McpTool
             ]);
         }
 
-        $converted = $this->fromPlan->lines($plan);
+        $converted = $target === 'offerte' ? $this->fromPlan->parts($plan, $customer?->id) : $this->fromPlan->lines($plan);
         if (isset($converted['problems'])) {
             return ToolResult::error('Dit plan kan niet omgezet worden: '.implode(' ', $converted['problems']), ['problemen' => $converted['problems']]);
         }
         $warnings = $converted['warnings'];
-        if ($converted['lines'] === []) {
+        if (($converted['lines'] ?? []) === [] && ($converted['parts'] ?? []) === []) {
             return ToolResult::error(trim('Het plan bevat geen materiaal of arbeid om om te zetten. '.implode(' ', $warnings)));
         }
         $planTitle = mb_substr($plan->title, 0, 120);
@@ -150,42 +155,45 @@ final class ConvertPlanTool implements McpTool
         $sourceNote = 'Gemaakt via de AI-koppeling uit het plan "'.($planTitle !== '' ? $planTitle : $plan->id).'": controleer regels en aantallen.';
         $planLink = PlanMakenTool::link($plan->id);
 
-        return $target === 'offerte'
-            ? $this->quote($plan, $customer, $loose, $title, $converted['lines'], $converted['summary'], $warnings, $sourceNote, $planLink, $call)
+        return isset($converted['parts'])
+            ? $this->quote($plan, $customer, $loose, $title, $converted['parts'], $converted['summary'], $warnings, $sourceNote, $planLink, $call)
             : $this->workOrder($plan, $customer, $loose, $title, $converted['lines'], $warnings, $sourceNote, $planLink, $call);
     }
 
     /**
      * @param  array{name?: string, email?: string, phone?: string}  $loose
-     * @param  list<array{section: string, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, vat_rate: int}>  $lines
+     * @param  list<Part>  $parts
      * @param  array<string, mixed>  $summary
      * @param  list<string>  $warnings
      * @return array<string, mixed>
      */
-    private function quote(Plan $plan, ?Customer $customer, array $loose, string $title, array $lines, array $summary, array $warnings, string $sourceNote, string $planLink, McpCall $call): array
+    private function quote(Plan $plan, ?Customer $customer, array $loose, string $title, array $parts, array $summary, array $warnings, string $sourceNote, string $planLink, McpCall $call): array
     {
         if (! ToolLimits::allow('offerte', $call) || ! ToolLimits::allow('offerte-dag', $call)) {
             return ToolResult::error('Te veel offertes via de AI-koppeling in korte tijd. Probeer het later opnieuw.');
         }
         // A quote only hangs on an approved plan (as in the app); otherwise it stands apart from the plan.
         $approved = $plan->review_status === Plan::APPROVED;
-        $extra = ['internal_note' => mb_substr(implode("\n", [$sourceNote, ...$warnings]), 0, 2000)];
+        $extra = [
+            'internal_note' => mb_substr(implode("\n", [$sourceNote, ...$warnings]), 0, 2000), 'kind' => Quote::INSTALLATION,
+            'installation' => ['unplaced' => $parts, 'plan' => QuoteFromPlan::quantities($parts)],
+        ];
         if ($approved) {
             $extra += ['plan_id' => $plan->id, 'plan_title' => $plan->title];
         }
         try {
-            $quote = $this->drafts->concept($customer, $loose, $title, null, $lines, $call->user, 'plan', $extra);
+            $quote = $this->drafts->concept($customer, $loose, $title, null, [], $call->user, 'plan', $extra);
         } catch (QuoteRefused $refused) {
             return ToolResult::error($refused->getMessage());
         }
 
         return ToolResult::ok([
             'offerteId' => $quote->id, 'nummer' => $quote->number, 'status' => 'concept', 'link' => Endpoints::url('/app/offertes/'.rawurlencode($quote->id)), 'planLink' => $planLink,
-            'totaalExclBtw' => ToolInput::euros($quote->excl_cents), 'totaalInclBtw' => ToolInput::euros($quote->total_cents),
-            'regels' => count($lines), 'samenvatting' => $summary, 'aandachtspunten' => $warnings, 'aanPlanGekoppeld' => $approved,
+            'nogInTeDelen' => count($parts), 'bedragNogInTeDelenExclBtw' => ToolInput::euros(QuoteData::unplacedCents($quote)),
+            'samenvatting' => $summary, 'aandachtspunten' => $warnings, 'aanPlanGekoppeld' => $approved,
             ...($customer === null ? ['let_op' => 'Niet gekoppeld aan een klant: het adres ontbreekt. Maak of zoek de klant en kies hem in de offerte.'] : []),
             ...($approved ? [] : ['let_op_plan' => 'Het plan is nog niet goedgekeurd, dus de offerte is niet aan het plan gekoppeld. Laat het plan in de Beregeningsplanner goedkeuren als dat nodig is.']),
-            'melding' => 'De offerte staat als concept klaar, met de materiaalprijzen en het uurtarief van AquaTech. Controleer hem in AquaTech en verstuur hem daar zelf.',
+            'melding' => 'De offerte (soort Installatie) staat als concept klaar. Materiaal en werk uit het plan staan onder "Nog in te delen": de medewerker plaatst ze in AquaTech onder installatieposten; tot dan is het totaal van de offerte 0. Controleer en verstuur hem in AquaTech.',
         ]);
     }
 

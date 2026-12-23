@@ -47,6 +47,19 @@ final class BulkPricesTest extends TestCase
         $this->assertSame('vast', $article->price_mode);
     }
 
+    public function test_a_repeated_request_does_not_raise_the_prices_twice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
+        $input = ['ids' => [$id], 'sale' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '5']];
+        $basis = $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->json('basis');
+
+        $this->postJson('/api/articles/bulk-prices', [...$input, 'basis' => $basis])->assertOk()->assertJsonPath('done', 1);
+        // The answer got lost and the user clicks again (Melding: TAK-0391).
+        $this->postJson('/api/articles/bulk-prices', [...$input, 'basis' => $basis])->assertConflict()->assertJsonPath('code', 'prices_changed');
+        $this->assertSame(2100, Article::query()->findOrFail($id)->sale_price_cents);
+    }
+
     public function test_cost_change_reprices_an_article_on_a_factor(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -163,5 +176,23 @@ final class BulkPricesTest extends TestCase
         $this->getJson('/api/articles/ids')->assertUnauthorized();
         $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/ids')->assertForbidden();
+    }
+
+    public function test_a_factor_with_a_later_cost_shows_the_sale_price_that_is_set_now(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F-1', 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => '2.0000', 'sale_price_cents' => null])));
+        $input = [
+            'ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1500'], 'factor' => ['mode' => 'set', 'value' => '3'],
+            'cost_effective_on' => CarbonImmutable::now('Europe/Amsterdam')->addDays(10)->toDateString(),
+        ];
+
+        $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->assertJsonPath('rows.0.after.cost', 1500)->assertJsonPath('rows.0.after.sale', 3000);
+        $this->postJson('/api/articles/bulk-prices', $input)->assertOk();
+        $this->assertSame(3000, Article::query()->findOrFail($id)->sale_price_cents);
+
+        // Without the later date both change now, so the new purchase price counts.
+        unset($input['cost_effective_on']);
+        $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->assertJsonPath('rows.0.after.sale', 4500);
     }
 }

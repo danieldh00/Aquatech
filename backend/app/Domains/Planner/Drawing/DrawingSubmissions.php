@@ -3,6 +3,7 @@
 namespace App\Domains\Planner\Drawing;
 
 use App\Domains\Planner\Plan;
+use App\Domains\Planner\PlanBackground;
 use App\Domains\Planner\PlanStore;
 use App\Domains\Settings\CompanyProfile;
 use App\Support\Tenancy\Tenancy;
@@ -73,7 +74,7 @@ final class DrawingSubmissions
                 'customer_name' => mb_substr($contact['name'], 0, 120),
                 'address' => mb_substr($contact['address'], 0, 200),
                 'data' => $drawing,
-                'background' => is_string($background) && $background !== '' ? $background : null,
+                'background' => PlanBackground::pack($background),
                 'review_status' => Plan::IN_REVIEW,
                 'review_question' => $contact['question'],
                 'review_requested_at' => $requestedAt,

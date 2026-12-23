@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -16,7 +17,7 @@ use Tests\TestCase;
  */
 final class CustomerPriceAgreementsApiTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RecordsApiContract, RefreshDatabase, WebshopTestHelpers;
 
     private function group(string $name): PriceGroup
     {
@@ -134,5 +135,19 @@ final class CustomerPriceAgreementsApiTest extends TestCase
         $this->putJson($url, $line(['kind' => 'opslag', 'value_bp' => 9500]))->assertOk();
         $this->putJson($url, $line(['valid_until' => '31-03-2027']))->assertJsonValidationErrors('agreements.0.valid_until');
         $this->postJson("/api/customers/{$customer->id}/price-check", ['codes' => []])->assertUnprocessable();
+    }
+
+    public function test_contract_without_the_right_on_project_amounts(): void
+    {
+        $this->shopArticle('WC-5915', 1697, ['cost_price_cents' => 860]);
+        $customer = $this->customer('zakelijk');
+        $url = "/api/customers/{$customer->id}";
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson($url.'/price-agreements', ['price_group_id' => null, 'agreements' => [['article_code' => 'WC-5915', 'kind' => 'netto', 'net_price_cents' => 1250]]])->assertOk();
+        $this->assertContract('customer-price-agreements-admin', $this->getJson($url.'/price-agreements'));
+
+        $this->actingAs(User::factory()->withRights('instellingen.volledig', 'klanten.volledig')->withTwoFactor()->create());
+        $this->assertContract('customer-price-agreements-no-amounts', $this->getJson($url.'/price-agreements')->assertJsonMissingPath('agreements.0.net_price_cents'));
+        $this->assertContract('customer-price-check-no-amounts', $this->postJson($url.'/price-check', ['codes' => ['WC-5915']])->assertJsonMissingPath('lines.0.price_cents'));
     }
 }

@@ -129,6 +129,26 @@ final class ShopKnowledge
     }
 
     /**
+     * The whole text of a page as one piece of HTML: the text blocks and the questions with their answers, in order.
+     *
+     * @param  array<string, mixed>  $page
+     */
+    public static function htmlOf(array $page): string
+    {
+        $html = '';
+        foreach (self::blocksOf($page) as $block) {
+            if (($block['type'] ?? null) === 'text') {
+                $html .= JsValue::string($block['html'] ?? null);
+            }
+            foreach (($block['type'] ?? null) === 'faq' ? self::listOf($block['items'] ?? null) : [] as $item) {
+                $html .= '<h3>'.ShopLegalPages::escape(self::plainText(JsValue::text($item['question'] ?? null))).'</h3><p>'.JsValue::text($item['answer'] ?? null).'</p>';
+            }
+        }
+
+        return $html;
+    }
+
+    /**
      * Gives every H2 in the text blocks an id and collects the headings for "In dit artikel" (withHeadingIds).
      *
      * @param  list<array<string, mixed>>  $blocks

@@ -122,4 +122,35 @@ describe('KlantView', () => {
     const { wrapper } = await mountWith({})
     expect(wrapper.text()).toContain('niet')
   })
+
+  it('reads the wholesale discount in Dutch notation and refuses a text instead of saving 0%', async () => {
+    const { wrapper, fetchSpy } = await mountWith({
+      [`GET ${base(customerBusiness)}`]: [200, card(customerBusiness)],
+      [`PUT ${base(customerBusiness)}`]: [200, card(customerBusiness)],
+    }, customerBusiness)
+    const discount = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '12,5')
+    await discount?.setValue('veel')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toBeNull()
+    expect(wrapper.text()).toContain('Geen geldig getal')
+
+    await discount?.setValue('7,5%')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toMatchObject({ wholesale_discount_bp: 750 })
+  })
+
+  it('keeps typed fields when an action answers with the card (Melding: TAK-0394)', async () => {
+    const { wrapper } = await mountWith({
+      [`GET ${base()}`]: [200, card(noLogin)],
+      [`POST ${base()}/invite`]: [200, { ...card({ ...noLogin, login: 'uitgenodigd' }), message: 'Uitnodiging verstuurd.' }],
+    })
+    const name = wrapper.findAll('form input').find((input) => (input.element as HTMLInputElement).value === 'Petra Visser')
+    await name?.setValue('Petra Visser-Jansen')
+    await button(wrapper, 'Uitnodigen').trigger('click')
+    await flushPromises()
+    expect((name?.element as HTMLInputElement).value).toBe('Petra Visser-Jansen')
+    expect(wrapper.text()).toContain('Uitnodiging opnieuw sturen')
+  })
 })

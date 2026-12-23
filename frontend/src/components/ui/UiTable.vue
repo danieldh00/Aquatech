@@ -233,6 +233,11 @@ function cellText(row: Row, key: string): string {
   color: var(--color-text);
 }
 
+/* Buttons next to each other in a cell keep room between them. */
+.ui-table td > :deep(.ui-button + .ui-button) {
+  margin-left: 8px;
+}
+
 .ui-table :deep(.sub) {
   display: block;
   font-size: 12px;

@@ -3,6 +3,8 @@
 namespace App\Domains\Quotes\Http;
 
 use App\Domains\Invoices\QuoteInvoices;
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteData;
@@ -17,7 +19,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class QuoteAccess
 {
-    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoices $invoices, private readonly QuoteLink $link) {}
+    public function __construct(private readonly QuoteBook $book, private readonly QuoteInvoices $invoices, private readonly QuoteLink $link, private readonly CustomerDirectory $customers, private readonly InstalmentPlans $plans) {}
 
     public static function user(Request $request): User
     {
@@ -66,16 +68,21 @@ final class QuoteAccess
     }
 
     /**
-     * The whole quote as the screen gets it.
+     * The whole quote as the screen gets it. The customer link is a bearer link: it shows every amount and can accept or
+     * decline the quote, so only a user with `offertes.versturen` (who makes and sends it) gets its address.
      *
      * @return array<string, mixed>
      */
-    public function payload(string $id): array
+    public function payload(string $id, User $user): array
     {
         $quote = $this->book->fresh($id);
         $owner = $quote->owner_id === null ? null : (self::owners([$quote->owner_id])[$quote->owner_id] ?? null);
 
-        return QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $this->link->url($quote));
+        return [
+            ...QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $user->hasRight('offertes.versturen') ? $this->link->url($quote) : null, $this->plans->view($quote)),
+            // The choice "Btw verlegd" stays on the screen, also while it is off (Melding: TAK-0434).
+            'reverse_charge_allowed' => $this->customers->reverseChargeAllowed($quote->customer_id),
+        ];
     }
 
     /** Whether an invoice (also a credited or draft one) hangs on the quote. */

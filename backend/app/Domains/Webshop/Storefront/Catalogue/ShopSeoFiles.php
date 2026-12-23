@@ -6,6 +6,7 @@ use App\Domains\Webshop\Storefront\Models\JsValue;
 use App\Domains\Webshop\Storefront\Models\ShopKnowledge;
 use App\Domains\Webshop\Storefront\Models\ShopLayout;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
+use App\Domains\Webshop\Storefront\Models\ShopPolicyPage;
 use App\Domains\Webshop\Storefront\Routes\ShopFileController;
 
 /**
@@ -40,20 +41,23 @@ final class ShopSeoFiles
      * The fixed pages of the shop (About us, the information pages from Beheer and the legal pages) with slug and title.
      *
      * @param  list<array<string, mixed>>  $pages  The published pages.
+     * @param  string  $today  Today (YYYY-MM-DD).
      * @return list<array{slug: string, title: string, description?: string}>
      */
-    public static function infoPages(array $pages): array
+    public static function infoPages(array $pages, string $today = ''): array
     {
+        // An address that only redirects is not listed (Melding: TAK-0372).
+        $moved = ShopPolicyPage::replacesWithdrawal(ShopPolicyPage::of($pages, $today));
         $own = [];
         foreach ($pages as $page) {
-            if (ShopKnowledge::typeOf($page) === 'informatie') {
+            if (ShopKnowledge::typeOf($page) === 'informatie' && ! ($moved && ($page['slug'] ?? null) === 'herroepingsrecht')) {
                 $own[] = ['slug' => JsValue::string($page['slug'] ?? null), 'title' => JsValue::string($page['title'] ?? null), 'description' => JsValue::text($page['description'] ?? null)];
             }
         }
         $ownSlugs = array_column($own, 'slug');
         $legal = [];
         foreach (self::LEGAL_TITLES as $slug => $title) {
-            if (! in_array($slug, $ownSlugs, true)) {
+            if (! in_array($slug, $ownSlugs, true) && ! ($moved && $slug === 'herroepingsrecht')) {
                 $legal[] = ['slug' => $slug, 'title' => $title];
             }
         }

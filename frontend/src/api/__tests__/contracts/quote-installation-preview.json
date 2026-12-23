@@ -1,0 +1,207 @@
+{
+    "subtotal_cents": 50698,
+    "discount_total_cents": 0,
+    "excl_cents": 50698,
+    "vat_cents": 10647,
+    "total_cents": 61345,
+    "vat": [
+        {
+            "rate": 21,
+            "excl_cents": 50698,
+            "vat_cents": 10647
+        }
+    ],
+    "sections": [
+        {
+            "section": "post",
+            "label": "Installatieposten",
+            "amount_cents": 50698
+        }
+    ],
+    "deposit_amount_cents": 0,
+    "instalments": [],
+    "lines": [
+        {
+            "amount_cents": 50698,
+            "contents": [
+                {
+                    "quantity": "1",
+                    "unit": "st",
+                    "name": "Pomp 230V"
+                }
+            ],
+            "base_unit_price_cents": 50698,
+            "minutes_hundredths": null,
+            "time_manual": false,
+            "prefab": false,
+            "post": {
+                "kind": "materiaal_werk",
+                "situation": null,
+                "situation_text": null,
+                "unit": null,
+                "unit_minutes_hundredths": null,
+                "expected_minutes_hundredths": null,
+                "expected_basis_hundredths": null,
+                "reason": null,
+                "amount_cents": null,
+                "links": [],
+                "parts": [
+                    {
+                        "key": "part-1",
+                        "kind": "artikel",
+                        "article_id": null,
+                        "code": "POMP.1",
+                        "description": "Pomp 230V",
+                        "unit": "st",
+                        "unit_price_cents": 34567,
+                        "price_manual": false,
+                        "minutes_hundredths": 1234,
+                        "time_manual": false,
+                        "note": null,
+                        "plan_key": null,
+                        "row": null,
+                        "choice": null,
+                        "per_unit_hundredths": null,
+                        "hidden": false,
+                        "prefab": false,
+                        "quantity": "1"
+                    },
+                    {
+                        "key": "part-2",
+                        "kind": "kosten",
+                        "article_id": null,
+                        "code": null,
+                        "description": "Minikraan",
+                        "unit": null,
+                        "unit_price_cents": 15000,
+                        "price_manual": false,
+                        "minutes_hundredths": null,
+                        "time_manual": false,
+                        "note": null,
+                        "plan_key": null,
+                        "row": null,
+                        "choice": null,
+                        "per_unit_hundredths": null,
+                        "hidden": false,
+                        "prefab": false,
+                        "quantity": "1"
+                    }
+                ],
+                "choices": [],
+                "time_choice": null,
+                "rows": [],
+                "show_contents": true,
+                "quantity": null
+            },
+            "calc": {
+                "normal_minutes_hundredths": 1234,
+                "expected_minutes_hundredths": 1234,
+                "material_cents": 34567,
+                "labour_cents": 1131,
+                "correction_cents": 0,
+                "other_cents": 15000,
+                "calculated_cents": 50698,
+                "other_labour_cents": 0,
+                "difference_cents": 0,
+                "missing": 0,
+                "parts": {
+                    "part-1": {
+                        "amount_cents": 34567,
+                        "minutes_hundredths": 1234,
+                        "labour_cents": 1131,
+                        "total_cents": 35698
+                    },
+                    "part-2": {
+                        "amount_cents": 15000,
+                        "minutes_hundredths": 0,
+                        "labour_cents": 0,
+                        "total_cents": 15000
+                    }
+                },
+                "rows": []
+            },
+            "travel_share_cents": 0
+        }
+    ],
+    "installation": {
+        "hourly_rate_cents": null,
+        "correction_bp": 0,
+        "workshop_minutes_hundredths": null,
+        "travel": {
+            "mode": "niet",
+            "km_hundredths": null,
+            "minutes_hundredths": null,
+            "manual": false,
+            "installers": null,
+            "days": null,
+            "vans": null
+        },
+        "own_crew": {
+            "helpers": [],
+            "companies": []
+        },
+        "unplaced": [],
+        "result": {
+            "planning": {
+                "onsite_minutes_hundredths": 1234,
+                "travel_minutes_hundredths": 0,
+                "total_minutes_hundredths": 1234,
+                "days": 1,
+                "installers": 1
+            },
+            "hourly_rate_cents": 5500,
+            "loose": null,
+            "normal_minutes_hundredths": 1234,
+            "expected_minutes_hundredths": 1234,
+            "labour_cents": 1131,
+            "missing": 0,
+            "km_rate_missing": true,
+            "unplaced": {
+                "count": 0,
+                "amount_cents": 0,
+                "minutes_hundredths": 0,
+                "parts": []
+            },
+            "travel": {
+                "amount_cents": 0,
+                "days": 1,
+                "vans": 1,
+                "installers": 1,
+                "km_hundredths": 0,
+                "minutes_hundredths": 0,
+                "km_rate_cents": 0,
+                "hour_rate_cents": 5500,
+                "km_cents": 0,
+                "hours_cents": 0
+            },
+            "own_crew_result": {
+                "days": 1,
+                "lead_minutes_hundredths": 1234,
+                "helper_minutes_hundredths": 0,
+                "labour_cost_cents": 0,
+                "travel_cost_cents": 0,
+                "company_cost_cents": 0,
+                "cost_cents": 0,
+                "price_cents": 1131,
+                "margin_cents": 1131
+            },
+            "crew_prices": [
+                {
+                    "installers": 1,
+                    "days": 1,
+                    "price_cents": 1131
+                },
+                {
+                    "installers": 2,
+                    "days": 1,
+                    "price_cents": 1131
+                },
+                {
+                    "installers": 3,
+                    "days": 1,
+                    "price_cents": 1131
+                }
+            ]
+        }
+    }
+}

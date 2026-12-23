@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\AiConnector\OAuthGrant;
 use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
@@ -19,6 +20,7 @@ use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\Shipments\Transport\Go\Jobs\PollGoStatusJob;
 use App\Domains\Push\AttentionPush;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
+use App\Domains\Quotes\Instalments\InstalmentRound;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
@@ -110,7 +112,8 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
 // In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0190).
-Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping();
+// The lock ends after 30 minutes, so a round that was killed halfway does not stop the sending for a day.
+Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping(30);
 
 // Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
 Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
@@ -119,6 +122,13 @@ Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())
     ->hourly()->name('facturen-betalingsherinneringen')->withoutOverlapping(60);
+
+// Payment moments of accepted quotes (ADR 0176): every hour, after the general reminders: what is due now, and the reminder of
+// an instalment that is not paid.
+Schedule::call(function (): void {
+    app(InstalmentRound::class)->run();
+    app(PaymentReminders::class)->instalments();
+})->hourly()->name('offertes-betaalmomenten')->withoutOverlapping(60);
 
 // Invoice payments the webhook never reported (TAK-0124): every hour Mollie is asked about the last 7 days, so a
 // payment started in the old app around the cutover, or a webhook that got lost, still marks the invoice paid.
@@ -186,7 +196,8 @@ Schedule::call(fn () => app(Retention::class)->apply())
 Schedule::call(fn () => app(GuestRetention::class)->run(app(Settings::class)->int('guestOrderRetentionDays')))
     ->dailyAt('03:40')->timezone('Europe/Amsterdam')->name('bewaartermijn-gastbestellingen')->withoutOverlapping(30);
 
-// Ended AI-connector consents and unused codes (OAuthGrant::prunable) and expired invitation and password links. The
-// broker `invitations` has the longest validity of the shared token table, so no valid link is removed.
-Schedule::command('model:prune')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
+// Ended AI-connector consents and unused codes (OAuthGrant::prunable; named here, because model:prune by itself only
+// looks in app/Models) and expired invitation and password links (each broker has its own table).
+Schedule::command('model:prune', ['--model' => [OAuthGrant::class]])->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
+Schedule::command('auth:clear-resets users')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
 Schedule::command('auth:clear-resets invitations')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);

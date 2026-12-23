@@ -9,6 +9,11 @@ import { api, type ApiClient } from './http'
 
 const templateSchema = z.object({
   key: z.string(),
+  /** Versions of one mail share `base`; `variant` is the label of a version (Handel, Installatie or a language). */
+  base: z.string(),
+  variant: z.nullable(z.string()),
+  /** The Installatie version: without an own text it uses the text of Handel. */
+  followsHandel: z.boolean(),
   group: z.string(),
   name: z.string(),
   subject: z.string(),

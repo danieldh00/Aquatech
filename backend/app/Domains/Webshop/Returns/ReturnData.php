@@ -40,8 +40,19 @@ final class ReturnData
             'decided_at' => $return->decided_at?->toIso8601String(),
             'completed_at' => $return->completed_at?->toIso8601String(),
             'created_at' => $return->created_at?->toIso8601String(),
+            'can_withdraw' => $return->status === WebReturn::REQUESTED && $return->entered_by_name === null,
             'lines' => $lines,
         ];
+    }
+
+    /**
+     * For staff: also which employee entered it (null when the customer asked); never shown in the shop.
+     *
+     * @return array<string, mixed>
+     */
+    public static function forStaff(WebReturn $return): array
+    {
+        return [...self::of($return), 'entered_by' => $return->entered_by_name];
     }
 
     /**
@@ -51,9 +62,27 @@ final class ReturnData
      */
     public static function ofOrder(string $orderId): array
     {
+        return array_map(self::of(...), self::records($orderId));
+    }
+
+    /**
+     * The same for staff, with who entered each return.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function ofOrderForStaff(string $orderId): array
+    {
+        return array_map(self::forStaff(...), self::records($orderId));
+    }
+
+    /**
+     * @return list<WebReturn>
+     */
+    private static function records(string $orderId): array
+    {
         $returns = WebReturn::query()->select(WebReturn::COLUMNS)->where('web_order_id', $orderId)->orderBy('created_at')
             ->with(['lines' => fn ($query) => $query->select(WebReturnLine::COLUMNS)])->get();
 
-        return array_values(array_map(self::of(...), $returns->all()));
+        return array_values($returns->all());
     }
 }

@@ -16,7 +16,6 @@ import {
   inviteCustomer,
   loginLabel,
   momentLabel,
-  parsePercent,
   percentLabel,
   restoreCustomer,
   updateCustomer,
@@ -36,10 +35,12 @@ import { can, moduleOn } from '@/session'
 
 import CustomerDocumentsCard from './CustomerDocumentsCard.vue'
 import CustomerNotesCard from './CustomerNotesCard.vue'
+import CustomerOnAccountCard from './CustomerOnAccountCard.vue'
 import CustomerFormFields from './CustomerFormFields.vue'
 import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
 import CustomerPriceAgreementsCard from './prijsafspraken/CustomerPriceAgreementsCard.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToBp, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 /**
  * The customer card (ADR 0022): the data of one customer, the VIES check of the VAT number, the sign-in and the
@@ -84,6 +85,10 @@ const vatTone = computed(() => {
   return status === 'geldig' ? 'success' : status === 'ongeldig' ? 'danger' : 'warning'
 })
 
+/** Everything on the form as text, to see whether something typed is not saved yet. */
+const formText = computed(() => JSON.stringify([form.value, wholesale.value, discount.value, remindersOff.value, autoInvoice.value]))
+let savedText = formText.value
+
 /** Shows a card from the API and fills the form with it. */
 function show(next: CustomerCard): void {
   card.value = next
@@ -92,6 +97,7 @@ function show(next: CustomerCard): void {
   discount.value = next.customer.wholesale_discount_bp === 0 ? '' : String(next.customer.wholesale_discount_bp / 100).replace('.', ',')
   remindersOff.value = next.customer.reminders_off
   autoInvoice.value = next.customer.auto_invoice
+  savedText = formText.value
   confirming.value = null
 }
 
@@ -121,12 +127,14 @@ async function save(decision?: 'approve' | 'reject'): Promise<void> {
   if (current === null) return
   if (decision !== undefined) form.value.customer_group = decision === 'approve' ? 'zakelijk' : 'particulier'
   const isWholesale = business.value && wholesale.value
+  const discountBp = isWholesale ? inputToBp(discount.value) : 0
+  if (saving.refuse({ wholesale_discount_bp: discountBp === undefined && UNREADABLE_NUMBER })) return
   const ok = await saving.run(async () => {
     show(
       await updateCustomer(current.id, {
         ...toCustomerInput(form.value),
         wholesale: isWholesale,
-        wholesale_discount_bp: isWholesale ? (parsePercent(discount.value) ?? 0) : 0,
+        wholesale_discount_bp: discountBp ?? 0,
         reminders_off: remindersOff.value,
         auto_invoice: autoInvoice.value,
         ...(decision === undefined ? {} : { business_decision: decision }),
@@ -136,7 +144,7 @@ async function save(decision?: 'approve' | 'reject'): Promise<void> {
   notice.value = ok ? (decision === 'approve' ? 'Zakelijk account goedgekeurd: prijzen excl. btw.' : decision === 'reject' ? 'Aanvraag afgewezen: de klant blijft particulier.' : 'De klant is opgeslagen.') : null
 }
 
-/** Runs an action on the card and shows the answer. */
+/** Runs an action on the card and shows the answer; typed fields that are not saved yet stay (Melding: TAK-0394). */
 async function act(action: (id: string) => Promise<CustomerCard>, message: string): Promise<void> {
   const current = customer.value
   if (current === null) return
@@ -146,7 +154,8 @@ async function act(action: (id: string) => Promise<CustomerCard>, message: strin
   })
   confirming.value = null
   if (!ok || result.next === null) return
-  show(result.next)
+  if (formText.value === savedText) show(result.next)
+  else card.value = result.next
   notice.value = message
 }
 
@@ -400,6 +409,13 @@ async function erase(): Promise<void> {
           </form>
         </UiCard>
       </UiEditArea>
+
+      <CustomerOnAccountCard
+        v-if="mayManage && !customer.anonymized"
+        :key="customer.id"
+        :customer-id="customer.id"
+        :disabled="customer.archived"
+      />
 
       <UiEditArea v-if="customer.customer_group === 'zakelijk' && can('instellingen.inzien')" right="instellingen.bewerken">
         <CustomerPriceAgreementsCard

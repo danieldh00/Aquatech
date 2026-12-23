@@ -138,10 +138,12 @@ const windowState = computed(() => {
   return rollout.open ? 'Het venster is nu open.' : `Het venster is nu dicht; automatisch installeren wacht tot ${rollout.start}.`
 })
 
-function fill(answer: SystemUpdateView): void {
+/** The window form is filled once and after saving it: the screen asks for the state every few seconds and would wipe what is typed. */
+function fill(answer: SystemUpdateView, withWindow = false): void {
+  const first = view.value?.window === undefined
   view.value = answer
   loadedBuild ??= answer.running
-  if (answer.window !== undefined) windowForm.value = { enabled: answer.window.enabled, start: answer.window.start, end: answer.window.end }
+  if (answer.window !== undefined && (first || withWindow)) windowForm.value = { enabled: answer.window.enabled, start: answer.window.start, end: answer.window.end }
 }
 
 function follow(): void {
@@ -214,7 +216,7 @@ async function setAuto(event: Event): Promise<void> {
 }
 
 async function saveWindow(): Promise<void> {
-  await savingWindow.run(async () => { fill(await saveUpdateWindow(windowForm.value)) })
+  await savingWindow.run(async () => { fill(await saveUpdateWindow(windowForm.value), true) })
 }
 
 const disableCheck = computed(() => view.value?.checking === true || pending.value !== null || status.value?.state === 'bezig')

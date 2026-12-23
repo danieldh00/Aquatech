@@ -3,12 +3,14 @@
 namespace Tests\Feature\Domains\Invoices;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\Payments\InvoicePaymentGateway;
 use App\Domains\Invoices\Reminders\InvoiceReminder;
 use App\Domains\Invoices\Reminders\PaymentReminderMail;
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Klanten\Customer;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Models\User;
@@ -92,6 +94,18 @@ final class PaymentRemindersTest extends TestCase
         $this->assertSame(['aanmaning' => 'verstuurd', 'herinnering' => 'overgeslagen'], InvoiceReminder::query()->where('invoice_id', $late)->pluck('status', 'step_key')->sortKeys()->all());
     }
 
+    public function test_the_reminder_asks_what_is_left_after_a_partial_credit(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        $lifecycle = app(InvoiceLifecycle::class);
+        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($id), static fn (): int => 40, [], 'Test', null);
+        $this->assertNotNull($credit);
+        $lifecycle->finalize($credit, null);
+
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-22')));
+        Mail::assertQueued(PaymentReminderMail::class, fn (PaymentReminderMail $mail): bool => str_contains($mail->text, '72,60') && ! str_contains($mail->text, '121,00'));
+    }
+
     public function test_paid_opted_out_without_address_and_after_the_stop_nothing_is_mailed(): void
     {
         $paid = $this->finalInvoice('2026-05-01');
@@ -107,6 +121,22 @@ final class PaymentRemindersTest extends TestCase
         Mail::assertNothingQueued();
         $this->assertSame('Geen geldig e-mailadres van de klant.', InvoiceReminder::query()->where('invoice_id', $noAddress)->value('reason'));
         $this->assertFalse(InvoiceReminder::query()->where('invoice_id', $old)->exists());
+    }
+
+    public function test_without_a_general_iban_only_the_kind_with_its_own_account_is_reminded(): void
+    {
+        $trade = $this->finalInvoice('2026-05-01');
+        $installation = $this->finalInvoice('2026-05-01');
+        $quote = new Quote;
+        $quote->forceFill(['number' => 'OF-TEST-1', 'kind' => 'installatie', 'quote_date' => '2026-04-01', 'valid_until' => '2026-05-01', 'customer' => ['name' => 'Test Klant'], 'vat_breakdown' => []])->save();
+        Invoice::query()->whereKey($installation)->update(['quote_id' => $quote->id]);
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => '']);
+        app(Settings::class)->set('documentLayoutInstallation', ['companyIban' => 'NL02RABO0123456789']);
+
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-25')));
+        $this->assertTrue(InvoiceReminder::query()->where('invoice_id', $installation)->exists());
+        $this->assertFalse(InvoiceReminder::query()->where('invoice_id', $trade)->exists(), 'stays open until there is an account');
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/invoices/reminders/settings')->assertOk()->assertJsonPath('iban_ready', true);
     }
 
     public function test_nothing_without_module_mail_or_iban_and_a_failed_mail_shows(): void

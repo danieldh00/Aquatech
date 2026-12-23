@@ -35,6 +35,21 @@ h1 {
   color: var(--at-navy);
 }
 
+/*
+ * Room between blocks, solved once: the content of a dialog, a form without a class of its own and a `.flow` box never
+ * touch each other. Block margins collapse and `:where` has no weight, so a part with its own margin keeps it.
+ * A UiCard spaces its content itself; a `.stack` is a column of cards.
+ */
+:where(.ui-dialog__body, form:not([class]), .flow) > :where(* + *) {
+  margin-block-start: 12px;
+}
+
+:where(.stack) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
 /* Shared form building blocks (design C). Components use these classes instead of their own colours. */
 .card {
   background: var(--color-surface);

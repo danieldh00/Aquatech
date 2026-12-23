@@ -27,6 +27,7 @@ import {
 } from '@/api/articles'
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import ArticleBasisCard from '@/components/articles/ArticleBasisCard.vue'
+import ArticleComposition from '@/components/articles/ArticleComposition.vue'
 import ArticlePriceCard from '@/components/articles/ArticlePriceCard.vue'
 import ArticleShopTextCard from '@/components/articles/ArticleShopTextCard.vue'
 import type { ArticleFormState, NewArticleMeta } from '@/components/articles/article-form'
@@ -50,7 +51,7 @@ import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
-import { inputToInt } from '@/components/articles/submit-errors'
+import { readParts, useComposition } from '@/components/articles/useComposition'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { COLLAPSIBLE_CARDS } from '@/components/ui/collapsible-cards'
@@ -58,8 +59,10 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { centsToInput, inputToCents, inputToFactor } from '@/utils/money'
+import { inputToQuantity, quantityToInput } from '@/utils/quantity'
+import { centsToInput, inputToCents, inputToFactor, numberToInput } from '@/utils/money'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
 // (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
@@ -99,6 +102,7 @@ const form = ref<ArticleFormState>({
   revenueGroup: '',
   weight: '',
   unitContent: '',
+  installMinutes: '',
   stockManaged: true,
   supplierDelivers: false,
   noCustomerDiscount: false,
@@ -112,7 +116,11 @@ const form = ref<ArticleFormState>({
   business: '',
   priceMode: 'vast',
   priceFactor: '',
+  composed: false,
+  parts: [],
+  fixed: '',
 })
+const composition = useComposition(form, () => article.value?.composition ?? null)
 const priceErrors = ref<Record<string, string>>({})
 const saving = useSubmit()
 const acting = useSubmit()
@@ -189,8 +197,9 @@ const unitChoices = computed(() => {
 
 const formBlock = useDirtyBlock('Gegevens', () => form.value)
 
-function fillForm(source: Article): void {
-  form.value = {
+/** The values of an article as they show in the form. */
+function formOf(source: Article): ArticleFormState {
+  return {
     name: source.name,
     unit: source.unit,
     ean: source.ean ?? '',
@@ -198,7 +207,8 @@ function fillForm(source: Article): void {
     vat: String(source.vat_rate),
     revenueGroup: source.revenue_group ?? '',
     weight: source.weight_grams === null ? '' : String(source.weight_grams),
-    unitContent: source.unit_content ?? '',
+    unitContent: quantityToInput(source.unit_content),
+    installMinutes: numberToInput(source.install_minutes_hundredths),
     stockManaged: source.stock_managed,
     supplierDelivers: source.supplier_delivers ?? false,
     noCustomerDiscount: source.no_customer_discount ?? false,
@@ -212,7 +222,18 @@ function fillForm(source: Article): void {
     business: centsToInput(source.business_price_cents),
     priceMode: source.price_mode,
     priceFactor: source.price_factor ?? '',
+    composed: (source.composition ?? null) !== null,
+    parts: (source.composition?.lines ?? []).map((line) => ({ articleId: line.article_id, code: line.code, name: line.name, unit: line.unit, quantity: quantityToInput(line.quantity) })),
+    fixed: centsToInput(source.composition?.fixed_sale_price_cents),
   }
+}
+
+/** The form values as last read from the server: what differs from these was typed by the user. */
+let savedForm: ArticleFormState | null = null
+
+function fillForm(source: Article): void {
+  form.value = formOf(source)
+  savedForm = formOf(source)
   priceErrors.value = {}
   formBlock.markClean()
 }
@@ -225,15 +246,53 @@ function replaceArticle(changed: Article, message: string | null): void {
   if (message !== null) notice.value = message
 }
 
+/** Takes over one field from the server, unless the user typed something else in it. A copy: typing must never change `fresh`. */
+function refreshField(key: keyof ArticleFormState, typed: ArticleFormState, before: ArticleFormState, fresh: ArticleFormState): void {
+  if (JSON.stringify(typed[key]) === JSON.stringify(before[key])) Object.assign(typed, { [key]: structuredClone(fresh[key]) })
+}
+
+/**
+ * Puts the values of a changed article in the form and keeps every field the user typed in. Without this the next save
+ * would write the old price back over the one a receipt, a proposal or a supplier just set (Melding: TAK-0391). On a new
+ * article another block only changes the amounts; the rest of the draft is not leading yet.
+ */
+function refreshForm(changed: Article): void {
+  if (savedForm === null) return
+  const before = savedForm
+  const server = formOf(changed)
+  const fresh = isNew.value ? { ...before, cost: server.cost, transport: server.transport, sale: server.sale, business: server.business } : server
+  const typed = { ...form.value }
+  for (const key of Object.keys(fresh) as (keyof ArticleFormState)[]) refreshField(key, typed, before, fresh)
+  // The server values are the clean state; what was typed counts as a change on top of them.
+  form.value = fresh
+  savedForm = fresh
+  formBlock.markClean()
+  form.value = typed
+}
+
 /** The answer of a block's own save (Leveranciers, Verpakkingen, ...): the Gegevens form keeps what is typed in it (Melding: TAK-0053). */
-function replaceFromBlock(changed: Article, message: string): void {
+function replaceFromBlock(changed: Article, message: string | null): void {
   if (!formBlock.dirty.value) {
     replaceArticle(changed, message)
     return
   }
   article.value = changed
+  refreshForm(changed)
   confirmingDelete.value = false
-  notice.value = message
+  if (message !== null) notice.value = message
+}
+
+/** Reads the article again after a block changed it on the server (a booking or a purchase price); typed fields stay. */
+async function reloadFromBlock(id: string): Promise<void> {
+  try {
+    const changed = await fetchArticle(id)
+    // Meanwhile another article may be open.
+    if (article.value?.id !== id) return
+    replaceFromBlock(changed, null)
+    await loadStock(changed)
+  } catch (error) {
+    if (article.value?.id === id) acting.error.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
 }
 
 /**
@@ -244,7 +303,8 @@ let stockRequest = 0
 async function loadStock(source: Article): Promise<void> {
   stockRequest += 1
   const mine = stockRequest
-  stockLine.value = null
+  // The figures of this same article stay until the new ones are there, so the card keeps its message and choices.
+  if (stockLine.value?.article_id !== source.id) stockLine.value = null
   stockError.value = null
   if (source.is_group || !can('voorraad.inzien')) return
   try {
@@ -252,7 +312,9 @@ async function loadStock(source: Article): Promise<void> {
     // A slower answer for an earlier article must not overwrite the current one.
     if (mine === stockRequest) stockLine.value = line
   } catch (error) {
-    if (mine === stockRequest) stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
+    if (mine !== stockRequest) return
+    stockLine.value = null
+    stockError.value = error instanceof ApiError ? error.userMessage : 'De voorraad kon niet worden geladen.'
   }
 }
 
@@ -321,6 +383,19 @@ const formError = computed(() => {
   return atField ? 'Controleer de invoer.' : saving.error.value
 })
 
+/**
+ * The composition fields of a save (Melding: TAK-0373): nothing for a group or without the right to change prices, an
+ * empty list for a normal article, undefined when something typed cannot be saved.
+ */
+function compositionInput(): Pick<ArticleInput, 'components' | 'composition_fixed_cents'> | undefined {
+  if (isGroup.value || !can('artikelen.prijzen')) return {}
+  if (!form.value.composed) return { components: [] }
+  const parts = readParts(form.value)
+  const fixed = inputToCents(form.value.fixed)
+  if (parts === undefined || parts.length === 0 || fixed === undefined) return undefined
+  return { components: parts, composition_fixed_cents: fixed ?? 0 }
+}
+
 async function saveForm(): Promise<void> {
   const current = article.value
   if (current === null) return
@@ -338,7 +413,16 @@ async function saveForm(): Promise<void> {
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) priceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
-  if (cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
+  const installMinutes = inputToCents(values.installMinutes)
+  if (installMinutes === undefined) priceErrors.value.installMinutes = 'Geen geldig aantal minuten'
+  const unitContent = inputToQuantity(values.unitContent)
+  if (unitContent === undefined) priceErrors.value.unitContent = UNREADABLE_NUMBER
+  const parts = compositionInput()
+  if (parts === undefined) {
+    if (inputToCents(values.fixed) === undefined) priceErrors.value.fixed = 'Geen geldig bedrag'
+    else priceErrors.value.composition = values.parts.length === 0 ? 'Voeg minstens één onderdeel toe.' : 'Vul bij elk onderdeel een aantal groter dan 0 in.'
+  }
+  if (parts === undefined || unitContent === undefined || installMinutes === undefined || cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
     cardState.openAllToken += 1
     return
   }
@@ -360,13 +444,15 @@ async function saveForm(): Promise<void> {
     price_mode: values.priceMode,
     price_factor: inputToFactor(values.priceFactor),
     weight_grams: weight,
-    unit_content: optional(values.unitContent),
+    unit_content: unitContent,
     stock_managed: values.stockManaged,
     supplier_delivers: !isGroup.value && values.supplierDelivers,
     no_customer_discount: values.noCustomerDiscount,
+    install_minutes_hundredths: installMinutes,
     stock_display: values.stockDisplay,
     stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
     specifications: current.specifications,
+    ...parts,
   }
   if (isNew.value) {
     await saveNew(input)
@@ -484,7 +570,11 @@ async function startDraft(): Promise<void> {
   const weight = inputToInt(values.weight)
   const displayDays = inputToInt(values.stockDisplayDays)
   // A half-typed price waits: Opslaan shows the message.
-  if ([cost, transport, sale, business, weight, displayDays].includes(undefined)) return
+  const installMinutes = inputToCents(values.installMinutes)
+  const unitContent = inputToQuantity(values.unitContent)
+  if ([cost, transport, sale, business, weight, displayDays, installMinutes].includes(undefined) || unitContent === undefined) return
+  const parts = compositionInput()
+  if (parts === undefined) return
   const group = parentGroup.value
   // A sub-article needs a value for every option of its group before it can exist.
   if (group !== null && Object.values(newMeta.value.values).some((value) => value.trim() === '')) return
@@ -493,9 +583,9 @@ async function startDraft(): Promise<void> {
     name: values.name.trim(), unit: values.unit, ean: optional(values.ean), description: optional(values.description), notes: optional(values.notes),
     category_id: values.categoryId === '' ? null : values.categoryId, options: null, vat_rate: Number(values.vat), revenue_group: optional(values.revenueGroup),
     cost_price_cents: cost ?? null, transport_cost_cents: transport ?? null, sale_price_cents: sale ?? null, business_price_cents: business ?? null,
-    price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: optional(values.unitContent),
+    price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: unitContent,
     stock_managed: values.stockManaged, supplier_delivers: !isGroup.value && values.supplierDelivers, no_customer_discount: values.noCustomerDiscount,
-    stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [],
+    install_minutes_hundredths: installMinutes ?? null, stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [], ...parts,
   }
   const result: { article: Article | null } = { article: null }
   await saving.run(async () => {
@@ -620,7 +710,7 @@ async function toggleArchive(): Promise<void> {
   const ok = await acting.run(async () => {
     result.article = await (current.archived ? restoreArticle(current.id) : archiveArticle(current.id))
   })
-  if (ok && result.article !== null) replaceArticle(result.article, result.article.archived ? 'Het artikel is gearchiveerd.' : 'Het artikel is teruggezet.')
+  if (ok && result.article !== null) replaceFromBlock(result.article, result.article.archived ? 'Het artikel is gearchiveerd.' : 'Het artikel is teruggezet.')
 }
 
 async function onDelete(): Promise<void> {
@@ -637,6 +727,9 @@ async function onDelete(): Promise<void> {
     await router.push({ name: 'articles' })
   }
 }
+
+/** What the server refuses about the parts, whichever line it is about. */
+const compositionError = computed(() => Object.entries(saving.fieldErrors.value).find(([field]) => field === 'components' || field.startsWith('components.'))?.[1][0])
 
 const actionError = computed(() => acting.fieldError('article') ?? acting.error.value)
 </script>
@@ -749,7 +842,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="stockLine" right="voorraad.bewerken">
         <ArticleStockHead
           :stock="stockLine"
-          @booked="loadStock(article)"
+          @booked="reloadFromBlock(article.id)"
         />
       </UiEditArea>
 
@@ -798,6 +891,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               :is-group="isGroup"
               :transport-hint="transportHint"
               :price-errors="priceErrors"
+              :amounts="composition.amounts.value"
               :field-error="saving.fieldError"
               :busy="saving.busy.value"
               :acting-busy="acting.busy.value"
@@ -828,6 +922,17 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           />
         </div>
       </div>
+      <UiEditArea v-if="form.composed && !isGroup" right="artikelen.prijzen">
+        <ArticleComposition
+          v-model:form="form"
+          :article-id="article.id"
+          :amounts="composition.amounts.value"
+          :amounts-error="composition.error.value"
+          :error="priceErrors.composition ?? compositionError"
+          :busy="saving.busy.value"
+          @submit="saveForm"
+        />
+      </UiEditArea>
       <UiEditArea v-if="hasId && !isGroup" right="artikelen.bewerken">
         <ArticlePackagings
           :article="article"
@@ -916,7 +1021,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="hasId && !isGroup && article.suppliers.length > 0 && can('inkoop.inzien+gegevens.inkoopprijzen')" right="inkoop.bewerken">
         <ArticlePriceHistory
           :article="article"
-          @added="load(article.id, false)"
+          @added="reloadFromBlock(article.id)"
         />
       </UiEditArea>
       <UiEditArea v-if="stockLine" right="voorraad.bewerken+gegevens.inkoopprijzen">
@@ -974,7 +1079,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="hasId && isGroup" right="artikelen.bewerken">
         <ArticleSubItems
           :group="article"
-          @saved="replaceFromBlock($event, 'Het subartikel is toegevoegd.')"
+          @saved="replaceFromBlock($event, 'De subartikelen zijn bijgewerkt.')"
         />
       </UiEditArea>
       <ArticlePendingCard

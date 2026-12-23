@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\TestData;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Unit;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
@@ -49,8 +50,8 @@ final class FillTestDataTest extends TestCase
 
         $this->command('testdata:vullen')->assertSuccessful();
         $this->assertSame(3, Customer::query()->where('email', 'like', '%@example.test')->count());
-        $this->assertSame(6, Article::query()->where('code', 'like', 'TEST-%')->count());
-        $this->assertSame(8, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
+        $this->assertSame(7, Article::query()->where('code', 'like', 'TEST-%')->count());
+        $this->assertSame(9, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
         $this->assertSame(3, WebReturn::query()->count());
         $this->assertSame(3, Quote::query()->where('number', 'like', 'TEST-O-%')->count());
         $this->assertSame(2, WorkOrder::query()->where('number', 'like', 'TEST-WO-%')->count());
@@ -58,10 +59,27 @@ final class FillTestDataTest extends TestCase
         $this->assertEquals(50, StockLevel::query()->whereIn('article_id', Article::query()->where('code', 'TEST-SPR-10')->select('id'))->value('on_hand'));
 
         $this->command('testdata:vullen')->expectsOutput('Testdata is compleet; niets toegevoegd.')->assertSuccessful();
-        $this->assertSame(8, WebOrder::query()->count());
+        $this->assertSame(9, WebOrder::query()->count());
         $this->assertSame(1, User::query()->count());
         $this->assertSame($password, $admin->fresh()?->password);
         Mail::assertNothingOutgoing();
+    }
+
+    public function test_an_existing_test_article_gets_a_unit_from_the_list_so_it_can_be_saved(): void
+    {
+        config(['app.testdata' => true]);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->command('testdata:vullen')->assertSuccessful();
+        $this->assertSame(0, Article::query()->whereNotIn('unit', Unit::query()->select('name'))->count());
+        // A set from before TAK-0415, next to an article of our own that the repair leaves alone.
+        Article::query()->where('code', 'TEST-KOP-25')->update(['unit' => 'stuk']);
+        $own = Article::query()->where('code', 'TEST-SPR-10')->sole()->replicate();
+        $own->forceFill(['code' => 'EIGEN-1', 'unit' => 'stuk'])->save();
+
+        $this->command('testdata:vullen')->assertSuccessful();
+
+        $this->assertSame('st', Article::query()->where('code', 'TEST-KOP-25')->value('unit'));
+        $this->assertSame('stuk', $own->fresh()?->unit);
     }
 
     public function test_the_return_screens_work_on_the_test_orders(): void
@@ -77,7 +95,11 @@ final class FillTestDataTest extends TestCase
         $this->postJson('/api/webshop/returns/'.$approved->id.'/complete', ['restock' => true])->assertOk()->assertJsonPath('return.status', 'afgerond');
 
         // Shipped two days ago without a return: inside the period. Shipped 30 days ago: outside it.
-        $this->assertTrue(app(Returns::class)->eligibility(WebOrder::query()->where('number', 'TEST-W-0004')->sole())['open']);
+        // A business customer never asks for one in the shop, but staff can enter it (ADR 0173).
+        $this->assertTrue(app(Returns::class)->eligibility(WebOrder::query()->where('number', 'TEST-W-0009')->sole())['open']);
+        $business = WebOrder::query()->where('number', 'TEST-W-0004')->sole();
+        $this->assertFalse(app(Returns::class)->eligibility($business)['open']);
+        $this->assertCount(2, app(Returns::class)->enterable($business));
         $this->assertFalse(app(Returns::class)->eligibility(WebOrder::query()->where('number', 'TEST-W-0007')->sole())['open']);
     }
 
@@ -107,7 +129,7 @@ final class FillTestDataTest extends TestCase
         $this->assertNotNull($real->fresh());
 
         $this->command('testdata:vullen --opnieuw')->assertSuccessful();
-        $this->assertSame(8, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
+        $this->assertSame(9, WebOrder::query()->where('number', 'like', 'TEST-W-%')->count());
     }
 
     private function command(string $command): PendingCommand

@@ -2,9 +2,8 @@
 
 namespace App\Domains\Backups;
 
-use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
-use App\Domains\WorkOrders\WorkOrderStock;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -13,13 +12,15 @@ use Illuminate\Support\Facades\DB;
  * Restoring single records from a backup (ADR 0156). Servertaak 0009 restores the chosen backup as the read-only
  * schema `hub_herstelbron` next to the live schema (the app may only read it) and closes it after four hours. This
  * class searches that schema, shows the difference with the live record and copies one record back in one
- * transaction: the main row and, for kinds with lines, the lines are replaced as a whole.
+ * transaction: the main row and, for kinds with lines, the lines are replaced as a whole. A line table with a `parent`
+ * hangs below another line table (`key` points at that one) and comes after it in the list.
  *
  * Only the kinds in ENTITIES can come back; never invoices (bookkeeping), users, passwords, 2FA or tokens. Every query
  * filters on the own organisation. Table and column names come only from the register and from the catalogue of the
  * database, never from the request.
  *
- * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string}>, lock: string|null, lock_message: string}
+ * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string, parent?: string}>, lock: string|null, lock_message: string}
+ * @phpstan-type Child array{table: string, key: string, label: string, parent?: string}
  * @phpstan-type Field array{field: string, backup: string, current: string}
  */
 final class RecordRestore
@@ -45,7 +46,9 @@ final class RecordRestore
             'never' => [], 'children' => [
                 ['table' => 'article_aliases', 'key' => 'article_id', 'label' => 'oude nummers'],
                 ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
+                ['table' => 'article_supplier_packs', 'key' => 'article_supplier_id', 'label' => 'inkoopverpakkingen', 'parent' => 'article_suppliers'],
                 ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
+                ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen'],
             ], 'lock' => null, 'lock_message' => '',
         ],
         'leveranciers' => [
@@ -60,11 +63,12 @@ final class RecordRestore
         ],
         'werkorders' => [
             'label' => 'Werkorder', 'table' => 'work_orders', 'search' => ['number', 'title', 'customer_name'], 'title' => 'number', 'subtitle' => 'customer_name',
-            'never' => [], 'children' => [], 'lock' => null, 'lock_message' => '',
+            // The customer's link and answer stay as they are: a revoked link must not work again (ADR 0156).
+            'never' => ['share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment'], 'children' => [], 'lock' => null, 'lock_message' => '',
         ],
     ];
 
-    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderStock $workOrderStock) {}
+    public function __construct(private readonly BackupHost $host, private readonly Tenancy $tenancy, private readonly WorkOrderBook $workOrders) {}
 
     /** Whether a source is open: the host says so and the schema exists. */
     public function available(): bool
@@ -143,8 +147,8 @@ final class RecordRestore
             }
         }
         $children = [];
-        foreach ($entity['children'] as $child) {
-            $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $child, $id), 'current' => $this->childCount($this->liveSchema(), $child, $id)];
+        foreach ($this->children($entity) as $child) {
+            $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $entity, $child, $id), 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
         }
 
         return [
@@ -175,10 +179,14 @@ final class RecordRestore
         $tenant = $this->tenancy->id();
         $created = false;
         try {
-            DB::transaction(function () use ($entity, $live, $id, $tenant, &$created): void {
+            $locked = DB::transaction(function () use ($kind, $entity, $live, $id, $tenant, &$created): bool {
                 $target = self::name($live).'.'.self::name($entity['table']);
                 $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
                 $exists = DB::selectOne("SELECT 1 AS present FROM {$target} WHERE tenant_id = ? AND id = ? FOR UPDATE", [$tenant, $id]) !== null;
+                // The customer can answer between the check above and the row lock.
+                if ($exists && $this->locked($entity, $id)) {
+                    return true;
+                }
                 if ($exists) {
                     $columns = $this->columns($entity);
                     $list = implode(', ', array_map(self::name(...), $columns));
@@ -191,14 +199,21 @@ final class RecordRestore
                     DB::insert("INSERT INTO {$target} ({$list}) SELECT {$list} FROM {$source} WHERE tenant_id = ? AND id = ?", [$tenant, $id]);
                     $created = true;
                 }
-                foreach ($entity['children'] as $child) {
+                $children = $this->children($entity);
+                $kept = $this->keptBelow($entity, $children, $id);
+                foreach ($children as $child) {
                     $childTarget = self::name($live).'.'.self::name($child['table']);
                     $childSource = self::name(self::SOURCE_SCHEMA).'.'.self::name($child['table']);
-                    $key = self::name($child['key']);
                     $list = implode(', ', array_map(self::name(...), $this->shared($child['table'])));
-                    DB::delete("DELETE FROM {$childTarget} WHERE tenant_id = ? AND {$key} = ?", [$tenant, $id]);
-                    DB::insert("INSERT INTO {$childTarget} ({$list}) SELECT {$list} FROM {$childSource} WHERE tenant_id = ? AND {$key} = ?", [$tenant, $id]);
+                    DB::delete("DELETE FROM {$childTarget} WHERE tenant_id = ? AND ".$this->ofRecord($live, $entity, $child), [$tenant, $id]);
+                    DB::insert("INSERT INTO {$childTarget} ({$list}) SELECT {$list} FROM {$childSource} WHERE tenant_id = ? AND ".$this->ofRecord(self::SOURCE_SCHEMA, $entity, $child), [$tenant, $id]);
                 }
+                $this->putBack($live, $kept, $tenant);
+                if ($kind === 'werkorders') {
+                    $this->reconcileWorkOrder($id);
+                }
+
+                return false;
             });
         } catch (QueryException $error) {
             report($error);
@@ -206,24 +221,78 @@ final class RecordRestore
             return ['error' => 'conflict', 'message' => 'Terugzetten lukte niet: het record verwijst naar iets dat niet meer bestaat of botst met een ander record (bijvoorbeeld een nummer of code die nu door iets anders wordt gebruikt).'];
         }
 
-        if ($kind === 'werkorders') {
-            $this->resyncReservations($id);
+        if ($locked) {
+            return ['error' => 'locked', 'message' => $entity['lock_message']];
         }
 
         return ['restored' => true, 'created' => $created];
     }
 
     /**
-     * A restored work order brings its status back, so its reservations (or the Gereed booking) must follow it (TAK-0192, F-08).
+     * The condition (one `?`: the record id) for the lines of one record in a line table.
+     *
+     * @param  Entity  $entity
+     * @param  Child  $child
      */
-    private function resyncReservations(string $workOrderId): void
+    private function ofRecord(string $schema, array $entity, array $child): string
     {
-        $workOrder = WorkOrder::query()->find($workOrderId);
-        if ($workOrder === null) {
-            return;
+        $key = self::name($child['key']);
+        foreach ($entity['children'] as $parent) {
+            if ($parent['table'] === ($child['parent'] ?? null)) {
+                return "{$key} IN (SELECT id FROM ".self::name($schema).'.'.self::name($parent['table']).' WHERE '.self::name($parent['key']).' = ?)';
+            }
         }
+
+        return "{$key} = ?";
+    }
+
+    /**
+     * Live lines below a line table that is about to be replaced, for a table the backup does not have (an older
+     * version): replacing the parent lines would delete them with it.
+     *
+     * @param  Entity  $entity
+     * @param  list<Child>  $children  the line tables that come back
+     * @return list<array{table: string, key: string, parent: string, rows: string}>
+     */
+    private function keptBelow(array $entity, array $children, string $id): array
+    {
+        $kept = [];
+        $live = $this->liveSchema();
+        foreach ($entity['children'] as $child) {
+            if (! isset($child['parent']) || in_array($child, $children, true) || $this->tableColumns($live, $child['table']) === []) {
+                continue;
+            }
+            $found = self::plain(DB::select('SELECT COALESCE(jsonb_agg(to_jsonb(line)), \'[]\'::jsonb)::text AS data FROM '.self::name($live).'.'.self::name($child['table']).' line WHERE tenant_id = ? AND '.$this->ofRecord($live, $entity, $child), [$this->tenancy->id(), $id]));
+            $kept[] = ['table' => $child['table'], 'key' => $child['key'], 'parent' => $child['parent'], 'rows' => self::string($found[0]['data'] ?? '[]')];
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Puts the kept lines back below the parent lines that still exist after the restore.
+     *
+     * @param  list<array{table: string, key: string, parent: string, rows: string}>  $kept
+     */
+    private function putBack(string $live, array $kept, string $tenant): void
+    {
+        foreach ($kept as $lines) {
+            $target = self::name($live).'.'.self::name($lines['table']);
+            $list = implode(', ', array_map(self::name(...), $this->tableColumns($live, $lines['table'])));
+            DB::insert("INSERT INTO {$target} ({$list}) SELECT {$list} FROM jsonb_populate_recordset(NULL::{$target}, ?::jsonb) line
+                WHERE line.tenant_id = ? AND EXISTS (SELECT 1 FROM ".self::name($live).'.'.self::name($lines['parent']).' parent WHERE parent.id = line.'.self::name($lines['key']).')
+                ON CONFLICT DO NOTHING', [$lines['rows'], $tenant]);
+        }
+    }
+
+    /**
+     * A restored work order brings its status back, so the material of its sales order and its reservations must follow it
+     * (TAK-0192, F-08; Melding: TAK-0422).
+     */
+    private function reconcileWorkOrder(string $workOrderId): void
+    {
         try {
-            $this->workOrderStock->sync($workOrder);
+            $this->workOrders->reconcileRestored($workOrderId);
         } catch (WorkOrderRefused $refused) {
             report($refused);
         }
@@ -238,6 +307,18 @@ final class RecordRestore
     private function columns(array $entity): array
     {
         return array_values(array_diff($this->shared($entity['table']), self::NEVER, $entity['never']));
+    }
+
+    /**
+     * The line tables that exist in the backup too: a backup of an older version can miss a newer table, and then the
+     * live lines stay as they are.
+     *
+     * @param  Entity  $entity
+     * @return list<Child>
+     */
+    private function children(array $entity): array
+    {
+        return array_values(array_filter($entity['children'], fn (array $child): bool => $this->shared($child['table']) !== []));
     }
 
     /**
@@ -289,11 +370,12 @@ final class RecordRestore
     }
 
     /**
-     * @param  array{table: string, key: string, label: string}  $child
+     * @param  Entity  $entity
+     * @param  Child  $child
      */
-    private function childCount(string $schema, array $child, string $id): int
+    private function childCount(string $schema, array $entity, array $child, string $id): int
     {
-        $found = self::plain(DB::select('SELECT COUNT(*) AS total FROM '.self::name($schema).'.'.self::name($child['table']).' WHERE tenant_id = ? AND '.self::name($child['key']).' = ?', [$this->tenancy->id(), $id]));
+        $found = self::plain(DB::select('SELECT COUNT(*) AS total FROM '.self::name($schema).'.'.self::name($child['table']).' WHERE tenant_id = ? AND '.$this->ofRecord($schema, $entity, $child), [$this->tenancy->id(), $id]));
         $total = $found[0]['total'] ?? 0;
 
         return is_int($total) ? $total : (int) self::string($total);

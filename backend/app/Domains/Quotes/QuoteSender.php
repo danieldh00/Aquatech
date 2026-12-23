@@ -35,8 +35,8 @@ final class QuoteSender
      */
     public function draft(Quote $quote, ?string $link = null): array
     {
-        $settings = $this->settings->get();
-        $company = $this->invoiceSettings->profile()['company_name'];
+        $settings = QuoteSettings::texts($this->settings->get(), $quote->kind);
+        $company = $this->invoiceSettings->profile($quote->kind)['company_name'];
         $values = [
             'klant' => (string) ($quote->customer['contact'] ?? $quote->customer['name'] ?? $quote->customer_name),
             'nummer' => $quote->number,
@@ -90,7 +90,7 @@ final class QuoteSender
         if (ProfileData::wantsCopy($actor) && $actor->email !== '') {
             $pending->bcc($actor->email);
         }
-        $pending->queue(new QuoteMail($shared->id, $subject ?? $draft['subject'], $body));
+        $pending->queue((new QuoteMail($shared->id, $subject ?? $draft['subject'], $body))->forKind($shared->kind));
         $this->flow->markSent($shared, $to);
         $this->audit->record('offerte_verstuurd', $actor->id, ['quote' => $shared->id, 'number' => $shared->number]);
 

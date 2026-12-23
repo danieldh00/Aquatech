@@ -5,6 +5,7 @@ import {
   convertSalesTransportOrder,
   createSalesTransportOrder,
   deleteSalesTransportOrder,
+  fetchSalesShipment,
   SALES_TRANSPORT_STATUS_LABELS,
   salesTransportPdfUrl,
   sendSalesTransportOrder,
@@ -66,6 +67,14 @@ onMounted(async () => {
   }
 })
 
+/** Reads the shipment again after GO! changed the status of a transport order (Melding: TAK-0438). */
+async function reload(): Promise<void> {
+  notice.value = null
+  await submit.run(async () => {
+    emit('changed', await fetchSalesShipment(props.shipment.id))
+  })
+}
+
 /** Runs a call that answers with the whole shipment and hands that on. */
 async function run(call: () => Promise<SalesShipmentDetail>, message: string): Promise<boolean> {
   notice.value = null
@@ -117,12 +126,24 @@ async function savePrice(order: SalesTransportOrder): Promise<void> {
   await run(() => updateSalesTransportOrder(order.id, { amount_cents: cents }), 'De prijs is opgeslagen.')
 }
 
-function convert(order: SalesTransportOrder): Promise<boolean> {
-  return run(() => convertSalesTransportOrder(order.id, true), 'De prijsaanvraag is omgezet in een opdracht en verstuurd.')
+/** Orders at the price in the field: a typed price that is not saved yet is saved first. */
+async function convert(order: SalesTransportOrder): Promise<void> {
+  problem.value = null
+  const cents = amountOf(priceValue(order))
+  if (cents === undefined || cents === null || cents === 0) {
+    problem.value = 'Vul een bedrag in, bijvoorbeeld 185,00.'
+    return
+  }
+  await run(async () => {
+    if (cents !== order.amount_cents) await updateSalesTransportOrder(order.id, { amount_cents: cents })
+    return convertSalesTransportOrder(order.id, true)
+  }, 'De prijsaanvraag is omgezet in een opdracht en verstuurd.')
 }
 
-function cancel(order: SalesTransportOrder): Promise<boolean> {
-  return run(() => updateSalesTransportOrder(order.id, { status: 'geannuleerd' }), 'Geannuleerd.')
+/** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
+async function cancel(order: SalesTransportOrder): Promise<boolean> {
+  if (order.carrier_booked && !window.confirm('Heb je GO! gebeld en is deze opdracht daar geannuleerd? De vracht telt dan niet meer mee. Dit kan niet terug.')) return false
+  return run(() => updateSalesTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'Geannuleerd.')
 }
 
 function remove(order: SalesTransportOrder): Promise<boolean> {
@@ -189,6 +210,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
           <TransportUnitsPanel
             v-if="unitsOpen[order.id]"
             :transport-order-id="order.id"
+            @changed="reload"
           />
           <div
             v-if="!closed(order)"
@@ -236,13 +258,14 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
                 Omzetten naar opdracht
               </UiButton>
             </template>
+            <span v-if="order.carrier_cancellable">Aangemeld bij GO!: annuleren kan onder Zendingseenheden.</span>
             <UiButton
-              v-if="can('inkoop.bewerken')"
+              v-else-if="can('inkoop.bewerken')"
               variant="ghost"
               :busy="submit.busy.value"
               @click="cancel(order)"
             >
-              Annuleren
+              {{ order.carrier_booked ? 'GO! gebeld, geannuleerd' : 'Annuleren' }}
             </UiButton>
             <UiButton
               v-if="deletable(order) && can('inkoop.volledig')"

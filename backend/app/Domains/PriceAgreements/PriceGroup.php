@@ -41,7 +41,13 @@ final class PriceGroup extends Model
         }
         $name = self::query()->whereKey($groupId)->value('name');
 
-        return is_string($name) && str_starts_with(mb_strtolower($name), mb_strtolower(self::WHOLESALE_PREFIX));
+        return is_string($name) && self::isWholesaleName($name);
+    }
+
+    /** Whether a group with this name is a wholesale group. */
+    public static function isWholesaleName(string $name): bool
+    {
+        return str_starts_with(mb_strtolower($name), mb_strtolower(self::WHOLESALE_PREFIX));
     }
 
     /**

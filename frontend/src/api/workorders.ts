@@ -1,8 +1,11 @@
 import * as z from 'zod/mini'
 
 import { preloaded } from '@/preload'
+import { inputToHundredths } from '@/utils/number-input'
 
 import { api, type ApiClient } from './http'
+import { planDrawingSchema } from './plan-drawing'
+import { POST_KINDS, QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -52,6 +55,8 @@ const itemSchema = z.object({
   days: z.int(),
   summary: z.string(),
   progress: progressSchema,
+  /** Hours on site plus travel, what the planning reserves (Melding: TAK-0411); an offline copy may still miss it. */
+  day_hours: z.optional(z.number()),
   logged: z.object({ minutes: z.int(), materials: z.int() }),
   revision: z.int(),
   updated_at: z.nullable(z.string()),
@@ -59,6 +64,8 @@ const itemSchema = z.object({
   appointment_state: z.optional(z.string()),
   appointment_reason: z.optional(z.string()),
   archived: z.optional(z.boolean()),
+  /** Handel or Installatie, only in the list (ADR 0172). */
+  sales_kind: z.optional(z.enum(QUOTE_KINDS)),
 })
 export type WorkOrderItem = z.infer<typeof itemSchema>
 
@@ -70,6 +77,7 @@ const stepSchema = z.object({
   hours: z.number(),
   actual_hours: z.nullable(z.number()),
   done: z.boolean(),
+  post_id: z._default(z.string(), ''),
 })
 export type WorkOrderStep = z.infer<typeof stepSchema>
 
@@ -85,6 +93,11 @@ const plannedMaterialSchema = z.object({
   vat_rate: z._default(z.nullable(z.int()), null),
   from_order: z._default(z.boolean(), false),
   picked: z.boolean(),
+  /** The installation post it belongs to (ADR 0172), empty for none; only for our own people. */
+  post_id: z._default(z.string(), ''),
+  note: z._default(z.string(), ''),
+  /** Prepared in the workshop (Melding: TAK-0417). */
+  prefab: z._default(z.boolean(), false),
 })
 export type PlannedMaterial = z.infer<typeof plannedMaterialSchema>
 
@@ -95,8 +108,46 @@ const otherCostSchema = z.object({
   quantity_hundredths: z.int(),
   unit_price_cents: sensitiveNumber(),
   vat_rate: z.int(),
+  post_id: z._default(z.string(), ''),
 })
 export type OtherCost = z.infer<typeof otherCostSchema>
+
+/** An installation post of the quote (ADR 0172): what to do, in which situation and in how many hours; never an amount. */
+const workPostSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(POST_KINDS),
+  situation: z.string(),
+  situation_text: z.string(),
+  note: z.string(),
+  normal_hours: z.number(),
+  expected_hours: z.number(),
+  reason: z.string(),
+  no_material: z.boolean(),
+})
+export type WorkPost = z.infer<typeof workPostSchema>
+
+/** "Gazon · klinkers · verwacht 8 u, normaal 6 u (veel wortels)": the situation and the hours of a post. */
+export function postSummary(post: WorkPost): string {
+  const text = (hours: number): string => `${hours.toLocaleString('nl-NL')} u`
+  const hours = post.expected_hours === post.normal_hours
+    ? text(post.expected_hours)
+    : `verwacht ${text(post.expected_hours)}, normaal ${text(post.normal_hours)}${post.reason === '' ? '' : ` (${post.reason})`}`
+  return [post.situation, post.situation_text, post.expected_hours > 0 ? hours : ''].filter((part) => part !== '').join(' · ')
+}
+
+/** Who comes along on which day; what it costs only for whoever sees the nacalculatie. */
+const crewMemberSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['hulp', 'bedrijf']),
+  name: z.string(),
+  days: z.array(z.int()),
+  tempo_pct: z._default(z.int(), 0),
+  cost_rate_cents: sensitiveNullable(z.int()),
+  hours_hundredths: z.int(),
+  hired_cents: sensitiveNullable(z.int()),
+})
+export type CrewMember = z.infer<typeof crewMemberSchema>
 
 const hourSchema = z.object({
   id: z.guid(),
@@ -204,8 +255,15 @@ export const workOrderSchema = z.extend(itemSchema, {
     steps: z.array(stepSchema),
     materials: z.array(plannedMaterialSchema),
     other_costs: z._default(z.array(otherCostSchema), []),
+    posts: z._default(z.array(workPostSchema), []),
+    /** Travel per working day and the installers in the price of the quote; such a job also has a crew per day. */
+    travel: z._default(z.nullable(z.object({ km_hundredths: z.int(), minutes_hundredths: z.int(), installers: z._default(z.int(), 1) })), null),
+    /** The part of the planned hours that is spent in the workshop; null = not filled in. */
+    workshop_hours: z._default(z.nullable(z.number()), null),
+    crew_days: z._default(z.array(crewMemberSchema), []),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),
   }),
+  drawing: z._default(z.nullable(planDrawingSchema), null),
   locked: z.boolean(),
   /** Whether the sales order handed its material over; if not, that order delivers and invoices it. */
   order_material: z._default(z.boolean(), false),
@@ -243,6 +301,8 @@ const pageSchema = z.object({
 })
 export type WorkOrderPage = z.infer<typeof pageSchema>
 
+const deletedSchema = z.object({ data: z.array(itemSchema) })
+
 const staffSchema = z.object({ data: z.array(z.object({ id: z.guid(), name: z.string() })) })
 export type StaffMember = z.infer<typeof staffSchema>['data'][number]
 
@@ -277,7 +337,7 @@ export interface WorkOrderInput {
   instructions?: string | null
   site_notes?: string | null
   internal_note?: string | null
-  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; report?: WorkOrder['data']['report'] }
+  data?: { steps?: WorkOrderStep[]; materials?: PlannedMaterial[]; other_costs?: OtherCost[]; posts?: WorkPost[]; crew_days?: CrewMember[]; workshop_hours?: number | null; report?: WorkOrder['data']['report'] }
   revision?: number
 }
 
@@ -323,6 +383,7 @@ export interface WorkOrderQuery {
   unlinked?: boolean
   /** The archive: hidden (default), shown with the rest, or only the archive. */
   archive?: ArchiveMode
+  salesKind?: QuoteKind | ''
   page?: number
   perPage?: number
 }
@@ -340,6 +401,7 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
   if (query.to) params.set('to', query.to)
   if (query.unplanned) params.set('unplanned', '1')
   if (query.unlinked) params.set('unlinked', '1')
+  if (query.salesKind) params.set('sales_kind', query.salesKind)
   if (query.archive && query.archive !== 'verberg') params.set('archief', query.archive)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
@@ -379,8 +441,9 @@ export function linkWorkOrderCustomers(client: ApiClient = api): Promise<z.infer
   return client.request(`${base}/link-customers`, { method: 'POST', schema: linkResultSchema })
 }
 
-export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<WorkOrderPage> {
-  return client.request('/api/workorders-deleted', { schema: pageSchema })
+/** The deleted work orders, newest first; a plain list without pages. */
+export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<z.infer<typeof deletedSchema>> {
+  return client.request('/api/workorders-deleted', { schema: deletedSchema })
 }
 
 export function fetchWorkOrder(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<WorkOrder> {
@@ -556,6 +619,8 @@ export function uploadPhoto(
   id: string,
   photo: { image: Blob; thumb: Blob; kind: PhotoKind; caption: string; customerVisible: boolean; takenAt: string | null },
   client: ApiClient = api,
+  /** The same key for a retry after a lost answer, so the photo is added once. */
+  idempotencyKey?: string,
 ): Promise<WorkOrderPhoto> {
   const form = new FormData()
   form.append('photo', photo.image, 'foto.jpg')
@@ -564,7 +629,8 @@ export function uploadPhoto(
   if (photo.caption !== '') form.append('caption', photo.caption)
   form.append('customer_visible', photo.customerVisible ? '1' : '0')
   if (photo.takenAt !== null) form.append('taken_at', photo.takenAt)
-  return client.request(`${one(id)}/photos`, { method: 'POST', body: form, schema: photoSchema })
+  const headers = idempotencyKey === undefined ? undefined : { 'Idempotency-Key': idempotencyKey }
+  return client.request(`${one(id)}/photos`, { method: 'POST', body: form, schema: photoSchema, headers })
 }
 
 export function updatePhoto(id: string, photoId: string, input: { kind?: PhotoKind; caption?: string; customer_visible?: boolean }, client: ApiClient = api): Promise<WorkOrderPhoto> {
@@ -683,13 +749,9 @@ export function formatHundredths(hundredths: number): string {
   return new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 }).format(hundredths / 100)
 }
 
-/** "2,5", "2.5" or "3" as hundredths; empty or not a number with at most two decimals gives null. */
+/** "2,5", "2.5", "1.250" or "3" as hundredths; empty or not a number with at most two decimals gives null. */
 export function parseHundredths(text: string): number | null {
-  const value = text.trim().replace(',', '.')
-  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value)
-  if (match === null) return null
-  const whole = Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'))
-  return match[1] === '-' ? -whole : whole
+  return inputToHundredths(text) ?? null
 }
 
 /** Minutes between two times "HH:MM" minus a break; null when the times do not give a positive span. */

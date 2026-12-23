@@ -24,6 +24,9 @@ final class PlanApiTest extends TestCase
 
     private const array LAWN = ['id' => 'a1', 'type' => 'lawn', 'name' => 'Gazon', 'pts' => [['x' => 0, 'y' => 0], ['x' => 10, 'y' => 0], ['x' => 10, 'y' => 5], ['x' => 0, 'y' => 5]]];
 
+    /** As app.js of the planner sends it (_serverData). */
+    private const array BACKGROUND = ['dataUrl' => 'data:image/jpeg;base64,AAAA', 'width' => 1200, 'height' => 800, 'x' => 0, 'y' => -1.5, 'scale' => 0.025, 'opacity' => 0.6, 'paper' => ['widthM' => 0.42, 'ratio' => 100]];
+
     /**
      * @param  array<string, mixed>  $meta
      * @return array<string, mixed>
@@ -46,23 +49,26 @@ final class PlanApiTest extends TestCase
         $user = $this->drawer();
         $this->actingAs($user);
 
-        $id = $this->postJson('/api/plans', ['data' => [...$this->drawing(), 'background' => 'data:image/png;base64,AAAA', 'serverId' => 'x']])
+        $id = $this->postJson('/api/plans', ['data' => [...$this->drawing(), 'background' => self::BACKGROUND, 'serverId' => 'x', 'serverRevision' => 3]])
             ->assertCreated()->assertJsonPath('title', 'Tuin Jansen')->assertJsonPath('reviewStatus', 'concept')->json('id');
         $this->assertIsString($id);
         $plan = Plan::query()->findOrFail($id);
-        $this->assertSame('data:image/png;base64,AAAA', $plan->background);
         $this->assertArrayNotHasKey('background', $plan->data);
         $this->assertArrayNotHasKey('serverId', $plan->data);
+        $this->assertArrayNotHasKey('serverRevision', $plan->data);
 
         $this->getJson('/api/plans')->assertOk()->assertJsonCount(1, 'items')
             ->assertJsonPath('items.0.summary.totalM2', 50)->assertJsonPath('items.0.summary.sprinklers', 1)
             ->assertJsonPath('items.0.customer', 'Jansen')->assertJsonMissingPath('items.0.historyCount');
-        $this->getJson("/api/plans/{$id}")->assertOk()->assertJsonPath('data.background', 'data:image/png;base64,AAAA')
+        $this->getJson("/api/plans/{$id}")->assertOk()->assertJsonPath('data.background', self::BACKGROUND)
             ->assertJsonPath('review.status', 'concept');
 
         // Without the key `background` the stored image stays.
         $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Tuin Jansen 2'])])->assertOk()->assertJsonPath('title', 'Tuin Jansen 2');
-        $this->assertSame('data:image/png;base64,AAAA', Plan::query()->whereKey($id)->value('background'));
+        $this->getJson("/api/plans/{$id}")->assertJsonPath('data.background', self::BACKGROUND);
+        // With an empty background it goes.
+        $this->putJson("/api/plans/{$id}", ['data' => [...$this->drawing(), 'background' => null]])->assertOk();
+        $this->getJson("/api/plans/{$id}")->assertJsonMissingPath('data.background');
 
         $this->deleteJson("/api/plans/{$id}")->assertOk();
         $this->getJson("/api/plans/{$id}")->assertNotFound();
@@ -74,13 +80,54 @@ final class PlanApiTest extends TestCase
     {
         $this->actingAs($this->drawer());
         $id = $this->newPlan();
-        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing()])->assertOk();
-        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing()])->assertOk();
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Een'])])->assertOk();
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Twee'])])->assertOk();
         $this->assertSame(2, PlanHistory::query()->count());
 
         $this->travel(31)->minutes();
-        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing()])->assertOk();
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Drie'])])->assertOk();
         $this->assertSame(3, PlanHistory::query()->count());
+    }
+
+    public function test_only_an_embedded_image_is_kept_as_background(): void
+    {
+        $this->actingAs($this->drawer());
+        foreach (['https://example.org/a.png', 'data:text/html;base64,AAAA', 'data:image/png;base64,AA"><b>', 'data:image/png;base64,'] as $dataUrl) {
+            $id = $this->postJson('/api/plans', ['data' => [...$this->drawing(), 'background' => [...self::BACKGROUND, 'dataUrl' => $dataUrl]]])->assertCreated()->json('id');
+            $this->assertIsString($id);
+            $this->getJson("/api/plans/{$id}")->assertOk()->assertJsonMissingPath('data.background');
+        }
+    }
+
+    public function test_a_save_on_an_older_revision_is_refused(): void
+    {
+        $this->actingAs($this->drawer());
+        $id = $this->newPlan();
+        $this->getJson("/api/plans/{$id}")->assertJsonPath('revision', 1);
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Tablet']), 'revision' => 1])->assertOk()->assertJsonPath('revision', 2);
+
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Oude pc']), 'revision' => 1])
+            ->assertConflict()->assertJsonPath('code', 'plan_changed');
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(), 'revision' => 'x'])->assertUnprocessable();
+        $this->getJson("/api/plans/{$id}")->assertJsonPath('title', 'Tablet')->assertJsonPath('revision', 2);
+    }
+
+    public function test_saving_the_same_drawing_keeps_the_approval_and_the_revision(): void
+    {
+        $user = $this->drawer();
+        $plan = $this->plan($user);
+        $this->actingAs($user);
+        $drawing = [...$this->drawing(), 'background' => self::BACKGROUND];
+        $this->putJson("/api/plans/{$plan->id}", ['data' => $drawing])->assertOk();
+        Plan::query()->whereKey($plan->id)->update(['review_status' => Plan::APPROVED]);
+        $steps = PlanHistory::query()->count();
+
+        $this->putJson("/api/plans/{$plan->id}", ['data' => array_reverse($drawing, true)])->assertOk()->assertJsonPath('reviewStatus', Plan::APPROVED);
+        $this->assertSame($steps, PlanHistory::query()->count());
+
+        // Another scale of the background is a change.
+        $this->putJson("/api/plans/{$plan->id}", ['data' => [...$drawing, 'background' => [...self::BACKGROUND, 'scale' => 0.5]]])
+            ->assertOk()->assertJsonPath('reviewStatus', Plan::IN_REVIEW);
     }
 
     public function test_refuses_unsafe_ids_colours_and_a_drawing_without_areas(): void
@@ -157,10 +204,10 @@ final class PlanApiTest extends TestCase
         $this->postJson("/api/plans/{$id}/review", ['action' => 'approve'])->assertOk()
             ->assertJsonPath('review.status', 'goedgekeurd')->assertJsonPath('review.reviewedBy', 'Piet Installateur');
         // The approver may change his own approved plan without losing the approval.
-        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing()])->assertOk()->assertJsonPath('reviewStatus', 'goedgekeurd');
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Bijgewerkt'])])->assertOk()->assertJsonPath('reviewStatus', 'goedgekeurd');
 
         $this->actingAs($customer);
-        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing()])->assertOk()->assertJsonPath('reviewStatus', 'ter_controle');
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Van de klant'])])->assertOk()->assertJsonPath('reviewStatus', 'ter_controle');
         $this->actingAs($installer);
         $this->postJson("/api/plans/{$id}/review", ['action' => 'reopen'])->assertOk()->assertJsonPath('review.status', 'concept');
     }

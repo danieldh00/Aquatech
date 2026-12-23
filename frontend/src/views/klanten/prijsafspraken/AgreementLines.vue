@@ -56,9 +56,10 @@ function remove(key: number): void {
           <th scope="col">
             Notitie
           </th>
-          <th scope="col">
-            <span class="visually-hidden">Verwijderen</span>
-          </th>
+          <th
+            scope="col"
+            aria-label="Verwijderen"
+          />
         </tr>
       </thead>
       <tbody>
@@ -250,13 +251,5 @@ function remove(key: number): void {
 
 .lines__actions {
   margin-top: 8px;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 </style>

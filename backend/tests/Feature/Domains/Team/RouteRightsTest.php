@@ -28,6 +28,7 @@ final class RouteRightsTest extends TestCase
         'api/account/two-factor/disable' => 'own 2FA only',
         'api/address-lookup' => 'postcode lookup, no organisation data',
         'api/release' => 'only the release number the server runs, for the mobile app update check (Melding: TAK-0314)',
+        'api/guides' => 'test instructions of the release, no organisation data (Melding: TAK-0401)',
         'api/search' => 'each result group checks its own right and module (Dashboard\GlobalSearch)',
         'api/tasks' => 'each task group checks its own right and module (Dashboard\OpenTasks)',
         'api/ai-connector/connections' => 'own connections; all of them only with beheer (checked in the controller)',
@@ -42,7 +43,7 @@ final class RouteRightsTest extends TestCase
         'POST api/articles/labels',
         'POST api/invoices/preview',
         'POST api/news/seen',
-        'POST api/quotes/margin',
+        'POST api/quotes/article-facts', 'POST api/quotes/installation-choices', 'POST api/quotes/margin',
         'POST api/quotes/preview',
         'POST api/quotes/shipping-class',
     ];
@@ -55,7 +56,7 @@ final class RouteRightsTest extends TestCase
         'api/articles/{article}/image',
         'api/plans/{plan}', // own plans; another's plan needs Volledig (PlanStore)
         'api/purchasing/shipment-documents/{document}',
-        'api/quotes/templates/{template}',
+        'api/quotes/installation-templates/{template}', 'api/quotes/templates/{template}',
         'api/sprinkler-library', // back to the standard list; needs instellingen too
         'api/webshop/order-drafts/{draft}',
         'api/workorders/{workOrder}/extras/{extra}', // own lines that are not at the office yet (WorkOrderExtras)

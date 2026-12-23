@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\DocumentFrames;
 use App\Domains\Settings\FramedDocument;
@@ -26,7 +27,7 @@ final class OrderConfirmationPdf
 
     public function render(WebOrder $order): string
     {
-        $document = $this->frames->make('Orderbevestiging '.$order->number);
+        $document = $this->frames->make('Orderbevestiging '.$order->number, DocumentKind::find('web_orders', $order->id));
         $pdf = $document->pdf;
         $palette = $document->palette;
         $left = FramedDocument::MARGIN;
@@ -52,7 +53,7 @@ final class OrderConfirmationPdf
         if (is_string($quoteNumber) && $quoteNumber !== '') {
             $info[] = ['Uw offerte', $quoteNumber];
         }
-        $info[] = ['Betaling', $order->payment_method === WebOrder::ONLINE ? 'Online' : 'Op rekening'];
+        $info[] = ['Betaling', $order->isPrepaidSale() ? ($order->pay_status === WebOrder::PAY_PAID ? 'Vooraf betaald' : 'Vooraf betalen') : ($order->payment_method === WebOrder::ONLINE ? 'Online' : 'Op rekening')];
         if ($order->vat_shifted && $order->vat_number !== null) {
             $info[] = ['Uw btw-nummer', $order->vat_number];
         }
@@ -90,7 +91,6 @@ final class OrderConfirmationPdf
             $top += 22;
         };
         $head();
-        $rates = [];
         $lines = WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get();
         foreach ($lines as $line) {
             $description = $pdf->wrap(trim(($line->code !== '' ? $line->code.' ' : '').$line->name), $nameWidth, 9);
@@ -107,19 +107,18 @@ final class OrderConfirmationPdf
             $pdf->text(self::money($excl ? $line->line_excl_cents : $line->line_incl_cents), $columns['amount'], $top, 9, false, self::INK, 'right');
             $top += $rowHeight;
             $pdf->line($left, $top - 3, $right, $top - 3, $palette['line'], 0.4);
-            $rates[$line->vat_rate] ??= ['excl' => 0, 'vat' => 0];
-            $rates[$line->vat_rate]['excl'] += $line->line_excl_cents;
-            $rates[$line->vat_rate]['vat'] += $line->line_incl_cents - $line->line_excl_cents;
         }
         $totals = [];
         if ($order->shipping_excl_cents > 0) {
             $totals[] = ['Verzendkosten', self::money($excl ? $order->shipping_excl_cents : $order->shipping_excl_cents + $order->shipping_vat_cents), false];
         }
         $totals[] = ['Totaal excl. btw', self::money($order->excl_cents), false];
-        krsort($rates);
-        foreach ($order->vat_shifted ? [] : $rates as $rate => $amounts) {
-            if ($amounts['vat'] !== 0) {
-                $totals[] = ['Btw '.$rate.'% over '.self::money($amounts['excl']), self::money($amounts['vat']), false];
+        foreach ($order->vat_shifted ? [] : ManualOrders::vatRows($order, array_values($lines->all())) as $row) {
+            // The VAT on the shipping has its own row below.
+            $shipping = $row['rate'] === WebOrder::SHIPPING_VAT_RATE;
+            $vat = $row['vat_cents'] - ($shipping ? $order->shipping_vat_cents : 0);
+            if ($vat !== 0) {
+                $totals[] = ['Btw '.$row['rate'].'% over '.self::money($row['excl_cents'] - ($shipping ? $order->shipping_excl_cents : 0)), self::money($vat), false];
             }
         }
         if ($order->shipping_vat_cents > 0) {

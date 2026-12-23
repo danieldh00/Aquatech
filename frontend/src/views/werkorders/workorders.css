@@ -1115,6 +1115,13 @@
   min-width: 180px;
 }
 
+/* A table cell keeps its text on one line; a long description wraps within its (on a phone sticky) column. */
+.wo-costing__description {
+  display: block;
+  min-width: min(180px, calc(46vw - 24px));
+  white-space: normal;
+}
+
 .wo-costing__cost {
   display: inline-flex;
   align-items: center;
@@ -1150,6 +1157,80 @@
 .wo-mat__add > :first-child {
   width: 100%;
   max-width: 480px;
+}
+
+/* Installation posts (ADR 0172): the material under the post it belongs to, and the crew per day. */
+.wo-post {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 2px solid var(--color-border);
+}
+
+.wo-post__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wo-post__head h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.wo-post__note {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--at-teal);
+  background: var(--color-column);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.wo-crew__scroll {
+  overflow-x: auto;
+}
+
+.wo-crew__days {
+  border-collapse: collapse;
+}
+
+.wo-crew__days th,
+.wo-crew__days td {
+  min-width: 44px;
+  padding: 4px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: center;
+}
+
+.wo-crew__days th:first-child {
+  min-width: 120px;
+  text-align: left;
+}
+
+.wo-crew__days input {
+  width: 24px;
+  height: 24px;
+}
+
+.wo-crew {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) 44px;
+  gap: 8px;
+  align-items: end;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (max-width: 600px) {
+  .wo-crew {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  }
+
+  .wo-crew > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .wo-unreserved {

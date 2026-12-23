@@ -4,7 +4,13 @@ namespace App\Domains\Quotes;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\CustomerDirectory;
-use App\Domains\Klanten\VatCheckResult;
+use App\Domains\Quotes\Installation\InstallationCalculator;
+use App\Domains\Quotes\Installation\InstallationInput;
+use App\Domains\Quotes\Installation\PostContents;
+use App\Domains\Quotes\Instalments\InstalmentPlans;
+use App\Domains\Quotes\Instalments\PaymentSchedules;
+use App\Domains\Quotes\Instalments\QuoteInstalment;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -16,14 +22,22 @@ use Illuminate\Support\Str;
  * caller. Sending, the public link and the answer of the customer live in QuoteFlow.
  *
  * @phpstan-import-type QuoteTotals from QuoteMath
+ * @phpstan-import-type WorkLine from InstallationCalculator
+ * @phpstan-import-type Part from InstallationInput
+ * @phpstan-import-type Plan from PaymentSchedules
  *
- * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool}
+ * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool, price_manual?: bool, minutes_hundredths?: int|null, time_manual?: bool, prefab?: bool, post?: array<array-key, mixed>|null}
  * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
- * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, plan_id?: string|null, plan_title?: string|null, source?: string|null, lines?: list<DraftLine>}
+ * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, payment_plan?: Plan|null, plan_id?: string|null, plan_title?: string|null, source?: string|null, kind?: string|null, installation?: array<array-key, mixed>|null, lines?: list<DraftLine>}
  */
 final class QuoteBook
 {
     public const int MAX_LINES = 400;
+
+    /** A deposit in percent: 1 up to and including 90. */
+    public const int MIN_DEPOSIT_BP = 100;
+
+    public const int MAX_DEPOSIT_BP = 9000;
 
     public const array CUSTOMER_FIELDS = ['name' => 200, 'contact' => 200, 'address' => 400, 'email' => 200, 'phone' => 40, 'vat_number' => 30];
 
@@ -32,6 +46,9 @@ final class QuoteBook
         private readonly CustomerDirectory $customers,
         private readonly ArticleDirectory $articles,
         private readonly Tenancy $tenancy,
+        private readonly InstallationCalculator $installation,
+        private readonly PaymentSchedules $schedules,
+        private readonly InstalmentPlans $plans,
     ) {}
 
     /**
@@ -44,18 +61,25 @@ final class QuoteBook
     public function create(array $draft, ?string $ownerId): Quote
     {
         $settings = $this->settings->get();
-        $draft['intro'] = array_key_exists('intro', $draft) ? $draft['intro'] : $settings['intro'];
-        $draft['terms'] = array_key_exists('terms', $draft) ? $draft['terms'] : $settings['terms'];
+        $draft['kind'] = $this->kindFor($draft);
+        $texts = QuoteSettings::texts($settings, $draft['kind']);
+        $draft['intro'] = array_key_exists('intro', $draft) ? $draft['intro'] : $texts['intro'];
+        $draft['terms'] = array_key_exists('terms', $draft) ? $draft['terms'] : $texts['terms'];
+
+        if (! array_key_exists('payment_plan', $draft)) {
+            $draft['payment_plan'] = ($draft['deposit_on'] ?? false) ? null : $this->schedules->defaultFor($draft['kind']);
+        }
 
         return DB::transaction(function () use ($draft, $ownerId, $settings): Quote {
             $quote = new Quote;
             $quote->forceFill(['owner_id' => $ownerId]);
-            $this->fill($quote, $draft);
+            $lines = $this->fill($quote, $draft);
             // The source is set once, when the quote is made; a later change of the content never moves it.
             $quote->forceFill(['source' => ($draft['source'] ?? null) === Quote::SOURCE_WEBSHOP ? Quote::SOURCE_WEBSHOP : null]);
             $quote->forceFill(['number' => $this->nextNumber($settings['number_prefix'], (int) $quote->quote_date->format('Y'))]);
             $quote->save();
-            $this->writeLines($quote, $draft['lines'] ?? []);
+            $this->writeLines($quote, $lines);
+            $this->plans->store($quote, $draft['payment_plan'] ?? null);
 
             return $this->fresh($quote->id);
         });
@@ -75,10 +99,17 @@ final class QuoteBook
             if ($locked->isLocked()) {
                 throw QuoteRefused::text('locked');
             }
-            $this->fill($locked, $draft);
+            $withPlan = array_key_exists('payment_plan', $draft);
+            if (! $withPlan && QuoteInstalment::query()->where('quote_id', $locked->id)->exists()) {
+                $draft['deposit_on'] = false;
+            }
+            $lines = $this->fill($locked, $draft);
             $locked->save();
             QuoteLine::query()->where('quote_id', $locked->id)->delete();
-            $this->writeLines($locked, $draft['lines'] ?? []);
+            $this->writeLines($locked, $lines);
+            if ($withPlan) {
+                $this->plans->store($locked, $draft['payment_plan']);
+            }
 
             return $this->fresh($locked->id);
         });
@@ -106,9 +137,14 @@ final class QuoteBook
     {
         $lines = [];
         foreach ($quote->lines as $line) {
+            if ($line->isOwnLine()) {
+                continue;
+            }
             $lines[] = [
                 'key' => $line->line_key, 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
-                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents,
+                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->basePriceCents(),
+                'price_manual' => $line->price_manual, 'minutes_hundredths' => $line->installation['minutes_hundredths'] ?? null,
+                'time_manual' => $line->installation['time_manual'] ?? false, 'prefab' => $line->installation['prefab'] ?? false, 'post' => $line->installation['post'] ?? null,
                 'discount_type' => $line->discount_type, 'discount_bp' => $line->discount_bp, 'discount_cents' => $line->discount_cents,
                 'vat_rate' => $line->vat_rate, 'section' => $line->section, 'optional' => $line->optional, 'selected' => $line->selected,
                 'note' => $line->note, 'note_checked' => $line->note_checked,
@@ -123,23 +159,40 @@ final class QuoteBook
             'discount_bp' => $quote->discount_bp, 'discount_cents' => $quote->discount_cents, 'discount_note' => $quote->discount_note,
             'payment_days' => $quote->payment_days, 'language' => $quote->language, 'vat_reverse_charge' => $quote->vat_reverse_charge,
             'layout' => $quote->layout, 'deposit_on' => $quote->deposit_on, 'deposit_type' => $quote->deposit_type,
-            'deposit_bp' => $quote->deposit_bp, 'deposit_cents' => $quote->deposit_cents, 'plan_id' => $quote->plan_id,
-            'plan_title' => $quote->plan_title, 'lines' => $lines,
+            'deposit_bp' => $quote->deposit_bp, 'deposit_cents' => $quote->deposit_cents, 'payment_plan' => $this->plans->planOf($quote), 'plan_id' => $quote->plan_id,
+            'plan_title' => $quote->plan_title, 'kind' => $quote->kind, 'installation' => $quote->installation, 'lines' => $lines,
         ];
     }
 
     /**
-     * The totals of a draft without saving it (ADR 0016: the SPA computes nothing).
+     * A draft worked out without saving it: the quote with its totals and the lines as they would be stored.
      *
      * @param  Draft  $draft
-     * @return array{subtotal_cents: int, discount_total_cents: int, excl_cents: int, vat_cents: int, total_cents: int, vat: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections: list<array{section: string, label: string, amount_cents: int}>, deposit_amount_cents: int, lines: list<array{amount_cents: int}>}
+     * @return array{quote: Quote, lines: list<WorkLine>}
      *
      * @throws QuoteRefused
      */
-    public function preview(array $draft): array
+    public function work(array $draft, ?Quote $stored = null): array
     {
-        $quote = new Quote;
-        $this->fill($quote, $draft);
+        $quote = $stored === null ? new Quote : clone $stored;
+        $draft['kind'] ??= $stored->kind ?? $this->kindFor($draft);
+        $lines = $this->fill($quote, $draft);
+
+        return ['quote' => $quote, 'lines' => $lines];
+    }
+
+    /**
+     * The totals of a draft without saving it (ADR 0016: the SPA computes nothing). `lines` follows the lines of the
+     * draft; for an Installatie quote every line also carries what the calculation says about it.
+     *
+     * @param  Draft  $draft
+     * @return array{subtotal_cents: int, discount_total_cents: int, excl_cents: int, vat_cents: int, total_cents: int, vat: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections: list<array{section: string, label: string, amount_cents: int}>, deposit_amount_cents: int, instalments: list<array{amount_cents: int}>, lines: list<array<string, mixed>>, installation: array<string, mixed>|null}
+     *
+     * @throws QuoteRefused
+     */
+    public function preview(array $draft, ?Quote $stored = null): array
+    {
+        ['quote' => $quote, 'lines' => $lines] = $this->work($draft, $stored);
 
         return [
             'subtotal_cents' => $quote->subtotal_cents,
@@ -150,7 +203,16 @@ final class QuoteBook
             'vat' => $quote->vat_breakdown['vat'] ?? [],
             'sections' => QuoteData::sections($quote->vat_breakdown['sections'] ?? []),
             'deposit_amount_cents' => self::depositAmount($quote),
-            'lines' => array_map(static fn (array $line): array => ['amount_cents' => LineDiscount::amount([...$line, ...LineDiscount::normalize($line['discount_type'] ?? null, $line['discount_bp'] ?? null, $line['discount_cents'] ?? null)])], $draft['lines'] ?? []),
+            'instalments' => array_map(static fn (int $cents): array => ['amount_cents' => $cents], InstalmentPlans::amounts($quote->total_cents, array_column($draft['payment_plan']['rows'] ?? [], 'pct_bp'))),
+            'lines' => array_map(static fn (array $line): array => [
+                'amount_cents' => LineDiscount::amount($line),
+                'contents' => PostContents::of(self::lineInstallation($line), $line['description']),
+                ...($quote->kind === Quote::INSTALLATION ? [
+                    ...QuoteData::lineWork($line['base_unit_price_cents'], $line['unit_price_cents'], self::lineInstallation($line)),
+                    'travel_share_cents' => QuoteData::travelShare($line, $line['base_unit_price_cents']),
+                ] : []),
+            ], $lines),
+            'installation' => QuoteData::installation($quote),
         ];
     }
 
@@ -182,7 +244,7 @@ final class QuoteBook
             'vat' => $totals['vat'],
             'sections' => QuoteData::sections($totals['sections']),
             'deposit_amount_cents' => QuoteMath::deposit($quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $totals['total_cents']),
-            'lines' => array_map(static fn (QuoteLine $line): array => ['amount_cents' => $line->amount_cents], array_values($quote->lines->all())),
+            'lines' => array_map(static fn (QuoteLine $line): array => ['amount_cents' => $quote->showsPriceOf($line) ? $line->amount_cents : null], array_values($quote->lines->all())),
         ];
     }
 
@@ -216,6 +278,47 @@ final class QuoteBook
     }
 
     /**
+     * Works out the hours and days of an Installatie quote again after the customer chose options, so the work order plans
+     * the chosen work too. No price changes: the lines keep theirs, and the times, the hourly rate and the travel costs stay
+     * as they were agreed.
+     *
+     * @throws QuoteRefused
+     */
+    public function recount(Quote $quote): void
+    {
+        $stored = $quote->installation['result'] ?? null;
+        if ($quote->kind !== Quote::INSTALLATION || $quote->installation === null || ! is_array($stored)) {
+            return;
+        }
+        $full = $this->fresh($quote->id);
+        $lines = array_map(static fn (array $line): array => [
+            ...$line, 'time_manual' => true,
+            'post' => $line['post'] === null ? null : [...$line['post'], 'parts' => self::withFixedTimes($line['post']['parts'])],
+        ], $this->checkedLines($this->draftOf($full)['lines'] ?? [], $full->kind));
+        $block = InstallationInput::block($quote->installation);
+        $block = [...$block, 'unplaced' => self::withFixedTimes($block['unplaced']), 'hourly_rate_cents' => is_int($stored['hourly_rate_cents'] ?? null) ? $stored['hourly_rate_cents'] : $block['hourly_rate_cents']];
+        $block['travel']['installers'] ??= InstallationCalculator::travelOf($quote->installation)['installers'] ?? null;
+        $result = $this->installation->apply($lines, $block, $this->settings->get(), $full->discount_type, $full->discount_bp, $full->discount_cents)['result'];
+        $price = $result['labour_cents'] + (InstallationCalculator::travelOf($quote->installation)['amount_cents'] ?? 0);
+        $quote->forceFill(['installation' => [...$quote->installation, 'result' => [
+            ...$result,
+            'travel' => $stored['travel'] ?? $result['travel'],
+            'own_crew_result' => [...$result['own_crew_result'], 'price_cents' => $price, 'margin_cents' => $price - $result['own_crew_result']['cost_cents']],
+        ]]])->save();
+    }
+
+    /**
+     * Parts whose time no longer follows the article.
+     *
+     * @param  list<Part>  $parts
+     * @return list<Part>
+     */
+    private static function withFixedTimes(array $parts): array
+    {
+        return array_map(static fn (array $part): array => [...$part, 'time_manual' => true], $parts);
+    }
+
+    /**
      * The version of the content the customer sees: a hash over number, texts, prices and lines without the internal
      * notes. The customer sends it back with the acceptance; when the quote changed in between, the answer is refused.
      */
@@ -224,27 +327,35 @@ final class QuoteBook
         $lines = [];
         foreach ($quote->lines as $line) {
             $lines[] = [$line->line_key, $line->section, $line->code, $line->description, $line->quantity_hundredths, $line->unit,
-                $line->unit_price_cents, $line->vat_rate, $line->optional, $line->selected,
+                $line->unit_price_cents, $quote->vatRateOf($line), $line->optional, $line->selected,
                 // Only a real discount enters the hash, so a quote without one keeps its version.
-                ...(LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents) ? [$line->discount_type, $line->discount_bp, $line->discount_cents] : [])];
+                ...(LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents) ? [$line->discount_type, $line->discount_bp, $line->discount_cents] : []),
+                // The same for the contents of a post, which the customer only sees when they are shown.
+                ...array_filter([PostContents::of($line->installation, $line->description)])];
         }
+
+        // The customer agrees to the terms on the screen: another file is another quote. Without a file the version stays as it was.
+        $terms = QuoteTermsFiles::current($quote->kind);
 
         return hash('sha256', (string) json_encode([
             $quote->number, $quote->title, $quote->quote_date->toDateString(), $quote->valid_until->toDateString(), $quote->customer,
             $quote->delivery_same, $quote->delivery_address, $quote->intro, $quote->terms, $quote->discount_type, $quote->discount_bp,
             $quote->discount_cents, $quote->discount_note, $quote->payment_days, $quote->language, $quote->vat_reverse_charge,
             $quote->layout, $quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $lines,
+            ...($terms === null ? [] : [$terms->content_hash]),
         ]));
     }
 
     /**
-     * Fills the fields of a quote from a draft and computes its totals.
+     * Fills the fields of a quote from a draft and computes its totals. Answers the lines as they are stored: with the
+     * worked-out amounts of an Installatie quote and, for travel as a separate line, that line at the end.
      *
      * @param  Draft  $draft
+     * @return list<WorkLine>
      *
      * @throws QuoteRefused
      */
-    private function fill(Quote $quote, array $draft): void
+    private function fill(Quote $quote, array $draft): array
     {
         $settings = $this->settings->get();
         $customerId = $draft['customer_id'] ?? null;
@@ -261,9 +372,7 @@ final class QuoteBook
         }
         $reverse = (bool) ($draft['vat_reverse_charge'] ?? false);
         if ($reverse) {
-            $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($profile['vat_number'] ?? '')));
-            $allowed = $profile !== null && $profile['vat_status'] === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL');
-            if (! $allowed) {
+            if ($profile === null || ! CustomerDirectory::foreignVatApproved($profile['vat_number'], $profile['vat_status'])) {
                 throw QuoteRefused::text('reverse_needs_customer', status: 422, field: 'vat_reverse_charge');
             }
             // The VAT number on the quote is always the checked one of the customer, never typed.
@@ -283,9 +392,24 @@ final class QuoteBook
         $deliveryAddress = self::nullable($draft['delivery_address'] ?? null, 400);
         $deliverySame = ($draft['delivery_same'] ?? true) !== false || $deliveryAddress === null;
 
-        $lines = $this->checkedLines($draft['lines'] ?? []);
-        $totals = QuoteMath::totals(array_map(static fn (array $line): array => [...$line, 'vat_rate' => $reverse ? 0 : $line['vat_rate']], $lines),
-            $discountType, $discountBp, $discountCents, $reverse);
+        $kind = ($draft['kind'] ?? $quote->kind) === Quote::INSTALLATION ? Quote::INSTALLATION : Quote::TRADE;
+        $lines = $this->checkedLines($draft['lines'] ?? [], $kind);
+        $installation = null;
+        if ($kind === Quote::INSTALLATION) {
+            $stored = $quote->installation ?? [];
+            $block = InstallationInput::block([
+                ...$stored, ...($draft['installation'] ?? []),
+                // Someone who does not see the crew does not send it either: then it stays as it is.
+                'own_crew' => $draft['installation']['own_crew'] ?? $stored['own_crew'] ?? null,
+            ]);
+            $worked = $this->installation->apply($lines, $block, $settings, $discountType, $discountBp, $discountCents);
+            $lines = $worked['lines'];
+            $installation = [...$worked['block'], 'result' => $worked['result']];
+        } elseif (is_array($quote->installation['own_crew'] ?? null)) {
+            // Handel has no crew, but whoever switches the kind back finds it again: that person may not even see it.
+            $installation = ['own_crew' => $quote->installation['own_crew']];
+        }
+        $totals = QuoteMath::totals($lines, $discountType, $discountBp, $discountCents, $reverse);
 
         $quote->forceFill([
             'customer_id' => $customerId,
@@ -308,14 +432,91 @@ final class QuoteBook
             'language' => ($draft['language'] ?? $profile['language'] ?? 'nl') === 'en' ? 'en' : 'nl',
             'vat_reverse_charge' => $reverse,
             'layout' => ($draft['layout'] ?? 'specificatie') === 'totaal' ? 'totaal' : 'specificatie',
-            'deposit_on' => (bool) ($draft['deposit_on'] ?? false),
+            // A payment plan takes the place of the one deposit, which the customer sees on the quote.
+            'deposit_on' => (bool) ($draft['deposit_on'] ?? false) && ($draft['payment_plan']['rows'] ?? []) === [],
             'deposit_type' => $depositType,
-            'deposit_bp' => $depositType === 'pct' ? max(100, min(9000, $draft['deposit_bp'] ?? 3000)) : 3000,
+            'deposit_bp' => $depositType === 'pct' ? max(self::MIN_DEPOSIT_BP, min(self::MAX_DEPOSIT_BP, $draft['deposit_bp'] ?? 3000)) : 3000,
             'deposit_cents' => $depositType === 'amount' ? max(0, $draft['deposit_cents'] ?? 0) : 0,
-            'plan_id' => self::uuid($draft['plan_id'] ?? null),
-            'plan_title' => self::nullable($draft['plan_title'] ?? null, 200),
+            'plan_id' => array_key_exists('plan_id', $draft) ? self::uuid($draft['plan_id']) : $quote->plan_id,
+            'plan_title' => array_key_exists('plan_title', $draft) ? self::nullable($draft['plan_title'], 200) : $quote->plan_title,
+            'kind' => $kind,
+            'installation' => $installation,
             ...self::totalColumns($totals),
         ]);
+
+        return $lines;
+    }
+
+    /**
+     * The kind of a new quote: what the draft says, else Installatie when it has lines a Handel quote cannot have or
+     * comes from a plan, else the default of the customer.
+     *
+     * @param  Draft  $draft
+     */
+    private function kindFor(array $draft): string
+    {
+        if (isset(Quote::KINDS[$draft['kind'] ?? ''])) {
+            return $draft['kind'];
+        }
+        if (($draft['plan_id'] ?? null) !== null) {
+            return Quote::INSTALLATION;
+        }
+        $codes = $this->knownCodes($draft['lines'] ?? []);
+        foreach ($draft['lines'] ?? [] as $line) {
+            if (! self::fitsTrade($line['section'], $line['article_id'] ?? null, $line['code'] ?? null, $codes)) {
+                return Quote::INSTALLATION;
+            }
+        }
+
+        return ($draft['customer_id'] ?? null) === null ? Quote::TRADE : $this->customers->quoteKind($draft['customer_id']);
+    }
+
+    /**
+     * A Handel quote has article lines only, next to the shipping costs. A line with only the code of an article (API, AI
+     * connection) is an article line too.
+     *
+     * @param  array<string, mixed>  $codes  the known codes, in capitals
+     */
+    private static function fitsTrade(string $section, ?string $articleId, ?string $code, array $codes): bool
+    {
+        return ($section === 'materiaal' && ($articleId !== null || isset($codes[mb_strtoupper(trim((string) $code))]))) || $code === Quote::SHIPPING_CODE;
+    }
+
+    /**
+     * The codes of lines without an article that belong to a known article.
+     *
+     * @param  list<DraftLine>  $lines
+     * @return array<string, mixed>
+     */
+    private function knownCodes(array $lines): array
+    {
+        $codes = [];
+        foreach ($lines as $line) {
+            $code = trim((string) ($line['code'] ?? ''));
+            if (($line['article_id'] ?? null) === null && $code !== '' && $line['section'] === 'materiaal') {
+                $codes[] = $code;
+            }
+        }
+
+        return $this->articles->byCodes($codes);
+    }
+
+    /**
+     * What a line stores of the installation work: the post with its calculation, or the time of a material line.
+     *
+     * @param  WorkLine  $line
+     * @return array<string, mixed>|null
+     */
+    private static function lineInstallation(array $line): ?array
+    {
+        if ($line['post'] !== null) {
+            return ['post' => $line['post'], 'calc' => $line['calc'] ?? null];
+        }
+
+        $prefab = $line['prefab'] ? ['prefab' => true] : [];
+
+        return $line['section'] === 'materiaal' && $line['article_id'] !== null
+            ? ['minutes_hundredths' => $line['minutes_hundredths'], 'time_manual' => $line['time_manual'], ...$prefab] : ($prefab === [] ? null : $prefab);
     }
 
     /**
@@ -338,15 +539,16 @@ final class QuoteBook
      * The lines cut to size, with a known article or none, a known section and a unique key.
      *
      * @param  list<DraftLine>  $lines
-     * @return list<array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, discount_type: string, discount_bp: int, discount_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool}>
+     * @return list<WorkLine>
      *
      * @throws QuoteRefused
      */
-    private function checkedLines(array $lines): array
+    private function checkedLines(array $lines, string $kind): array
     {
         $lines = array_slice($lines, 0, self::MAX_LINES);
         $articleIds = array_values(array_filter(array_map(static fn (array $line): ?string => $line['article_id'] ?? null, $lines), is_string(...)));
         $known = $articleIds === [] ? [] : $this->articles->byIds($articleIds);
+        $codes = $kind === Quote::TRADE ? $this->knownCodes($lines) : [];
         $keys = [];
         $out = [];
         foreach ($lines as $index => $line) {
@@ -354,6 +556,16 @@ final class QuoteBook
             if ($articleId !== null && ! isset($known[$articleId])) {
                 throw new QuoteRefused('Het artikel op regel '.($index + 1).' bestaat niet.', 422, 'unknown_article', 'lines.'.$index.'.article_id');
             }
+            $section = array_key_exists($line['section'], Quote::SECTIONS) ? $line['section'] : 'overig';
+            if ($kind === Quote::TRADE && ! self::fitsTrade($section, $articleId, $line['code'] ?? null, $codes)) {
+                throw QuoteRefused::text('trade_articles_only', ['line' => $index + 1], 422, field: 'lines.'.$index.'.section');
+            }
+            if (in_array($line['key'] ?? null, InstallationCalculator::OWN_KEYS, true)) {
+                continue;
+            }
+            // A post line without its content keeps a price as the typed amount; without a price the parts decide.
+            $post = $kind === Quote::INSTALLATION && ($section === 'post' || ($section === 'arbeid' && is_array($line['post'] ?? null)))
+                ? InstallationInput::post($line['post'] ?? ['amount_cents' => $line['unit_price_cents'] === 0 ? null : $line['unit_price_cents']]) : null;
             $key = self::nullable($line['key'] ?? null, 40);
             if ($key === null || isset($keys[$key])) {
                 $key = Str::lower(Str::random(10));
@@ -372,11 +584,17 @@ final class QuoteBook
                 'unit_price_cents' => max(-1000000000, min(1000000000, $line['unit_price_cents'])),
                 ...LineDiscount::normalize($line['discount_type'] ?? null, $line['discount_bp'] ?? null, $line['discount_cents'] ?? null),
                 'vat_rate' => in_array($vat, [0, 9, 21], true) ? $vat : 21,
-                'section' => array_key_exists($line['section'], Quote::SECTIONS) ? $line['section'] : 'overig',
+                'section' => $section,
                 'optional' => $optional,
                 'selected' => $optional && (bool) ($line['selected'] ?? false),
                 'note' => $note,
                 'note_checked' => $note !== null && (bool) ($line['note_checked'] ?? false),
+                'base_unit_price_cents' => null,
+                'price_manual' => (bool) ($line['price_manual'] ?? true),
+                'minutes_hundredths' => isset($line['minutes_hundredths']) ? max(0, min(InstallationInput::MAX_MINUTES, $line['minutes_hundredths'])) : null,
+                'time_manual' => (bool) ($line['time_manual'] ?? false),
+                'prefab' => $kind === Quote::INSTALLATION && $section === 'materiaal' && ($line['prefab'] ?? false),
+                'post' => $post,
             ];
         }
 
@@ -384,13 +602,11 @@ final class QuoteBook
     }
 
     /**
-     * @param  list<DraftLine>  $lines
-     *
-     * @throws QuoteRefused
+     * @param  list<WorkLine>  $lines  as fill() gives them
      */
     private function writeLines(Quote $quote, array $lines): void
     {
-        foreach ($this->checkedLines($lines) as $position => $line) {
+        foreach ($lines as $position => $line) {
             $row = new QuoteLine;
             $row->forceFill([
                 'quote_id' => $quote->id,
@@ -403,11 +619,14 @@ final class QuoteBook
                 'quantity_hundredths' => $line['quantity_hundredths'],
                 'unit' => $line['unit'],
                 'unit_price_cents' => $line['unit_price_cents'],
+                'base_unit_price_cents' => $line['base_unit_price_cents'],
+                'price_manual' => $line['price_manual'],
+                'installation' => $quote->kind === Quote::INSTALLATION ? self::lineInstallation($line) : null,
                 'discount_type' => $line['discount_type'],
                 'discount_bp' => $line['discount_bp'],
                 'discount_cents' => $line['discount_cents'],
                 'amount_cents' => LineDiscount::amount($line),
-                'vat_rate' => $quote->vat_reverse_charge ? 0 : $line['vat_rate'],
+                'vat_rate' => $line['vat_rate'],
                 'optional' => $line['optional'],
                 'selected' => $line['selected'],
                 'note' => $line['note'],

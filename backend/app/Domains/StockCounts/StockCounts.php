@@ -11,9 +11,11 @@ use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
 /**
@@ -65,6 +67,8 @@ final class StockCounts
                 }
             }
             $articles = $this->articles->countable($this->stock->notZero());
+            // The stock rows stay locked until the count is stored: a booking is either in the snapshot or counts as moved since.
+            $this->ledger->lockArticles(array_map(static fn (array $article): string => $article['id'], $articles));
             $snapshot = $this->ledger->snapshot(array_map(static fn (array $article): string => $article['id'], $articles));
             if ($locations !== []) {
                 $articles = array_values(array_filter($articles, static fn (array $article): bool => in_array($snapshot[$article['id']]['location'] ?? '', $locations, true)));
@@ -119,6 +123,8 @@ final class StockCounts
                 }
                 StockCountLine::query()->insert($rows);
             }
+            // Times are stored per second: keep the lock until the next one, so a later booking always lies after the freeze.
+            Sleep::until($now->startOfSecond()->addSecond());
 
             return $count;
         });
@@ -261,7 +267,8 @@ final class StockCounts
                     'user_id' => $actor->id,
                     'user_name' => mb_substr($actor->name, 0, 120),
                 ]);
-                StockCountLine::query()->whereKey($line->id)->update([
+                // A count from an offline device may arrive after a newer one: it is kept as an entry, the newer one applies.
+                StockCountLine::query()->whereKey($line->id)->where(static fn (Builder $query) => $query->whereNull('counted_at')->orWhere('counted_at', '<=', $moment))->update([
                     'counted_qty' => Quantity::forDatabase($quantity),
                     'counted_at' => $moment,
                     'counted_by' => $actor->id,

@@ -30,6 +30,7 @@ import {
   updateWorkOrder,
   WORK_ORDER_STATUSES,
   workOrderDate,
+  type CrewMember,
   type OtherCost,
   type PlannedMaterial,
   type StaffMember,
@@ -40,11 +41,13 @@ import {
   type WorkOrder,
   type WorkOrderInput,
   type WorkOrderStep,
+  type WorkPost,
 } from '@/api/workorders'
 import type { ExtraArticle } from '@/api/workorder-extras'
 import type { SortState } from '@/components/ui/sort'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import {
   cachedWorkOrder,
   dropBooking,
@@ -56,7 +59,8 @@ import {
   type QueuedBooking,
 } from '@/offline/werkorders-offline'
 import { can, moduleOn, session } from '@/session'
-import { centsToInput, inputToCents } from '@/utils/money'
+import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
+import { readNumber } from '@/utils/number-input'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -171,7 +175,7 @@ export function useWorkOrderEditor() {
   async function exportExcel(): Promise<void> {
     const current = workOrder.value
     if (!current) return
-    await booking.run(async () => {
+    await acting.run(async () => {
       const file = await downloadWorkOrder(current.id)
       saveFile(file.blob, file.filename)
     })
@@ -198,6 +202,7 @@ export function useWorkOrderEditor() {
   const saving = useSubmit()
   const booking = useSubmit()
   const acting = useSubmit()
+  const invoicing = useSubmit()
 
   const statusOptions = WORK_ORDER_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))
   const stepOptions = computed(() => [{ value: '', label: '–' }, ...stepList.value.filter((step) => step.title.trim() !== '').map((step) => ({ value: step.id, label: step.title }))])
@@ -279,7 +284,7 @@ export function useWorkOrderEditor() {
     const sorted = [...stockRows.value].sort((left, right) => {
       const a = left[key as keyof StockRow]
       const b = right[key as keyof StockRow]
-      const order = numeric ? (parseHundredths(String(a)) ?? 0) - (parseHundredths(String(b)) ?? 0) : String(a).localeCompare(String(b), 'nl')
+      const order = numeric ? (Number(a) || 0) - (Number(b) || 0) : String(a).localeCompare(String(b), 'nl')
       return sort?.direction === 'desc' ? -order : order
     })
     const from = (stockPage.value - 1) * stockPageSize.value
@@ -288,6 +293,19 @@ export function useWorkOrderEditor() {
   const stepList = ref<WorkOrderStep[]>([])
   const materialList = ref<PlannedMaterial[]>([])
   const otherCostList = ref<OtherCost[]>([])
+  const postList = ref<WorkPost[]>([])
+  const crewList = ref<CrewMember[]>([])
+  /** Time in the workshop in hundredths of an hour; null = not filled in (Melding: TAK-0417). */
+  const workshopHours = ref<number | null>(null)
+  /** What Opslaan saves, for the question before leaving; ticking a step saves the steps and materials on its own. */
+  const typedDetails = useDirtyBlock('Werkorder', () => [form, customerId.value, reportForm, otherCostList.value, postList.value, crewList.value, workshopHours.value])
+  const typedPlan = useDirtyBlock('Werkorder', () => [stepList.value, materialList.value])
+  function markClean(): void {
+    typedDetails.markClean()
+    typedPlan.markClean()
+  }
+  /** "Geen materiaal", Prefab and the time in the workshop are for the Beheerder only. */
+  const canTickPost = can('beheer')
   const PHASES = [
     { key: 'voorbereiding', label: 'Voorbereiding' },
     { key: 'uitvoering', label: 'Uitvoering' },
@@ -301,7 +319,7 @@ export function useWorkOrderEditor() {
 
   /** Adds an empty step to a phase. */
   function addStep(phase: string): void {
-    stepList.value.push({ id: crypto.randomUUID().slice(0, 8), phase, title: '', details: '', hours: 0, actual_hours: null, done: false })
+    stepList.value.push({ id: crypto.randomUUID().slice(0, 8), phase, title: '', details: '', hours: 0, actual_hours: null, done: false, post_id: '' })
   }
 
   /** Removes a step from the list (saved with Opslaan). */
@@ -309,22 +327,25 @@ export function useWorkOrderEditor() {
     stepList.value = stepList.value.filter((step) => step.id !== stepId)
   }
 
-  /** Reads an hours field: empty is nothing, otherwise a number of hours. */
-  function hoursOf(value: string): number | null {
-    const number = Number(value.replace(',', '.'))
-    return value.trim() === '' || !Number.isFinite(number) ? null : Math.max(0, number)
+  /** The fields of the plan that hold a text that is no number (WorkOrderNumber keeps this); saving waits for them. */
+  const unreadableFields = reactive(new Set<string>())
+
+  function hasUnreadable(): boolean {
+    if (unreadableFields.size === 0) return false
+    saving.error.value = 'Niet opgeslagen: verbeter eerst het getal dat niet te lezen is.'
+    return true
   }
 
-  /** Adds a planned material: an article (reserved after saving), or an empty line. */
-  function addPlannedMaterial(article?: ExtraArticle): void {
+  /** Adds a planned material: an article (reserved after saving), or an empty line; behind an installation post when one is given. */
+  function addPlannedMaterial(article?: ExtraArticle, postId = ''): void {
     materialList.value.push({
       id: crypto.randomUUID().slice(0, 8), article_id: article?.id ?? null, code: article?.code ?? '', description: article?.name ?? '', quantity_hundredths: 100,
-      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false,
+      unit: article?.unit ?? 'st', unit_price_cents: null, vat_rate: null, from_order: false, picked: false, post_id: postId, note: '', prefab: false,
     })
   }
 
   function addOtherCost(): void {
-    otherCostList.value.push({ id: crypto.randomUUID().slice(0, 8), description: '', quantity_hundredths: 100, unit_price_cents: 0, vat_rate: 21 })
+    otherCostList.value.push({ id: crypto.randomUUID().slice(0, 8), description: '', quantity_hundredths: 100, unit_price_cents: 0, vat_rate: 21, post_id: '' })
   }
 
   /** Removes a line of other costs (saved with Opslaan). */
@@ -337,17 +358,40 @@ export function useWorkOrderEditor() {
     materialList.value = materialList.value.filter((material) => material.id !== materialId)
   }
 
-  const plannedHours = computed(() => stepList.value.reduce((sum, step) => sum + step.hours, 0))
-  const actualHours = computed(() => stepList.value.reduce((sum, step) => sum + (step.actual_hours ?? 0), 0))
+  // As text: a sum of hours like 0,5 + 0,42 is not exact.
+  const hoursOfSteps = (hours: (step: WorkOrderStep) => number): string => formatHundredths(Math.round(stepList.value.reduce((sum, step) => sum + hours(step), 0) * 100))
+  const plannedHours = computed(() => hoursOfSteps((step) => step.hours))
+  const actualHours = computed(() => hoursOfSteps((step) => step.actual_hours ?? 0))
   const pickedCount = computed(() => materialList.value.filter((material) => material.picked).length)
 
+  /** The status as the form shows it. */
+  function shownStatus(current: WorkOrder): string {
+    return (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? current.status : 'open'
+  }
+
+  /** Whether something was typed since the last load or save. */
+  function isChanged(): boolean {
+    return typedDetails.dirty.value || typedPlan.dirty.value
+  }
+
   function fill(current: WorkOrder, remember = true, keepInput = false): void {
+    // A tick or a booking can move the status on ("Bezig"); the form follows unless the user chose another one himself.
+    const statusUntouched = workOrder.value !== null && form.status === shownStatus(workOrder.value)
+    const detailsUntouched = !typedDetails.dirty.value
     workOrder.value = current
     offlineSince.value = null
     if (remember && userId() !== '') rememberWorkOrder(userId(), current)
     // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
-    if (keepInput) return
+    if (keepInput) {
+      if (statusUntouched) form.status = shownStatus(current)
+      // The status that moved on is not something the user typed.
+      if (detailsUntouched) typedDetails.markClean()
+      return
+    }
     stepList.value = current.data.steps.map((step) => ({ ...step }))
+    postList.value = current.data.posts.map((post) => ({ ...post }))
+    crewList.value = current.data.crew_days.map((member) => ({ ...member, days: [...member.days] }))
+    workshopHours.value = current.data.workshop_hours === null ? null : Math.round(current.data.workshop_hours * 100)
     materialList.value = current.data.materials.map((material) => ({ ...material }))
     otherCostList.value = current.data.other_costs.map((cost) => ({ ...cost }))
     form.title = current.title
@@ -357,7 +401,7 @@ export function useWorkOrderEditor() {
     customerId.value = current.customer_id
     form.customerAddress = current.customer.address ?? current.address ?? ''
     form.customerPhone = current.customer.phone ?? ''
-    form.status = (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? (current.status) : 'open'
+    form.status = shownStatus(current)
     form.plannedDate = current.planned_date ?? ''
     form.startTime = current.start_time ?? ''
     form.endTime = current.end_time ?? ''
@@ -370,6 +414,7 @@ export function useWorkOrderEditor() {
     reportForm.notes = current.data.report.notes
     reportForm.completedOn = current.data.report.completed_on ?? ''
     reportForm.signedBy = current.data.report.signed_by
+    markClean()
   }
 
   /**
@@ -442,6 +487,8 @@ export function useWorkOrderEditor() {
       if (current) {
         fill(current)
         void loadStock(current.id)
+      } else {
+        markClean()
       }
     } catch (error) {
       const cached = isOffline(error) && !isNew.value ? cachedWorkOrder(userId(), id.value) : null
@@ -467,7 +514,11 @@ export function useWorkOrderEditor() {
     if (userId() === '' || queuedBookings(userId()).length === 0) return
     const result = await flushBookings(userId(), { hours: (workOrderId, input) => addHours(workOrderId, input), material: (workOrderId, input) => addMaterial(workOrderId, input) })
     refreshQueue()
-    if (result.sent > 0 && !isNew.value) await load()
+    if (result.sent === 0 || isNew.value) return
+    const current = workOrder.value
+    // What is typed and not yet saved stays; without that the whole work order is read again.
+    if (current !== null && (isChanged() || unreadableFields.size > 0)) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
+    else await load()
   }
 
   /** Throws away a booking that the server refused. */
@@ -509,6 +560,9 @@ export function useWorkOrderEditor() {
       steps: stepList.value,
       materials: materialList.value,
       ...(canPrice ? { other_costs: otherCostList.value } : {}),
+      ...(canTickPost && postList.value.length > 0 ? { posts: postList.value } : {}),
+      ...(canTickPost ? { workshop_hours: workshopHours.value === null ? null : workshopHours.value / 100 } : {}),
+      ...(canCost && workOrder.value?.data.travel ? { crew_days: crewList.value } : {}),
       report: { notes: reportForm.notes, completed_on: reportForm.completedOn || null, signed_by: reportForm.signedBy },
     }
     if (canPlan) {
@@ -523,12 +577,15 @@ export function useWorkOrderEditor() {
 
   async function save(): Promise<void> {
     saved.value = null
+    if (hasUnreadable()) return
     if (isNew.value) {
       const created = ref<WorkOrder | null>(null)
       const done = await saving.run(async () => {
         created.value = await createWorkOrder(input())
       })
-      if (done && created.value) await router.replace({ name: 'workorder', params: { id: created.value.id } })
+      if (!done || !created.value) return
+      markClean()
+      await router.replace({ name: 'workorder', params: { id: created.value.id } })
       return
     }
     const current = workOrder.value
@@ -540,15 +597,29 @@ export function useWorkOrderEditor() {
     if (done) saved.value = 'Opgeslagen.'
   }
 
+  /**
+   * Saves what was typed, before an action whose answer fills the whole form again. The text says why that did not work;
+   * the action then does not go on.
+   */
+  async function saveTyped(): Promise<string | null> {
+    if (hasUnreadable()) return saving.error.value
+    if (!isChanged()) return null
+    // A save that is still running would make this one do nothing.
+    if (saving.busy.value) return 'Er wordt nog opgeslagen. Probeer het zo opnieuw.'
+    await save()
+    return saving.error.value === null ? null : `Je wijzigingen zijn niet opgeslagen: ${saving.error.value}`
+  }
+
   async function toggleDone(): Promise<void> {
     const current = workOrder.value
-    if (!current) return
+    if (!current || hasUnreadable()) return
     await saving.run(async () => {
       const saved = await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision })
       fill(saved, true, true)
       // The lists are what was just saved (cleaned by the server); the revision always belongs to them.
       stepList.value = saved.data.steps.map((step) => ({ ...step }))
       materialList.value = saved.data.materials.map((material) => ({ ...material }))
+      typedPlan.markClean()
     })
   }
 
@@ -560,14 +631,19 @@ export function useWorkOrderEditor() {
   async function bookHours(): Promise<void> {
     const current = workOrder.value
     if (!current) return
-    const typed = hoursForm.minutes.trim() === '' ? null : Math.round(Number(hoursForm.minutes.replace(',', '.')) * 60)
+    const hours = readNumber(hoursForm.minutes)
+    if (hours === undefined || Number(hours) < 0) {
+      booking.error.value = 'Vul een geldig aantal uren in, bijvoorbeeld 7,5.'
+      return
+    }
+    const typed = Math.round(Number(hours) * 60)
     const clientId = crypto.randomUUID()
     const input = {
       work_date: hoursForm.date,
       start_time: hoursForm.start || null,
       end_time: hoursForm.end || null,
       break_minutes: Number(hoursForm.pause) || 0,
-      minutes: typed !== null && Number.isFinite(typed) && typed > 0 ? typed : null,
+      minutes: typed > 0 ? typed : null,
       kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
       step_id: hoursForm.stepId,
       note: hoursForm.note,
@@ -601,7 +677,7 @@ export function useWorkOrderEditor() {
       start: row.start_time ?? '',
       end: row.end_time ?? '',
       pause: String(row.break_minutes),
-      minutes: row.start_time && row.end_time ? '' : String(row.minutes / 60),
+      minutes: row.start_time && row.end_time ? '' : String(Math.round((row.minutes / 60) * 10000) / 10000).replace('.', ','),
       kind: row.kind,
       stepId: row.step_id,
       note: row.note,
@@ -623,7 +699,7 @@ export function useWorkOrderEditor() {
       code: row.code,
       description: row.description,
       unit: row.unit,
-      quantity: formatHundredths(row.quantity_hundredths),
+      quantity: numberToInput(row.quantity_hundredths),
       price: centsToInput(row.unit_price_cents),
       note: row.note,
     })
@@ -706,11 +782,12 @@ export function useWorkOrderEditor() {
     })
   }
 
-  async function makeInvoice(): Promise<void> {
+  /** Makes the draft invoice; `state` shows the error at the button that was used (the menu shows it at the top). */
+  async function makeInvoice(state = acting): Promise<void> {
     const current = workOrder.value
     if (!current) return
     let invoiceId = ''
-    const done = await acting.run(async () => {
+    const done = await state.run(async () => {
       invoiceId = (await invoiceWorkOrder(current.id)).invoice_id
     })
     if (done) await router.push({ name: 'invoice', params: { id: invoiceId } })
@@ -721,6 +798,8 @@ export function useWorkOrderEditor() {
     const current = workOrder.value
     if (!current) return
     planWarnings.value = []
+    acting.error.value = await saveTyped()
+    if (acting.error.value !== null) return
     const done = await acting.run(async () => {
       const result = await refreshZones(current.id)
       fill(result)
@@ -733,10 +812,12 @@ export function useWorkOrderEditor() {
   async function reMaterials(): Promise<void> {
     const current = workOrder.value
     if (!current) return
+    confirmMaterials.value = false
+    acting.error.value = await saveTyped()
+    if (acting.error.value !== null) return
     const done = await acting.run(async () => {
       fill(await refreshMaterials(current.id))
     })
-    confirmMaterials.value = false
     if (done) saved.value = 'Materialen bijgewerkt uit de offerte.'
   }
 
@@ -746,7 +827,9 @@ export function useWorkOrderEditor() {
     if (!current) return
     const done = await acting.run(() => purgeWorkOrder(current.id))
     confirmWipe.value = false
-    if (done) await router.push({ name: 'workorders' })
+    if (!done) return
+    markClean()
+    await router.push({ name: 'workorders' })
   }
 
   async function remove(): Promise<void> {
@@ -765,6 +848,7 @@ export function useWorkOrderEditor() {
     })
     if (!result.deleted) return
     confirmDelete.value = false
+    markClean()
     await router.push({ name: 'workorders' })
   }
 
@@ -782,6 +866,10 @@ export function useWorkOrderEditor() {
   const isConflict = computed(() => saving.error.value !== null && saving.error.value.includes('gewijzigd'))
 
   return {
+    postList,
+    crewList,
+    canTickPost,
+    workshopHours,
     route,
     router,
     id,
@@ -831,6 +919,8 @@ export function useWorkOrderEditor() {
     saving,
     booking,
     acting,
+    invoicing,
+    saveTyped,
     statusOptions,
     stepOptions,
     stepTitle,
@@ -863,7 +953,7 @@ export function useWorkOrderEditor() {
     stepsOf,
     addStep,
     removeStep,
-    hoursOf,
+    unreadableFields,
     addPlannedMaterial,
     removePlannedMaterial,
     plannedHours,

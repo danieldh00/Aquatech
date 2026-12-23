@@ -102,7 +102,7 @@ final class CustomerPortal
             'materials' => array_values(array_map(fn (array $material): array => [
                 'code' => (string) ($material['code'] ?? ''), 'description' => (string) ($material['description'] ?? ''),
                 'quantity_hundredths' => (int) ($material['quantity_hundredths'] ?? 0), 'unit' => (string) ($material['unit'] ?? ''),
-            ], array_filter($data['materials'] ?? [], fn (array $material): bool => (int) ($material['quantity_hundredths'] ?? 0) > 0))),
+            ], array_filter($data['materials'] ?? [], fn (array $material): bool => (int) ($material['quantity_hundredths'] ?? 0) > 0 && WorkOrderData::customerSees($material)))),
             'report' => [
                 'notes' => (string) ($data['report']['notes'] ?? ''),
                 'completed_on' => (string) ($data['report']['completed_on'] ?? ''),
@@ -173,6 +173,13 @@ final class CustomerPortal
         return WorkOrder::query()->where('customer_id', $customer->id)->whereNull('deleted_at');
     }
 
+    /** Whether the customer can still answer the appointment: open or planned work from today on. */
+    private static function answerable(WorkOrder $workOrder): bool
+    {
+        return in_array($workOrder->status, [WorkOrder::OPEN, WorkOrder::PLANNED], true)
+            && $workOrder->planned_date !== null && $workOrder->planned_date->toDateString() >= Appointments::today();
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -191,8 +198,9 @@ final class CustomerPortal
             'completed_on' => is_array($workOrder->data['report'] ?? null) && is_string($workOrder->data['report']['completed_on'] ?? null) ? $workOrder->data['report']['completed_on'] : '',
             // The installatiedossier of the address (ADR 0101); null without address.
             'location' => Locations::keyOf($workOrder->address),
-            // Whether the link was shared does not matter here: a planned appointment without an answer waits for the customer.
-            'appointment_state' => $state === 'niet_gedeeld' ? 'wacht' : $state,
+            // Whether the link was shared does not matter here: a coming appointment without an answer waits for the
+            // customer. Work that is done, cancelled or in the past asks nothing any more (Melding: TAK-0395).
+            'appointment_state' => in_array($state, ['wacht', 'niet_gedeeld'], true) ? (self::answerable($workOrder) ? 'wacht' : 'geen') : $state,
         ];
     }
 }

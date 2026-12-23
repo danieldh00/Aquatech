@@ -2,7 +2,7 @@ import type { RouteLocationNormalizedLoaded, RouteLocationNormalized, RouteLocat
 
 import type { AuthFailure } from '@/api/http'
 
-import { can, moduleOn, primeSession, session } from '@/session'
+import { can, moduleOn, primeSession, session, SHOP_ACCOUNT_PATH } from '@/session'
 
 /**
  * Navigation guard (ADR 0013):
@@ -51,11 +51,8 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   return true
 }
 
-/** The webshop account page: where a customer account goes, because the app refuses it (TAK-0170). */
-export const SHOP_ACCOUNT_PATH = '/account/'
-
 /**
- * Where to go when the API refuses a request mid-session (expired session, 2FA required, customer account).
+ * Where to go when the API refuses a request mid-session (expired session, 2FA or a new password required, customer account).
  * Keeps the UI consistent with the server. Returns null when the current page is already right; for a customer account
  * it leaves the app for the webshop account page and returns null.
  */
@@ -72,8 +69,9 @@ export function onAuthFailure(
     leave(SHOP_ACCOUNT_PATH)
     return null
   }
-  if (reason === 'two-factor-required') {
-    session.markTwoFactorMissing()
+  // The profile screen says what to do: set up 2FA, or choose a new password.
+  if (reason !== 'unauthenticated') {
+    if (reason === 'two-factor-required') session.markTwoFactorMissing()
     return current.name === 'security' ? null : { name: 'security' }
   }
   session.forget()

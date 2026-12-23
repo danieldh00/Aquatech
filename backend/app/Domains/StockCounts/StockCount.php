@@ -50,6 +50,13 @@ final class StockCount extends Model
     protected $fillable = ['number', 'kind', 'status', 'reference_date', 'reference_year', 'frozen_at', 'locations', 'threshold_cents', 'threshold_pct', 'note', 'summary', 'created_by', 'created_by_name'];
 
     /**
+     * The default of the column, so a new count answers the same as one read back (Melding: TAK-0380).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['closed_by_name' => ''];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

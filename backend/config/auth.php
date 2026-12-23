@@ -105,11 +105,12 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
-        // Invitations ("wachtwoord instellen", ADR 0020): same table, valid for seven days. The mail is sent by
-        // App\Domains\Team\Invitation, which has its own route limit, so no throttle here.
+        // Invitations ("wachtwoord instellen", ADR 0020): valid for seven days. An own table, because the broker that checks
+        // a token decides how long it is valid: in one shared table a recovery link would work here for seven days too.
+        // The mail is sent by App\Domains\Team\Invitation, which has its own route limit, so no throttle here.
         'invitations' => [
             'provider' => 'users',
-            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'table' => 'invitation_tokens',
             'expire' => 60 * 24 * 7,
             'throttle' => 0,
         ],

@@ -25,6 +25,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { inputToScaled } from '@/utils/number-input'
 import { rowKey } from '@/utils/row-key'
 
 /**
@@ -35,6 +36,8 @@ import { rowKey } from '@/utils/row-key'
  */
 
 const props = defineProps<{ transportOrderId: string }>()
+/** The transport order was registered or cancelled at GO!. */
+const emit = defineEmits<{ changed: [] }>()
 
 /** GO! Express registration (TAK-0035): only shown when the carrier of the order is GO!. */
 const GoPanel = defineAsyncComponent(() => import('./GoPanel.vue'))
@@ -63,19 +66,15 @@ const merge = ref({ choice: 0, length: '', width: '', height: '' })
 const saving = useSubmit()
 
 const selectedRows = computed(() => rows.value.filter((row) => row.selected))
+/** What the stacking options are calculated from; when it changes they no longer fit and go away. */
+const mergeBasis = computed(() => JSON.stringify(selectedRows.value.map((row) => [rows.value.indexOf(row), row.quantity, row.length, row.width, row.height])))
+watch(mergeBasis, () => {
+  stackings.value = []
+})
 
 /** Millimetres or grams as text with a comma, divided by `scale`. */
 function shown(value: number | null, scale: number): string {
   return value === null ? '' : String(value / scale).replace('.', ',')
-}
-
-/** A typed number times `scale`; null for empty, undefined for unreadable or zero. */
-function scaled(text: string, scale: number): number | null | undefined {
-  const trimmed = text.trim().replace(',', '.')
-  if (trimmed === '') return null
-  if (!/^\d{1,6}(\.\d{1,3})?$/.test(trimmed)) return undefined
-  const value = Math.round(Number(trimmed) * scale)
-  return value >= 1 ? value : undefined
 }
 
 function toRow(unit: ShipmentUnit | UnitPiece, parts: UnitPiece[] = []): Row {
@@ -95,7 +94,7 @@ function toRow(unit: ShipmentUnit | UnitPiece, parts: UnitPiece[] = []): Row {
 /** A row as the API wants it; null when a number cannot be read. */
 function toPiece(row: Row): UnitPiece | null {
   const quantity = /^\d{1,3}$/.test(row.quantity.trim()) ? Number(row.quantity.trim()) : 0
-  const values = { length_mm: scaled(row.length, 10), width_mm: scaled(row.width, 10), height_mm: scaled(row.height, 10), weight_grams: scaled(row.weight, 1000) }
+  const values = { length_mm: inputToScaled(row.length, 10), width_mm: inputToScaled(row.width, 10), height_mm: inputToScaled(row.height, 10), weight_grams: inputToScaled(row.weight, 1000) }
   if (quantity < 1 || Object.values(values).some((value) => value === undefined)) return null
   return { kind: row.kind, quantity, contents: row.contents.trim(), ...(values as Record<keyof typeof values, number | null>) }
 }
@@ -124,7 +123,7 @@ function warningOf(index: number): UnitWarning | undefined {
 }
 
 function girthText(row: Row): string {
-  const girth = girthOf({ length_mm: scaled(row.length, 10) ?? null, width_mm: scaled(row.width, 10) ?? null, height_mm: scaled(row.height, 10) ?? null })
+  const girth = girthOf({ length_mm: inputToScaled(row.length, 10) ?? null, width_mm: inputToScaled(row.width, 10) ?? null, height_mm: inputToScaled(row.height, 10) ?? null })
   return row.kind in PALLET_SIZES || girth === null ? '–' : shown(girth, 10)
 }
 
@@ -172,11 +171,12 @@ async function startMerge(): Promise<void> {
     }
     for (let i = 0; i < piece.quantity; i++) pieces.push({ length_mm: piece.length_mm, width_mm: piece.width_mm, height_mm: piece.height_mm })
   }
+  const asked = mergeBasis.value
   const result: { options: Stacking[] } = { options: [] }
   const ok = await saving.run(async () => {
     result.options = await stackPieces(pieces)
   })
-  if (!ok) return
+  if (!ok || asked !== mergeBasis.value) return
   stackings.value = result.options
   choose(0)
 }
@@ -234,7 +234,7 @@ function unmerge(index: number): void {
 /** Splits each piece of a row into equal colli: the weight per piece is divided, the count kept per new row. */
 function split(index: number, into: number): void {
   const row = rows.value[index]
-  const weight = row ? scaled(row.weight, 1000) : null
+  const weight = row ? inputToScaled(row.weight, 1000) : null
   if (!row) return
   const part = weight ? shown(Math.ceil(weight / into), 1000) : ''
   rows.value.splice(index, 1, ...Array.from({ length: into }, () => ({ ...row, selected: false, weight: part, parts: [] })))
@@ -535,7 +535,10 @@ async function save(): Promise<void> {
           Zendingseenheden opslaan
         </UiButton>
       </div>
-      <GoPanel :transport-order-id="transportOrderId" />
+      <GoPanel
+        :transport-order-id="transportOrderId"
+        @changed="emit('changed')"
+      />
     </template>
   </section>
 </template>

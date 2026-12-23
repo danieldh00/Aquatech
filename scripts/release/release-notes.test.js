@@ -121,6 +121,9 @@ test('evaluatePullRequest: fragment required, version and releases.js forbidden,
   assert.strictEqual(tool.evaluatePullRequest({ files: [app, fragment, { status: 'M', name: 'backend/resources/releases/releases.js' }], versionLineChanged: false, labels: [] }).length, 1);
   assert.strictEqual(tool.evaluatePullRequest({ files: [app, fragment], versionLineChanged: true, labels: ['geen-releasenotes'] }).length, 1);
   assert.strictEqual(tool.evaluatePullRequest({ files: [app, { status: 'D', name: 'changes/oud.md' }], versionLineChanged: false, labels: [] }).length, 1);
+  // A fragment that is on the base branch may be released before this change: an addition gets its own file.
+  assert.match(tool.evaluatePullRequest({ files: [app, fragment, { status: 'M', name: 'changes/oud.md' }], versionLineChanged: false, labels: [] }).join(), /changes\/oud\.md staat al op de basisbranch/);
+  assert.deepStrictEqual(tool.evaluatePullRequest({ files: [app, fragment, { status: 'M', name: 'changes/README.md' }], versionLineChanged: false, labels: [] }), []);
 });
 
 test('the files in changes/ of the repository are valid', () => {

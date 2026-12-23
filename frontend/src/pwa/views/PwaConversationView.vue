@@ -38,6 +38,9 @@ const channel = ref<Channel>('handmatig')
 const candidates = ref<SupplierCandidate[]>([])
 const supplierId = ref('')
 const orderId = ref(NO_ORDER)
+// What the user chose himself (or came from the order he opened) stays when the text changes; a proposal may still change.
+const supplierChosen = ref(false)
+const orderChosen = ref(false)
 const fields = ref<string[]>([])
 const topic = ref<Topic>('opmerking')
 const topicTouched = ref(false)
@@ -87,9 +90,9 @@ async function runRecognize(chosen = ''): Promise<void> {
   try {
     candidates.value = await recognize(text.value.slice(0, MAX_BODY), chosen, controller.signal)
     failure.value = ''
-    if (chosen !== '' || !candidates.value.some((candidate) => candidate.id === supplierId.value)) {
-      pickSupplier(candidates.value[0]?.id ?? '')
-    }
+    const known = candidates.value.find((candidate) => candidate.id === supplierId.value)
+    if (known === undefined) pickSupplier(candidates.value[0]?.id ?? '')
+    else if (orderChosen.value ? orderId.value !== NO_ORDER && !known.orders.some((entry) => entry.id === orderId.value) : orderId.value === NO_ORDER) pickSupplier(known.id)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
     failure.value = errorText(error)
@@ -100,6 +103,7 @@ async function runRecognize(chosen = ''): Promise<void> {
 /** Chooses a supplier and proposes its order: one named in the text, else its only open order, else none. */
 function pickSupplier(id: string, preferredOrder = ''): void {
   supplierId.value = id
+  orderChosen.value = false
   const orders = candidates.value.find((candidate) => candidate.id === id)?.orders ?? []
   const proposed = orders.find((entry) => entry.id === preferredOrder) ?? orders.find((entry) => entry.mentioned) ?? (orders.length === 1 ? orders[0] : undefined)
   orderId.value = proposed?.id ?? NO_ORDER
@@ -117,7 +121,7 @@ function proposeFields(): void {
 
 function onTextChange(): void {
   clearTimeout(timer)
-  timer = setTimeout(() => void runRecognize(), PAUSE_MS)
+  timer = setTimeout(() => void runRecognize(supplierChosen.value ? supplierId.value : ''), PAUSE_MS)
 }
 
 /** Takes the text from the clipboard: the way to bring in a WhatsApp message on a phone that cannot share to the app. */
@@ -155,6 +159,10 @@ function onSearch(): void {
 function chooseSearched(id: string): void {
   searchText.value = ''
   searchHits.value = []
+  supplierId.value = id
+  supplierChosen.value = true
+  orderId.value = NO_ORDER
+  orderChosen.value = false
   void runRecognize(id)
 }
 
@@ -191,7 +199,9 @@ async function save(): Promise<void> {
     text.value = ''
     candidates.value = []
     supplierId.value = ''
+    supplierChosen.value = false
     orderId.value = NO_ORDER
+    orderChosen.value = false
     channel.value = 'handmatig'
   } catch (error) {
     failure.value = errorText(error)
@@ -230,6 +240,8 @@ onMounted(async () => {
       const loaded = await fetchOrder(fromOrder)
       candidates.value = await recognize(text.value, loaded.supplier.id)
       pickSupplier(loaded.supplier.id, loaded.id)
+      supplierChosen.value = true
+      orderChosen.value = true
     } catch (error) {
       failure.value = errorText(error)
     }
@@ -330,7 +342,7 @@ onBeforeUnmount(() => {
               name="supplier"
               :value="candidate.id"
               :checked="candidate.id === supplierId"
-              @change="pickSupplier(candidate.id)"
+              @change="pickSupplier(candidate.id); supplierChosen = true"
             >
             <span>
               <strong>{{ candidate.name }}</strong>
@@ -385,6 +397,7 @@ onBeforeUnmount(() => {
               type="radio"
               name="order"
               :value="entry.id"
+              @change="orderChosen = true"
             >
             <span>
               <strong>{{ entry.number }}</strong>
@@ -397,6 +410,7 @@ onBeforeUnmount(() => {
               type="radio"
               name="order"
               :value="NO_ORDER"
+              @change="orderChosen = true"
             >
             <span><strong>Alleen leverancier</strong><span class="pwa-muted">Geen order, geen datums</span></span>
           </label>

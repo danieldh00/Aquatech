@@ -32,7 +32,7 @@ final class CatalogueController
         $kindsInUse = Article::query()->whereNotNull('sub_group_id')->distinct()->pluck('sub_group_id')->filter(fn (mixed $id): bool => is_string($id))->flip();
         $brandsInUse = Kind::query()->whereNotNull('main_group_id')->distinct()->pluck('main_group_id')->filter(fn (mixed $id): bool => is_string($id))->flip();
 
-        $categories = Category::query()->select(['id', 'parent_id', 'level', 'name', 'sort', 'price_factor', 'archived_at'])->orderBy('level')->orderBy('sort')->orderBy('name')->get();
+        $categories = Category::query()->select(['id', 'parent_id', 'level', 'name', 'sort', 'price_factor', 'install_minutes_hundredths', 'archived_at'])->orderBy('level')->orderBy('sort')->orderBy('name')->get();
         $totals = $direct;
         // Totals include the levels below: walk from the deepest level up.
         foreach ($categories->sortByDesc('level') as $category) {
@@ -60,6 +60,7 @@ final class CatalogueController
                 'name' => $category->name,
                 'sort' => $category->sort,
                 'price_factor' => $category->price_factor,
+                'install_minutes_hundredths' => $category->install_minutes_hundredths,
                 'archived' => $category->archived_at !== null,
                 'article_count' => $totals[$category->id] ?? 0,
             ])->values()->all(),

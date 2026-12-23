@@ -37,10 +37,13 @@ final class StockMovement extends Model
 
     public const string COUNT = 'telling';
 
+    /** A composed product is made from its parts, or taken apart again (Melding: TAK-0373). */
+    public const string ASSEMBLY = 'samenstellen';
+
     /** Kinds a user books by hand on the stock screen. */
     public const array MANUAL = [self::RECEIPT, self::CORRECTION, self::COUNT];
 
-    public const array KINDS = [self::RECEIPT, self::ISSUE, self::RETURN, self::CORRECTION, self::COUNT];
+    public const array KINDS = [self::RECEIPT, self::ISSUE, self::RETURN, self::CORRECTION, self::COUNT, self::ASSEMBLY];
 
     public const null UPDATED_AT = null;
 
@@ -53,5 +56,11 @@ final class StockMovement extends Model
     protected function casts(): array
     {
         return ['created_at' => 'immutable_datetime'];
+    }
+
+    /** The source as people read it: without the key that keeps a repeated booking from counting twice. */
+    public function shownSource(): string
+    {
+        return (string) preg_replace('/^(handmatig|bulk-boeken):.+$/', '$1', $this->source);
     }
 }

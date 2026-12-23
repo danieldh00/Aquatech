@@ -23,7 +23,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
 import WorkOrderArticleSearch from './WorkOrderArticleSearch.vue'
@@ -87,7 +87,7 @@ function show(next: Costing): void {
   costing.value = next
   rows.value = next.lines.map((line) => ({
     key: line.key, kind: line.kind, articleId: line.article_id, code: line.code, description: line.description, unit: line.unit, origin: line.origin,
-    planned: line.planned_hundredths, actual: formatHundredths(line.actual_hundredths), unitCost: centsToInput(line.unit_cost_cents),
+    planned: line.planned_hundredths, actual: numberToInput(line.actual_hundredths), unitCost: centsToInput(line.unit_cost_cents),
   }))
   dirty.value = false
   outdated.value = false
@@ -308,7 +308,7 @@ async function exportExcel(): Promise<void> {
             </template>
             <span
               v-else
-              class="wo-name"
+              class="wo-name wo-costing__description"
             >{{ row.description }}</span>
             <span class="wo-sub">{{ [row.code, row.origin === 'meerwerk' ? 'meerwerk' : '', row.origin === 'handmatig' ? 'toegevoegd' : ''].filter(Boolean).join(' · ') }}</span>
             <template v-if="row.kind === 'materiaal' && row.articleId === null">

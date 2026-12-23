@@ -2,10 +2,12 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Webshop\Orders\OrderAmountDue;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
@@ -43,7 +45,7 @@ final class ShowOrderController
         $quoteId = $found->getAttributes()['quote_id'] ?? null;
         $quote = is_string($quoteId) ? DB::table('quotes')->select(['id', 'number'])->where('tenant_id', app(Tenancy::class)->id())->where('id', $quoteId)->first() : null;
 
-        $workOrder = app(WorkOrderBook::class)->ofOrder($found->id, is_string($quoteId) ? $quoteId : null);
+        $workOrder = app(WorkOrderBook::class)->shownWithOrder($found->id, is_string($quoteId) ? $quoteId : null);
 
         // Changing the order afterwards (TAK-0041): whether lines can still be changed (picking not started) or only added.
         $tenant = app(Tenancy::class)->id();
@@ -60,6 +62,10 @@ final class ShowOrderController
                 'at' => Carbon::parse(is_string($row->created_at) ? $row->created_at : null)->toIso8601String(),
             ])->all();
 
+        /** @var object{accepted_at: string, number: int}|null $terms */
+        $terms = DB::table('web_orders')->join('shop_terms_versions', 'shop_terms_versions.id', '=', 'web_orders.terms_version_id')
+            ->where('web_orders.tenant_id', $tenant)->where('web_orders.id', $found->id)->whereNotNull('web_orders.terms_accepted_at')
+            ->first(['web_orders.terms_accepted_at as accepted_at', 'shop_terms_versions.number']);
         $pickerId = $editing?->picking_started_by;
         $pickerName = $pickerId === null ? null : User::query()->whereKey($pickerId)->value('name');
 
@@ -80,8 +86,16 @@ final class ShowOrderController
             ],
             'order' => OrderData::full($found, $found->lines),
             'payments' => $payments,
+            // Paying up front (Melding: TAK-0371): what is due, and who registered the bank payment.
+            'prepayment' => ! $found->isPrepaidSale() ? null : [
+                'due_cents' => app(OrderAmountDue::class)->cents($found),
+                'registered_by' => $found->payment_registered_by === null ? null : User::query()->whereKey($found->payment_registered_by)->value('name'),
+            ],
+            // What the customer agreed to at the checkout (Melding: TAK-0372); the texts are at orders/{order}/terms.
+            'terms' => $terms === null ? null : ['accepted_at' => Carbon::parse($terms->accepted_at)->toIso8601String(), 'version' => $terms->number],
+            'ordered_as_business' => $found->ordered_as_business,
             'quote' => $quote === null ? null : ['id' => $quote->id, 'number' => $quote->number],
-            'work_order' => $workOrder === null ? null : ['id' => $workOrder->id, 'number' => $workOrder->number],
+            'work_order' => $workOrder === null ? null : ['id' => $workOrder->id, 'number' => $workOrder->number, 'cancelled' => $workOrder->status === WorkOrder::CANCELLED],
             'entry' => [
                 'customer_reference' => $entry?->customer_reference,
                 'contact_person' => $entry?->contact_person,

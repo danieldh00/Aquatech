@@ -6,3 +6,9 @@ ADR: 0042
 Export of an article group (TAK-0131): the columns a group has no value for (`ArticleImport::NOT_FOR_GROUP`: prices, EAN, weight, stock management and so on) are written empty on a group row, so a file that is exported and imported again gives no errors on the group rows.
 
 Shipping class column (TAK-0080): `Verzendklasse` holds the name of a shipping class, `volgt` or empty (leave alone); the check shows the change as `Verzendklasse`. It is also allowed on groups and sub-articles.
+
+Rules of the import (Melding: TAK-0385): a new article on a factor gets its sale price at once, an existing one only a proposal (TAK-0165). A composed product keeps its price mode `onderdelen` and its fixed amount. A row for an article group in the new-article file is refused. A file may have 200 columns (`XlsxReader::MAX_COLUMNS`); a wider one is refused, never cut off. Exports read their pages with `lazy()` on code + id (never `lazyById` with another order: that skips rows).
+
+Bulk prices with a later cost date: only the purchase price waits. A factor changed in the same go sets the sale price now, on the current purchase price, and the preview shows that amount; the new purchase price gives a proposal on its date.
+
+Bulk archive: a sub-article that is refused because it is part of a composed product keeps its group active too. The code conversion updates open documents like a single code change (`CodeChange::followOpenDocuments`).

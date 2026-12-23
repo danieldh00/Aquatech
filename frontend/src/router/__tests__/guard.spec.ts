@@ -116,6 +116,13 @@ describe('onAuthFailure', () => {
     expect(onAuthFailure('two-factor-required', current('security', '/beveiliging'), session)).toBeNull()
   })
 
+  it('goes to the profile screen for a new password without signing out', () => {
+    const session = fakeSession()
+    expect(onAuthFailure('password-change-required', current('home', '/'), session)).toEqual({ name: 'security' })
+    expect(onAuthFailure('password-change-required', current('security', '/beveiliging'), session)).toBeNull()
+    expect(session.forget).not.toHaveBeenCalled()
+  })
+
   it('sends a webshop customer out of the app to the webshop account page (TAK-0170)', () => {
     const session = { ...fakeSession(), leave: vi.fn() }
     expect(onAuthFailure('customer-account', current('home', '/'), session)).toBeNull()

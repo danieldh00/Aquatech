@@ -13,17 +13,21 @@ final class XlsxReader
 {
     public const int MAX_ROWS = 1000;
 
-    public const int MAX_COLUMNS = 40;
+    /** Wide enough for the specification sheet: a category can have 150 attributes. */
+    public const int MAX_COLUMNS = 200;
 
     private const int MAX_CELL_LENGTH = 1000;
 
     private const string NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
     /**
-     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>} the header row and the
-     *                                                                                         following non-empty rows; `line` is the Excel row number
+     * The header row and the following non-empty rows; `line` is the Excel row number. `numbers` lists per line the columns
+     * that Excel stored as a number: their text always has a decimal point ("1.125"), unlike a number typed as text.
+     *
+     * @param  int  $maxRows  rows after the header; more is refused
+     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>, numbers: array<int, list<int>>}
      */
-    public function read(string $bytes): array
+    public function read(string $bytes, int $maxRows = self::MAX_ROWS): array
     {
         if (! str_starts_with($bytes, "PK\x03\x04")) {
             throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx). Sla het bestand op als Excel-werkmap.');
@@ -38,16 +42,18 @@ final class XlsxReader
         $shared = $sharedXml === null ? [] : $this->sharedStrings($sharedXml);
 
         $table = [];
+        $numbers = [];
         $sheet = $this->xml($sheetXml);
         $sheet->registerXPathNamespace('m', self::NS);
         $rows = $sheet->xpath('//m:sheetData/m:row') ?: [];
         $line = 0;
         foreach ($rows as $row) {
             $line = (int) ($row['r'] ?? $line + 1);
-            if (count($table) > self::MAX_ROWS) {
-                throw new SpreadsheetException('Hoogstens '.self::MAX_ROWS.' regels per keer; splits het bestand.');
+            if (count($table) > $maxRows) {
+                throw new SpreadsheetException('Hoogstens '.$maxRows.' regels per keer; splits het bestand.');
             }
-            $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared)];
+            $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared, $table === [])];
+            $numbers[$line] = $this->numberColumns($row);
         }
 
         $header = array_shift($table);
@@ -64,7 +70,7 @@ final class XlsxReader
             }
         }
 
-        return ['headers' => $header['cells'], 'rows' => $rowsOut];
+        return ['headers' => $header['cells'], 'rows' => $rowsOut, 'numbers' => $numbers];
     }
 
     /** The path of the first sheet in the workbook (not always sheet1.xml). */
@@ -114,10 +120,46 @@ final class XlsxReader
     }
 
     /**
+     * The cells of one row. Cells past the last allowed column are left out, but a heading there is refused: the column
+     * would otherwise be missing without anyone noticing.
+     *
      * @param  list<string>  $shared
      * @return list<string>
      */
-    private function cells(SimpleXMLElement $row, array $shared): array
+    private function cells(SimpleXMLElement $row, array $shared, bool $isHeader): array
+    {
+        $cells = [];
+        foreach ($this->cellsByColumn($row) as $index => $cell) {
+            if ($index >= self::MAX_COLUMNS) {
+                if ($isHeader && $this->cellText($cell, $shared) !== '') {
+                    throw new SpreadsheetException('Het bestand mag hoogstens '.self::MAX_COLUMNS.' kolommen hebben. Verwijder kolommen die niet nodig zijn.');
+                }
+
+                continue;
+            }
+            $cells = array_pad($cells, $index, '');
+            $cells[$index] = $this->cellText($cell, $shared);
+        }
+
+        return array_values($cells);
+    }
+
+    /**
+     * The columns of a row whose cell is a number (no type, or type "n").
+     *
+     * @return list<int>
+     */
+    private function numberColumns(SimpleXMLElement $row): array
+    {
+        return array_keys(array_filter($this->cellsByColumn($row), static fn (SimpleXMLElement $cell): bool => in_array((string) ($cell['t'] ?? 'n'), ['', 'n'], true)));
+    }
+
+    /**
+     * The cells of a row by zero-based column, also past the column limit.
+     *
+     * @return array<int, SimpleXMLElement>
+     */
+    private function cellsByColumn(SimpleXMLElement $row): array
     {
         $cells = [];
         $position = 0;
@@ -125,15 +167,11 @@ final class XlsxReader
         foreach ($row->xpath('m:c') ?: [] as $cell) {
             $reference = (string) ($cell['r'] ?? '');
             $index = $reference !== '' ? $this->columnIndex($reference) : $position;
-            if ($index >= self::MAX_COLUMNS) {
-                continue;
-            }
-            $cells = array_pad($cells, $index, '');
-            $cells[$index] = $this->cellText($cell, $shared);
+            $cells[$index] = $cell;
             $position = $index + 1;
         }
 
-        return array_values($cells);
+        return $cells;
     }
 
     /**

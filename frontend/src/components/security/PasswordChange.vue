@@ -7,6 +7,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /** Change the password. The backend enforces at least 12 characters and a data-breach check (ADR 0013). */
+const emit = defineEmits<{ changed: [] }>()
 const { busy, error, fieldError, run } = useSubmit()
 const current = ref('')
 const next = ref('')
@@ -22,6 +23,7 @@ async function submit(): Promise<void> {
   next.value = ''
   repeat.value = ''
   saved.value = ok
+  if (ok) emit('changed')
 }
 </script>
 
@@ -117,6 +119,9 @@ async function submit(): Promise<void> {
 }
 .pw-form label {
   margin-top: 8px;
+}
+#repeat-password {
+  margin-bottom: 8px;
 }
 .pw-submit {
   align-self: flex-start;

@@ -69,6 +69,8 @@ class QuoteOrderTest extends TestCase
 
         $quote = $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk()->json();
         $this->assertIsArray($quote);
+        // Labour next to an order: a quote from before the kinds (ADR 0172).
+        DB::table('quotes')->update(['kind' => 'handel']);
         $made = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()
             ->assertJsonPath('order.status', 'nieuw')
             // A sales order made from a quote has its own number series VO (TAK-0040); the shop keeps WEB.
@@ -92,7 +94,8 @@ class QuoteOrderTest extends TestCase
         $order = DB::table('web_orders')->where('id', $orderId)->first(['quote_id', 'payment_method', 'excl_cents', 'vat_cents', 'total_incl_cents', 'note']);
         $this->assertNotNull($order);
         $this->assertSame($id, $order->quote_id);
-        $this->assertSame('rekening', $order->payment_method);
+        // Without permission to order on account the customer pays up front (Melding: TAK-0371).
+        $this->assertSame('online', $order->payment_method);
         $this->assertSame($quote['excl_cents'], $order->excl_cents);
         $this->assertSame($quote['vat_cents'], $order->vat_cents);
 
@@ -132,6 +135,8 @@ class QuoteOrderTest extends TestCase
         ], 'kbi.20.12');
         $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
         $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        // Labour next to an order: a quote from before the kinds (ADR 0172).
+        DB::table('quotes')->update(['kind' => 'handel']);
         $orderId = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->assertJsonPath('shortages', [])->json('order.id');
         $this->assertIsString($orderId);
 
@@ -148,15 +153,16 @@ class QuoteOrderTest extends TestCase
     {
         Mail::fake();
         $this->actingAs(User::factory()->admin()->create());
-        // The automatic work order of an acceptance blocks the order, as in the old app.
+        // An Installatie quote goes to a work order, never to an order (ADR 0172).
         $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
         $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
-        $this->postJson('/api/quotes/'.$id.'/order')->assertConflict()->assertJsonPath('code', 'has_work_order');
+        $this->postJson('/api/quotes/'.$id.'/order')->assertConflict()->assertJsonPath('code', 'installation');
 
         $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
         $invoiced = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
         $this->postJson('/api/quotes/'.$invoiced.'/status', ['status' => 'akkoord'])->assertOk();
         $this->postJson('/api/quotes/'.$invoiced.'/invoice')->assertCreated();
+        DB::table('quotes')->where('id', $invoiced)->update(['kind' => 'handel']);
         $this->postJson('/api/quotes/'.$invoiced.'/order')->assertConflict()->assertJsonPath('code', 'has_invoice');
         $this->assertSame(0, DB::table('web_orders')->count());
     }
@@ -170,6 +176,8 @@ class QuoteOrderTest extends TestCase
         $id = $this->id($this->postJson('/api/quotes', [...$draft, 'discount_type' => 'amount', 'discount_cents' => 1001])->assertCreated());
         $quote = $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk()->json();
         $this->assertIsArray($quote);
+        // Labour next to an order: a quote from before the kinds (ADR 0172).
+        DB::table('quotes')->update(['kind' => 'handel']);
 
         $orderId = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->assertJsonPath('order.total_incl_cents', $quote['total_cents'])->json('order.id');
         $this->assertSame(2, DB::table('web_order_lines')->where('web_order_id', $orderId)->where('line_excl_cents', '<', 0)->count());
@@ -178,7 +186,7 @@ class QuoteOrderTest extends TestCase
         // A quote whose VAT rows are gone (old or damaged data) is refused, never a skewed order.
         $other = $this->id($this->postJson('/api/quotes', [...$draft, 'discount_type' => 'amount', 'discount_cents' => 1001])->assertCreated());
         $this->postJson('/api/quotes/'.$other.'/status', ['status' => 'akkoord'])->assertOk();
-        DB::table('quotes')->where('id', $other)->update(['vat_breakdown' => json_encode(['vat' => []])]);
+        DB::table('quotes')->where('id', $other)->update(['kind' => 'handel', 'vat_breakdown' => json_encode(['vat' => []])]);
         $this->postJson('/api/quotes/'.$other.'/order')->assertConflict()->assertJsonPath('code', 'totals_mismatch');
     }
 

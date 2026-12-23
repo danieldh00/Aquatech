@@ -188,7 +188,8 @@ async function submitEdit(): Promise<void> {
   })
   const saved = result.saved
   if (!ok || saved === null) return
-  debtors.value = debtors.value.map((row) => (row.id === saved.id ? saved : row))
+  // The answer has no invoice totals: those of the row stay.
+  debtors.value = debtors.value.map((row) => (row.id === saved.id ? { ...row, ...saved } : row))
   editOpen.value = false
 }
 </script>

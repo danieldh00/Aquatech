@@ -21,6 +21,7 @@ import {
   type QuoteStatus,
   type QuoteSummary,
 } from '@/api/quotes'
+import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -71,6 +72,7 @@ const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<QuoteStatus | ''>('')
 const source = ref<'webshop' | ''>('')
+const kind = ref<QuoteKind | ''>('')
 const archive = ref<ArchiveMode>('verberg')
 const allUsers = ref(false)
 const page = ref(1)
@@ -93,6 +95,7 @@ const columns = computed(() => [
   { key: 'number', label: 'Nummer', sortable: true },
   { key: 'title', label: 'Omschrijving', sortable: true },
   ...(allUsers.value ? [{ key: 'owner', label: 'Gebruiker' }] : []),
+  { key: 'kind', label: 'Soort', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'excl', label: 'Excl. btw', align: 'right' as const, sortable: true },
   { key: 'incl', label: 'Incl. btw', align: 'right' as const, sortable: true },
@@ -157,7 +160,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchQuotes({ search: search.value, status: status.value, source: source.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value }, undefined, leaveSignal)
+    const result = await fetchQuotes({ search: search.value, status: status.value, source: source.value, kind: kind.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value }, undefined, leaveSignal)
     if (current !== requestNumber) return
     quotes.value = result.data
     total.value = result.total
@@ -181,7 +184,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, source, archive, allUsers, sort], () => {
+watch([status, source, kind, archive, allUsers, sort], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -256,14 +259,14 @@ async function exportList(): Promise<void> {
     sheet.columns = [
       { header: 'Nummer', width: 16 }, { header: 'Omschrijving', width: 40 }, { header: 'Klant', width: 28 },
       ...(allUsers.value ? [{ header: 'Gebruiker', width: 20 }] : []),
-      { header: 'Status', width: 12 }, { header: 'Excl. btw', width: 14 }, { header: 'Incl. btw', width: 14 },
+      { header: 'Soort', width: 12 }, { header: 'Status', width: 12 }, { header: 'Excl. btw', width: 14 }, { header: 'Incl. btw', width: 14 },
       { header: 'Geldig tot', width: 13 }, { header: 'Aangemaakt', width: 18 }, { header: 'Laatst gewijzigd', width: 18 },
     ]
     sheet.getRow(1).font = { bold: true }
     sheet.views = [{ state: 'frozen', ySplit: 1 }]
     for (const quote of rows) {
       sheet.addRow([
-        quote.number, quote.title ?? '', quote.customer_name, ...(allUsers.value ? [quote.owner?.name ?? ''] : []), statusText(quote),
+        quote.number, quote.title ?? '', quote.customer_name, ...(allUsers.value ? [quote.owner?.name ?? ''] : []), QUOTE_KIND_LABELS[quote.kind], statusText(quote),
         quote.excl_cents / 100, quote.total_cents / 100, quote.valid_until ?? '', moment(quote.created_at), moment(quote.updated_at),
       ])
     }
@@ -361,6 +364,13 @@ async function closeSelected(): Promise<void> {
       aria-label="Bron"
       :options="SOURCE_FILTERS"
     />
+    <UiSelect
+      id="q-kind"
+      v-model="kind"
+      class="auto"
+      aria-label="Soort"
+      :options="KIND_FILTERS"
+    />
     <label
       v-if="seesAll"
       class="qt-check"
@@ -407,6 +417,7 @@ async function closeSelected(): Promise<void> {
   >
     <b>{{ selected.length }} geselecteerd</b>
     <UiButton
+      v-if="can('offertes.versturen')"
       class="small"
       variant="primary"
       :disabled="mailable.length === 0 || mailable.length > MAX_BULK_MAIL"
@@ -492,6 +503,9 @@ async function closeSelected(): Promise<void> {
       </template>
       <template #cell-owner="{ row }">
         {{ row.owner?.name ?? '–' }}
+      </template>
+      <template #cell-kind="{ row }">
+        {{ QUOTE_KIND_LABELS[row.kind] }}
       </template>
       <template #cell-status="{ row }">
         <UiPill :tone="statusTone(row)">

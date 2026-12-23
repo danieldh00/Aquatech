@@ -144,6 +144,10 @@ final class CustomerImport
                         // The earlier VIES answer belonged to another number.
                         $fields += ['vat_status' => null, 'vat_checked_at' => null, 'vat_name' => null];
                     }
+                    if (isset($fields['customer_group']) && $fields['customer_group'] !== $customer->customer_group) {
+                        // A changed group answers an open business request, as on the customer card.
+                        $fields['business_requested_at'] = null;
+                    }
                     $customer->forceFill($fields)->save();
                     if ($row['existing'] !== null && isset($fields['email'])) {
                         $account = $customer->account()->first();

@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
@@ -212,4 +213,24 @@ test('ontwikkelomgeving-run passes only options that servertaak 0023 accepts', (
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('task 042 restarts the stack with the new checkout, for the new allowed host (Melding: TAK-0364)', () => {
+  assert.ok(taskIds().includes('042-kaartdienst-toestaan'));
+  const body = /^hosttask_042_kaartdienst_toestaan\(\) \{([\s\S]*?)^\}/m.exec(source)[1];
+  assert.match(body, /hosttask_036_queue_meer_geheugen/);
+});
+
+test('WAL_GAP=toestaan reaches the server through the fixed command, and only when it is set', () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'aqt-wal-gap-'));
+  fs.writeFileSync(path.join(bin, 'id'), '#!/usr/bin/env bash\necho 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'ssh'), '#!/usr/bin/env bash\ncat >/dev/null\necho "SSH: $*"\n', { mode: 0o755 });
+  /**
+   * Runs the fixed command with a fake ssh that prints what it would run.
+   * @param {object} env Extra environment variables.
+   * @returns {string} The output.
+   */
+  const run = (env) => spawnSync('bash', [SCRIPT, 'pitr-test'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APPS01_SSH: 'beheer@server', ...env }, encoding: 'utf8', timeout: 60000 }).stdout;
+  assert.match(run({ WAL_GAP: 'toestaan' }), /SSH: .*sudo -n env .*WAL_GAP=toestaan.* pitr-test/);
+  assert.doesNotMatch(run({}), /WAL_GAP/);
 });

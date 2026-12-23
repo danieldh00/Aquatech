@@ -85,12 +85,12 @@ final class BrowsePageModel
         $groupCategories = ShopKnowledge::listOf($group['categories'] ?? null);
         $chain = $category !== null ? (self::chainTo($groupCategories, JsValue::string($category['slug'] ?? null)) ?? [$category]) : [];
         $open = array_map(static fn (array $item): mixed => $item['slug'] ?? null, $chain);
-        $narrowed = array_values(array_filter($products, static fn (array $product): bool => (! $onlyInStock || JsValue::truthy($product['inStock'] ?? null))
-            && ($min === null || self::shownPrice($shop, $product) >= $min) && ($max === null || self::shownPrice($shop, $product) <= $max)));
+        $fits = static fn (array $product): bool => (! $onlyInStock || JsValue::truthy($product['inStock'] ?? null))
+            && ($min === null || self::shownPrice($shop, $product) >= $min) && ($max === null || self::shownPrice($shop, $product) <= $max);
         $articleOf = static fn (string $code): ?array => $feed['articles'][$code] ?? null;
         $spec = $options['specFilter'] !== null
-            ? ShopSpecFilters::apply($narrowed, $feed['specs'], $articleOf, $options['specFilter'])
-            : ['products' => $narrowed, 'params' => [], 'model' => null];
+            ? ShopSpecFilters::apply($products, $feed['specs'], $articleOf, $options['specFilter'], $fits)
+            : ['products' => array_values(array_filter($products, $fits)), 'params' => [], 'model' => null];
         $params = $spec['params'];
         $state = ['onlyInStock' => $onlyInStock, 'min' => $min, 'max' => $max, 'sort' => $sort, 'params' => $params];
         $link = static fn (array $changes, array $withoutSpecs = []): string => self::link($state, $changes, $withoutSpecs);

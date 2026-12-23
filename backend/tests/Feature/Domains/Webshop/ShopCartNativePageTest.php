@@ -166,4 +166,15 @@ final class ShopCartNativePageTest extends TestCase
         // A slug longer than 80 characters is not remembered (it was before: the length was counted in pairs of bytes).
         $this->assertNull(NativeShopPages::lastListCookie($request, 'categorie', str_repeat('a', 81)));
     }
+
+    public function test_a_promotion_is_called_a_promotion_in_the_cart_of_a_wholesale_customer(): void
+    {
+        $this->shopArticle('ACT-1', 1000, [], ['promo_kind' => 'pct', 'promo_value' => -2000]);
+        $user = User::factory()->withRole('klant')->create();
+        $this->customer('zakelijk', ['wholesale' => true, 'user_id' => $user->id]);
+
+        $this->visit('/winkelwagen/', [self::cart([['ACT-1', 1]]), 'aquatech_shopsessie='.app(ShopSessions::class)->start($user)])->assertOk();
+
+        $this->assertSame(['pct' => '20', 'label' => 'actiekorting'], data_get(self::drawn()['model'], 'page.rows.0.discount'));
+    }
 }

@@ -90,14 +90,18 @@ final class DriveBackup
     private function round(int $keepDays, string $source): array
     {
         $since = CarbonImmutable::now()->subDays($keepDays);
-        $known = array_column($this->settings->state()['uploaded'], 'name');
-        $pending = array_filter($this->backups->list(), static fn (array $backup): bool => ! in_array($backup['name'], $known, true)
-            && CarbonImmutable::parse($backup['made_at'])->greaterThanOrEqualTo($since));
         $uploaded = [];
         try {
             $folderId = $this->client->ensureFolder();
             $onDrive = array_column($this->client->list($folderId), 'name');
-            foreach ($pending as $backup) {
+            // What Drive really holds decides, not what this app remembers: another folder or account, or a file removed
+            // in Drive, gets its copy again (Melding: TAK-0386).
+            $known = array_column($this->settings->state()['uploaded'], 'name');
+            foreach ($this->backups->list() as $backup) {
+                $complete = in_array($backup['name'], $onDrive, true) && in_array($backup['name'], $known, true);
+                if ($complete || CarbonImmutable::parse($backup['made_at'])->lessThan($since)) {
+                    continue;
+                }
                 $path = $this->backups->path($backup['name']);
                 if ($path === null) {
                     continue;
@@ -116,7 +120,7 @@ final class DriveBackup
                 $state = $this->settings->state();
                 $this->settings->saveState(['uploaded' => array_slice([
                     ['name' => $backup['name'], 'drive_id' => $driveId, 'size' => $backup['size'], 'at' => CarbonImmutable::now()->toIso8601String()],
-                    ...$state['uploaded'],
+                    ...array_values(array_filter($state['uploaded'], static fn (array $entry): bool => $entry['name'] !== $backup['name'])),
                 ], 0, DriveSettings::MAX_UPLOADED)]);
                 $this->settings->record(true, 'upload', $backup['name'].' geüpload ('.$backup['size'].' bytes)', $source);
             }

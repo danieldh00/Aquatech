@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Forms;
 
+use App\Domains\Klanten\AddressParser;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Settings\Modules;
@@ -10,6 +11,7 @@ use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutFields;
 use App\Domains\Webshop\Checkout\CheckoutView;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
@@ -29,12 +31,21 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @phpstan-import-type CheckoutCart from CheckoutCarts
  *
- * @phpstan-type Who array{user: User|null, customer: array{id: string, buyer: Buyer}|null, guest: bool, buyer: Buyer, approved_vat: string, payment_options: list<string>}
+ * @phpstan-type Who array{user: User|null, customer: array{id: string, buyer: Buyer}|null, guest: bool, buyer: Buyer, approved_vat: string, payment_options: list<string>, payment_note: string}
  */
 final class CheckoutPage
 {
     /** The storefront path of the checkout page. */
     public const string PATH = 'afrekenen/';
+
+    /** Why a customer who may order on account pays this order up front. */
+    public const array ON_ACCOUNT_NOTES = [
+        OnAccount::OVERDUE => 'Op rekening bestellen kan nu niet: er staat nog een factuur open waarvan de betaaltermijn is verstreken. Je betaalt deze bestelling vooraf.',
+        OnAccount::LIMIT => 'Op rekening bestellen kan nu niet: met deze bestelling kom je boven het afgesproken maximale openstaande bedrag. Je betaalt deze bestelling vooraf.',
+    ];
+
+    /** There is no way to pay at the moment. */
+    private const string NO_PAYMENT = 'Online betalen is op dit moment niet mogelijk. Probeer het later opnieuw of neem contact met ons op.';
 
     /**
      * The services are resolved per request (app()): the router keeps controller instances, and these read settings.
@@ -66,30 +77,36 @@ final class CheckoutPage
             'guest' => $asGuest,
             'buyer' => $buyer,
             'approved_vat' => $approved,
-            'payment_options' => $user === null ? ['online'] : self::paymentOptions($buyer->isBusiness()),
+            'payment_options' => $user === null ? ['online'] : self::paymentOptions($customer['id'] ?? null, 0),
+            'payment_note' => '',
         ];
     }
 
     /**
-     * The payment methods of a signed-in customer, in the order of the old storefront: on account (when online payment
-     * is off, or the setting allows it for this kind of customer) and online (when it is on and the provider is set up).
+     * The payment methods of a customer for an order of this amount: on account only when an administrator allowed it for
+     * this customer and nothing stands in the way (OnAccount, Melding: TAK-0371), and online when it is on and the
+     * provider is set up. Online payment being off never opens on account: then the list is empty.
      *
-     * @param  bool  $business  Whether the customer is a business customer.
+     * @param  string|null  $customerId  The customer, or null for a visitor.
+     * @param  int  $cents  The total of the order incl. VAT.
      * @return list<string> 'rekening' and/or 'online'.
      */
-    public static function paymentOptions(bool $business): array
+    public static function paymentOptions(?string $customerId, int $cents): array
     {
-        $options = app(PaymentOptions::class);
-        $online = self::onlineAvailable();
-        $list = [];
-        if (! $options->onlineOn() || $options->onAccountFor($business)) {
-            $list[] = 'rekening';
-        }
-        if ($online) {
-            $list[] = 'online';
-        }
+        return self::payment($customerId, $cents)['options'];
+    }
 
-        return $list;
+    /**
+     * The payment methods with the reason when the customer normally orders on account but not now, or cannot pay at all.
+     *
+     * @return array{options: list<string>, note: string}
+     */
+    private static function payment(?string $customerId, int $cents): array
+    {
+        $decision = app(OnAccount::class)->decide($customerId, $cents);
+        $options = [...($decision['allowed'] ? ['rekening'] : []), ...(self::onlineAvailable() ? ['online'] : [])];
+
+        return ['options' => $options, 'note' => self::ON_ACCOUNT_NOTES[$decision['reason'] ?? ''] ?? ($options === [] ? self::NO_PAYMENT : '')];
     }
 
     /**
@@ -104,7 +121,7 @@ final class CheckoutPage
     /**
      * Whether online payment is on and the payment provider is set up (key and web address).
      */
-    private static function onlineAvailable(): bool
+    public static function onlineAvailable(): bool
     {
         return app(PaymentOptions::class)->onlineOn() && app(PaymentGateway::class)->available();
     }
@@ -162,7 +179,9 @@ final class CheckoutPage
         if (! app(ShopVisitor::class)->orderingOn()) {
             return app(ShopFormPages::class)->notFound($request, '../');
         }
-        $cart = self::cart($request, $who, null);
+        $known = CheckoutView::country(app(ShippingSettings::class)->config(), $query) === 'NL' ? self::knownAddress($who) : null;
+        // Priced for the address that is filled in (Wadden Islands), so the first click does not ask to confirm another total.
+        $cart = self::cart($request, $who, $known === null ? null : ['country' => 'NL', 'postcode' => $known['postcode']]);
         if ($cart['lines'] === [] || ! $cart['ok']) {
             $back = ProfilePageController::relative('../winkelwagen/', 302);
             $back->headers->set('Cache-Control', 'no-store');
@@ -174,7 +193,25 @@ final class CheckoutPage
             return self::counted($request, $native->checkoutLogin($request, $cart, $rootPrefix), 'checkout_login', $test);
         }
 
-        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix), 'checkout', $test);
+        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix, $known), 'checkout', $test);
+    }
+
+    /**
+     * The address on the customer card, to start the form with (Melding: TAK-0425). Only a complete Dutch address: the
+     * form reads the house number from the street line, and a half address would look right but be refused.
+     *
+     * @param  Who  $who  The visitor.
+     * @return array{postcode: string, street: string, city: string}|null
+     */
+    private static function knownAddress(array $who): ?array
+    {
+        $profile = $who['customer'] === null ? null : app(CustomerDirectory::class)->invoiceProfile($who['customer']['id']);
+        $address = AddressParser::parse($profile['address'] ?? '', '', null);
+        if ($address['country'] !== 'NL' || $address['postcode'] === '' || $address['house_number'] === '' || $address['city'] === '') {
+            return null;
+        }
+
+        return ['postcode' => $address['postcode'], 'street' => $address['street'].' '.$address['house_number'], 'city' => $address['city']];
     }
 
     /**
@@ -199,12 +236,18 @@ final class CheckoutPage
      * @param  array<string, string>  $input  The country, method and VAT number the page is drawn for (form or query).
      * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again: the values and the error; null for the page itself.
      * @param  string  $rootPrefix  '../' on the test address, '' on the real one.
+     * @param  array{postcode: string, street: string, city: string}|null  $known  The address to start the form with.
      * @return Response|null The page, or null when nothing could be drawn.
      */
-    public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix): ?Response
+    public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix, ?array $known = null): ?Response
     {
         $choice = CheckoutView::choice($cart, app(ShippingSettings::class)->config(), $input, $who['approved_vat']);
+        if ($who['user'] !== null) {
+            $total = $choice['summary'] !== null ? $choice['summary']['total'] : $cart['total'];
+            $payment = self::payment($who['customer']['id'] ?? null, (int) round($total * 100));
+            $who = [...$who, 'payment_options' => $payment['options'], 'payment_note' => $payment['note']];
+        }
 
-        return app(NativeShopPages::class)->checkout($request, $who, $cart, $choice, $form, $rootPrefix);
+        return app(NativeShopPages::class)->checkout($request, $who, $cart, $choice, $form, $rootPrefix, $known);
     }
 }

@@ -44,6 +44,8 @@ const enlarged = ref<{ src: string; caption: string } | null>(null)
 const saving = useSubmit()
 const converting = useSubmit()
 const saved = ref(false)
+/** "Werkorder maken" leaves this window, so a typed answer or note has to be saved first. */
+const unsaved = ref(false)
 
 const statusOptions = computed(() => {
   const current = melding.value
@@ -79,12 +81,16 @@ async function save(): Promise<void> {
   const current = melding.value
   if (current === null) return
   saved.value = false
-  const body: { status?: string; reply: string; note: string } = { reply: form.reply, note: form.note }
+  // Only what changed here: a colleague may have answered in the meantime.
+  const body: { status?: string; reply?: string; note?: string } = {}
+  if (form.reply !== current.reply) body.reply = form.reply
+  if (form.note !== (current.note ?? '')) body.note = form.note
   if (form.status !== current.status) body.status = form.status
   const done = await saving.run(async () => {
     fill(await updateMelding(current.id, body))
   })
   saved.value = done
+  if (done) unsaved.value = false
   if (done) emit('changed')
 }
 
@@ -92,6 +98,9 @@ async function save(): Promise<void> {
 async function makeWorkOrder(): Promise<void> {
   const current = melding.value
   if (current === null) return
+  unsaved.value = form.reply !== current.reply || form.note !== (current.note ?? '')
+  // Not saved silently: a changed answer is mailed to the customer.
+  if (unsaved.value) return
   let workOrderId = ''
   const done = await converting.run(async () => {
     const result = await meldingToWorkOrder(current.id, form.assignee)
@@ -212,7 +221,7 @@ function enlarge(photoId: string, index: number): void {
 
       <div
         v-if="canMakeWorkOrder"
-        class="ml-box"
+        class="ml-box flow"
       >
         <h3>Werkorder maken</h3>
         <p class="pt-muted-small">
@@ -223,6 +232,12 @@ function enlarge(photoId: string, index: number): void {
           tone="error"
         >
           {{ converting.error.value }}
+        </UiAlert>
+        <UiAlert
+          v-if="unsaved"
+          tone="warning"
+        >
+          Je reactie of notitie is nog niet opgeslagen. Klik hieronder eerst op Opslaan.
         </UiAlert>
         <div class="ml-actions">
           <label

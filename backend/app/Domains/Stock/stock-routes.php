@@ -20,6 +20,7 @@ use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
 use App\Domains\Stock\Http\ShowStockArticleController;
+use App\Domains\Stock\Http\StoreAssemblyController;
 use App\Domains\Stock\Http\StoreMovementController;
 use App\Domains\Stock\Http\UpdateLayerCostController;
 use App\Domains\Stock\Http\UpdateStockSettingsController;
@@ -36,13 +37,15 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
     Route::get('/movements', ListMovementsController::class)->name('stock.movements.index');
     Route::get('/movements/export', ExportMovementsController::class)->name('stock.movements.export');
     Route::get('/count-sheet', ExportCountSheetController::class)->name('stock.count-sheet');
-    Route::get('/book-lines', ListBookLinesController::class)->name('stock.book-lines');
-    Route::get('/book-sheet', ExportBookSheetController::class)->name('stock.book-sheet');
+    // POST for a large selection: 500 article ids do not fit in an address.
+    Route::match(['get', 'post'], '/book-lines', ListBookLinesController::class)->name('stock.book-lines');
+    Route::match(['get', 'post'], '/book-sheet', ExportBookSheetController::class)->name('stock.book-sheet');
     Route::get('/reservations', ListReservationsController::class)->name('stock.reservations.index');
     Route::get('/articles/{article}', ShowStockArticleController::class)->whereUuid('article')->name('stock.articles.show');
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
     Route::put('/articles/{article}/layers/{layer}', UpdateLayerCostController::class)->whereUuid(['article', 'layer'])->middleware('right:gegevens.inkoopprijzen')->name('stock.articles.layers.cost');
     Route::post('/articles/{article}/movements', StoreMovementController::class)->whereUuid('article')->name('stock.articles.movements.store');
+    Route::post('/articles/{article}/assemblies', StoreAssemblyController::class)->whereUuid('article')->name('stock.articles.assemblies.store');
 });
 
 // A count from Excel books many articles at once: a tight limit per user, as in the old application (30 per hour).

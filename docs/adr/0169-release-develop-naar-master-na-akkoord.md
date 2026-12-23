@@ -12,20 +12,37 @@ enough to release, without the owner.
    dashboard, so the session passes the raw answer of the dashboard tools; the script decides, not the session.
 2. **Only an approval after the last change counts**, at least 25 minutes later (before that the test environment still
    runs the old build) and only while the melding is "te testen" or done. Meldingen come from the PR title and the `Melding:` line. One
-   melding without it stops the whole release. Work without a melding is listed in the release PR and does not block.
+   melding without it stops itself and everything newer (point 9). Work without a melding is listed in the release PR and does not block.
 3. **Frozen branch.** The release PR comes from `release/<date>-<sha>` on the checked commit, not from `develop`, so a
    later merge into `develop` never travels along. Auto-merge with a merge commit; never squash.
-4. **No bypass.** All required checks and both Claude reviews run on the release PR. With workflow files in it the
-   owner merges. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to
+4. **No bypass.** All required checks and both Claude reviews run on the release PR. A release
+   PR with workflow files merges by itself too (decision of the owner, 2026-12-22, Melding: TAK-0375); only the PR that
+   brings workflow files to `develop` is merged by the owner. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to
    `master` first in its own PR.
 5. **Approval lost, or a later fix or revert on `develop`** of something in the open release PR: the next run closes it. Between two runs the merge can win.
 6. **Reverts.** An exact `git revert` cancels its change, unless it adds or edits a migration. Executed migrations stay (they only add) and are listed.
    Rejected, or not good for more than 1 working day: revert. A change that only waits for the tester is not reverted.
 7. **Changes that were done before "te testen" existed** need a test-round melding: title ending in
-   `(covers TAK-0001, TAK-0002)`, approved like any other.
+   `(covers TAK-0001, TAK-0002)`, approved like any other. It never overrules the status of a covered melding: rejected,
+   in build, an open question, sent back or unknown still blocks (Melding: TAK-0396).
 8. **Version back into develop**: `release.yml` merges `master` into `develop` after the version commit (separate
    workflow PR).
+9. **Approved oldest part first** (decision of the owner, 2026-12-22, Melding: TAK-0375). When newer meldingen wait, the
+   gate releases the newest commit of `develop` up to which everything is approved. Never a change from the middle: later
+   work may build on what comes before it. A melding that changed again or was reverted later on `develop` holds back its
+   older version too. Technical work alone starts no partial release.
+10. **One conflict the gate solves itself** (Melding: TAK-0396): a `changes/` fragment that `master` released and removed
+    and that `develop` dropped as well. The release branch then is the approved commit plus a merge of `master` without that
+    file. Every other conflict still needs a person.
+11. **Claude may approve too** (decision of the owner, 2026-12-23): only in the dashboard, in the owner's session, and only
+    when it tested every part of the melding in the browser on the test environment and saw it working. The comment on the
+    melding says so. Anything it could not test completely, or that does not work, waits for the tester, and a rejection by
+    the tester stands. The gate does not look at who approved.
 
 ## Consequences
+- With a partial release the tester tried the change on a newer `develop` than what goes to `master`. Accepted: `master` is
+  still staging, and all checks and reviews run on exactly the released commit.
+- The oldest unapproved melding decides what can go out, so test in the order of merging.
 - A melding is done after the release to `master`, with its version, no longer at the merge into `develop`.
-- A melding is approved by its own reporter or the owner. The business partner cannot approve what the owner filed.
+- A melding is approved by its own reporter, a tester of the project (dashboard setting), the owner, or Claude under point 11.
+- Work approved under point 11 reaches `master` without a human test. Accepted: `master` is still staging. Look at this again before go-live.

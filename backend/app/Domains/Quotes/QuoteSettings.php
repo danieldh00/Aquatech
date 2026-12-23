@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Settings\Settings;
 
 /**
@@ -10,13 +11,31 @@ use App\Domains\Settings\Settings;
  * the old app (hub/backend/src/verkoop/quotes.js, PROFILE_DEFAULTS). The company details live in `quoteProfile`
  * (InvoiceSettings::profile), shared with the invoices.
  *
- * @phpstan-type QuotingSettings array{number_prefix: string, valid_days: int, hourly_rate_cents: int, hourly_cost_cents: int, min_margin_bp: int, markup_bp: int, vat_rate: int, call_out_cents: int, intro: string, terms: string, mail_subject: string, mail_text: string, deposit_invoice: bool}
+ * The texts are per kind of quote (ADR 0172): `title`, `intro`, `terms` and the mail for Installatie, the same names with
+ * `trade_` for Handel. Travel and the helpers belong to Installatie quotes.
+ *
+ * @phpstan-type QuotingSettings array{number_prefix: string, valid_days: int, hourly_rate_cents: int, hourly_cost_cents: int, min_margin_bp: int, markup_bp: int, vat_rate: int, call_out_cents: int, intro: string, terms: string, mail_subject: string, mail_text: string, title: string, trade_title: string, trade_intro: string, trade_terms: string, trade_mail_subject: string, trade_mail_text: string, terms_line: string, trade_terms_line: string, deposit_invoice: bool, departure_address: string, km_rate_cents: int|null, travel_rate_cents: int|null, day_hours_hundredths: int, installers_per_van: int, default_installers: int, travel_in_day: bool, helpers: list<array{key: string, name: string, cost_rate_cents: int, tempo_pct: int, days: int|null}>}
  */
 final class QuoteSettings
 {
     public const string DEFAULT_INTRO = 'Naar aanleiding van ons gesprek bieden wij u vrijblijvend de aanleg aan van een automatisch beregeningssysteem, volgens het ontwerp dat wij voor uw tuin hebben gemaakt.';
 
     public const string DEFAULT_TERMS = 'Alle bedragen zijn in euro\'s. Deze offerte is geldig tot de genoemde datum. Meerwerk voeren wij alleen in overleg uit, op basis van nacalculatie. Graafwerk gaat uit van een normaal bewerkbare grond zonder obstakels of kabels en leidingen in het tracé. Na akkoord plannen wij de werkzaamheden in overleg in.';
+
+    public const string DEFAULT_TITLE = 'Offerte levering en installatie';
+
+    public const string DEFAULT_TRADE_TITLE = 'Offerte levering';
+
+    public const string DEFAULT_TRADE_INTRO = 'Naar aanleiding van uw aanvraag bieden wij u vrijblijvend de levering aan van de onderstaande artikelen.';
+
+    public const string DEFAULT_TRADE_TERMS = 'Alle bedragen zijn in euro\'s. Deze offerte is geldig tot de genoemde datum. De levertijd geven wij door na uw akkoord. Wij bezorgen op het opgegeven adres; verzendkosten staan apart vermeld. Ongebruikte artikelen in de originele verpakking kunt u in overleg retourneren.';
+
+    /** The line at the end of the quote PDF that points to the attached general terms (ADR 0175). */
+    public const string DEFAULT_TERMS_LINE = 'Op deze offerte zijn de algemene voorwaarden van {bedrijf} van toepassing. Deze zijn bijgevoegd.';
+
+    public const string ENGLISH_TERMS_LINE = 'The general terms and conditions of {bedrijf} apply to this quotation. They are attached.';
+
+    public const string DEFAULT_DEPARTURE = 'Nunspeet';
 
     public const string DEFAULT_SUBJECT = 'Offerte {nummer} van {bedrijf}';
 
@@ -56,6 +75,17 @@ final class QuoteSettings
         $vat = $int('vat_rate', 0, 21, 21);
         $subject = trim(str_replace(["\r", "\n"], ' ', $text('mail_subject', 200, '')));
         $mail = trim($text('mail_text', 4000, ''));
+        // Settings from before the mail of Handel existed: Handel uses the mail that was already set. Emptied later is the standard text.
+        $tradeSubject = trim(str_replace(["\r", "\n"], ' ', $text('trade_mail_subject', 200, '')));
+        $tradeSubject = $tradeSubject !== '' ? $tradeSubject : ($subject !== '' && ! array_key_exists('trade_mail_subject', $raw) ? $subject : self::DEFAULT_SUBJECT);
+        $tradeMail = trim($text('trade_mail_text', 4000, ''));
+        $tradeMail = $tradeMail !== '' ? $tradeMail : ($mail !== '' && ! array_key_exists('trade_mail_text', $raw) ? $mail : self::DEFAULT_MAIL);
+        $title = trim($text('title', 80, ''));
+        $tradeTitle = trim($text('trade_title', 80, ''));
+        $departure = trim($text('departure_address', 200, ''));
+        // Emptied (it arrives as null) = no line about the terms on the PDF.
+        $termsLine = static fn (string $key): string => $text($key, 500, array_key_exists($key, $raw) ? '' : self::DEFAULT_TERMS_LINE);
+        $optional = static fn (string $key, int $max): ?int => is_int($raw[$key] ?? null) ? max(0, min($max, $raw[$key])) : null;
 
         return [
             'number_prefix' => $prefix,
@@ -68,10 +98,40 @@ final class QuoteSettings
             'call_out_cents' => $int('call_out_cents', 0, 10000000, 0),
             'intro' => $text('intro', 4000, self::DEFAULT_INTRO),
             'terms' => $text('terms', 6000, self::DEFAULT_TERMS),
-            'mail_subject' => $subject !== '' ? $subject : self::DEFAULT_SUBJECT,
-            'mail_text' => $mail !== '' ? $mail : self::DEFAULT_MAIL,
+            // Empty = the mail of Handel (texts() fills it in); the same text as Handel is no own text.
+            'mail_subject' => $subject === $tradeSubject ? '' : $subject,
+            'mail_text' => $mail === $tradeMail ? '' : $mail,
+            'title' => $title !== '' ? $title : self::DEFAULT_TITLE,
+            'trade_title' => $tradeTitle !== '' ? $tradeTitle : self::DEFAULT_TRADE_TITLE,
+            'trade_intro' => $text('trade_intro', 4000, self::DEFAULT_TRADE_INTRO),
+            'trade_terms' => $text('trade_terms', 6000, self::DEFAULT_TRADE_TERMS),
+            'trade_mail_subject' => $tradeSubject,
+            'trade_mail_text' => $tradeMail,
+            'terms_line' => $termsLine('terms_line'),
+            'trade_terms_line' => $termsLine('trade_terms_line'),
             'deposit_invoice' => ($raw['deposit_invoice'] ?? true) !== false,
+            'departure_address' => $departure !== '' ? $departure : self::DEFAULT_DEPARTURE,
+            'km_rate_cents' => $optional('km_rate_cents', 100_000),
+            'travel_rate_cents' => $optional('travel_rate_cents', 1_000_000),
+            'day_hours_hundredths' => $int('day_hours_hundredths', 100, 2400, 800),
+            'installers_per_van' => $int('installers_per_van', 1, 9, 2),
+            'default_installers' => $int('default_installers', 1, 20, 1),
+            'travel_in_day' => ($raw['travel_in_day'] ?? false) === true,
+            'helpers' => InstallationInput::helpers($raw['helpers'] ?? null),
         ];
+    }
+
+    /**
+     * The document title, default texts and mail of a kind of quote.
+     *
+     * @param  QuotingSettings  $settings
+     * @return array{title: string, intro: string, terms: string, mail_subject: string, mail_text: string, terms_line: string}
+     */
+    public static function texts(array $settings, string $kind): array
+    {
+        return $kind === Quote::INSTALLATION
+            ? ['title' => $settings['title'], 'intro' => $settings['intro'], 'terms' => $settings['terms'], 'mail_subject' => $settings['mail_subject'] !== '' ? $settings['mail_subject'] : $settings['trade_mail_subject'], 'mail_text' => $settings['mail_text'] !== '' ? $settings['mail_text'] : $settings['trade_mail_text'], 'terms_line' => $settings['terms_line']]
+            : ['title' => $settings['trade_title'], 'intro' => $settings['trade_intro'], 'terms' => $settings['trade_terms'], 'mail_subject' => $settings['trade_mail_subject'], 'mail_text' => $settings['trade_mail_text'], 'terms_line' => $settings['trade_terms_line']];
     }
 
     /**

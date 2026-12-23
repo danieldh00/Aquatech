@@ -6,6 +6,8 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\DocumentKind;
+use App\Domains\Quotes\Instalments\InstalmentTexts;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -31,7 +33,7 @@ final class InvoiceSender
 
     private const array ALREADY_PAID = ['nl' => 'Deze factuur is al voldaan, dank u wel.', 'en' => 'This invoice has already been paid, thank you.'];
 
-    public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments, private readonly MailAccount $mail) {}
+    public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments, private readonly MailAccount $mail, private readonly InstalmentTexts $instalments) {}
 
     /** Whether a mail server is set up; without one a queued mail never leaves. */
     public function canSend(): bool
@@ -40,20 +42,25 @@ final class InvoiceSender
     }
 
     /**
-     * The mail as the screen shows it before sending.
+     * The mail as the screen shows it before sending. The invoice of an instalment has the text of a payment request.
      *
      * @return array{to: string, subject: string, text: string}
      */
     public function draft(Invoice $invoice): array
     {
-        $settings = $this->settings->get();
+        $mail = InvoiceSettings::mail($this->settings->get(), DocumentKind::ofInvoice($invoice));
         $values = $this->values($invoice);
         $english = $invoice->language === 'en';
+        $to = (string) ($invoice->customer['email'] ?? '');
+        $request = $this->instalments->mail(InstalmentTexts::REQUEST, $invoice, $invoice->total_cents, $values);
+        if ($request !== null) {
+            return ['to' => $to, ...$request];
+        }
 
         return [
-            'to' => (string) ($invoice->customer['email'] ?? ''),
-            'subject' => InvoiceSettings::fill($english ? self::SUBJECT_EN : $settings['mail_subject'], $values),
-            'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? self::MAIL_EN : $settings['mail_text'], $values))),
+            'to' => $to,
+            'subject' => InvoiceSettings::fill($english ? self::SUBJECT_EN : $mail['subject'], $values),
+            'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? self::MAIL_EN : $mail['text'], $values))),
         ];
     }
 
@@ -65,7 +72,7 @@ final class InvoiceSender
     public function values(Invoice $invoice): array
     {
         $settings = $this->settings->get();
-        $profile = $this->settings->profile();
+        $profile = $this->settings->profile(DocumentKind::ofInvoice($invoice));
         $language = $invoice->language === 'en' ? 'en' : 'nl';
         $english = $language === 'en';
         $kind = $invoice->isCredit() ? ($english ? 'Credit note' : 'Creditfactuur') : ($english ? 'Invoice' : 'Factuur');
@@ -102,8 +109,7 @@ final class InvoiceSender
             'soort_klein' => mb_strtolower($kind),
             'nummer' => $invoice->number ?? '('.($english ? 'draft' : 'concept').')',
             'klant' => $contact !== '' ? $contact : ($name !== '' ? $name : ($english ? 'customer' : 'klant')),
-            // A non-breaking space after the euro sign, as the old app (Intl) wrote it, so a mail never wraps there.
-            'bedrag' => str_replace('€ ', "€\u{00A0}", InvoicePdf::money($invoice->total_cents, $language)),
+            'bedrag' => self::amount($invoice->total_cents, $language),
             'datum' => InvoicePdf::date($invoice->invoice_date->toDateString(), $language),
             'vervaldatum' => $dueDate,
             'iban' => $profile['iban'],
@@ -111,6 +117,16 @@ final class InvoiceSender
             'betaallink' => $link,
             'bedrijf' => $profile['company_name'],
         ];
+    }
+
+    /**
+     * An amount in a mail, with a non-breaking space after the euro sign as the old app (Intl) wrote it, so it never wraps there.
+     *
+     * @param  'nl'|'en'  $language
+     */
+    public static function amount(int $cents, string $language): string
+    {
+        return str_replace('€ ', "€\u{00A0}", InvoicePdf::money($cents, $language));
     }
 
     /**
@@ -127,7 +143,7 @@ final class InvoiceSender
             throw InvoiceRefused::text('mail_not_configured');
         }
         $draft = $this->draft($invoice);
-        Mail::to($to)->queue(new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text']));
+        Mail::to($to)->queue((new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text']))->forKind(DocumentKind::ofInvoice($invoice)));
         $invoice->forceFill(['sent_at' => CarbonImmutable::now(), 'sent_to' => $to, 'send_error' => null])->save();
         $this->audit->record('factuur_verstuurd', $actor?->id, ['invoice' => $invoice->id, 'number' => (string) $invoice->number]);
 

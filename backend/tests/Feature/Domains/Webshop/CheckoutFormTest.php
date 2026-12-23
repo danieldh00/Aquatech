@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
+use App\Domains\Stock\StockOrderStock;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\NoStockInformation;
@@ -15,6 +16,8 @@ use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\NativeShopPages;
+use App\Domains\Webshop\Terms\ShopTermsVersions;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -135,8 +138,13 @@ final class CheckoutFormTest extends TestCase
         return http_build_query([
             'guest' => 'ja', 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'phone' => '', 'street' => 'Hoofdstraat 1', 'postcode' => '8071ab',
             'city' => 'Ergens', 'country' => 'NL', 'deliveryForm' => '1', 'deliverySame' => 'ja', 'shippingMethod' => 'dpd', 'paymentMethod' => 'online',
-            'terms' => 'ja', 'expectedTotal' => '19.05', 'orderKey' => self::ORDER_ATTEMPT, 'opened' => (string) ((int) floor(microtime(true) * 1000) - 5000), ...$fields,
+            'terms' => 'ja', 'termsVersion' => self::termsMark(), 'expectedTotal' => '19.05', 'orderKey' => self::ORDER_ATTEMPT, 'opened' => (string) ((int) floor(microtime(true) * 1000) - 5000), ...$fields,
         ]);
+    }
+
+    private static function termsMark(): string
+    {
+        return ShopTermsVersions::mark(app(NativeShopPages::class)->termsTexts(Request::create('/')));
     }
 
     /**
@@ -224,6 +232,26 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame(0, WebOrder::query()->count());
     }
 
+    public function test_an_article_without_stock_keeping_is_ordered_and_a_shortage_is_named_in_the_cart(): void
+    {
+        $this->app->bind(OrderStock::class, StockOrderStock::class);
+        $this->shopArticle('125-1', 1000, ['stock_managed' => false]);
+        $this->send(self::guestForm(), [self::cart([['125-1', 1]])])->assertStatus(303);
+        $this->assertSame(1, WebOrder::query()->count());
+
+        // SPR-1 is kept in stock and has none; the page still thought it was there.
+        $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c12']))->assertStatus(303)->assertHeader('Location', '../winkelwagen/?tekort=SPR-1');
+        $this->assertSame(1, WebOrder::query()->count());
+        $this->visit('/winkelwagen/?tekort=SPR-1,ANDERS')->assertOk()->assertSee('"short":["Artikel SPR-1"]', false);
+
+        // A packaging has an @ in its code and an own code can have a slash.
+        $this->packaging($this->shopArticle('KBI/20', 1000), 'DOOS', 4);
+        $lines = self::cart([['KBI/20@DOOS', 1]]);
+        $location = $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1c13', 'expectedTotal' => '55.35']), [$lines])->assertStatus(303)->headers->get('Location');
+        $this->assertSame('../winkelwagen/?tekort=KBI%2F20%40DOOS', $location);
+        $this->visit('/winkelwagen/?tekort=KBI%2F20%40DOOS', [$lines])->assertOk()->assertSee('"short":["Artikel KBI', false);
+    }
+
     public function test_the_limits_per_visitor(): void
     {
         for ($i = 0; $i < 40; $i++) {
@@ -271,7 +299,7 @@ final class CheckoutFormTest extends TestCase
             [['shippingMethod' => 'post'], 'Kies een verzendmethode.'],
             [['name' => 'J'], 'Vul je naam in.'],
             [['email' => 'geen-adres'], 'Vul een geldig e-mailadres in.'],
-            [['terms' => ''], 'Ga akkoord met de algemene voorwaarden om te bestellen.'],
+            [['terms' => ''], 'Vink aan dat je akkoord gaat met de algemene voorwaarden en de informatie over verzending en retourneren om te bestellen.'],
             [['paymentMethod' => 'rekening'], 'Kies hoe je wilt betalen.'],
             [['country' => 'DE', 'postcode' => '12345', 'street' => 'Hauptstrasse 1', 'city' => 'Berlin', 'expectedTotal' => '19.05'], 'Bezorging naar dit land is niet mogelijk.'],
         ];
@@ -291,7 +319,7 @@ final class CheckoutFormTest extends TestCase
         $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl']);
         $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
 
-        $response = $this->send(self::guestForm(['guest' => '', 'email' => 'iemand@anders.nl', 'paymentMethod' => 'rekening', 'shippingMethod' => 'ophalen', 'expectedTotal' => '12.10', 'vatNumber' => 'nl 123456789 b01']), [$session])->assertStatus(303);
+        $response = $this->send(self::guestForm(['guest' => '', 'email' => 'iemand@anders.nl', 'paymentMethod' => 'rekening', 'shippingMethod' => 'ophalen', 'expectedTotal' => '12.10', 'vatNumber' => 'nl 123456789 b01', 'businessOrder' => 'ja']), [$session])->assertStatus(303);
         $order = WebOrder::query()->sole();
         $response->assertHeader('Location', "../bestelling/{$order->id}/?bedankt=1");
         $this->assertSame($customer->id, $order->customer_id);
@@ -309,6 +337,77 @@ final class CheckoutFormTest extends TestCase
         $this->send(self::guestForm(['guest' => '', 'paymentMethod' => 'rekening', 'shippingMethod' => 'ophalen', 'expectedTotal' => '12.10', 'orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1d99']), [$session])
             ->assertStatus(429)->assertSee('Je hebt het afgelopen uur al veel bestellingen geplaatst.');
         $this->assertSame(10, WebOrder::query()->count());
+    }
+
+    public function test_a_vat_number_needs_the_tick_for_a_business_order_and_the_terms_are_kept_with_the_order(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
+        $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl', 'on_account_allowed' => false]);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+        $form = ['guest' => '', 'vatNumber' => 'NL123456789B01'];
+
+        $this->send(self::guestForm($form), [$session])->assertStatus(400)->assertSee('Vink aan dat je zakelijk bestelt, zonder bedenktijd');
+        $this->send(self::guestForm([...$form, 'vatNumber' => 'NL12', 'businessOrder' => 'ja']), [$session])->assertStatus(400)->assertSee('Vul een geldig btw-nummer in');
+        // On account is not offered without permission, and refused when it is asked for anyway.
+        $refused = $this->send(self::guestForm([...$form, 'businessOrder' => 'ja', 'paymentMethod' => 'rekening']), [$session])->assertStatus(400);
+        $this->assertSame(['online'], data_get(self::drawn($refused), 'page.payment.options'));
+        $this->assertTrue(data_get(self::drawn($refused), 'page.businessOrder'));
+        $this->assertSame(0, WebOrder::query()->count());
+
+        $this->send(self::guestForm([...$form, 'businessOrder' => 'ja']), [$session])->assertStatus(303);
+        // A tick without a VAT number changes nothing.
+        $this->send(self::guestForm(['guest' => '', 'businessOrder' => 'ja', 'orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1d01']), [$session])->assertStatus(303);
+        [$business, $private] = WebOrder::query()->orderBy('number')->get()->all();
+        $this->assertTrue($business->ordered_as_business);
+        $this->assertFalse($private->ordered_as_business);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/webshop/orders/'.$business->id)->assertOk()->assertJsonPath('ordered_as_business', true)->assertJsonPath('terms.version', 1);
+        $this->getJson('/api/webshop/orders/'.$private->id)->assertOk()->assertJsonPath('terms.version', 1);
+        $texts = $this->getJson('/api/webshop/orders/'.$private->id.'/terms')->assertOk()->assertJsonPath('number', 1)->json('texts');
+        $this->assertIsArray($texts);
+        $this->assertSame(['Algemene voorwaarden', 'Herroepingsrecht', 'Privacyverklaring'], array_column($texts, 'title'));
+
+        // A changed text is the next version; the earlier orders keep theirs.
+        $this->putJson('/api/webshop/content/pages/algemene-voorwaarden', ['title' => 'Algemene voorwaarden', 'body' => '<p>Nieuwe regels</p>'])->assertOk();
+        $this->postJson('/api/webshop/content/pages/algemene-voorwaarden/publish')->assertOk();
+        $this->send(self::guestForm(['orderKey' => '0b7c3e52-7c4e-4f43-9a51-2a7d5d0f1d02']))->assertStatus(303);
+        $last = WebOrder::query()->whereNull('customer_id')->sole();
+        $this->getJson('/api/webshop/orders/'.$last->id.'/terms')->assertOk()->assertJsonPath('number', 2)->assertJsonPath('texts.0.text', 'Nieuwe regels');
+        $this->getJson('/api/webshop/orders/'.$private->id.'/terms')->assertOk()->assertJsonPath('number', 1);
+    }
+
+    public function test_the_page_says_why_on_account_is_not_possible_now(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['email' => 'jan@account.nl']);
+        $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl', 'on_account_limit_cents' => 1904]);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+        $payment = data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.payment');
+        $this->assertIsArray($payment);
+        $this->assertSame(['online'], $payment['options']);
+        $this->assertIsString($payment['note']);
+        $this->assertStringContainsString('maximale openstaande bedrag', $payment['note']);
+
+        $customer->forceFill(['on_account_limit_cents' => 1905])->save();
+        $payment = data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.payment');
+        $this->assertSame(['options' => ['rekening', 'online'], 'selected' => 'rekening'], $payment);
+    }
+
+    public function test_the_withdrawal_page_goes_to_the_new_page_once_that_part_is_filled_in(): void
+    {
+        $this->visit('/pagina/herroepingsrecht/')->assertOk();
+        $this->actingAs(User::factory()->admin()->create());
+        $body = '<h2>Verzending</h2><p>Met DPD.</p><h2>Retourneren</h2><p>Stuur het terug.</p><h2>Herroepingsrecht</h2><p>Je hebt 14 dagen.</p>';
+        $publish = function (string $html): void {
+            $this->putJson('/api/webshop/content/pages/verzenden-en-retouren', ['title' => 'Verzenden en retouren', 'body' => $html])->assertOk();
+            $this->postJson('/api/webshop/content/pages/verzenden-en-retouren/publish')->assertOk();
+        };
+        $publish($body);
+        $this->visit('/pagina/herroepingsrecht/')->assertOk();
+        $publish($body.'<h3>Modelformulier voor herroeping</h3><p>Ik deel u hierbij mede dat ik onze overeenkomst herroep.</p>');
+        $this->visit('/pagina/herroepingsrecht/')->assertStatus(302)->assertHeader('Location', '../verzenden-en-retouren/#herroepingsrecht');
+        $page = data_get(self::drawn($this->visit('/pagina/verzenden-en-retouren/')->assertOk()), 'page.blocks');
+        $this->assertStringContainsString('id=\\"herroepingsrecht\\"', (string) json_encode($page));
     }
 
     public function test_the_captcha_of_the_new_stack_guards_the_form_and_is_on_the_page(): void
@@ -331,5 +430,51 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame('dpd', data_get($drawn, 'page.shipping.options.0.method'));
         // The test address too, without a funnel step.
         $this->assertSame('19.05', data_get(self::drawn($this->visit('/test/afrekenen/?gast=1')->assertOk()), 'page.expectedTotal'));
+    }
+
+    public function test_the_form_starts_with_the_address_on_the_customer_card(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
+        $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl', 'address' => "Dorpsstraat 12a\n8071 AB Nunspeet"]);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+
+        $billing = data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.billing');
+        $this->assertIsArray($billing);
+        $this->assertSame(['8071 AB', 'Dorpsstraat 12a', 'Nunspeet'], [$billing['postcode'], $billing['street'], $billing['city']]);
+
+        // Another country has another form, and half an address is not filled in.
+        $shipping = ShippingSettings::defaults();
+        $shipping['carriers']['dpd']['zones'][] = ['country' => 'BE', 'name' => 'België'] + $shipping['carriers']['dpd']['zones'][0];
+        app(ShippingSettings::class)->save($shipping);
+        foreach (['country', 'land'] as $name) {
+            $this->assertSame('', data_get(self::drawn($this->visit("/afrekenen/?$name=BE", [$session])->assertOk()), 'page.billing.street'), $name);
+        }
+        $customer->forceFill(['address' => 'Dorpsstraat 12a'])->save();
+        $this->assertSame('', data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.billing.street'));
+    }
+
+    public function test_texts_that_changed_after_the_page_was_opened_are_shown_again_first(): void
+    {
+        $page = self::drawn($this->send(self::guestForm(['termsVersion' => 'oud']))->assertStatus(409))['page'];
+
+        $this->assertIsArray($page);
+        $this->assertIsString($page['error']);
+        $this->assertStringContainsString('voorwaarden zijn intussen aangepast', $page['error']);
+        $this->assertFalse($page['terms']);
+        $this->assertSame(self::termsMark(), $page['termsVersion']);
+        $this->assertSame(0, WebOrder::query()->count());
+    }
+
+    public function test_an_account_without_a_customer_card_can_open_and_pay_its_order(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+        $response = $this->send(self::guestForm(['guest' => '']), [$session])->assertStatus(303);
+        $order = WebOrder::query()->sole();
+        $this->assertNull($order->customer_id);
+        preg_match('/aquatech_shopgast=[^;]+/', implode("\n", $response->headers->all('set-cookie')), $cookie);
+        $this->assertNotSame([], $cookie);
+        $this->visit('/bestelling/'.$order->id.'/', [$session])->assertDontSee($order->number);
+        $this->visit('/bestelling/'.$order->id.'/', [$session, $cookie[0] ?? ''])->assertOk()->assertSee($order->number);
     }
 }

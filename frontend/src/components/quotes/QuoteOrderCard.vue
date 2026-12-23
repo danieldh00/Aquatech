@@ -58,7 +58,8 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => props.quoteId, () => void load(), { immediate: true })
+// Also at the moment the quote is accepted: only then there is something to order (Melding: TAK-0409).
+watch(() => [props.quoteId, props.accepted], () => void load(), { immediate: true })
 
 /** The chosen lines in hundredths; a discounted quote always sends everything. */
 function picks(): { line_id: string; quantity_hundredths: number }[] | undefined {

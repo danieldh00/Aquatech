@@ -94,7 +94,7 @@ final class AppointmentsTest extends TestCase
         $this->assertNull(WorkOrder::query()->whereKey($id)->sole()->viewed_at);
         $this->getJson('/api/public/appointment', ['X-Afspraak-Token' => $token])->assertOk()
             ->assertJsonPath('appointment.planned_date', '2026-12-08')->assertJsonPath('appointment.appointment.state', 'wacht')
-            ->assertJsonPath('profile.company_name', 'Testbedrijf')->assertJsonMissingPath('appointment.internal_note');
+            ->assertJsonPath('profile.company_name', 'AquaTechService')->assertJsonMissingPath('appointment.internal_note');
         $this->assertNotNull(WorkOrder::query()->whereKey($id)->sole()->viewed_at);
 
         $this->postJson('/api/public/appointment/respond', ['answer' => 'ander_moment', 'name' => 'Klant', 'reason' => ''], ['X-Afspraak-Token' => $token])

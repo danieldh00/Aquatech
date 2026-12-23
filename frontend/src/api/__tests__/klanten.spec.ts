@@ -15,7 +15,6 @@ import {
   loginLabel,
   lookupVat,
   momentLabel,
-  parsePercent,
   percentLabel,
   updateDebtor,
 } from '../klanten'
@@ -82,9 +81,6 @@ describe('klanten api', () => {
     expect(loginLabel('actief')).toEqual({ label: 'Kan inloggen', tone: 'success' })
     expect(loginLabel('geen').label).toBe('Geen inlog')
     expect(percentLabel(1250)).toBe('12,5%')
-    expect(parsePercent('12,5')).toBe(1250)
-    expect(parsePercent('')).toBeNull()
-    expect(parsePercent('veel')).toBeNull()
     expect(momentLabel(null)).toBe('')
     expect(momentLabel('2026-12-10T10:00:00Z')).toContain('11:00')
   })

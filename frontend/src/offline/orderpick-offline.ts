@@ -36,6 +36,8 @@ export type QueuedWork =
       lines: { line_id: string; qty: number }[]
       shipmentCount: number
       backorder: BackorderChoice[]
+      /** Tracking code of the GO! label that was already made; it goes with the shipment. */
+      trackingCode?: string
       queuedAt: string
       error?: string
     }

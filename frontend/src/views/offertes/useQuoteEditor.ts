@@ -38,13 +38,18 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
+import { DEFAULT_KIND } from '@/api/quote-installation'
 import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import { createCustomer } from '@/api/klanten'
+import { hasUnreadablePost, inputToNumber, newKey, numberError, postForm, type PostForm, postToSend } from './installation-form'
 import { quoteWorkbook } from './quote-excel'
+import { planForm, planProblem, planToSend, type PlanForm } from '@/components/payment-plan/payment-rows'
+import { useInstallation } from './useInstallation'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
+import { inputToBp, inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
@@ -74,6 +79,15 @@ export interface LineForm {
   selected: boolean
   note: string
   note_checked: boolean
+  /** The price was typed, so another kind of quote or customer leaves it alone. */
+  price_manual: boolean
+  /** Installation time per unit in minutes (Melding: TAK-0362). */
+  minutes: string
+  time_manual: boolean
+  /** Prepared in the workshop (Melding: TAK-0417). */
+  prefab: boolean
+  /** A labour or installation post with what is behind it; null for an ordinary line. */
+  post: PostForm | null
 }
 
 /** All state and actions of the quote screen: load, autosave, totals preview, shipping classes, search, status and dialogs. */
@@ -93,6 +107,7 @@ export function useQuoteEditor() {
   const notice = ref<string | null>(null)
 
   const form = reactive({
+    kind: DEFAULT_KIND,
     customer_id: null as string | null,
     name: '',
     contact: '',
@@ -119,6 +134,7 @@ export function useQuoteEditor() {
     deposit_on: false,
     deposit_type: 'pct',
     deposit_value: '',
+    payment_plan: null as PlanForm | null,
   })
   const lines = ref<LineForm[]>([])
   let nextId = 1
@@ -126,6 +142,7 @@ export function useQuoteEditor() {
 
   const saving = useSubmit()
   const acting = useSubmit()
+  const SHIPPING_CODE = 'VERZENDKOSTEN'
 
   const isNew = computed(() => route.params.id === 'nieuw')
   /** After an acceptance, and for a role that may only view: no preview, no autosave. */
@@ -146,8 +163,8 @@ export function useQuoteEditor() {
 
   function blankLine(section: QuoteSection = 'materiaal'): LineForm {
     return {
-      id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
-      section, optional: false, selected: true, note: '', note_checked: false,
+      id: nextId++, key: newKey(), article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
+      section, optional: false, selected: true, note: '', note_checked: false, price_manual: false, minutes: '', time_manual: false, prefab: false, post: null,
     }
   }
 
@@ -156,6 +173,7 @@ export function useQuoteEditor() {
     resetClassShipping()
     const draft = draftOf(source)
     const customer = draft.customer ?? {}
+    form.kind = source.kind
     form.customer_id = draft.customer_id ?? null
     form.name = customer.name ?? ''
     form.contact = customer.contact ?? ''
@@ -186,7 +204,8 @@ export function useQuoteEditor() {
     form.deposit_value = form.deposit_type === 'amount'
       ? (draft.deposit?.cents ? centsToInput(draft.deposit.cents) : '')
       : (draft.deposit?.bp ? centsToInput(draft.deposit.bp) : '')
-    reverseChargeAllowed.value = form.vat_reverse_charge
+    form.payment_plan = planForm(source.payment_plan)
+    reverseChargeAllowed.value = form.vat_reverse_charge || source.reverse_charge_allowed === true
     lines.value = draft.lines.map((line) => ({
       id: nextId++,
       key: line.key ?? '',
@@ -203,7 +222,13 @@ export function useQuoteEditor() {
       selected: line.selected ?? true,
       note: line.note ?? '',
       note_checked: line.note_checked ?? false,
+      price_manual: line.price_manual ?? true,
+      minutes: numberToInput(line.minutes_hundredths),
+      time_manual: line.time_manual ?? false,
+      prefab: line.prefab ?? false,
+      post: line.post ? postForm(line.post) : null,
     }))
+    installation.fillInstallation(source)
   }
 
   /** A line for a template: templates carry no line discount (the server refuses the fields). */
@@ -212,6 +237,12 @@ export function useQuoteEditor() {
     delete copy.discount_type
     delete copy.discount_bp
     delete copy.discount_cents
+    delete copy.key
+    delete copy.price_manual
+    delete copy.minutes_hundredths
+    delete copy.time_manual
+    delete copy.prefab
+    delete copy.post
     return copy
   }
 
@@ -237,24 +268,30 @@ export function useQuoteEditor() {
     return parseDiscount(line.discount) === undefined ? 'Typ een percentage (10%) of een bedrag per stuk (2,50).' : undefined
   }
 
-  /** Reads a price typed with or without a minus sign. */
+  /** A typed price, with or without a minus sign, in cents; a text that cannot be read stops saving (hasUnreadable). */
   function priceCents(text: string): number {
-    const trimmed = text.trim()
-    const negative = trimmed.startsWith('-')
-    const cents = inputToCents(negative ? trimmed.slice(1) : trimmed)
-    if (typeof cents !== 'number') return 0
-    return negative ? -cents : cents
+    return inputToHundredths(text) ?? 0
   }
 
-  /** Lines that have a description: only these go to the server. */
-  const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== ''))
+  /** The discount or deposit as typed: cents for an amount, basis points for a percentage; undefined when unreadable. */
+  function readAmount(text: string, type: string): number | null | undefined {
+    return type === 'amount' ? inputToCents(text) : inputToBp(text)
+  }
+
+  function amountError(text: string, type: string): string | undefined {
+    return readAmount(text, type) === undefined ? UNREADABLE_NUMBER : undefined
+  }
+
+  /** The lines that go to the server: with a description, or a post, which would lose its parts and hours. */
+  const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== '' || line.post !== null))
 
   /** The form as a draft for the API; prices, discount and deposit as whole cents or basis points. */
   function draft(): Draft {
-    const discount = Math.max(0, priceCents(form.discount_value))
-    const deposit = Math.max(0, priceCents(form.deposit_value))
-    const days = Number.parseInt(form.payment_days, 10)
+    const discount = readAmount(form.discount_value, form.discount_type) ?? 0
+    const deposit = readAmount(form.deposit_value, form.deposit_type) ?? 0
     return {
+      kind: form.kind,
+      ...(form.kind === 'installatie' ? { installation: installation.draftInstallation() } : {}),
       customer_id: form.customer_id,
       title: form.title || null,
       quote_date: form.quote_date || null,
@@ -273,7 +310,7 @@ export function useQuoteEditor() {
       discount_bp: form.discount_type === 'amount' ? 0 : discount,
       discount_cents: form.discount_type === 'amount' ? discount : 0,
       discount_note: form.discount_note || null,
-      payment_days: Number.isInteger(days) ? days : null,
+      payment_days: inputToInt(form.payment_days) ?? null,
       language: form.language === 'en' ? 'en' : 'nl',
       vat_reverse_charge: form.vat_reverse_charge,
       layout: form.layout === 'totaal' ? 'totaal' : 'specificatie',
@@ -283,11 +320,12 @@ export function useQuoteEditor() {
         bp: form.deposit_type === 'amount' ? 0 : deposit,
         cents: form.deposit_type === 'amount' ? deposit : 0,
       },
+      payment_plan: planToSend(form.payment_plan),
       lines: filledLines.value.map((line) => ({
         ...(line.key === '' ? {} : { key: line.key }),
         article_id: line.article_id,
         code: line.code || null,
-        description: line.description,
+        description: line.description.trim() === '' ? 'Post zonder naam' : line.description,
         quantity: inputToQuantity(line.quantity) ?? '0',
         unit: line.unit || null,
         unit_price_cents: priceCents(line.price),
@@ -298,17 +336,27 @@ export function useQuoteEditor() {
         selected: line.selected,
         note: line.note || null,
         note_checked: line.note_checked,
+        price_manual: line.price_manual,
+        ...(form.kind === 'installatie' ? {
+          minutes_hundredths: line.section === 'materiaal' ? inputToNumber(line.minutes) : null,
+          time_manual: line.time_manual,
+          prefab: line.prefab,
+          post: line.post === null ? null : postToSend(line.post),
+        } : {}),
       })),
     }
   }
 
   let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 
+  const installation = useInstallation({
+    form, lines, filledLines, quote, preview, locked, notice, shippingCode: SHIPPING_CODE, blankLine, change, flush })
+
   async function load(id: string): Promise<void> {
     // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
     clearTimeout(autosaveTimer)
     const leaving = quote.value
-    if (leaving !== null && leaving.id !== id && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(leaving.id, draft()).catch(() => undefined)
+    if (leaving !== null && leaving.id !== id && hasUnsavedChanges() && !hasUnreadable()) void updateQuote(leaving.id, draft()).catch(() => undefined)
     notice.value = null
     if (id === 'nieuw') {
       // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
@@ -397,7 +445,9 @@ export function useQuoteEditor() {
     if (template === undefined) return
     if (form.intro === '') form.intro = template.intro
     if (form.terms === '') form.terms = template.terms
-    const added = template.lines.map((templateLine) => {
+    // A Handel quote takes article lines only (Melding: TAK-0360).
+    const fitting = template.lines.filter((line) => form.kind === 'installatie' || (line.section === 'materiaal' && line.code !== null))
+    const added = fitting.map((templateLine) => {
       const line = blankLine(templateLine.section)
       line.code = templateLine.code ?? ''
       line.description = templateLine.description
@@ -406,21 +456,30 @@ export function useQuoteEditor() {
       line.price = centsToInput(templateLine.unit_price_cents)
       line.vat_rate = String(templateLine.vat_rate)
       line.optional = templateLine.optional
+      line.price_manual = true
       return line
     })
     const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
     lines.value = empty ? added : [...lines.value, ...added]
-    notice.value = `Sjabloon "${template.name}" is toegevoegd.`
+    const skipped = template.lines.length - fitting.length
+    notice.value = `Sjabloon "${template.name}" is toegevoegd.${skipped === 0 ? '' : ` ${String(skipped)} regels zonder artikel passen niet op een offerte Handel en zijn overgeslagen.`}`
   }
 
   async function saveAsTemplate(): Promise<void> {
+    if (hasUnreadable()) {
+      templating.error.value = 'Verbeter eerst het getal dat niet te lezen is.'
+      return
+    }
     const current = draft()
+    // Posts have their own templates (Beheer > Installatiesjablonen); here they would come back without their content.
+    const plain = current.lines.filter((line) => line.section !== 'post' && !line.post)
+    const skipped = current.lines.length - plain.length
     const ok = await templating.run(async () => {
-      templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines.map(templateLineOf) })
+      templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: plain.map(templateLineOf) })
     })
     if (ok) {
       templateSaveOpen.value = false
-      notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.`
+      notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.${skipped === 0 ? '' : ' De installatieposten staan er niet in; die hebben eigen sjablonen onder Beheer.'}`
       templateName.value = ''
     }
   }
@@ -462,12 +521,14 @@ export function useQuoteEditor() {
     }, PREVIEW_DELAY_MS)
   }
 
-  watch([form, lines], schedulePreview, { deep: true })
+  watch([form, lines, installation.work], schedulePreview, { deep: true })
 
   // Autosave like the old app: an existing, unlocked quote is saved a moment after the last change.
   /** The draft as last loaded or saved; a different draft means unsaved changes. */
   let savedDraft = ''
   const saveState = ref('')
+  const UNREADABLE_STATE = 'Niet opgeslagen: een getal is niet te lezen'
+  const PLAN_STATE = 'Niet opgeslagen: de betaalmomenten kloppen nog niet'
 
   function hasUnsavedChanges(): boolean {
     return quote.value !== null && !locked.value && savedDraft !== '' && JSON.stringify(draft()) !== savedDraft
@@ -475,21 +536,67 @@ export function useQuoteEditor() {
 
   function scheduleAutosave(): void {
     clearTimeout(autosaveTimer)
-    if (!hasUnsavedChanges()) return
+    if (!hasUnsavedChanges()) {
+      // "abc" in an empty field sends the same as the empty field, so there is nothing to save; "Opgeslagen" would still be wrong.
+      if (quote.value !== null && !locked.value && !planError() && hasUnreadable()) saveState.value = UNREADABLE_STATE
+      else if (saveState.value === UNREADABLE_STATE || saveState.value === PLAN_STATE) saveState.value = 'Opgeslagen'
+      return
+    }
     saveState.value = ''
     autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
   }
 
-  /** True when a Korting field cannot be read; saving then would drop the discount and keep the full price. */
-  function hasDiscountError(): boolean {
-    return lines.value.some((line) => discountError(line) !== undefined)
+  /** The payment moments are not 100% together yet: nothing is saved until they are. */
+  function planError(): boolean {
+    return form.payment_plan !== null && form.payment_plan.rows.length > 0 && planProblem(form.payment_plan.rows) !== null
   }
 
-  async function autosave(): Promise<void> {
+  /** True when a number on the screen cannot be read; saving would then turn the price into 0 or drop the discount. A hidden field never counts. */
+  function hasUnreadable(): boolean {
+    if (inputToInt(form.payment_days) === undefined) return true
+    if (amountError(form.discount_value, form.discount_type) !== undefined || (form.deposit_on && amountError(form.deposit_value, form.deposit_type) !== undefined)) return true
+    if (planError()) return true
+    if (form.kind === 'installatie' && installation.hasUnreadable()) return true
+    return filledLines.value.some((line) => discountError(line) !== undefined || numberError(line.quantity, 'quantity') !== undefined || numberError(line.price, 'signed') !== undefined
+      || (form.kind === 'installatie' && ((line.section === 'materiaal' && line.article_id !== null && numberError(line.minutes) !== undefined) || (line.post !== null && hasUnreadablePost(line.post)))))
+  }
+
+  /** The save that is on its way; an action waits for it. */
+  let running: Promise<void> = Promise.resolve()
+
+  function autosave(): Promise<void> {
+    // In a row, so the promise always covers the save that is on its way.
+    running = running.then(store, store)
+    return running
+  }
+
+  /**
+   * Saves what is not saved yet, because an action (mail, link, status, copy, invoice) works on the quote as the server
+   * has it. False, with a message, when that does not work: then the action must not run.
+   */
+  async function flush(): Promise<boolean> {
+    const id = quote.value?.id
+    clearTimeout(autosaveTimer)
+    await running
+    // Twice, for what is typed while the first save is on its way.
+    for (let attempt = 0; attempt < 2 && hasUnsavedChanges() && !hasUnreadable(); attempt++) await autosave()
+    clearTimeout(autosaveTimer)
+    if (quote.value?.id !== id) return false
+    if (!hasUnsavedChanges()) return true
+    acting.error.value = planError() ? 'Niet uitgevoerd: de betaalmomenten kloppen nog niet. Kijk wat er bij de termijnen staat en probeer het opnieuw.' : hasUnreadable()
+      ? 'Niet uitgevoerd: een getal op de offerte is niet te lezen. Verbeter het en probeer het opnieuw.'
+      : 'Niet uitgevoerd: de laatste wijzigingen zijn nog niet opgeslagen. Kijk wat er bij de velden staat en probeer het opnieuw.'
+    return false
+  }
+
+  async function store(): Promise<void> {
     const current = quote.value
     if (current === null || !hasUnsavedChanges()) return
     // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
-    if (hasDiscountError()) return
+    if (hasUnreadable()) {
+      saveState.value = planError() ? PLAN_STATE : UNREADABLE_STATE
+      return
+    }
     if (saving.busy.value) {
       scheduleAutosave()
       return
@@ -509,7 +616,7 @@ export function useQuoteEditor() {
     scheduleAutosave()
   }
 
-  watch([form, lines], scheduleAutosave, { deep: true })
+  watch([form, lines, installation.work], scheduleAutosave, { deep: true })
 
   let customerTimer: ReturnType<typeof setTimeout> | undefined
   let articleTimer: ReturnType<typeof setTimeout> | undefined
@@ -517,7 +624,8 @@ export function useQuoteEditor() {
     clearTimeout(autosaveTimer)
     const current = quote.value
     // Changes still waiting for the autosave are sent before the screen goes away.
-    if (current !== null && hasUnsavedChanges() && !hasDiscountError()) void updateQuote(current.id, draft()).catch(() => undefined)
+    if (current !== null && hasUnsavedChanges() && !hasUnreadable()) void updateQuote(current.id, draft()).catch(() => undefined)
+    installation.stopTravel()
     clearTimeout(previewTimer)
     clearTimeout(customerTimer)
     clearTimeout(articleTimer)
@@ -541,13 +649,14 @@ export function useQuoteEditor() {
   // Shipping classes (Melding: TAK-0080): the class cost of the article lines becomes the line "Verzendkosten" in
   // Overig. It follows the lines while nobody typed another price; a typed price stays and is marked "aangepast", and
   // "Opnieuw berekenen" puts the calculated amount back. A quote that is opened is not changed until its lines change.
-  const SHIPPING_CODE = 'VERZENDKOSTEN'
   const classQuote = ref<ClassQuote | null>(null)
   const classError = ref<string | null>(null)
   const classBusy = ref(false)
   let lastClassCents: number | null = null
   let classSeen = false
   let classRequest = 0
+  /** The quote whose shipping line the user removed: it stays away until "Opnieuw berekenen". */
+  let shippingRemovedOn: string | null = null
 
   /** Forgets the class state of the quote that was open. */
   function resetClassShipping(): void {
@@ -565,7 +674,8 @@ export function useQuoteEditor() {
 
   /** What the class cost depends on, or null when there is nothing to calculate yet. */
   const classInput = computed(() => {
-    if (locked.value || preview.value === null) return null
+    // Shipping costs are for a Handel quote; an installation has travel costs (Melding: TAK-0364).
+    if (locked.value || preview.value === null || form.kind !== 'handel') return null
     const articleLines = filledLines.value
       .filter((line) => line.code !== SHIPPING_CODE && line.code.trim() !== '' && line.section !== 'arbeid' && (!line.optional || line.selected))
       .map((line) => ({ code: line.code.trim(), qty: Math.max(1, Math.ceil(Number(inputToQuantity(line.quantity) ?? '0'))) }))
@@ -584,8 +694,9 @@ export function useQuoteEditor() {
   function applyClassCost(): void {
     const quote = classQuote.value
     if (quote === null) return
+    shippingRemovedOn = null
     if (!quote.active || !quote.delivery_possible) {
-      if (shippingLine.value !== undefined) removeLine(shippingLine.value.id)
+      lines.value = lines.value.filter((line) => line.code !== SHIPPING_CODE)
       lastClassCents = null
       return
     }
@@ -601,18 +712,18 @@ export function useQuoteEditor() {
     if (wanted === null) return
     const mine = ++classRequest
     classBusy.value = true
-    calculateClassShipping('quote', wanted).then((quote) => {
+    calculateClassShipping('quote', wanted).then((answer) => {
       if (mine !== classRequest) return
-      classQuote.value = quote
+      classQuote.value = answer
       classError.value = null
       const current = shippingLineCents.value
       if (!classSeen) {
         // The quote as it was opened: only remember whether its shipping line is the calculated one.
         classSeen = true
-        if (current !== null && quote.active && current === quote.total_excl_cents) lastClassCents = current
+        if (current !== null && answer.active && current === answer.total_excl_cents) lastClassCents = current
         return
       }
-      if (current === null || current === lastClassCents) applyClassCost()
+      if (current === null ? shippingRemovedOn !== quote.value?.id : current === lastClassCents) applyClassCost()
     }, (error: unknown) => {
       if (mine !== classRequest) return
       classError.value = error instanceof ApiError ? error.userMessage : 'Verzendkosten berekenen lukt nu niet.'
@@ -656,6 +767,7 @@ export function useQuoteEditor() {
     form.language = hit.language === 'en' ? 'en' : 'nl'
     reverseChargeAllowed.value = hit.vat_valid
     if (!hit.vat_valid) form.vat_reverse_charge = false
+    installation.followCustomer(hit.quote_kind)
   }
 
   // New customer from the quote, like the old app: made in the customer list and picked at once.
@@ -689,11 +801,10 @@ export function useQuoteEditor() {
     const made = holder.made
     if (!ok || made === null) return
     newCustomerOpen.value = false
-    form.customer_id = made.id
-    form.name = made.name
-    form.address = made.address ?? ''
-    form.email = made.email ?? ''
-    form.phone = made.phone ?? ''
+    Object.assign(form, {
+      customer_id: made.id, name: made.name, contact: '', address: made.address ?? '', email: made.email ?? '', phone: made.phone ?? '',
+      vat_number: '', payment_days: '', language: 'nl', vat_reverse_charge: false,
+    })
     reverseChargeAllowed.value = false
   }
 
@@ -715,7 +826,7 @@ export function useQuoteEditor() {
       return
     }
     articleTimer = setTimeout(() => {
-      searchQuoteArticles(text.trim(), form.customer_id, undefined, leaveSignal)
+      searchQuoteArticles(text.trim(), form.customer_id, undefined, leaveSignal, form.kind)
         .then((hits) => {
           articleResults.value = hits
         })
@@ -733,6 +844,7 @@ export function useQuoteEditor() {
     line.unit = hit.unit ?? ''
     line.price = centsToInput(hit.unit_price_cents)
     line.vat_rate = String(hit.vat_rate)
+    line.minutes = numberToInput(hit.minutes_hundredths)
     const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
     lines.value = empty ? [line] : [...lines.value, line]
     articleSearch.value = ''
@@ -755,11 +867,17 @@ export function useQuoteEditor() {
   }
 
   function removeLine(id: number): void {
+    if (shippingLine.value?.id === id) shippingRemovedOn = quote.value?.id ?? null
     lines.value = lines.value.filter((line) => line.id !== id)
   }
 
   function linesOf(section: QuoteSection): LineForm[] {
-    return lines.value.filter((line) => line.section === section)
+    return lines.value.filter((line) => line.section === section && line.post === null)
+  }
+
+  /** The posts of a section: labour posts in Arbeid, installation posts in Installatieposten. */
+  function postsOf(section: QuoteSection): LineForm[] {
+    return lines.value.filter((line) => line.section === section && line.post !== null)
   }
 
   function lineError(line: LineForm, field: string): string | undefined {
@@ -767,24 +885,33 @@ export function useQuoteEditor() {
     return index < 0 ? undefined : saving.fieldError(`lines.${String(index)}.${field}`)
   }
 
-  /** Runs a server action that returns the changed quote and shows it. */
+  /** Runs a server action that returns the changed quote and shows it; unsaved changes are saved first. */
   async function change(action: (current: Quote) => Promise<Quote>, message: string): Promise<boolean> {
+    if (!(await flush())) return false
     const current = quote.value
     if (current === null) return false
+    const before = JSON.stringify(draft())
     const holder: { next: Quote | null } = { next: null }
     const ok = await acting.run(async () => {
       holder.next = await action(current)
     })
     if (ok && holder.next !== null) {
+      const typed = JSON.stringify(draft()) !== before
       quote.value = holder.next
-      fill(holder.next)
-      savedDraft = JSON.stringify(draft())
+      // What was typed while the action ran stays in the form and is saved after this.
+      if (typed && !locked.value) {
+        scheduleAutosave()
+      } else {
+        fill(holder.next)
+        savedDraft = JSON.stringify(draft())
+      }
       notice.value = message
     }
     return ok
   }
 
   async function pdf(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     await acting.run(async () => {
@@ -809,6 +936,7 @@ export function useQuoteEditor() {
   }
 
   async function copy(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     const holder: { made: Quote | null } = { made: null }
@@ -820,6 +948,7 @@ export function useQuoteEditor() {
 
   /** Excel of the quote as the server calculated it. */
   async function excel(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     await acting.run(async () => {
@@ -891,6 +1020,7 @@ export function useQuoteEditor() {
   const canInvoice = computed(() => can('facturen.bewerken+offertes.bewerken'))
 
   async function invoice(deposit: boolean): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     const holder: { id: string | null } = { id: null }
@@ -905,6 +1035,7 @@ export function useQuoteEditor() {
   const mail = reactive({ to: '', subject: '', text: '' })
 
   async function openMail(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     const ok = await acting.run(async () => {
@@ -923,6 +1054,7 @@ export function useQuoteEditor() {
   }
 
   return {
+    installation,
     route,
     router,
     quote,
@@ -951,6 +1083,7 @@ export function useQuoteEditor() {
     templateLineOf,
     discountToInput,
     parseDiscount,
+    amountError,
     discountError,
     priceCents,
     filledLines,
@@ -976,8 +1109,9 @@ export function useQuoteEditor() {
     saveState,
     hasUnsavedChanges,
     scheduleAutosave,
-    hasDiscountError,
+    hasUnreadable,
     autosave,
+    flush,
     totals,
     sectionAmount,
     amountOf,
@@ -1009,6 +1143,7 @@ export function useQuoteEditor() {
     setKind,
     removeLine,
     linesOf,
+    postsOf,
     lineError,
     change,
     pdf,

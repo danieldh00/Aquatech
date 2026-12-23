@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { findLayoutProblems } from './support/layout'
+import { findCrowding, findDialogCrowding, findLayoutProblems } from './support/layout'
 import { selectScreens, type Screen } from './support/screens'
 
 /** Self-tests: each layout rule must catch a known-bad page, and pass a known-good one. */
@@ -22,6 +22,19 @@ test.describe('layout checker', () => {
   test('detects overlapping siblings', async ({ page: p }) => {
     await p.setContent(page('<div><div style="height:40px;margin-bottom:-20px">a</div><div style="height:40px">b</div></div>'))
     expect((await findLayoutProblems(p)).join('\n')).toContain('overlap:')
+  })
+
+  test('detects a notice, field or button that touches the next one', async ({ page: p }) => {
+    await p.setContent(page('<div class="ui-alert" style="height:40px">let op</div><section class="ui-card" style="height:40px">kaart</section>'))
+    expect((await findCrowding(p)).join('\n')).toContain('too close (0px)')
+    await p.setContent(page('<div class="ui-alert" style="height:40px;margin-bottom:12px">let op</div><section class="ui-card" style="height:40px">kaart</section>'))
+    expect(await findCrowding(p)).toEqual([])
+  })
+
+  test('detects crowding inside a dialog that is still closed', async ({ page: p }) => {
+    await p.setContent(page('<dialog class="ui-dialog" aria-label="Verwijderen"><input style="display:block;height:40px"><button class="ui-button" style="display:block;height:40px">Akkoord</button></dialog>'))
+    expect(await findCrowding(p)).toEqual([])
+    expect((await findDialogCrowding(p)).join('\n')).toContain('dialog "Verwijderen": too close')
   })
 
   test('detects clipped text', async ({ page: p }) => {

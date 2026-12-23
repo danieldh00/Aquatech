@@ -12,7 +12,8 @@
 #
 # Times are Dutch time (Europe/Amsterdam). The restore takes the newest base backup from before the target and replays
 # WAL (restore_command from wal-archive). Runs as root on apps01 (from the Proxmox host: `servertaken.sh pitr-test` or
-# `servertaken.sh pitr-herstel`). Only for the test: APP_DIR, PG_CONTAINER, HUB_STACK, RECOVERY_WAIT_SEC, TEST_AS_USER.
+# `servertaken.sh pitr-herstel`). A missing or damaged WAL file is refused before anything
+# changes; WAL_GAP=toestaan (apply only) restores up to that file. Only for the test: APP_DIR, PG_CONTAINER, HUB_STACK, RECOVERY_WAIT_SEC, TEST_AS_USER.
 set -uo pipefail
 
 APP_DIR="${APP_DIR:-/opt/apps/aquatech}"
@@ -92,6 +93,34 @@ mac_key="$( { printf 'aquatech-dump-hmac\n'; cat "$KEY_FILE"; } | sha256sum | cu
 START_WAL="$(tr -cd '0-9A-F' < "$BASE_FILE.startwal" 2>/dev/null || true)"
 [[ -z "$START_WAL" || -f "$WAL_DIR/$START_WAL.gz" ]] || die "Het WAL-archief mist het segment waar $BASE_NAME mee begint ($START_WAL); herstel is niet mogelijk."
 
+# The archive from that segment on must be complete and readable. PostgreSQL ends the replay at a missing or damaged file
+# without an error, so everything after it would be lost without a word. A new timeline starts a new row. With a target
+# only the files up to the first one written after it matter.
+wal_next() { # <segment>: the next segment on the same timeline (16 MB segments: 256 per log file)
+  local log=$((16#${1:8:8})) seg=$((16#${1:16:8} + 1))
+  (( seg <= 255 )) || { seg=0; log=$((log + 1)); }
+  printf '%s%08X%08X' "${1:0:8}" "$log" "$seg"
+}
+LAST_WAL=""; WAL_PROBLEM=""
+if [[ -n "$START_WAL" ]]; then
+  while IFS= read -r segment; do
+    [[ "$segment" < "$START_WAL" ]] && continue
+    if [[ -n "$LAST_WAL" && "${segment:0:8}" == "${LAST_WAL:0:8}" && "$segment" != "$(wal_next "$LAST_WAL")" ]]; then
+      WAL_PROBLEM="WAL-bestand $(wal_next "$LAST_WAL") ontbreekt in het archief"; break
+    fi
+    gzip -t "$WAL_DIR/$segment.gz" 2>/dev/null || { WAL_PROBLEM="WAL-bestand $segment is beschadigd"; break; }
+    LAST_WAL="$segment"
+    if [[ -n "$TARGET_INPUT" ]] && (( $(stat -c %Y "$WAL_DIR/$segment.gz") > target_epoch )); then break; fi
+  done < <(find "$WAL_DIR" -maxdepth 1 -type f -name '*.gz' -printf '%f\n' | sed -nE 's/^([0-9A-F]{24})\.gz$/\1/p' | sort)
+fi
+if [[ -n "$WAL_PROBLEM" ]]; then
+  [[ "$MODE" == apply && "${WAL_GAP:-}" == toestaan ]] \
+    || die "$WAL_PROBLEM; het herstel zou stoppen bij ${LAST_WAL:-$BASE_NAME}. Er is niets veranderd. Toch tot daar herstellen kan met WAL_GAP=toestaan."
+  # The replay ends before the target: with a target set, PostgreSQL would refuse to start there.
+  TARGET_UTC=""
+  log "LET OP: $WAL_PROBLEM; hersteld wordt tot en met ${LAST_WAL:-$BASE_NAME}"
+fi
+
 IMAGE="$(docker inspect -f '{{.Config.Image}}' "$PG_CONTAINER" 2>/dev/null || echo postgres:17)"
 PG_UID="$(docker exec "$PG_CONTAINER" id -u postgres 2>/dev/null || echo 999)"
 WORK_DIR="$(mktemp -d "$APP_DIR/.pitr-work.XXXXXX")"
@@ -148,6 +177,10 @@ if [[ "$MODE" == test ]]; then
       die "Het herstel kwam niet klaar binnen $((RECOVERY_WAIT_SEC / 60)) minuten: $(recovery_error)"
     fi
     die "De wegwerpdatabase stopte tijdens het herstel: $(recovery_error)"
+  fi
+  # Without a target the replay must reach the end of the archive.
+  if [[ -z "$TARGET_INPUT" && -n "$LAST_WAL" ]] && ! grep -q "restored log file \"$LAST_WAL\"" <<<"$(docker logs "$TEST_CONTAINER" 2>&1)"; then
+    die "Het herstel stopte te vroeg: WAL-bestand $LAST_WAL is niet teruggespeeld."
   fi
   SEGMENTS="$(docker logs "$TEST_CONTAINER" 2>&1 | grep -c 'restored log file' || true)"
   check() { # <name> <query: number > 0>

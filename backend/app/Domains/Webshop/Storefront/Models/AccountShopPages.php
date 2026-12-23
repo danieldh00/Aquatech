@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Accounts\AccountData;
+use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\ShopProfile;
 use App\Domains\Webshop\Http\Accounts\ProjectListController;
 use App\Domains\Webshop\Http\Accounts\ShopQuoteController;
@@ -88,7 +89,8 @@ trait AccountShopPages
                 break;
             case 'wachtwoord-herstellen':
                 $noReferrer = true;
-                $model = AccountPageModel::reset($this->input($request), self::linkOf($query, ['token', 'email']));
+                $link = self::linkOf($query, ['token', 'email']);
+                $model = AccountPageModel::reset($this->input($request), $link, $link !== null && ! app(AccountLinks::class)->resetWorks($request, $link['email'], $link['token']));
                 break;
             case 'e-mail-bevestigen':
                 $noReferrer = true;
@@ -291,15 +293,13 @@ trait AccountShopPages
      */
     private static function recentOrders(string $customerId): array
     {
-        $orders = WebOrder::query()->where('customer_id', $customerId)
-            ->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])
+        $orders = WebOrder::query()->where('customer_id', $customerId)->where('status', '!=', 'geannuleerd')
+            ->select(['id', 'number', 'total_incl_cents', 'created_at'])
             ->orderByDesc('created_at')->orderByDesc('number')->limit(5)->get();
         $recent = [];
         foreach ($orders as $order) {
-            if ($order->status !== 'geannuleerd') {
-                $cents = (int) $order->total_incl_cents;
-                $recent[] = ['id' => (string) $order->id, 'number' => (string) $order->number, 'createdAt' => $order->created_at?->toIso8601String(), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100];
-            }
+            $cents = (int) $order->total_incl_cents;
+            $recent[] = ['id' => (string) $order->id, 'number' => (string) $order->number, 'createdAt' => $order->created_at?->toIso8601String(), 'total' => $cents % 100 === 0 ? intdiv($cents, 100) : $cents / 100];
         }
 
         return $recent;

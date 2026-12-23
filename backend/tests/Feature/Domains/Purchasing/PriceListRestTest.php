@@ -3,7 +3,9 @@
 namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\SupplierDiscountRule;
 use App\Domains\Purchasing\SupplierPriceChange;
@@ -198,5 +200,153 @@ final class PriceListRestTest extends TestCase
         $this->getJson('/api/purchasing/price-changes')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('klant')->create());
         $this->getJson('/api/purchasing/price-changes')->assertForbidden();
+    }
+
+    public function test_an_added_article_gets_the_sale_price_of_the_supplier_factor(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $supplier->forceFill(['price_factor' => '2.0000'])->save();
+        $table = ['headers' => ['Artikelnummer', 'Omschrijving', 'Inkoopprijs'], 'rows' => [['BO-78', 'Nieuwe sproeier', '9,00']]];
+
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", [...$table, 'creates' => [2]])->assertOk()->assertJsonPath('created', 1);
+
+        $this->assertSame(1800, Article::query()->where('code', 'BO-78')->value('sale_price_cents'));
+    }
+
+    public function test_a_vanished_article_that_is_a_part_of_a_composed_product_stays(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $part = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($part, [[$supplier, 1000]]);
+        $product = Article::query()->findOrFail($this->article('SET-1'));
+        app(Compositions::class)->save($product, [['article_id' => $part, 'quantity' => 10_000]]);
+        $headers = ['Artikelcode', 'Inkoopprijs'];
+        $this->article('C-3', ['cost_price_cents' => 1000]);
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['A-1', '10,00']]])->assertOk();
+
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['C-3', '10,50']], 'archive' => [$part]])->assertOk()
+            ->assertJsonPath('archived', 0)
+            ->assertJsonPath('failed.0.message', 'A-1: Dit artikel is een onderdeel van SET-1. Haal het daar eerst uit de samenstelling.');
+        $this->assertNull(Article::query()->findOrFail($part)->archived_at);
+    }
+
+    /** Without a preferred supplier the article follows its first supplier, also for a later or a typed price (Melding: TAK-0388). */
+    public function test_a_later_and_a_typed_price_reach_an_article_without_a_preferred_supplier(): void
+    {
+        CarbonImmutable::setTestNow('2027-03-01 10:00:00');
+        $this->stockUser();
+        $first = $this->supplier('Bosta');
+        $second = $this->supplier('Rain');
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [
+            ['supplier_id' => $first->id, 'cost_price_cents' => 1000, 'order_qty' => 1, 'preferred' => false],
+        ]])->assertOk();
+        CarbonImmutable::setTestNow('2027-03-01 10:01:00');
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [
+            ['supplier_id' => $first->id, 'cost_price_cents' => 1000, 'order_qty' => 1, 'preferred' => false],
+            ['supplier_id' => $second->id, 'cost_price_cents' => 900, 'order_qty' => 1, 'preferred' => false],
+        ]])->assertOk();
+        $list = ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', '12,00']], 'effective_on' => '2027-04-01'];
+
+        $this->postJson("/api/purchasing/price-lists/{$first->id}/apply", $list)->assertOk()->assertJsonPath('scheduled', 1);
+        $this->app->make(PriceListImport::class)->applyDueChanges('2027-04-01');
+        $this->assertSame(1200, Article::query()->findOrFail($article)->cost_price_cents);
+
+        CarbonImmutable::setTestNow('2027-04-02 10:00:00');
+        $this->postJson("/api/purchasing/articles/{$article}/prices", ['supplier_id' => $first->id, 'cost_price_cents' => 1300])->assertSuccessful();
+        $this->assertSame(1300, Article::query()->findOrFail($article)->cost_price_cents);
+        $this->postJson("/api/purchasing/articles/{$article}/prices", ['supplier_id' => $second->id, 'cost_price_cents' => 800])->assertSuccessful();
+        $this->assertSame(1300, Article::query()->findOrFail($article)->cost_price_cents);
+    }
+
+    public function test_a_newer_list_with_the_current_price_cancels_the_waiting_price(): void
+    {
+        CarbonImmutable::setTestNow('2027-03-01 10:00:00');
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$supplier, 1000]]);
+        $list = fn (string $price, array $extra = []): array => ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', $price]], ...$extra];
+
+        foreach ([[], ['effective_on' => '2027-04-01']] as $extra) {
+            $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", $list('12,00', ['effective_on' => '2027-04-01']))->assertOk()->assertJsonPath('scheduled', 1);
+            $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", $list('10,00', $extra))->assertOk()
+                ->assertJsonPath('results.0.status', 'ongewijzigd')
+                ->assertJsonPath('results.0.warnings.0', 'De klaarstaande prijs van 12,00 per 01-04-2027 vervalt.')
+                ->assertJsonPath('results.0.drops_waiting', true);
+            $this->assertSame(1, SupplierPriceChange::query()->count());
+            // A row the user leaves out keeps the waiting price.
+            $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", $list('10,00', [...$extra, 'exclude' => [2]]))->assertOk();
+            $this->assertSame(1, SupplierPriceChange::query()->count());
+            $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", $list('10,00', $extra))->assertOk()->assertJsonPath('unchanged', 1);
+            $this->assertSame(0, SupplierPriceChange::query()->count());
+        }
+    }
+
+    public function test_an_article_now_bought_only_elsewhere_cannot_be_archived_from_the_list(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $rain = $this->supplier('Rain');
+        $moved = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->article('B-2');
+        $this->link($moved, [[$bosta, 1000]]);
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/apply", ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', '10,00']]])->assertOk();
+        $this->link($moved, [[$rain, 900]]);
+
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['B-2', '5,00']]])->assertOk()
+            ->assertJsonPath('vanished.0.code', 'A-1')->assertJsonPath('vanished.0.other_suppliers', 1)->assertJsonPath('vanished.0.can_archive', false);
+    }
+
+    public function test_an_article_with_a_wrong_row_is_not_reported_as_vanished(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        foreach (['A-1', 'B-2', 'C-3'] as $code) {
+            $this->link($this->article($code, ['cost_price_cents' => 1000, ...($code === 'C-3' ? ['ean' => '8712345678906'] : [])]), [[$supplier, 1000]]);
+        }
+        $headers = ['Artikelcode', 'EAN', 'Inkoopprijs'];
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", ['headers' => $headers, 'rows' => [['A-1', '', '10,00'], ['B-2', '', '10,00'], ['C-3', '', '10,00']]])->assertOk();
+
+        // The price of A-1 cannot be read and the keys of the second row point at B-2 and C-3: all three are in the list.
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", ['headers' => $headers, 'rows' => [['A-1', '', 'op aanvraag'], ['B-2', '8712345678906', '10,00']]])->assertOk()
+            ->assertJsonPath('counts.fout', 2)->assertJsonCount(0, 'vanished');
+        // A good row after a wrong one of the same article still counts.
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", ['headers' => $headers, 'rows' => [['A-1', '', 'op aanvraag'], ['A-1', '', '11,00']]])->assertOk()
+            ->assertJsonPath('counts.fout', 1)->assertJsonPath('counts.wijzigt', 1);
+    }
+
+    public function test_a_net_price_above_the_gross_price_is_flagged_and_can_be_imported(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$supplier, 1000]]);
+        $list = ['headers' => ['Artikelcode', 'Brutoprijs', 'Inkoopprijs'], 'rows' => [['A-1', '10,00', '11,00']]];
+
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", $list)->assertOk()
+            ->assertJsonPath('results.0.discount_pct', null)
+            ->assertJsonPath('results.0.warnings.1', 'De inkoopprijs is hoger dan de brutoprijs. Controleer of de kolommen goed gekozen zijn.');
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", $list)->assertOk()->assertJsonPath('changed', 1)->assertJsonCount(0, 'failed');
+        $this->assertSame(1100, Article::query()->findOrFail($article)->cost_price_cents);
+    }
+
+    public function test_the_order_quantity_and_lead_time_wait_with_the_price(): void
+    {
+        CarbonImmutable::setTestNow('2027-03-01 10:00:00');
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$supplier, 1000]]);
+        $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", [
+            'headers' => ['Artikelcode', 'Inkoopprijs', 'Bestelhoeveelheid', 'Levertijd'], 'rows' => [['A-1', '12,00', '25', '14']], 'effective_on' => '2027-04-01',
+        ])->assertOk()->assertJsonPath('scheduled', 1);
+        $this->assertSame(1, ArticleSupplier::query()->sole()->order_qty);
+
+        $this->app->make(PriceListImport::class)->applyDueChanges('2027-04-01');
+        $link = ArticleSupplier::query()->sole();
+        $this->assertSame([25, 14], [$link->order_qty, $link->lead_days]);
     }
 }

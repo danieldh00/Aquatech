@@ -10,6 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { rowKey } from '@/utils/row-key'
 
 /**
@@ -77,10 +78,12 @@ function remove(index: number): void {
 
 async function save(): Promise<void> {
   notice.value = null
-  const input: DiscountRuleInput[] = rows.value.map((row) =>
+  const percentages = rows.value.map((row) => readNumber(row.pct))
+  if (saving.refuse(Object.fromEntries(percentages.map((pct, index) => [`rules.${String(index)}.discount_pct`, pct === undefined && UNREADABLE_NUMBER])))) return
+  const input: DiscountRuleInput[] = rows.value.map((row, index) =>
     row.kind === 'categorie'
-      ? { category_id: row.categoryId, discount_pct: row.pct.replace(',', '.') }
-      : { article_code: row.articleCode.trim(), discount_pct: row.pct.replace(',', '.') },
+      ? { category_id: row.categoryId, discount_pct: percentages[index] ?? '' }
+      : { article_code: row.articleCode.trim(), discount_pct: percentages[index] ?? '' },
   )
   const result: { saved: DiscountRules | null } = { saved: null }
   const ok = await saving.run(async () => {
@@ -98,7 +101,7 @@ function errorOf(index: number, field: string): string | undefined {
 </script>
 
 <template>
-  <section class="rules">
+  <section class="rules flow">
     <h3 class="subtitle">
       Inkoopkortingen per categorie of artikel
     </h3>

@@ -51,7 +51,12 @@ final class ExportWorkOrderController
             $head['nr'], $head['zone'], $head['nozzle'] !== '' ? $head['nozzle'] : $head['kind'], $head['body'], $head['sector'],
             $head['arc'] > 0 ? $head['arc'] : '', $head['r'], $head['left_text'], $head['x'], $head['y'],
         ], $data['heads']);
-        $planned = array_map(static fn (array $material): array => [$material['code'], $material['description'], $material['quantity_hundredths'] / 100, $material['unit'], $material['picked'] ? 'ja' : 'nee'], $data['materials']);
+        // The posts of an Installatie quote (ADR 0172), without any amount.
+        $names = array_column($data['posts'], 'name', 'id');
+        $posts = array_map(static fn (array $post): array => [
+            $post['name'], $post['kind'] === 'werk' ? 'Alleen werk' : 'Materiaal en werk', trim($post['situation'].' '.$post['situation_text']), $post['normal_hours'], $post['expected_hours'], $post['reason'], $post['note'],
+        ], $data['posts']);
+        $planned = array_map(static fn (array $material): array => [$material['code'], $material['description'], $material['quantity_hundredths'] / 100, $material['unit'], $material['picked'] ? 'ja' : 'nee', $names[$material['post_id']] ?? '', $material['note']], $data['materials']);
         $booked = $log->forWorkOrder($workOrder->id);
         $hours = array_map(static fn (WorkOrderHour $hour): array => [
             $hour->work_date->format('d-m-Y'), $hour->user_name, $hour->start_time ?? '', $hour->end_time ?? '', $hour->break_minutes, $hour->minutes / 60, $hour->note,
@@ -65,7 +70,8 @@ final class ExportWorkOrderController
             ['name' => 'Werkstappen', 'header' => ['Fase', 'Werkstap', 'Gepland (u)', 'Werkelijk (u)', 'Klaar'], 'rows' => $steps],
             ['name' => 'Zones', 'header' => ['Zone', 'Soort', 'Onderdelen', 'Debiet (m³/u)', 'Leiding (m)', 'Druk laatste kop (bar)'], 'rows' => $zones],
             ['name' => 'Afstelling koppen', 'header' => ['Nr', 'Zone', 'Kop', 'Behuizing', 'Sector', 'Sproeihoek (°)', 'Worp (m)', 'Linkerrand', 'X (m)', 'Y (m)'], 'rows' => $heads],
-            ['name' => 'Materialen', 'header' => ['Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid', 'Verzameld'], 'rows' => $planned],
+            ['name' => 'Materialen', 'header' => ['Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid', 'Verzameld', 'Post', 'Notitie'], 'rows' => $planned],
+            ...($posts === [] ? [] : [['name' => 'Installatieposten', 'header' => ['Post', 'Soort', 'Situatie', 'Normale uren', 'Verwachte uren', 'Reden', 'Interne notitie'], 'rows' => $posts]]),
             ['name' => 'Uren', 'header' => ['Datum', 'Medewerker', 'Begin', 'Eind', 'Pauze (min)', 'Uren', 'Opmerking'], 'rows' => $hours],
             ['name' => 'Materiaalverbruik', 'header' => ['Datum', 'Medewerker', 'Artikelcode', 'Omschrijving', 'Aantal', 'Eenheid'], 'rows' => $used],
         ];

@@ -8,6 +8,7 @@ namespace App\Domains\PriceAgreements;
  * customer+article > customer+category (deepest) > own business price of the article > price group+category
  * (deepest) > normal price. "Geen klantkorting" on the article skips a percentage discount of a category rule
  * (customer or group); a surcharge still applies and an article agreement always applies.
+ * On a Handel quote (ADR 0172) a surcharge does not count: the rule is skipped and the next level decides.
  */
 final readonly class CustomerPriceRules
 {
@@ -37,17 +38,18 @@ final readonly class CustomerPriceRules
      * The winning rule for an article.
      *
      * @param  int|null  $businessPriceCents  the own business price of the article, if it has one
+     * @param  bool  $withSurcharge  false = rules that raise the price are skipped
      */
-    public function resolve(string $articleId, ?string $categoryId, bool $noCustomerDiscount, ?int $businessPriceCents): Resolution
+    public function resolve(string $articleId, ?string $categoryId, bool $noCustomerDiscount, ?int $businessPriceCents, bool $withSurcharge = true): Resolution
     {
-        if (isset($this->articleAgreements[$articleId])) {
+        if (isset($this->articleAgreements[$articleId]) && ($withSurcharge || ! $this->articleAgreements[$articleId]['adjustment']->isSurcharge())) {
             $agreement = $this->articleAgreements[$articleId];
 
             return new Resolution(Resolution::CUSTOMER_ARTICLE, $agreement['adjustment'], null, $agreement['id']);
         }
 
         [$categoryOf, $agreement] = $this->deepest($categoryId, $this->categoryAgreements);
-        if ($agreement !== null && ! ($noCustomerDiscount && $agreement['adjustment']->isPercentDiscount())) {
+        if ($agreement !== null && ! ($noCustomerDiscount && $agreement['adjustment']->isPercentDiscount()) && ($withSurcharge || ! $agreement['adjustment']->isSurcharge())) {
             return new Resolution(Resolution::CUSTOMER_CATEGORY, $agreement['adjustment'], $categoryOf, $agreement['id']);
         }
 
@@ -56,7 +58,7 @@ final readonly class CustomerPriceRules
         }
 
         [$categoryOf, $basisPoints] = $this->deepest($categoryId, $this->groupRules);
-        if ($basisPoints !== null && ! ($noCustomerDiscount && $basisPoints < 0)) {
+        if ($basisPoints !== null && ! ($noCustomerDiscount && $basisPoints < 0) && ($withSurcharge || $basisPoints <= 0)) {
             return new Resolution(Resolution::GROUP, Adjustment::percent($basisPoints), $categoryOf);
         }
 

@@ -565,7 +565,7 @@ function startAnalytics({ window: win, document: doc, storage }) {
       const known = code && cartItems.get(code.value);
       if (known) tracker.track('remove_from_cart', { currency: 'EUR', value: Math.round((known.price || 0) * (known.quantity || 1) * 100) / 100, items: [known], transport_type: 'beacon' });
     } else if (form.hasAttribute('data-shop-checkout') && checkoutEvent) {
-      const shipping = form.querySelector('[name="shippingMethod"]');
+      const shipping = form.querySelector('input[name="shippingMethod"]:checked') || form.querySelector('input[type="hidden"][name="shippingMethod"]');
       const payment = form.querySelector('input[name="paymentMethod"]:checked') || form.querySelector('input[name="paymentMethod"]');
       const base = { currency: 'EUR', value: checkoutEvent.params.value, items: checkoutEvent.params.items };
       if (shipping && shipping.value) tracker.track('add_shipping_info', { ...base, shipping_tier: shipping.value, transport_type: 'beacon' });

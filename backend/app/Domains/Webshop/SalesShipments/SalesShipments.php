@@ -20,14 +20,25 @@ final class SalesShipments
     public function __construct(private readonly MailAccount $mail, private readonly CompanyProfile $company) {}
 
     /**
+     * An address or contact left empty comes from the order.
+     *
      * @param  array<string, mixed>  $input  validated fields
      */
     public function create(?WebOrder $order, ?string $quoteId, array $input, ?string $actorId): SalesShipment
     {
         $shipment = DB::transaction(function () use ($order, $quoteId, $input, $actorId): SalesShipment {
+            // Locked: a work order that takes the order over, or a cancellation, at the same moment waits, and then sees this shipment (Melding: TAK-0404, TAK-0440).
+            $refusal = match ($order === null ? null : WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('status')) {
+                WebOrder::WORK_ORDER => 'Deze bestelling loopt via een werkorder; daar kun je geen zending voor maken.',
+                WebOrder::CANCELLED => 'Deze bestelling is geannuleerd; daar kun je geen zending voor maken.',
+                default => null,
+            };
+            if ($refusal !== null) {
+                throw ValidationException::withMessages(['web_order_id' => $refusal]);
+            }
             $defaults = $order === null ? [] : $this->orderDefaults($order);
             $shipment = new SalesShipment([
-                ...$defaults, ...$input,
+                ...$input, ...array_filter($defaults, static fn (string $key): bool => ($input[$key] ?? '') === '', ARRAY_FILTER_USE_KEY),
                 'web_order_id' => $order?->id, 'quote_id' => $order === null ? $quoteId : null,
                 'number' => $this->nextNumber(), 'status' => SalesShipment::PLANNED, 'created_by' => $actorId,
             ]);
@@ -88,11 +99,11 @@ final class SalesShipments
     }
 
     /**
-     * Defaults from the order: our warehouse as the loading address, the delivery address and contact of the order.
+     * What an empty field of a new shipment gets from the order: our warehouse as the loading address, the delivery address and contact of the order.
      *
      * @return array<string, string>
      */
-    private function orderDefaults(WebOrder $order): array
+    public function orderDefaults(WebOrder $order): array
     {
         $address = $order->address;
         $text = static fn (string $key): string => trim($address[$key] ?? '');

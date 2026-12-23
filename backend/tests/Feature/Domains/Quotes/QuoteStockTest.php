@@ -87,17 +87,14 @@ final class QuoteStockTest extends TestCase
         $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false]])->assertOk();
         $article = $this->article('SLANG.16');
         $this->receive($article, '10', 100);
-        $id = $this->id($this->postJson('/api/quotes', $this->draft($article->id, '2'))->assertCreated());
+        $id = $this->id($this->postJson('/api/quotes', [...$this->draft($article->id, '2'), 'kind' => 'installatie'])->assertCreated());
         $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
         $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated();
 
         // The work order reserves the material; the quote invoice does not take it out of stock a second time.
-        $invoice = $this->postJson('/api/quotes/'.$id.'/invoice');
-        if ($invoice->status() === 201) {
-            $invoiceId = $invoice->json('invoice_id');
-            $this->assertIsString($invoiceId);
-            $this->postJson('/api/invoices/'.$invoiceId.'/finalize')->assertOk();
-        }
+        $invoiceId = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+        $this->assertIsString($invoiceId);
+        $this->postJson('/api/invoices/'.$invoiceId.'/finalize')->assertOk();
         $this->assertSame(10.0, $this->onHand($article->id));
         $this->assertSame(0, DB::table('stock_movements')->where('article_id', $article->id)->where('source', 'like', 'factuur:%')->count());
     }
@@ -132,5 +129,22 @@ final class QuoteStockTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    public function test_an_order_with_a_fractional_line_can_be_cancelled_after_its_article_was_archived(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['webshop' => true, 'werkorder-automatisch' => false, 'verkooporder-automatisch' => false]])->assertOk();
+        $article = $this->article('SLANG.16');
+        $this->receive($article, '10', 100);
+        $id = $this->id($this->postJson('/api/quotes', $this->draft($article->id, '2,5'))->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $orderId = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->json('order.id');
+        $this->assertIsString($orderId);
+        $article->forceFill(['archived_at' => now()])->save();
+
+        $this->postJson('/api/webshop/orders/'.$orderId.'/cancel')->assertOk();
+
+        $this->assertSame(10.0, $this->onHand($article->id));
     }
 }

@@ -13,9 +13,8 @@ import UiCard from '@/components/ui/UiCard.vue'
  */
 
 const OWN_SETTINGS = [
-  { to: '/offertes/instellingen', label: 'Offerte-mail' },
-  { to: '/beheer/instellingen/offerte-opvolging', label: 'Offerte-opvolging' },
-  { to: '/facturen/instellingen', label: 'Factuur-mail en betalingsherinnering' },
+  { to: '/offertes/instellingen', label: 'Offerte-mail (Handel en Installatie)' },
+  { to: '/facturen/instellingen', label: 'Factuur-mail en betalingsherinnering (Handel en Installatie)' },
   { to: '/meldingen/seizoensherinneringen', label: 'Seizoensherinneringen' },
 ]
 
@@ -24,8 +23,13 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 
 const groups = computed(() => {
-  const result = new Map<string, MailTemplateRow[]>()
-  for (const row of rows.value) result.set(row.group, [...(result.get(row.group) ?? []), row])
+  // Group > mail > its versions (Handel and Installatie, or a language each).
+  const result = new Map<string, Map<string, MailTemplateRow[]>>()
+  for (const row of rows.value) {
+    const mails = result.get(row.group) ?? new Map<string, MailTemplateRow[]>()
+    mails.set(row.base, [...(mails.get(row.base) ?? []), row])
+    result.set(row.group, mails)
+  }
   return [...result.entries()]
 })
 
@@ -59,15 +63,15 @@ onMounted(async () => {
       De mailteksten konden niet worden geladen: {{ loadError }}
     </UiAlert>
     <section
-      v-for="[group, items] in groups"
+      v-for="[group, mails] in groups"
       :key="group"
       class="group"
     >
       <h3>{{ group }}</h3>
       <MailTemplateItem
-        v-for="item in items"
-        :key="item.key"
-        :template="item"
+        v-for="[base, versions] in mails"
+        :key="base"
+        :versions="versions"
         @changed="rows = $event"
       />
     </section>

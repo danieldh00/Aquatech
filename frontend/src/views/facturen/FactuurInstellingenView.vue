@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { fetchInvoiceSettings, saveInvoiceSettings, type InvoiceSettings } from '@/api/invoices'
+import { QUOTE_KIND_OPTIONS, type QuoteKind } from '@/api/quote-installation'
+import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -18,6 +20,8 @@ import { useSubmit } from '@/composables/useSubmit'
 import BetalingsherinneringenCard from './BetalingsherinneringenCard.vue'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToCents } from '@/utils/money'
+import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 import './invoices.css'
 
@@ -49,6 +53,8 @@ const form = reactive({
   auto_send: false,
   mail_subject: '',
   mail_text: '',
+  installation_mail_subject: '',
+  installation_mail_text: '',
   web_orders: true,
   web_orders_finalize: true,
   supplement_pay_link_from_cents: '',
@@ -58,6 +64,7 @@ const form = reactive({
 })
 const categories = ref<{ key: string; label: string; name: string; account: string }[]>([])
 const profile = reactive<Record<string, string>>({})
+const mailKind = ref<QuoteKind>('handel')
 const submit = useSubmit()
 
 const ready = computed(() => loaded.value !== null)
@@ -72,6 +79,8 @@ function fill(source: InvoiceSettings): void {
   form.auto_send = settings.auto_send
   form.mail_subject = settings.mail_subject
   form.mail_text = settings.mail_text
+  form.installation_mail_subject = settings.installation_mail_subject
+  form.installation_mail_text = settings.installation_mail_text
   form.web_orders = settings.web_orders
   form.web_orders_finalize = settings.web_orders_finalize
   form.supplement_pay_link_from_cents = settings.supplement_pay_link_from_cents === null ? '' : String(settings.supplement_pay_link_from_cents / 100).replace('.', ',')
@@ -96,16 +105,20 @@ onMounted(async () => {
 async function save(): Promise<void> {
   saved.value = false
   const days = Number.parseInt(form.payment_days, 10)
-  const debtorStart = Number.parseInt(form.debtor_start, 10)
-  const linkEuros = Number.parseFloat(form.supplement_pay_link_from_cents.replace(',', '.'))
+  const debtorStart = inputToInt(form.debtor_start)
+  const linkCents = inputToCents(form.supplement_pay_link_from_cents)
+  if (submit.refuse({
+    'settings.debtor_start': debtorStart === undefined && UNREADABLE_NUMBER,
+    'settings.supplement_pay_link_from_cents': linkCents === undefined && UNREADABLE_NUMBER,
+  })) return
   const ok = await submit.run(async () => {
     fill(
       await saveInvoiceSettings({
         settings: {
           ...form,
           payment_days: Number.isInteger(days) ? days : -1,
-          debtor_start: Number.isInteger(debtorStart) ? debtorStart : 0,
-          supplement_pay_link_from_cents: Number.isFinite(linkEuros) && linkEuros > 0 ? Math.round(linkEuros * 100) : null,
+          debtor_start: debtorStart ?? 0,
+          supplement_pay_link_from_cents: linkCents || null,
           categories: Object.fromEntries(categories.value.map((category) => [category.key, { name: category.name, account: category.account }])),
         },
         profile: Object.fromEntries(PROFILE_FIELDS.map((field) => [field.key, profile[field.key] === '' ? null : (profile[field.key] ?? null)])),
@@ -245,7 +258,15 @@ async function save(): Promise<void> {
             >
             Conceptfactuur klaarzetten zodra een werkorder op Gereed gaat (uren en materiaal; je controleert hem zelf)
           </label>
-          <UiFormGrid :columns="2">
+          <ChoiceSwitch
+            v-model="mailKind"
+            label="Factuurmail voor"
+            :options="QUOTE_KIND_OPTIONS"
+          />
+          <UiFormGrid
+            v-if="mailKind === 'handel'"
+            :columns="2"
+          >
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Onderwerp"
@@ -265,6 +286,36 @@ async function save(): Promise<void> {
               <UiTextarea
                 :id="id"
                 v-model="form.mail_text"
+                :described-by="describedBy"
+                :rows="6"
+              />
+            </UiField>
+          </UiFormGrid>
+          <UiFormGrid
+            v-else
+            :columns="2"
+          >
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Onderwerp"
+              hint="Leeg = het onderwerp van Handel."
+              :error="submit.fieldError('settings.installation_mail_subject')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.installation_mail_subject"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst"
+              hint="Leeg = de tekst van Handel."
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.installation_mail_text"
                 :described-by="describedBy"
                 :rows="6"
               />

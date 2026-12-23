@@ -19,6 +19,6 @@ final class SendQuoteController
         $text = $request->filled('text') ? $request->string('text')->toString() : null;
         $sender->send($book->fresh($quote->id), $request->string('to')->toString(), $subject, $text, $user);
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 }

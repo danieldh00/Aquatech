@@ -19,6 +19,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import OrderpickModes from './OrderpickModes.vue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import { can } from '@/session'
+import { inputToPositiveQuantity, quantityToInput } from '@/utils/quantity'
 import './orderpick.css'
 
 /**
@@ -44,7 +45,7 @@ const busy = ref(false)
 let attemptKey = crypto.randomUUID()
 
 const options = computed(() => [{ value: '', label: 'Kies een leverancier…' }, ...suppliers.value.map((supplier) => ({ value: supplier.id, label: supplier.name }))])
-const canBook = computed(() => supplierId.value !== '' && rows.value.length > 0 && rows.value.every((row) => /^\d{1,9}([.,]\d{1,4})?$/.test(row.quantity) && Number(row.quantity.replace(',', '.')) > 0))
+const canBook = computed(() => supplierId.value !== '' && rows.value.length > 0 && rows.value.every((row) => inputToPositiveQuantity(row.quantity) !== undefined))
 
 function errorText(failure: unknown): string {
   return failure instanceof ApiError ? failure.userMessage : 'Onbekende fout'
@@ -63,7 +64,7 @@ async function scan(raw: string): Promise<void> {
     signalScan(true)
     const existing = rows.value.find((row) => row.article.id === article.id)
     if (existing === undefined) rows.value.push({ article, quantity: '1' })
-    else existing.quantity = String(Number(existing.quantity.replace(',', '.')) + 1)
+    else existing.quantity = quantityToInput(String(Number(inputToPositiveQuantity(existing.quantity) ?? 0) + 1))
     feedback.value = { ok: true, text: `${article.code} · ${article.name}` }
   } catch (failure) {
     feedback.value = { ok: false, text: errorText(failure) }
@@ -85,7 +86,7 @@ async function book(): Promise<void> {
     const result = await createDirectReceipt({
       supplier_id: supplierId.value,
       supplier_reference: reference.value,
-      lines: rows.value.map((row) => ({ article_id: row.article.id, quantity: row.quantity.replace(',', '.') })),
+      lines: rows.value.map((row) => ({ article_id: row.article.id, quantity: inputToPositiveQuantity(row.quantity) ?? '0' })),
     }, attemptKey)
     attemptKey = crypto.randomUUID()
     done.value = `Ontvangen als ${result.number}: ${String(result.lines)} regels, ${result.pieces} stuks.`
@@ -176,6 +177,13 @@ onMounted(async () => {
         >
           {{ feedback.text }}
         </p>
+        <p
+          v-if="camera.error.value"
+          class="op-scan-result op-scan-result--wrong"
+          role="alert"
+        >
+          {{ camera.error.value }}
+        </p>
         <div
           v-if="camera.on.value"
           class="op-camera"
@@ -193,7 +201,7 @@ onMounted(async () => {
           <li
             v-for="row in rows"
             :key="row.article.id"
-            class="op-row"
+            class="op-row op-row--entry"
           >
             <span class="op-row-main">
               {{ row.article.name }}

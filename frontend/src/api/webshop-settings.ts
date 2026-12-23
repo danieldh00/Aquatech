@@ -1,5 +1,9 @@
 import * as z from 'zod/mini'
 
+import { inputToCents } from '@/utils/money'
+
+import { inputToBp } from '@/utils/number-input'
+
 import { api, type ApiClient } from './http'
 
 /**
@@ -59,10 +63,8 @@ export function parseRulesText(text: string): DeliveryRule[] | null {
 
 /** A percentage as typed ("12,5") in basis points (1250); null when it is not a number between 0,01 and 90. */
 export function percentToBp(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'))
-  if (!Number.isFinite(value) || text.trim() === '') return null
-  const bp = Math.round(value * 100)
-  return bp >= 1 && bp <= 9000 ? bp : null
+  const bp = inputToBp(text)
+  return typeof bp === 'number' && bp >= 1 && bp <= 9000 ? bp : null
 }
 
 /** Basis points as a Dutch percentage ("12,5"). */
@@ -138,9 +140,7 @@ export function centsToEuros(cents: number): string {
 
 /** An amount as typed ("6,95" or "150") in cents; null when it is no amount of 0 or more. */
 export function eurosToCents(text: string): number | null {
-  const clean = text.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null
-  return Math.round(Number(clean) * 100)
+  return inputToCents(text) ?? null
 }
 
 /** Rate classes as the text of the old screen: "2000=6,95; 5000=8,95" (up to weight or quantity = price incl. VAT). */
@@ -160,8 +160,7 @@ export function parseTiersText(text: string): { bound: number; cents: number }[]
   return tiers
 }
 
-const onAccountSchema = z.enum(['iedereen', 'zakelijk', 'nooit'])
-const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), on_account: onAccountSchema, hold_hours: z.number(), payment_reminder: z.boolean(), account_hold_days: z.number() }) })
+const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), hold_hours: z.number(), payment_reminder: z.boolean(), account_hold_days: z.number() }) })
 
 export type PaymentOptions = z.infer<typeof paymentSchema>['payment']
 

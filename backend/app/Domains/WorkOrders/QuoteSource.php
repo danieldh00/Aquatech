@@ -17,7 +17,7 @@ use Illuminate\Container\Attributes\Bind;
  * @phpstan-import-type Draft from InvoiceBook
  * @phpstan-import-type Links from InvoiceBook
  *
- * @phpstan-type CostingQuote array{id: string, number: string, discount_type: string, discount_bp: int, discount_cents: int, discount_note: string, lines: list<array{section: string, code: string|null, description: string, unit: string|null, quantity_hundredths: int, unit_price_cents: int, amount_cents: int}>}
+ * @phpstan-type CostingQuote array{lines: list<array{key: string, section: string, description: string, unit: string|null, quantity_hundredths: int, unit_price_cents: int}>, agreed: Draft}
  */
 #[Bind(QuoteWorkOrderSource::class)]
 interface QuoteSource
@@ -47,10 +47,12 @@ interface QuoteSource
     public function finalInvoiceDraft(string $quoteId): ?array;
 
     /**
-     * The counting lines of the quote with their prices and the discount, for the costing (ADR 0170), or null. Next to a sales
-     * order of the quote only the labour, without the discount.
+     * Per quote the counting lines with their prices, and `agreed`: what its final invoice brings in, deposits included; for the
+     * costing (ADR 0170). Next to a sales order of the quote only the labour and the posts, without the discount. A quote that is
+     * gone is left out. The number of queries does not depend on the number of quotes.
      *
-     * @return CostingQuote|null
+     * @param  list<string>  $quoteIds
+     * @return array<string, CostingQuote>
      */
-    public function forCosting(string $quoteId): ?array;
+    public function forCosting(array $quoteIds): array;
 }

@@ -182,6 +182,7 @@ final class QuoteRequests
             ],
             'internal_note' => mb_substr($note, 0, 1900)."\n{$marker}",
             'source' => Quote::SOURCE_WEBSHOP,
+            'kind' => Quote::TRADE,
             'lines' => $lines,
         ];
     }

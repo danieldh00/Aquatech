@@ -3,6 +3,7 @@ import { readonly, ref } from 'vue'
 import { fetchMe, logout as apiLogout, type Me } from './api/me'
 import { ApiError } from './api/errors'
 import type { ApiClient } from './api/http'
+import { dropPreloads } from './preload-generation'
 
 /**
  * The signed-in user, shared app-wide. `loaded` turns true once /api/me gave an answer (the user or
@@ -21,7 +22,7 @@ export async function refreshSession(client?: ApiClient): Promise<Me | null> {
     if (!isUnauthenticated(error)) {
       throw error
     }
-    user.value = null
+    endSession()
   }
   loaded.value = true
   return user.value
@@ -56,7 +57,13 @@ export async function signOut(client?: ApiClient): Promise<void> {
       throw error
     }
   }
+  endSession()
+}
+
+/** The one end of a session: nothing of this user stays behind for the next person on this device. */
+function endSession(): void {
   user.value = null
+  dropPreloads()
   clearOfflineCopies()
 }
 
@@ -80,8 +87,7 @@ function clearOfflineCopies(): void {
  * too, as on sign-out: on a shared device the next person must not see them (review PR 707).
  */
 export function forgetUser(): void {
-  user.value = null
-  clearOfflineCopies()
+  endSession()
 }
 
 /** The API says 2FA is missing although the local session thinks otherwise: align it, so /beveiliging offers the setup. */
@@ -101,9 +107,6 @@ export function can(right: string): boolean {
   return meets(session.user?.rights ?? [], right)
 }
 
-/** Rights with which the block and the bell of open tasks can hold something (backend: Dashboard\OpenTasks). */
-export const TASK_RIGHTS = 'planning.inzien|verkooporders.inzien|facturen.inzien|inkoop.inzien|artikelen.inzien'
-
 /** Whether a module is on (Beheer > Modules). Only for showing and hiding: the API refuses writing itself. */
 export function moduleOn(key: string): boolean {
   return session.user?.modules?.[key] !== false
@@ -120,13 +123,8 @@ function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
 
-/** Only same-origin app paths are accepted as a post-login destination (no open redirect). */
-export function safeRedirect(target: unknown): string {
-  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//') || target.includes('\\')) {
-    return '/'
-  }
-  return target
-}
+/** The webshop account page: where a customer account goes, because the app refuses it (TAK-0170). */
+export const SHOP_ACCOUNT_PATH = '/account/'
 
 /** Test helper: reset the module state between tests. */
 export function resetSessionForTests(): void {

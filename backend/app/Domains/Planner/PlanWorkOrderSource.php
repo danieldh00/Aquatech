@@ -34,4 +34,11 @@ final class PlanWorkOrderSource implements PlanSource
         /** @var array{zones: list<array<string, mixed>>, design: array<string, mixed>|null, heads: list<array<string, mixed>>, warnings: list<string>} $result */
         return ['title' => $plan->title, ...$result];
     }
+
+    public function drawing(string $planId): ?array
+    {
+        $plan = Str::isUuid($planId) ? Plan::query()->select(Plan::COLUMNS)->whereKey($planId)->whereNull('deleted_at')->first() : null;
+
+        return $plan === null ? null : PlanDrawing::of($plan->data);
+    }
 }

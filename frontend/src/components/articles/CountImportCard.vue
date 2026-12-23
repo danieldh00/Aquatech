@@ -122,6 +122,7 @@ async function run(action: () => Promise<void>): Promise<void> {
 
 function pick(event: Event): void {
   file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  skipErrors.value = false
   preview.value = null
   done.value = null
   error.value = null
@@ -216,7 +217,7 @@ function apply(): Promise<void> | undefined {
     <UiField
       v-slot="{ id, describedBy }"
       label="Excel-bestand met telling"
-      hint="Hoogstens 1000 regels en 2 MB. De eerste regel bevat de kolomnamen."
+      hint="Hoogstens 5000 regels en 2 MB. De eerste regel bevat de kolomnamen."
     >
       <input
         :id="id"

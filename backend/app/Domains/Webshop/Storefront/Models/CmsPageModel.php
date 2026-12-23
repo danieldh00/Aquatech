@@ -24,6 +24,9 @@ final class CmsPageModel
     public static function content(array $page, array $input): array
     {
         $blocks = ShopKnowledge::blocksOf($page);
+        if (($page['slug'] ?? null) === ShopPolicyPage::SLUG) {
+            $blocks = ShopPolicyPage::withAnchors($blocks);
+        }
         $models = self::blockModels($blocks, $input);
         $faq = ShopKnowledge::faqJsonLd(ShopKnowledge::faqEntriesOfPage($page, $blocks));
         $isAbout = ($page['slug'] ?? null) === 'over-ons';

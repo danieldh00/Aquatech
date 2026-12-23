@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Invoices\Reminders\PaymentReminders;
+use App\Domains\Klanten\CustomerDirectory;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -35,6 +36,8 @@ final class ShowInvoiceController
 
         return [
             ...InvoiceData::full($invoice, $creditOf, $credits),
+            // The choice "Btw verlegd" stays on the screen of a draft, also while it is off.
+            'reverse_charge_allowed' => $invoice->status === Invoice::DRAFT && app(CustomerDirectory::class)->reverseChargeAllowed($invoice->customer_id),
             'online_payments' => InvoicePayments::attempts($invoice->id),
             'reminders' => PaymentReminders::history($invoice->id),
         ];

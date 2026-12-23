@@ -143,6 +143,7 @@ foreach (['', '/test'] as $formPrefix) {
     Route::post($formPrefix.'/account/projectlijsten/{id}/winkelwagen', [ProjectListFormController::class, 'cart'])->where('id', $segments['slug']);
     Route::post($formPrefix.'/account/projectlijsten/{id}/verwijderen', [ProjectListFormController::class, 'delete'])->where('id', $segments['slug']);
     Route::get($formPrefix.'/account/offertes/{id}/offerte.pdf', [ShopQuoteFormController::class, 'pdf'])->where('id', $segments['slug']);
+    Route::get($formPrefix.'/account/offertes/{id}/voorwaarden.pdf', [ShopQuoteFormController::class, 'terms'])->where('id', $segments['slug']);
     Route::post($formPrefix.'/account/offertes/{id}/akkoord', [ShopQuoteFormController::class, 'accept'])->where('id', $segments['slug']);
     // The account forms (Melding: TAK-0184): log in, register, password, e-mail confirmation, business request.
     Route::post($formPrefix.'/inloggen', [ShopAccountFormController::class, 'login']);

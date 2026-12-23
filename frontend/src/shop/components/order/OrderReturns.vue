@@ -19,5 +19,5 @@ defineProps<{
 <label class="form-field"><span>Toelichting (optioneel)</span><textarea name="note" rows="3" maxlength="1000" :value="returns.form.note"></textarea></label>
 <p class="note">Je kunt tot {{ returns.form.until }} (Nederlandse tijd) een retour aanvragen. Na goedkeuring sturen we je het retouradres.</p>
 <button class="button" type="submit">Retour aanvragen</button>
-</form></template><p v-else class="note">{{ returns.closedNote }}</p>
+</form></template><p v-else-if="returns.closedNote" class="note">{{ returns.closedNote }}</p>
 </template>

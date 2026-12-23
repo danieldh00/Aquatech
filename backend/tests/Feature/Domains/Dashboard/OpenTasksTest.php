@@ -8,12 +8,13 @@ use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\OrderRows;
 use Tests\TestCase;
 
 /** The open tasks of the dashboard block and the bell: only what is open, only with the right. */
 final class OpenTasksTest extends TestCase
 {
-    use RefreshDatabase;
+    use OrderRows, RefreshDatabase;
 
     public function test_it_needs_a_login(): void
     {
@@ -42,6 +43,16 @@ final class OpenTasksTest extends TestCase
         $this->assertSame('bestellingen', $response->json('tasks.0.key'));
         $this->assertSame(1, $response->json('tasks.0.count'));
         $this->assertSame('/bestellingen/'.$id, $response->json('tasks.0.items.0.route'));
+    }
+
+    public function test_an_order_of_just_after_midnight_shows_the_dutch_day(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['webshop' => true]);
+        $id = $this->newOrder(app(Tenancy::class)->id());
+        DB::table('web_orders')->where('id', $id)->update(['created_at' => '2026-12-22 23:30:00+00']);
+
+        $this->getJson('/api/tasks')->assertOk()->assertJsonPath('tasks.0.items.0.meta', fn (mixed $meta): bool => is_string($meta) && str_starts_with($meta, '2026-12-23'));
     }
 
     public function test_an_unsent_deposit_invoice_is_a_task_until_it_is_sent(): void
@@ -147,5 +158,21 @@ final class OpenTasksTest extends TestCase
         ]);
 
         $this->assertNotContains('nog-niet-gefactureerd', $this->taskKeys());
+    }
+
+    public function test_only_someone_who_can_do_the_task_gets_it(): void
+    {
+        // Melding: TAK-0429. An installer with only "Inzien" saw work orders to plan and articles to categorise.
+        app(Modules::class)->update(['planning' => true, 'werkorders' => true, 'voorraad' => true, 'webshop' => true]);
+        $tenantId = app(Tenancy::class)->id();
+        $this->workOrderRow();
+        DB::table('articles')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'code' => 'ZC-1', 'name' => 'Zonder categorie']);
+        $this->newOrder($tenantId);
+
+        $this->actingAs(User::factory()->withRights('planning.inzien', 'artikelen.inzien', 'verkooporders.inzien')->create());
+        $this->assertSame([], $this->taskKeys());
+
+        $this->actingAs(User::factory()->withRights('planning.bewerken', 'artikelen.bewerken', 'verkooporders.bewerken')->create());
+        $this->assertSame(['in-te-plannen', 'bestellingen', 'zonder-categorie'], $this->taskKeys());
     }
 }

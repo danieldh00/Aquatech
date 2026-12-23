@@ -158,6 +158,9 @@ defineExpose({ back })
         </select>
       </label>
     </div>
+    <p class="sc-muted sc-small">
+      Pagina Verzenden en retouren: gebruik de koppen (H2) Verzending, Retourneren en Herroepingsrecht. De links onderaan de webshop gaan naar die delen. Het deel Herroepingsrecht vervangt de standaardpagina zodra het modelformulier erin staat en de pagina live is.
+    </p>
     <UiTable
       :columns="COLUMNS"
       :rows="shown"

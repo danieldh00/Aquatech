@@ -6,7 +6,8 @@ import { completeTwoFactorChallenge, login, type Me } from '@/api/auth'
 import { fetchSetupOpen } from '@/api/setup'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { refreshSession, safeRedirect } from '@/session'
+import { refreshSession } from '@/session'
+import { safeRedirect } from '@/utils/safe-redirect'
 
 /** Sign-in in two steps: email (or the user name of the old app) + password, then the authenticator code (or a recovery code). */
 const route = useRoute()

@@ -10,7 +10,7 @@ use App\Models\User;
  * phone or address, as plain arrays (ADR 0022, modulegrenzen). The VAT number only counts as checked when the last
  * VIES check called it valid.
  *
- * @phpstan-type FoundCustomer array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, payment_days: int|null, language: string, vat_number: string|null, vat_valid: bool}
+ * @phpstan-type FoundCustomer array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, payment_days: int|null, language: string, vat_number: string|null, vat_valid: bool, quote_kind: string}
  */
 final class CustomerFinder
 {
@@ -23,7 +23,7 @@ final class CustomerFinder
     {
         $columns = SensitiveData::searchable(self::SEARCHED, $user);
         $query = Customer::query()
-            ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'payment_days', 'document_language', 'vat_number', 'vat_status'])
+            ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'payment_days', 'document_language', 'vat_number', 'vat_status', 'quote_kind'])
             ->whereNull('archived_at')
             ->whereNull('anonymized_at');
         foreach (array_slice(preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8) as $word) {
@@ -45,6 +45,7 @@ final class CustomerFinder
                 'address' => $customer->address,
                 'payment_days' => $customer->payment_days,
                 'language' => $customer->document_language,
+                'quote_kind' => $customer->quote_kind,
                 'vat_number' => $customer->vat_number,
                 'vat_valid' => $customer->vat_number !== null && $customer->vat_status === VatCheckResult::VALID,
             ];

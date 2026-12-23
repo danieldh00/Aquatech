@@ -3,12 +3,14 @@ import { defineAsyncComponent, computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { momentDate } from '@/api/invoices'
 import { formatDate } from '@/api/purchasing'
 import {
   CUSTOMER_MAIL_LABELS,
   createSalesShipment,
   deleteSalesShipment,
   fetchSalesShipment,
+  fetchSalesShipmentDefaults,
   SALES_SHIPMENT_STATUS_LABELS,
   salesShipmentTone,
   TRANSPORT_MODE_LABELS,
@@ -177,8 +179,21 @@ async function remove(): Promise<void> {
   await (typeof orderId === 'string' ? router.push({ name: 'order', params: { id: orderId } }) : router.push({ name: 'orders' }))
 }
 
+/** A transport order changed: only what is shown, so typed delivery details that are not saved yet stay. */
 function transportChanged(updated: SalesShipmentDetail): void {
-  fill(updated)
+  shipment.value = updated
+}
+
+/** Puts the addresses and contact of the order in a new form; without an answer the server fills what stays empty. */
+async function prefill(orderId: string): Promise<void> {
+  const defaults = await fetchSalesShipmentDefaults(orderId).catch(() => null)
+  if (defaults === null) return
+  Object.assign(form, {
+    pickupAddress: defaults.pickup_address,
+    deliveryAddress: defaults.delivery_address,
+    contactName: defaults.contact_name,
+    contactPhone: defaults.contact_phone,
+  })
 }
 
 onMounted(async () => {
@@ -186,6 +201,7 @@ onMounted(async () => {
     if (isNew.value) {
       const hasOwner = typeof route.query.order === 'string' || typeof route.query.quote === 'string'
       if (!hasOwner) loadError.value = 'Maak een zending vanuit een bestelling.'
+      if (typeof route.query.order === 'string') await prefill(route.query.order)
     } else {
       fill(await fetchSalesShipment(shipmentId.value))
     }
@@ -220,7 +236,7 @@ onMounted(async () => {
       v-if="submit.error.value"
       tone="error"
     >
-      {{ submit.error.value }}
+      {{ submit.fieldError('web_order_id') ?? submit.error.value }}
     </UiAlert>
     <UiAlert
       v-if="notice"
@@ -455,7 +471,7 @@ onMounted(async () => {
               >
               {{ CUSTOMER_MAIL_LABELS[mail.moment] }}
             </label>
-            <span>{{ mail.sent_at ? `Verstuurd ${formatDate(mail.sent_at.slice(0, 10))}` : '–' }}</span>
+            <span>{{ mail.sent_at ? `Verstuurd ${momentDate(mail.sent_at)}` : '–' }}</span>
           </li>
         </ul>
         <p

@@ -13,8 +13,8 @@ final class ShowQuoteController
 {
     public function __invoke(Request $request, Quote $quote, QuoteAccess $access): JsonResponse
     {
-        QuoteAccess::check($request, $quote);
+        $user = QuoteAccess::check($request, $quote);
 
-        return new JsonResponse($access->payload($quote->id));
+        return new JsonResponse($access->payload($quote->id, $user));
     }
 }

@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,9 @@ final class OrderEditor
         private readonly OrderStock $stock,
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
+        private readonly OnAccount $onAccount,
+        private readonly OrderPayments $payments,
+        private readonly OrderReservations $reservations,
     ) {}
 
     /**
@@ -149,13 +153,20 @@ final class OrderEditor
                 return $order;
             }
 
+            $totals = $this->totalsOf($order, array_values($lines), $added);
+            // What a customer adds to an order on account or a paid order is invoiced afterwards, so that needs the same
+            // permission as a new order on account (Melding: TAK-0371). Staff decide for themselves.
+            if ($actor['kind'] === self::CUSTOMER && $totals['incl_cents'] > $before && ($paid || $order->payment_method === WebOrder::ON_ACCOUNT)
+                && ! $this->onAccount->decide($order->customer_id, $totals['incl_cents'] - $before)['allowed']) {
+                throw new OrderRefused(409, 'on_account_not_allowed');
+            }
+
             $changeId = (string) Str::uuid();
             $now = now();
             $rows = [];
             foreach ($added as $line) {
                 $rows[] = [...$line, 'id' => (string) Str::uuid(), 'tenant_id' => $this->tenancy->id(), 'web_order_id' => $order->id, 'created_at' => $now, 'updated_at' => $now];
             }
-            $totals = $this->totalsOf($order, array_values($lines), $added);
             DB::table('web_order_changes')->insert([
                 'id' => $changeId,
                 'tenant_id' => $this->tenancy->id(),
@@ -182,9 +193,15 @@ final class OrderEditor
             if ($reopen) {
                 // Open again for a new round: the earlier picking and pre-pick slip belong to what was shipped already.
                 $order->forceFill(['status' => WebOrder::NEW, 'picking_started_at' => null, 'picking_started_by' => null, 'picked_at' => null, 'packing_slip_printed_at' => null]);
+                // The hold starts again for what is added; the old one passed long ago (Melding: TAK-0387).
+                $order->forceFill(['reserved_until' => $order->payment_method === WebOrder::ON_ACCOUNT ? $this->reservations->accountHoldUntil() : null, 'reservation_released_at' => null]);
             }
             $order->save();
             $this->reserve($order, $shipped);
+            // With fewer lines the deposit of the quote may cover the order.
+            if (! $paid && $order->quote_id !== null && $order->isPrepaidSale()) {
+                $this->payments->settleCovered($order);
+            }
             $this->audit->record('bestelling_gewijzigd', $actor['id'], ['order' => $order->number, 'door' => $actor['kind'], 'wijzigingen' => count($summary)]);
             // The invoicer decides: only an order with a whole-order invoice gets an additional invoice; per-shipment invoices follow the shipment.
             if (($paid || $reopen) && $rows !== []) {
@@ -236,7 +253,8 @@ final class OrderEditor
         $rate = $order->vat_shifted ? 0 : $found['vat_rate'];
         $override = $op['unit_excl_cents'] ?? null;
         $unit = $override ?? $found['unit_excl_cents'];
-        $amounts = $override === null && ! $order->vat_shifted
+        // The shop amounts only when the order counts the same way: a private customer with an order from a quote has prices excl. VAT.
+        $amounts = $override === null && ! $order->vat_shifted && $buyer->isBusiness() === $order->prices_excl
             ? ['unit_excl_cents' => $found['unit_excl_cents'], 'unit_incl_cents' => $found['unit_incl_cents'], 'line_excl_cents' => $found['line_excl_cents'], 'line_incl_cents' => $found['line_incl_cents']]
             : ManualOrders::amounts($unit, $found['qty'], $rate, $order->prices_excl);
 

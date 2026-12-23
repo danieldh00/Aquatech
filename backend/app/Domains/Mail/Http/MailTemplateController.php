@@ -8,6 +8,8 @@ use App\Domains\Mail\MailPreviewStore;
 use App\Domains\Mail\MailTemplate;
 use App\Domains\Mail\MailTemplateCatalog;
 use App\Domains\Mail\MailTexts;
+use App\Domains\Settings\CompanyProfile;
+use App\Domains\Settings\DocumentLayout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -27,7 +29,11 @@ final class MailTemplateController
     public function update(MailTemplateRequest $request, MailTexts $texts, AuditLog $audit): JsonResponse
     {
         $template = $request->template();
-        $texts->save($template['key'], $request->string('subject')->toString(), $request->string('body')->toString());
+        $text = $request->text();
+        // A part that equals the default is no own text: it keeps following the default (for Installatie the text of Handel).
+        $subject = $text['subject'] === $template['subject'] ? '' : $text['subject'];
+        $body = $text['body'] === $template['body'] ? '' : $text['body'];
+        $subject.$body === '' ? $texts->reset($template['key']) : $texts->save($template['key'], $subject, $body);
         $audit->record('mailtekst_gewijzigd', self::userId($request), ['sjabloon' => $template['key']]);
 
         return $this->view($texts);
@@ -42,12 +48,17 @@ final class MailTemplateController
         return $this->view($texts);
     }
 
-    public function preview(MailTemplateRequest $request, MailFrame $frame): JsonResponse
+    public function preview(MailTemplateRequest $request, MailFrame $frame, CompanyProfile $company): JsonResponse
     {
         $template = $request->template();
-        $values = MailTemplateCatalog::samples();
-        $subject = MailTemplate::subject($request->string('subject')->toString(), $values);
-        $html = $frame->wrap(MailTemplate::html(MailTemplate::paragraphs($request->string('body')->toString(), $values)));
+        $text = $request->text();
+        $values = MailTemplateCatalog::samples($template['key']);
+        if ($template['kind'] !== null) {
+            $values['bedrijf'] = $company->get($template['kind'])['name'];
+        }
+        $subject = MailTemplate::subject($text['subject'], $values);
+        // The logo is embedded: the preview page may load nothing from an address (its policy allows only data: images).
+        $html = $frame->render(MailTemplate::html(MailTemplate::paragraphs($text['body'], $values)), kind: $template['kind']);
         $token = Str::random(40);
         MailPreviewStore::put(self::userId($request), $token, $html);
 
@@ -58,10 +69,11 @@ final class MailTemplateController
     {
         $data = array_map(static function (array $template) use ($texts): array {
             $own = $texts->get($template['key']);
+            $text = MailTexts::fill($own ?? ['subject' => '', 'body' => ''], $template);
 
             return [
-                'key' => $template['key'], 'group' => $template['group'], 'name' => $template['name'],
-                'subject' => $own['subject'] ?? $template['subject'], 'body' => $own['body'] ?? $template['body'],
+                'key' => $template['key'], 'base' => $template['base'], 'variant' => $template['variant'], 'followsHandel' => $template['kind'] === DocumentLayout::INSTALLATION, 'group' => $template['group'], 'name' => $template['name'],
+                'subject' => $text['subject'], 'body' => $text['body'],
                 'defaultSubject' => $template['subject'], 'defaultBody' => $template['body'],
                 'custom' => $own !== null, 'required' => $template['required'],
                 'fields' => array_map(static fn (string $field): array => ['name' => $field, 'explanation' => MailTemplateCatalog::FIELDS[$field][0] ?? ''], $template['fields']),

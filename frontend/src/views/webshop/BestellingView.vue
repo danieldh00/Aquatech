@@ -3,6 +3,7 @@ import { defineAsyncComponent, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { momentDate } from '@/api/invoices'
 import {
   cancelOrder,
   fetchOrderInvoices,
@@ -25,6 +26,7 @@ import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentT
 import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const PaymentPlanCard = defineAsyncComponent(() => import('@/components/payment-plan/PaymentPlanCard.vue'))
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -42,7 +44,10 @@ import { formatCents, inputToCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
 import OrderEditBlock from './OrderEditBlock.vue'
+import OrderPrepayment from './OrderPrepayment.vue'
+import OrderReturnEntry from './OrderReturnEntry.vue'
 import OrderShipLines from './OrderShipLines.vue'
+import OrderTerms from './OrderTerms.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './web-orders.css'
 
@@ -72,10 +77,15 @@ useRecordLabel(() => order.value?.number)
 const canRefund = computed(
   () => can('verkooporders.terugbetalen') && order.value !== null && order.value.payment_method === 'online' && order.value.pay_status === 'betaald' && (refunds.value?.refundable_cents ?? 0) > 0,
 )
-const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw' && order.value.pay_status !== 'betaald')
+const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw'
+  // What was delivered must stay returnable: an order that was shipped in part is not cancelled any more.
+  && (pick.value?.shipments.length ?? 0) === 0
+  // Paid by the deposit of its quote alone: nothing to pay back.
+  && (order.value.pay_status !== 'betaald' || (order.value.source === 'offerte' && detail.value?.prepayment?.due_cents === 0)))
 
-// A work order for the installation of this order (ADR 0170): it takes the material over; one per order.
-const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && !detail.value?.work_order)
+// A work order for the installation of this order (ADR 0170): it takes the material over; one per order, a cancelled one
+// does not count (Melding: TAK-0404).
+const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && detail.value?.work_order?.cancelled !== false)
 const workOrderMaking = useSubmit()
 
 async function makeWorkOrder(): Promise<void> {
@@ -183,6 +193,8 @@ async function confirmCancel(): Promise<void> {
   if (!ok || result.order === null) return
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
+  // A cancelled order has nothing left to ship: the card Zendingen follows without a reload.
+  await loadPick(current.id)
 }
 
 // The VAT number the customer gave, checked at VIES; checking again never changes the VAT of the order.
@@ -332,6 +344,11 @@ async function confirmRefund(): Promise<void> {
     kind="order"
   />
 
+  <PaymentPlanCard
+    v-if="detail?.quote && can('offertes.inzien')"
+    :quote-id="detail.quote.id"
+  />
+
   <UiAlert
     v-if="loadError"
     tone="error"
@@ -364,6 +381,18 @@ async function confirmRefund(): Promise<void> {
             · groothandel
           </template>
         </p>
+        <p
+          v-if="detail?.ordered_as_business"
+          class="wo-muted"
+        >
+          Besteld als zakelijk, zonder bedenktijd
+        </p>
+        <OrderTerms
+          v-if="detail?.terms"
+          :key="order.id"
+          :order-id="order.id"
+          :terms="detail.terms"
+        />
         <p v-if="order.customer_id">
           <RouterLink :to="{ name: 'customer', params: { id: order.customer_id } }">
             Klantkaart
@@ -375,7 +404,7 @@ async function confirmRefund(): Promise<void> {
         >
           <span class="wo-strong">Btw-nummer van de klant</span> {{ order.vat_number }} · {{ vatCheckText(order.vat_check.status) }}
           <template v-if="order.vat_check.checked_at">
-            op {{ order.vat_check.checked_at.slice(0, 10) }}
+            op {{ momentDate(order.vat_check.checked_at) }}
           </template>
           <template v-if="order.vat_check.name">
             · {{ order.vat_check.name }}
@@ -427,6 +456,14 @@ async function confirmRefund(): Promise<void> {
           {{ STATUS_LABELS[order.status] }}
         </p>
         <p>{{ paymentLabel(order) }}</p>
+        <OrderPrepayment
+          v-if="detail?.prepayment && order.source !== 'webshop'"
+          :key="order.id"
+          :order-id="order.id"
+          :prepayment="detail.prepayment"
+          :open="order.pay_status !== 'betaald' && order.status !== 'geannuleerd'"
+          @registered="load(order.id)"
+        />
         <p v-if="detail?.work_order">
           Werkorder
           <RouterLink
@@ -438,8 +475,11 @@ async function confirmRefund(): Promise<void> {
           <template v-else>
             {{ detail.work_order.number }}
           </template>
+          <template v-if="detail.work_order.cancelled">
+            (geannuleerd)
+          </template>
         </p>
-        <template v-else-if="canPlanWork">
+        <template v-if="canPlanWork">
           <UiButton
             :busy="workOrderMaking.busy.value"
             @click="makeWorkOrder"
@@ -680,11 +720,18 @@ async function confirmRefund(): Promise<void> {
     <OrderSalesShipments
       v-if="order"
       :order-id="order.id"
+      :via-work-order="order.status === 'werkorder'"
+      :cancelled="order.status === 'geannuleerd'"
     />
 
     <SupplierOrdersBlock
       v-if="order && can('inkoop.inzien')"
       :web-order-id="order.id"
+    />
+
+    <OrderReturnEntry
+      v-if="order.status !== 'geannuleerd'"
+      :order-id="order.id"
     />
 
     <UiCard

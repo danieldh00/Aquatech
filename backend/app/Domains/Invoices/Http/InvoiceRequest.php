@@ -46,7 +46,7 @@ class InvoiceRequest extends FormRequest
             'discount_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'discount_note' => ['nullable', 'string', 'max:120'],
             'lines' => ['present', 'array', 'max:'.InvoiceBook::MAX_LINES],
-            'lines.*' => ['array:article_id,code,description,quantity,unit,unit_price_cents,vat_rate,revenue_group'],
+            'lines.*' => ['array:article_id,code,description,quantity,unit,unit_price_cents,vat_rate,revenue_group,is_deposit'],
             'lines.*.article_id' => ['nullable', 'uuid'],
             'lines.*.code' => ['nullable', 'string', 'max:40'],
             'lines.*.description' => ['required', 'string', 'max:500'],
@@ -55,6 +55,21 @@ class InvoiceRequest extends FormRequest
             'lines.*.unit_price_cents' => ['required', 'integer', 'min:-1000000000', 'max:1000000000'],
             'lines.*.vat_rate' => ['required', 'integer', Rule::in(InvoiceMath::VAT_RATES)],
             'lines.*.revenue_group' => ['nullable', Rule::in(array_keys(InvoiceMath::GROUPS))],
+            // Only kept for a line that already settles a deposit (InvoiceBook::update).
+            'lines.*.is_deposit' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * The names of the lines in an error message ("omschrijving is verplicht").
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'lines' => 'regels', 'lines.*.code' => 'artikelcode', 'lines.*.description' => 'omschrijving', 'lines.*.quantity' => 'aantal',
+            'lines.*.unit' => 'eenheid', 'lines.*.unit_price_cents' => 'prijs', 'lines.*.vat_rate' => 'btw-tarief', 'lines.*.revenue_group' => 'omzetgroep',
         ];
     }
 
@@ -81,6 +96,7 @@ class InvoiceRequest extends FormRequest
                 'unit_price_cents' => is_int($line['unit_price_cents'] ?? null) ? $line['unit_price_cents'] : 0,
                 'vat_rate' => is_int($line['vat_rate'] ?? null) ? $line['vat_rate'] : 21,
                 'revenue_group' => self::text($line['revenue_group'] ?? null) ?? 'producten',
+                'is_deposit' => (bool) ($line['is_deposit'] ?? false),
             ];
         }
         $customer = [];

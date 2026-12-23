@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1,sales-shipments', 'right:verkooporders|inkoop'])->prefix('webshop')->group(function (): void {
     Route::get('/sales-shipments', [SalesShipmentController::class, 'index'])->name('webshop.sales-shipments.index');
     Route::post('/sales-shipments', [SalesShipmentController::class, 'store'])->name('webshop.sales-shipments.store');
+    Route::get('/sales-shipments/defaults', [SalesShipmentController::class, 'defaults'])->name('webshop.sales-shipments.defaults');
     Route::get('/sales-shipments/{shipment}', [SalesShipmentController::class, 'show'])->whereUuid('shipment')->name('webshop.sales-shipments.show');
     Route::put('/sales-shipments/{shipment}', [SalesShipmentController::class, 'update'])->whereUuid('shipment')->name('webshop.sales-shipments.update');
     Route::delete('/sales-shipments/{shipment}', [SalesShipmentController::class, 'destroy'])->whereUuid('shipment')->middleware('right:verkooporders.volledig|inkoop.volledig')->name('webshop.sales-shipments.destroy');

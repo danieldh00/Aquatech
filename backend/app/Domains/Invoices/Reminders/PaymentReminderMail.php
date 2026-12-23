@@ -4,6 +4,7 @@ namespace App\Domains\Invoices\Reminders;
 
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\Pdf\InvoicePdf;
+use App\Domains\Mail\ForSalesKind;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use Throwable;
  */
 final class PaymentReminderMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use ForSalesKind, Queueable;
 
     public int $tries = 5;
 

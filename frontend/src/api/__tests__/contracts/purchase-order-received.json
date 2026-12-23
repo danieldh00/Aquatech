@@ -1,0 +1,57 @@
+{
+    "id": "00000000-0000-4000-8000-000000000000",
+    "number": "IO2026-0002",
+    "status": "ontvangen",
+    "origin": "ontvangst",
+    "supplier": {
+        "id": "00000000-0000-4000-8000-000000000000",
+        "name": "Bosta"
+    },
+    "expected_on": null,
+    "supplier_reference": "",
+    "created_at": "2026-01-01T12:00:00+00:00",
+    "ordered_at": "2026-01-01T12:00:00+00:00",
+    "closed_at": "2026-01-01T12:00:00+00:00",
+    "line_count": 1,
+    "total_cents": 1250,
+    "open_quantity": "0",
+    "web_order_id": null,
+    "delivery": null,
+    "tracking_code": "",
+    "tracking_mailed_at": null,
+    "mail_sent_at": null,
+    "mail_sent_to": "",
+    "notes": "",
+    "document": null,
+    "lines": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "article_id": "00000000-0000-4000-8000-000000000000",
+            "code": "A-1",
+            "name": "Artikel A-1",
+            "unit": "st",
+            "supplier_sku": "",
+            "supplier_product_name": "",
+            "supplier_note": "",
+            "pack": null,
+            "quantity": "2.5",
+            "received_quantity": "2.5",
+            "open_quantity": "0",
+            "unit_cost_cents": 500,
+            "amount_cents": 1250,
+            "backup": null,
+            "freight_cents": 100,
+            "cost_incl_freight_cents": 540
+        }
+    ],
+    "freight": {
+        "declared_cents": 100,
+        "note": "",
+        "layers": 1,
+        "amount_cents": 100,
+        "sources": [
+            "handmatig"
+        ],
+        "invoices": []
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles;
 
+use App\Domains\Articles\Composition\ArticleComponent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -42,6 +43,22 @@ final class ArticleDirectory
     public function ids(): array
     {
         return array_values(array_filter(Article::query()->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
+     * Weight in grams per article, also of archived or not orderable ones; articles without a weight are left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, int>
+     */
+    public function weights(array $articleIds): array
+    {
+        $weights = [];
+        foreach (Article::query()->select(['id', 'weight_grams'])->whereIn('id', $articleIds)->whereNotNull('weight_grams')->get() as $article) {
+            $weights[$article->id] = (int) $article->weight_grams;
+        }
+
+        return $weights;
     }
 
     public function exists(string $articleId): bool
@@ -227,6 +244,22 @@ final class ArticleDirectory
         }
 
         return $rows;
+    }
+
+    /**
+     * How many base units each packaging of these articles holds, also of one that is switched off meanwhile.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, array<string, int>> article id => packaging code => factor
+     */
+    public function packagingFactors(array $articleIds): array
+    {
+        $factors = [];
+        foreach ($articleIds === [] ? [] : ArticlePackaging::query()->select(['article_id', 'code', 'factor'])->whereIn('article_id', $articleIds)->get() as $packaging) {
+            $factors[$packaging->article_id][mb_strtoupper($packaging->code)] = $packaging->factor;
+        }
+
+        return $factors;
     }
 
     /**
@@ -483,6 +516,55 @@ final class ArticleDirectory
     }
 
     /**
+     * Ids by name of the articles that can be sold in this category and the ones below it; a sub-article without a category
+     * counts in that of its article group.
+     *
+     * @return list<string>
+     */
+    public function sellableIn(string $categoryId, int $limit): array
+    {
+        $wanted = CategoryScope::withChildren([$categoryId]) ?? [];
+        $query = Article::query()->where('is_group', false)->whereNull('archived_at')->whereNotNull('sale_price_cents')
+            ->where(static fn (Builder $scope): Builder => $scope->whereIn('category_id', $wanted)
+                ->orWhere(static fn (Builder $sub): Builder => $sub->whereNull('category_id')->whereIn('group_id', Article::query()->whereIn('category_id', $wanted)->select('id'))));
+
+        return array_values(array_filter($query->orderBy('name')->orderBy('code')->limit($limit)->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
+     * Per article which of $targets are in its "Past bij" list. The list is kept on the article group or a loose article, so
+     * a sub-article follows its group on both sides.
+     *
+     * @param  list<string>  $articleIds
+     * @param  list<string>  $targets
+     * @return array<string, list<string>>
+     */
+    public function fitting(array $articleIds, array $targets): array
+    {
+        if ($articleIds === [] || $targets === []) {
+            return [];
+        }
+        $groups = [];
+        foreach (Article::query()->whereIn('id', [...$articleIds, ...$targets])->get(['id', 'group_id']) as $article) {
+            $groups[$article->id] = $article->group_id ?? $article->id;
+        }
+        $links = [];
+        foreach (ArticleRelated::query()->whereIn('article_id', array_values(array_unique($groups)))->get(['article_id', 'related_id']) as $link) {
+            $links[$link->article_id][$link->related_id] = true;
+        }
+        $fits = [];
+        foreach ($articleIds as $id) {
+            foreach ($targets as $target) {
+                if (isset($groups[$id], $groups[$target], $links[$groups[$id]][$groups[$target]])) {
+                    $fits[$id][] = $target;
+                }
+            }
+        }
+
+        return $fits;
+    }
+
+    /**
      * Sets the internal transport cost per unit of an article (Melding: TAK-0007): only recorded, it changes no price.
      * Call inside the transaction of the caller.
      */
@@ -498,7 +580,9 @@ final class ArticleDirectory
     public function setCostPrice(string $id, int $cents, ?string $actorId, string $source): void
     {
         $old = Article::query()->whereKey($id)->value('cost_price_cents');
+        // The cost price of a composed product is the sum of its parts (Melding: TAK-0373), never a typed price.
         $changed = Article::query()->whereKey($id)->where('is_group', false)
+            ->whereNotIn('id', ArticleComponent::query()->select('article_id'))
             ->where(fn (Builder $other) => $other->whereNull('cost_price_cents')->orWhere('cost_price_cents', '<>', $cents))
             ->update(['cost_price_cents' => $cents]);
         if ($changed > 0) {

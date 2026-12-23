@@ -5,14 +5,15 @@ namespace App\Domains\Dashboard;
 use App\Domains\Settings\Modules;
 use App\Domains\Stock\StockDirectory;
 use App\Models\User;
+use App\Support\LocalDay;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, new webshop orders, unsent deposit invoices,
- * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the right and the module of its own
- * screen; only tasks with at least one open point are returned, with at most five lines each.
+ * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the module of its own screen and
+ * the right to carry it out (not only to look); only tasks with at least one open point are returned, with at most five lines each.
  */
 final class OpenTasks
 {
@@ -31,10 +32,10 @@ final class OpenTasks
             return [];
         }
         $tasks = [];
-        if ($user->hasRight('planning.inzien') && $this->modules->isOn('planning')) {
+        if ($user->hasRight('planning.bewerken') && $this->modules->isOn('planning')) {
             $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'open');
             $tasks[] = $this->task('in-te-plannen', 'Werkorders in te plannen', $query, '/planning', ['id', 'number', 'customer_name', 'title', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.LocalDay::of(Cells::text($row, 'created_at')), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('gegevens.nacalculatie') && $this->modules->isOn('werkorders') && $this->modules->isOn('nacalculatie')) {
             // Material only leaves stock with a final nacalculatie (ADR 0170), so a finished work order without one is open work.
@@ -43,13 +44,13 @@ final class OpenTasks
             $tasks[] = $this->task('nacalculatie', 'Nacalculaties definitief maken', $query, '/werkorders?status=gereed', ['id', 'number', 'customer_name', 'title'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : Cells::text($row, 'title')), 'meta' => 'Voorraad nog niet afgeboekt', 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('verkooporders.inzien') && $this->modules->isOn('webshop')) {
+        if ($user->hasRight('verkooporders.bewerken') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');
             $amounts = $user->hasRight('gegevens.projectbedragen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => LocalDay::of(Cells::text($row, 'created_at')).($amounts ? ' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro' : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('facturen.inzien') && $this->modules->isOn('webshop')) {
+        if ($user->hasRight('facturen.bewerken') && $this->modules->isOn('webshop')) {
             // Orders on account (paid orders are invoiced at payment, so they are skipped) with a shipment older than 30 days that was never invoiced for real: still a concept or no invoice at all (TAK-0045).
             $query = $this->base('web_orders')->where('status', '!=', 'geannuleerd')->whereNull('paid_at')->whereExists(function (Builder $shipment): void {
                 $shipment->selectRaw('1')->from('web_order_shipments as s')->whereColumn('s.web_order_id', 'web_orders.id')->where('s.tenant_id', $this->tenancy->id())
@@ -62,24 +63,32 @@ final class OpenTasks
                     });
             });
             $tasks[] = $this->task('nog-niet-gefactureerd', 'Geleverd, nog niet gefactureerd', $query, '/bestellingen', ['id', 'number', 'name', 'updated_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.substr(Cells::text($row, 'updated_at'), 0, 10), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.LocalDay::of(Cells::text($row, 'updated_at')), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('facturen.inzien') && $this->modules->isOn('facturen')) {
+        if ($user->hasRight('facturen.bewerken') && $this->modules->isOn('facturen')) {
+            // Invoices of an instalment that wait for a check before they go to the customer (ADR 0176).
+            $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'concept')->where(fn (Builder $either): Builder => $either->whereNotNull('deposit->instalment_id')
+                ->orWhere(fn (Builder $final): Builder => $final->where('source', '!=', 'meerwerk')->whereIn('quote_id', $this->base('quote_instalments')->select('quote_id'))));
+            $tasks[] = $this->task('termijn-controleren', 'Termijnfacturen controleren en versturen', $query, '/facturen', ['id', 'customer_name', 'reference'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'reference').' · '.Cells::text($row, 'customer_name'), 'meta' => 'Staat klaar als concept', 'route' => '/facturen/'.Cells::text($row, 'id')]);
             // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
             $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'definitief')->whereNotNull('deposit')
                 ->whereNull('sent_at')->whereNull('paid_at')->whereNull('credited_at');
             $tasks[] = $this->task('aanbetaling-versturen', 'Aanbetalingsfacturen versturen', $query, '/facturen', ['id', 'number', 'customer_name', 'send_error'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => Cells::text($row, 'send_error') !== '' ? Cells::text($row, 'send_error') : 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('inkoop.inzien') && $this->modules->isOn('voorraad')) {
+        if ($user->hasRight('inkoop.bewerken') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.LocalDay::of(Cells::text($row, 'created_at')), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
         }
-        if ($user->hasRight('artikelen.inzien') && $this->modules->isOn('voorraad')) {
+        if ($user->hasRight('artikelen.bewerken') && $this->modules->isOn('voorraad')) {
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);
-            $noSupplier = $this->base('articles')->whereIn('id', $this->stock->belowMinimumWithoutSupplier()->select('levels.article_id'));
-            $tasks[] = $this->task('zonder-leverancier', 'Artikelen onder het minimum zonder voorkeursleverancier', $noSupplier, '/artikelen/voorraad?show=zonder-leverancier', [], null);
+            if ($user->hasRight('gegevens.inkoopprijzen')) {
+                // Choosing the supplier of an article also asks for the right to purchase prices.
+                $noSupplier = $this->base('articles')->whereIn('id', $this->stock->belowMinimumWithoutSupplier()->select('levels.article_id'));
+                $tasks[] = $this->task('zonder-leverancier', 'Artikelen onder het minimum zonder voorkeursleverancier', $noSupplier, '/artikelen/voorraad?show=zonder-leverancier', [], null);
+            }
             $tasks[] = $this->task('zonder-categorie', 'Artikelen zonder categorie indelen', $withoutCategory, '/artikelen/overzicht', [], null);
         }
 

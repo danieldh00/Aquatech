@@ -1,6 +1,8 @@
 import type * as z from 'zod/mini'
 
-import { ApiContractError, ApiError, errorFromResponse } from './errors'
+import { preloadGeneration } from '@/preload-generation'
+
+import { ApiContractError, ApiError, errorFromResponse, PASSWORD_CHANGE_REQUIRED } from './errors'
 
 /**
  * Small JSON client for the Laravel API on the same origin.
@@ -56,9 +58,10 @@ export interface NoContentRequestOptions extends BaseRequestOptions {
  * Why the API refused a request for session reasons:
  * - `unauthenticated`: 401 outside `/api/me`, login, the 2FA challenge and logout (session expired);
  * - `two-factor-required`: 403 with code `two_factor_required` (2FA not set up yet, ADR 0013);
- * - `customer-account`: 403 with code `customer_account` (a webshop customer never uses the app, TAK-0170).
+ * - `customer-account`: 403 with code `customer_account` (a webshop customer never uses the app, TAK-0170);
+ * - `password-change-required`: 403 with code `password_change_required` (first choose an own password, TAK-0066).
  */
-export type AuthFailure = 'unauthenticated' | 'two-factor-required' | 'customer-account'
+export type AuthFailure = 'unauthenticated' | 'two-factor-required' | 'customer-account' | 'password-change-required'
 
 export interface ApiClientDeps {
   fetcher?: typeof fetch
@@ -75,13 +78,30 @@ export const UPDATE_USER_MESSAGE = 'Update bezig. Probeer het zo opnieuw.'
 
 /**
  * True when a response comes from the gap of an update: the proxy has no app behind it (an HTML error page) or answers with a
- * page instead of JSON (the single-page fallback). A 2xx JSON body is never the gap.
+ * page instead of JSON (the single-page fallback). A 2xx JSON body is never the gap, and neither is a 4xx page: that is
+ * the proxy refusing this request, such as a file that is too large (413).
  */
 function isUpdateGap(response: Response): boolean {
   // The proxy's gap pages are HTML; the API itself answers JSON, also for its own 502/503/504 (an integration failed).
-  return (response.headers.get('Content-Type') ?? '').includes('text/html')
+  const refused = response.status >= 400 && response.status < 500
+  return !refused && (response.headers.get('Content-Type') ?? '').includes('text/html')
 }
 
+
+/**
+ * The most the server takes in one request (`client_max_body_size` in ops/docker/web/laravel-fastcgi.conf). A larger one is
+ * not sent: the server refuses it halfway, and over HTTP/3 the browser then keeps waiting instead of getting the 413.
+ * 16 KB stays free for what the browser puts around the parts of a form.
+ */
+const MAX_BODY_BYTES = 12 * 1024 * 1024 - 16 * 1024
+
+/** The size of a body in bytes: the files of a form, or the text of a JSON body (a photo travels in it as base64). */
+function sizeOf(body: FormData | string): number {
+  if (typeof body === 'string') return new Blob([body]).size
+  let size = 0
+  for (const value of body.values()) size += typeof value === 'string' ? sizeOf(value) : value.size
+  return size
+}
 
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_ENDPOINT = '/sanctum/csrf-cookie'
@@ -98,6 +118,13 @@ export function readCookie(cookies: string, name: string): string | null {
     }
   }
   return null
+}
+
+/** Same-origin paths only: the CSRF header and session cookie must never reach another origin. */
+function assertSameOrigin(path: string): void {
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
+  }
 }
 
 /** Network failures (backend down, DNS, offline) become an ApiError; aborts pass through untouched. */
@@ -130,17 +157,28 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   /** Routes where a 401 is an expected answer (wrong password/code, already signed out), not an expired session. */
   const expected401 = new Set(['/api/me', '/api/auth/login', '/api/auth/two-factor-challenge', '/api/auth/logout'])
 
+  /** The codes of a 403 that is about the session, not about this one action. */
+  const refusals = new Map<unknown, AuthFailure>([
+    ['two_factor_required', 'two-factor-required'],
+    ['customer_account', 'customer-account'],
+    [PASSWORD_CHANGE_REQUIRED, 'password-change-required'],
+  ])
+
   function authFailureOf(path: string, status: number, payload: unknown): AuthFailure | null {
     if (status === 401 && !expected401.has(path)) {
       return 'unauthenticated'
     }
-    if (status === 403 && typeof payload === 'object' && payload !== null && 'code' in payload && payload.code === 'two_factor_required') {
-      return 'two-factor-required'
-    }
-    if (status === 403 && typeof payload === 'object' && payload !== null && 'code' in payload && payload.code === 'customer_account') {
-      return 'customer-account'
+    if (status === 403 && typeof payload === 'object' && payload !== null && 'code' in payload) {
+      return refusals.get(payload.code) ?? null
     }
     return null
+  }
+
+  /** The error for a refused request; a refusal that is about the session is reported first. */
+  function refusal(path: string, status: number, payload: unknown): ApiError {
+    const failure = authFailureOf(path, status, payload)
+    if (failure !== null) onAuthFailure?.(failure)
+    return errorFromResponse(path, status, payload)
   }
 
   // Concurrent requests share one in-flight cookie refresh, so Laravel does not rotate the token repeatedly.
@@ -167,6 +205,11 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   }
 
   async function send(path: string, method: HttpMethod, body: unknown, signal: AbortSignal | undefined, refreshCsrf: boolean, extraHeaders?: Record<string, string>): Promise<Response> {
+    const upload = body instanceof FormData
+    // A Blob is a raw piece of a file (a backup upload in pieces): sent as it is.
+    const raw = body instanceof Blob
+    const payload = body === undefined ? undefined : upload || raw ? body : JSON.stringify(body)
+    if (payload !== undefined && !(payload instanceof Blob) && sizeOf(payload) > MAX_BODY_BYTES) throw errorFromResponse(path, 413, undefined)
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
@@ -175,9 +218,6 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     if (method !== 'GET') {
       headers['X-XSRF-TOKEN'] = await ensureCsrfToken(refreshCsrf)
     }
-    const upload = body instanceof FormData
-    // A Blob is a raw piece of a file (a backup upload in pieces): sent as it is.
-    const raw = body instanceof Blob
     if (raw) {
       headers['Content-Type'] = 'application/octet-stream'
     } else if (body !== undefined && !upload) {
@@ -187,39 +227,37 @@ export function createApiClient(deps: ApiClientDeps = {}) {
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : upload || raw ? body : JSON.stringify(body),
+      body: payload,
       signal,
     })
   }
 
   // Responses of GET requests the router started before the screen's code arrived (ADR 0014). The screen's own
-  // request takes the waiting response instead of asking again; unused entries expire.
-  const early = new Map<string, { response: Promise<Response>; at: number }>()
+  // request takes the waiting response instead of asking again; unused entries expire, and all of them when the session ends.
+  const early = new Map<string, { response: Promise<Response>; at: number; generation: number }>()
   const EARLY_TTL_MS = 10_000
+  const isFresh = (entry: { at: number; generation: number }): boolean => entry.generation === preloadGeneration() && Date.now() - entry.at < EARLY_TTL_MS
 
   /** Starts a GET for a screen's first data, to be taken by the first `request` for the same path. Never throws. */
   function prefetch(path: string): void {
     const waiting = early.get(path)
-    if (waiting !== undefined && Date.now() - waiting.at < EARLY_TTL_MS) return
+    if (waiting !== undefined && isFresh(waiting)) return
     const response = send(path, 'GET', undefined, undefined, false)
     response.catch(() => undefined)
-    early.set(path, { response, at: Date.now() })
+    early.set(path, { response, at: Date.now(), generation: preloadGeneration() })
   }
 
   function takeEarly(path: string): Promise<Response> | null {
     const waiting = early.get(path)
     if (waiting === undefined) return null
     early.delete(path)
-    return Date.now() - waiting.at < EARLY_TTL_MS ? waiting.response : null
+    return isFresh(waiting) ? waiting.response : null
   }
 
   function request(path: string, options?: NoContentRequestOptions): Promise<void>
   function request<T>(path: string, options: RequestOptions<T>): Promise<T>
   async function request<T>(path: string, options: RequestOptions<T> | NoContentRequestOptions = {}): Promise<T | undefined> {
-    // Same-origin paths only: the CSRF header and session cookie must never reach another origin.
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-      throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
-    }
+    assertSameOrigin(path)
     const method = options.method ?? 'GET'
     const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
     lazySchema?.catch(() => undefined)
@@ -242,9 +280,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
 
     const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
     if (!response.ok) {
-      const failure = authFailureOf(path, response.status, payload)
-      if (failure !== null) onAuthFailure?.(failure)
-      throw errorFromResponse(path, response.status, payload)
+      throw refusal(path, response.status, payload)
     }
     if (options.schema === undefined) {
       return undefined
@@ -262,22 +298,18 @@ export function createApiClient(deps: ApiClientDeps = {}) {
    * the server makes on request (a shipping label); it carries the CSRF header like any other write, and may carry a
    * JSON `body` (the labels to print).
    */
-  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>, body?: unknown): Promise<{ blob: Blob; filename: string }> {
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-      throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
-    }
+  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>, body?: unknown): Promise<{ blob: Blob; filename: string; headers: Headers }> {
+    assertSameOrigin(path)
     let response = await send(path, method, body, signal, false, headers)
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, body, signal, true, headers)
     }
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => undefined)
-      const failure = authFailureOf(path, response.status, payload)
-      if (failure !== null) onAuthFailure?.(failure)
-      throw errorFromResponse(path, response.status, payload)
+      throw refusal(path, response.status, payload)
     }
     const named = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')
-    return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx' }
+    return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx', headers: response.headers }
   }
 
   return { request, download, prefetch, setAuthFailureHandler }

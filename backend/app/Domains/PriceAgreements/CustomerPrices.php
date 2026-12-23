@@ -18,9 +18,10 @@ final class CustomerPrices
      * Price excluding VAT per article id.
      *
      * @param  list<array{id: string, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, no_customer_discount: bool}>  $articles
+     * @param  bool  $withSurcharge  false for a Handel quote: the installation surcharge does not count there
      * @return array<string, int>
      */
-    public function forArticles(?string $customerId, array $articles, string $today): array
+    public function forArticles(?string $customerId, array $articles, string $today, bool $withSurcharge = true): array
     {
         $customer = $customerId === null ? null : Customer::query()->select(['id', 'customer_group', 'price_group_id'])
             ->whereKey($customerId)->whereNull('anonymized_at')->whereNull('archived_at')->first();
@@ -32,7 +33,7 @@ final class CustomerPrices
         foreach ($articles as $article) {
             $gross = $article['sale_price_cents'];
             $prices[$article['id']] = $rules === null ? $gross
-                : $rules->resolve($article['id'], $article['category_id'], $article['no_customer_discount'], $article['business_price_cents'])->settle($gross)['price_cents'];
+                : $rules->resolve($article['id'], $article['category_id'], $article['no_customer_discount'], $article['business_price_cents'], $withSurcharge)->settle($gross)['price_cents'];
         }
 
         return $prices;

@@ -3,12 +3,15 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\LatePaymentMail;
+use App\Domains\Webshop\Orders\ManualOrders;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
+use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -21,6 +24,7 @@ use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Mail\MailManager;
@@ -56,6 +60,9 @@ final class ShopOrdersTest extends TestCase
     /** When true, Mollie answers a POST with a server error. */
     private bool $mollieDown = false;
 
+    /** When true, Mollie answers a question about a payment (GET) with a server error. */
+    private bool $mollieSilent = false;
+
     /** Payments created so far: each POST gets its own id (tr_test1234, tr_test1235, ...). */
     private int $molliePayments = 0;
 
@@ -68,7 +75,7 @@ final class ShopOrdersTest extends TestCase
         $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
         app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
         Http::fake(function (ClientRequest $request) {
-            if ($request->method() === 'POST' && $this->mollieDown) {
+            if ($request->method() === 'POST' ? $this->mollieDown : $this->mollieSilent) {
                 return Http::response(['status' => 503, 'title' => 'Service Unavailable'], 503);
             }
             if ($request->method() === 'POST') {
@@ -172,28 +179,23 @@ final class ShopOrdersTest extends TestCase
             ->assertJsonPath('order.number', 'WEB-'.now('Europe/Amsterdam')->year.'-0002');
     }
 
-    public function test_the_payment_options_decide_who_pays_how(): void
+    public function test_only_a_customer_with_permission_orders_on_account(): void
     {
         $this->shopArticle('SPR-1', 1000);
         $headers = $this->shopHeaders();
-        $private = $this->customer('particulier');
-        $business = $this->customer('zakelijk', ['company_name' => 'Jardin BV', 'email' => 'jardin@example.nl']);
-        $options = app(PaymentOptions::class);
+        $business = $this->customer('zakelijk', ['company_name' => 'Jardin BV', 'email' => 'jardin@example.nl', 'on_account_allowed' => false]);
+        $allowed = $this->customer('zakelijk', ['company_name' => 'Groen BV', 'email' => 'groen@example.nl']);
+        $place = fn (Customer $customer, string $method) => $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => $method]), ShopCustomerSession::headers($headers, $customer->id));
 
-        $options->save(['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $private->id))
-            ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $business->id))->assertCreated();
+        $place($business, 'rekening')->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed')->assertJsonPath('reason', 'not_enabled');
+        $place($business, 'online')->assertCreated();
+        $place($allowed, 'rekening')->assertCreated();
 
-        $options->save(['online' => true, 'on_account' => 'nooit', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $business->id))
-            ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
-
-        // Online payment switched off: no online order, and on account works again for the customer the setting allows.
-        $options->save(['online' => false, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), ShopCustomerSession::headers($headers, $private->id))
-            ->assertConflict()->assertJsonPath('code', 'payment_unavailable');
-        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), ShopCustomerSession::headers($headers, $private->id))->assertCreated();
+        // Online payment switched off never opens on account for somebody else.
+        app(PaymentOptions::class)->save(['online' => false, 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
+        $place($business, 'online')->assertConflict()->assertJsonPath('code', 'payment_unavailable');
+        $place($business, 'rekening')->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
+        $place($allowed, 'rekening')->assertCreated();
     }
 
     public function test_guest_pays_online_and_online_needs_a_provider(): void
@@ -624,5 +626,115 @@ final class ShopOrdersTest extends TestCase
 
         $this->getJson('/api/shop/orders/'.$id, ShopCustomerSession::headers($headers, $customer->id))->assertNotFound();
         $this->getJson('/api/shop/account/orders', ShopCustomerSession::headers($headers, $customer->id))->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_the_webhook_asks_mollie_to_call_again_when_the_payment_could_not_be_checked(): void
+    {
+        [$id, $guest] = $this->orderWithPayment();
+        $this->mollieStatus = 'paid';
+        $this->mollieSilent = true;
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertStatus(503);
+        // The customer who comes back sees the order as it is.
+        $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'open');
+
+        $this->mollieSilent = false;
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->assertSame('betaald', WebOrder::query()->whereKey($id)->value('pay_status'));
+    }
+
+    /**
+     * Melding: TAK-0387. The webhook and the returning customer check the same payment at once. The second check runs as
+     * soon as the first one has changed the payment row and nothing holds it back: with the row and the order in one
+     * transaction that is after the first check is completely done.
+     */
+    public function test_two_checks_at_the_same_moment_never_refund_the_only_payment(): void
+    {
+        $gateway = new FakeRefundGateway;
+        $this->app->instance(RefundGateway::class, $gateway);
+        [$id] = $this->orderWithPayment();
+        $this->mollieStatus = 'paid';
+        $order = WebOrder::query()->findOrFail($id);
+        $outside = DB::transactionLevel();
+        $second = 0;
+        $locked = false;
+        DB::listen(function (QueryExecuted $query) use ($order, $outside, &$second, &$locked): void {
+            $locked = $locked || (str_contains($query->sql, 'from "web_orders"') && str_contains($query->sql, 'for update'));
+            if ($second > 0 || ! str_starts_with($query->sql, 'update "web_order_payments"')) {
+                return;
+            }
+            $second++;
+            $this->assertTrue($locked, 'The order is locked before the payment row changes.');
+            if (DB::transactionLevel() === $outside) {
+                app(OrderPayments::class)->sync($order);
+            } else {
+                DB::afterCommit(fn () => app(OrderPayments::class)->sync($order));
+            }
+        });
+        app(OrderPayments::class)->sync($order);
+
+        $this->assertSame(1, $second);
+        $this->assertSame('betaald', WebOrder::query()->whereKey($id)->value('pay_status'));
+        $this->assertSame(0, WebOrderRefund::query()->count());
+        $this->assertSame(0, $gateway->creates);
+    }
+
+    public function test_a_crash_while_a_late_payment_is_handled_never_loses_its_refund(): void
+    {
+        $this->mailOn();
+        $gateway = new FakeRefundGateway;
+        $this->app->instance(RefundGateway::class, $gateway);
+        [$id] = $this->orderWithPayment();
+        DB::table('web_orders')->where('id', $id)->update(['status' => WebOrder::CANCELLED]);
+        $this->mollieStatus = 'paid';
+        $crash = true;
+        DB::listen(function (QueryExecuted $query) use (&$crash): void {
+            if ($crash && str_starts_with($query->sql, 'insert into "web_order_refunds"')) {
+                $crash = false;
+
+                throw new \RuntimeException('the process stops here');
+            }
+        });
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertServerError();
+        $this->assertSame('open', WebOrderPayment::query()->value('status'));
+        Mail::assertNotQueued(LatePaymentMail::class);
+
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->assertSame(1, WebOrderRefund::query()->where('web_order_id', $id)->count());
+        $this->assertSame(1, $gateway->creates);
+        Mail::assertQueued(LatePaymentMail::class, 1);
+    }
+
+    public function test_a_double_payment_sends_back_that_payment_and_not_the_one_that_paid_the_order(): void
+    {
+        $this->app->instance(RefundGateway::class, new FakeRefundGateway);
+        [$id, $guest] = $this->orderWithPayment();
+        $this->mollieStatus = 'failed';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
+        $this->mollieStatus = 'paid';
+        // The second attempt pays the order, the first one turns out paid later.
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1235'])->assertOk();
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->assertSame('tr_test1234', WebOrderRefund::query()->sole()->provider_payment_id);
+    }
+
+    public function test_the_vat_of_a_business_order_is_the_same_in_the_mail_the_pdf_and_the_total(): void
+    {
+        $this->mailOn();
+        foreach (['A-1', 'A-2', 'A-3'] as $code) {
+            $this->shopArticle($code, 102);
+        }
+        $body = $this->order(['customer_id' => $this->customer('zakelijk')->id, 'payment_method' => 'rekening', 'shipping_excl_cents' => 0,
+            'lines' => [['code' => 'A-1', 'qty' => 1], ['code' => 'A-2', 'qty' => 1], ['code' => 'A-3', 'qty' => 1]]]);
+        $this->postJson('/api/shop/orders', $body, ShopCustomerSession::forBody($this->shopHeaders(), $body))->assertCreated();
+        $order = WebOrder::query()->sole();
+        $this->assertSame([306, 64, 370], [$order->excl_cents, $order->vat_cents, $order->total_incl_cents]);
+
+        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => str_contains(implode("\n", $mail->paragraphs), '0,64') && ! str_contains(implode("\n", $mail->paragraphs), '0,63'));
+        $rows = ManualOrders::vatRows($order, array_values($order->lines->all()));
+        $this->assertSame([['rate' => 21, 'excl_cents' => 306, 'vat_cents' => 64]], $rows);
+        // An order whose total was the sum of its lines keeps rows that add up to it.
+        $order->forceFill(['vat_cents' => 63, 'total_incl_cents' => 369]);
+        $this->assertSame([['rate' => 21, 'excl_cents' => 306, 'vat_cents' => 63]], ManualOrders::vatRows($order, array_values($order->lines->all())));
     }
 }

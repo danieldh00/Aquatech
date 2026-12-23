@@ -136,10 +136,15 @@ final class AccountPageModel
      *
      * @param  Input  $input  The page inputs.
      * @param  array<string, string>|null  $link  The fields of the link from the mail, or null.
+     * @param  bool  $expired  The link no longer works: the page says so and offers a new one instead of the form.
      * @return array<string, mixed>
      */
-    public static function reset(array $input, ?array $link): array
+    public static function reset(array $input, ?array $link, bool $expired = false): array
     {
+        if ($expired) {
+            return self::form($input, 'Nieuw wachtwoord', 'Nieuw wachtwoord kiezen', ['kind' => 'reset', 'error' => JsValue::string(__('webshop.reset_invalid')), 'done' => false, 'expired' => true, 'link' => null]);
+        }
+
         return self::form($input, 'Nieuw wachtwoord', 'Nieuw wachtwoord kiezen', ['kind' => 'reset', 'error' => '', 'done' => false, 'expired' => false, 'link' => self::linkFields($link)], $link !== null ? '' : 'account-link.js');
     }
 
@@ -312,11 +317,13 @@ final class AccountPageModel
             'page' => [
                 'kind' => 'quote', 'notice' => self::notice(self::QUOTE_NOTICES, $notice), 'number' => JsValue::string($quote['number'] ?? null), 'status' => self::label($quote['shop_status'] ?? null),
                 'validUntil' => JsValue::truthy($quote['valid_until'] ?? null) ? self::dayOf($quote['valid_until']) : '', 'reference' => self::orEmpty($quote['reference'] ?? null), 'title' => self::orEmpty($quote['title'] ?? null),
-                'deliveryAddress' => self::orEmpty($quote['delivery_address'] ?? null), 'intro' => self::orEmpty($quote['intro'] ?? null),
+                'deliveryAddress' => self::orEmpty($quote['delivery_address'] ?? null), 'workAddress' => ($quote['kind'] ?? null) === 'installatie', 'intro' => self::orEmpty($quote['intro'] ?? null),
+                ...(is_array($quote['terms_file'] ?? null) ? ['termsFile' => true] : []),
                 'lines' => array_map(static fn (array $line): array => [
                     'description' => JsValue::string($line['description'] ?? null), 'code' => self::orEmpty($line['code'] ?? null),
                     'quantity' => JsValue::string($line['quantity'] ?? null).' '.self::orEmpty($line['unit'] ?? null),
                     'unit' => self::centsText($line['unit_price_cents'] ?? null), 'amount' => self::centsText($line['amount_cents'] ?? null),
+                    'contents' => array_map(static fn (array $row): string => implode(' ', array_filter([str_replace('.', ',', JsValue::string($row['quantity'] ?? null)), self::orEmpty($row['unit'] ?? null), self::orEmpty($row['name'] ?? null)], static fn (string $part): bool => $part !== '')), self::items($line['contents'] ?? null)),
                 ], $lines),
                 'excl' => ShopPrices::format(self::cents($quote['excl_cents'] ?? null) / 100), 'vat' => ShopPrices::format(self::cents($quote['vat_cents'] ?? null) / 100), 'total' => ShopPrices::format(self::cents($quote['total_cents'] ?? null) / 100),
                 'canRespond' => JsValue::truthy($quote['can_respond'] ?? null), 'version' => self::orEmpty($quote['version'] ?? null),

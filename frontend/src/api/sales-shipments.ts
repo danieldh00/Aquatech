@@ -101,6 +101,9 @@ const transportOrderSchema = z.object({
   notes: z.string(),
   mail_sent_at: textOrNull,
   mail_sent_to: z.string(),
+  carrier_booked: z.optional(z.boolean()),
+  /** Booked at GO! and GO! still takes a cancellation; after that only a phone call helps. */
+  carrier_cancellable: z.optional(z.boolean()),
 })
 export type SalesTransportOrder = z.infer<typeof transportOrderSchema>
 
@@ -156,6 +159,13 @@ export async function fetchSalesShipments(owner: { webOrderId?: string; quoteId?
   return (await client.request(`/api/webshop/sales-shipments?${query.toString()}`, { schema: listSchema })).shipments
 }
 
+const defaultsSchema = z.object({ pickup_address: z.string(), delivery_address: z.string(), contact_name: z.string(), contact_phone: sensitiveText() })
+
+/** What a new shipment of this order starts with: our loading address, and the delivery address and contact of the order. */
+export function fetchSalesShipmentDefaults(webOrderId: string, client: ApiClient = api): Promise<z.infer<typeof defaultsSchema>> {
+  return client.request(`/api/webshop/sales-shipments/defaults?web_order_id=${encodeURIComponent(webOrderId)}`, { schema: defaultsSchema })
+}
+
 export function fetchSalesShipment(id: string, client: ApiClient = api): Promise<SalesShipmentDetail> {
   return client.request(path(id), { schema: detailSchema })
 }
@@ -177,6 +187,8 @@ export interface SalesTransportInput {
   supplier_id?: string
   kind?: 'opdracht' | 'prijsaanvraag'
   status?: 'geannuleerd'
+  /** Confirms that GO! was called, for an order GO! no longer cancels itself. */
+  carrier_called?: boolean
   service?: string
   amount_cents?: number
   invoiced_cents?: number | null

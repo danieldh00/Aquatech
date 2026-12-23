@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { fetchReminderSettings, saveReminderSettings, type ReminderSettings, type ReminderStep } from '@/api/invoices'
+import { QUOTE_KIND_OPTIONS, type QuoteKind } from '@/api/quote-installation'
+import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -22,6 +24,7 @@ const loadError = ref<string | null>(null)
 const saved = ref(false)
 const stopAfter = ref('90')
 const steps = ref<(Omit<ReminderStep, 'days'> & { days: string })[]>([])
+const kind = ref<QuoteKind>('handel')
 const submit = useSubmit()
 
 const waitsFor = computed(() => {
@@ -61,7 +64,7 @@ async function save(): Promise<void> {
     fill(
       await saveReminderSettings({
         stop_after_days: whole(stopAfter.value),
-        steps: steps.value.map((step) => ({ key: step.key, enabled: step.enabled, days: whole(step.days), subject: step.subject, text: step.text })),
+        steps: steps.value.map((step) => ({ key: step.key, enabled: step.enabled, days: whole(step.days), subject: step.subject, text: step.text, installation_subject: step.installation_subject, installation_text: step.installation_text })),
       }),
     )
   })
@@ -100,6 +103,11 @@ async function save(): Promise<void> {
         Herinneringen opgeslagen.
       </UiAlert>
 
+      <ChoiceSwitch
+        v-model="kind"
+        label="Teksten voor"
+        :options="QUOTE_KIND_OPTIONS"
+      />
       <div
         v-for="(step, index) in steps"
         :key="step.key"
@@ -127,31 +135,61 @@ async function save(): Promise<void> {
               :disabled="!step.enabled"
             />
           </UiField>
-          <UiField
-            v-slot="{ id, describedBy, invalid }"
-            label="Onderwerp"
-            :error="submit.fieldError(`steps.${index}.subject`)"
-          >
-            <UiInput
-              :id="id"
-              v-model="step.subject"
-              :described-by="describedBy"
-              :invalid="invalid"
-              :disabled="!step.enabled"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Tekst"
-            :hint="`Invulvelden: ${placeholders}.`"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="step.text"
-              :described-by="describedBy"
-              :rows="6"
-            />
-          </UiField>
+          <template v-if="kind === 'handel'">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Onderwerp"
+              :error="submit.fieldError(`steps.${index}.subject`)"
+            >
+              <UiInput
+                :id="id"
+                v-model="step.subject"
+                :described-by="describedBy"
+                :invalid="invalid"
+                :disabled="!step.enabled"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst"
+              :hint="`Invulvelden: ${placeholders}.`"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="step.text"
+                :described-by="describedBy"
+                :rows="6"
+              />
+            </UiField>
+          </template>
+          <template v-else>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Onderwerp"
+              hint="Leeg = het onderwerp van Handel."
+              :error="submit.fieldError(`steps.${index}.installation_subject`)"
+            >
+              <UiInput
+                :id="id"
+                v-model="step.installation_subject"
+                :described-by="describedBy"
+                :invalid="invalid"
+                :disabled="!step.enabled"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Tekst"
+              :hint="`Leeg = de tekst van Handel. Invulvelden: ${placeholders}.`"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="step.installation_text"
+                :described-by="describedBy"
+                :rows="6"
+              />
+            </UiField>
+          </template>
         </UiFormGrid>
       </div>
 

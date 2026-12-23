@@ -25,6 +25,20 @@ final class CheckoutView
     public const string ORDER_KEY = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
     /**
+     * The delivery country a checkout is drawn for: the asked one when the shop delivers there, else the first one.
+     *
+     * @param  Shipping  $config  The shipping settings.
+     * @param  array<string, string>  $input  The form or query: country (or land).
+     */
+    public static function country(array $config, array $input): string
+    {
+        $asked = strtoupper(($input['country'] ?? '') !== '' ? $input['country'] : ($input['land'] ?? ''));
+        $codes = array_column(ShippingQuote::countries($config), 'code');
+
+        return in_array($asked, $codes, true) ? $asked : ($codes[0] ?? 'NL');
+    }
+
+    /**
      * The country, method and totals of a checkout.
      *
      * @param  CheckoutCart  $cart  The priced cart.
@@ -35,10 +49,7 @@ final class CheckoutView
      */
     public static function choice(array $cart, array $config, array $input, string $approvedVatNumber): array
     {
-        $countries = ShippingQuote::countries($config);
-        $asked = strtoupper(($input['country'] ?? '') !== '' ? $input['country'] : ($input['land'] ?? ''));
-        $codes = array_column($countries, 'code');
-        $country = in_array($asked, $codes, true) ? $asked : ($codes[0] ?? 'NL');
+        $country = self::country($config, $input);
         $quote = ShippingQuote::quote($cart, $config, $country);
         $method = ShippingQuote::defaultMethod($quote['options'], $input['shippingMethod'] ?? '');
         $vatNumber = CheckoutTotals::normalizeVat($input['vatNumber'] ?? '');
@@ -60,9 +71,10 @@ final class CheckoutView
      * @param  Choice  $choice  The country, method and totals.
      * @param  list<string>  $paymentOptions  The payment methods this visitor may choose.
      * @param  array{values: array<string, string>, error: string, analytics: bool}|null  $form  On a re-render: the filled-in values, the error and whether the page measures.
+     * @param  string  $paymentNote  Why ordering on account or paying is not possible now, else ''.
      * @return array<mixed> The view model.
      */
-    public static function apply(array $model, array $cart, array $choice, array $paymentOptions, ?array $form = null): array
+    public static function apply(array $model, array $cart, array $choice, array $paymentOptions, ?array $form = null, string $paymentNote = ''): array
     {
         $page = is_array($model['page'] ?? null) ? $model['page'] : [];
         if (($page['kind'] ?? null) !== 'checkout') {
@@ -100,6 +112,9 @@ final class CheckoutView
             'trust' => [...$trust, 'leadText' => $chosen !== null ? self::leadOf($chosen) : '', 'freeFrom' => 0, 'business' => $business, 'online' => $online],
         ];
         $page['payment'] = ['options' => $paymentOptions, 'selected' => $paymentOptions[0] ?? ''];
+        if ($paymentNote !== '') {
+            $page['payment']['note'] = $paymentNote;
+        }
         $page['submit'] = count($paymentOptions) === 1 && $paymentOptions[0] === 'online' ? 'Bestellen en betalen' : 'Bestelling plaatsen';
         if ($form !== null) {
             $page = self::withValues($page, $form['values'], $paymentOptions, $countries);
@@ -142,8 +157,11 @@ final class CheckoutView
             $page['dropship'] = ['on' => ($values['dropshipping'] ?? '') === 'ja', 'proofEmail' => $text('dropshipProofEmail')];
         }
         $asked = $values['paymentMethod'] ?? '';
-        $page['payment'] = ['options' => $paymentOptions, 'selected' => in_array($asked, $paymentOptions, true) ? $asked : ($paymentOptions[0] ?? '')];
+        $page['payment'] = [...(is_array($page['payment'] ?? null) ? $page['payment'] : []), 'options' => $paymentOptions, 'selected' => in_array($asked, $paymentOptions, true) ? $asked : ($paymentOptions[0] ?? '')];
         $page['terms'] = ($values['terms'] ?? '') === 'ja';
+        if (($values['businessOrder'] ?? '') === 'ja') {
+            $page['businessOrder'] = true;
+        }
         if (preg_match(self::ORDER_KEY, $values['orderKey'] ?? '') === 1) {
             $page['orderKey'] = $values['orderKey'];
         }

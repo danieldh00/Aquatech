@@ -3,6 +3,8 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
@@ -10,6 +12,7 @@ use App\Domains\Webshop\Orders\OrderSlips;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -152,6 +155,7 @@ final class ShopFormsTest extends TestCase
     /** An open order on account of the session's customer; returns its id. */
     private function order(string $session): string
     {
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', [
             'customer_id' => null, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
@@ -229,6 +233,24 @@ final class ShopFormsTest extends TestCase
         // A concept quote is not shown to the customer.
         DB::table('quotes')->where('id', $id)->update(['status' => 'concept']);
         $this->send('/account/offertes/'.$id.'/offerte.pdf', 'GET', [], ['aquatech_shopsessie='.$session])->assertNotFound();
+    }
+
+    public function test_the_owner_downloads_the_terms_of_the_quote_and_nobody_else_does(): void
+    {
+        $session = $this->account('jan@example.nl');
+        $id = $this->sentQuote($session);
+        $url = '/account/offertes/'.$id.'/voorwaarden.pdf';
+        $login = ['aquatech_shopsessie='.$session];
+
+        $this->send($url, 'GET', [], $login)->assertNotFound();
+        foreach (Quote::KINDS as $kind => $label) {
+            app(QuoteTermsFiles::class)->store($kind, 'voorwaarden.pdf', '%PDF-1.4 '.$label, User::factory()->admin()->create()->id);
+        }
+        $pdf = $this->send($url, 'GET', [], $login)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringStartsWith('%PDF-1.4', (string) $pdf->getContent());
+
+        $this->send($url, 'GET')->assertStatus(303)->assertHeader('Location', '../../../inloggen/');
+        $this->send($url, 'GET', [], ['aquatech_shopsessie='.$this->account('piet@example.nl')])->assertNotFound();
     }
 
     public function test_a_quote_is_accepted_once_with_terms_and_a_readable_address(): void

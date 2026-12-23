@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoices\Reminders;
 
+use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Settings;
 
 /**
@@ -10,7 +11,7 @@ use App\Domains\Settings\Settings;
  * goes, and its subject and text; the days rise strictly with at least a week in between, and after `stop_after_days`
  * nothing is mailed automatically. Defaults and texts follow the old app (payment-reminders.js, mail-layout.js).
  *
- * @phpstan-type Step array{key: string, title: string, enabled: bool, days: int, subject: string, text: string}
+ * @phpstan-type Step array{key: string, title: string, enabled: bool, days: int, subject: string, text: string, installation_subject: string, installation_text: string}
  * @phpstan-type ReminderSettings array{stop_after_days: int, steps: list<Step>}
  */
 final class PaymentReminderSettings
@@ -100,21 +101,42 @@ final class PaymentReminderSettings
             $asked = is_int($source['days'] ?? null) ? $source['days'] : 0;
             $days = min(self::MAX_STOP_DAYS - 1, max($previous + self::MIN_STEP_GAP_DAYS, $asked > 0 ? $asked : $default['days']));
             $previous = $days;
-            $subject = trim(str_replace(["\r", "\n"], ' ', self::text($source['subject'] ?? null, 200)));
-            $text = trim(str_replace("\r", '', self::text($source['text'] ?? null, 4000)));
+            $line = static fn (string $field): string => trim(str_replace(["\r", "\n"], ' ', self::text($source[$field] ?? null, 200)));
+            $body = static fn (string $field): string => trim(str_replace("\r", '', self::text($source[$field] ?? null, 4000)));
+            $subject = $line('subject') ?: $default['subject'];
+            $text = $body('text') ?: $default['text'];
             $steps[] = [
                 'key' => $key,
                 'title' => $default['title'],
                 'enabled' => array_key_exists('enabled', $source) ? $source['enabled'] === true : $default['enabled'],
                 'days' => $days,
-                'subject' => $subject !== '' ? $subject : $default['subject'],
-                'text' => $text !== '' ? $text : $default['text'],
+                'subject' => $subject,
+                'text' => $text,
+                // Empty = the Handel text above; the same text is no own text (Melding: TAK-0406).
+                'installation_subject' => $line('installation_subject') === $subject ? '' : $line('installation_subject'),
+                'installation_text' => $body('installation_text') === $text ? '' : $body('installation_text'),
             ];
         }
         $asked = is_int($raw['stop_after_days'] ?? null) ? $raw['stop_after_days'] : 0;
         $stop = min(self::MAX_STOP_DAYS, max($previous + 1, $asked > 0 ? $asked : max(self::DEFAULT_STOP_DAYS, $previous + 1)));
 
         return ['stop_after_days' => $stop, 'steps' => $steps];
+    }
+
+    /**
+     * The subject and text of a step for a kind of sale.
+     *
+     * @param  Step  $step
+     * @return array{subject: string, text: string}
+     */
+    public static function mail(array $step, string $kind): array
+    {
+        $own = $kind === DocumentLayout::INSTALLATION;
+
+        return [
+            'subject' => $own && $step['installation_subject'] !== '' ? $step['installation_subject'] : $step['subject'],
+            'text' => $own && $step['installation_text'] !== '' ? $step['installation_text'] : $step['text'],
+        ];
     }
 
     private static function text(mixed $value, int $length): string

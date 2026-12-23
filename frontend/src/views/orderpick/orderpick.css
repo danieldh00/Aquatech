@@ -304,6 +304,12 @@
   cursor: pointer;
 }
 
+/* A row to fill in: no status mark, the name takes the free width and the quantity a small fixed one. */
+.op-row--entry {
+  grid-template-columns: minmax(0, 1fr) 7rem auto;
+  cursor: default;
+}
+
 .op-row:disabled {
   cursor: default;
   opacity: 0.65;
@@ -420,6 +426,23 @@
   .op-actions-block > :nth-child(n+3) {
     grid-column: auto;
   }
+}
+
+/* On a phone the name gets its own line above the quantity. */
+@media (max-width: 600px) {
+  .op-row--entry {
+    grid-template-columns: 7rem auto;
+    justify-content: space-between;
+  }
+
+  .op-row--entry > .op-row-main {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The waiting work stands between the head (or the tabs) and the content of every screen. */
+.op-queue {
+  margin-bottom: 16px;
 }
 
 /* A muted line under the head of a list screen. */

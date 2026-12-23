@@ -566,4 +566,45 @@ final class BackupsTest extends TestCase
             return Http::response(['error' => 'onbekend adres in de test: '.$url], 500);
         });
     }
+
+    public function test_a_file_that_is_gone_from_drive_is_uploaded_again(): void
+    {
+        $this->connect();
+        $this->dump('aquatech-20261212-031500.dump.enc', 'nieuw');
+        $this->fakeGoogle();
+        app(DriveBackup::class)->sync('handmatig');
+
+        // Another folder or account, or removed by hand: Drive no longer has it although this app remembers the upload.
+        $this->drive = [];
+        $this->uploads = [];
+        app(DriveBackup::class)->sync('handmatig');
+
+        $this->assertSame(['aquatech-20261212-031500.dump.enc', 'aquatech-20261212-031500.dump.enc.hmac'], $this->uploads);
+        $this->assertCount(1, app(DriveSettings::class)->state()['uploaded']);
+    }
+
+    public function test_a_drive_folder_too_large_to_list_fails_instead_of_uploading_all_again(): void
+    {
+        $this->connect();
+        $this->dump('aquatech-20261212-031500.dump.enc', 'nieuw');
+        $pages = 0;
+        Http::fake(function (Request $request) use (&$pages) {
+            if ($request->url() === DriveClient::TOKEN) {
+                return Http::response(['access_token' => 'access-1', 'expires_in' => 3600]);
+            }
+            if (str_contains(urldecode($request->url()), 'in parents and trashed=false') && ! str_contains(urldecode($request->url()), 'mimeType')) {
+                $pages++;
+
+                return Http::response(['files' => [], 'nextPageToken' => 'meer']);
+            }
+
+            return Http::response(['id' => 'map-1', 'trashed' => false, 'files' => [['id' => 'map-1']]]);
+        });
+
+        $result = app(DriveBackup::class)->sync('handmatig');
+
+        $this->assertSame('too_many_files', $result['code'] ?? null);
+        $this->assertSame(200, $pages);
+        $this->assertSame([], $result['uploaded']);
+    }
 }

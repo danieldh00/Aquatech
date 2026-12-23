@@ -137,6 +137,34 @@ final class ArticleLinksTest extends TestCase
         $this->postJson('/api/articles', $this->articleInput(['code' => 'X', 'ean' => '4006381333931']))->assertUnprocessable()->assertJsonValidationErrors('ean');
     }
 
+    public function test_packagings_keep_their_prices_on_a_code_change_without_the_right_for_prices(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+        $uri = "/api/articles/{$article}/packagings";
+        $row = static fn (string $code, ?string $id = null, ?int $cents = null): array => [
+            'id' => $id, 'code' => $code, 'name' => $code, 'factor' => 10, 'audience' => 'iedereen', 'sale_price_cents' => $cents, 'business_price_cents' => $cents,
+        ];
+        $box = $this->putJson($uri, ['packagings' => [$row('DOOS', null, 2500), $row('ZAK', null, 900)]])->assertOk()->json('packagings.0.id');
+        $this->assertIsString($box);
+
+        $this->actingAs(User::factory()->withRights('artikelen.inzien', 'artikelen.bewerken')->create());
+        // The renamed box keeps its prices, a new packaging under the old code gets none, and a row without id matches on code.
+        $this->putJson($uri, ['packagings' => [$row('DOOS', null, 1), $row('DOOS10', $box, 1), $row('ZAK', null, 1)]])->assertOk();
+        $prices = static fn (): array => ArticlePackaging::query()->orderBy('sort')->get()
+            ->map(static fn (ArticlePackaging $packaging): array => [$packaging->code, $packaging->sale_price_cents, $packaging->business_price_cents])->all();
+        $this->assertSame([['DOOS', null, null], ['DOOS10', 2500, 2500], ['ZAK', 900, 900]], $prices());
+
+        // An id from before another save falls back to the code.
+        $this->putJson($uri, ['packagings' => [$row('DOOS10', $box)]])->assertOk();
+        $this->assertSame([['DOOS10', 2500, 2500]], $prices());
+        // Codes that are equal as numbers are still different codes.
+        ArticlePackaging::query()->update(['code' => '010']);
+        $this->putJson($uri, ['packagings' => [$row('10')]])->assertOk();
+        $this->assertSame([['10', null, null]], $prices());
+        $this->putJson($uri, ['packagings' => [$row('DOOS10', 'geen-uuid')]])->assertUnprocessable()->assertJsonValidationErrors('packagings.0.id');
+    }
+
     public function test_packagings_show_derived_stock_and_cost_and_a_long_code_fits(): void
     {
         $this->actingAs(User::factory()->admin()->create());

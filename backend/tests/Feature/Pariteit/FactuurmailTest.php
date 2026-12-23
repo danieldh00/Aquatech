@@ -5,6 +5,7 @@ namespace Tests\Feature\Pariteit;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -29,6 +30,8 @@ final class FactuurmailTest extends TestCase
         /** @var list<MailCase> $cases */
         $cases = $decoded['cases'] ?? [];
         $this->assertNotEmpty($cases);
+        // The old app knew one name; since ADR 0175 Handel can have its own.
+        app(Settings::class)->set('documentLayout', ['companyName' => '']);
         foreach ($cases as $index => $case) {
             // Fresh instances per case: a settings object reads the stored values once.
             $settings = app(InvoiceSettings::class);

@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -101,6 +102,7 @@ final class ShopWholesaleNativePageTest extends TestCase
     private function order(string $email): string
     {
         $customer = Customer::query()->where('email', $email)->firstOrFail();
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $id = $this->postJson('/api/shop/orders', [
             'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => $email,
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
@@ -157,5 +159,24 @@ final class ShopWholesaleNativePageTest extends TestCase
         $this->visit('/groothandel/', $this->account('piet@example.nl', false))->assertNotFound();
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => false]);
         $this->visit('/groothandel/', $this->account('kees@example.nl'))->assertNotFound();
+    }
+
+    public function test_the_last_five_orders_that_were_not_cancelled_with_their_dutch_day(): void
+    {
+        $login = $this->account('jan@example.nl');
+        $orders = [];
+        foreach (range(1, 7) as $day) {
+            $orders[$day] = $this->order('jan@example.nl');
+            // 23:30 UTC is half past midnight in the Netherlands: the next day.
+            WebOrder::query()->whereKey($orders[$day])->update(['created_at' => "2026-01-0{$day} 23:30:00+00"]);
+        }
+        WebOrder::query()->whereKey([$orders[7], $orders[5]])->update(['status' => 'geannuleerd']);
+
+        $this->visit('/groothandel/', $login)->assertOk();
+
+        $recent = data_get(self::drawn()['model'], 'page.recent');
+        $this->assertIsArray($recent);
+        $this->assertSame([$orders[6], $orders[4], $orders[3], $orders[2], $orders[1]], array_column($recent, 'id'));
+        $this->assertSame('07-01-2026', data_get($recent, '0.date'));
     }
 }

@@ -3,9 +3,11 @@
 namespace App\Domains\WorkOrders;
 
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -18,7 +20,9 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Document from WorkOrderData
  * @phpstan-import-type OrderForWorkOrder from OrderSource
  *
- * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>}
+ * @phpstan-type QuotePost array{id: string, kind: string, situation: string, situation_text: string, normal_minutes: int, expected_minutes: int, reason: string, materials: list<array{article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note: string|null, prefab?: bool}>, costs: list<array{description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int}>, work: list<string>}
+ * @phpstan-type QuoteJob array{days: int, travel: array<string, int>, crew: list<array<string, mixed>>}
+ * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, prefab?: bool, post?: QuotePost|null}>, job?: QuoteJob|null, workshop_minutes?: int|null}
  * @phpstan-type Input array{title?: string, customer?: array<string, string>, customer_id?: string|null, assignee_id?: string|null, status?: string, planned_date?: string|null, start_time?: string|null, end_time?: string|null, days?: int, crew?: string, instructions?: string, site_notes?: string, internal_note?: string, data?: array<array-key, mixed>, revision?: int|null}
  */
 final class WorkOrderBook
@@ -62,7 +66,7 @@ final class WorkOrderBook
 
         return DB::transaction(function () use ($quote, $input, $actor, $ownerId, $order): WorkOrder {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-quote:'.$quote['id']]);
-            if (WorkOrder::query()->where('quote_id', $quote['id'])->whereNull('deleted_at')->exists()) {
+            if (WorkOrder::live()->where('quote_id', $quote['id'])->exists()) {
                 throw WorkOrderRefused::because('has_work_order');
             }
             $customer = $quote['customer'];
@@ -74,7 +78,8 @@ final class WorkOrderBook
                 'internal_note' => mb_substr((string) ($quote['internal_note'] ?? ''), 0, 2000),
             ]);
             $workOrder->customer = self::cleanCustomer($customer);
-            $workOrder->data = WorkOrderData::clean(['steps' => self::stepsFromQuote($quote['lines']), 'materials' => self::materialsFromQuote($quote['lines'])]);
+            $workOrder->data = WorkOrderData::clean([...InstallationWork::fromQuote($quote), 'steps' => self::stepsFromQuote($quote['lines']), 'materials' => self::materialsFromQuote($quote['lines'])]);
+            $workOrder->days = max(1, min(20, $quote['job']['days'] ?? 1));
 
             return $this->insert($workOrder, $input, $actor);
         });
@@ -121,13 +126,30 @@ final class WorkOrderBook
     }
 
     /**
-     * The live work order of a sales order, or of the quote the order came from.
+     * The live work order of a sales order, or of the quote the order came from; a cancelled one does not count, so the
+     * order can get a new one (Melding: TAK-0404).
      */
     public function ofOrder(string $orderId, ?string $quoteId): ?WorkOrder
     {
-        return WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNull('deleted_at')
+        return self::forOrder(WorkOrder::live(), $orderId, $quoteId);
+    }
+
+    /**
+     * The work order the screen of a sales order names: the live one, else the last cancelled one.
+     */
+    public function shownWithOrder(string $orderId, ?string $quoteId): ?WorkOrder
+    {
+        return $this->ofOrder($orderId, $quoteId) ?? self::forOrder(WorkOrder::query()->whereNull('deleted_at')->where('status', WorkOrder::CANCELLED), $orderId, $quoteId);
+    }
+
+    /**
+     * @param  Builder<WorkOrder>  $query
+     */
+    private static function forOrder(Builder $query, string $orderId, ?string $quoteId): ?WorkOrder
+    {
+        return $query->select(WorkOrder::COLUMNS)
             ->where(static fn ($query) => $query->where('web_order_id', $orderId)->when($quoteId !== null, static fn ($query) => $query->orWhere('quote_id', $quoteId)))
-            ->orderByRaw('(web_order_id is null)')->first();
+            ->orderByRaw('(web_order_id is null)')->orderByDesc('created_at')->first();
     }
 
     /**
@@ -169,7 +191,7 @@ final class WorkOrderBook
                 unset($input['planned_date'], $input['start_time'], $input['end_time'], $input['days'], $input['assignee_id']);
             }
             if (isset($input['data'])) {
-                $input['data'] = self::keepProtected($locked->data, $input['data'], $canPrice);
+                $input['data'] = self::keepProtected($locked->data, $input['data'], $canPrice, $actor);
             }
             $before = self::planningOf($locked);
             $status = $locked->status;
@@ -244,17 +266,8 @@ final class WorkOrderBook
             if ($row === null || ($row->data[self::PURGED] ?? false) === true) {
                 throw WorkOrderRefused::because('not_found');
             }
-            if ($row->quote_id !== null && WorkOrder::query()->where('quote_id', $row->quote_id)->whereNull('deleted_at')->exists()) {
-                throw WorkOrderRefused::because('has_work_order');
-            }
-            if ($row->web_order_id !== null) {
-                // Same lock as fromOrder(): a new work order of this order at the same moment waits.
-                DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$row->web_order_id]);
-            }
-            if ($row->web_order_id !== null && WorkOrder::query()->where('web_order_id', $row->web_order_id)->whereNull('deleted_at')->exists()) {
-                throw WorkOrderRefused::because('has_work_order', 'Van deze bestelling is al een werkorder.');
-            }
             if ($row->status !== WorkOrder::CANCELLED) {
+                $this->refuseSecond($row);
                 $this->takeOrder($row);
             }
             $row->deleted_at = null;
@@ -262,6 +275,35 @@ final class WorkOrderBook
             $this->stock->sync($row);
 
             return $this->fresh($row->id);
+        });
+    }
+
+    /**
+     * After a work order came back from a backup (ADR 0156): the backup says who had the material of the sales order then, the order
+     * itself what is true now. Only one of the two may hold it, so the work order takes it again when it can, and an order
+     * whose work order does not hold it (any more) is new again. Then the reservations follow.
+     */
+    public function reconcileRestored(string $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            $row = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($id)->lockForUpdate()->first();
+            if ($row === null) {
+                return;
+            }
+            $orderId = $row->web_order_id;
+            $live = $row->deleted_at === null && $row->status !== WorkOrder::CANCELLED;
+            if ($orderId !== null && $live && $row->order_material && ! $this->orders->handedOver($orderId)) {
+                $this->takeOrder($row);
+            } elseif ($orderId !== null && ! ($live && $row->order_material)) {
+                $row->order_material = false;
+                // What was booked off or invoiced is delivered; and another work order can hold the material of this order meanwhile.
+                if (! WorkOrderInvoicer::invoiced($row) && $this->stock->bookedOff($id) === [] && ! WorkOrder::live()->whereKeyNot($id)->where('web_order_id', $orderId)->exists()) {
+                    $this->stock->release($row);
+                    $this->orders->takeBack($orderId);
+                }
+            }
+            $row->save();
+            $this->stock->sync($row);
         });
     }
 
@@ -310,6 +352,10 @@ final class WorkOrderBook
             $row->data = [self::PURGED => true];
             $row->share_hash = null;
             $row->share_token = null;
+            $row->shared_at = null;
+            $row->viewed_at = null;
+            $row->sent_at = null;
+            $row->sent_to = null;
             $row->appointment = [];
             $row->save();
             $this->stock->sync($row);
@@ -351,14 +397,16 @@ final class WorkOrderBook
     }
 
     /**
-     * What the screen may not change on its own: which lines came from the order, and prices the user cannot see.
+     * What the screen may not change on its own: which lines came from the order, prices the user cannot see, and what comes
+     * from the installation posts of the quote.
      *
      * @param  array<string, mixed>  $stored
      * @param  array<array-key, mixed>  $data
      * @return array<array-key, mixed>
      */
-    private static function keepProtected(array $stored, array $data, bool $canPrice): array
+    private static function keepProtected(array $stored, array $data, bool $canPrice, ?User $actor): array
     {
+        $data = InstallationWork::keep(WorkOrderData::clean($stored), $data, $actor === null || $actor->hasRight('beheer'), ! SensitiveData::hides(SensitiveData::COSTING, $actor));
         if (! $canPrice) {
             unset($data['other_costs']);
         }
@@ -401,7 +449,35 @@ final class WorkOrderBook
             throw WorkOrderRefused::because('costing_final');
         }
         if ($before === WorkOrder::CANCELLED) {
+            $this->refuseSecond($workOrder);
             $this->takeOrder($workOrder);
+        }
+        $empty = $workOrder->status === WorkOrder::DONE ? InstallationWork::withoutMaterial(WorkOrderData::clean($workOrder->data)) : [];
+        if ($empty !== []) {
+            throw WorkOrderRefused::because('post_without_material', 'Nog geen materiaal ingevuld bij: '.implode(', ', $empty).'. Vul het in, of laat de Beheerder "geen materiaal" aanvinken.');
+        }
+    }
+
+    /**
+     * Before a cancelled or deleted work order comes back: its quote or sales order may have a new one meanwhile. The same
+     * locks as fromQuote() and fromOrder(), so a work order that is made at the same moment waits.
+     *
+     * @throws WorkOrderRefused
+     */
+    private function refuseSecond(WorkOrder $workOrder): void
+    {
+        $others = static fn (): Builder => WorkOrder::live()->whereKeyNot($workOrder->id);
+        if ($workOrder->web_order_id !== null) {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$workOrder->web_order_id]);
+            if ($others()->where('web_order_id', $workOrder->web_order_id)->exists()) {
+                throw WorkOrderRefused::because('has_work_order', 'Van deze bestelling is al een andere werkorder.');
+            }
+        }
+        if ($workOrder->quote_id !== null) {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-quote:'.$workOrder->quote_id]);
+            if ($others()->where('quote_id', $workOrder->quote_id)->exists()) {
+                throw WorkOrderRefused::because('has_work_order');
+            }
         }
     }
 
@@ -531,7 +607,7 @@ final class WorkOrderBook
     private function insert(WorkOrder $workOrder, array $input, ?User $actor): WorkOrder
     {
         if (isset($input['data'])) {
-            $input['data'] = self::keepProtected($workOrder->data, $input['data'], true);
+            $input['data'] = self::keepProtected($workOrder->data, $input['data'], true, $actor);
             if ($workOrder->order_material && is_array($input['data']['materials'] ?? null)) {
                 $input['data']['materials'] = [...WorkOrderData::clean($workOrder->data)['materials'], ...$input['data']['materials']];
             }
@@ -613,14 +689,14 @@ final class WorkOrderBook
     /**
      * Steps from the labour lines of a quote, in the order of the site, with fixed preparation and close-out steps.
      *
-     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>  $lines
+     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, post?: QuotePost|null}>  $lines
      * @return list<array<string, mixed>>
      */
     public static function stepsFromQuote(array $lines): array
     {
         $labour = [];
         foreach ($lines as $index => $line) {
-            if ($line['section'] === 'arbeid') {
+            if ($line['section'] === 'arbeid' || ($line['post'] ?? null) !== null) {
                 $labour[] = ['line' => $line, 'index' => $index, 'rank' => self::rank($line['description'])];
             }
         }
@@ -639,6 +715,15 @@ final class WorkOrderBook
         foreach ($labour as $item) {
             $line = $item['line'];
             $hours = preg_match('/^u(ur|ren)?$/i', trim((string) $line['unit'])) === 1 ? $line['quantity_hundredths'] / 100 : 0;
+            $post = $line['post'] ?? null;
+            if ($post !== null) {
+                $steps[] = [
+                    'id' => $id(), 'phase' => 'uitvoering', 'title' => $line['description'] !== '' ? $line['description'] : 'Werkzaamheden', 'hours' => $post['expected_minutes'] / 6000,
+                    'details' => implode("\n", array_filter([trim($post['situation'].' '.$post['situation_text']), ...$post['work']], static fn (string $text): bool => $text !== '')), 'post_id' => $post['id'],
+                ];
+
+                continue;
+            }
             $steps[] = ['id' => $id(), 'phase' => $item['rank'] === 9.0 ? 'oplevering' : 'uitvoering', 'title' => $line['description'] !== '' ? $line['description'] : 'Werkzaamheden', 'hours' => $hours];
         }
         if (array_filter($labour, static fn (array $item): bool => $item['rank'] === 9.0) === []) {
@@ -650,17 +735,19 @@ final class WorkOrderBook
     }
 
     /**
-     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>  $lines
+     * @param  list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, post?: QuotePost|null}>  $lines
      * @return list<array<string, mixed>>
      */
     public static function materialsFromQuote(array $lines): array
     {
         $materials = [];
         foreach ($lines as $line) {
-            if ($line['section'] === 'materiaal') {
+            $post = $line['post'] ?? null;
+            foreach ($line['section'] === 'materiaal' ? [$line] : $post['materials'] ?? [] as $material) {
                 $materials[] = [
-                    'id' => 'm'.(count($materials) + 1), 'article_id' => $line['article_id'], 'code' => $line['code'] ?? '', 'description' => $line['description'],
-                    'quantity_hundredths' => $line['quantity_hundredths'], 'unit' => $line['unit'] ?? '', 'picked' => false,
+                    'id' => 'm'.(count($materials) + 1), 'article_id' => $material['article_id'], 'code' => $material['code'] ?? '', 'description' => $material['description'],
+                    'quantity_hundredths' => $material['quantity_hundredths'], 'unit' => $material['unit'] ?? '', 'picked' => false,
+                    'post_id' => $post['id'] ?? '', 'note' => $material['note'] ?? '', 'prefab' => $material['prefab'] ?? false,
                 ];
             }
         }

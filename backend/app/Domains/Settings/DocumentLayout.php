@@ -3,9 +3,10 @@
 namespace App\Domains\Settings;
 
 /**
- * Layout of the PDF documents (Beheer > Documentopmaak): logo, header style, colours, font and footer, one setting
- * `documentLayout` per organisation. Taken over from hub/backend/src/verkoop/document-layout.js; the PDF engine that
- * draws it comes in wave 3, so there is no preview yet.
+ * Layout of the PDF documents (Beheer > Documentopmaak): logo, header style, colours, font, footer and company block,
+ * one per kind of sale (ADR 0175): Handel in the setting `documentLayout`, Installatie in `documentLayoutInstallation`.
+ * Until Installatie is saved for the first time it is a copy of Handel under its own name. A document without a kind
+ * (purchase order, count sheet) takes the layout of Handel with the general company details.
  */
 final class DocumentLayout
 {
@@ -23,6 +24,21 @@ final class DocumentLayout
 
     public const int FOOTER_MAX = 200;
 
+    public const string TRADE = 'handel';
+
+    public const string INSTALLATION = 'installatie';
+
+    public const array KINDS = [self::TRADE, self::INSTALLATION];
+
+    /** The name of the company block until it is saved for the first time. */
+    public const array NAMES = [self::TRADE => 'Aquatech Nederland', self::INSTALLATION => 'AquaTechService'];
+
+    /** The company block: field => [maximum length, field of the company details it replaces]. Empty = the general company details. */
+    public const array COMPANY_FIELDS = [
+        'companyName' => [200, 'name'], 'companyWebsite' => [200, 'website'], 'companyEmail' => [200, 'email'],
+        'companyPhone' => [40, 'phone'], 'companyAddress' => [400, 'address'], 'companyIban' => [40, 'iban'],
+    ];
+
     /** The layout the documents always had: the AquaTech logo in a coloured band. */
     public const array DEFAULTS = [
         'logoMode' => 'default',
@@ -37,6 +53,12 @@ final class DocumentLayout
         'footerCompanyInfo' => true,
         'footerText' => '',
         'pageNumbers' => true,
+        'companyName' => '',
+        'companyWebsite' => '',
+        'companyEmail' => '',
+        'companyPhone' => '',
+        'companyAddress' => '',
+        'companyIban' => '',
     ];
 
     public function __construct(private readonly Settings $settings) {}
@@ -46,11 +68,16 @@ final class DocumentLayout
      *
      * @return array<string, bool|int|string>
      */
-    public function get(): array
+    public function get(?string $kind = null): array
     {
         $stored = $this->settings->array('documentLayout');
+        if ($kind === self::INSTALLATION) {
+            $own = $this->settings->array('documentLayoutInstallation');
+            // The company block is never copied: the documents of Installatie would carry the name of Handel.
+            $stored = $own !== [] ? $own : array_diff_key($stored, self::COMPANY_FIELDS);
+        }
         $layout = [];
-        foreach (self::DEFAULTS as $field => $default) {
+        foreach (self::defaults($kind) as $field => $default) {
             $value = $stored[$field] ?? null;
             $layout[$field] = get_debug_type($value) === get_debug_type($default) && (is_bool($value) || is_int($value) || is_string($value)) ? $value : $default;
         }
@@ -59,13 +86,52 @@ final class DocumentLayout
     }
 
     /**
+     * The standard layout of a kind: the same look, each with its own name.
+     *
+     * @return array<string, bool|int|string>
+     */
+    public static function defaults(?string $kind = null): array
+    {
+        return [...self::DEFAULTS, 'companyName' => self::NAMES[$kind ?? self::TRADE] ?? ''];
+    }
+
+    /**
+     * The company details that a kind of sale has of its own, under the names of the general ones; without a kind none.
+     *
+     * @return array<string, string>
+     */
+    public function company(?string $kind): array
+    {
+        return $kind === null ? [] : self::companyOf($this->get($kind));
+    }
+
+    /**
+     * The filled fields of the company block of a layout, under the names of the general company details.
+     *
+     * @param  array<string, bool|int|string>  $layout
+     * @return array<string, string>
+     */
+    public static function companyOf(array $layout): array
+    {
+        $own = [];
+        foreach (self::COMPANY_FIELDS as $field => [, $name]) {
+            $value = trim((string) $layout[$field]);
+            if ($value !== '') {
+                $own[$name] = $value;
+            }
+        }
+
+        return $own;
+    }
+
+    /**
      * Stores a layout that was validated before.
      *
      * @param  array<string, bool|int|string>  $layout
      */
-    public function save(array $layout): void
+    public function save(array $layout, string $kind = self::TRADE): void
     {
-        $this->settings->set('documentLayout', array_intersect_key($layout, self::DEFAULTS));
+        $this->settings->set($kind === self::INSTALLATION ? 'documentLayoutInstallation' : 'documentLayout', array_intersect_key($layout, self::DEFAULTS));
     }
 
     /**

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { fetchStaff, fetchWorkOrders, scheduleWorkOrder, type StaffMember, type WorkOrderItem } from '@/api/workorders'
+import { fetchStaff, fetchWorkOrders, scheduleWorkOrder, workDays, type StaffMember, type WorkOrderItem } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -36,13 +36,16 @@ const failure = ref('')
 const from = computed(() => (mode.value === 'dag' ? anchor.value : weekStart(anchor.value)))
 const to = computed(() => (mode.value === 'dag' ? anchor.value : addDays(from.value, 6)))
 
-/** The days of the period with their work orders; a work order that started earlier shows on the first day. */
+/**
+ * The days of the period with their work orders, each on its first work day in the period. The API also answers with orders
+ * that started up to 30 days earlier, because they may take several days; one that is over does not show.
+ */
 const days = computed(() => {
   const list: { date: string; items: WorkOrderItem[] }[] = []
   for (let date = from.value; date <= to.value; date = addDays(date, 1)) list.push({ date, items: [] })
   for (const order of orders.value) {
     if (order.status === 'geannuleerd' || order.planned_date === null) continue
-    const date = order.planned_date < from.value ? from.value : order.planned_date
+    const date = workDays(order.planned_date, order.days).find((day) => day >= from.value)
     list.find((day) => day.date === date)?.items.push(order)
   }
   for (const day of list) day.items.sort((left, right) => (left.start_time ?? '99').localeCompare(right.start_time ?? '99'))
@@ -50,16 +53,22 @@ const days = computed(() => {
   return list.filter((day, index) => mode.value === 'dag' || index < 5 || day.items.length > 0)
 })
 
+// Only the answer of the newest request counts, so quick browsing never shows the work of another day.
+let requestNumber = 0
+
 async function load(): Promise<void> {
+  const current = ++requestNumber
   try {
     const [page, open] = await Promise.all([
       fetchWorkOrders({ from: from.value, to: to.value, perPage: 500 }),
       mayPlan.value ? fetchWorkOrders({ unplanned: true, perPage: 100 }) : Promise.resolve(null),
     ])
+    if (current !== requestNumber) return
     orders.value = page.data
     unplanned.value = open?.data ?? []
     failure.value = ''
   } catch (error) {
+    if (current !== requestNumber) return
     failure.value = error instanceof ApiError ? error.userMessage : 'De planning kon niet worden geladen.'
   }
   loaded.value = true

@@ -1,0 +1,15 @@
+{
+    "id": "00000000-0000-4000-8000-000000000000",
+    "number": "VT2026-01",
+    "kind": "tussentijds",
+    "status": "tellen",
+    "reference_date": "2026-01-01",
+    "frozen_at": "2026-01-01T12:00:00+00:00",
+    "locations": [],
+    "threshold_cents": 5000,
+    "threshold_pct": 10,
+    "note": "",
+    "created_by": "Beheerder",
+    "closed_at": null,
+    "closed_by": ""
+}

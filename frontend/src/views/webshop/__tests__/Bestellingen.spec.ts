@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { fakeApi, owner, signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { ordersPath } from '@/api/webshop'
 import { refreshSession, resetSessionForTests } from '@/session'
 import { saveFile } from '@/utils/save-file'
@@ -70,7 +70,9 @@ async function router(path: string): Promise<Router> {
       { path: '/bestellingen/zoektermen', name: 'webshop-search-misses', component: empty },
       { path: '/bestellingen/funnel', name: 'webshop-funnel', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
+      { path: '/zendingen/:id', name: 'shipment', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
+      { path: '/werkorders/:id', name: 'workorder', component: empty },
     ],
   })
   await instance.push(path)
@@ -157,6 +159,89 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Geannuleerd op')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
+  })
+
+  it('offers nothing to ship any more once the order is cancelled (Melding: TAK-0425)', async () => {
+    await signIn()
+    const pickOrder = {
+      id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
+      lines: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000b1', code: 'SPR-1', name: 'Sproeier', unit: 'st', location: 'A1', ordered: 2, shipped: 0, remaining: 2, ready: 2, packaging: null, scan_codes: [] }],
+      shipments: [], label: { needed: false, available: false },
+    }
+    const routes: Routes = {
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+    }
+    stubFetch(routes)
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    const cards = () => wrapper.findAll('h2').map((title) => title.text())
+    expect(cards()).toContain('Zendingen')
+
+    routes[`GET /api/orderpick/orders/${ORDER_ID}`] = [409, { message: 'Deze bestelling kan niet gepickt worden.', code: 'not_pickable' }]
+    await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await wrapper.findAll('dialog button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Geannuleerd op')
+    expect(cards()).not.toContain('Zendingen')
+  })
+
+  it('offers no new shipment once the order is cancelled, and keeps the existing ones (Melding: TAK-0440)', async () => {
+    await signIn()
+    const cancelled = { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' }
+    const shipment = {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000f0121', number: 'ZV2026-0001', status: 'ingepland', transport_mode: 'eigen', planned_on: null, web_order_id: ORDER_ID, order_number: null, quote_id: null, quote_number: null, customer_name: 'Jan Tuin',
+      pickup_address: '', delivery_address: '', contact_name: '', contact_phone: '', delivery_times: '', unload_tail_lift: false, unload_crane: false, unload_forklift: false, size_weight: '',
+      window_from: '', window_to: '', tracking_url: '', mail_planned: true, mail_underway: true, mail_rescheduled: true, mail_delivered: true, delivered_at: null, notes: '',
+    }
+    const routes: Routes = {
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`]: [200, { shipments: [shipment] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: cancelled }],
+    }
+    stubFetch(routes)
+    const show = async () => {
+      const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+      await flushPromises()
+      return wrapper
+    }
+    const buttons = (wrapper: Awaited<ReturnType<typeof show>>) => wrapper.findAll('button').map((button) => button.text())
+    const wrapper = await show()
+    expect(buttons(wrapper)).toContain('Zending maken')
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await wrapper.findAll('dialog button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await flushPromises()
+    expect(buttons(wrapper)).not.toContain('Zending maken')
+    expect(wrapper.text()).toContain('ZV2026-0001')
+
+    routes[`GET /api/webshop/orders/${ORDER_ID}`] = [200, { order: cancelled, payments: [] }]
+    routes[`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`] = [200, { shipments: [] }]
+    const reloaded = await show()
+    expect(buttons(reloaded)).not.toContain('Zending maken')
+    expect(reloaded.text()).toContain('Geen zending: deze bestelling is geannuleerd.')
+  })
+
+  it('makes no shipment of an order that goes via a work order, and a new work order after a cancelled one (Melding: TAK-0404)', async () => {
+    const workOrder = { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0003' }
+    const show = async (status: string, cancelled: boolean) => {
+      stubFetch({
+        [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, status }, payments: [], work_order: { ...workOrder, cancelled } }],
+        [`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`]: [200, { data: [] }],
+      })
+      const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+      await flushPromises()
+      return { text: wrapper.text(), buttons: wrapper.findAll('button').map((button) => button.text()) }
+    }
+    const via = await show('werkorder', false)
+    expect(via.text).toContain('WO-2026-0003')
+    expect(via.buttons).not.toContain('Zending maken')
+    expect(via.buttons).not.toContain('Werkorder maken')
+    const open = await show('nieuw', true)
+    expect(open.text).toMatch(/WO-2026-0003\s*\(geannuleerd\)/)
+    expect(open.buttons).toContain('Zending maken')
+    expect(open.buttons).toContain('Werkorder maken')
   })
 
   it('shows the VAT number of the customer and checks it again', async () => {

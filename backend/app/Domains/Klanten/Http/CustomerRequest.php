@@ -65,7 +65,7 @@ abstract class CustomerRequest extends FormRequest
     /**
      * The validated customer fields as columns, empty text as null.
      *
-     * @return array{name: string, email: string|null, phone: string|null, address: string|null, customer_group: string, company_name: string|null, kvk_number: string|null, vat_number: string|null, payment_days: int|null, document_language: string}
+     * @return array{name: string, email: string|null, phone: string|null, address: string|null, customer_group: string, company_name: string|null, kvk_number: string|null, vat_number: string|null, payment_days: int|null, document_language: string, quote_kind?: string}
      */
     public function customerFields(): array
     {
@@ -82,6 +82,7 @@ abstract class CustomerRequest extends FormRequest
             'vat_number' => $this->optional('vat_number'),
             'payment_days' => $paymentDays === null || $paymentDays === '' ? null : $this->integer('payment_days'),
             'document_language' => $this->string('document_language')->toString(),
+            ...($this->filled('quote_kind') ? ['quote_kind' => $this->string('quote_kind')->toString()] : []),
         ];
     }
 

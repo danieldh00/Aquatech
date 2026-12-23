@@ -62,7 +62,7 @@ final class ShopSeoController
             $source = app(ShopModelSource::class);
             $pages = self::list($source->content()['pages']);
             $packagings = app(ShopVisitor::class)->orderingOn() ? ShopSeoFiles::publicPackagings(app(CatalogueFeed::class)->build()) : [];
-            $entries = [...ShopSeoFiles::sitemapEntries($source->catalogue(), ShopSeoFiles::infoPages($pages), $packagings), ...ShopSeoFiles::knowledgeEntries($pages, ShopModelSource::today())];
+            $entries = [...ShopSeoFiles::sitemapEntries($source->catalogue(), ShopSeoFiles::infoPages($pages, ShopModelSource::today()), $packagings), ...ShopSeoFiles::knowledgeEntries($pages, ShopModelSource::today())];
 
             return ShopSeoFiles::sitemapXml($entries, $baseUrl);
         });
@@ -80,7 +80,7 @@ final class ShopSeoController
             $source = app(ShopModelSource::class);
             $content = $source->content();
 
-            return ShopSeoFiles::llmsTxt($baseUrl, $content['site'], self::list($source->catalogue()['groups'] ?? null), ShopSeoFiles::infoPages(self::list($content['pages'])));
+            return ShopSeoFiles::llmsTxt($baseUrl, $content['site'], self::list($source->catalogue()['groups'] ?? null), ShopSeoFiles::infoPages(self::list($content['pages']), ShopModelSource::today()));
         });
     }
 

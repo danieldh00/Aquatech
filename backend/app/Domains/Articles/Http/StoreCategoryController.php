@@ -24,6 +24,7 @@ final class StoreCategoryController
             'parent_id' => $parent?->id,
             'level' => $parent === null ? 1 : $parent->level + 1,
             'sort' => $request->integer('sort'),
+            'install_minutes_hundredths' => $request->installMinutes(),
         ])->save();
         $audit->record('articles.category_created', $actor->id, ['category' => $category->id, 'name' => $category->name]);
 

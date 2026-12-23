@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\Customer;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanStore;
+use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteFromPlan;
 use App\Domains\Quotes\QuoteRefused;
@@ -13,8 +14,8 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * POST /api/quotes/from-plan {plan_id}: the button "Offerte maken van dit plan" in the planner (ADR 0070). Makes a concept
- * from an approved plan the user may see (own plans, or all with `plannen.alle`): material, labour and call-out fee as
- * QuoteFromPlan gives them, the customer of the plan, linked to the plan. Answers 201 with the quote.
+ * of the kind Installatie from an approved plan the user may see (own plans, or all with `plannen.alle`): the material and
+ * work of the plan wait in "Nog in te delen" (ADR 0172), the customer is that of the plan, linked to the plan. Answers 201 with the quote.
  */
 final class StoreQuoteFromPlanController
 {
@@ -28,13 +29,13 @@ final class StoreQuoteFromPlanController
         if ($plan->review_status !== Plan::APPROVED) {
             throw new QuoteRefused('Een offerte kan pas als het plan is goedgekeurd.', 409, 'plan_not_approved');
         }
-        $converted = $fromPlan->lines($plan);
+        $customer = $plan->customer_id === null ? null
+            : Customer::query()->select(Customer::COLUMNS)->whereKey($plan->customer_id)->whereNull('anonymized_at')->first();
+        $converted = $fromPlan->parts($plan, $customer?->id);
         if (isset($converted['problems'])) {
             throw new QuoteRefused('Dit plan kan niet omgezet worden: '.implode(' ', $converted['problems']), 422, 'plan_unusable');
         }
 
-        $customer = $plan->customer_id === null ? null
-            : Customer::query()->select(Customer::COLUMNS)->whereKey($plan->customer_id)->whereNull('anonymized_at')->first();
         $draft = [
             'customer_id' => $customer?->id,
             'title' => $plan->title !== '' ? $plan->title : 'Beregening',
@@ -46,11 +47,13 @@ final class StoreQuoteFromPlanController
                 ],
             'plan_id' => $plan->id, 'plan_title' => $plan->title,
             'internal_note' => $converted['warnings'] === [] ? null : implode("\n", $converted['warnings']),
-            'lines' => $converted['lines'],
+            'kind' => Quote::INSTALLATION,
+            'installation' => ['unplaced' => $converted['parts'], 'plan' => QuoteFromPlan::quantities($converted['parts'])],
+            'lines' => [],
         ];
         $quote = $book->create($draft, $user->id);
-        $audit->record('offerte_uit_plan', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'plan' => $plan->id, 'lines' => count($converted['lines'])]);
+        $audit->record('offerte_uit_plan', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'plan' => $plan->id, 'parts' => count($converted['parts'])]);
 
-        return new JsonResponse([...$access->payload($quote->id), 'warnings' => $converted['warnings']], 201);
+        return new JsonResponse([...$access->payload($quote->id, $user), 'warnings' => $converted['warnings']], 201);
     }
 }

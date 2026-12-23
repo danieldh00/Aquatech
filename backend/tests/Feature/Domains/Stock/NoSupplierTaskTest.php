@@ -18,7 +18,7 @@ final class NoSupplierTaskTest extends TestCase
 
     public function test_only_articles_below_minimum_without_preferred_supplier_make_the_task(): void
     {
-        $this->actingAs(User::factory()->staff()->create());
+        $this->actingAs(User::factory()->admin()->create());
         app(Modules::class)->update(['voorraad' => true]);
         $bare = $this->article('A.1');
         $covered = $this->article('B.1');

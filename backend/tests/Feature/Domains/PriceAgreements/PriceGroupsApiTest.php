@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\PriceAgreements;
 
+use App\Domains\Klanten\Customer;
 use App\Domains\PriceAgreements\PriceGroup;
 use App\Domains\PriceAgreements\PriceGroupRule;
 use App\Models\User;
@@ -127,5 +128,27 @@ final class PriceGroupsApiTest extends TestCase
         $double['rules'][] = $double['rules'][0];
         $this->putJson('/api/price-agreements/rules', $double)->assertJsonValidationErrors('rules.1.category_id');
         $this->putJson('/api/price-agreements/rules', $rule(['extra' => 1]))->assertUnprocessable();
+    }
+
+    public function test_the_wholesale_mark_follows_the_group_when_it_is_deleted_or_renamed(): void
+    {
+        $wholesale = $this->group('Groothandel');
+        $small = $this->group('Installateur S');
+        $customer = $this->customer('zakelijk', ['price_group_id' => $wholesale->id, 'wholesale' => true]);
+        $byHand = $this->customer('zakelijk', ['price_group_id' => $this->group('Basis')->id, 'wholesale' => true]);
+        $mark = static fn (Customer $of): bool => Customer::query()->findOrFail($of->id)->wholesale;
+        $this->admin();
+
+        $this->deleteJson("/api/price-agreements/groups/{$wholesale->id}", ['move_to' => $small->id])->assertOk();
+        $this->assertFalse($mark($customer));
+
+        $this->patchJson("/api/price-agreements/groups/{$small->id}", ['name' => 'Groothandel 15%'])->assertOk();
+        $this->assertTrue($mark($customer));
+        $this->patchJson("/api/price-agreements/groups/{$small->id}", ['name' => 'Installateur S'])->assertOk();
+        $this->assertFalse($mark($customer));
+
+        // A mark set by hand stays when the kind of group does not change.
+        $this->deleteJson('/api/price-agreements/groups/'.$this->group('Basis')->id, ['move_to' => $small->id])->assertOk();
+        $this->assertTrue($mark($byHand));
     }
 }

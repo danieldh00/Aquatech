@@ -44,6 +44,8 @@ final class SalesShipmentData
                 'pickup_location' => $order->pickup_location, 'pickup_times' => $order->pickup_times,
                 'delivery_to' => $order->delivery_to, 'delivery_times' => $order->delivery_times, 'notes' => $order->notes,
                 'mail_sent_at' => $order->mail_sent_at?->toIso8601String(), 'mail_sent_to' => $order->mail_sent_to,
+                'carrier_booked' => $order->bookedAtCarrier(),
+                'carrier_cancellable' => $order->cancellableAtCarrier(),
             ])->all(),
         ];
         // Revenue and margin after freight: only with the right and the module Nacalculatie (like the quote margin).

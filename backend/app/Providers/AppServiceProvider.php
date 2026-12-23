@@ -17,10 +17,14 @@ use App\Domains\Quotes\QuotePersonData;
 use App\Domains\ServiceRequests\ServiceRequestPersonData;
 use App\Domains\Webshop\GuestOrderData;
 use App\Domains\Webshop\WebshopPersonData;
+use App\Domains\WorkOrders\GuestWorkOrderData;
 use App\Domains\WorkOrders\WorkOrderPersonData;
+use App\Support\Database\MomentConnection;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\TenantDatabaseSession;
+use Closure;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Database\Events\TransactionRolledBack;
@@ -31,6 +35,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
+use PDO;
 use Psr\Log\LoggerInterface;
 
 class AppServiceProvider extends ServiceProvider
@@ -43,6 +48,9 @@ class AppServiceProvider extends ServiceProvider
         // One token per worker process, kept in memory (see GraphTokenProvider).
         $this->app->singleton(GraphTokenProvider::class);
 
+        // Moments go to the database with their offset, whatever the time zone of the database server (Melding: TAK-0414).
+        Connection::resolverFor('pgsql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): MomentConnection => new MomentConnection($pdo, $database, $prefix, $config));
+
         // Accounts taken over from the old app keep their password (ADR 0085): its scrypt hash is checked until the
         // first sign-in, which replaces it with a hash of this app.
         $this->app->extend('hash', static fn (HashManager $manager, Application $app): HashManager => new LegacyAwareHashManager($app));
@@ -53,7 +61,9 @@ class AppServiceProvider extends ServiceProvider
             WebshopPersonData::class, InvoicePersonData::class, CustomerNotePersonData::class,
         ], PersonDataSource::TAG);
         // Guests without a customer card are found by e-mail address (Melding: TAK-0334).
-        $this->app->tag([GuestOrderData::class, GuestInvoiceData::class], GuestDataSource::TAG);
+        // In this order: invoices are also found through their work order and work orders through their order, by the e-mail
+        // address that the next one erases.
+        $this->app->tag([GuestInvoiceData::class, GuestWorkOrderData::class, GuestOrderData::class], GuestDataSource::TAG);
     }
 
     public function boot(): void

@@ -9,12 +9,15 @@ use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
+use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -107,15 +110,53 @@ final class ShopAccountNativePageTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>'])]);
-        $this->visit('/test/wachtwoord-herstellen/?token=abc&email=jan%40example.nl')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private');
+        $login = $this->account('jan@example.nl');
+        $token = $this->resetToken('jan@example.nl');
+        $this->visit('/test/wachtwoord-herstellen/?token='.$token.'&email=jan%40example.nl')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private');
         $drawn = self::drawn();
         $this->assertSame('../', $drawn['rootPrefix']);
-        $this->assertSame([['name' => 'token', 'value' => 'abc'], ['name' => 'email', 'value' => 'jan@example.nl']], data_get($drawn['page'], 'link'));
+        $this->assertSame([['name' => 'token', 'value' => $token], ['name' => 'email', 'value' => 'jan@example.nl']], data_get($drawn['page'], 'link'));
 
         // Signed in: straight on, as the storefront redirected.
-        $login = $this->account('jan@example.nl');
         $this->visit('/inloggen/', $login)->assertStatus(302)->assertHeader('Location', '../account/');
         $this->visit('/registreren/?volgende=afrekenen', $login)->assertStatus(302)->assertHeader('Location', '../afrekenen/');
+    }
+
+    public function test_a_reset_link_that_no_longer_works_says_so_at_once_and_the_same_for_every_address(): void
+    {
+        // Melding: TAK-0429.
+        $this->account('jan@example.nl');
+        $used = $this->resetToken('jan@example.nl');
+        DB::table('password_reset_tokens')->where('email', 'jan@example.nl')->delete();
+        $staff = User::factory()->admin()->create(['email' => 'team@example.nl']);
+        $this->account('wacht@example.nl');
+        $this->resetToken('wacht@example.nl');
+        $this->account('oud@example.nl');
+        $old = $this->resetToken('oud@example.nl');
+        DB::table('password_reset_tokens')->where('email', 'oud@example.nl')->update(['created_at' => now()->subDay()]);
+        $this->account('uit@example.nl');
+        $disabled = $this->resetToken('uit@example.nl');
+        User::query()->where('email', 'uit@example.nl')->update(['disabled_at' => now()]);
+        $cases = [
+            'used' => ['jan@example.nl', $used], 'unknown address' => ['niemand@example.nl', $used], 'staff' => [$staff->email, $this->resetToken($staff->email)],
+            'wrong token' => ['wacht@example.nl', $used], 'expired' => ['oud@example.nl', $old], 'disabled' => ['uit@example.nl', $disabled],
+        ];
+        $refused = ['heading' => 'Nieuw wachtwoord kiezen', 'kind' => 'reset', 'error' => 'Deze link is ongeldig, al gebruikt of verlopen. Vraag een nieuwe aan.', 'done' => false, 'expired' => true, 'link' => null];
+
+        foreach ($cases as $case => [$email, $token]) {
+            $this->visit('/wachtwoord-herstellen/?'.http_build_query(['token' => $token, 'email' => $email]))->assertOk();
+            $this->assertSame($refused, self::drawn()['page'], $case);
+            Http::swap(new Factory);
+            Http::fake(['ssr.test:13714/*' => Http::response(['head' => [], 'body' => '<body></body>'])]);
+        }
+    }
+
+    private function resetToken(string $email): string
+    {
+        $broker = Password::broker('users');
+        $this->assertInstanceOf(PasswordBroker::class, $broker);
+
+        return $broker->createToken(User::query()->where('email', $email)->firstOrFail());
     }
 
     public function test_mijn_account_of_a_business_customer(): void
@@ -141,6 +182,7 @@ final class ShopAccountNativePageTest extends TestCase
         $this->visit('/bestellingen/')->assertStatus(302)->assertHeader('Location', '../inloggen/');
         $login = $this->account('jan@example.nl');
         $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();
+        DB::table('customers')->update(['on_account_allowed' => true]);
         $number = $this->postJson('/api/shop/orders', [
             'customer_id' => $customer->id, 'name' => 'Jan Tuin', 'email' => 'jan@example.nl',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
@@ -184,5 +226,32 @@ final class ShopAccountNativePageTest extends TestCase
         $this->visit('/account/projectlijsten/', $this->account('kees@example.nl', 'particulier'))->assertOk();
         $this->assertSame('business_only', self::drawn()['page']['status']);
         $this->visit('/account/offertes/')->assertStatus(303)->assertHeader('Location', '../../inloggen/');
+    }
+
+    public function test_a_page_behind_a_link_from_a_mail_is_never_measured(): void
+    {
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-analytics' => true, 'webshop-clarity' => true]);
+        $this->actingAs(User::factory()->admin()->create())->putJson('/api/webshop/measurement', ['analytics_id' => 'G-ABC123DEF4', 'clarity_id' => 'k1l2m3n4o5'])->assertOk();
+
+        $this->assertStringContainsString('googletagmanager', (string) $this->visit('/inloggen/')->assertOk()->headers->get('Content-Security-Policy'));
+        $pages = [
+            '/wachtwoord-herstellen/?token=abc&email=jan%40example.nl', '/test/wachtwoord-herstellen/?token=abc&email=jan%40example.nl',
+            '/e-mail-bevestigen/?id=1&exp=2&sig=3', '/account/profiel/e-mail/?id=1&email=jan%40example.nl&exp=2&sig=3',
+        ];
+        foreach ($pages as $page) {
+            $policy = (string) $this->visit($page)->assertOk()->headers->get('Content-Security-Policy');
+            $this->assertStringContainsString("script-src 'self'", $policy, $page);
+            $this->assertStringNotContainsString('googletagmanager', $policy, $page);
+            $this->assertStringNotContainsString('clarity', $policy, $page);
+        }
+        $shops = [];
+        Http::assertSent(static function (ClientRequest $request) use (&$shops): bool {
+            if (str_starts_with($request->url(), 'http://ssr.test:13714/render')) {
+                $shops[] = data_get($request->data(), 'props.model.layout.shop.analytics');
+            }
+
+            return true;
+        });
+        $this->assertSame(['G-ABC123DEF4', '', '', '', ''], $shops);
     }
 }

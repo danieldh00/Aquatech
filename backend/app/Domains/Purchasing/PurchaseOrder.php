@@ -100,6 +100,16 @@ final class PurchaseOrder extends Model
         'web_order_id', 'delivery_kind', 'delivery_to', 'tracking_code', 'tracking_at', 'tracking_mailed_at', 'tracking_mailed_code', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by'];
 
     /**
+     * The defaults of the columns, so a new order answers the same as one read back (null is no text; Melding: TAK-0380).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => self::CONCEPT, 'origin' => self::MANUAL, 'supplier_reference' => '', 'notes' => '', 'freight_note' => '',
+        'delivery_kind' => '', 'tracking_code' => '', 'tracking_mailed_code' => '', 'mail_sent_to' => '',
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

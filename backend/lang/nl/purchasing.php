@@ -74,6 +74,8 @@ return [
         'already_linked' => ':code is al aan deze leverancier gekoppeld; kies dat artikel niet nog een keer.',
         'created_note' => 'Aangemaakt uit de prijslijst van :supplier.',
         'other_supplier' => ':code heeft nog een andere leverancier en blijft staan.',
+        'net_above_gross' => 'De inkoopprijs is hoger dan de brutoprijs. Controleer of de kolommen goed gekozen zijn.',
+        'waiting_dropped' => 'De klaarstaande prijs van :price per :date vervalt.',
         'rule_target' => 'Kies per regel een artikel of een categorie.',
         'rule_unknown_code' => 'Artikel :code bestaat niet, is gearchiveerd of is een artikelgroep.',
         'archived' => 'Dit artikel is gearchiveerd.',

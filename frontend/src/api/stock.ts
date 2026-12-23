@@ -81,7 +81,7 @@ const movementPageSchema = z.object({
 export type MovementPage = z.infer<typeof movementPageSchema>
 
 export const reservationSchema = z.object({
-  id: z.guid(),
+  id: z.string(),
   article_id: z.guid(),
   code: z.nullable(z.string()),
   name: z.nullable(z.string()),
@@ -89,6 +89,8 @@ export const reservationSchema = z.object({
   owner: z.string(),
   owner_id: z.nullable(z.guid()),
   quantity: quantitySchema,
+  /** Code of the composed product this part is held for (Melding: TAK-0373). */
+  part_of: z.optional(z.nullable(z.string())),
   updated_at: z.nullable(z.string()),
 })
 export type Reservation = z.infer<typeof reservationSchema>
@@ -114,6 +116,8 @@ export const stockArticleSchema = z.extend(stockLineSchema, {
   layers: z.array(layerSchema),
   movements: z.array(movementSchema),
   reservations: z.array(reservationSchema),
+  /** Only for a composed product: pieces that can still be made from the free parts, the part that runs out first, and the total. */
+  assembly: z.optional(z.nullable(z.object({ makeable: z.int(), total: z.int(), limited_by: z.nullable(z.string()) }))),
 })
 export type StockArticle = z.infer<typeof stockArticleSchema>
 
@@ -134,10 +138,14 @@ export const MOVEMENT_KINDS = [
   { value: 'retour', label: 'Retour' },
   { value: 'correctie', label: 'Correctie' },
   { value: 'telling', label: 'Telling' },
+  { value: 'samenstellen', label: 'Samenstellen' },
 ] as const
 
 /** Movements a user may book by hand. */
 export type ManualKind = 'ontvangst' | 'correctie' | 'telling'
+
+/** Making pieces of a composed product from its parts, or taking them apart again (Melding: TAK-0373). */
+export type AssemblyAction = 'samenstellen' | 'uit_elkaar'
 
 export const STOCK_PER_PAGE = 50
 
@@ -215,6 +223,8 @@ export interface MovementInput {
   quantity: string
   note: string | null
   unit_cost_cents: number | null
+  /** Key of the filled-in form: the same key again books nothing (Melding: TAK-0389). */
+  client_id?: string
 }
 
 export interface StockSettingsInput {
@@ -233,6 +243,10 @@ export function fetchStockArticle(id: string, client: ApiClient = api): Promise<
 
 export function bookMovement(id: string, input: MovementInput, client: ApiClient = api): Promise<Movement> {
   return client.request(`/api/stock/articles/${encodeURIComponent(id)}/movements`, { method: 'POST', body: input, schema: movementSchema })
+}
+
+export function bookAssembly(id: string, input: { action: AssemblyAction; quantity: number; note: string | null; client_id?: string }, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/stock/articles/${encodeURIComponent(id)}/assemblies`, { method: 'POST', body: input })
 }
 
 export function updateStockSettings(id: string, input: StockSettingsInput, client: ApiClient = api): Promise<z.infer<typeof settingsSchema>> {

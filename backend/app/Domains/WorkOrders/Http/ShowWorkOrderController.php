@@ -3,6 +3,7 @@
 namespace App\Domains\WorkOrders\Http;
 
 use App\Domains\WorkOrders\Appointments;
+use App\Domains\WorkOrders\PlanSource;
 use App\Domains\WorkOrders\WorkLog;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderCostingRecord;
@@ -38,7 +39,7 @@ final class ShowWorkOrderController
         }
         $assignee = $workOrder->assignee_id === null ? null : (ListWorkOrdersController::names([$workOrder->assignee_id])[$workOrder->assignee_id] ?? null);
 
-        return WorkOrderJson::detail(
+        return [...WorkOrderJson::detail(
             $workOrder,
             $log->forWorkOrder($workOrder->id),
             $user->hasRight('facturen.inzien') ? $invoicer->forWorkOrder($workOrder->id) : null,
@@ -48,6 +49,6 @@ final class ShowWorkOrderController
             $share,
             app(WorkOrderPhotos::class)->count($workOrder->id),
             WorkOrderCostingRecord::isFinal($workOrder->id),
-        );
+        ), 'drawing' => $workOrder->plan_id === null ? null : app(PlanSource::class)->drawing($workOrder->plan_id)];
     }
 }

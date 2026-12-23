@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { QUOTE_KINDS, type QuoteKind } from './quote-installation'
 import { record } from './record'
 
 /**
@@ -27,6 +28,8 @@ const summarySchema = z.object({
   status_label: z.string(),
   kind: z.enum(['factuur', 'credit']),
   kind_label: z.string(),
+  /** Handel or Installatie, only in the list (ADR 0172). */
+  sales_kind: z.optional(z.enum(QUOTE_KINDS)),
   credit_of_id: z.nullable(z.guid()),
   customer_id: z.nullable(z.guid()),
   debtor_id: z.nullable(z.guid()),
@@ -93,6 +96,8 @@ export const invoiceSchema = z.extend(summarySchema, {
   notes: z.nullable(z.string()),
   prices_incl: z.boolean(),
   vat_reverse_charge: z.boolean(),
+  /** The customer has an approved foreign VAT number, so the choice "Btw verlegd" shows (TAK-0434). */
+  reverse_charge_allowed: z.optional(z.boolean()),
   discount_type: z.nullable(z.string()),
   discount_bp: z.int(),
   discount_cents: z.int(),
@@ -192,6 +197,9 @@ export const settingsSchema = z.object({
     auto_send: z.boolean(),
     mail_subject: z.string(),
     mail_text: z.string(),
+    /** Empty = the text of Handel above (TAK-0406). */
+    installation_mail_subject: z.string(),
+    installation_mail_text: z.string(),
     web_orders: z.boolean(),
     web_orders_finalize: z.boolean(),
     supplement_pay_link_from_cents: z.nullable(z.int()),
@@ -215,6 +223,8 @@ export interface DraftLine {
   unit_price_cents: number
   vat_rate: number
   revenue_group?: RevenueGroup
+  /** Settles a deposit: stays outside the discount. The server keeps it only for a line that already did. */
+  is_deposit?: boolean
 }
 
 export interface Draft {
@@ -240,6 +250,7 @@ export interface InvoiceQuery {
   search?: string
   status?: StatusFilter
   kind?: 'factuur' | 'credit' | ''
+  salesKind?: QuoteKind | ''
   from?: string
   to?: string
   /** A sortable column of the overview and its direction (default: newest first). */
@@ -257,6 +268,7 @@ export function invoicesPath(query: InvoiceQuery = {}): string {
   if (search !== '') params.set('q', search)
   if (query.status) params.set('status', query.status)
   if (query.kind) params.set('kind', query.kind)
+  if (query.salesKind) params.set('sales_kind', query.salesKind)
   if (query.from) params.set('from', query.from)
   if (query.to) params.set('to', query.to)
   if (query.sort !== undefined) {
@@ -345,12 +357,14 @@ function periodQuery(period: { from?: string; to?: string; onlyNew?: boolean }):
   return params.toString()
 }
 
-export function downloadInvoiceExport(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
-  return client.download(`${base}/export?${periodQuery(period)}`)
+/** The Excel for the bookkeeping; `exportedAt` is the moment of the file, to mark exactly its invoices as exported. */
+export async function downloadInvoiceExport(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<{ blob: Blob; filename: string; exportedAt: string | null }> {
+  const { blob, filename, headers } = await client.download(`${base}/export?${periodQuery(period)}`)
+  return { blob, filename, exportedAt: headers.get('X-Exported-At') }
 }
 
-export function markInvoicesExported(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<void> {
-  return client.request(`${base}/export/mark`, { method: 'POST', body: { from: period.from || null, to: period.to || null, only_new: period.onlyNew ?? false } })
+export function markInvoicesExported(period: { from?: string; to?: string; onlyNew?: boolean }, exportedAt: string, client: ApiClient = api): Promise<void> {
+  return client.request(`${base}/export/mark`, { method: 'POST', body: { from: period.from || null, to: period.to || null, only_new: period.onlyNew ?? false, exported_at: exportedAt } })
 }
 
 export function fetchInvoiceSettings(client: ApiClient = api): Promise<InvoiceSettings> {
@@ -368,6 +382,9 @@ const reminderStepSchema = z.object({
   days: z.int(),
   subject: z.string(),
   text: z.string(),
+  /** Empty = the text of Handel above (TAK-0406). */
+  installation_subject: z.string(),
+  installation_text: z.string(),
 })
 export type ReminderStep = z.infer<typeof reminderStepSchema>
 
@@ -454,6 +471,7 @@ export function draftOf(invoice: Invoice): Draft {
       unit_price_cents: line.unit_price_cents,
       vat_rate: line.vat_rate,
       revenue_group: (REVENUE_GROUPS as readonly string[]).includes(line.revenue_group) ? (line.revenue_group as RevenueGroup) : 'producten',
+      is_deposit: line.is_deposit,
     })),
   }
 }

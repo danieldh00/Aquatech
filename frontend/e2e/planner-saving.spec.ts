@@ -1,0 +1,232 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { mockApi } from './support/api-mock'
+
+/**
+ * Saving in the Beregeningsplanner (Melding: TAK-0384), against a small plan server in the test: an older copy never
+ * overwrites a newer plan, a save stays with the plan it started with, and undo and a failed save behave.
+ */
+
+const planA = '0193a1c2-7d4e-7f00-8a00-000000120001'
+const planB = '0193a1c2-7d4e-7f00-8a00-000000120002'
+const created = '0193a1c2-7d4e-7f00-8a00-000000120009'
+
+interface Drawing { meta: { name: string }; areas: { id: string; name: string }[]; background?: { scale: number; x: number } | null }
+interface Stored { revision: number; data: Drawing }
+interface PlannerApp {
+  state: Drawing & { serverId: string | null; serverRevision: number | null; sprinklers: unknown[] }
+  undoStack: string[]
+  _analyzeImage: unknown
+  _sync: () => Promise<boolean>
+  _save: () => void
+  _apply: (data: unknown) => void
+  showStep: (step: number) => void
+  openServerPlan: (id: string) => Promise<void>
+  newProject: () => void
+  undo: () => void
+  checkpoint: () => void
+  commit: () => void
+  calibrate: (measured: number) => void
+  makeQuote: () => Promise<void>
+}
+type PlannerWindow = Window & { App: PlannerApp }
+
+/** A real 1x1 PNG, so the page can load it as background. */
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+function drawing(name: string, area = 'Gazon'): Drawing {
+  return {
+    meta: { name },
+    areas: [{ id: 'a1', type: 'lawn', name: area, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], zone: null } as { id: string; name: string }],
+  }
+}
+
+/** Plan server with revisions, as PlanStore does it. */
+async function plannerWith(page: Page, plans: Record<string, Stored>) {
+  const server = { plans, writes: [] as string[], fail: 0, loseAnswer: false as boolean | number, offline: false, hold: null as Promise<void> | null }
+  await mockApi(page)
+  await page.route('**/api/catalog', (route) => route.fulfill({ json: { configured: false, syncedAt: null, articles: {}, assortment: [], unknownCodes: 0 } }))
+  await page.route('**/api/plan/**', (route) => route.fulfill({ status: 404, json: { message: 'Niet gevonden.' } }))
+  const review = { status: 'concept', question: '', requestedAt: null, reviewedAt: null, reviewedBy: null, via: '' }
+  await page.route(/\/api\/plans(\/[^/]+)?$/, async (route) => {
+    const request = route.request()
+    const id = /plans\/(.+)$/.exec(request.url())?.[1] ?? null
+    if (request.method() === 'GET') {
+      if (id === null) return route.fulfill({ json: { items: [], truncated: false } })
+      const plan = server.plans[id]
+      return plan === undefined ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: { id, title: plan.data.meta.name, review, revision: plan.revision, data: plan.data } })
+    }
+    if (server.hold !== null) await server.hold
+    if (server.offline) return route.abort()
+    if (server.fail > 0) return route.fulfill({ status: server.fail, json: { message: 'fout' } })
+    const body = request.postDataJSON() as { data: Drawing; revision?: number }
+    const target = id ?? created
+    const known = server.plans[target]
+    if (id !== null && known?.revision !== body.revision) return route.fulfill({ status: 409, json: { code: 'plan_changed', message: 'x' } })
+    server.writes.push(`${request.method()} ${body.data.meta.name}`)
+    server.plans[target] = { revision: (known?.revision ?? 0) + 1, data: body.data }
+    if (typeof server.loseAnswer === 'number') return route.fulfill({ status: server.loseAnswer, body: '' })
+    if (server.loseAnswer) return route.abort()
+    return route.fulfill({ status: id === null ? 201 : 200, json: { id: target, title: body.data.meta.name, reviewStatus: 'concept', revision: server.plans[target].revision } })
+  })
+  await page.goto('./beregening/')
+  await expect(page.locator('#steps')).not.toBeEmpty()
+  return server
+}
+
+const open = (page: Page, id: string) => page.evaluate((plan) => (window as unknown as PlannerWindow).App.openServerPlan(plan), id)
+const rename = (page: Page, name: string) => page.evaluate((value) => { const { App } = window as unknown as PlannerWindow; App.state.meta.name = value; App._save() }, name)
+const sync = (page: Page) => page.evaluate(() => (window as unknown as PlannerWindow).App._sync())
+const state = (page: Page) => page.evaluate(() => { const { state: plan } = (window as unknown as PlannerWindow).App; return { id: plan.serverId, revision: plan.serverRevision, name: plan.meta.name, areas: plan.areas.map((area) => area.name), background: plan.background ?? null } })
+
+test('an old local copy without own changes gives way to the newer plan on the server', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Van de pc') } })
+  await open(page, planA)
+  server.plans[planA] = { revision: 2, data: drawing('Van de tablet', 'Achtertuin') }
+  await page.reload()
+  await expect(page.locator('#steps')).not.toBeEmpty()
+  await expect.poll(async () => (await state(page)).name).toBe('Van de tablet')
+  expect(await state(page)).toMatchObject({ id: planA, revision: 2, areas: ['Achtertuin'] })
+  await page.waitForTimeout(4500)
+  expect(server.writes).toEqual([])
+})
+
+test('own changes on an older version are kept as a copy, or dropped when the user says so', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Start') } })
+  await open(page, planA)
+  await rename(page, 'Mijn versie')
+  server.plans[planA] = { revision: 2, data: drawing('Van de tablet') }
+  page.once('dialog', (dialog) => { void dialog.accept() })
+  expect(await sync(page)).toBe(true)
+  expect(server.plans[planA].data.meta.name).toBe('Van de tablet')
+  expect(await state(page)).toMatchObject({ id: created, name: 'Mijn versie (kopie)' })
+
+  await open(page, planA)
+  await rename(page, 'Weer anders')
+  server.plans[planA] = { revision: 3, data: drawing('Nog nieuwer') }
+  page.once('dialog', (dialog) => { void dialog.dismiss() })
+  await sync(page)
+  expect(await state(page)).toMatchObject({ id: planA, revision: 3, name: 'Nog nieuwer' })
+  expect(server.plans[planA].data.meta.name).toBe('Nog nieuwer')
+})
+
+test('an own save whose answer got lost is no change by someone else', async ({ page }) => {
+  const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
+  let dialogs = 0
+  page.on('dialog', (dialog) => { dialogs++; void dialog.dismiss() })
+  await open(page, planA)
+  server.loseAnswer = true
+  await rename(page, 'Plan A2')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Plan A2' })
+  await expect(page.locator('#save-state')).toHaveText('Bewaard')
+  expect(server.writes).toEqual(['PUT Plan A2'])
+
+  // The same, but the user went on drawing before the next try.
+  server.loseAnswer = true
+  await rename(page, 'Plan A3')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  // A second try in the same outage never reaches the server.
+  server.offline = true
+  await rename(page, 'Plan A3b')
+  expect(await sync(page)).toBe(false)
+  server.offline = false
+  await rename(page, 'Plan A4')
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(server.writes).toEqual(['PUT Plan A2', 'PUT Plan A3', 'PUT Plan A4'])
+  expect(await state(page)).toMatchObject({ id: planA, revision: 4, name: 'Plan A4' })
+
+  // The proxy gives an error, but the server did store the plan.
+  server.loseAnswer = 502
+  await rename(page, 'Plan A5')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  await rename(page, 'Plan A6')
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(await state(page)).toMatchObject({ id: planA, revision: 6, name: 'Plan A6' })
+})
+
+test('a save that is still running stays with its own plan', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  await open(page, planA)
+  let release = (): void => undefined
+  server.hold = new Promise((resolve) => { release = resolve })
+  await rename(page, 'Plan A2')
+  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; void App._sync(); App.newProject() })
+  release()
+  await expect.poll(() => server.writes).toEqual(['PUT Plan A2'])
+  await page.waitForTimeout(200)
+  expect(await state(page)).toMatchObject({ id: null, areas: [] })
+})
+
+test('browsing through the steps does not save the plan', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  await open(page, planA)
+  for (const step of [1, 2, 3, 4, 5]) await page.evaluate((index) => { (window as unknown as PlannerWindow).App.showStep(index) }, step)
+  await page.waitForTimeout(4500)
+  expect(server.writes).toEqual([])
+  await expect(page.locator('#save-state')).toHaveText('Bewaard')
+})
+
+test('undo is saved and never reaches back into the plan that was open before', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') }, [planB]: { revision: 1, data: drawing('Plan B', 'Voortuin') } })
+  await open(page, planA)
+  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; App.checkpoint(); App.state.areas = []; App.commit() })
+  await sync(page)
+  expect(server.plans[planA]?.data.areas).toEqual([])
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
+  await expect.poll(() => server.plans[planA]?.data.areas.length, { timeout: 8000 }).toBe(1)
+
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App._analyzeImage = { stale: true } })
+  await open(page, planB)
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
+  expect(await state(page)).toMatchObject({ id: planB, areas: ['Voortuin'] })
+  expect(await page.evaluate(() => (window as unknown as PlannerWindow).App._analyzeImage)).toBeNull()
+
+  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; App.checkpoint(); App.newProject(); App.undo() })
+  expect(await state(page)).toMatchObject({ id: null, areas: [] })
+})
+
+test('undo of a calibration puts the background back too', async ({ page }) => {
+  const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
+  await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
+  await open(page, planA)
+  page.on('dialog', (dialog) => { void dialog.accept(dialog.type() === 'prompt' ? '20' : undefined) })
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.calibrate(10) })
+  expect((await state(page)).background).toMatchObject({ x: 4, scale: 1 })
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
+  expect((await state(page)).background).toMatchObject({ x: 2, y: 3, scale: 0.5 })
+})
+
+test('a failed save is shown and stops a quote on the older drawing', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  let quotes = 0
+  await page.route('**/api/quotes/from-plan', (route) => { quotes++; return route.fulfill({ status: 422, json: { message: 'x' } }) })
+  await open(page, planA)
+  server.fail = 500
+  await rename(page, 'Plan A2')
+  await page.evaluate(() => (window as unknown as PlannerWindow).App.makeQuote())
+  expect(quotes).toBe(0)
+  await expect(page.locator('#save-state')).toHaveText('Niet bewaard')
+  await expect(page.locator('#toast')).toContainText('kon niet op de server worden bewaard')
+
+  server.fail = 0
+  await page.evaluate(() => (window as unknown as PlannerWindow).App.makeQuote())
+  expect(quotes).toBe(1)
+  expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
+})
+
+test('says so when the planner cannot start', async ({ page }) => {
+  await mockApi(page)
+  await page.route('**/api/me', (route) => route.fulfill({ status: 502, body: 'Bad gateway' }))
+  await page.goto('./beregening/')
+  await expect(page.getByRole('alert')).toContainText('De planner kan nu niet starten.')
+  await expect(page.getByRole('button', { name: 'Opnieuw proberen' })).toBeVisible()
+})

@@ -14,10 +14,13 @@ use Illuminate\Container\Attributes\Bind;
 interface ShipmentStock
 {
     /**
-     * On hand in whole base units and the warehouse location per article; unknown articles are left out.
+     * On hand in whole base units and the warehouse location per article; unknown articles are left out and
+     * an article whose stock is not kept always has enough. A composed
+     * product (Melding: TAK-0373) also has its `parts`: the quantity per piece and the stock of each part, both in
+     * ten-thousandths, and where it lies.
      *
      * @param  list<string>  $articleIds
-     * @return array<string, array{on_hand: int, location: string}>
+     * @return array<string, array{on_hand: int, location: string, parts?: list<array{article_id: string, quantity: int, on_hand: int, location: string}>}>
      */
     public function snapshot(array $articleIds): array;
 
@@ -31,7 +34,7 @@ interface ShipmentStock
 
     /**
      * Books a shipment off the stock, inside the caller's transaction. Refuses (ShipmentRefused, 409
-     * `not_enough_stock`) when an article has less on hand than picked.
+     * `not_enough_stock`) when an article has less on hand than picked; a composed product may also be made from its parts.
      *
      * @param  array<string, int>  $picked  article id => whole base units leaving now
      * @param  array<string, int>  $remaining  article id => whole base units the order still has to ship (the new reservation)

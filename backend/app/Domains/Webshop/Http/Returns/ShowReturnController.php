@@ -26,7 +26,7 @@ final class ShowReturnController
             ->findOrFail($found->web_order_id);
 
         return new JsonResponse([
-            'return' => ReturnData::of($found),
+            'return' => ReturnData::forStaff($found),
             'order' => [
                 'id' => $order->id,
                 'number' => $order->number,

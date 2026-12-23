@@ -15,13 +15,17 @@ import { RouterLink } from 'vue-router'
 import { formatCents } from '@/utils/money'
 import WorkOrderCustomerCard from './WorkOrderCustomerCard.vue'
 import WorkOrderPlanningCard from './WorkOrderPlanningCard.vue'
+import WorkOrderTimeCard from './WorkOrderTimeCard.vue'
 import WorkOrderStepsCard from './WorkOrderStepsCard.vue'
 import WorkOrderMaterialsCard from './WorkOrderMaterialsCard.vue'
 import WorkOrderExtrasCard from './WorkOrderExtrasCard.vue'
 import WorkOrderOtherCostsCard from './WorkOrderOtherCostsCard.vue'
 import WorkOrderSourceCard from './WorkOrderSourceCard.vue'
+import WorkOrderCrewCard from './WorkOrderCrewCard.vue'
 import WorkOrderStockCard from './WorkOrderStockCard.vue'
 import WorkOrderBookingsCard from './WorkOrderBookingsCard.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
 import { useWorkOrderEditor, WORK_ORDER_EDITOR } from './useWorkOrderEditor'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
@@ -29,15 +33,18 @@ import { can } from '@/session'
 import './workorders.css'
 
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
+const PaymentPlanCard = defineAsyncComponent(() => import('@/components/payment-plan/PaymentPlanCard.vue'))
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
 // Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
 const WerkorderPrint = defineAsyncComponent(() => import('./WerkorderPrint.vue'))
+const PlanDrawing = defineAsyncComponent(() => import('@/components/plan/PlanDrawing.vue'))
 const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 
 /** One work order (ADR 0080); the state lives in useWorkOrderEditor, the big blocks are their own components. */
+const guard = provideUnsavedGuard()
 const editor = useWorkOrderEditor()
 provide(WORK_ORDER_EDITOR, editor)
-const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, invoicing, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
 
 /** Where a new work order comes from; only an empty one has a form to fill in. */
 const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quotes' : can('verkooporders.inzien') ? 'orders' : 'empty')
@@ -162,12 +169,24 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
     kind="work_order"
   />
 
+  <PaymentPlanCard
+    v-if="workOrder?.quote_id && !isNew && can('offertes.inzien')"
+    :quote-id="workOrder.quote_id"
+  />
+
   <div class="wo-stack">
     <UiAlert
       v-if="loadError"
       tone="error"
     >
       De werkorder kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <UiAlert
+      v-if="acting.error.value && !confirmDelete"
+      tone="error"
+    >
+      {{ acting.error.value }}
     </UiAlert>
 
     <UiAlert
@@ -287,6 +306,12 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
       </UiEditArea>
 
       <template v-if="workOrder">
+        <UiCard
+          v-if="workOrder.drawing"
+          title="Tekening"
+        >
+          <PlanDrawing :drawing="workOrder.drawing" />
+        </UiCard>
 
         <UiCard
           v-if="(workOrder.data.zones ?? []).length > 0 || workOrder.data.design"
@@ -341,11 +366,15 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
         </UiCard>
 
         <UiEditArea right="werkorders.bewerken">
+          <WorkOrderTimeCard />
+
           <WorkOrderStepsCard />
 
           <WorkOrderMaterialsCard />
 
           <WorkOrderOtherCostsCard />
+
+          <WorkOrderCrewCard />
 
           <WorkOrderStockCard />
 
@@ -431,15 +460,15 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
             </li>
           </ul>
           <UiAlert
-            v-if="acting.error.value"
+            v-if="invoicing.error.value"
             tone="error"
           >
-            {{ acting.error.value }}
+            {{ invoicing.error.value }}
           </UiAlert>
           <div class="wo-actions">
             <UiButton
-              :busy="acting.busy.value"
-              @click="makeInvoice"
+              :busy="invoicing.busy.value"
+              @click="makeInvoice(invoicing)"
             >
               Factuur maken
             </UiButton>
@@ -455,4 +484,10 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
   />
 
   <WorkOrderDialogs />
+
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>

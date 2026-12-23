@@ -13,7 +13,7 @@ final class PreviewBulkPricesController
 {
     public function __invoke(BulkPricesRequest $request, BulkPrices $prices): JsonResponse
     {
-        $plans = $prices->plan($request->ids(), $request->changes());
+        $plans = $prices->plan($request->ids(), $request->changes(), $request->costEffectiveOn());
         $changing = 0;
         $skipped = 0;
         $rows = [];
@@ -35,6 +35,7 @@ final class PreviewBulkPricesController
             'cost_effective_on' => $request->costEffectiveOn(),
             'scheduled' => BulkPrices::isLater($request->costEffectiveOn()),
             'unknown' => count($request->ids()) - count($plans),
+            'basis' => BulkPrices::basis($plans),
             'rows' => $rows,
             'deviating' => BulkPrices::deviating($plans),
         ]);

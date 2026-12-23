@@ -63,11 +63,14 @@ services:
       - ${SECRETS_DIR}/../backups:/backups:ro
       - ${SECRETS_DIR}/../update/status:/update/status:ro
       - ${SECRETS_DIR}/../update/request:/update/request
+  # Bewaking runs in the scheduler and reads what the host reports (disk, WAL archive, backups). Read only.
   scheduler:
     environment:
       BACKUP_DIR: /backups
+      UPDATE_STATUS_DIR: /update/status
     volumes:
       - ${SECRETS_DIR}/../backups:/backups:ro
+      - ${SECRETS_DIR}/../update/status:/update/status:ro
 
 volumes:
   db:
