@@ -5,6 +5,7 @@ namespace App\Domains\Invoices\Reminders;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\Modules;
@@ -37,6 +38,7 @@ final class PaymentReminders
         private readonly PaymentReminderSettings $settings,
         private readonly InvoiceSettings $invoiceSettings,
         private readonly InvoiceSender $sender,
+        private readonly InvoicePayments $payments,
         private readonly CustomerDirectory $customers,
         private readonly MailAccount $mail,
         private readonly Modules $modules,
@@ -160,6 +162,10 @@ final class PaymentReminders
      */
     private function remind(Invoice $invoice, array $target, array $earlier, array $doneKeys, int $daysOverdue, string $replyTo): string
     {
+        $open = $this->payments->outstanding($invoice);
+        if ($open === 0) {
+            return 'none';
+        }
         $to = trim((string) ($invoice->customer['email'] ?? ''));
         if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
             $this->skipEarlier($invoice, $earlier, $doneKeys, $daysOverdue);
@@ -173,7 +179,8 @@ final class PaymentReminders
         }
         try {
             $english = $invoice->language === 'en';
-            $values = [...$this->sender->values($invoice), 'dagen_te_laat' => (string) $daysOverdue];
+            // What is still to pay: a part of the invoice may be credited.
+            $values = [...$this->sender->values($invoice), 'bedrag' => InvoiceSender::amount($open, $english ? 'en' : 'nl'), 'dagen_te_laat' => (string) $daysOverdue];
             $default = PaymentReminderSettings::STEPS[$target['key']];
             $subject = InvoiceSettings::fill($english ? $default['subject_en'] : $target['subject'], $values);
             $text = trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? $default['text_en'] : $target['text'], $values)));

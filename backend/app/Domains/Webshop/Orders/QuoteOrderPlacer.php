@@ -2,10 +2,13 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Webshop\OnAccount\OnAccount;
+use App\Domains\Webshop\ShopPricer;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -17,6 +20,7 @@ use Illuminate\Support\Str;
  * (TAK-0144): every order line remembers its quote line and the quantity of it, so the rest stays open on the quote.
  * A quote line with a fractional quantity (2,5 m) cannot be an order line with an article (orders count whole units):
  * its stock is booked off when the order is made and comes back when the order is cancelled (Melding: TAK-0331).
+ * A line that came from the shop in a packaging (code CODE@PAL) counts in that packaging: the stock moves per piece.
  *
  * @phpstan-type QuoteOrderAddress array{name: string, company: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type QuoteOrderLine array{article_id: string|null, code: string, name: string, unit: string, qty: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, quote_line_id?: string|null, quote_hundredths?: int|null, fraction_article_id?: string|null}
@@ -31,6 +35,7 @@ final class QuoteOrderPlacer
         private readonly OnAccount $onAccount,
         private readonly OrderReservations $reservations,
         private readonly OrderPayments $payments,
+        private readonly ArticleDirectory $articles,
     ) {}
 
     /** The first order made from this quote, if any (cancelled ones included). */
@@ -94,7 +99,10 @@ final class QuoteOrderPlacer
      */
     public function create(array $spec): array
     {
-        $onAccount = $this->onAccount->decide($spec['customer_id'], $spec['total_incl_cents'], $spec['quote_id'])['allowed'];
+        // A quote is in prices excl. VAT, also for a private customer: the order and its invoice count the same way, with
+        // the VAT once per rate, so quote, order, payment and invoice are the same amount.
+        $totals = ManualOrders::totals($spec['lines'], true, 0, $spec['vat_shifted']);
+        $onAccount = $this->onAccount->decide($spec['customer_id'], $totals['incl_cents'], $spec['quote_id'])['allowed'];
         $order = new WebOrder;
         $order->forceFill([
             'number' => $this->placer->nextNumberOf(OrderPlacer::SALES_PREFIX, CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -104,7 +112,7 @@ final class QuoteOrderPlacer
             'status' => WebOrder::NEW,
             'payment_method' => $onAccount ? WebOrder::ON_ACCOUNT : WebOrder::ONLINE,
             'pay_status' => $onAccount ? null : WebOrder::PAY_OPEN,
-            'stock_hold_until' => $onAccount ? null : $this->reservations->prepaidHoldUntil(),
+            'stock_hold_until' => $onAccount ? null : $this->reservations->accountHoldUntil(),
             'name' => mb_substr($spec['name'], 0, 160),
             'email' => mb_substr($spec['email'], 0, 254),
             'phone' => $spec['phone'] === null ? null : mb_substr($spec['phone'], 0, 40),
@@ -113,10 +121,10 @@ final class QuoteOrderPlacer
             'shipping_method' => 'eigen',
             'shipping_excl_cents' => 0,
             'shipping_vat_cents' => 0,
-            'prices_excl' => $spec['business'],
-            'excl_cents' => $spec['excl_cents'],
-            'vat_cents' => $spec['vat_cents'],
-            'total_incl_cents' => $spec['total_incl_cents'],
+            'prices_excl' => true,
+            'excl_cents' => $totals['excl_cents'],
+            'vat_cents' => $totals['vat_cents'],
+            'total_incl_cents' => $totals['incl_cents'],
             'note' => mb_substr('Uit offerte '.$spec['quote_number'].(($spec['note'] ?? null) !== null ? "\nProject: ".$spec['note'] : ''), 0, 1000),
             'vat_shifted' => $spec['vat_shifted'],
             'vat_number' => $spec['vat_shifted'] ? $spec['vat_number'] : null,
@@ -128,7 +136,9 @@ final class QuoteOrderPlacer
         $rows = [];
         $stockLines = [];
         $fractions = [];
+        $factors = $this->packagingFactors($spec['lines'], $spec['quote_number']);
         foreach ($spec['lines'] as $position => $line) {
+            $factor = $factors[$position] ?? 1;
             $rows[] = [
                 'id' => (string) Str::uuid(),
                 'tenant_id' => $this->tenancy->id(),
@@ -136,11 +146,11 @@ final class QuoteOrderPlacer
                 'position' => $position + 1,
                 'article_id' => $line['article_id'],
                 'code' => mb_substr($line['code'], 0, 60),
-                'base_code' => mb_substr($line['code'], 0, 60),
+                'base_code' => mb_substr($factor > 1 ? ShopPricer::split($line['code'])[0] : $line['code'], 0, 60),
                 'name' => mb_substr($line['name'], 0, 200),
                 'unit' => mb_substr($line['unit'], 0, 20),
                 'qty' => $line['qty'],
-                'stock_per' => 1,
+                'stock_per' => $factor,
                 'vat_rate' => $line['vat_rate'],
                 'unit_excl_cents' => $line['unit_excl_cents'],
                 'unit_incl_cents' => $line['unit_incl_cents'],
@@ -152,10 +162,10 @@ final class QuoteOrderPlacer
                 'updated_at' => $now,
             ];
             if ($line['article_id'] !== null) {
-                $stockLines[] = ['article_id' => $line['article_id'], 'qty' => $line['qty']];
+                $stockLines[] = ['article_id' => $line['article_id'], 'qty' => $line['qty'] * $factor];
             }
             if (($line['fraction_article_id'] ?? null) !== null && ($line['quote_hundredths'] ?? 0) > 0) {
-                $fractions[] = ['article_id' => $line['fraction_article_id'], 'hundredths' => $line['quote_hundredths']];
+                $fractions[] = ['article_id' => $line['fraction_article_id'], 'hundredths' => $line['quote_hundredths'] * $factor];
             }
         }
         WebOrderLine::query()->insert($rows);
@@ -169,5 +179,35 @@ final class QuoteOrderPlacer
         DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));
 
         return ['order' => $order, 'shortages' => $shortages];
+    }
+
+    /**
+     * The pieces in one unit of each line that is sold in a packaging, by position. The quote keeps the cart code of the
+     * shop (CODE@PAL), so an edited quote still says which packaging it is.
+     *
+     * @param  list<QuoteOrderLine>  $lines
+     * @return array<int, int>
+     */
+    private function packagingFactors(array $lines, string $quoteNumber): array
+    {
+        $wanted = [];
+        foreach ($lines as $position => $line) {
+            $articleId = $line['article_id'] ?? $line['fraction_article_id'] ?? null;
+            $packaging = mb_strtoupper(trim(ShopPricer::split($line['code'])[1]));
+            if ($articleId !== null && $packaging !== '') {
+                $wanted[$position] = [$articleId, $packaging];
+            }
+        }
+        $known = $this->articles->packagingFactors(array_values(array_unique(array_column($wanted, 0))));
+        $factors = [];
+        foreach ($wanted as $position => [$articleId, $packaging]) {
+            if (isset($known[$articleId][$packaging])) {
+                $factors[$position] = $known[$articleId][$packaging];
+            } else {
+                Log::warning('Packaging of a quote line is gone: the order counts it per piece', ['quote' => $quoteNumber, 'code' => $lines[$position]['code']]);
+            }
+        }
+
+        return $factors;
     }
 }

@@ -34,7 +34,7 @@ final class InvoiceData
             'excl_cents' => $invoice->excl_cents,
             'vat_cents' => $invoice->vat_cents,
             'total_cents' => $invoice->total_cents,
-            'overdue' => $invoice->status === Invoice::FINAL && ! $invoice->isCredit() && $invoice->due_date->endOfDay()->isPast(),
+            'overdue' => $invoice->status === Invoice::FINAL && ! $invoice->isCredit() && $invoice->credited_at === null && $invoice->due_date->endOfDay()->isPast(),
             'paid_at' => $invoice->paid_at?->toIso8601ZuluString(),
             'credited_at' => $invoice->credited_at?->toIso8601ZuluString(),
             'sent_at' => $invoice->sent_at?->toIso8601ZuluString(),

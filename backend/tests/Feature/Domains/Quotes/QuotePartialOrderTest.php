@@ -126,14 +126,14 @@ final class QuotePartialOrderTest extends TestCase
         $this->assertSame(0, $firstInvoice->total_cents);
         $this->assertSame(1, $firstInvoice->lines()->where('is_deposit', true)->count());
 
-        // Second order: the rest of the deposit (the order invoices are in prices incl. VAT, 12 x 3,03 = 36,36 went first).
+        // Second order: the rest of the deposit (36,30 of the 50,00 went first).
         $second = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->json('order.id');
         $this->assertIsString($second);
         Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->pdfOrderId === $first && $mail->depositInvoiceIds === [$deposit->id]);
         Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->pdfOrderId === $second && $mail->depositInvoiceIds === []);
         $secondInvoice = $this->ship($second);
         $this->assertSame(1, $secondInvoice->lines()->where('is_deposit', true)->count());
-        $this->assertSame((int) $secondInvoice->lines()->where('is_deposit', false)->sum('amount_cents') - 1364, $secondInvoice->total_cents);
+        $this->assertSame(WebOrder::query()->findOrFail($second)->total_incl_cents - 1370, $secondInvoice->total_cents);
 
         // The final invoice of the quote: the labour, nothing of the deposit left to deduct.
         $invoiceId = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated()->json('invoice_id');

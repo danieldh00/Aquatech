@@ -182,7 +182,7 @@ final class ManualOrders
                 'status' => WebOrder::NEW,
                 'payment_method' => $onAccount ? WebOrder::ON_ACCOUNT : WebOrder::ONLINE,
                 'pay_status' => $onAccount ? null : WebOrder::PAY_OPEN,
-                'stock_hold_until' => $onAccount ? null : $this->reservations->prepaidHoldUntil(),
+                'stock_hold_until' => $onAccount ? null : $this->reservations->accountHoldUntil(),
                 'name' => mb_substr($company ?? $profile['name'], 0, 160),
                 'email' => mb_substr($email, 0, 254),
                 'phone' => $phone === '' ? null : mb_substr($phone, 0, 40),
@@ -270,6 +270,35 @@ final class ManualOrders
         }
 
         return ['unit_excl_cents' => $unitExcl, 'unit_incl_cents' => $unitIncl, 'line_excl_cents' => $lineExcl, 'line_incl_cents' => $lineIncl];
+    }
+
+    /**
+     * The VAT per rate of a stored order, shipping included, as its total was computed: once per rate. An order from before
+     * that rule (Melding: TAK-0332), or from a quote, has the sum of its lines; the rows always add up to its VAT.
+     *
+     * @param  list<WebOrderLine>  $lines
+     * @return list<array{rate: int, excl_cents: int, vat_cents: int}>
+     */
+    public static function vatRows(WebOrder $order, array $lines): array
+    {
+        $amounts = array_map(static fn (WebOrderLine $line): array => ['vat_rate' => $line->vat_rate, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents], $lines);
+        $totals = self::totals($amounts, $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted);
+        if ($totals['vat_cents'] === $order->vat_cents && $totals['excl_cents'] === $order->excl_cents) {
+            return $totals['by_rate'];
+        }
+        if ($order->shipping_excl_cents > 0) {
+            $amounts[] = ['vat_rate' => $order->vat_shifted ? 0 : WebOrder::SHIPPING_VAT_RATE, 'line_excl_cents' => $order->shipping_excl_cents, 'line_incl_cents' => $order->shipping_excl_cents + $order->shipping_vat_cents];
+        }
+        $rows = [];
+        foreach ($amounts as $amount) {
+            $rate = $amount['vat_rate'];
+            $rows[$rate] ??= ['rate' => $rate, 'excl_cents' => 0, 'vat_cents' => 0];
+            $rows[$rate]['excl_cents'] += $amount['line_excl_cents'];
+            $rows[$rate]['vat_cents'] += $amount['line_incl_cents'] - $amount['line_excl_cents'];
+        }
+        krsort($rows);
+
+        return array_values($rows);
     }
 
     /**

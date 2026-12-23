@@ -1,4 +1,4 @@
-import { computed, inject, onBeforeUnmount, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, provide, ref, type ComputedRef, type ComponentInternalInstance, type InjectionKey, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 /**
@@ -14,6 +14,9 @@ interface Registry {
 }
 
 const KEY: InjectionKey<Registry> = Symbol('unsaved-changes')
+
+/** The registry per screen: `inject` does not see what the same component provides, and a screen has blocks of its own. */
+const screens = new WeakMap<ComponentInternalInstance, Registry>()
 
 export interface UnsavedGuard {
   /** Labels of the blocks that are dirty right now (each once, in registration order). */
@@ -32,13 +35,16 @@ export function provideUnsavedGuard(): UnsavedGuard {
   const asking = ref<string[] | null>(null)
   let answer: ((leave: boolean) => void) | null = null
 
-  provide(KEY, {
+  const registry: Registry = {
     register(label, isDirty) {
       const id = Symbol(label)
       entries.set(id, { label, isDirty })
       return () => entries.delete(id)
     },
-  })
+  }
+  provide(KEY, registry)
+  const screen = getCurrentInstance()
+  if (screen !== null) screens.set(screen, registry)
 
   /** The labels of dirty blocks, without duplicates. */
   function dirtyLabels(): string[] {
@@ -111,7 +117,9 @@ export interface DirtyBlock {
 export function useDirtyBlock(label: string, state: () => unknown): DirtyBlock {
   const baseline = ref<string | null>(null)
   const dirty = computed(() => baseline.value !== null && JSON.stringify(state()) !== baseline.value)
-  const unregister = inject(KEY, null)?.register(label, () => dirty.value)
+  const screen = getCurrentInstance()
+  const registry = (screen === null ? undefined : screens.get(screen)) ?? inject(KEY, null)
+  const unregister = registry?.register(label, () => dirty.value)
   onBeforeUnmount(() => unregister?.())
   return {
     dirty,

@@ -9,7 +9,8 @@ use Illuminate\Http\Response;
 
 /**
  * Webhook of the payment provider (public, throttled). Mollie only sends the payment id; the outcome is always
- * asked from Mollie itself, and only for a payment that belongs to this order. The answer never says more than 200.
+ * asked from Mollie itself, and only for a payment that belongs to this order. When Mollie could not be
+ * asked the answer is 503, so Mollie calls again; otherwise it never says more than 200.
  */
 final class PaymentWebhookController
 {
@@ -18,7 +19,9 @@ final class PaymentWebhookController
         $providerId = $request->input('id');
         $found = OrderData::find($order);
         if ($found !== null && is_string($providerId) && strlen($providerId) <= 40) {
-            $payments->sync($found, $providerId);
+            if (! $payments->check($found, $providerId)) {
+                return new Response('', 503);
+            }
         }
 
         return new Response('', 200);

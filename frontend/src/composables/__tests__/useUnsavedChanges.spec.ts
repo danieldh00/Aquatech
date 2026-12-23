@@ -29,6 +29,16 @@ const Screen = defineComponent({
   },
 })
 
+/** A screen with a block of its own, next to nothing else. */
+const Single = defineComponent({
+  setup() {
+    const guard = provideUnsavedGuard()
+    const text = ref('start')
+    useDirtyBlock('Factuur', () => text.value).markClean()
+    return () => h('div', [h('input', { onInput: () => { text.value = 'anders' } }), h(UnsavedChangesDialog, { labels: guard.asking.value, onStay: guard.stay, onLeave: guard.leave })])
+  },
+})
+
 async function setup() {
   Object.assign(HTMLDialogElement.prototype, {
     showModal(this: HTMLDialogElement) { this.setAttribute('open', '') },
@@ -38,6 +48,7 @@ async function setup() {
     history: createMemoryHistory(),
     routes: [
       { path: '/a', component: Screen },
+      { path: '/single', component: Single },
       { path: '/b', component: { render: () => h('p', 'elders') } },
     ],
   })
@@ -50,6 +61,20 @@ async function setup() {
 describe('useUnsavedChanges', () => {
   afterEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('asks about a block that the screen itself holds', async () => {
+    const { router, wrapper } = await setup()
+    await router.push('/single')
+    await flushPromises()
+    await wrapper.get('input').trigger('input')
+    void router.push('/b')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/single')
+    expect(wrapper.text()).toContain('Factuur')
+    await wrapper.findAll('button').find((button) => button.text() === 'Verlaten zonder opslaan')?.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/b')
   })
 
   it('lets you leave when nothing changed', async () => {

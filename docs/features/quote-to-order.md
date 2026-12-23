@@ -14,3 +14,4 @@ Quote invoice stock (Melding: TAK-0331): the final invoice of a quote that has n
 Work order of a quote that also has a sales order: labour only, the material stays with the order (ADR 0170).
 
 An accepted quote of a customer who may not order on account becomes an order that is paid up front (ADR 0173); see manual-sales-order.md.
+Packaging on a quote line (Melding: TAK-0387): a line with a packaging code (`CODE@PACK`) reserves and picks the pieces in it, also when that packaging is no longer active.

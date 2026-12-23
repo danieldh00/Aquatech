@@ -149,8 +149,9 @@ final class ShopWholesaleFormController
     private function resolve(array $wanted, Buyer $buyer): array
     {
         $byCode = [];
-        if ($wanted !== []) {
-            foreach (app(ShopPricer::class)->price(array_map(static fn (array $want): array => ['code' => $want['code'], 'qty' => 1], $wanted), $buyer)['lines'] as $line) {
+        // The pricer reads at most MAX_LINES codes at a time; what does not fit in the cart is named by ShopCart::add.
+        foreach (array_chunk($wanted, ShopPricer::MAX_LINES) as $chunk) {
+            foreach (app(ShopPricer::class)->price(array_map(static fn (array $want): array => ['code' => $want['code'], 'qty' => 1], $chunk), $buyer)['lines'] as $line) {
                 $byCode[mb_strtoupper((string) $line['code'])] = $line;
             }
         }

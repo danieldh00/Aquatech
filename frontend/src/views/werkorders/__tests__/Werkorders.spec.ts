@@ -135,6 +135,34 @@ describe('Werkorders', () => {
     expect(calls).toContain(`PUT /api/workorders/${ID}`)
   })
 
+  it('asks before leaving with typed instructions, and not after ticking a step', async () => {
+    stubFetch({
+      [`GET /api/workorders/${ID}`]: [200, detail],
+      'GET /api/workorder-staff': [200, { data: [] }],
+      [`PUT /api/workorders/${ID}`]: [200, { ...detail, revision: 4 }],
+    })
+    const instance = await router(`/werkorders/${ID}`)
+    const first = mount(WerkorderView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    await first.findAll('input[type="checkbox"]')[1]?.setValue(true)
+    await flushPromises()
+    await instance.push('/werkorders')
+    expect(instance.currentRoute.value.path).toBe('/werkorders')
+    first.unmount()
+
+    await instance.push(`/werkorders/${ID}`)
+    const wrapper = mount(WerkorderView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    await wrapper.find('textarea').setValue('Eerst de put zoeken')
+    void instance.push('/werkorders')
+    await flushPromises()
+    expect(instance.currentRoute.value.path).toBe(`/werkorders/${ID}`)
+    await wrapper.findAll('button').find((button) => button.text() === 'Verlaten zonder opslaan')?.trigger('click')
+    await flushPromises()
+    expect(instance.currentRoute.value.path).toBe('/werkorders')
+    wrapper.unmount()
+  })
+
   it('books hours and shows a conflict with a reload button', async () => {
     const calls = stubFetch({
       [`GET /api/workorders/${ID}`]: [200, detail],

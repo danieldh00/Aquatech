@@ -3,6 +3,9 @@
 namespace Tests\Feature\Domains\Invoices;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\InvoiceLifecycle;
+use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
@@ -213,6 +216,76 @@ final class InvoicesTest extends TestCase
         $this->postJson('/api/invoices/'.$id.'/credit')->assertStatus(409);
     }
 
+    public function test_saving_a_draft_keeps_the_settled_deposit_outside_the_discount(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $draft = ['customer' => ['name' => 'Jan Tuin'], 'discount_type' => 'pct', 'discount_bp' => 1000];
+        $goods = ['description' => 'Aanleg', 'quantity_hundredths' => 100, 'unit_price_cents' => 100000, 'vat_rate' => 21];
+        $deposit = ['description' => 'Af: aanbetaling', 'quantity_hundredths' => 100, 'unit_price_cents' => -27000, 'vat_rate' => 21, 'is_deposit' => true];
+        $invoice = app(InvoiceBook::class)->create([...$draft, 'lines' => [$goods, $deposit]], ['source' => 'offerte']);
+        $this->assertSame(63000, $invoice->excl_cents);
+
+        // What the screen reads goes back unchanged; a second line cannot become a settled deposit.
+        $lines = array_map(static fn (array $line): array => ['description' => $line['description'], 'quantity' => '1', 'unit_price_cents' => $line['unit_price_cents'], 'vat_rate' => 21, 'is_deposit' => $line['is_deposit'] ?? false], [$goods, $deposit]);
+        $this->putJson('/api/invoices/'.$invoice->id, [...$draft, 'lines' => $lines])->assertOk()->assertJsonPath('excl_cents', 63000)->assertJsonPath('lines.1.is_deposit', true);
+        $this->postJson('/api/invoices/preview', [...$draft, 'lines' => $lines])->assertOk()->assertJsonPath('excl_cents', 63000);
+        $this->putJson('/api/invoices/'.$invoice->id, [...$draft, 'lines' => [...$lines, $lines[1]]])->assertOk()->assertJsonPath('lines.1.is_deposit', true)->assertJsonPath('lines.2.is_deposit', false);
+        $this->postJson('/api/invoices', [...$draft, 'lines' => $lines])->assertCreated()->assertJsonPath('lines.1.is_deposit', false);
+    }
+
+    public function test_partial_credits_together_are_exactly_the_invoice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        // VAT per credit rounds up (3 x 2,11 against 6,32) or down (3 x 2,10 against 6,31).
+        foreach ([1003, 1002] as $price) {
+            $id = $this->finalOf(['lines' => array_map(static fn (string $name): array => ['description' => $name, 'quantity' => '1', 'unit_price_cents' => $price, 'vat_rate' => 21], ['A', 'B', 'C'])]);
+            $total = 0;
+            foreach (['A', 'B', 'C'] as $name) {
+                $total += $this->creditLine($id, $name)->total_cents;
+            }
+            $invoice = Invoice::query()->findOrFail($id);
+            $this->assertSame(-$invoice->total_cents, $total);
+            $this->assertNotNull($invoice->credited_at);
+        }
+    }
+
+    public function test_partial_credits_share_a_fixed_discount(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->finalOf(['discount_type' => 'amount', 'discount_cents' => 5000, 'lines' => array_map(static fn (string $name): array => ['description' => $name, 'quantity' => '1', 'unit_price_cents' => 10000, 'vat_rate' => 21], ['A', 'B'])]);
+
+        $this->assertSame(-7500, $this->creditLine($id, 'A')->excl_cents);
+        $this->assertSame(-7500, $this->creditLine($id, 'B')->excl_cents);
+        $this->assertNotNull(Invoice::query()->findOrFail($id)->credited_at);
+    }
+
+    public function test_a_fully_credited_invoice_is_neither_open_nor_overdue(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->finalOf(['invoice_date' => '2026-01-05', 'payment_days' => 14]);
+        $this->getJson('/api/invoices?status=te_laat')->assertJsonPath('total', 1)->assertJsonPath('stats.overdue_cents', 12100)->assertJsonPath('data.0.overdue', true);
+        $credit = $this->id($this->postJson('/api/invoices/'.$id.'/credit'));
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertOk();
+
+        $this->getJson('/api/invoices?status=te_laat')->assertJsonPath('total', 0);
+        $this->getJson('/api/invoices?status=open')->assertJsonPath('total', 0)->assertJsonPath('stats.open_count', 0)->assertJsonPath('stats.open_cents', 0)
+            ->assertJsonPath('stats.overdue_count', 0)->assertJsonPath('stats.overdue_cents', 0);
+        $this->getJson('/api/invoices/'.$id)->assertJsonPath('overdue', false);
+    }
+
+    public function test_an_invoice_made_final_after_the_export_is_not_marked(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->finalOf();
+        $moment = $this->get('/api/invoices/export?only_new=1')->assertOk()->headers->get('X-Exported-At');
+        $this->travel(1)->minutes();
+        $second = $this->finalOf();
+
+        $this->postJson('/api/invoices/export/mark', ['only_new' => true, 'exported_at' => $moment])->assertOk()->assertJsonPath('marked', 1);
+        $this->assertNotNull(Invoice::query()->findOrFail($first)->exported_at);
+        $this->assertNull(Invoice::query()->findOrFail($second)->exported_at);
+    }
+
     public function test_paid_and_open_again(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -352,7 +425,8 @@ final class InvoicesTest extends TestCase
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook);
         }
 
-        $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30'])->assertOk();
+        $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30'])->assertUnprocessable()->assertJsonValidationErrors('exported_at');
+        $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30', 'exported_at' => $export->headers->get('X-Exported-At')])->assertOk();
         $this->assertNotNull(Invoice::query()->findOrFail($id)->exported_at);
     }
 
@@ -398,6 +472,26 @@ final class InvoicesTest extends TestCase
             'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"],
             'lines' => [['description' => 'Sproeier', 'quantity' => '1', 'unit_price_cents' => 10000, 'vat_rate' => 21]],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function finalOf(array $extra = []): string
+    {
+        $id = $this->id($this->postJson('/api/invoices', [...$this->draft(), ...$extra]));
+        $this->postJson('/api/invoices/'.$id.'/finalize')->assertOk();
+
+        return $id;
+    }
+
+    private function creditLine(string $invoiceId, string $description): Invoice
+    {
+        $lifecycle = app(InvoiceLifecycle::class);
+        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($invoiceId), static fn (InvoiceLine $line, int $left): int => $line->description === $description ? $left : 0, [], 'Test', null);
+        $this->assertNotNull($credit);
+
+        return $lifecycle->finalize($credit, null);
     }
 
     /**

@@ -231,6 +231,22 @@ final class ArticleDirectory
     }
 
     /**
+     * How many base units each packaging of these articles holds, also of one that is switched off meanwhile.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, array<string, int>> article id => packaging code => factor
+     */
+    public function packagingFactors(array $articleIds): array
+    {
+        $factors = [];
+        foreach ($articleIds === [] ? [] : ArticlePackaging::query()->select(['article_id', 'code', 'factor'])->whereIn('article_id', $articleIds)->get() as $packaging) {
+            $factors[$packaging->article_id][mb_strtoupper($packaging->code)] = $packaging->factor;
+        }
+
+        return $factors;
+    }
+
+    /**
      * The name of the main category (level 1) per article, for sorting a picking list; a sub-article follows its group
      * when it has no category of its own. Articles without a category are left out.
      *

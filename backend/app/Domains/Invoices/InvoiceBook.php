@@ -63,7 +63,8 @@ final class InvoiceBook
     }
 
     /**
-     * Replaces the content of a draft.
+     * Replaces the content of a draft. A line stays a deposit settlement only when the draft already had one (one flag per
+     * existing line): a new one is made from the quote or the order.
      *
      * @param  Draft  $draft
      *
@@ -76,10 +77,17 @@ final class InvoiceBook
             if (! $locked->isDraft()) {
                 throw InvoiceRefused::text('not_draft', reason: 'locked');
             }
+            $deposits = InvoiceLine::query()->where('invoice_id', $locked->id)->where('is_deposit', true)->count();
+            $lines = [];
+            foreach ($draft['lines'] ?? [] as $line) {
+                $line['is_deposit'] = ($line['is_deposit'] ?? false) && $deposits-- > 0;
+                $lines[] = $line;
+            }
+            $draft['lines'] = $lines;
             $this->fill($locked, $draft);
             $locked->save();
             InvoiceLine::query()->where('invoice_id', $locked->id)->delete();
-            $this->writeLines($locked, $draft['lines'] ?? []);
+            $this->writeLines($locked, $lines);
 
             return $this->fresh($locked->id);
         });
