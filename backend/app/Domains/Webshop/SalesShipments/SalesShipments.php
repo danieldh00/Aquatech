@@ -27,6 +27,10 @@ final class SalesShipments
     public function create(?WebOrder $order, ?string $quoteId, array $input, ?string $actorId): SalesShipment
     {
         $shipment = DB::transaction(function () use ($order, $quoteId, $input, $actorId): SalesShipment {
+            // Locked: a work order that takes the order over at the same moment waits, and then sees this shipment (Melding: TAK-0404).
+            if ($order !== null && WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('status') === WebOrder::WORK_ORDER) {
+                throw ValidationException::withMessages(['web_order_id' => 'Deze bestelling loopt via een werkorder; daar kun je geen zending voor maken.']);
+            }
             $defaults = $order === null ? [] : $this->orderDefaults($order);
             $shipment = new SalesShipment([
                 ...$input, ...array_filter($defaults, static fn (string $key): bool => ($input[$key] ?? '') === '', ARRAY_FILTER_USE_KEY),

@@ -7,8 +7,10 @@ import { fetchArticle } from '../articles'
 import { createApiClient, type ApiClient } from '../http'
 import { fetchCustomer } from '../klanten'
 import { prepareGoLabel, registerGoLabel } from '../orderpick'
+import { fetchProjectResults } from '../project-results'
 import { checkCustomerPrices, fetchCustomerPriceCard, fetchSignUps } from '../price-agreements'
 import { createOrder, createReceivedOrder } from '../purchasing'
+import { fetchQuote, previewQuote } from '../quotes'
 import { startCount } from '../stock-counts'
 import { fetchDeletedWorkOrders } from '../workorders'
 
@@ -35,10 +37,13 @@ const readers: Record<string, (client: ApiClient) => Promise<unknown>> = {
   'go-label-registered': (client) => registerGoLabel(id, [], {}, client),
   'purchase-order-created': (client) => createOrder(order, client),
   'purchase-order-received': (client) => createReceivedOrder(order, client),
+  'quote-installation-created': (client) => fetchQuote(id, client),
+  'quote-installation-preview': (client) => previewQuote({ lines: [] }, client),
   'sign-ups-admin': (client) => fetchSignUps(client),
   'sign-ups-no-contact': (client) => fetchSignUps(client),
   'stock-count-started': (client) => startCount({ kind: 'tussentijds', reference_date: '2026-01-01', locations: [], threshold_cents: 5000, threshold_pct: 10, note: '' }, client),
   'workorders-deleted': (client) => fetchDeletedWorkOrders(client),
+  'workorders-results': (client) => fetchProjectResults({ from: '', to: '', search: '', status: '' }, client),
 }
 
 /** A client that answers every request with this recording. */

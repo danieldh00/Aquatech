@@ -1053,14 +1053,14 @@ const quotePart = {
 }
 const quoteHelper = { key: 'hulp', name: 'Hulp', cost_rate_cents: 2500, tempo_pct: 50, days: 1 }
 const installationResult = {
-  hourly_rate_cents: 6500, normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, labour_cents: 26000, missing: 1, km_rate_missing: false,
+  hourly_rate_cents: 6500, loose: { amount_cents: 2292, minutes_hundredths: 2116 }, normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, labour_cents: 26000, missing: 1, km_rate_missing: false,
   unplaced: { count: 1, amount_cents: 4500, minutes_hundredths: 0, parts: { u1: { amount_cents: 4500, minutes_hundredths: 0 } } },
   travel: { amount_cents: 7900, days: 1, vans: 1, installers: 1, km_hundredths: 6000, minutes_hundredths: 5000, km_rate_cents: 45, hour_rate_cents: 6500, km_cents: 2700, hours_cents: 5200 },
   own_crew_result: { days: 1, lead_minutes_hundredths: 16000, helper_minutes_hundredths: 8000, labour_cost_cents: 14000, travel_cost_cents: 2700, company_cost_cents: 0, cost_cents: 16700, price_cents: 33900, margin_cents: 17200 },
 }
 const postCalc = {
-  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, missing: 0,
-  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000 } },
+  normal_minutes_hundredths: 18000, expected_minutes_hundredths: 24000, material_cents: 18000, labour_cents: 26000, correction_cents: 0, other_cents: 0, calculated_cents: 44000, other_labour_cents: 0, difference_cents: 6500, missing: 0,
+  parts: { p1: { amount_cents: 18000, minutes_hundredths: 18000, labour_cents: 19500, total_cents: 37500 } },
 }
 
 const choiceIds = { sprinkler: quotePart.article_id, nozzle: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }
@@ -1369,11 +1369,11 @@ const extras = {
   totals: { articles_cents: 500, hours_cents: 8250, total_cents: 8750, approved_cents: 8250 },
 }
 
-const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665 }
+const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665, own_hours_hundredths: 250, margin_per_own_hour_cents: 8350 }
 const resultRow = { ...resultTotals, id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg beregening achtertuin met druppelleiding', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', completed_on: '2026-12-12', status: 'concept', complete: false, revenue_source: 'offerte' }
 const projectResults = {
   groups: [{ key: 'offerte:1', label: 'Offerte O2026-0004', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', rows: [resultRow, { ...resultRow, id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', number: 'WO-2026-0002', status: 'definitief', complete: true }], totals: resultTotals }],
-  totals: resultTotals, count: 2, truncated: false,
+  totals: resultTotals, count: 2, truncated: false, owner: { id: owner.id, name: 'Eigenaar' },
 }
 
 /** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */

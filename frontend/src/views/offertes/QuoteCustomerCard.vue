@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import AddressLookupFields from '@/components/AddressLookupFields.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -9,6 +11,8 @@ import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** Block Klant of the quote: search, pick or make a customer, address and VAT. */
 const { canCreateCustomer, clearCustomer, customerResults, customerSearch, form, openNewCustomer, pickCustomer, reverseChargeAllowed, saving } = useQuoteEditorContext()
+/** Installatie works at the address, Handel delivers to it (Melding: TAK-0398). */
+const addressLabel = computed(() => form.kind === 'installatie' ? 'Werkadres' : 'Afleveradres')
 </script>
 
 <template>
@@ -126,12 +130,12 @@ const { canCreateCustomer, clearCustomer, customerResults, customerSearch, form,
         v-model="form.delivery_same"
         type="checkbox"
       >
-      Afleveradres is gelijk aan het adres van de klant
+      {{ addressLabel }} is gelijk aan het adres van de klant
     </label>
     <AddressLookupFields
       v-if="!form.delivery_same"
       v-model="form.delivery_address"
-      label="Afleveradres"
+      :label="addressLabel"
       :allow-manual="reverseChargeAllowed"
       :error="saving.fieldError('delivery_address')"
     />

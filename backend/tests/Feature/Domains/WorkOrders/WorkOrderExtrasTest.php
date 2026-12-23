@@ -172,6 +172,25 @@ final class WorkOrderExtrasTest extends TestCase
         $this->assertSame(9000 + 800, DB::table('invoices')->value('excl_cents'));
     }
 
+    public function test_the_discount_of_the_quote_stays_on_its_own_vat_rate(): void
+    {
+        foreach ([['discount_type' => 'pct', 'discount_bp' => 1000], ['discount_type' => 'amount', 'discount_cents' => 10000]] as $discount) {
+            $quote = $this->idOf($this->postJson('/api/quotes', [
+                'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin'], ...$discount,
+                'lines' => [['description' => 'Aanleg', 'quantity' => '1', 'unit' => 'uur', 'unit_price_cents' => 100000, 'vat_rate' => 21, 'section' => 'arbeid']],
+            ])->assertCreated());
+            $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+            $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+            $extra = $this->lineOf($this->postJson($this->url($id), ['kind' => 'artikel', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated(), 'artikel')['id'];
+            DB::table('work_order_extras')->where('id', $extra)->update(['status' => 'goedgekeurd', 'unit_price_cents' => 100000, 'vat_rate' => 9]);
+            $invoice = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated()->json('invoice_id');
+            // 900,00 at 21% and 1.000,00 at 9%.
+            $row = DB::table('invoices')->where('id', $invoice)->sole();
+            $this->assertSame([190000, 18900 + 9000], [$row->excl_cents, $row->vat_cents]);
+            $this->assertSame(-10000, DB::table('invoice_lines')->where('invoice_id', $invoice)->where('description', 'like', 'Korting%')->value('unit_price_cents'));
+        }
+    }
+
     public function test_sending_back_and_not_charging(): void
     {
         $id = $this->workOrder();

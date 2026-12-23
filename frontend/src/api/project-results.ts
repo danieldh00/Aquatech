@@ -16,6 +16,10 @@ const totalsSchema = z.object({
   planned_cost_cents: z.int(),
   margin_cents: z.int(),
   margin_bp: z.nullable(z.int()),
+  /** The booked hours of the owner in hundredths, travel time included. */
+  own_hours_hundredths: z.int(),
+  /** The margin without the cost of those hours, per own hour; null without own hours. A total averages the projects with own hours. */
+  margin_per_own_hour_cents: z.nullable(z.int()),
 })
 export type ResultTotals = z.infer<typeof totalsSchema>
 
@@ -32,11 +36,15 @@ const rowSchema = z.extend(totalsSchema, {
 })
 export type ResultRow = z.infer<typeof rowSchema>
 
+/** The employee whose hours are the own hours, or null when none was chosen. */
+const ownerSchema = z.nullable(z.object({ id: z.guid(), name: z.string() }))
+
 const resultsSchema = z.object({
   groups: z.array(z.object({ key: z.string(), label: z.string(), customer_name: z.nullable(z.string()), rows: z.array(rowSchema), totals: totalsSchema })),
   totals: totalsSchema,
   count: z.int(),
   truncated: z.boolean(),
+  owner: ownerSchema,
 })
 export type ProjectResults = z.infer<typeof resultsSchema>
 
@@ -62,4 +70,9 @@ export function fetchProjectResults(query: ResultsQuery, client: ApiClient = api
 
 export function downloadProjectResults(query: ResultsQuery, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`/api/workorders-results.xlsx?${parameters(query)}`)
+}
+
+/** Chooses whose hours count as own hours; null for nobody. */
+export function saveResultOwner(userId: string | null, client: ApiClient = api): Promise<void> {
+  return client.request('/api/workorders-results/owner', { method: 'PUT', body: { user_id: userId }, schema: z.object({ owner: ownerSchema }) }).then(() => undefined)
 }

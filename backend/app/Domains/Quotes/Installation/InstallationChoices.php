@@ -48,20 +48,29 @@ final class InstallationChoices
     }
 
     /**
-     * Every category with its path, to choose from in a template.
+     * Every category with its path, to choose from in a template, in the order of the tree on the screen Indeling: the
+     * children of a category follow it, by their own order (Melding: TAK-0409).
      *
      * @return list<array{id: string, name: string}>
      */
     public function categories(): array
     {
-        $names = [];
-        // Parents come before their children.
-        foreach ($this->articles->categories() as $category) {
-            $parent = $names[$category['parent_id'] ?? ''] ?? null;
-            $names[$category['id']] = $parent === null ? $category['name'] : $parent.' > '.$category['name'];
+        $categories = $this->articles->categories();
+        $children = [];
+        foreach ($categories as $category) {
+            $parent = $category['parent_id'] ?? '';
+            // A category whose parent is missing stands at the top.
+            $children[isset($categories[$parent]) ? $parent : ''][] = $category;
         }
-        asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+        $out = [];
+        $visit = static function (string $parentId, string $path) use (&$visit, &$out, $children): void {
+            foreach ($children[$parentId] ?? [] as $category) {
+                $out[] = ['id' => $category['id'], 'name' => $path.$category['name']];
+                $visit($category['id'], $path.$category['name'].' > ');
+            }
+        };
+        $visit('', '');
 
-        return array_map(static fn (string $id, string $name): array => ['id' => $id, 'name' => $name], array_keys($names), array_values($names));
+        return $out;
     }
 }

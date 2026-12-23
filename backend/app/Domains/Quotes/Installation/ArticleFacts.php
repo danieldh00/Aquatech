@@ -5,6 +5,7 @@ namespace App\Domains\Quotes\Installation;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\InstallationTimes;
 use App\Domains\PriceAgreements\CustomerPrices;
+use App\Domains\Stock\StockDirectory;
 use App\Domains\Webshop\Promo;
 
 /**
@@ -21,7 +22,19 @@ final class ArticleFacts
         private readonly ArticleDirectory $articles,
         private readonly CustomerPrices $prices,
         private readonly InstallationTimes $times,
+        private readonly StockDirectory $stock,
     ) {}
+
+    /**
+     * Free stock in whole units per article (Melding: TAK-0361), so the quote shows what still has to be ordered.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, int>
+     */
+    public function stock(array $ids): array
+    {
+        return $this->stock->available($ids);
+    }
 
     /**
      * Per article id; an article that cannot be sold is left out.

@@ -88,9 +88,9 @@ final class QuoteLine extends Model
         return $this->base_unit_price_cents ?? $this->unit_price_cents;
     }
 
-    /** The line the quote made itself for travel costs. */
-    public function isTravel(): bool
+    /** A line the quote made itself: travel costs, or the labour of loose material lines. */
+    public function isOwnLine(): bool
     {
-        return $this->line_key === InstallationCalculator::TRAVEL_KEY;
+        return in_array($this->line_key, InstallationCalculator::OWN_KEYS, true);
     }
 }

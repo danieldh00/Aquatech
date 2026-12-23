@@ -390,6 +390,14 @@
   text-transform: uppercase;
 }
 
+.qt-doc-content {
+  display: block;
+  padding-left: 12px;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
 .qt-doc-note {
   margin: 0;
   color: var(--color-text-muted);
@@ -737,6 +745,21 @@
   grid-template-columns: minmax(0, 3fr) repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr) auto;
   gap: 8px;
   align-items: end;
+}
+
+.qt-loose {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 12px;
+}
+
+.qt-part__total {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  line-height: 1.3;
+  white-space: normal;
 }
 
 .qt-part__note {

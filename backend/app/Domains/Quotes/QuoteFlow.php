@@ -156,6 +156,7 @@ final class QuoteFlow
                     }
                 }
                 $this->book->retotal($locked);
+                $this->book->recount($locked);
                 $full = $this->book->fresh($locked->id);
             }
             $now = CarbonImmutable::now();

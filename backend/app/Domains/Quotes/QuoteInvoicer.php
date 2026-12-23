@@ -2,14 +2,18 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLifecycle;
+use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\QuoteDeposits;
 use App\Domains\Invoices\QuoteInvoices;
+use App\Domains\Quotes\Installation\PostContents;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\QuoteOrderPlacer;
+use App\Domains\WorkOrders\WorkOrderExtras;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +58,9 @@ final class QuoteInvoicer
             $existing = $this->quoteInvoices->forQuote($locked->id);
             self::refuseSecondFinal($existing);
             $final = $this->finalDraft($this->book->fresh($locked->id));
+            if (array_all($final['draft']['lines'] ?? [], static fn (array $line): bool => ($line['is_deposit'] ?? false) === true)) {
+                throw QuoteRefused::text('nothing_to_invoice');
+            }
 
             return $this->invoices->create($final['draft'], $final['links'], $userId)->id;
         });
@@ -81,11 +88,13 @@ final class QuoteInvoicer
         $existing = $this->quoteInvoices->forQuote($quote->id);
         self::refuseSecondFinal($existing);
 
-        return $this->finalDraft($this->book->fresh($quote->id));
+        // The work order still adds its extra work, at most 200 lines and a heading.
+        return $this->finalDraft($this->book->fresh($quote->id), InvoiceBook::MAX_LINES - WorkOrderExtras::MAX_LINES - 1);
     }
 
     /**
-     * Refuses when the quote already has a final invoice (any status) that is not credited.
+     * Refuses when the quote already has a final invoice (any status) that is not credited, or a deposit invoice that is
+     * still a draft: that deposit would not be deducted and could be sent afterwards.
      *
      * @param  list<QuoteInvoice>  $existing
      *
@@ -98,21 +107,28 @@ final class QuoteInvoicer
                 throw QuoteRefused::text('already_invoiced');
             }
         }
+        foreach ($existing as $invoice) {
+            if ($invoice['kind'] === 'factuur' && $invoice['deposit'] && ! $invoice['credited'] && $invoice['status'] === Invoice::DRAFT) {
+                throw QuoteRefused::text('deposit_draft');
+            }
+        }
     }
 
     /**
      * The counting lines of the quote, minus the open deposit (per VAT rate). With sales orders of the quote only the
      * labour is left, minus what an order took over, and the quote discount went to the order (a discounted quote
-     * converts as a whole).
+     * converts as a whole). Under a post come its contents as lines of text, when the customer may see them and they fit.
      *
+     * @param  int  $room  the number of lines that still fits; more would be cut off
      * @return array{draft: Draft, links: Links}
      */
-    private function finalDraft(Quote $full): array
+    private function finalDraft(Quote $full, int $room = InvoiceBook::MAX_LINES): array
     {
         $english = $full->language === 'en';
         $withOrders = $this->orders->hasLiveOrder($full->id);
         $converted = $withOrders ? $this->orders->converted($full->id) : [];
         $lines = [];
+        $contents = [];
         $base = [];
         foreach ($full->lines as $line) {
             if (! $line->counts() || ($withOrders && ! in_array($line->section, ['arbeid', 'post'], true))) {
@@ -122,12 +138,19 @@ final class QuoteInvoicer
             if ($withOrders && $quantity <= 0) {
                 continue;
             }
+            $rate = $full->vatRateOf($line);
             $lines[] = [
                 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
                 'quantity_hundredths' => $withOrders ? $quantity : $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
-                'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+                'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
             ];
-            $base[$line->vat_rate] = ($base[$line->vat_rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
+            foreach (PostContents::of($line->installation, $line->description) as $content) {
+                $contents[array_key_last($lines)][] = [
+                    'description' => InvoiceLine::CONTENTS_PREFIX.PostContents::text($content), 'quantity_hundredths' => 0, 'unit_price_cents' => 0,
+                    'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+                ];
+            }
+            $base[$rate] = ($base[$rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
         }
         // A quote without orders deducts every open deposit as before; next to orders never more than this invoice holds.
         $open = $this->deposits->open($full->id);
@@ -139,6 +162,9 @@ final class QuoteInvoicer
             // Without a discount the base per rate is the real one: the deduction can then drop the total by exactly the deposit.
             $withOrders || ($full->discount_bp === 0 && $full->discount_cents === 0) ? $base : null,
         );
+        if (count($lines) + count($deductions) + array_sum(array_map(count(...), $contents)) <= $room) {
+            $lines = array_merge(...array_map(static fn (array $line, int $index): array => [$line, ...($contents[$index] ?? [])], $lines, array_keys($lines)));
+        }
         $discount = $withOrders ? ['discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null]
             : ['discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents, 'discount_note' => $full->discount_note];
 
@@ -189,7 +215,8 @@ final class QuoteInvoicer
 
     /**
      * After an acceptance: the deposit invoice, made final and mailed to the customer (as in the old app). Only with the
-     * setting on, the module part "Aanbetalingsfactuur automatisch versturen bij akkoord" on (it needs Facturen), a deposit on the quote and no invoice yet. Safe to run twice.
+     * setting on, the module part "Aanbetalingsfactuur automatisch versturen bij akkoord" on (it needs Facturen), a deposit on the quote and no other invoice yet. A second try goes on where the first one stopped: a draft is made
+     * final, a final one that was never sent is sent.
      */
     public function afterAccepted(string $quoteId, ?User $actor): void
     {
@@ -200,16 +227,19 @@ final class QuoteInvoicer
         if ($quote === null || $quote->status !== Quote::ACCEPTED || QuoteBook::depositAmount($quote) <= 0) {
             return;
         }
-        foreach ($this->quoteInvoices->forQuote($quote->id) as $invoice) {
-            if ($invoice['kind'] === 'factuur' && ! $invoice['credited']) {
-                return;
+        $invoiceId = null;
+        foreach ($this->quoteInvoices->forQuote($quote->id) as $existing) {
+            if ($existing['kind'] === 'factuur' && ! $existing['credited']) {
+                if (! $existing['deposit']) {
+                    return;
+                }
+                $invoiceId = $existing['id'];
             }
         }
-        $invoiceId = $this->depositInvoice($quote, $actor?->id);
-        $invoice = $this->invoices->fresh($invoiceId);
-        $final = $this->lifecycle->finalize($invoice, $actor);
+        $invoice = $this->invoices->fresh($invoiceId ?? $this->depositInvoice($quote, $actor?->id));
+        $final = $invoice->isDraft() ? $this->lifecycle->finalize($invoice, $actor) : $invoice;
         $to = (string) ($final->customer['email'] ?? '');
-        if ($to !== '' && $this->sender->canSend()) {
+        if ($final->sent_at === null && $to !== '' && $this->sender->canSend()) {
             $this->sender->send($final, $to, null, null, $actor);
         }
     }

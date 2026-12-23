@@ -415,7 +415,7 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
               <UiField
                 v-slot="{ id, describedBy, invalid }"
                 :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
-                :error="amountError(form.deposit_value, form.deposit_type) ?? saving.fieldError('deposit')"
+                :error="amountError(form.deposit_value, form.deposit_type) ?? saving.fieldError(`deposit.${form.deposit_type === 'amount' ? 'cents' : 'bp'}`)"
               >
                 <UiInput
                   :id="id"

@@ -424,7 +424,7 @@ final class QuoteOrderConverter
      */
     private function orderLine(Quote $quote, QuoteLine $line, int $hundredths, int $exclCents, array $byCode): array
     {
-        $rate = $quote->vat_reverse_charge ? 0 : $line->vat_rate;
+        $rate = $quote->vatRateOf($line);
         $name = trim($line->description) !== '' ? trim($line->description) : (string) $line->code;
         $unit = (string) $line->unit;
         $whole = $hundredths % 100 === 0 && $hundredths > 0;

@@ -417,6 +417,7 @@ async function closeSelected(): Promise<void> {
   >
     <b>{{ selected.length }} geselecteerd</b>
     <UiButton
+      v-if="can('offertes.versturen')"
       class="small"
       variant="primary"
       :disabled="mailable.length === 0 || mailable.length > MAX_BULK_MAIL"

@@ -104,7 +104,8 @@ class QuoteRequest extends FormRequest
             'deposit' => ['nullable', 'array:on,type,bp,cents'],
             'deposit.on' => ['nullable', 'boolean'],
             'deposit.type' => ['nullable', Rule::in(['pct', 'amount'])],
-            'deposit.bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            // The range counts only while the percentage does; else the field holds what the screen left in it.
+            'deposit.bp' => ['nullable', 'integer', ...($this->boolean('deposit.on') && $this->input('deposit.type') !== 'amount' ? ['min:'.QuoteBook::MIN_DEPOSIT_BP, 'max:'.QuoteBook::MAX_DEPOSIT_BP] : ['min:0', 'max:10000'])],
             'deposit.cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'plan_id' => ['nullable', 'uuid'],
             'plan_title' => ['nullable', 'string', 'max:200'],
@@ -129,7 +130,8 @@ class QuoteRequest extends FormRequest
             'lines.*.price_manual' => ['nullable', 'boolean'],
             'lines.*.minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationInput::MAX_MINUTES],
             'lines.*.time_manual' => ['nullable', 'boolean'],
-            'lines.*.post' => ['nullable', 'array:kind,situation,situation_text,quantity,unit,unit_minutes_hundredths,expected_minutes_hundredths,expected_basis_hundredths,reason,amount_cents,links,parts,choices,time_choice,rows'],
+            'lines.*.post' => ['nullable', 'array:kind,situation,situation_text,quantity,unit,unit_minutes_hundredths,expected_minutes_hundredths,expected_basis_hundredths,reason,amount_cents,links,parts,choices,time_choice,rows,show_contents'],
+            'lines.*.post.show_contents' => ['nullable', 'boolean:strict'],
             'lines.*.post.kind' => ['nullable', Rule::in(['materiaal_werk', 'werk'])],
             'lines.*.post.situation' => ['nullable', Rule::in(array_keys(InstallationInput::SITUATIONS))],
             'lines.*.post.situation_text' => ['nullable', 'string', 'max:300'],
@@ -155,6 +157,16 @@ class QuoteRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        $range = 'Vul een aanbetaling in van '.intdiv(QuoteBook::MIN_DEPOSIT_BP, 100).' tot en met '.intdiv(QuoteBook::MAX_DEPOSIT_BP, 100).'%.';
+
+        return ['deposit.bp.min' => $range, 'deposit.bp.max' => $range];
+    }
+
+    /**
      * The rules of a list of parts: the articles, costs and hours behind a post, or not placed yet.
      *
      * @return array<string, list<mixed>>
@@ -163,7 +175,7 @@ class QuoteRequest extends FormRequest
     {
         return [
             $list => ['nullable', 'array', 'max:'.$max],
-            $list.'.*' => ['array:key,kind,article_id,code,description,quantity,unit,unit_price_cents,price_manual,minutes_hundredths,time_manual,note,plan_key,row,choice,per_unit_hundredths'],
+            $list.'.*' => ['array:key,kind,article_id,code,description,quantity,unit,unit_price_cents,price_manual,minutes_hundredths,time_manual,note,plan_key,row,choice,per_unit_hundredths,hidden'],
             $list.'.*.key' => ['nullable', 'string', 'max:40'],
             $list.'.*.kind' => ['required', Rule::in(['artikel', 'kosten', 'arbeid'])],
             $list.'.*.article_id' => ['nullable', 'uuid'],
@@ -179,6 +191,7 @@ class QuoteRequest extends FormRequest
             $list.'.*.plan_key' => ['nullable', 'string', 'max:80'],
             $list.'.*.row' => ['nullable', 'string', 'max:40'],
             $list.'.*.choice' => ['nullable', 'string', 'max:40'],
+            $list.'.*.hidden' => ['nullable', 'boolean:strict'],
             $list.'.*.per_unit_hundredths' => ['nullable', 'integer', 'min:0', 'max:100000000'],
         ];
     }
@@ -291,12 +304,11 @@ class QuoteRequest extends FormRequest
             'deposit_type' => self::text($deposit['type'] ?? null),
             'deposit_bp' => is_int($deposit['bp'] ?? null) ? $deposit['bp'] : null,
             'deposit_cents' => is_int($deposit['cents'] ?? null) ? $deposit['cents'] : null,
-            'plan_id' => self::text($input['plan_id'] ?? null),
-            'plan_title' => self::text($input['plan_title'] ?? null),
             'lines' => $lines,
         ];
-        // Intro and terms only when sent: a new quote without them gets the default texts.
-        foreach (['intro', 'terms'] as $field) {
+        // Intro and terms only when sent: a new quote without them gets the default texts. The plan only when sent: a save without it
+        // keeps the plan the quote was made from.
+        foreach (['intro', 'terms', 'plan_id', 'plan_title'] as $field) {
             if ($this->has($field)) {
                 $draft[$field] = self::text($input[$field] ?? null);
             }

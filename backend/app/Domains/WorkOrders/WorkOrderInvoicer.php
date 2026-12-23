@@ -5,6 +5,7 @@ namespace App\Domains\WorkOrders;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\InvoiceMath;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\CustomerDirectory;
@@ -213,18 +214,50 @@ final class WorkOrderInvoicer
         $draft = $fromQuote['draft'] ?? $fromOrder ?? $this->customerOf($workOrder);
         $own = $fromQuote !== null ? [] : $this->ownLines($workOrder, $fromOrder !== null, $warnings);
         $added = [...$own, ...self::extraLines($extras)];
-        $discount = $draft['discount_bp'] ?? 0;
-        if ($extras !== [] && ($draft['discount_type'] ?? 'pct') === 'pct' && $discount > 0) {
-            // The discount of the quote is on the quote: as a fixed amount it does not grow with the Meerwerk.
-            $preview = $this->invoices->preview($draft);
-            $draft['discount_type'] = 'amount';
-            $draft['discount_cents'] = is_int($preview['discount_total_cents']) ? $preview['discount_total_cents'] : 0;
-            $draft['discount_note'] ??= rtrim(rtrim(number_format($discount / 100, 2, ',', ''), '0'), ',').'%';
-            $draft['discount_bp'] = 0;
+        if ($extras !== []) {
+            $draft = self::discountAsLines($draft);
         }
         $draft['lines'] = [...($draft['lines'] ?? []), ...self::inMode($added, (bool) ($draft['prices_incl'] ?? false))];
 
         return $draft;
+    }
+
+    /**
+     * The discount of the agreement as lines of its own, one per revenue group and VAT rate: a discount on the whole invoice
+     * would also be taken from the Meerwerk, or be spread over its VAT rate.
+     *
+     * @param  Draft  $draft
+     * @return Draft
+     */
+    private static function discountAsLines(array $draft): array
+    {
+        $isDeposit = static fn (array $line): bool => ($line['is_deposit'] ?? false) === true;
+        $regular = array_values(array_filter($draft['lines'] ?? [], static fn (array $line): bool => ! $isDeposit($line)));
+        $type = ($draft['discount_type'] ?? 'pct') === 'amount' ? 'amount' : 'pct';
+        $basisPoints = $draft['discount_bp'] ?? 0;
+        $math = array_map(static fn (array $line): array => ['revenue_group' => 'producten', ...$line], $regular);
+        // Not as prices including VAT: the shares are in the price mode of the lines themselves.
+        $before = InvoiceMath::totals($math, false)['categories'];
+        $after = InvoiceMath::totals($math, false, $type, $basisPoints, $draft['discount_cents'] ?? 0)['categories'];
+        $english = ($draft['language'] ?? 'nl') === 'en';
+        $label = ($english ? 'Discount' : 'Korting').($type === 'pct' ? ' '.rtrim(rtrim(number_format($basisPoints / 100, 2, ',', ''), '0'), ',').'%' : '');
+        $note = trim((string) ($draft['discount_note'] ?? ''));
+        $label .= $note === '' ? '' : ' ('.$note.')';
+        // With reverse charge every line is at 0%, so a rate says nothing there.
+        $rates = ($draft['vat_reverse_charge'] ?? false) ? 1 : count(array_unique(array_column($before, 'rate')));
+        $discounts = [];
+        foreach ($before as $index => $category) {
+            $share = $category['excl_cents'] - $after[$index]['excl_cents'];
+            if ($share !== 0) {
+                $discounts[] = [
+                    'description' => $label.($rates > 1 ? ', '.$category['rate'].'% '.($english ? 'VAT' : 'btw') : ''),
+                    'quantity_hundredths' => 100, 'unit_price_cents' => -$share, 'vat_rate' => $category['rate'], 'revenue_group' => $category['group'],
+                ];
+            }
+        }
+        $deposits = array_values(array_filter($draft['lines'] ?? [], $isDeposit));
+
+        return [...$draft, 'discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null, 'lines' => [...$regular, ...$discounts, ...$deposits]];
     }
 
     /**
@@ -297,6 +330,8 @@ final class WorkOrderInvoicer
         }
         $planned = array_values(array_filter($data['materials'], static fn (array $material): bool => $material['quantity_hundredths'] > 0 && ! ($withOrder && $material['from_order'])));
         $merged = self::merge($registered);
+        // Registered material replaces what was planned, also when the sales order turns out to deliver all of it.
+        $replaced = $merged;
         // What a sales order next to the work order delivers is on the invoice of that order.
         $delivered = $registered === [] ? [] : ($this->orders->delivered([$workOrder])[$workOrder->id] ?? []);
         foreach ($merged as $key => $material) {
@@ -311,7 +346,7 @@ final class WorkOrderInvoicer
             if (isset($merged[$key])) {
                 $merged[$key]['unit_price_cents'] ??= $material['unit_price_cents'];
                 $merged[$key]['vat_rate'] ??= $material['vat_rate'];
-            } else {
+            } elseif (! isset($replaced[$key])) {
                 $merged[$key] = $material;
             }
         }

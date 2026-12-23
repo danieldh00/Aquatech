@@ -18,7 +18,7 @@ work order.
    VAT per rate, PDF, invoice, deposit and public page need no knowledge of posts, and cannot leak what is behind them.
    There is no table for parts or templates: nothing queries them on their own.
 3. **The calculation is one class** (`InstallationCalculator`), run on every save and preview. Hours are counted once: a part in its
-   post, a material line only in the labour post that links it. Minutes and quantities are whole hundredths, money whole cents.
+   post, a material line in the labour post that links it, else in a line "Arbeid" the quote makes itself. Minutes and quantities are whole hundredths, money whole cents.
    Expected hours, a post amount and a price that were typed stay; everything else follows its source.
 4. **Installation time has one source**: the article, else its article group, else the deepest category with a time
    (`InstallationTimes`). No time is "unknown", never zero, and is counted as missing.
@@ -44,3 +44,7 @@ work order.
 ## Rejected
 - Tables for posts, parts and templates: a second store of the same quote, with its own rights, copy, export and restore code.
 - A kind column on orders, work orders and invoices: it could differ from the quote.
+
+## Amendment 2026-12-23 (Melding: TAK-0410)
+
+What is behind a post stays internal, with one exception that staff switch on per post: "Inhoud tonen aan klant". The customer then reads quantity, unit and name of the articles. Prices, times, rates, machine costs and notes stay internal. `Installation/PostContents` decides this for every document, so no document filters on its own. The rows are part of the version hash of the quote: what the customer signed is what was shown.

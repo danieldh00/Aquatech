@@ -234,7 +234,7 @@ final class InvoicePdf
                 $this->tableHead();
             }
             foreach ($description as $index => $descriptionLine) {
-                $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, $line->isHeading());
+                $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, $line->isHeading() && ! $line->isContents());
             }
             if ($line->isHeading()) {
                 $this->top += $height;

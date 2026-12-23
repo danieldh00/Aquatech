@@ -7,6 +7,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Orderpick\BackorderEntry;
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\WorkOrders\OrderSource;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,7 +28,7 @@ final class OrderWorkOrderSource implements OrderSource
     public function plannable(string $search, int $limit): array
     {
         $orders = WebOrder::query()->select(['id', 'number', 'name', 'address', 'created_at'])->where('status', WebOrder::NEW)
-            ->whereNotIn('id', WorkOrder::query()->select('web_order_id')->whereNotNull('web_order_id')->whereNull('deleted_at'));
+            ->whereNotIn('id', WorkOrder::live()->select('web_order_id')->whereNotNull('web_order_id'));
         foreach (array_slice(preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
             $orders->where(static fn (Builder $query): Builder => $query->whereLike('number', $pattern)->orWhereLike('name', $pattern)->orWhereLike('address->company', $pattern));
@@ -146,6 +147,7 @@ final class OrderWorkOrderSource implements OrderSource
         return ($order->payment_method === WebOrder::ON_ACCOUNT || ($order->isPrepaidSale() && ! WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', OrderPayments::RUNNING)->exists()))
             && $order->paid_at === null && $order->quote_id === null
             && OrderEditor::fullyEditable($order, Shipment::query()->where('web_order_id', $order->id)->exists())
+            && ! SalesShipment::query()->where('web_order_id', $order->id)->where('status', '!=', SalesShipment::CANCELLED)->exists()
             && ! BackorderEntry::query()->where('web_order_id', $order->id)->exists()
             && ! Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->exists();
     }

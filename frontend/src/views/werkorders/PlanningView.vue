@@ -234,20 +234,25 @@ const anotherMoment = computed(() => visible.value.filter((item) => item.appoint
 /** Aborts the loads of this screen when the user leaves it. */
 const leaveSignal = useLeaveSignal()
 
+// Only the answer of the newest request counts: clicking on to the next week leaves the slower answer of the previous one.
+let requestNumber = 0
+
 async function load(): Promise<void> {
+  const current = ++requestNumber
   loading.value = true
   try {
     const [page, open] = await Promise.all([
       fetchWorkOrders({ from: period.value.from, to: period.value.to, perPage: 500 }, undefined, leaveSignal),
       fetchWorkOrders({ unplanned: true, perPage: 200 }, undefined, leaveSignal),
     ])
+    if (current !== requestNumber) return
     items.value = page.data
     unplanned.value = open.data
     loadError.value = null
   } catch {
-    loadError.value = 'De planning kon niet worden geladen.'
+    if (current === requestNumber) loadError.value = 'De planning kon niet worden geladen.'
   } finally {
-    loading.value = false
+    if (current === requestNumber) loading.value = false
   }
 }
 
@@ -290,14 +295,17 @@ function openDay(day: string): void {
   setView('dag')
 }
 
-/** Plans a work order on a day, optionally at a time (keeps its length) and for an installer. */
-async function plan(id: string, day: string, assignee: string | undefined, minute: number | null): Promise<void> {
+/** Plans a work order on a day, optionally for an installer: at a time (keeps its length), without a time (null) or with the times it has. */
+async function plan(id: string, day: string, assignee: string | undefined, minute?: number | null): Promise<void> {
   const item = items.value.find((entry) => entry.id === id) ?? unplanned.value.find((entry) => entry.id === id)
   if (!item) return
   if (item.appointment_state === 'bevestigd' && !window.confirm('De klant heeft dit moment bevestigd. Toch verplaatsen?')) return
   const input: Parameters<typeof scheduleWorkOrder>[1] = { planned_date: day }
   if (assignee !== undefined) input.assignee_id = assignee === NO_ONE ? null : assignee
-  if (minute !== null) {
+  if (minute === null) {
+    input.start_time = null
+    input.end_time = null
+  } else if (minute !== undefined) {
     input.start_time = toTime(minute)
     input.end_time = toTime(minute + lengthOf(item, toMinutes(item.start_time) ?? minute))
   }
@@ -328,7 +336,18 @@ function onDropSlot(event: DragEvent, column: Column): void {
 function onDropDay(event: DragEvent, day: string): void {
   const id = event.dataTransfer?.getData('text/plain') || dragging.value
   dragging.value = null
-  if (id) void plan(id, day, undefined, null)
+  if (id) void plan(id, day, undefined)
+}
+
+/** The row "Geen tijd": the work order keeps the day and loses its time. */
+function onDropNoTime(event: DragEvent, column: Column): void {
+  const id = event.dataTransfer?.getData('text/plain') || dragging.value
+  dragging.value = null
+  if (id) void plan(id, column.day, column.assignee, null)
+}
+
+function onTapNoTime(column: Column): void {
+  if (picked.value !== null) void plan(picked.value, column.day, column.assignee, null)
 }
 
 function onTapSlot(event: MouseEvent, column: Column): void {
@@ -336,7 +355,7 @@ function onTapSlot(event: MouseEvent, column: Column): void {
 }
 
 function onTapDay(day: string): void {
-  if (picked.value !== null) void plan(picked.value, day, undefined, null)
+  if (picked.value !== null) void plan(picked.value, day, undefined)
 }
 
 function time(item: WorkOrderItem): string {
@@ -527,8 +546,8 @@ onMounted(() => {
               :key="column.key"
               class="pg-cell"
               @dragover.prevent
-              @drop.prevent="onDropSlot($event, column)"
-              @click="onTapSlot($event, column)"
+              @drop.prevent="onDropNoTime($event, column)"
+              @click="onTapNoTime(column)"
             >
               <RouterLink
                 v-for="item in withoutTime(column)"

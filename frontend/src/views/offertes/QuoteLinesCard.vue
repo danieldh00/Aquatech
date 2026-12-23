@@ -12,12 +12,12 @@ import { computed, onMounted } from 'vue'
 import { SECTION_LABELS, SECTIONS, type QuoteSection } from '@/api/quotes'
 import { formatCents } from '@/utils/money'
 import QuotePostCard from './QuotePostCard.vue'
-import { useQuoteEditorContext } from './useQuoteEditor'
-import { numberError } from './installation-form'
+import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
+import { formatHours, inputToNumber, numberError } from './installation-form'
 
 /** Block Regels of the quote: article search and the lines per section. */
 const { addLine, amountError, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, installation, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, postsOf, removeLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
-const { addFromTemplate, addLabourPost, addPost, canSaveTimes, isInstallation, lacksTime, saveTimeAsDefault, templateChoice, templateQuantity, templates, timeFieldId, typeTime, working } = installation
+const { addFromTemplate, addLabourPost, addPost, canSaveTimes, isInstallation, lacksTime, looseLabour, saveTimeAsDefault, templateChoice, templateQuantity, templates, timeFieldId, typeTime, working } = installation
 
 onMounted(() => { if (!isInstallation.value) articleSection.value = 'materiaal' })
 
@@ -26,6 +26,11 @@ const sections = computed<QuoteSection[]>(() => (isInstallation.value ? [...SECT
 /** Articles go to Materiaal or Overig; a post has its own search. */
 const articleSections = computed(() => sectionOptions.filter((option) => option.value === 'materiaal' || option.value === 'overig'))
 const templateOptions = computed(() => [{ value: '', label: 'Kies een sjabloon' }, ...templates.value.map((template) => ({ value: template.id, label: `${template.name} (per ${template.unit})` }))])
+
+/** An option brings no labour by itself: the customer may decline it, and the labour is in a fixed line. */
+function optionLabour(line: LineForm): boolean {
+  return line.optional && (inputToNumber(line.minutes) ?? 0) > 0 && ![...postsOf('post'), ...postsOf('arbeid')].some((other) => other.post?.links.includes(line.key))
+}
 
 function heading(section: QuoteSection): string {
   return section === 'materiaal' && !isInstallation.value ? 'Artikelen' : SECTION_LABELS[section]
@@ -253,7 +258,13 @@ function heading(section: QuoteSection): string {
               >
                 geen tijd
               </UiPill>
-              <template v-else-if="line.time_manual">
+              <UiPill
+                v-else-if="optionLabour(line)"
+                tone="warning"
+              >
+                arbeid van deze optie telt niet mee
+              </UiPill>
+              <template v-if="line.time_manual && !lacksTime(line)">
                 <UiPill tone="info">
                   tijd alleen op deze offerte
                 </UiPill>
@@ -281,6 +292,13 @@ function heading(section: QuoteSection): string {
         :key="line.id"
         :line="line"
       />
+      <p
+        v-if="section === 'arbeid' && looseLabour"
+        class="qt-loose"
+      >
+        <span>Arbeid van losse materiaalregels · {{ formatHours(looseLabour.minutes_hundredths) }} u<span class="qt-sub">Automatisch uit de installatietijden. Andere uren: maak een arbeidspost en koppel de regels.</span></span>
+        <strong>{{ formatCents(looseLabour.amount_cents) }}</strong>
+      </p>
       <div
         v-if="section === 'post'"
         class="qt-place"

@@ -1,0 +1,284 @@
+{
+    "id": "00000000-0000-4000-8000-000000000000",
+    "number": "OF-2026-0001",
+    "status": "concept",
+    "status_label": "Concept",
+    "kind": "installatie",
+    "kind_label": "Installatie",
+    "title": "",
+    "customer_id": null,
+    "customer_name": "Jan Tuin",
+    "source": null,
+    "quote_date": "2026-01-01",
+    "valid_until": "2026-01-01",
+    "expired": false,
+    "excl_cents": 50698,
+    "total_cents": 61345,
+    "owner": {
+        "id": "00000000-0000-4000-8000-000000000000",
+        "name": "Beheerder"
+    },
+    "sent_at": null,
+    "viewed_at": null,
+    "responded_at": null,
+    "archived_at": null,
+    "invoiced": false,
+    "created_at": "2026-01-01T12:00:00+00:00",
+    "updated_at": "2026-01-01T12:00:00+00:00",
+    "reference": null,
+    "customer": {
+        "name": "Jan Tuin",
+        "email": null,
+        "phone": null,
+        "address": null,
+        "contact": null,
+        "vat_number": null
+    },
+    "delivery_same": true,
+    "delivery_address": null,
+    "intro": "Naar aanleiding van ons gesprek bieden wij u vrijblijvend de aanleg aan van een automatisch beregeningssysteem, volgens het ontwerp dat wij voor uw tuin hebben gemaakt.",
+    "terms": "Alle bedragen zijn in euro's. Deze offerte is geldig tot de genoemde datum. Meerwerk voeren wij alleen in overleg uit, op basis van nacalculatie. Graafwerk gaat uit van een normaal bewerkbare grond zonder obstakels of kabels en leidingen in het tracé. Na akkoord plannen wij de werkzaamheden in overleg in.",
+    "internal_note": null,
+    "discount_type": "pct",
+    "discount_bp": 0,
+    "discount_cents": 0,
+    "discount_note": null,
+    "payment_days": null,
+    "language": "nl",
+    "vat_reverse_charge": false,
+    "layout": "specificatie",
+    "deposit": {
+        "on": false,
+        "type": "pct",
+        "bp": 3000,
+        "cents": 0
+    },
+    "deposit_amount_cents": 0,
+    "plan_id": null,
+    "plan_title": null,
+    "subtotal_cents": 50698,
+    "discount_total_cents": 0,
+    "vat_cents": 10647,
+    "vat": [
+        {
+            "rate": 21,
+            "vat_cents": 10647,
+            "excl_cents": 50698
+        }
+    ],
+    "sections": [
+        {
+            "section": "post",
+            "label": "Installatieposten",
+            "amount_cents": 50698
+        }
+    ],
+    "lines": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "key": "line-1",
+            "section": "post",
+            "section_label": "Installatieposten",
+            "article_id": null,
+            "code": null,
+            "description": "Pomp plaatsen",
+            "quantity": "1",
+            "unit": null,
+            "unit_price_cents": 50698,
+            "discount_type": "pct",
+            "discount_bp": 0,
+            "discount_cents": 0,
+            "net_unit_price_cents": 50698,
+            "amount_cents": 50698,
+            "vat_rate": 21,
+            "optional": false,
+            "selected": false,
+            "contents": [
+                {
+                    "quantity": "1",
+                    "unit": "st",
+                    "name": "Pomp 230V"
+                }
+            ],
+            "note": null,
+            "note_checked": false,
+            "price_manual": true,
+            "base_unit_price_cents": 50698,
+            "minutes_hundredths": null,
+            "time_manual": false,
+            "post": {
+                "kind": "materiaal_werk",
+                "situation": null,
+                "situation_text": null,
+                "unit": null,
+                "unit_minutes_hundredths": null,
+                "expected_minutes_hundredths": null,
+                "expected_basis_hundredths": null,
+                "reason": null,
+                "amount_cents": null,
+                "links": [],
+                "parts": [
+                    {
+                        "key": "part-1",
+                        "kind": "artikel",
+                        "article_id": null,
+                        "code": "POMP.1",
+                        "description": "Pomp 230V",
+                        "unit": "st",
+                        "unit_price_cents": 34567,
+                        "price_manual": false,
+                        "minutes_hundredths": 1234,
+                        "time_manual": false,
+                        "note": null,
+                        "plan_key": null,
+                        "row": null,
+                        "choice": null,
+                        "per_unit_hundredths": null,
+                        "hidden": false,
+                        "quantity": "1"
+                    },
+                    {
+                        "key": "part-2",
+                        "kind": "kosten",
+                        "article_id": null,
+                        "code": null,
+                        "description": "Minikraan",
+                        "unit": null,
+                        "unit_price_cents": 15000,
+                        "price_manual": false,
+                        "minutes_hundredths": null,
+                        "time_manual": false,
+                        "note": null,
+                        "plan_key": null,
+                        "row": null,
+                        "choice": null,
+                        "per_unit_hundredths": null,
+                        "hidden": false,
+                        "quantity": "1"
+                    }
+                ],
+                "choices": [],
+                "time_choice": null,
+                "rows": [],
+                "show_contents": true,
+                "quantity": null
+            },
+            "calc": {
+                "rows": [],
+                "parts": {
+                    "part-1": {
+                        "total_cents": 35698,
+                        "amount_cents": 34567,
+                        "labour_cents": 1131,
+                        "minutes_hundredths": 1234
+                    },
+                    "part-2": {
+                        "total_cents": 15000,
+                        "amount_cents": 15000,
+                        "labour_cents": 0,
+                        "minutes_hundredths": 0
+                    }
+                },
+                "missing": 0,
+                "other_cents": 15000,
+                "labour_cents": 1131,
+                "material_cents": 34567,
+                "calculated_cents": 50698,
+                "correction_cents": 0,
+                "difference_cents": 0,
+                "other_labour_cents": 0,
+                "normal_minutes_hundredths": 1234,
+                "expected_minutes_hundredths": 1234
+            },
+            "travel_share_cents": 0
+        }
+    ],
+    "installation": {
+        "hourly_rate_cents": null,
+        "correction_bp": 0,
+        "travel": {
+            "mode": "niet",
+            "km_hundredths": null,
+            "minutes_hundredths": null,
+            "manual": false,
+            "installers": null,
+            "days": null,
+            "vans": null
+        },
+        "own_crew": {
+            "helpers": [],
+            "companies": []
+        },
+        "unplaced": [],
+        "result": {
+            "loose": null,
+            "travel": {
+                "days": 1,
+                "vans": 1,
+                "km_cents": 0,
+                "installers": 1,
+                "hours_cents": 0,
+                "amount_cents": 0,
+                "km_hundredths": 0,
+                "km_rate_cents": 0,
+                "hour_rate_cents": 5500,
+                "minutes_hundredths": 0
+            },
+            "missing": 0,
+            "unplaced": {
+                "count": 0,
+                "parts": [],
+                "amount_cents": 0,
+                "minutes_hundredths": 0
+            },
+            "crew_prices": [
+                {
+                    "days": 1,
+                    "installers": 1,
+                    "price_cents": 1131
+                },
+                {
+                    "days": 1,
+                    "installers": 2,
+                    "price_cents": 1131
+                },
+                {
+                    "days": 1,
+                    "installers": 3,
+                    "price_cents": 1131
+                }
+            ],
+            "labour_cents": 1131,
+            "km_rate_missing": true,
+            "own_crew_result": {
+                "days": 1,
+                "cost_cents": 0,
+                "price_cents": 1131,
+                "margin_cents": 1131,
+                "labour_cost_cents": 0,
+                "travel_cost_cents": 0,
+                "company_cost_cents": 0,
+                "lead_minutes_hundredths": 1234,
+                "helper_minutes_hundredths": 0
+            },
+            "hourly_rate_cents": 5500,
+            "normal_minutes_hundredths": 1234,
+            "expected_minutes_hundredths": 1234
+        }
+    },
+    "share": {
+        "active": false,
+        "url": null,
+        "shared_at": null,
+        "viewed_at": null,
+        "last_viewed_at": null,
+        "view_count": 0
+    },
+    "sent_to": null,
+    "send_error": null,
+    "acceptance": null,
+    "locked": false,
+    "invoices": [],
+    "can_invoice": false,
+    "can_deposit_invoice": false
+}

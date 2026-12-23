@@ -154,6 +154,8 @@ final class SettingsRegistry
 
             // Quotes (ADR 0065): numbering, validity, rates, default texts and the mail.
             'quoting' => SettingDefinition::internal(),
+            // Resultaat per project (Melding: TAK-0403): whose hours are the own hours of the owner.
+            'projectResults' => SettingDefinition::internal(),
             // Quote templates (ADR 0112): fixed texts and standard lines, chosen on a new quote.
             'quoteTemplates' => SettingDefinition::internal(),
             // Templates of an installation post (ADR 0172, Melding: TAK-0361).

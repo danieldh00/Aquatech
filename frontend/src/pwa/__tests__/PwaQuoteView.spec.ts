@@ -97,6 +97,28 @@ describe('Snelle offerte', () => {
     expect(previews[previews.length - 1]?.lines).toHaveLength(1)
   })
 
+  it('gives an article that was searched before the customer was chosen the price of that customer', async () => {
+    const { wrapper, previews } = await mountQuote('handel')
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : ''
+      if (url.startsWith('/api/quotes/articles?q=RB1804&kind=')) return Promise.resolve(new Response(JSON.stringify({ data: [{ ...hit, unit_price_cents: 5000 }] }), { status: 200 }))
+      return inner(input, init)
+    })
+    // Without a customer first.
+    await wrapper.findAll('button').find((button) => button.text() === 'Wijzigen')?.trigger('click')
+    await wrapper.get('input[placeholder="Code of naam"]').setValue('RB1804')
+    await pause()
+    expect(wrapper.text()).toContain('50,00')
+    await wrapper.get('input[type="search"]').setValue('Jan Tuin')
+    await pause()
+    await wrapper.findAll('button').find((button) => button.text().includes('Jan Tuin'))?.trigger('click')
+    await pause()
+    await wrapper.findAll('button').find((button) => button.text().includes('Pop-up 1804'))?.trigger('click')
+    await pause()
+    expect(previews[previews.length - 1]).toMatchObject({ lines: [{ unit_price_cents: 1000 }] })
+  })
+
   it('keeps the last good number and says so while an hour rate or quantity cannot be read', async () => {
     const { wrapper, previews, calls } = await mountQuote('installatie')
     await wrapper.get('.pwa-hours input').setValue('2,5')
