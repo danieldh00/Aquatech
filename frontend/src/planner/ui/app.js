@@ -476,7 +476,7 @@ export function install(window) {
       // Closing the question keeps the own version: nothing is lost that way.
       const keep = planState !== this.state || !(await AquatechCommon.askConfirm({
         title: 'Plan is ergens anders gewijzigd',
-        text: `"${planState.meta.name}" is intussen ergens anders gewijzigd. Bewaar jouw versie als kopie, of open de nieuwste versie. Dan vervallen jouw wijzigingen.`,
+        text: `"${planState.meta.name}" is intussen ergens anders gewijzigd. Als je de nieuwste versie opent, vervallen jouw wijzigingen.`,
         cancel: 'Mijn versie als kopie bewaren',
         confirm: 'Nieuwste versie openen',
         danger: true,
