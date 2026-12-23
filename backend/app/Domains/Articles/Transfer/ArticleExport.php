@@ -53,7 +53,7 @@ final class ArticleExport
         }
         /** @var list<list<bool|float|int|string|null>> $rows */
         $rows = [];
-        foreach (Article::query()->select(self::SELECT)->orderBy('code')->lazyById(500) as $article) {
+        foreach (Article::query()->select(self::SELECT)->orderBy('code')->orderBy('id')->lazy(500) as $article) {
             $supplier = $suppliers[$article->id] ?? ['name' => '', 'sku' => ''];
             $row = [
                 $article->code, $article->name, $article->unit, $article->ean ?? '', $paths[$article->category_id ?? ''] ?? '',

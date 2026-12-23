@@ -334,4 +334,49 @@ final class ArticleTransferTest extends TestCase
         $this->assertNull(ArticleImport::cents('-1'));
         $this->assertNull(ArticleImport::cents('abc'));
     }
+
+    public function test_a_composed_product_keeps_its_price_from_the_parts_and_its_fixed_amount(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput([
+            'code' => 'SET.1', 'price_mode' => 'onderdelen', 'composition_fixed_cents' => 2500,
+            'components' => [['article_id' => $this->article('DEEL.1')->id, 'quantity' => '2']],
+        ]))->assertCreated());
+
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'SET.1', 'Naam' => 'Andere naam']]), 'apply' => true])
+            ->assertOk()->assertJsonPath('updated', 1);
+
+        $article = Article::query()->findOrFail($id);
+        $this->assertSame('Andere naam', $article->name);
+        $this->assertSame(Article::PRICE_PARTS, $article->price_mode);
+        $this->assertSame(2500, $article->composition_fixed_cents);
+        $this->assertSame(5500, $article->sale_price_cents);
+    }
+
+    public function test_a_new_article_on_a_factor_gets_its_sale_price_and_an_existing_one_only_a_proposal(): void
+    {
+        $this->category('Beregening', 'Sproeiers', '2.0000');
+        $existing = $this->article('OUD.1');
+        $existing->forceFill(['price_mode' => 'factor', 'price_factor' => '2.0000'])->save();
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/articles/import', ['file' => $this->file([
+            ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Categorie' => 'Beregening > Sproeiers', 'Inkoopprijs (€)' => '8,50', 'Prijsmodus' => 'factor'],
+            ['Code' => 'OUD.1', 'Inkoopprijs (€)' => '20,00'],
+        ]), 'apply' => true])->assertOk()->assertJsonPath('created', 1)->assertJsonPath('updated', 1);
+
+        $this->assertSame(1700, Article::query()->where('code', 'NIEUW.1')->value('sale_price_cents'));
+        $this->assertSame(1500, $existing->refresh()->sale_price_cents);
+    }
+
+    public function test_the_export_holds_every_article_once_when_there_are_more_than_one_page(): void
+    {
+        $this->manyArticles(503);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $table = (new XlsxReader)->read((string) $this->get('/api/articles/export')->assertOk()->getContent());
+
+        $codes = array_map(static fn (array $row): string => $row['cells'][0], $table['rows']);
+        $this->assertSame(Article::query()->orderBy('code')->pluck('code')->all(), $codes);
+    }
 }

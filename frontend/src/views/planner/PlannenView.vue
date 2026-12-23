@@ -156,6 +156,11 @@ async function load(first = false): Promise<void> {
 onMounted(() => void load(true))
 watch([review, archive, withDeleted], () => void load())
 
+/** Whether this plan is (still) the one in the details: an answer can come when another one is open. */
+function isSelected(plan: PlanRow): boolean {
+  return selected.value?.id === plan.id
+}
+
 async function showDetail(plan: PlanRow): Promise<void> {
   selected.value = plan
   actionError.value = null
@@ -164,12 +169,11 @@ async function showDetail(plan: PlanRow): Promise<void> {
   historyError.value = null
   detailOpen.value = true
   if (!admin) return
-  // Another plan may be open by the time the answer comes.
   try {
     const entries = await fetchPlanHistory(plan.id)
-    if (selected.value?.id === plan.id) history.value = entries
+    if (isSelected(plan)) history.value = entries
   } catch (error) {
-    if (selected.value?.id === plan.id) historyError.value = errorText(error)
+    if (isSelected(plan)) historyError.value = errorText(error)
   }
 }
 
@@ -200,7 +204,7 @@ async function toggleApproval(plan: PlanRow): Promise<void> {
     notice.value = approve ? `"${plan.title}" is goedgekeurd.` : `De goedkeuring van "${plan.title}" is ingetrokken.`
     if (admin) {
       const entries = await fetchPlanHistory(plan.id)
-      if (selected.value?.id === plan.id) history.value = entries
+      if (isSelected(plan)) history.value = entries
     }
   } catch (error) {
     actionError.value = errorText(error)

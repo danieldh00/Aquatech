@@ -169,7 +169,8 @@ final class ArticleImport
         $request = FormRequest::create('/', 'POST', $row['input']);
         $article = $row['existing'] ?? new Article;
         $isGroup = (bool) $article->is_group;
-        $article->fill(ArticleFields::values($request, $isGroup));
+        // With the id, so a composed product keeps its price from the parts and its fixed amount (Melding: TAK-0385).
+        $article->fill(ArticleFields::values($request, $isGroup, $row['existing']?->id));
         if ($row['existing'] === null) {
             $article->forceFill(['code' => $row['code'], 'is_group' => false, 'sub_values' => []]);
         }
@@ -198,7 +199,8 @@ final class ArticleImport
             $terms = ShopArticleTerms::query()->where('article_id', $article->id)->first() ?? new ShopArticleTerms;
             $terms->forceFill(['article_id' => $article->id, 'keywords' => $row['keywords']])->save();
         }
-        $this->prices->reprice($actorId, 'import', $ids);
+        // A new article gets its factor price at once; an existing one shows the difference as a proposal (TAK-0165).
+        $this->prices->reprice($actorId, 'import', $ids, direct: $row['existing'] === null);
     }
 
     /**

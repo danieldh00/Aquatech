@@ -121,6 +121,7 @@ final class NewArticleImportTest extends TestCase
         $new = Article::query()->where('code', 'NIEUW.1')->firstOrFail();
         $this->assertSame('factor', $new->price_mode);
         $this->assertSame(850, $new->cost_price_cents);
+        $this->assertSame(1530, $new->sale_price_cents);
         $this->assertSame($brand->id, $new->main_group_id);
         $this->assertSame('FAB-1', ArticleSupplier::query()->where('article_id', $new->id)->value('supplier_sku'));
         $this->assertSame(0, DB::table('shop_article_terms')->where('article_id', $new->id)->where('published', true)->count());
@@ -140,5 +141,17 @@ final class NewArticleImportTest extends TestCase
         $table = (new XlsxReader)->read((string) $response->getContent());
         $this->assertSame(['Regel', 'Artikelcode', 'Omschrijving', 'Reden'], $table['headers']);
         $this->assertCount(1, $table['rows']);
+    }
+
+    public function test_a_price_for_an_existing_article_group_is_refused(): void
+    {
+        $group = new Article;
+        $group->forceFill(['code' => 'GRP.1', 'name' => 'Groep', 'unit' => 'st', 'vat_rate' => 21, 'is_group' => true])->save();
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/articles/import-new', ['file' => $this->file([$this->good('GRP.1')])])->assertOk()
+            ->assertJsonPath('counts.fout', 1)
+            ->assertJsonPath('rows.0.problems.0', 'Een artikelgroep heeft geen eigen Inkoopprijs excl. btw.');
+        $this->assertNull($group->refresh()->cost_price_cents);
     }
 }
