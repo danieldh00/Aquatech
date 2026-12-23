@@ -46,7 +46,8 @@ for (const [name, path] of [['Planning', '/pwa/planning'], ['Klant', '/pwa/klant
     await page.goto(path)
     const buttons = page.locator('.pwa-action')
     await expect(buttons.first()).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
+    // The house font itself, not the wider fallback that shows while it loads.
+    await page.evaluate(() => document.fonts.load('600 14px Montserrat'))
     expect(await buttons.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent.trim()))).toEqual([])
   })
 }

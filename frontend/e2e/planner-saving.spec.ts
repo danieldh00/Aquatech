@@ -209,6 +209,7 @@ test('a plan opened from the list never pushes out the unsaved draft in this bro
   await expect(page.locator('h1').first()).toBeVisible()
   server.offline = false
   await page.goto(`./beregening/?plan=${planB}`)
+  await expect(page.locator('#steps')).not.toBeEmpty()
   await expect.poll(async () => (await state(page)).id).toBe(planB)
   expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
   expect(dialogs).toBe(0)
@@ -220,6 +221,7 @@ test('a plan opened from the list never pushes out the unsaved draft in this bro
   await expect(page.locator('h1').first()).toBeVisible()
   server.offline = false
   await page.goto(`./beregening/?plan=${planB}`)
+  await expect(page.locator('#steps')).not.toBeEmpty()
   await expect.poll(() => server.plans[planB]?.data.meta.name, { timeout: 8000 }).toBe('Plan B2')
   expect(await state(page)).toMatchObject({ id: planB, name: 'Plan B2' })
 })
