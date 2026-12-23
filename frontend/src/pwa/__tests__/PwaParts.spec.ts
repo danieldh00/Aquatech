@@ -88,6 +88,26 @@ describe('PwaPlanningView', () => {
   })
 })
 
+describe('PwaPlanningView with work of earlier days', () => {
+  it('shows an earlier work order only while it still runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-16T09:00:00Z'))
+    const { router } = await signIn(['mobiel.app', 'mobiel.planning'], {})
+    // The API gives everything that started in the 30 days before, because it may take several days.
+    serve({ 'GET /api/workorders': (call) => ({
+      data: call.path.includes('from=') ? [
+        workOrderItem({ customer_name: 'Klant van gisteren', planned_date: '2026-12-15', days: 1 }),
+        workOrderItem({ id: noteId, customer_name: 'Klant van drie dagen', planned_date: '2026-12-15', days: 3 }),
+      ] : [], total: 2, page: 1, per_page: 500,
+    }) })
+    const wrapper = mount(PwaPlanningView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Klant van drie dagen')
+    expect(wrapper.text()).not.toContain('Klant van gisteren')
+    vi.useRealTimers()
+  })
+})
+
 describe('PwaPlanningView after quick browsing', () => {
   it('ignores the slow answer of a day the user already left (Melding: TAK-0393)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
