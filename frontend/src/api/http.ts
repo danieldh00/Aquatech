@@ -1,6 +1,6 @@
 import type * as z from 'zod/mini'
 
-import { preloadGeneration } from '@/preload'
+import { preloadGeneration } from '@/preload-generation'
 
 import { ApiContractError, ApiError, errorFromResponse, PASSWORD_CHANGE_REQUIRED } from './errors'
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { fakeApi, stubFetch } from '@/__tests__/fake-api'
-import { dropPreloads } from '@/preload'
+import { dropPreloads } from '@/preload-generation'
 
 import { ApiContractError } from '../errors'
 import { search } from '../search'

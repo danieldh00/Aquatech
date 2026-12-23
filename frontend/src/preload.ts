@@ -1,3 +1,5 @@
+import { preloadGeneration } from './preload-generation'
+
 /**
  * Screen data that starts loading together with the screen's code (ADR 0014): the router warms it the moment a
  * navigation starts, the screen takes the same promise when it mounts. Without a warm-up `take` just loads.
@@ -12,18 +14,6 @@ export interface Preloaded<T> {
 /** How long an answer waits for its screen; a screen that never opened must not leave old data for the next visit. */
 export const PRELOAD_TTL_MS = 10_000
 
-let generation = 0
-
-/** Changes when the session ends: what was loaded ahead for one user is never shown to the next one (TAK-0392). */
-export function preloadGeneration(): number {
-  return generation
-}
-
-/** The session ended: everything that was loaded ahead is void. */
-export function dropPreloads(): void {
-  generation++
-}
-
 export function preloaded<T>(load: () => Promise<T>): Preloaded<T> {
   interface Waiting {
     promise: Promise<T>
@@ -34,14 +24,14 @@ export function preloaded<T>(load: () => Promise<T>): Preloaded<T> {
   let waiting: Waiting | null = null
 
   function usable(): Waiting | null {
-    if (waiting === null || waiting.generation !== generation) return null
+    if (waiting === null || waiting.generation !== preloadGeneration()) return null
     return waiting.readyAt !== null && Date.now() - waiting.readyAt > PRELOAD_TTL_MS ? null : waiting
   }
 
   return {
     warm(): void {
       if (usable() !== null) return
-      const started: Waiting = { promise: load(), generation, readyAt: null }
+      const started: Waiting = { promise: load(), generation: preloadGeneration(), readyAt: null }
       waiting = started
       started.promise.then(
         () => {

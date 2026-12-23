@@ -128,7 +128,7 @@ final class PasswordLinksAndShopSessionsTest extends TestCase
 
     public function test_open_invitations_move_to_their_own_table_and_recovery_links_do_not(): void
     {
-        $migration = require database_path('migrations/0663_create_invitation_tokens_table.php');
+        $migration = require database_path('migrations/0665_create_invitation_tokens_table.php');
         $this->assertIsObject($migration);
         $this->assertTrue(method_exists($migration, 'up') && method_exists($migration, 'down'));
         $migration->down();

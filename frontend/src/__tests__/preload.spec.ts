@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { dropPreloads, preloaded, PRELOAD_TTL_MS } from '@/preload'
+import { preloaded, PRELOAD_TTL_MS } from '@/preload'
+import { dropPreloads } from '@/preload-generation'
 
 describe('preloaded', () => {
   afterEach(() => {

@@ -3,7 +3,7 @@ import { readonly, ref } from 'vue'
 import { fetchMe, logout as apiLogout, type Me } from './api/me'
 import { ApiError } from './api/errors'
 import type { ApiClient } from './api/http'
-import { dropPreloads } from './preload'
+import { dropPreloads } from './preload-generation'
 
 /**
  * The signed-in user, shared app-wide. `loaded` turns true once /api/me gave an answer (the user or

@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import * as z from 'zod/mini'
 
-import { preloadGeneration } from '@/preload'
+import { preloadGeneration } from '@/preload-generation'
 
 import { api, type ApiClient } from './http'
 
