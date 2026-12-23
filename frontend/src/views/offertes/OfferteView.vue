@@ -38,7 +38,7 @@ const DocumentChain = defineAsyncComponent(() => import('@/components/sales/Docu
 /** One quote (ADR 0070); the state lives in useQuoteEditor, the big blocks are their own components. */
 const editor = useQuoteEditor()
 provide(QUOTE_EDITOR, editor)
-const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink, deleteOpen, depositOptions, excel, form, formatBp, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
+const { STATUS_NAMES, acting, amountError, archive, canInvoice, chooseStatus, copy, copyLink, deleteOpen, depositOptions, excel, form, formatBp, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
 const { customerView, isInstallation, result: installationResult } = editor.installation
 </script>
 
@@ -415,7 +415,7 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
               <UiField
                 v-slot="{ id, describedBy, invalid }"
                 :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
-                :error="saving.fieldError('deposit')"
+                :error="amountError(form.deposit_value, form.deposit_type) ?? saving.fieldError('deposit')"
               >
                 <UiInput
                   :id="id"

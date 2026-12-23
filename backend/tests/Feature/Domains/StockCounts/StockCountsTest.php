@@ -15,11 +15,12 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 final class StockCountsTest extends TestCase
 {
-    use RefreshDatabase, StockTestHelpers;
+    use RecordsApiContract, RefreshDatabase, StockTestHelpers;
 
     private const string PASSWORD = 'password';
 
@@ -270,5 +271,13 @@ final class StockCountsTest extends TestCase
                 $this->assertArrayNotHasKey($hidden, $line);
             }
         }
+    }
+
+    public function test_contract_of_a_started_count(): void
+    {
+        $this->actingAs(User::factory()->admin()->create(['name' => 'Beheerder']));
+        $this->article();
+
+        $this->assertContract('stock-count-started', $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => now('Europe/Amsterdam')->toDateString()])->assertCreated());
     }
 }

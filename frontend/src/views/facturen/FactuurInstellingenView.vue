@@ -18,6 +18,8 @@ import { useSubmit } from '@/composables/useSubmit'
 import BetalingsherinneringenCard from './BetalingsherinneringenCard.vue'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToCents } from '@/utils/money'
+import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 import './invoices.css'
 
@@ -96,16 +98,20 @@ onMounted(async () => {
 async function save(): Promise<void> {
   saved.value = false
   const days = Number.parseInt(form.payment_days, 10)
-  const debtorStart = Number.parseInt(form.debtor_start, 10)
-  const linkEuros = Number.parseFloat(form.supplement_pay_link_from_cents.replace(',', '.'))
+  const debtorStart = inputToInt(form.debtor_start)
+  const linkCents = inputToCents(form.supplement_pay_link_from_cents)
+  if (submit.refuse({
+    'settings.debtor_start': debtorStart === undefined && UNREADABLE_NUMBER,
+    'settings.supplement_pay_link_from_cents': linkCents === undefined && UNREADABLE_NUMBER,
+  })) return
   const ok = await submit.run(async () => {
     fill(
       await saveInvoiceSettings({
         settings: {
           ...form,
           payment_days: Number.isInteger(days) ? days : -1,
-          debtor_start: Number.isInteger(debtorStart) ? debtorStart : 0,
-          supplement_pay_link_from_cents: Number.isFinite(linkEuros) && linkEuros > 0 ? Math.round(linkEuros * 100) : null,
+          debtor_start: debtorStart ?? 0,
+          supplement_pay_link_from_cents: linkCents || null,
           categories: Object.fromEntries(categories.value.map((category) => [category.key, { name: category.name, account: category.account }])),
         },
         profile: Object.fromEntries(PROFILE_FIELDS.map((field) => [field.key, profile[field.key] === '' ? null : (profile[field.key] ?? null)])),

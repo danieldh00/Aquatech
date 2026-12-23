@@ -48,6 +48,8 @@ import InvoiceLinesCard from './InvoiceLinesCard.vue'
 import InvoiceMailDialog from './InvoiceMailDialog.vue'
 import InvoiceTotalsCard from './InvoiceTotalsCard.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToBp, inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
+import { inputToQuantity } from '@/utils/quantity'
 
 import './invoices.css'
 
@@ -154,24 +156,37 @@ function setPaymentDays(value: string): void {
   form.due_date = ''
 }
 
-/** Reads a price typed with or without a minus sign (credit lines are negative). */
-function priceCents(text: string): number {
-  const trimmed = text.trim()
-  const negative = trimmed.startsWith('-')
-  const cents = inputToCents(negative ? trimmed.slice(1) : trimmed)
-  if (typeof cents !== 'number') return 0
-  return negative ? -cents : cents
+/** Whether a line goes to the server: a line without a description is not filled in yet. */
+function filled(line: { description: string }): boolean {
+  return line.description.trim() !== ''
 }
+
+/** The discount in cents or basis points; undefined when the text cannot be read. */
+function discountValue(): number | null | undefined {
+  return form.discount_type === 'amount' ? inputToCents(form.discount_value) : inputToBp(form.discount_value)
+}
+
+/** A message per field with a number that cannot be read, as `lines.<row>.<field>`; nothing is saved while there is one. */
+const unreadable = computed(() => {
+  const problems: Record<string, string> = {}
+  if (inputToInt(form.payment_days) === undefined) problems.payment_days = UNREADABLE_NUMBER
+  if (discountValue() === undefined) problems.discount_value = UNREADABLE_NUMBER
+  lines.value.forEach((line, index) => {
+    if (!filled(line)) return
+    if (inputToQuantity(line.quantity, true) === undefined) problems[`lines.${String(index)}.quantity`] = UNREADABLE_NUMBER
+    if (inputToHundredths(line.price) === undefined) problems[`lines.${String(index)}.unit_price_cents`] = UNREADABLE_NUMBER
+  })
+  return problems
+})
 
 /** The form as a draft for the API; prices and discount as whole cents or basis points. */
 function draft(): Draft {
-  const discount = priceCents(form.discount_value)
-  const days = Number.parseInt(form.payment_days, 10)
+  const discount = discountValue() ?? 0
   return {
     customer_id: form.customer_id,
     invoice_date: form.invoice_date || null,
     due_date: form.due_date || null,
-    payment_days: Number.isInteger(days) ? days : null,
+    payment_days: inputToInt(form.payment_days) ?? null,
     language: form.language === 'en' ? 'en' : 'nl',
     reference: form.reference || null,
     customer: { name: form.name, contact: form.contact || null, address: form.address || null, email: form.email || null, vat_number: form.vat_number || null },
@@ -180,18 +195,18 @@ function draft(): Draft {
     prices_incl: form.prices_incl,
     vat_reverse_charge: form.vat_reverse_charge,
     discount_type: form.discount_type === 'amount' ? 'amount' : 'pct',
-    discount_bp: form.discount_type === 'amount' ? 0 : Math.max(0, discount),
-    discount_cents: form.discount_type === 'amount' ? Math.max(0, discount) : 0,
+    discount_bp: form.discount_type === 'amount' ? 0 : discount,
+    discount_cents: form.discount_type === 'amount' ? discount : 0,
     discount_note: form.discount_note || null,
     lines: lines.value
-      .filter((line) => line.description.trim() !== '')
+      .filter(filled)
       .map((line) => ({
         article_id: line.article_id,
         code: line.code || null,
         description: line.description,
-        quantity: line.quantity.trim() === '' ? '0' : line.quantity.trim(),
+        quantity: inputToQuantity(line.quantity, true) ?? '0',
         unit: line.unit || null,
-        unit_price_cents: priceCents(line.price),
+        unit_price_cents: inputToHundredths(line.price) ?? 0,
         vat_rate: Number(line.vat_rate),
         revenue_group: line.revenue_group,
       })),
@@ -284,6 +299,7 @@ function clearCustomer(): void {
 }
 
 async function save(): Promise<Invoice | null> {
+  if (saving.refuse(unreadable.value)) return null
   const holder: { saved: Invoice | null } = { saved: null }
   const ok = await saving.run(async () => {
     holder.saved = isNew.value ? await createInvoice(draft()) : await updateInvoice(String(route.params.id), draft())
@@ -618,7 +634,7 @@ async function send(): Promise<void> {
           v-model:lines="lines"
           v-model:form="form"
           :amounts="preview?.lines"
-          :field-error="saving.fieldError"
+          :field-error="(field) => unreadable[field] ?? saving.fieldError(field)"
         />
       </UiEditArea>
     </template>

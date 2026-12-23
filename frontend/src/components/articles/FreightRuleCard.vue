@@ -12,6 +12,8 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
+import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 
 /**
  * Card "Vracht": the own freight rule of an article, article group or category (ADR 0120) and the rule that applies now.
@@ -40,8 +42,8 @@ const block = useDirtyBlock('Vracht in de kostprijs', () => [mode.value, pct.val
 function fill(rule: FreightRule): void {
   loaded.value = rule
   mode.value = rule.rule.mode === 'percentage' || rule.rule.mode === 'per_eenheid' ? rule.rule.mode : ''
-  pct.value = rule.rule.pct ?? ''
-  perQuantity.value = rule.rule.per_quantity ?? ''
+  pct.value = quantityToInput(rule.rule.pct)
+  perQuantity.value = quantityToInput(rule.rule.per_quantity)
   unit.value = rule.rule.unit
   block.markClean()
 }
@@ -68,10 +70,13 @@ const applies = computed(() => (loaded.value === null ? '' : describeRule(loaded
 
 async function save(): Promise<void> {
   notice.value = null
+  const percentage = mode.value === 'percentage' ? readNumber(pct.value) : null
+  const quantity = mode.value === 'per_eenheid' ? inputToQuantity(perQuantity.value) : null
+  if (saving.refuse({ pct: percentage === undefined && UNREADABLE_NUMBER, per_quantity: quantity === undefined && UNREADABLE_NUMBER })) return
   const input: FreightRuleInput = {
     mode: mode.value,
-    pct: mode.value === 'percentage' ? pct.value.replace(',', '.') : null,
-    per_quantity: mode.value === 'per_eenheid' ? perQuantity.value.replace(',', '.') : null,
+    pct: percentage ?? null,
+    per_quantity: quantity ?? null,
     unit: mode.value === 'per_eenheid' ? unit.value : '',
   }
   const result: { saved: FreightRule | null } = { saved: null }

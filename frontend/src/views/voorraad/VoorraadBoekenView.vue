@@ -34,6 +34,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { can } from '@/session'
 import { formatCents } from '@/utils/money'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { formatQuantity } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
@@ -95,15 +96,19 @@ const filled = computed(() => lines.value.filter((line) => (quantities.value[lin
 const filledTotal = computed(() => filled.value.reduce((sum, line) => sum + toNumber(quantities.value[line.article_id] ?? ''), 0))
 
 function toNumber(text: string): number {
-  const value = Number(text.trim().replace(',', '.'))
-  return Number.isFinite(value) ? value : 0
+  return Number(readNumber(text) ?? 0)
+}
+
+/** Whether a typed quantity or price cannot be read; such a line is never sent. */
+function unreadable(text: string | undefined): boolean {
+  return readNumber(text ?? '') === undefined
 }
 
 /** The stock after booking, for the column "Na boeken" (a plain sum of quantities; amounts come from the check). */
 function after(line: BookLine): string {
   const typed = (quantities.value[line.article_id] ?? '').trim()
   if (typed === '') return ''
-  const stock = toNumber(line.on_hand)
+  const stock = Number(line.on_hand)
   const amount = toNumber(typed)
   const result = kind.value === 'ontvangst' ? stock + amount : kind.value === 'afboeken' ? stock - amount : amount
   return formatQuantity(String(Math.round(result * 10000) / 10000))
@@ -190,20 +195,30 @@ function options(): BookOptions {
 function rows(): BookRowInput[] {
   return filled.value.map((line) => ({
     code: line.code,
-    quantity: (quantities.value[line.article_id] ?? '').trim(),
-    cost_price: showsPrice.value ? (prices.value[line.article_id] ?? '').trim() : '',
+    quantity: readNumber(quantities.value[line.article_id] ?? '') ?? '',
+    cost_price: showsPrice.value ? (readNumber(prices.value[line.article_id] ?? '') ?? '') : '',
   }))
 }
 
-function check(): Promise<void> {
-  return run(async () => {
+/** Names the first line with a number that cannot be read; true when there is one, so nothing is sent. */
+function refused(): boolean {
+  const wrongLine = file.value === null ? filled.value.find((line) => unreadable(quantities.value[line.article_id]) || (showsPrice.value && unreadable(prices.value[line.article_id]))) : undefined
+  if (wrongLine === undefined) return false
+  error.value = `${wrongLine.code}: ${UNREADABLE_NUMBER}`
+  return true
+}
+
+async function check(): Promise<void> {
+  if (refused()) return
+  await run(async () => {
     done.value = null
     preview.value = await (file.value === null ? previewBooking(rows(), options()) : previewBookingFile(file.value, options()))
   })
 }
 
-function book(): Promise<void> {
-  return run(async () => {
+async function book(): Promise<void> {
+  if (refused()) return
+  await run(async () => {
     const chosen = file.value
     batchKey ??= crypto.randomUUID()
     const input = { ...options(), batch: batchKey }
@@ -462,6 +477,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
                   class="cell"
                   inputmode="decimal"
                   :aria-label="`Aantal voor ${line.code}`"
+                  :aria-invalid="unreadable(quantities[line.article_id]) ? 'true' : undefined"
                   :data-test="`qty-${line.code}`"
                 >
               </td>
@@ -474,6 +490,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
                   class="cell"
                   inputmode="decimal"
                   :aria-label="`Inkoopprijs voor ${line.code}`"
+                  :aria-invalid="unreadable(prices[line.article_id]) ? 'true' : undefined"
                 >
               </td>
               <td
@@ -729,6 +746,10 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
   color: var(--color-text);
   font: inherit;
   text-align: right;
+}
+
+.cell[aria-invalid='true'] {
+  border-color: var(--color-danger);
 }
 
 .excel {

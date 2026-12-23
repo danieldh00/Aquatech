@@ -51,7 +51,6 @@ import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
-import { inputToInt } from '@/components/articles/submit-errors'
 import { readParts, useComposition } from '@/components/articles/useComposition'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -60,9 +59,10 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
-import { quantityToInput } from '@/utils/quantity'
+import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { centsToInput, inputToCents, inputToFactor, numberToInput } from '@/utils/money'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
 // (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
@@ -206,7 +206,7 @@ function fillForm(source: Article): void {
     vat: String(source.vat_rate),
     revenueGroup: source.revenue_group ?? '',
     weight: source.weight_grams === null ? '' : String(source.weight_grams),
-    unitContent: source.unit_content ?? '',
+    unitContent: quantityToInput(source.unit_content),
     installMinutes: numberToInput(source.install_minutes_hundredths),
     stockManaged: source.stock_managed,
     supplierDelivers: source.supplier_delivers ?? false,
@@ -365,12 +365,14 @@ async function saveForm(): Promise<void> {
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
   const installMinutes = inputToCents(values.installMinutes)
   if (installMinutes === undefined) priceErrors.value.installMinutes = 'Geen geldig aantal minuten'
+  const unitContent = inputToQuantity(values.unitContent)
+  if (unitContent === undefined) priceErrors.value.unitContent = UNREADABLE_NUMBER
   const parts = compositionInput()
   if (parts === undefined) {
     if (inputToCents(values.fixed) === undefined) priceErrors.value.fixed = 'Geen geldig bedrag'
     else priceErrors.value.composition = values.parts.length === 0 ? 'Voeg minstens één onderdeel toe.' : 'Vul bij elk onderdeel een aantal groter dan 0 in.'
   }
-  if (parts === undefined || installMinutes === undefined || cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
+  if (parts === undefined || unitContent === undefined || installMinutes === undefined || cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
     cardState.openAllToken += 1
     return
   }
@@ -392,7 +394,7 @@ async function saveForm(): Promise<void> {
     price_mode: values.priceMode,
     price_factor: inputToFactor(values.priceFactor),
     weight_grams: weight,
-    unit_content: optional(values.unitContent),
+    unit_content: unitContent,
     stock_managed: values.stockManaged,
     supplier_delivers: !isGroup.value && values.supplierDelivers,
     no_customer_discount: values.noCustomerDiscount,
@@ -519,7 +521,8 @@ async function startDraft(): Promise<void> {
   const displayDays = inputToInt(values.stockDisplayDays)
   // A half-typed price waits: Opslaan shows the message.
   const installMinutes = inputToCents(values.installMinutes)
-  if ([cost, transport, sale, business, weight, displayDays, installMinutes].includes(undefined)) return
+  const unitContent = inputToQuantity(values.unitContent)
+  if ([cost, transport, sale, business, weight, displayDays, installMinutes].includes(undefined) || unitContent === undefined) return
   const parts = compositionInput()
   if (parts === undefined) return
   const group = parentGroup.value
@@ -530,7 +533,7 @@ async function startDraft(): Promise<void> {
     name: values.name.trim(), unit: values.unit, ean: optional(values.ean), description: optional(values.description), notes: optional(values.notes),
     category_id: values.categoryId === '' ? null : values.categoryId, options: null, vat_rate: Number(values.vat), revenue_group: optional(values.revenueGroup),
     cost_price_cents: cost ?? null, transport_cost_cents: transport ?? null, sale_price_cents: sale ?? null, business_price_cents: business ?? null,
-    price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: optional(values.unitContent),
+    price_mode: values.priceMode, price_factor: inputToFactor(values.priceFactor), weight_grams: weight ?? null, unit_content: unitContent,
     stock_managed: values.stockManaged, supplier_delivers: !isGroup.value && values.supplierDelivers, no_customer_discount: values.noCustomerDiscount,
     install_minutes_hundredths: installMinutes ?? null, stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [], ...parts,
   }

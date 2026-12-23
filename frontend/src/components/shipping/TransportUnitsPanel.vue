@@ -25,6 +25,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { inputToScaled } from '@/utils/number-input'
 import { rowKey } from '@/utils/row-key'
 
 /**
@@ -69,15 +70,6 @@ function shown(value: number | null, scale: number): string {
   return value === null ? '' : String(value / scale).replace('.', ',')
 }
 
-/** A typed number times `scale`; null for empty, undefined for unreadable or zero. */
-function scaled(text: string, scale: number): number | null | undefined {
-  const trimmed = text.trim().replace(',', '.')
-  if (trimmed === '') return null
-  if (!/^\d{1,6}(\.\d{1,3})?$/.test(trimmed)) return undefined
-  const value = Math.round(Number(trimmed) * scale)
-  return value >= 1 ? value : undefined
-}
-
 function toRow(unit: ShipmentUnit | UnitPiece, parts: UnitPiece[] = []): Row {
   return {
     selected: false,
@@ -95,7 +87,7 @@ function toRow(unit: ShipmentUnit | UnitPiece, parts: UnitPiece[] = []): Row {
 /** A row as the API wants it; null when a number cannot be read. */
 function toPiece(row: Row): UnitPiece | null {
   const quantity = /^\d{1,3}$/.test(row.quantity.trim()) ? Number(row.quantity.trim()) : 0
-  const values = { length_mm: scaled(row.length, 10), width_mm: scaled(row.width, 10), height_mm: scaled(row.height, 10), weight_grams: scaled(row.weight, 1000) }
+  const values = { length_mm: inputToScaled(row.length, 10), width_mm: inputToScaled(row.width, 10), height_mm: inputToScaled(row.height, 10), weight_grams: inputToScaled(row.weight, 1000) }
   if (quantity < 1 || Object.values(values).some((value) => value === undefined)) return null
   return { kind: row.kind, quantity, contents: row.contents.trim(), ...(values as Record<keyof typeof values, number | null>) }
 }
@@ -124,7 +116,7 @@ function warningOf(index: number): UnitWarning | undefined {
 }
 
 function girthText(row: Row): string {
-  const girth = girthOf({ length_mm: scaled(row.length, 10) ?? null, width_mm: scaled(row.width, 10) ?? null, height_mm: scaled(row.height, 10) ?? null })
+  const girth = girthOf({ length_mm: inputToScaled(row.length, 10) ?? null, width_mm: inputToScaled(row.width, 10) ?? null, height_mm: inputToScaled(row.height, 10) ?? null })
   return row.kind in PALLET_SIZES || girth === null ? '–' : shown(girth, 10)
 }
 
@@ -234,7 +226,7 @@ function unmerge(index: number): void {
 /** Splits each piece of a row into equal colli: the weight per piece is divided, the count kept per new row. */
 function split(index: number, into: number): void {
   const row = rows.value[index]
-  const weight = row ? scaled(row.weight, 1000) : null
+  const weight = row ? inputToScaled(row.weight, 1000) : null
   if (!row) return
   const part = weight ? shown(Math.ceil(weight / into), 1000) : ''
   rows.value.splice(index, 1, ...Array.from({ length: into }, () => ({ ...row, selected: false, weight: part, parts: [] })))

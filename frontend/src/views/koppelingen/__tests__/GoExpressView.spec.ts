@@ -49,4 +49,19 @@ describe('GO! Express', () => {
     expect(wrapper.text()).toContain('De GO!-koppeling is opgeslagen.')
     expect((wrapper.find('input[type="password"]').element as HTMLInputElement).value).toBe('')
   })
+
+  it('refuses a limit it cannot read instead of saving no limit', async () => {
+    const calls = stubFetch({
+      'GET /api/admin/go-express': [200, { go: link }],
+      'GET /api/suppliers?page=1&per_page=200': [200, carriers],
+      'PUT /api/admin/go-express': [200, { go: link }],
+    })
+    const wrapper = mount(GoExpressView)
+    await flushPromises()
+    await wrapper.findAll('input').find((input) => input.attributes('inputmode') === 'decimal')?.setValue('drie meter')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(calls).not.toContain('PUT /api/admin/go-express')
+    expect(wrapper.text()).toContain('Geen geldig getal')
+  })
 })

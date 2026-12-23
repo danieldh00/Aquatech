@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { formatHundredths, parseHundredths, type CrewMember } from '@/api/workorders'
+import { type CrewMember } from '@/api/workorders'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import { centsToInput, inputToCents } from '@/utils/money'
 
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
+import WorkOrderNumber from './WorkOrderNumber.vue'
 
 /**
  * Block Ploeg per dag (Melding: TAK-0365): who comes along on which working day, and a hired company. Only for whoever
@@ -116,11 +116,11 @@ function remove(id: string): void {
         v-slot="{ id }"
         label="Kosten per uur"
       >
-        <UiInput
+        <WorkOrderNumber
           :id="id"
-          :model-value="centsToInput(member.cost_rate_cents)"
-          inputmode="decimal"
-          @change="member.cost_rate_cents = inputToCents(textOf($event)) ?? member.cost_rate_cents"
+          :model-value="member.cost_rate_cents"
+          money
+          @update:model-value="member.cost_rate_cents = $event ?? 0"
         />
       </UiField>
       <UiField
@@ -160,22 +160,21 @@ function remove(id: string): void {
         v-slot="{ id }"
         label="Bedrag excl."
       >
-        <UiInput
+        <WorkOrderNumber
           :id="id"
-          :model-value="centsToInput(member.hired_cents)"
-          inputmode="decimal"
-          @change="member.hired_cents = inputToCents(textOf($event)) ?? member.hired_cents"
+          :model-value="member.hired_cents"
+          money
+          @update:model-value="member.hired_cents = $event ?? 0"
         />
       </UiField>
       <UiField
         v-slot="{ id }"
         label="Uren overgenomen"
       >
-        <UiInput
+        <WorkOrderNumber
           :id="id"
-          :model-value="formatHundredths(member.hours_hundredths)"
-          inputmode="decimal"
-          @change="member.hours_hundredths = Math.max(0, parseHundredths(textOf($event)) ?? member.hours_hundredths)"
+          :model-value="member.hours_hundredths"
+          @update:model-value="member.hours_hundredths = $event ?? 0"
         />
       </UiField>
       <UiButton

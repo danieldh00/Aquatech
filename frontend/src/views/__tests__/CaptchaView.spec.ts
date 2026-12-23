@@ -75,4 +75,22 @@ describe('CaptchaView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Vul de geheime sleutel in')
   })
+
+  it('refuses a score it cannot read instead of saving another one', async () => {
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/captcha': [200, { captcha: setting }],
+      'PUT /api/admin/captcha': [200, { captcha: setting, secret_check: null }],
+    })
+    const score = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '0,7')
+    await score?.setValue('hoog')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
+    expect(wrapper.text()).toContain('Geen geldig getal')
+
+    await score?.setValue('0,9')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(putBody(fetchSpy)).toMatchObject({ min_score: 0.9 })
+  })
 })
