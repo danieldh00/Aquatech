@@ -22,6 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Support\FakesPdok;
 use Tests\Support\PdfText;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -31,6 +32,7 @@ use Tests\TestCase;
 final class InstallationQuoteTest extends TestCase
 {
     use FakesPdok;
+    use RecordsApiContract;
     use RefreshDatabase;
     use StockTestHelpers;
 
@@ -363,6 +365,17 @@ final class InstallationQuoteTest extends TestCase
         // Post 400,00 + 240,00 + 50,00; travel 1 day: 50,00 + 1 h x 40,00.
         $this->postJson('/api/quotes/margin', $draft)->assertOk()->assertJsonPath('lines.0.margin.cost_cents', 69000)
             ->assertJsonPath('travel_cost_cents', 9000)->assertJsonPath('cost_cents', 78000)->assertJsonPath('margin_cents', 112000 - 78000);
+    }
+
+    public function test_contract_of_an_installation_quote_for_its_screen(): void
+    {
+        $this->beheer()->forceFill(['name' => 'Beheerder'])->save();
+        $line = [...$this->postLine('Pomp plaatsen', ['kind' => 'materiaal_werk', 'show_contents' => true, 'parts' => [
+            ['key' => 'part-1', 'kind' => 'artikel', 'code' => 'POMP.1', 'description' => 'Pomp 230V', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 34567, 'minutes_hundredths' => 1234],
+            ['key' => 'part-2', 'kind' => 'kosten', 'description' => 'Minikraan', 'quantity' => '1', 'unit_price_cents' => 15000],
+        ]]), 'key' => 'line-1'];
+        $this->assertContract('quote-installation-preview', $this->postJson('/api/quotes/preview', $this->draft([$line])));
+        $this->assertContract('quote-installation-created', $this->postJson('/api/quotes', $this->draft([$line])));
     }
 
     public function test_the_customer_reads_the_contents_of_a_post_only_when_they_are_shown_and_never_a_price(): void

@@ -206,6 +206,35 @@ describe('Installatie-offerte', () => {
     expect(sent?.lines[0]?.post?.parts.map((placed) => placed.key)).toEqual(['p1', 'u1'])
   })
 
+  it('lets the customer see the contents of a post, without the articles that are switched off (TAK-0410)', async () => {
+    const costs = { ...part, key: 'p2', kind: 'kosten' as const, article_id: null, code: null, description: 'Minikraan', plan_key: null }
+    const { wrapper, saved } = await mountQuote([{ ...line, post: { ...post, parts: [part, costs] } }])
+    await wrapper.get('.qt-post__toggle').trigger('click')
+    await flushPromises()
+    // Off by default, and then nothing asks per article.
+    expect(wrapper.text()).toContain('Alleen intern: de klant ziet niets van dit blok.')
+    expect(wrapper.find('[aria-label="Pop-up 1804 tonen aan de klant"]').exists()).toBe(false)
+    await wrapper.get('.qt-post__body input[role="switch"]').setValue(true)
+    const show = wrapper.get('[aria-label="Pop-up 1804 tonen aan de klant"]')
+    expect((show.element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[aria-label="Minikraan tonen aan de klant"]').exists()).toBe(false)
+    await autosave()
+    expect(saved[saved.length - 1]?.lines[0]?.post).toMatchObject({ show_contents: true, parts: [{ hidden: false }, { hidden: false }] })
+    await show.setValue(false)
+    await autosave()
+    expect(saved[saved.length - 1]?.lines[0]?.post).toMatchObject({ show_contents: true, parts: [{ hidden: true }, { hidden: false }] })
+  })
+
+  it('names the address of an Installatie quote "Werkadres" and of a Handel quote "Afleveradres" (TAK-0398)', async () => {
+    const { wrapper } = await mountQuote([])
+    expect(wrapper.text()).toContain('Werkadres')
+    expect(wrapper.text()).not.toContain('Afleveradres')
+    await wrapper.get('input[type="radio"][value="handel"]').trigger('click')
+    await wrapper.findAll('dialog').find((candidate) => candidate.text().includes('Naar een offerte Handel?'))?.findAll('button').find((candidate) => candidate.text() === 'Verwijderen')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Afleveradres')
+  })
+
   it('fills in combinations: number, articles that fit the sprinkler, and one more row in the same post', async () => {
     const { wrapper, saved } = await mountQuote([combined])
     await wrapper.get('.qt-post__toggle').trigger('click')
@@ -287,16 +316,24 @@ describe('Installatiesjablonen', () => {
     const restoreDialog = stubDialogMethods()
     const template = { id: 'sleuven-maken', name: 'Sleuven maken', kind: 'werk', unit: 'm', unit_minutes_hundredths: 500, unit_amount_cents: null, parts: [] }
     const calls = stubFetch({ 'GET /api/quotes/installation-templates': [200, { templates: [template] }], 'PUT /api/quotes/installation-templates': [200, { templates: [template] }] })
+    const inner = globalThis.fetch
+    let sent: unknown
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') sent = JSON.parse(init.body)
+      return inner(input, init)
+    })
     const wrapper = mount(InstallatiesjablonenView, { attachTo: document.body })
     await flushPromises()
     expect(wrapper.text()).toContain('Sleuven maken')
     expect(wrapper.text()).toContain('5 min')
     await button(wrapper, '+ Sjabloon')?.trigger('click')
     await wrapper.get('dialog input').setValue('Zone')
+    await wrapper.get('dialog input[role="switch"]').setValue(true)
     await wrapper.get('dialog form').trigger('submit')
     await flushPromises()
     expect(calls).toContain('PUT /api/quotes/installation-templates')
     expect(wrapper.text()).toContain('Sjabloon Zone is opgeslagen.')
+    expect(sent).toMatchObject({ template: { name: 'Zone', show_contents: true } })
     restoreDialog()
     document.body.innerHTML = ''
   })
