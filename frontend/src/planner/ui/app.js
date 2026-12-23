@@ -603,6 +603,8 @@ export function install(window) {
       const planState = this.state;
       clearTimeout(this._syncT);
       while (this._syncRun) await this._syncRun;
+      // Saved or given up in the meantime (the newest version was opened after a conflict): nothing left to send.
+      if (planState !== this.state && !this._unsaved.has(planState)) return true;
       this._syncRun = this._syncPlan(planState);
       try {
         return await this._syncRun;
@@ -1410,6 +1412,8 @@ export function install(window) {
         this.refreshAiStatus();
         return;
       }
+      // Another plan came on the screen during the recognition or the question: the concept is not of that one.
+      if (planState !== this.state) { this.busy(null); return; }
       this.checkpoint();
       Object.assign(planState.background, { x: 0, y: 0, scale: result.backgroundScale });
       planState.areas = result.areas;
@@ -2157,8 +2161,9 @@ export function install(window) {
       $('#manual-strip', panel).onclick = () => { this.editor.setTool('sprinkler', { type: 'strip' }); };
       /** Verwijdert alle sproeiers na bevestiging. */
       $('#clear-spr', panel).onclick = async () => {
-        if (!this.state.sprinklers.length) return;
-        if (!(await AquatechCommon.askConfirm({ title: 'Sproeiers verwijderen', text: 'Alle sproeiers verwijderen?', confirm: 'Verwijderen', danger: true }))) return;
+        const planState = this.state;
+        if (!planState.sprinklers.length) return;
+        if (!(await AquatechCommon.askConfirm({ title: 'Sproeiers verwijderen', text: 'Alle sproeiers verwijderen?', confirm: 'Verwijderen', danger: true })) || planState !== this.state) return;
         this.checkpoint();
         this.state.sprinklers = [];
         this._pruneZones();

@@ -353,6 +353,69 @@ test('keys pressed in a question never change the drawing, and the question fits
   expect(await state(page)).toMatchObject({ name: 'Na de wijziging', areas: ['Gazon'] })
 })
 
+/** A question does not hold back the save, so the conflict question can come on top of another one (Melding: TAK-0453). */
+test.describe('the newest version is opened while another question is still open', () => {
+  const withHeads = (name: string) => ({ ...drawing(name), sprinklers: [{ id: 's1', x: 1, y: 1, type: 'spray' }] })
+  const heads = (page: Page) => page.evaluate(() => (window as unknown as PlannerWindow).App.state.sprinklers.length)
+
+  test('removing all sprinklers then leaves the newest version alone', async ({ page }) => {
+    const server = await plannerWith(page, { [planA]: { revision: 1, data: withHeads('Plan A') } })
+    await open(page, planA)
+    await page.evaluate(() => { (window as unknown as PlannerWindow).App.showStep(3) })
+    await page.evaluate(() => { document.querySelector<HTMLButtonElement>('#clear-spr')?.click() })
+    await expect(question(page)).toContainText('Alle sproeiers verwijderen?')
+    server.plans[planA] = { revision: 2, data: withHeads('Van een ander') }
+    await rename(page, 'Plan A2')
+    const saved = sync(page)
+    await page.getByRole('button', { name: 'Nieuwste versie openen' }).click()
+    await saved
+    await press(page, 'Verwijderen')
+    await expect(question(page)).toHaveCount(0)
+    expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Van een ander' })
+    expect(await heads(page)).toBe(1)
+  })
+
+  test('a concept of the old drawing is not put in the newest version', async ({ page }) => {
+    const background = { dataUrl: PIXEL, width: 1, height: 1, x: 0, y: 0, scale: 1, opacity: 0.6 }
+    const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), areas: [], background } } })
+    await open(page, planA)
+    await page.evaluate(() => {
+      const planner = window as unknown as { LocalRecognizer: { analyze: unknown }; Concept: { build: unknown }; App: PlannerApp }
+      planner.LocalRecognizer.analyze = () => Promise.resolve({ local: true })
+      planner.Concept.build = () => ({
+        scaleInfo: { estimated: true }, gardenWidthPx: 100, backgroundScale: 1, warnings: [], elements: [],
+        areas: [{ id: 'c1', type: 'lawn', name: 'Concept', pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], zone: null }],
+      })
+    })
+    const concept = page.evaluate(() => (window as unknown as PlannerWindow).App.makeConcept())
+    await expect(question(page)).toContainText('Hoe breed is de tuin?')
+    server.plans[planA] = { revision: 2, data: withHeads('Van een ander') }
+    await rename(page, 'Plan A2')
+    const saved = sync(page)
+    await page.getByRole('button', { name: 'Nieuwste versie openen' }).click()
+    await saved
+    await press(page, 'Doorgaan')
+    await concept
+    expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Van een ander', areas: ['Gazon'] })
+    expect(await heads(page)).toBe(1)
+  })
+
+  test('changes given up in the question do not come back as a copy', async ({ page }) => {
+    const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+    await open(page, planA)
+    server.plans[planA] = { revision: 2, data: drawing('Van een ander') }
+    await rename(page, 'Plan A2')
+    const first = sync(page)
+    await expect(question(page)).toBeVisible()
+    // The save timer of a change made during the first save.
+    const second = sync(page)
+    await press(page, 'Nieuwste versie openen')
+    await Promise.all([first, second])
+    expect(server.writes).toEqual([])
+    expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Van een ander' })
+  })
+})
+
 test('a failed save is shown and stops a quote on the older drawing', async ({ page }) => {
   const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
   let quotes = 0
