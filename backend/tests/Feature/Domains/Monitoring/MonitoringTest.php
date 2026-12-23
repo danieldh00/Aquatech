@@ -421,6 +421,8 @@ final class MonitoringTest extends TestCase
 
         sort($seen);
         $this->assertSame(['proef-1', 'proef-2', 'proef-3', 'proef-4', 'proef-5'], $seen);
-        $this->getJson('/api/admin/monitoring/incidents?before=gisteren')->assertUnprocessable();
+        foreach (['gisteren', '2026-13-45T99:99:99Z_0193a1c2-7d4e-7f00-8a00-000000000001'] as $before) {
+            $this->getJson('/api/admin/monitoring/incidents?before='.$before)->assertUnprocessable();
+        }
     }
 }

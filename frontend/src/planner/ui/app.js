@@ -186,6 +186,19 @@ export function install(window) {
     return sortedJson({ areas, elements, sprinklers, zones, settings, meta });
   }
 
+  /**
+   * Is the plan here the same as the one on the server, background included?
+   * @param {object} own The plan state here.
+   * @param {object} stored The plan data of the server.
+   * @returns {boolean} True when nothing differs.
+   */
+  function samePlan(own, stored) {
+    const background = (data) => sortedJson(sanitizePlan(data).background);
+    // Left out here for lack of room in the browser: the server kept its own.
+    const leftOut = Boolean(own.backgroundLeftOut) && !own.background;
+    return drawingText(own) === drawingText(stored) && (leftOut || background(own) === background(stored));
+  }
+
   /** Try a failed save again after this many milliseconds. */
   const RETRY_MS = 30000;
 
@@ -436,6 +449,14 @@ export function install(window) {
      * @returns {Promise<boolean>} true als de eigen wijzigingen bewaard zijn of bewust vervallen
      */
     async _resolveConflict(planState, stored = null) {
+      const current = stored || await this._fetchPlan(planState.serverId);
+      // The server has exactly this plan: the change was our own save, whose answer never arrived.
+      if (current && samePlan(planState, current.data)) {
+        planState.serverRevision = current.revision;
+        this._unsaved.delete(planState);
+        this._syncError = null;
+        return true;
+      }
       const open = planState === this.state;
       const keep = !open || confirm(`"${planState.meta.name}" is intussen ergens anders gewijzigd.\n\nOK: jouw versie bewaren als kopie.\nAnnuleren: de nieuwste versie openen; jouw wijzigingen vervallen.`);
       if (keep) {
@@ -445,7 +466,7 @@ export function install(window) {
         if (open) { this.review = null; this._renderReview(); this.renderStepPanel(); }
         return this._syncPlan(planState);
       }
-      const newest = stored || await this._fetchPlan(planState.serverId);
+      const newest = current || await this._fetchPlan(planState.serverId);
       if (!newest) { this.toast('De nieuwste versie kon niet worden geladen. Probeer het zo opnieuw.', true); return false; }
       if (planState === this.state) this._showServerPlan(newest);
       return false;
@@ -1424,7 +1445,7 @@ export function install(window) {
     /** Start een nieuw, leeg project (met een vraag als er iets verloren kan gaan). */
     newProject() {
       if (!this._mayReplace('Nieuw project starten?')) return;
-      this.checkpoint();
+      this._clearHistory();
       this._leavePlan();
       this.state = emptyState();
       this.review = null;
@@ -2560,7 +2581,8 @@ export function install(window) {
 
     /** Voorbeeldproject om de werking te tonen. */
     loadDemo() {
-      this.checkpoint();
+      if (!this._mayReplace('Voorbeeldproject openen?')) return;
+      this._clearHistory();
       const demoState = emptyState();
       demoState.meta.name = 'Voorbeeldtuin';
       demoState.areas = [

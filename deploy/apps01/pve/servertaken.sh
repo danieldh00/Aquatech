@@ -827,6 +827,7 @@ remote() { # <command> [arguments...]
   local environment=(SERVERTAKEN_REMOTE=1 "APP_DIR=$APP_DIR")
   [[ -n "${HUB_ROOT:-}" ]] && environment+=("HUB_ROOT=$HUB_ROOT")
   [[ -n "${TASKS_REF:-}" ]] && environment+=("TASKS_REF=$TASKS_REF")
+  [[ -n "${WAL_GAP:-}" ]] && environment+=("WAL_GAP=$WAL_GAP")
   if [[ "$MODE" == "pct" ]]; then
     pct exec "$GUEST_ID" -- env "${environment[@]}" bash -s -- "$@" <"$0"
   else

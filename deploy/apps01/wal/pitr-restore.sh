@@ -116,6 +116,8 @@ fi
 if [[ -n "$WAL_PROBLEM" ]]; then
   [[ "$MODE" == apply && "${WAL_GAP:-}" == toestaan ]] \
     || die "$WAL_PROBLEM; het herstel zou stoppen bij ${LAST_WAL:-$BASE_NAME}. Er is niets veranderd. Toch tot daar herstellen kan met WAL_GAP=toestaan."
+  # The replay ends before the target: with a target set, PostgreSQL would refuse to start there.
+  TARGET_UTC=""
   log "LET OP: $WAL_PROBLEM; hersteld wordt tot en met ${LAST_WAL:-$BASE_NAME}"
 fi
 

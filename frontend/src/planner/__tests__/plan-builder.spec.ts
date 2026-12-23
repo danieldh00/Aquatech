@@ -31,8 +31,8 @@ describe('plannerkern', () => {
   it('covers a lawn as the planner screen does, not with one head (TAK-0384)', () => {
     const lawn = (width: number, height: number) => ({ vlakken: [{ soort: 'lawn', punten: [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }] }] })
     expect(buildPlan(lawn(12, 8)).report?.sproeiers.totaal).toBeGreaterThanOrEqual(4)
-    const built = buildPlan({ ...lawn(40, 30), sproeiertype: 'spray' })
-    expect(built.report?.sproeiers.totaal).toBeGreaterThan(40)
+    const built = buildPlan({ ...lawn(20, 15), sproeiertype: 'spray' })
+    expect(built.report?.sproeiers.totaal).toBeGreaterThan(10)
 
     const kernel: { Simulation?: { simulate: (state: unknown) => { stats: { coveredPct: number } } } } & Record<string, unknown> = {}
     for (const install of [installGeometry, installSprinklerLib, installCatalog, installSimulation]) install(kernel)
@@ -42,7 +42,7 @@ describe('plannerkern', () => {
   it('lists tees in the size of the pipe, also for 40 and 50 mm (TAK-0384)', () => {
     const kernel: { Hydraulics?: { calculate: (state: unknown) => { pipes: { dn: number }[]; zones: { edges: { dn: number }[]; dnAt: number[] }[] } }; BOM?: { build: (state: unknown) => { code: string; qty: number }[] } } & Record<string, unknown> = {}
     for (const install of [installGeometry, installSprinklerLib, installCatalog, installSimulation, installPlanner, installHydraulics, installBom]) install(kernel)
-    const built = buildPlan({ vlakken: [{ soort: 'lawn', punten: [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 40 }, { x: 0, y: 40 }] }], debiet: 10, sproeiertype: 'rotor' })
+    const built = buildPlan({ vlakken: [{ soort: 'lawn', punten: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 25 }, { x: 0, y: 25 }] }], debiet: 10, sproeiertype: 'rotor' })
     const largest = Math.max(...(kernel.Hydraulics?.calculate(built.state).pipes ?? []).map((pipe) => pipe.dn))
     expect(largest).toBeGreaterThan(32)
     const codes = (built.report?.stuklijst ?? []).map((row) => row.code)

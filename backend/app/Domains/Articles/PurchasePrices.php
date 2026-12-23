@@ -295,24 +295,21 @@ final class PurchasePrices
     }
 
     /**
-     * The codes of the active composed products this article is a part of; such an article cannot be archived.
+     * Per article the codes of the active composed products it is a part of; such an article cannot be archived.
      *
-     * @return list<string>
+     * @param  list<string>  $articleIds
+     * @return array<string, list<string>>
      */
-    public function usedIn(string $articleId): array
+    public function usedIn(array $articleIds): array
     {
-        return $this->compositions->usedIn([$articleId])[$articleId] ?? [];
+        return $this->compositions->usedIn($articleIds);
     }
 
     /**
-     * Archives an article that vanished from a price list; never an article group or a part of a composed product.
+     * Archives an article that vanished from a price list; never an article group. The caller checks usedIn() first.
      */
     public function archive(string $articleId): bool
     {
-        if ($this->usedIn($articleId) !== []) {
-            return false;
-        }
-
         return Article::query()->whereKey($articleId)->where('is_group', false)->whereNull('archived_at')->update(['archived_at' => now()]) === 1;
     }
 

@@ -169,6 +169,15 @@ test('pitr-restore: a missing or damaged WAL file is refused before anything cha
   assert.strictEqual(apply.status, 1);
   assert.ok(!/compose stop|^stop /m.test(apply.calls), 'nothing stopped');
   assert.strictEqual(gap.run(['apply', '--yes'], { WAL_GAP: 'toestaan' }).status, 0);
+  // With a target after the gap: the replay never gets there, and PostgreSQL refuses to start on a target it did not reach.
+  const target = install({ baseAgeDays: 3 });
+  fs.writeFileSync(path.join(target.walDir, '000000010000000000000013.gz'), zlib.gzipSync('x'));
+  const old = new Date(Date.now() - 2.5 * 86400000);
+  for (const name of fs.readdirSync(target.walDir)) fs.utimesSync(path.join(target.walDir, name), old, old);
+  const moment = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 16).replace('T', ' ');
+  assert.strictEqual(target.run(['apply', '--target', moment, '--yes']).status, 1);
+  assert.strictEqual(target.run(['apply', '--target', moment, '--yes'], { WAL_GAP: 'toestaan' }).status, 0);
+  assert.ok(!/recovery_target_time\s*=/.test(fs.readFileSync(path.join(target.appDir, 'pgdata', 'postgresql.auto.conf'), 'utf8')), 'no target left');
   const damaged = install();
   fs.writeFileSync(path.join(damaged.walDir, '000000010000000000000011.gz'), 'kapot');
   assert.match(damaged.run(['test']).output, /000000010000000000000011 is beschadigd/);

@@ -43,7 +43,7 @@ function drawing(name: string, area = 'Gazon'): Drawing {
 
 /** Plan server with revisions, as PlanStore does it. */
 async function plannerWith(page: Page, plans: Record<string, Stored>) {
-  const server = { plans, writes: [] as string[], fail: 0, hold: null as Promise<void> | null }
+  const server = { plans, writes: [] as string[], fail: 0, loseAnswer: false, hold: null as Promise<void> | null }
   await mockApi(page)
   await page.route('**/api/catalog', (route) => route.fulfill({ json: { configured: false, syncedAt: null, articles: {}, assortment: [], unknownCodes: 0 } }))
   await page.route('**/api/plan/**', (route) => route.fulfill({ status: 404, json: { message: 'Niet gevonden.' } }))
@@ -64,6 +64,7 @@ async function plannerWith(page: Page, plans: Record<string, Stored>) {
     if (id !== null && known?.revision !== body.revision) return route.fulfill({ status: 409, json: { code: 'plan_changed', message: 'x' } })
     server.writes.push(`${request.method()} ${body.data.meta.name}`)
     server.plans[target] = { revision: (known?.revision ?? 0) + 1, data: body.data }
+    if (server.loseAnswer) return route.abort()
     return route.fulfill({ status: id === null ? 201 : 200, json: { id: target, title: body.data.meta.name, reviewStatus: 'concept', revision: server.plans[target].revision } })
   })
   await page.goto('./beregening/')
@@ -81,6 +82,7 @@ test('an old local copy without own changes gives way to the newer plan on the s
   await open(page, planA)
   server.plans[planA] = { revision: 2, data: drawing('Van de tablet', 'Achtertuin') }
   await page.reload()
+  await expect(page.locator('#steps')).not.toBeEmpty()
   await expect.poll(async () => (await state(page)).name).toBe('Van de tablet')
   expect(await state(page)).toMatchObject({ id: planA, revision: 2, areas: ['Achtertuin'] })
   await page.waitForTimeout(4500)
@@ -104,6 +106,23 @@ test('own changes on an older version are kept as a copy, or dropped when the us
   await sync(page)
   expect(await state(page)).toMatchObject({ id: planA, revision: 3, name: 'Nog nieuwer' })
   expect(server.plans[planA].data.meta.name).toBe('Nog nieuwer')
+})
+
+test('an own save whose answer got lost is no change by someone else', async ({ page }) => {
+  const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
+  let dialogs = 0
+  page.on('dialog', (dialog) => { dialogs++; void dialog.dismiss() })
+  await open(page, planA)
+  server.loseAnswer = true
+  await rename(page, 'Plan A2')
+  expect(await sync(page)).toBe(false)
+  server.loseAnswer = false
+  expect(await sync(page)).toBe(true)
+  expect(dialogs).toBe(0)
+  expect(await state(page)).toMatchObject({ id: planA, revision: 2, name: 'Plan A2' })
+  await expect(page.locator('#save-state')).toHaveText('Bewaard')
+  expect(server.writes).toEqual(['PUT Plan A2'])
 })
 
 test('a save that is still running stays with its own plan', async ({ page }) => {
@@ -142,6 +161,9 @@ test('undo is saved and never reaches back into the plan that was open before', 
   await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
   expect(await state(page)).toMatchObject({ id: planB, areas: ['Voortuin'] })
   expect(await page.evaluate(() => (window as unknown as PlannerWindow).App._analyzeImage)).toBeNull()
+
+  await page.evaluate(() => { const { App } = window as unknown as PlannerWindow; App.checkpoint(); App.newProject(); App.undo() })
+  expect(await state(page)).toMatchObject({ id: null, areas: [] })
 })
 
 test('undo of a calibration puts the background back too', async ({ page }) => {
