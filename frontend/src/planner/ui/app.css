@@ -372,3 +372,6 @@ body.anon #btn-myplans, body.anon .home-link, body.anon [data-shop-link], body.a
 .tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .tour-nav { display: flex; gap: 8px; }
 .tour-actions .btn { min-height: 40px; }
+
+/* A question in the shared dialog (ask-confirm.ts): the same room between its blocks as in the app (main.css). */
+:where(.ui-dialog__body) > :where(* + *) { margin-block-start: 12px; }

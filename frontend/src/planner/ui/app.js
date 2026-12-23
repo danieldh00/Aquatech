@@ -471,9 +471,19 @@ export function install(window) {
         this._syncError = null;
         return true;
       }
+      this._conflictOpen = true;
+      if (this._leaveWait) this._leaveWait.stop();
+      // Closing the question keeps the own version: nothing is lost that way.
+      const keep = planState !== this.state || !(await AquatechCommon.askConfirm({
+        title: 'Plan is ergens anders gewijzigd',
+        text: `"${planState.meta.name}" is intussen ergens anders gewijzigd. Bewaar jouw versie als kopie, of open de nieuwste versie. Dan vervallen jouw wijzigingen.`,
+        cancel: 'Mijn versie als kopie bewaren',
+        confirm: 'Nieuwste versie openen',
+        danger: true,
+      }));
+      this._conflictOpen = false;
+      if (this._leaveWait) this._leaveWait.start();
       const open = planState === this.state;
-      const keep = !open || confirm(`"${planState.meta.name}" is intussen ergens anders gewijzigd.\n\nOK: jouw versie bewaren als kopie.\nAnnuleren: de nieuwste versie openen; jouw wijzigingen vervallen.`);
-      if (this._restartLeaveWait) this._restartLeaveWait();
       if (keep) {
         planState.serverId = null;
         planState.serverRevision = null;
@@ -898,7 +908,7 @@ export function install(window) {
         list.querySelectorAll('[data-del]').forEach((button) => {
           /** Verwijdert het plan na bevestiging en ververst de lijst. */
           button.onclick = async () => {
-            if (!confirm('Dit plan verwijderen uit Mijn plannen?')) return;
+            if (!(await AquatechCommon.askConfirm({ title: 'Plan verwijderen', text: 'Dit plan verwijderen uit Mijn plannen?', confirm: 'Verwijderen', danger: true }))) return;
             const response = await fetch(`api/plans/${encodeURIComponent(button.dataset.del)}`, { method: 'DELETE' });
             if (!response.ok) { this.toast('Verwijderen mislukt', true); return; }
             if (button.dataset.del === this.state.serverId) { this.state.serverId = null; this.state.serverRevision = null; this._saveLocal(); this._renderSaveState(); }
@@ -1240,21 +1250,37 @@ export function install(window) {
     /**
      * Kalibreert de schaal met een gemeten lijn: vraagt de werkelijke lengte en schaalt ondergrond (en eventueel het ontwerp).
      * @param {number} measured gemeten lengte in de huidige eenheid
+     * @returns {Promise<void>} klaar na schalen, of als de gebruiker annuleert
      */
-    calibrate(measured) {
-      const real = parseFloat(String(prompt(`Gemeten lijn: ${measured.toFixed(2)} (huidige eenheid).\nWat is de werkelijke lengte in meters?`, '') || '').replace(',', '.'));
+    async calibrate(measured) {
+      const planState = this.state;
       this.editor.setTool('select');
+      const answer = await AquatechCommon.askText({
+        title: 'Schaal instellen',
+        text: `Gemeten lijn: ${formatNumber(measured, 2)} (huidige eenheid).`,
+        label: 'Werkelijke lengte in meters',
+        inputmode: 'decimal',
+        confirm: 'Schaal instellen',
+      });
+      const real = parseFloat(String(answer || '').replace(',', '.'));
       if (!real || real <= 0) return;
       const factor = real / measured;
-      const planState = this.state;
+      const hasGeometry = planState.areas.length || planState.sprinklers.length || planState.elements.length;
+      const scaleGeometry = hasGeometry && await AquatechCommon.askConfirm({
+        title: 'Tekening meeschalen',
+        text: 'Ook de reeds getekende vlakken en elementen meeschalen?',
+        cancel: 'Alleen de ondergrond',
+        confirm: 'Meeschalen',
+      });
+      // Another plan came on the screen in the meantime (the newest version after a conflict): the measured line is not of that one.
+      if (planState !== this.state) return;
       this.checkpoint();
       if (planState.background) {
         planState.background.scale *= factor;
         planState.background.x *= factor;
         planState.background.y *= factor;
       }
-      const hasGeometry = planState.areas.length || planState.sprinklers.length || planState.elements.length;
-      if (hasGeometry && confirm('Ook de reeds getekende vlakken en elementen meeschalen?')) {
+      if (scaleGeometry) {
         planState.areas.forEach((area) => { area.pts = area.pts.map((point) => ({ x: point.x * factor, y: point.y * factor })); });
         planState.elements.forEach((element) => { element.x *= factor; element.y *= factor; });
         planState.sprinklers.forEach((sprinkler) => { sprinkler.x *= factor; sprinkler.y *= factor; });
@@ -1322,7 +1348,12 @@ export function install(window) {
     async makeConcept({ fresh = false } = {}) {
       const planState = this.state;
       if (!planState.background || !planState.background.dataUrl) { this.toast('Laad eerst een plan.', true); return; }
-      if ((planState.areas.length || planState.sprinklers.length) && !confirm('Het huidige ontwerp wordt vervangen door een nieuw concept. Doorgaan?')) return;
+      if ((planState.areas.length || planState.sprinklers.length) && !(await AquatechCommon.askConfirm({
+        title: 'Nieuw concept maken',
+        text: 'Het huidige ontwerp wordt vervangen door een nieuw concept. Doorgaan?',
+        confirm: 'Doorgaan',
+      }))) return;
+      if (planState !== this.state) return;
       const useAi = this.aiStatus && this.aiStatus.available && planState.settings.recognizer === 'ai';
       let result;
       const extraWarnings = [];
@@ -1358,7 +1389,14 @@ export function install(window) {
         if (result.scaleInfo.estimated && result.gardenWidthPx) {
           // geen maat op het plan: liever de gebruiker vragen dan sproeiers op een verkeerde schaal plaatsen
           this.busy(null);
-          const answer = prompt(`Er staat geen leesbare maat op het plan.\nHoe breed is de tuin ongeveer (de herkende vlakken, van links naar rechts) in meters?\n\nLeeg laten = aanname ${window.Concept.FALLBACK_GARDEN_M} m; kalibreren kan later altijd in stap 1.`, '');
+          const answer = await AquatechCommon.askText({
+            title: 'Hoe breed is de tuin?',
+            text: `Er staat geen leesbare maat op het plan. Zonder breedte gaat de planner uit van ${window.Concept.FALLBACK_GARDEN_M} meter. Kalibreren kan later altijd in stap 1.`,
+            label: 'Breedte van de herkende vlakken, van links naar rechts, in meters (ongeveer)',
+            inputmode: 'decimal',
+            cancel: 'Overslaan',
+            confirm: 'Doorgaan',
+          });
           const widthM = parseFloat(String(answer || '').replace(',', '.'));
           if (widthM > 0 && widthM < 1000) result = window.Concept.build(raw, analyzeImage, { gardenWidthM: widthM });
         }
@@ -1489,21 +1527,31 @@ export function install(window) {
         this.busy('Tekening wordt bewaard…');
         let timer;
         const waited = new Promise((resolve) => {
-          // Starts again after the conflict question: the time someone needs to read it does not count.
-          this._restartLeaveWait = () => { clearTimeout(timer); timer = setTimeout(resolve, LEAVE_WAIT_MS); };
-          this._restartLeaveWait();
+          // Stops during the conflict question: the time someone needs to read it does not count.
+          this._leaveWait = { stop: () => { clearTimeout(timer); }, start: () => { if (!this._conflictOpen) timer = setTimeout(resolve, LEAVE_WAIT_MS); } };
+          this._leaveWait.start();
         });
         await Promise.race([this._ensureSaved(), waited]);
         clearTimeout(timer);
-        this._restartLeaveWait = null;
+        this._leaveWait = null;
         this.busy(null);
         if (this._syncPending || this._syncing === this.state) {
-          return confirm(`${question}\n\nDe laatste wijzigingen in "${this.state.meta.name || 'je tekening'}" konden niet worden bewaard${this._syncError ? `: ${this._syncError}` : '.'}\n\nOK: doorgaan, deze wijzigingen gaan verloren.\nAnnuleren: bij deze tekening blijven.`);
+          return AquatechCommon.askConfirm({
+            title: question,
+            text: `De laatste wijzigingen in "${this.state.meta.name || 'je tekening'}" konden niet worden bewaard${this._syncError ? `: ${this._syncError}` : '.'} Als je doorgaat, vervallen ze.`,
+            confirm: 'Doorgaan',
+            danger: true,
+          });
         }
       }
       const planState = this.state;
       const content = planState.areas.length || planState.elements.length || planState.sprinklers.length || planState.background;
-      return !content || (this._serverAvailable() && Boolean(planState.serverId)) || confirm(`${question} Niet-opgeslagen wijzigingen gaan verloren.`);
+      return !content || (this._serverAvailable() && Boolean(planState.serverId)) || AquatechCommon.askConfirm({
+        title: question,
+        text: 'Niet-opgeslagen wijzigingen gaan verloren.',
+        confirm: 'Doorgaan',
+        danger: true,
+      });
     },
     /**
      * Start een nieuw, leeg project (met een vraag als er iets verloren kan gaan).
@@ -2108,8 +2156,9 @@ export function install(window) {
       /** Kiest het gereedschap voor een strooksproeier. */
       $('#manual-strip', panel).onclick = () => { this.editor.setTool('sprinkler', { type: 'strip' }); };
       /** Verwijdert alle sproeiers na bevestiging. */
-      $('#clear-spr', panel).onclick = () => {
-        if (!this.state.sprinklers.length || !confirm('Alle sproeiers verwijderen?')) return;
+      $('#clear-spr', panel).onclick = async () => {
+        if (!this.state.sprinklers.length) return;
+        if (!(await AquatechCommon.askConfirm({ title: 'Sproeiers verwijderen', text: 'Alle sproeiers verwijderen?', confirm: 'Verwijderen', danger: true }))) return;
         this.checkpoint();
         this.state.sprinklers = [];
         this._pruneZones();

@@ -17,7 +17,7 @@ import RichText from './RichText.vue'
 import TextField from './TextField.vue'
 import { usePartActions } from './use-part-actions'
 import { rowKey } from '@/utils/row-key'
-import { askConfirm } from '@/components/ui/ask-confirm'
+import { askConfirm, askText } from '@/components/ui/ask-confirm'
 
 /**
  * One page of the shop in the block editor of the old screen: title, address, search engine texts, menu/footer and the
@@ -145,11 +145,32 @@ function format(command: string): void {
   else if (command === 'ol') document.execCommand('insertOrderedList')
   else if (command === 'unlink') document.execCommand('unlink')
   else if (command === 'clear') document.execCommand('removeFormat')
-  else if (command === 'link') {
-    const address = window.prompt('Adres van de link (https://…, mailto: of tel:)', 'https://')
-    if (address !== null && /^(https?:\/\/|mailto:|tel:)/i.test(address.trim())) document.execCommand('createLink', false, address.trim())
-    else if (address) emit('notify', 'Gebruik een adres dat begint met https://, mailto: of tel:', true)
+  else if (command === 'link') void insertLink(editor)
+}
+
+/** Asks the address and turns the selected text into a link; the dialog takes the focus, so the selection is put back. */
+async function insertLink(editor: HTMLElement): Promise<void> {
+  const selection = window.getSelection()
+  const range = selection !== null && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null
+  const address = await askText({
+    title: 'Link toevoegen',
+    text: 'Gebruik een adres dat begint met https://, mailto: of tel:',
+    label: 'Adres van de link',
+    value: 'https://',
+    inputmode: 'url',
+    confirm: 'Link toevoegen',
+  })
+  editor.focus()
+  if (range !== null) {
+    selection?.removeAllRanges()
+    selection?.addRange(range)
   }
+  if (address === null) return
+  if (!/^(https?:\/\/|mailto:|tel:)/i.test(address.trim())) {
+    if (address) emit('notify', 'Gebruik een adres dat begint met https://, mailto: of tel:', true)
+    return
+  }
+  document.execCommand('createLink', false, address.trim())
 }
 
 function insertImage(id: string): void {
