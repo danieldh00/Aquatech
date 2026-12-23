@@ -22,6 +22,7 @@ function makeRouter() {
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/beveiliging', name: 'security', component: { template: '<div />' } },
+      { path: '/handleidingen', name: 'guides', component: { template: '<div />' } },
       { path: '/nieuws', name: 'news', component: { template: '<div />' } },
       { path: '/klanten', name: 'customers', component: { template: '<div />' } },
       { path: '/klantdossiers', name: 'klantdossiers', component: { template: '<div />' } },
@@ -117,6 +118,27 @@ describe('AppHeader', () => {
     const active = wrapper.get('[aria-current="page"]')
     expect(active.text()).toBe('Overzicht')
     expect(wrapper.text()).toContain('Uitloggen')
+  })
+
+  it('has a button to the guides on the test environment only, with the number for the open screen (Melding: TAK-0401)', async () => {
+    const button = async (guides: string[][] | undefined, path: string) => {
+      await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, guides }] }))
+      const router = makeRouter()
+      await router.push(path)
+      return mount(AppHeader, { global: { plugins: [router] } }).find('a[href^="/handleidingen"]')
+    }
+    expect((await button(undefined, '/facturen')).exists()).toBe(false)
+    expect((await button([], '/facturen')).exists()).toBe(false)
+
+    const guides = [['/facturen'], ['/klanten', '/facturen'], ['/planning']]
+    const here = await button(guides, '/facturen/abc')
+    expect(here.attributes('aria-label')).toBe('Handleiding bij dit scherm')
+    expect(here.attributes('href')).toBe('/handleidingen?scherm=/facturen/abc')
+    expect(here.text()).toBe('2')
+
+    const elsewhere = await button(guides, '/meldingen')
+    expect(elsewhere.attributes('href')).toBe('/handleidingen')
+    expect(elsewhere.text()).toBe('')
   })
 
   it('shows a trail of clickable crumbs with the record name last', async () => {

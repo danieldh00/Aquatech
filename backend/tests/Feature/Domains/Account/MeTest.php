@@ -38,6 +38,7 @@ final class MeTest extends TestCase
                 'modules' => app(Modules::class)->flags(),
                 'news_unread' => 0,
                 'customer_notes_mine' => 0,
+                'guides' => [],
             ]);
     }
 

@@ -274,7 +274,8 @@ final class PriceListRestTest extends TestCase
             $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", $list('12,00', ['effective_on' => '2027-04-01']))->assertOk()->assertJsonPath('scheduled', 1);
             $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", $list('10,00', $extra))->assertOk()
                 ->assertJsonPath('results.0.status', 'ongewijzigd')
-                ->assertJsonPath('results.0.warnings.0', 'De klaarstaande prijs van 12,00 per 01-04-2027 vervalt.');
+                ->assertJsonPath('results.0.warnings.0', 'De klaarstaande prijs van 12,00 per 01-04-2027 vervalt.')
+                ->assertJsonPath('results.0.drops_waiting', true);
             $this->assertSame(1, SupplierPriceChange::query()->count());
             // A row the user leaves out keeps the waiting price.
             $this->postJson("/api/purchasing/price-lists/{$supplier->id}/apply", $list('10,00', [...$extra, 'exclude' => [2]]))->assertOk();

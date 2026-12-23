@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Forms;
 
+use App\Domains\Klanten\AddressParser;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Settings\Modules;
@@ -178,7 +179,9 @@ final class CheckoutPage
         if (! app(ShopVisitor::class)->orderingOn()) {
             return app(ShopFormPages::class)->notFound($request, '../');
         }
-        $cart = self::cart($request, $who, null);
+        $known = in_array(strtoupper($query['country'] ?? ''), ['', 'NL'], true) ? self::knownAddress($who) : null;
+        // Priced for the address that is filled in (Wadden Islands), so the first click does not ask to confirm another total.
+        $cart = self::cart($request, $who, $known === null ? null : ['country' => 'NL', 'postcode' => $known['postcode']]);
         if ($cart['lines'] === [] || ! $cart['ok']) {
             $back = ProfilePageController::relative('../winkelwagen/', 302);
             $back->headers->set('Cache-Control', 'no-store');
@@ -190,7 +193,25 @@ final class CheckoutPage
             return self::counted($request, $native->checkoutLogin($request, $cart, $rootPrefix), 'checkout_login', $test);
         }
 
-        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix), 'checkout', $test);
+        return self::counted($request, $this->draw($request, $who, $cart, $input, null, $rootPrefix, $known), 'checkout', $test);
+    }
+
+    /**
+     * The address on the customer card, to start the form with (Melding: TAK-0425). Only a complete Dutch address: the
+     * form reads the house number from the street line, and a half address would look right but be refused.
+     *
+     * @param  Who  $who  The visitor.
+     * @return array{postcode: string, street: string, city: string}|null
+     */
+    private static function knownAddress(array $who): ?array
+    {
+        $profile = $who['customer'] === null ? null : app(CustomerDirectory::class)->invoiceProfile($who['customer']['id']);
+        $address = AddressParser::parse($profile['address'] ?? '', '', null);
+        if ($address['country'] !== 'NL' || $address['postcode'] === '' || $address['house_number'] === '' || $address['city'] === '') {
+            return null;
+        }
+
+        return ['postcode' => $address['postcode'], 'street' => $address['street'].' '.$address['house_number'], 'city' => $address['city']];
     }
 
     /**
@@ -215,9 +236,10 @@ final class CheckoutPage
      * @param  array<string, string>  $input  The country, method and VAT number the page is drawn for (form or query).
      * @param  array{values: array<string, string>, error: string}|null  $form  A form shown again: the values and the error; null for the page itself.
      * @param  string  $rootPrefix  '../' on the test address, '' on the real one.
+     * @param  array{postcode: string, street: string, city: string}|null  $known  The address to start the form with.
      * @return Response|null The page, or null when nothing could be drawn.
      */
-    public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix): ?Response
+    public function draw(Request $request, array $who, array $cart, array $input, ?array $form, string $rootPrefix, ?array $known = null): ?Response
     {
         $choice = CheckoutView::choice($cart, app(ShippingSettings::class)->config(), $input, $who['approved_vat']);
         if ($who['user'] !== null) {
@@ -226,6 +248,6 @@ final class CheckoutPage
             $who = [...$who, 'payment_options' => $payment['options'], 'payment_note' => $payment['note']];
         }
 
-        return app(NativeShopPages::class)->checkout($request, $who, $cart, $choice, $form, $rootPrefix);
+        return app(NativeShopPages::class)->checkout($request, $who, $cart, $choice, $form, $rootPrefix, $known);
     }
 }

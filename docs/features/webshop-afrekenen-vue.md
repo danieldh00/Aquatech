@@ -9,3 +9,4 @@ End-to-end test of the money flow (TAK-0302): `backend/tests/Feature/Domains/Web
 Payment choice (ADR 0173, Melding: TAK-0371): on account only for a customer with the permission; otherwise online. No way to pay = a message and no order.
 VAT number of a private customer: needs the tick "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370).
 Terms (Melding: TAK-0372): one required tick for the terms, shipping and returns, and the privacy statement; the server checks it and stores the moment and the version of the texts (`shop_terms_versions`). Staff read them on the order ("Voorwaarden bekijken", `GET /api/webshop/orders/{order}/terms`).
+Address (Melding: TAK-0425): the form starts with the address of the customer card when that is a complete Dutch address, and the cart is priced for it.

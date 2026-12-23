@@ -432,6 +432,22 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame('19.05', data_get(self::drawn($this->visit('/test/afrekenen/?gast=1')->assertOk()), 'page.expectedTotal'));
     }
 
+    public function test_the_form_starts_with_the_address_on_the_customer_card(): void
+    {
+        $user = User::factory()->withRole('klant')->create(['name' => 'Jan Tuin', 'email' => 'jan@account.nl']);
+        $customer = $this->customer('particulier', ['user_id' => $user->id, 'email' => 'jan@account.nl', 'address' => "Dorpsstraat 12a\n8071 AB Nunspeet"]);
+        $session = 'aquatech_shopsessie='.app(ShopSessions::class)->start($user);
+
+        $billing = data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.billing');
+        $this->assertIsArray($billing);
+        $this->assertSame(['8071 AB', 'Dorpsstraat 12a', 'Nunspeet'], [$billing['postcode'], $billing['street'], $billing['city']]);
+
+        // Another country has another form, and half an address is not filled in.
+        $this->assertSame('', data_get(self::drawn($this->visit('/afrekenen/?country=BE', [$session])->assertOk()), 'page.billing.street'));
+        $customer->forceFill(['address' => 'Dorpsstraat 12a'])->save();
+        $this->assertSame('', data_get(self::drawn($this->visit('/afrekenen/', [$session])->assertOk()), 'page.billing.street'));
+    }
+
     public function test_texts_that_changed_after_the_page_was_opened_are_shown_again_first(): void
     {
         $page = self::drawn($this->send(self::guestForm(['termsVersion' => 'oud']))->assertStatus(409))['page'];

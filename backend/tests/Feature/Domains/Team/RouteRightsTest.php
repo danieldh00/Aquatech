@@ -28,6 +28,7 @@ final class RouteRightsTest extends TestCase
         'api/account/two-factor/disable' => 'own 2FA only',
         'api/address-lookup' => 'postcode lookup, no organisation data',
         'api/release' => 'only the release number the server runs, for the mobile app update check (Melding: TAK-0314)',
+        'api/guides' => 'test instructions of the release, no organisation data (Melding: TAK-0401)',
         'api/search' => 'each result group checks its own right and module (Dashboard\GlobalSearch)',
         'api/tasks' => 'each task group checks its own right and module (Dashboard\OpenTasks)',
         'api/ai-connector/connections' => 'own connections; all of them only with beheer (checked in the controller)',

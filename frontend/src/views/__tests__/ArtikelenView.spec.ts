@@ -97,6 +97,17 @@ describe('ArtikelenView', () => {
     expect(rows[1]?.text()).toContain('4 subartikelen')
   })
 
+  it('shows "+ Artikel" and "Import / export" only with the right for it (Melding: TAK-0419)', async () => {
+    const links = async (rights: string[]) => {
+      await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights }] }))
+      const { wrapper } = await mountWith()
+      return wrapper.findAll('a.link-button').map((link) => link.text())
+    }
+    expect(await links(['artikelen.inzien'])).toEqual([])
+    expect(await links(['artikelen.inzien', 'artikelen.bewerken'])).toEqual(['+ Artikel'])
+    expect(await links(['artikelen.inzien', 'artikelen.importexport'])).toEqual(['Import / export'])
+  })
+
   it('warns about AI specifications that wait for a check and filters on them (S-04)', async () => {
     const waiting = summary({ spec_draft_count: 3 })
     const { wrapper, calls } = await mountWith({

@@ -6,6 +6,7 @@ import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
 import { clearTasks, openTasks, refreshTasks, taskTotal } from '@/api/tasks'
 import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, TASK_RIGHTS, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
+import { isGuideFor } from '@/guide-screens'
 import { can, moduleOn, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
@@ -230,6 +231,11 @@ const initials = computed(() => {
   return (first + last).toUpperCase()
 })
 
+/** Test environment only (Melding: TAK-0401): the button to the guides, marked with the number for the open screen. */
+const guides = computed(() => session.user?.guides ?? [])
+const guidesHere = computed(() => guides.value.filter((screens) => isGuideFor(screens, route.path)).length)
+const guidesTitle = computed(() => (guidesHere.value > 0 ? 'Handleiding bij dit scherm' : 'Handleidingen'))
+
 const roleLabel = computed(() => (session.user?.role?.name ?? '').toLowerCase())
 const newsUnread = computed(() => session.user?.news_unread ?? 0)
 
@@ -302,6 +308,34 @@ async function onSignOut(): Promise<void> {
         v-if="signedIn"
         class="account"
       >
+        <RouterLink
+          v-if="guides.length > 0"
+          class="bell-btn"
+          :to="{ name: 'guides', query: guidesHere > 0 ? { scherm: route.path } : {} }"
+          :title="guidesTitle"
+          :aria-label="guidesTitle"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-layout-ignore
+          >
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.7M12 17h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"
+            />
+          </svg>
+          <span
+            v-if="guidesHere > 0"
+            class="bell-count"
+          >{{ guidesHere }}</span>
+        </RouterLink>
         <div
           v-if="showBell"
           class="bell-menu"

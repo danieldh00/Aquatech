@@ -191,6 +191,8 @@ async function confirmCancel(): Promise<void> {
   if (!ok || result.order === null) return
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
+  // A cancelled order has nothing left to ship: the card Zendingen follows without a reload.
+  await loadPick(current.id)
 }
 
 // The VAT number the customer gave, checked at VIES; checking again never changes the VAT of the order.
