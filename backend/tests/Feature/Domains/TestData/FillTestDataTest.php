@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\TestData;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Unit;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
@@ -62,6 +63,23 @@ final class FillTestDataTest extends TestCase
         $this->assertSame(1, User::query()->count());
         $this->assertSame($password, $admin->fresh()?->password);
         Mail::assertNothingOutgoing();
+    }
+
+    public function test_an_existing_test_article_gets_a_unit_from_the_list_so_it_can_be_saved(): void
+    {
+        config(['app.testdata' => true]);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->command('testdata:vullen')->assertSuccessful();
+        $this->assertSame(0, Article::query()->whereNotIn('unit', Unit::query()->select('name'))->count());
+        // A set from before TAK-0415, next to an article of our own that the repair leaves alone.
+        Article::query()->where('code', 'TEST-KOP-25')->update(['unit' => 'stuk']);
+        $own = Article::query()->where('code', 'TEST-SPR-10')->sole()->replicate();
+        $own->forceFill(['code' => 'EIGEN-1', 'unit' => 'stuk'])->save();
+
+        $this->command('testdata:vullen')->assertSuccessful();
+
+        $this->assertSame('st', Article::query()->where('code', 'TEST-KOP-25')->value('unit'));
+        $this->assertSame('stuk', $own->fresh()?->unit);
     }
 
     public function test_the_return_screens_work_on_the_test_orders(): void
