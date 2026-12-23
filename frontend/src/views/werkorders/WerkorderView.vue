@@ -15,6 +15,7 @@ import { RouterLink } from 'vue-router'
 import { formatCents } from '@/utils/money'
 import WorkOrderCustomerCard from './WorkOrderCustomerCard.vue'
 import WorkOrderPlanningCard from './WorkOrderPlanningCard.vue'
+import WorkOrderTimeCard from './WorkOrderTimeCard.vue'
 import WorkOrderStepsCard from './WorkOrderStepsCard.vue'
 import WorkOrderMaterialsCard from './WorkOrderMaterialsCard.vue'
 import WorkOrderExtrasCard from './WorkOrderExtrasCard.vue'
@@ -359,6 +360,8 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
         </UiCard>
 
         <UiEditArea right="werkorders.bewerken">
+          <WorkOrderTimeCard />
+
           <WorkOrderStepsCard />
 
           <WorkOrderMaterialsCard />

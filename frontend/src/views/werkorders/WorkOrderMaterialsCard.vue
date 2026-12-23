@@ -104,6 +104,21 @@ const groups = computed<{ id: string; post: WorkPost | null; lines: PlannedMater
                 placeholder="Prijs excl. btw"
               />
             </span>
+            <label
+              v-if="canTickPost"
+              class="wo-check"
+            >
+              <input
+                v-model="material.prefab"
+                type="checkbox"
+                :aria-label="`${material.description} voorbereiden in de werkplaats`"
+              >
+              <span>Prefab</span>
+            </label>
+            <span
+              v-else-if="material.prefab"
+              class="wo-sub"
+            >Prefab</span>
           </div>
           <WorkOrderNumber
             :model-value="material.quantity_hundredths"

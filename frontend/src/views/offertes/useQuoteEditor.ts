@@ -83,6 +83,8 @@ export interface LineForm {
   /** Installation time per unit in minutes (Melding: TAK-0362). */
   minutes: string
   time_manual: boolean
+  /** Prepared in the workshop (Melding: TAK-0417). */
+  prefab: boolean
   /** A labour or installation post with what is behind it; null for an ordinary line. */
   post: PostForm | null
 }
@@ -160,7 +162,7 @@ export function useQuoteEditor() {
   function blankLine(section: QuoteSection = 'materiaal'): LineForm {
     return {
       id: nextId++, key: newKey(), article_id: null, code: '', description: '', quantity: '1', price: '', discount: '', unit: '', vat_rate: '21',
-      section, optional: false, selected: true, note: '', note_checked: false, price_manual: false, minutes: '', time_manual: false, post: null,
+      section, optional: false, selected: true, note: '', note_checked: false, price_manual: false, minutes: '', time_manual: false, prefab: false, post: null,
     }
   }
 
@@ -220,6 +222,7 @@ export function useQuoteEditor() {
       price_manual: line.price_manual ?? true,
       minutes: numberToInput(line.minutes_hundredths),
       time_manual: line.time_manual ?? false,
+      prefab: line.prefab ?? false,
       post: line.post ? postForm(line.post) : null,
     }))
     installation.fillInstallation(source)
@@ -235,6 +238,7 @@ export function useQuoteEditor() {
     delete copy.price_manual
     delete copy.minutes_hundredths
     delete copy.time_manual
+    delete copy.prefab
     delete copy.post
     return copy
   }
@@ -332,6 +336,7 @@ export function useQuoteEditor() {
         ...(form.kind === 'installatie' ? {
           minutes_hundredths: line.section === 'materiaal' ? inputToNumber(line.minutes) : null,
           time_manual: line.time_manual,
+          prefab: line.prefab,
           post: line.post === null ? null : postToSend(line.post),
         } : {}),
       })),

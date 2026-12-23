@@ -44,6 +44,7 @@ final class WorkOrderRequest extends FormRequest
             'data' => ['sometimes', 'array'],
             'data.steps' => ['sometimes', 'array', 'max:200'],
             'data.materials' => ['sometimes', 'array', 'max:400'],
+            'data.workshop_hours' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'data.other_costs' => ['sometimes', 'array', 'max:'.WorkOrderData::MAX_OTHER_COSTS],
             'revision' => ['sometimes', 'nullable', 'integer', 'min:0'],
         ];

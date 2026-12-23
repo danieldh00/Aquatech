@@ -20,9 +20,9 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Document from WorkOrderData
  * @phpstan-import-type OrderForWorkOrder from OrderSource
  *
- * @phpstan-type QuotePost array{id: string, kind: string, situation: string, situation_text: string, normal_minutes: int, expected_minutes: int, reason: string, materials: list<array{article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note: string|null}>, costs: list<array{description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int}>, work: list<string>}
+ * @phpstan-type QuotePost array{id: string, kind: string, situation: string, situation_text: string, normal_minutes: int, expected_minutes: int, reason: string, materials: list<array{article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note: string|null, prefab?: bool}>, costs: list<array{description: string, quantity_hundredths: int, unit_price_cents: int, vat_rate: int}>, work: list<string>}
  * @phpstan-type QuoteJob array{days: int, travel: array<string, int>, crew: list<array<string, mixed>>}
- * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, post?: QuotePost|null}>, job?: QuoteJob|null}
+ * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, note?: string|null, prefab?: bool, post?: QuotePost|null}>, job?: QuoteJob|null, workshop_minutes?: int|null}
  * @phpstan-type Input array{title?: string, customer?: array<string, string>, customer_id?: string|null, assignee_id?: string|null, status?: string, planned_date?: string|null, start_time?: string|null, end_time?: string|null, days?: int, crew?: string, instructions?: string, site_notes?: string, internal_note?: string, data?: array<array-key, mixed>, revision?: int|null}
  */
 final class WorkOrderBook
@@ -747,7 +747,7 @@ final class WorkOrderBook
                 $materials[] = [
                     'id' => 'm'.(count($materials) + 1), 'article_id' => $material['article_id'], 'code' => $material['code'] ?? '', 'description' => $material['description'],
                     'quantity_hundredths' => $material['quantity_hundredths'], 'unit' => $material['unit'] ?? '', 'picked' => false,
-                    'post_id' => $post['id'] ?? '', 'note' => $material['note'] ?? '',
+                    'post_id' => $post['id'] ?? '', 'note' => $material['note'] ?? '', 'prefab' => $material['prefab'] ?? false,
                 ];
             }
         }

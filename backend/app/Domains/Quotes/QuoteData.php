@@ -6,6 +6,7 @@ use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanDrawing;
 use App\Domains\Planner\PlanSummary;
+use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Installation\PostContents;
 use App\Domains\Quotes\Terms\QuoteTermsFiles;
@@ -279,7 +280,7 @@ final class QuoteData
         return [
             ...array_diff_key(InstallationInput::block($quote->installation), ['plan' => true]),
             'unplaced' => array_map(self::part(...), InstallationInput::parts($quote->installation['unplaced'] ?? null)),
-            'result' => is_array($result) ? array_intersect_key($result, array_flip([
+            'result' => is_array($result) ? ['planning' => InstallationCalculator::planningOf($quote->installation)] + array_intersect_key($result, array_flip([
                 'hourly_rate_cents', 'loose', 'normal_minutes_hundredths', 'expected_minutes_hundredths', 'labour_cents', 'missing', 'km_rate_missing', 'unplaced',
                 'travel', 'own_crew_result', 'crew_prices',
             ])) : null,
@@ -346,6 +347,7 @@ final class QuoteData
             'base_unit_price_cents' => $base ?? $unit,
             'minutes_hundredths' => $installation['minutes_hundredths'] ?? null,
             'time_manual' => $installation['time_manual'] ?? false,
+            'prefab' => $installation['prefab'] ?? false,
             'post' => is_array($post) ? self::post(InstallationInput::post($post)) : null,
             'calc' => $installation['calc'] ?? null,
         ];

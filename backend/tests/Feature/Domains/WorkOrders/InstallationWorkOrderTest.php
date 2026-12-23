@@ -85,6 +85,52 @@ final class InstallationWorkOrderTest extends TestCase
             ->assertJsonPath('data.materials.0.picked', true)->assertJsonPath('data.materials.0.post_id', $line['post_id'])->assertJsonPath('data.materials.0.note', 'langs de haag')->assertJsonCount(1, 'data.posts');
     }
 
+    public function test_the_time_in_the_workshop_and_prefab_come_along_and_only_the_beheerder_changes_them(): void
+    {
+        $part = ['kind' => 'artikel', 'article_id' => $this->pipe->id, 'code' => 'PE.25', 'description' => 'Leiding', 'quantity' => '40', 'unit' => 'm', 'unit_price_cents' => 1850, 'prefab' => true];
+        $quote = $this->accepted(['expected_minutes_hundredths' => 60000, 'parts' => [$part]], ['workshop_minutes_hundredths' => 18000, 'own_crew' => null]);
+        // 10,0 h expected, 3,0 h in the workshop: 7,0 h on site on one day, plus 2,0 h of travel.
+        $made = $this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated()->assertJsonPath('days', 1)->assertJsonPath('data.workshop_hours', 3)
+            ->assertJsonPath('data.materials.0.prefab', true)->assertJsonPath('progress.hours', 10)->assertJsonPath('planned_hours', 9);
+        $id = $this->idOf($made);
+        $url = '/api/workorders/'.$id;
+        $before = DB::table('quotes')->where('id', $quote)->value('installation');
+        $materials = $this->rows($made->json('data.materials'));
+        $materials[0]['prefab'] = false;
+        $materials[] = ['id' => 'nieuw', 'description' => 'Bocht', 'quantity_hundredths' => 100, 'unit' => 'st', 'prefab' => true];
+        $change = ['data' => ['workshop_hours' => 12, 'materials' => $materials]];
+
+        $admin = auth()->user();
+        $this->actingAs(User::factory()->withRights('werkorders.volledig', 'planning.bewerken', 'gegevens.projectbedragen')->create());
+        $this->putJson($url, $change)->assertOk()->assertJsonPath('data.workshop_hours', 3)->assertJsonPath('data.materials.0.prefab', true)->assertJsonPath('data.materials.1.prefab', false);
+
+        // More than expected is allowed; a client that does not know the fields keeps them; the quote stays as it was.
+        $this->assertInstanceOf(User::class, $admin);
+        $this->actingAs($admin);
+        $this->putJson($url, $change)->assertOk()->assertJsonPath('data.workshop_hours', 12)->assertJsonPath('planned_hours', 0)->assertJsonPath('data.materials.0.prefab', false)->assertJsonPath('data.materials.1.prefab', true);
+        unset($materials[1]['prefab']);
+        $this->putJson($url, ['data' => ['materials' => $materials]])->assertOk()->assertJsonPath('data.workshop_hours', 12)->assertJsonPath('data.materials.1.prefab', true);
+        $this->putJson($url, ['data' => ['workshop_hours' => null]])->assertOk()->assertJsonPath('data.workshop_hours', null)->assertJsonPath('planned_hours', 12);
+        $this->putJson($url, ['data' => ['workshop_hours' => -1]])->assertUnprocessable()->assertJsonValidationErrors('data.workshop_hours');
+        $this->assertSame($before, DB::table('quotes')->where('id', $quote)->value('installation'));
+
+        // Also on a work order without a quote.
+        $this->postJson('/api/workorders', ['title' => 'Los werk', 'data' => ['steps' => [['title' => 'Montage', 'hours' => 5]], 'workshop_hours' => 1.5]])->assertCreated()
+            ->assertJsonPath('data.workshop_hours', 1.5)->assertJsonPath('planned_hours', 3.5);
+    }
+
+    public function test_several_installers_share_the_hours_and_travel_together(): void
+    {
+        $quote = $this->accepted([], ['own_crew' => null, 'travel' => ['mode' => 'verdelen', 'km_hundredths' => 10000, 'minutes_hundredths' => 12000, 'installers' => 2]]);
+        $total = $this->getJson('/api/quotes/'.$quote)->assertOk()->json('installation.result.planning.total_minutes_hundredths');
+        // 48 h with two installers: 24 h on 3 days, plus 3 x 2 h of travel; the same as on the quote.
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated()->assertJsonPath('days', 3)->assertJsonPath('planned_hours', 30));
+        $this->assertSame(30 * 6000, $total);
+        // The nacalculatie counts the travel of both, in one van.
+        $lines = array_column($this->rows($this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->json('lines')), null, 'key');
+        $this->assertSame([4800, 1200, 30000], [$lines['uren']['planned_hundredths'], $lines['t:uren']['planned_hundredths'], $lines['t:km']['planned_hundredths']]);
+    }
+
     public function test_the_nacalculatie_uses_the_cost_of_each_person_and_the_planned_travel(): void
     {
         $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $this->accepted()])->assertCreated());
@@ -210,8 +256,9 @@ final class InstallationWorkOrderTest extends TestCase
      * An accepted quote with one post: 40 m of pipe, 48 hours instead of 40, a machine, travel and a helper on two days.
      *
      * @param  array<string, mixed>  $post
+     * @param  array<string, mixed>  $installation
      */
-    private function accepted(array $post = []): string
+    private function accepted(array $post = [], array $installation = []): string
     {
         $quote = $this->idOf($this->postJson('/api/quotes', [
             'title' => 'Beregening', 'kind' => 'installatie', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
@@ -225,6 +272,7 @@ final class InstallationWorkOrderTest extends TestCase
             'installation' => [
                 'travel' => ['mode' => 'verdelen', 'km_hundredths' => 10000, 'minutes_hundredths' => 12000],
                 'own_crew' => ['helpers' => [['key' => 'hulp', 'name' => 'Hulp', 'cost_rate_cents' => 2000, 'tempo_pct' => 50, 'days' => 2]], 'companies' => []],
+                ...$installation,
             ],
         ])->assertCreated());
         $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();

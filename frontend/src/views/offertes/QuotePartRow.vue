@@ -163,6 +163,17 @@ function split(): void {
         >
         Tonen
       </label>
+      <label
+        v-if="part.kind === 'artikel'"
+        class="qt-check"
+      >
+        <input
+          v-model="part.prefab"
+          type="checkbox"
+          :aria-label="`${part.description} voorbereiden in de werkplaats`"
+        >
+        Prefab
+      </label>
       <span
         v-if="part.code"
         class="qt-sub"

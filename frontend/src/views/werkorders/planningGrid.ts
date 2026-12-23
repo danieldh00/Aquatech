@@ -35,11 +35,11 @@ export function fitHours(startTime: string | null, hours: number): { endTime: st
   return { endTime: toTime(start + perDay), days }
 }
 
-/** Length of a block in minutes: end minus start, else from the planned hours, else two hours. */
+/** Length of a block in minutes: end minus start, else from the planned hours on site with the travel, else two hours. */
 export function lengthOf(workOrder: WorkOrderItem, start: number): number {
   const end = toMinutes(workOrder.end_time)
   if (end !== null && end > start) return end - start
-  const fit = fitHours(workOrder.start_time, workOrder.progress.hours)
+  const fit = fitHours(workOrder.start_time, workOrder.planned_hours ?? workOrder.progress.hours)
   const fitEnd = fit === null ? null : toMinutes(fit.endTime)
   return fitEnd === null ? DEFAULT_LENGTH : fitEnd - start
 }

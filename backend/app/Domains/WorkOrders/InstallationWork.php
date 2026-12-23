@@ -42,8 +42,9 @@ final class InstallationWork
             }
         }
         $job = $quote['job'] ?? null;
+        $workshop = $quote['workshop_minutes'] ?? null;
 
-        return ['posts' => $posts, 'other_costs' => $costs, 'travel' => $job['travel'] ?? null, 'crew_days' => $job['crew'] ?? []];
+        return ['posts' => $posts, 'other_costs' => $costs, 'travel' => $job['travel'] ?? null, 'workshop_hours' => $workshop === null ? null : $workshop / 6000, 'crew_days' => $job['crew'] ?? []];
     }
 
     /**
@@ -61,7 +62,9 @@ final class InstallationWork
         $minutes = (int) round(array_sum(array_map(static fn (array $step): float => $step['hours'], $data['steps'])) * 6000);
         $helpers = [];
         $companies = [];
-        $people = array_fill(1, max(1, $days), 1);
+        // Without a crew of its own the installers in the price travel; with one the lead installer and who comes along.
+        $leads = $data['crew_days'] === [] ? $travel['installers'] : 1;
+        $people = array_fill(1, max(1, $days), $leads);
         foreach ($data['crew_days'] as $member) {
             if ($member['kind'] === 'bedrijf') {
                 $minutes -= $member['hours_hundredths'] * 60;
@@ -85,9 +88,24 @@ final class InstallationWork
         $vans = array_sum(array_map(static fn (int $count): int => intdiv($count + $travel['per_van'] - 1, $travel['per_van']), $people));
 
         return [
-            'lead_hundredths' => intdiv(max(0, $minutes), 60), 'travel_hundredths' => intdiv(count($people) * $travel['minutes_hundredths'], 60),
+            'lead_hundredths' => intdiv(max(0, $minutes), 60), 'travel_hundredths' => intdiv(count($people) * $leads * $travel['minutes_hundredths'], 60),
             'km_hundredths' => $vans * $travel['km_hundredths'], 'km_rate_cents' => $travel['km_rate_cents'] ?? 0, 'helpers' => $helpers, 'companies' => $companies,
         ];
+    }
+
+    /**
+     * How long the job takes on site in hours, travel included: the planned hours without the time in the workshop, shared by
+     * the installers of the quote, plus the travel of every working day (Melding: TAK-0411, TAK-0417).
+     *
+     * @param  Document  $data
+     */
+    public static function duration(array $data, int $days): float
+    {
+        $onsite = max(0.0, array_sum(array_column($data['steps'], 'hours')) - ($data['workshop_hours'] ?? 0));
+        $travel = $data['travel'];
+
+        // Without work on site nobody drives there.
+        return $onsite <= 0.0 ? 0.0 : round($onsite / ($travel['installers'] ?? 1) + max(1, $days) * ($travel['minutes_hundredths'] ?? 0) / 6000, 2);
     }
 
     /**
@@ -116,7 +134,7 @@ final class InstallationWork
 
     /**
      * The input of a screen with what it may not change put back: the posts and the travel come from the quote, only the
-     * Beheerder ticks "geen materiaal", and the crew is for whoever sees what it costs. A client that does not know posts
+     * Beheerder ticks "geen materiaal" and Prefab and types the time in the workshop, and the crew is for whoever sees what it costs. A client that does not know posts
      * keeps the lines where they were: the post of a stored line never changes, because it decides what the customer sees.
      *
      * @param  Document  $stored
@@ -133,11 +151,14 @@ final class InstallationWork
         }
         $data['posts'] = array_map(static fn (array $post): array => [...$post, 'no_material' => $ticks[$post['id']] ?? $post['no_material']], $stored['posts']);
         unset($data['travel']);
+        if (! $beheer) {
+            unset($data['workshop_hours']);
+        }
         if (! $canCrew) {
             unset($data['crew_days']);
         }
         $postIds = array_column($stored['posts'], 'id');
-        foreach (['steps' => ['post_id'], 'materials' => ['post_id', 'note'], 'other_costs' => ['post_id']] as $list => $fields) {
+        foreach (['steps' => ['post_id'], 'materials' => ['post_id', 'note', 'prefab'], 'other_costs' => ['post_id']] as $list => $fields) {
             if (! is_array($data[$list] ?? null)) {
                 continue;
             }
@@ -150,6 +171,7 @@ final class InstallationWork
                 $post = $old['post_id'] ?? $line['post_id'] ?? '';
                 $data[$list][$index] = [
                     ...array_intersect_key($old ?? [], array_flip($fields)), ...$line, 'post_id' => in_array($post, $postIds, true) ? $post : '',
+                    ...($beheer || $list !== 'materials' ? [] : ['prefab' => $old['prefab'] ?? false]),
                 ];
             }
         }

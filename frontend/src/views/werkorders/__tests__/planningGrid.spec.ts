@@ -37,6 +37,11 @@ describe('planning grid', () => {
     expect(blocks.map((block) => [block.lane, block.lanes])).toEqual([[0, 2], [1, 2], [0, 1]])
   })
 
+  it('draws a work order without an end time as long as the work on site with the travel', () => {
+    const [block] = layoutBlocks([{ ...item('08:00', null, 0.5), planned_hours: 2 }])
+    expect(block?.end).toBe(600)
+  })
+
   it('snaps a dropped time to quarters', () => {
     expect(minuteAt(0, 420)).toBe(420)
     expect(minuteAt(60, 420)).toBe(480)

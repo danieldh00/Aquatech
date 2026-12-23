@@ -25,13 +25,13 @@ const workOrder = {
   locked: false, work_days: [], hours: [], materials: [], invoices: [], created_at: null, sales_kind: 'installatie',
 }
 
-interface Sent { data?: { posts?: { id: string; no_material: boolean }[]; crew_days?: { days: number[] }[] } }
+interface Sent { data?: { workshop_hours?: number | null; materials?: { id: string; prefab: boolean }[]; posts?: { id: string; no_material: boolean }[]; crew_days?: { days: number[] }[] } }
 
-async function mountView(rights?: readonly string[]): Promise<{ wrapper: VueWrapper; saved: Sent[] }> {
+async function mountView(rights?: readonly string[], data: Record<string, unknown> = {}): Promise<{ wrapper: VueWrapper; saved: Sent[] }> {
   await signIn(rights)
   const saved: Sent[] = []
   stubFetch({
-    [`GET /api/workorders/${ID}`]: [200, workOrder], [`PUT /api/workorders/${ID}`]: [200, workOrder], 'GET /api/workorder-staff': [200, { data: [] }],
+    [`GET /api/workorders/${ID}`]: [200, { ...workOrder, data: { ...workOrder.data, ...data } }], [`PUT /api/workorders/${ID}`]: [200, workOrder], 'GET /api/workorder-staff': [200, { data: [] }],
   })
   const inner = globalThis.fetch
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
@@ -76,6 +76,37 @@ describe('work order with posts', () => {
     await flushPromises()
     expect(saved[saved.length - 1]?.data?.posts).toMatchObject([{ id: 'p1', no_material: false }, { id: 'p2', no_material: true }])
     expect(saved[saved.length - 1]?.data?.crew_days).toMatchObject([{ days: [1, 2] }])
+  })
+
+  const step = { id: 's1', phase: 'uitvoering', title: 'Montage', details: '', hours: 10, actual_hours: null, done: false }
+  const planned = { workshop_hours: 3, steps: [step], travel: { km_hundredths: 6000, minutes_hundredths: 9000, installers: 1 }, posts: [] }
+
+  it('splits the hours into workshop and site, lists what is Prefab and saves both', async () => {
+    const { wrapper, saved } = await mountView(undefined, planned)
+    const tiles = () => wrapper.findAll('.wo-tile').map((tile) => tile.text().replace(/\s+/g, ' '))
+    // Two working days of 1,5 h there and back.
+    expect(tiles()).toEqual(['Verwachte uren10,0', 'In de werkplaats3,0', 'Op locatie7,0', 'Reistijd3,0', 'Totaal voor de planning10,0'])
+    expect(wrapper.text()).toContain('Voorbereiden in werkplaats (3,0 u)')
+    await wrapper.get('input[aria-label="Pop-up voorbereiden in de werkplaats"]').setValue(true)
+    expect(wrapper.text()).toContain('4 × Pop-up')
+
+    const field = wrapper.get('.wo-workshop input')
+    await field.setValue('12')
+    expect(wrapper.text()).toContain('meer dan de verwachte uren')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(saved[saved.length - 1]?.data).toMatchObject({ workshop_hours: 12, materials: [{ id: 'm1', prefab: true }] })
+  })
+
+  it('shows the time in the workshop, without a field, to who is no Beheerder', async () => {
+    const { wrapper, saved } = await mountView(ALL_RIGHTS.filter((right) => right !== 'beheer'), { ...planned, materials: [{ ...workOrder.data.materials[0], prefab: true }] })
+    expect(wrapper.text()).toContain('Voorbereiden in werkplaats (3,0 u)')
+    expect(wrapper.text()).toContain('4 × Pop-up')
+    expect(wrapper.find('.wo-workshop').exists()).toBe(false)
+    expect(wrapper.find('input[aria-label="Pop-up voorbereiden in de werkplaats"]').exists()).toBe(false)
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(saved[saved.length - 1]?.data).not.toHaveProperty('workshop_hours')
   })
 
   it('shows no crew without the right nacalculatie', async () => {

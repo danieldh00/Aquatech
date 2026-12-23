@@ -25,6 +25,8 @@ export interface PartForm {
   plan_key: string | null
   /** Left out when the customer sees the contents of the post (Melding: TAK-0410). */
   hidden: boolean
+  /** Prepared in the workshop (Melding: TAK-0417). */
+  prefab: boolean
   /** The combination and choice field of a template this part belongs to, and its quantity for one unit. */
   row: string | null
   choice: string | null
@@ -64,6 +66,9 @@ export interface CompanyForm { key: string; name: string; hourly: boolean; amoun
 export interface InstallationForm {
   hourly_rate: string
   correction: string
+  /** Hours of the job that are spent in the workshop; empty = none (Melding: TAK-0417). */
+  workshop: string
+  workshop_stored: number | null
   mode: 'verdelen' | 'regel' | 'niet'
   km: string
   /** Travel time there and back in hours. */
@@ -145,6 +150,7 @@ export function partForm(part: Part): PartForm {
     note: part.note ?? '',
     plan_key: part.plan_key,
     hidden: part.hidden,
+    prefab: part.prefab,
     row: part.row,
     choice: part.choice,
     per_unit_hundredths: part.per_unit_hundredths,
@@ -157,7 +163,7 @@ export const NO_ROW = { row: null, choice: null, per_unit_hundredths: null }
 export function blankPart(kind: PartForm['kind']): PartForm {
   return {
     key: newKey(), kind, article_id: null, code: '', description: '', quantity: '1', unit: '', price: '', price_manual: kind !== 'artikel',
-    minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null, hidden: false, ...NO_ROW,
+    minutes: '', time_manual: kind === 'arbeid', note: '', plan_key: null, hidden: false, prefab: false, ...NO_ROW,
   }
 }
 
@@ -184,6 +190,7 @@ export function partsToSend(parts: PartForm[]): Part[] {
     note: text(part.note),
     plan_key: part.plan_key,
     hidden: part.hidden,
+    prefab: part.prefab,
     row: part.row,
     choice: part.choice,
     per_unit_hundredths: part.per_unit_hundredths,
@@ -286,7 +293,7 @@ function companyForm(company: Company): CompanyForm {
 
 export function blankInstallation(): InstallationForm {
   return {
-    hourly_rate: '', correction: '', mode: 'niet', km: '', travel_hours: '', travel_stored: null, manual: false, installers: '', days: '', vans: '',
+    hourly_rate: '', correction: '', workshop: '', workshop_stored: null, mode: 'niet', km: '', travel_hours: '', travel_stored: null, manual: false, installers: '', days: '', vans: '',
     helpers: [], companies: [], unplaced: [],
   }
 }
@@ -297,6 +304,8 @@ export function installationForm(source: Installation | DraftInstallation | null
   return {
     hourly_rate: centsToInput(source.hourly_rate_cents),
     correction: correction === 0 ? '' : numberToInput(correction),
+    workshop: hoursToInput(source.workshop_minutes_hundredths),
+    workshop_stored: source.workshop_minutes_hundredths,
     mode: source.travel.mode,
     km: numberToInput(source.travel.km_hundredths),
     travel_hours: hoursToInput(source.travel.minutes_hundredths),
@@ -312,7 +321,7 @@ export function installationForm(source: Installation | DraftInstallation | null
 }
 
 export function hasUnreadableInstallation(form: InstallationForm, withCrew: boolean): boolean {
-  return anyUnreadable([[form.hourly_rate], [form.correction, 'correction']])
+  return anyUnreadable([[form.hourly_rate], [form.correction, 'correction'], [form.workshop]])
     || (form.mode !== 'niet' && anyUnreadable([[form.km], [form.travel_hours], [form.installers, 'whole'], [form.days, 'whole'], [form.vans, 'whole']]))
     || hasUnreadablePart(form.unplaced)
     || (withCrew && (hasUnreadableHelper(form.helpers)
@@ -327,6 +336,7 @@ export function installationToSend(form: InstallationForm, withCrew: boolean): D
   return {
     hourly_rate_cents: inputToNumber(form.hourly_rate),
     correction_bp: negative ? -Math.min(10_000, correction) : correction,
+    workshop_minutes_hundredths: inputToHours(form.workshop, form.workshop_stored),
     travel: {
       mode: form.mode,
       km_hundredths: inputToNumber(form.km),

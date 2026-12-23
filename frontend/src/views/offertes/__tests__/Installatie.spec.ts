@@ -14,7 +14,7 @@ const ID = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
 const ARTICLE = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
 const part = {
   key: 'p1', kind: 'artikel' as const, article_id: ARTICLE, code: 'RB1804', description: 'Pop-up 1804', quantity: '4', unit: 'st', unit_price_cents: 1500,
-  price_manual: false, minutes_hundredths: 1500, time_manual: false, note: null, plan_key: 'plan-1', hidden: false,
+  price_manual: false, minutes_hundredths: 1500, time_manual: false, note: null, plan_key: 'plan-1', hidden: false, prefab: false,
   row: null, choice: null, per_unit_hundredths: null,
 }
 const post = {
@@ -35,6 +35,7 @@ const result = {
     days: 1, lead_minutes_hundredths: 6000, helper_minutes_hundredths: 0, labour_cost_cents: 4000, travel_cost_cents: 0, company_cost_cents: 0, cost_cents: 4000,
     price_cents: 6500, margin_cents: 2500,
   },
+  planning: { onsite_minutes_hundredths: 3000, travel_minutes_hundredths: 9000, total_minutes_hundredths: 12000, days: 1, installers: 1 },
 }
 const line = {
   id: 'l1', key: 'k1', section: 'post', section_label: 'Installatieposten', article_id: null, code: null, description: 'Zone gazon', quantity: '1', unit: 'post',
@@ -48,7 +49,7 @@ const quote = {
   intro: 'Installatietekst', terms: null, internal_note: null, discount_type: 'pct', discount_bp: 0, discount_cents: 0, discount_note: null, payment_days: 14, language: 'nl',
   vat_reverse_charge: false, layout: 'specificatie', deposit: { on: false, type: 'pct', bp: 0, cents: 0 }, deposit_amount_cents: 0, plan_id: null, plan_title: null,
   subtotal_cents: 12500, discount_total_cents: 0, vat_cents: 2625, vat: [], sections: [], lines: [line],
-  installation: { hourly_rate_cents: null, correction_bp: 0, travel, own_crew: { helpers: [helper], companies: [] }, unplaced: [{ ...part, key: 'u1', quantity: '1', plan_key: 'plan-2', description: 'Druppelslang' }], result },
+  installation: { hourly_rate_cents: null, correction_bp: 0, workshop_minutes_hundredths: null, travel, own_crew: { helpers: [helper], companies: [] }, unplaced: [{ ...part, key: 'u1', quantity: '1', plan_key: 'plan-2', description: 'Druppelslang' }], result },
   share: { active: false, url: null, shared_at: null, viewed_at: null, last_viewed_at: null, view_count: 0 }, sent_to: null, send_error: null, acceptance: null, locked: false,
   invoices: [], can_invoice: false, can_deposit_invoice: false,
 }
@@ -81,7 +82,7 @@ const combined = {
   calc: { ...calc, rows: { r1: { amount_cents: 6000, minutes_hundredths: 4500 } } },
 }
 
-interface Sent { kind: string; intro: string | null; lines: { description: string; post?: { parts: { key: string; article_id?: string | null; quantity?: string; row?: string | null }[]; rows?: { quantity_hundredths: number }[] } | null }[]; installation?: { own_crew?: unknown; unplaced: unknown[] } }
+interface Sent { kind: string; intro: string | null; lines: { description: string; prefab?: boolean; post?: { parts: { key: string; prefab?: boolean; article_id?: string | null; quantity?: string; row?: string | null }[]; rows?: { quantity_hundredths: number }[] } | null }[]; installation?: { workshop_minutes_hundredths?: number | null; own_crew?: unknown; unplaced: unknown[] } }
 
 async function mountQuote(lines: unknown[] = [line], installation: unknown = quote.installation): Promise<{ wrapper: VueWrapper; saved: Sent[]; templates: Sent[] }> {
   const saved: Sent[] = []
@@ -143,6 +144,27 @@ describe('Installatie-offerte', () => {
       expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(expect.arrayContaining(['Nog in te delen', 'Reiskosten', 'Ploeg']))
     })
     expect(wrapper.findAll('input').some((input) => (input.element as HTMLInputElement).value === 'Zone gazon')).toBe(true)
+  })
+
+  it('shows travel and the total for the planning, and saves the time in the workshop and Prefab', async () => {
+    const material = { ...line, id: 'l2', key: 'k2', section: 'materiaal', section_label: 'Materialen', description: 'Losse slang', post: null, calc: null }
+    const { wrapper, saved } = await mountQuote([line, material], { ...quote.installation, result: { ...result, travel: { ...result.travel, minutes_hundredths: 9000 } } })
+    const tiles = () => wrapper.findAll('.qt-margin-cards > div').map((tile) => tile.text())
+    expect(tiles()).toEqual(expect.arrayContaining([expect.stringMatching(/^Totaal voor de planning\s*2,0$/)]))
+    expect(tiles().some((text) => text.startsWith('In de werkplaats'))).toBe(false)
+
+    const workshop = wrapper.findAll('.ui-field').find((field) => field.text().includes('Tijd in werkplaats'))
+    await workshop?.get('input').setValue('0,5')
+    expect(tiles()).toEqual(expect.arrayContaining([expect.stringMatching(/^In de werkplaats\s*0,5$/), expect.stringMatching(/^Op locatie\s*0,5$/)]))
+    expect(wrapper.text()).not.toContain('meer dan de verwachte uren')
+    // More than the hour that is expected is a warning; it is saved all the same.
+    await workshop?.get('input').setValue('1,5')
+    expect(wrapper.text()).toContain('meer dan de verwachte uren')
+    await wrapper.get('input[aria-label="Losse slang voorbereiden in de werkplaats"]').setValue(true)
+    await autosave()
+    const sent = saved[saved.length - 1]
+    expect(sent?.installation?.workshop_minutes_hundredths).toBe(9000)
+    expect(sent?.lines.find((other) => other.description === 'Losse slang')?.prefab).toBe(true)
   })
 
   it('hides the crew, and does not send it, without the right to see internal cost', async () => {
