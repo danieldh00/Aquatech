@@ -144,6 +144,28 @@ final class WorkOrderCostingTest extends TestCase
         $this->putJson('/api/workorders/'.$id.'/costing', ['revision' => 2, 'lines' => $lines])->assertConflict()->assertJsonPath('code', 'costing_final');
     }
 
+    public function test_descriptions_as_long_as_their_sources_allow_can_be_previewed_saved_and_finalized(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $long = str_repeat('x', 500);
+        $quote = $this->id($this->postJson('/api/quotes', [
+            'title' => 'Beregening', 'customer' => ['name' => 'Jan Tuin'],
+            'lines' => [['description' => $long, 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 1000, 'vat_rate' => 21, 'section' => 'overig']],
+        ])->assertCreated());
+        $this->postJson('/api/quotes/'.$quote.'/status', ['status' => 'akkoord'])->assertOk();
+        $url = '/api/workorders/'.$this->id($this->postJson('/api/workorders', ['quote_id' => $quote])->assertCreated());
+        $this->postJson($url.'/extras', ['kind' => 'uren', 'description' => $long, 'quantity_hundredths' => 100, 'unit_price_cents' => 5000, 'vat_rate' => 21])->assertCreated();
+
+        // As the screen does: every line goes back with its own description.
+        $lines = array_map(static fn (mixed $line): array => array_intersect_key((array) $line, array_flip(['key', 'kind', 'article_id', 'description', 'unit', 'actual_hundredths', 'unit_cost_cents'])), $this->listOf($this->getJson($url.'/costing')->assertOk()->json('lines')));
+        $this->assertSame([$long, $long], array_column($lines, 'description'));
+        $this->postJson($url.'/costing/preview', ['lines' => $lines])->assertOk();
+        $revision = $this->putJson($url.'/costing', ['revision' => 0, 'lines' => $lines])->assertOk()->json('revision');
+        $this->putJson($url, ['status' => 'gereed'])->assertOk();
+        $this->postJson($url.'/costing/finalize', ['revision' => $revision, 'lines' => $lines])->assertOk()->assertJsonPath('status', 'definitief');
+    }
+
     public function test_with_a_quote_the_revenue_is_the_quote_until_it_is_invoiced(): void
     {
         Mail::fake();
