@@ -75,7 +75,7 @@ describe('ArtikelenSamenvoegenView', () => {
     const bodies: unknown[] = []
     const calls = stubFetch({
       'GET /api/articles/merge-suggestions': [200, { data: [], max_group_size: 30 }],
-      'GET /api/articles?q=druppel&page=1&per_page=25': [200, { data: [loose(firstId, 'DR-1', 'Druppelaar 1 l'), loose(secondId, 'DR-2', 'Druppelaar 2 l')], total: 2, page: 1, per_page: 25 }],
+      'GET /api/articles?q=druppel&pick=los&page=1&per_page=25': [200, { data: [loose(firstId, 'DR-1', 'Druppelaar 1 l'), loose(secondId, 'DR-2', 'Druppelaar 2 l')], total: 2, page: 1, per_page: 25 }],
       'POST /api/articles/merge': [201, { id: groupId, code: 'DR' }],
     })
     const fetchStub = globalThis.fetch

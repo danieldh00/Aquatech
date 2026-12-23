@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * GET /api/stock/book-lines?categories[]=&supplier=&articles[]=: the articles of the page "Voorraad boeken" (Melding:
- * TAK-0322), with stock, purchase price, transport and cost price. Without any filter the list is empty.
+ * TAK-0322; the filter may also be the body of a POST), with stock, purchase price, transport and cost price. Without any filter the list is empty.
  */
 final class ListBookLinesController
 {

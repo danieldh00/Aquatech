@@ -21,6 +21,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { rowKey } from '@/utils/row-key'
 
 /**
@@ -29,17 +30,25 @@ import { rowKey } from '@/utils/row-key'
  * average of earlier shipments on the same route. Every server answer is the whole shipment, handed on through `changed`.
  */
 const props = defineProps<{ shipment: ShipmentDetail }>()
-const emit = defineEmits<{ changed: [shipment: ShipmentDetail] }>()
+const emit = defineEmits<{ changed: [shipment: ShipmentDetail]; transitDays: [days: number] }>()
 
 const submit = useSubmit()
 const notice = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const legs = reactive<ShipmentLeg[]>([])
+const legsBlock = useDirtyBlock('Etappes', () => legs)
 
+/** Shows the saved legs. */
+function fillLegs(saved: ShipmentLeg[]): void {
+  legs.splice(0, legs.length, ...saved.map((leg) => ({ ...leg })))
+  legsBlock.markClean()
+}
+
+// Every answer is the whole shipment, so another action (a document, saving the shipment) keeps the legs being typed.
 watch(
   () => props.shipment.legs,
   (saved) => {
-    legs.splice(0, legs.length, ...(saved ?? []).map((leg) => ({ ...leg })))
+    if (!legsBlock.dirty.value) fillLegs(saved ?? [])
   },
   { immediate: true },
 )
@@ -86,12 +95,17 @@ function removeLeg(index: number): void {
 
 function saveLegs(): Promise<boolean> {
   const body = legs.map((leg) => ({ ...leg, departure_on: leg.departure_on || null, arrival_on: leg.arrival_on || null }))
-  return run(() => saveShipmentLegs(props.shipment.id, body), 'De etappes zijn opgeslagen.')
+  return run(async () => {
+    const saved = await saveShipmentLegs(props.shipment.id, body)
+    fillLegs(saved.legs ?? [])
+    return saved
+  }, 'De etappes zijn opgeslagen.')
 }
 
 /** Takes the average transit time of the route as the transit time of this shipment. */
-function adoptAverage(days: number): Promise<boolean> {
-  return run(() => updateShipment(props.shipment.id, { transit_days: days }), 'De gemiddelde transittijd is overgenomen.')
+async function adoptAverage(days: number): Promise<void> {
+  const ok = await run(() => updateShipment(props.shipment.id, { transit_days: days }), 'De gemiddelde transittijd is overgenomen.')
+  if (ok) emit('transitDays', days)
 }
 
 /** A moment from the API as "16-12-2026 10:30" in Amsterdam time. */

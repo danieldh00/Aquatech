@@ -10,6 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { UNREADABLE_NUMBER } from '@/utils/number-input'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 
@@ -29,6 +30,7 @@ const location = ref('')
 const minimum = ref('')
 const reorder = ref('')
 const saving = useSubmit()
+const block = useDirtyBlock('Voorraad en locatie', () => [location.value, minimum.value, reorder.value])
 
 /** Fills the three fields from the stock line. */
 function fill(line: StockArticle): void {
@@ -36,6 +38,7 @@ function fill(line: StockArticle): void {
   location.value = line.location
   minimum.value = quantityToInput(line.min_qty)
   reorder.value = quantityToInput(line.reorder_qty)
+  block.markClean()
 }
 
 watch(

@@ -121,8 +121,9 @@ function convert(order: SalesTransportOrder): Promise<boolean> {
   return run(() => convertSalesTransportOrder(order.id, true), 'De prijsaanvraag is omgezet in een opdracht en verstuurd.')
 }
 
+/** An order booked at GO! only gets here when GO! takes no cancellation any more: the button then says that GO! was called. */
 function cancel(order: SalesTransportOrder): Promise<boolean> {
-  return run(() => updateSalesTransportOrder(order.id, { status: 'geannuleerd' }), 'Geannuleerd.')
+  return run(() => updateSalesTransportOrder(order.id, { status: 'geannuleerd', ...(order.carrier_booked ? { carrier_called: true } : {}) }), 'Geannuleerd.')
 }
 
 function remove(order: SalesTransportOrder): Promise<boolean> {
@@ -236,13 +237,14 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
                 Omzetten naar opdracht
               </UiButton>
             </template>
+            <span v-if="order.carrier_cancellable">Aangemeld bij GO!: annuleren kan onder Zendingseenheden.</span>
             <UiButton
-              v-if="can('inkoop.bewerken')"
+              v-else-if="can('inkoop.bewerken')"
               variant="ghost"
               :busy="submit.busy.value"
               @click="cancel(order)"
             >
-              Annuleren
+              {{ order.carrier_booked ? 'GO! gebeld, geannuleerd' : 'Annuleren' }}
             </UiButton>
             <UiButton
               v-if="deletable(order) && can('inkoop.volledig')"

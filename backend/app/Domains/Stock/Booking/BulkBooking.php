@@ -332,10 +332,12 @@ final class BulkBooking
             $manufacturer = '';
         }
 
-        $link = $this->targetLink($row['supplier'], $suppliers, $links, $line, $problems);
+        $link = $this->targetLink($row['supplier'], $suppliers, $links, $line);
         $wantsLink = ($manufacturer !== '' && $manufacturer !== $line['manufacturer_code']) || ($order !== null && $order !== $line['order_qty']);
-        if ($wantsLink && $link === null && trim($row['supplier']) === '') {
-            $problems[] = StockText::get('book_no_supplier');
+        if ($wantsLink && $link === null) {
+            // The exported file names the supplier of the line; one that is no longer linked only matters when a field of it changes.
+            $supplier = trim($row['supplier']);
+            $problems[] = $supplier === '' ? StockText::get('book_no_supplier') : StockText::get('book_supplier_unlinked', ['supplier' => $supplier]);
         }
         if ($link !== null) {
             $current = $link->id === $line['supplier_link_id'] ? $line : null;
@@ -359,9 +361,8 @@ final class BulkBooking
      * @param  array<string, string>  $suppliers
      * @param  list<ArticleSupplier>  $links
      * @param  BookLine  $line
-     * @param  list<string>  $problems
      */
-    private function targetLink(string $supplier, array $suppliers, array $links, array $line, array &$problems): ?ArticleSupplier
+    private function targetLink(string $supplier, array $suppliers, array $links, array $line): ?ArticleSupplier
     {
         $name = mb_strtoupper(trim($supplier));
         if ($name === '') {
@@ -379,8 +380,6 @@ final class BulkBooking
                 return $link;
             }
         }
-        // The exported file names the supplier of the line; a name that is no longer linked is only a problem when a field of it changes.
-        $problems[] = StockText::get('book_supplier_unlinked', ['supplier' => trim($supplier)]);
 
         return null;
     }

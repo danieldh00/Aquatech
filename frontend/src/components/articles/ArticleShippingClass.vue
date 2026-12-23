@@ -12,6 +12,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * Card "Verzending (webshop)" of an article (Melding: TAK-0080, ADR 0152; TAK-0153): per unit (the base unit and each
@@ -34,6 +35,7 @@ const switchQty = ref('')
 const switchClass = ref(FOLLOWS)
 const packagingClasses = ref<Record<string, string>>({})
 const saving = useSubmit()
+const block = useDirtyBlock('Verzending (webshop)', () => [own.value, switchQty.value, switchClass.value, packagingClasses.value])
 
 const classOptions = computed(() => (loaded.value?.classes ?? []).map((option) => ({ value: option.id, label: option.name })))
 const ownOptions = computed(() => [
@@ -84,6 +86,7 @@ function fill(data: ArticleShippingClass): void {
   switchQty.value = data.switch_qty === null ? '' : String(data.switch_qty)
   switchClass.value = data.switch_class_id ?? FOLLOWS
   packagingClasses.value = Object.fromEntries(data.packagings.map((packaging) => [packaging.code, packaging.shipping_class_id ?? FOLLOWS]))
+  block.markClean()
 }
 
 watch(

@@ -105,7 +105,17 @@ final class TransportOrders
         if (in_array($order->status, [TransportOrder::CANCELLED, TransportOrder::QUOTE_NOT_CHOSEN], true)) {
             throw ValidationException::withMessages(['status' => 'Een geannuleerde transportopdracht of niet gekozen prijsaanvraag kan niet meer worden gewijzigd.']);
         }
-        unset($input['kind']);
+        // Cancelled only here, the courier would still come and the button to cancel at GO! would be gone.
+        // Once GO! takes no cancellation any more, only a phone call stops it: then the user confirms that call.
+        if (($input['status'] ?? null) === TransportOrder::CANCELLED && $order->bookedAtCarrier()) {
+            if ($order->cancellableAtCarrier()) {
+                throw ValidationException::withMessages(['status' => 'Deze transportopdracht is aangemeld bij GO!. Annuleer hem eerst bij GO! (onder Zendingseenheden).']);
+            }
+            if (($input['carrier_called'] ?? false) !== true) {
+                throw ValidationException::withMessages(['carrier_called' => 'Annuleren bij GO! kan niet meer via de app. Bel GO! en bevestig daarna dat de opdracht is geannuleerd.']);
+            }
+        }
+        unset($input['kind'], $input['carrier_called']);
         if (is_string($input['supplier_id'] ?? null)) {
             $this->checkSupplier($input['supplier_id']);
         }
@@ -127,7 +137,7 @@ final class TransportOrders
     /** Only a concept that was never sent can be removed; send history stays, so cancel the rest. */
     public function delete(TransportOrder $order): void
     {
-        if (! in_array($order->status, [TransportOrder::CONCEPT, TransportOrder::QUOTE_ASKED], true) || $order->mail_sent_at !== null) {
+        if (! in_array($order->status, [TransportOrder::CONCEPT, TransportOrder::QUOTE_ASKED], true) || $order->mail_sent_at !== null || $order->bookedAtCarrier()) {
             throw ValidationException::withMessages(['status' => 'Alleen een concept dat nooit is verstuurd kan worden verwijderd; annuleer de opdracht.']);
         }
         $order->delete();
@@ -161,42 +171,95 @@ final class TransportOrders
 
     /**
      * Spreads the freight of the shipment over the goods received on its purchase orders, by the freight rules of
-     * TAK-0018 (source `handmatig`). Layers that already carry a carrier invoice are left alone and their amount is taken off
+     * TAK-0018 (source `handmatig`). An order can come in several shipments (ADR 0145) and the goods do not say with
+     * which one they came, so the freight of the shipments that share an order and were spread before is added
+     * (Melding: TAK-0388). Layers that already carry a carrier invoice are left alone and their amount is taken off
      * the total. Refuses when nothing was received yet or everything is invoiced.
      *
-     * @return array{layers: int, amount_cents: int}
+     * @return array{layers: int, amount_cents: int, with_shipments: list<string>}
      */
     public function applyFreight(Shipment $shipment): array
     {
-        $total = $this->summary($shipment)['total_cents'];
-        if ($total <= 0) {
+        if ($this->summary($shipment)['total_cents'] <= 0) {
             throw new FreightConflict('no_freight', 'Deze zending heeft nog geen vrachtkosten om te verdelen.');
         }
-        $layerIds = [];
-        foreach ($this->sources($shipment) as $source) {
-            array_push($layerIds, ...$this->freight->layerIdsForSource($source));
-        }
 
-        return DB::transaction(function () use ($layerIds, $total): array {
+        return DB::transaction(function () use ($shipment): array {
+            // The goods of this shipment first: a click on another shipment of the same order waits here, and then sees
+            // that this one was spread.
+            $this->lockLayers([$shipment]);
+            $shipments = $this->sharedShipments($shipment);
+            $total = 0;
+            $others = [];
+            foreach ($shipments as $member) {
+                $cents = $this->summary($member)['total_cents'];
+                $total += $cents;
+                if ($member->id !== $shipment->id && $cents > 0) {
+                    $others[] = $member->number;
+                }
+            }
+            sort($others);
+
             // Layers whose freight came from a real carrier invoice are never overwritten by this estimate; they keep
             // their amount and the rest is spread over the other layers. Read under the row locks that the write takes.
             $invoicedCents = 0;
             $open = [];
-            foreach (StockLayer::query()->whereIn('id', $layerIds)->lockForUpdate()->get(['id', 'freight_cents', 'freight_source']) as $layer) {
+            $layers = $this->lockLayers($shipments);
+            foreach ($layers as $layer) {
                 if ($layer->freight_source === CostLayers::INVOICE) {
                     $invoicedCents += $layer->freight_cents ?? 0;
                 } else {
                     $open[] = $layer->id;
                 }
             }
-            if ($layerIds !== [] && $open === []) {
+            if ($layers !== [] && $open === []) {
                 throw new FreightConflict('already_invoiced', 'De vracht van deze zending is al op factuur verwerkt; er blijft niets over om te verdelen.');
             }
             $remainder = max(0, $total - $invoicedCents);
             $this->freight->applyManual($open, $remainder);
+            $shipment->forceFill(['freight_applied_at' => now()])->save();
 
-            return ['layers' => count($open), 'amount_cents' => $remainder];
+            return ['layers' => count($open), 'amount_cents' => $remainder, 'with_shipments' => $others];
         });
+    }
+
+    /**
+     * This shipment and every shipment whose freight was spread before and that shares a purchase order with it,
+     * directly or through another one. Cancelled shipments do not count.
+     *
+     * @return list<Shipment>
+     */
+    private function sharedShipments(Shipment $shipment): array
+    {
+        $members = [$shipment->id => $shipment];
+        do {
+            $before = count($members);
+            $orderIds = ShipmentOrder::query()->whereIn('shipment_id', array_keys($members))->select('order_id');
+            $linked = ShipmentOrder::query()->whereIn('order_id', $orderIds)->select('shipment_id');
+            foreach (Shipment::query()->whereIn('id', $linked)->whereNotNull('freight_applied_at')->where('status', '!=', Shipment::CANCELLED)->get() as $other) {
+                $members[$other->id] ??= $other;
+            }
+        } while (count($members) > $before);
+
+        return array_values($members);
+    }
+
+    /**
+     * The receipt layers of the orders of these shipments, locked in a fixed order.
+     *
+     * @param  list<Shipment>  $shipments
+     * @return list<StockLayer>
+     */
+    private function lockLayers(array $shipments): array
+    {
+        $layerIds = [];
+        foreach ($shipments as $shipment) {
+            foreach ($this->sources($shipment) as $source) {
+                array_push($layerIds, ...$this->freight->layerIdsForSource($source));
+            }
+        }
+
+        return array_values(StockLayer::query()->whereIn('id', array_unique($layerIds))->orderBy('id')->lockForUpdate()->get(['id', 'freight_cents', 'freight_source'])->all());
     }
 
     /**

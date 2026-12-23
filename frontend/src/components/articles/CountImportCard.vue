@@ -122,6 +122,7 @@ async function run(action: () => Promise<void>): Promise<void> {
 
 function pick(event: Event): void {
   file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  skipErrors.value = false
   preview.value = null
   done.value = null
   error.value = null

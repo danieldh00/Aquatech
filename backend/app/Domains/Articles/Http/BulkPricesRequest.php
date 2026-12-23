@@ -25,6 +25,7 @@ final class BulkPricesRequest extends FormRequest
             'ids' => ['required', 'array', 'min:1', 'max:'.BulkPrices::MAX],
             'ids.*' => ['required', 'uuid', 'distinct'],
             'cost_effective_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'basis' => ['nullable', 'string', 'size:64'],
         ];
         foreach (self::FIELDS as $field) {
             $rules[$field] = ['nullable', 'array'];
@@ -75,6 +76,14 @@ final class BulkPricesRequest extends FormRequest
         $date = $this->input('cost_effective_on');
 
         return is_string($date) && $date !== '' && $this->input('cost') !== null ? $date : null;
+    }
+
+    /** The mark of the prices in the preview, or null when the caller does not send it. */
+    public function basis(): ?string
+    {
+        $basis = $this->input('basis');
+
+        return is_string($basis) && $basis !== '' ? $basis : null;
     }
 
     /**

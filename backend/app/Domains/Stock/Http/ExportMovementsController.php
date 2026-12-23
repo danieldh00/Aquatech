@@ -34,7 +34,7 @@ final class ExportMovementsController
                 $article['code'] ?? null, $article['name'] ?? null, $movement->kind,
                 Quantity::parse($movement->quantity) / Quantity::SCALE, $article['unit'] ?? null,
                 Quantity::parse($movement->balance) / Quantity::SCALE,
-                $movement->source, $movement->note, $movement->user_name,
+                $movement->shownSource(), $movement->note, $movement->user_name,
             ];
         }
         if ($truncated) {
