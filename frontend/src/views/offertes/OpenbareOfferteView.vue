@@ -414,8 +414,8 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
                   {{ line.description }}
                 </template>
                 <span
-                  v-for="(content, index) in line.contents"
-                  :key="index"
+                  v-for="content in line.contents"
+                  :key="contentText(content)"
                   class="qt-doc-content"
                 >{{ contentText(content) }}</span>
               </td>

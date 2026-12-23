@@ -18,7 +18,7 @@ defineProps<{ page: Extract<AccountPageContent, { kind: 'quotes' | 'quote' }> }>
     <p v-if="page.title">{{ page.title }}</p><p v-if="page.deliveryAddress"><strong>{{ page.workAddress ? 'Werkadres' : 'Afleveradres' }}:</strong> {{ page.deliveryAddress }}</p>
     <p><a class="button secondary" href="offerte.pdf">Download als PDF</a></p>
     <div class="tablewrap"><table><thead><tr><th>Artikel</th><th class="num">Aantal</th><th class="num">Prijs excl. btw</th><th class="num">Totaal excl. btw</th></tr></thead>
-      <tbody><tr v-for="(line, index) in page.lines" :key="index"><td data-label="Artikel"><strong>{{ line.description }}</strong><template v-if="line.code"><br><small>Artikelnr.: {{ line.code }}</small></template><template v-for="(row, contentIndex) in line.contents" :key="contentIndex"><br><small>{{ row }}</small></template></td>
+      <tbody><tr v-for="(line, index) in page.lines" :key="index"><td data-label="Artikel"><strong>{{ line.description }}</strong><template v-if="line.code"><br><small>Artikelnr.: {{ line.code }}</small></template><template v-for="row in line.contents" :key="row"><br><small>{{ row }}</small></template></td>
 <td class="num" data-label="Aantal">{{ line.quantity }}</td>
 <td class="num" data-label="Prijs excl. btw">{{ line.unit }}</td>
 <td class="num" data-label="Totaal excl. btw">{{ line.amount }}</td></tr></tbody><tfoot><tr><th colspan="3">Totaal excl. btw</th><td class="num">{{ page.excl }}</td></tr>

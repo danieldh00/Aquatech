@@ -44,8 +44,8 @@ const rows = computed(() => SECTIONS.map((section) => ({
           :key="line.key"
         >
           <dt>{{ line.name }}<span class="qt-sub">{{ line.quantity }}</span><span
-            v-for="(content, index) in line.contents"
-            :key="index"
+            v-for="content in line.contents"
+            :key="contentText(content)"
             class="qt-doc-content"
           >{{ contentText(content) }}</span></dt>
           <dd>{{ form.layout === 'totaal' ? '' : formatCents(line.amount) }}</dd>

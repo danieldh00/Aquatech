@@ -44,3 +44,7 @@ work order.
 ## Rejected
 - Tables for posts, parts and templates: a second store of the same quote, with its own rights, copy, export and restore code.
 - A kind column on orders, work orders and invoices: it could differ from the quote.
+
+## Amendment 2026-12-23 (Melding: TAK-0410)
+
+What is behind a post stays internal, with one exception that staff switch on per post: "Inhoud tonen aan klant". The customer then reads quantity, unit and name of the articles. Prices, times, rates, machine costs and notes stay internal. `Installation/PostContents` decides this for every document, so no document filters on its own. The rows are part of the version hash of the quote: what the customer signed is what was shown.
