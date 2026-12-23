@@ -25,7 +25,8 @@ Only for `backend/` (Laravel). A migration for the existing app in `hub/` (`PG_M
    - backward compatible with the previous version (add first, remove later): removing or renaming a column
      or table takes two PRs; a new column is nullable or has a default
 4. Do not update a marker file: `docs/omzetting/migratienummers.md` contains only the blocks and `MigrationNumberingTest`
-   reads the numbers from the folder.
+   reads the numbers from the folder. The PR check `version-must-increase` refuses a number that another pushed branch
+   or `develop` already has: rename your migration to the free number in its message.
 5. Run `cd backend && php artisan test --filter='MigrationNumberingTest|DatabaseConventionsTest'` and then
    the tests of your domain.
 6. Finish with `/pr-afronden` (fragment in `changes/`, status file in `docs/stand/`).

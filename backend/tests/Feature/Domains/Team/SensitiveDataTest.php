@@ -2,12 +2,17 @@
 
 namespace Tests\Feature\Domains\Team;
 
+use App\Domains\Articles\Category;
+use App\Domains\Klanten\Debtor;
+use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
+use App\Domains\ServiceRequests\ServiceRequest;
 use App\Domains\Team\Rights;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -30,6 +35,41 @@ final class SensitiveDataTest extends TestCase
 
     /** Look like it, but are a count, a source, the price of an AI call or a state; `other_costs` are lines for the customer. */
     private const array HARMLESS = ['no_cost_lines', 'cost_source', 'freight', 'freight_source', 'cost_eur', 'cost_usd', 'other_costs', 'costing_final'];
+
+    /** What a list in a file names a purchase price or a margin; "Waarde" alone is also the heading of a list of facts. */
+    private const string COST_COLUMN = '/^(inkoopprijs|kostprijs|marge|inkoopwaarde|voorraadwaarde|waarde\s+\S)/i';
+
+    /** Addresses that need an answer to a question first. */
+    private const array QUERY = [
+        'api/admin/archive/list' => 'kind=offertes', 'api/articles/specs/export' => 'category_id={category}', 'api/document-chain' => 'kind=quote&id={quote}',
+        'api/orderpick/receipts/lookup' => 'code=TEST', 'api/stock-counts/{count}/blind-lines' => 'location=', 'api/worklog' => 'from=2026-01-01&to=2026-01-31',
+        'api/worklog.xlsx' => 'from=2026-01-01&to=2026-01-31', 'api/webshop/sales-shipments/defaults' => 'web_order_id={order}', 'api/workorders/{workOrder}/extras/articles' => 'q=TEST',
+    ];
+
+    /**
+     * Addresses the walk cannot read, with the reason. An address that refuses (403) needs no line: someone with every right
+     * that can be given walks along as well, so what refuses that person too is only for Beheerder. Any other address
+     * without a readable answer fails the walk: give it a record in records() or a question in QUERY, or explain it here.
+     */
+    private const array UNREAD = [
+        // A separate login step or token, not the session of a user.
+        'api/auth/user/two-factor-qr-code', 'api/auth/user/two-factor-secret-key', 'api/auth/user/two-factor-recovery-codes', 'api/oauth/authorize', 'api/ai-connector/requests/{pendingId}', 'api/backups/latest', 'api/backups/files/{name}', 'api/health', 'api/health/logs', 'api/mcp', 'api/mcp-download/{token}', 'api/admin/mail-layout/preview/{token}',
+        // A link only the receiver has; what it shows is for that customer.
+        'api/public/invoices/{invoice}/pay/{signature}', 'api/public/quote', 'api/public/quote/pdf', 'api/public/quote/terms', 'api/public/appointment',
+        // The portal: closed for every account (TAK-0170), so nobody has a record there.
+        'api/portal/invoices/{id}/pdf', 'api/portal/locations/{key}', 'api/portal/quotes/{id}', 'api/portal/quotes/{id}/pdf', 'api/portal/quotes/{id}/terms', 'api/portal/requests/{id}', 'api/portal/requests/{id}/photos/{photo}', 'api/portal/workorders/{id}', 'api/portal/workorders/{id}/photos/{photo}',
+        // Asks an outside service.
+        'api/address-lookup', 'api/customers/vat-lookup', 'api/visma/options',
+        // A picture, a stylesheet or an uploaded file.
+        'api/articles/{article}/image', 'api/articles/{article}/documents/{document}', 'api/mail-logo/{hash}.png', 'api/notes/{note}/photo', 'api/purchasing/orders/{order}/photos/{photo}', 'api/orderpick/receipts/{order}/photos/{photo}', 'api/purchasing/shipment-documents/{document}', 'api/quotes/terms-files/{file}', 'api/service-requests/{id}/photos/{photo}', 'api/theme.css', 'api/webshop/content/images/{image}', 'api/workorders/{workOrder}/photos/{photo}',
+        // Only after a step the test data does not take: a restore test, a packing slip of a sent parcel, a changed plan, a
+        // plan behind the quote, terms agreed to at the checkout, a free article code, a guest named by address. Someone
+        // else's plan answers 404 without the right to see it; the person with every right does read it.
+        'api/admin/backups/restore-test/export', 'api/orderpick/orders/{order}/shipments/{shipment}/packing-slip.pdf', 'api/plans/{plan}/history/{entry}', 'api/quotes/{quote}/plan-update',
+        'api/webshop/orders/{order}/terms', 'api/articles/code-proposal', 'api/customers/guest-privacy-export', 'api/plans/{plan}',
+        // A label of the carrier.
+        'api/orderpick/orders/{order}/go/label', 'api/purchasing/transport-orders/{transportOrder}/go/label',
+    ];
 
     private User $admin;
 
@@ -276,15 +316,33 @@ final class SensitiveDataTest extends TestCase
         $this->actingAs($this->admin);
         $article = self::first('articles');
         $order = self::first('web_orders');
+        $openOrder = DB::table('web_orders')->where('number', 'TEST-W-0002')->value('id');
+        $this->assertIsString($openOrder);
+        $location = $this->getJson('/api/locations')->assertOk()->json('items.0.key');
+        $this->assertIsString($location);
+        $category = new Category;
+        $category->forceFill(['name' => 'Sproeiers', 'level' => 1])->save();
+        $debtor = new Debtor;
+        $debtor->forceFill(['number' => 1000, 'name' => 'Debiteur', 'customer_id' => self::first('customers')])->save();
         $supplier = $this->made('/api/suppliers', ['name' => 'Leverancier', 'order_email' => 'inkoop@example.test', 'country' => 'NL', 'currency' => 'EUR', 'contacts' => [], 'default_discount_pct' => 5, 'price_factor' => 2]);
 
+        $shipment = $this->made('/api/webshop/sales-shipments', ['web_order_id' => $order]);
+        $transport = TransportOrder::query()->create(['number' => 'TO-WALK', 'sales_shipment_id' => $shipment, 'supplier_id' => $supplier, 'kind' => TransportOrder::KIND_QUOTE, 'status' => TransportOrder::QUOTE_RECEIVED, 'amount_cents' => 12345]);
+        $request = new ServiceRequest;
+        $request->forceFill(['number' => 'M-1', 'customer_id' => self::first('customers'), 'kind' => 'storing', 'subject' => 'Lek', 'description' => 'De pomp lekt.', 'phone' => '0612345678'])->save();
+        $purchaseOrder = $this->made('/api/purchasing/orders', ['supplier_id' => $supplier, 'lines' => [['article_id' => $article, 'quantity' => '5', 'unit_cost_cents' => 500]]]);
+        DB::table('purchase_orders')->where('id', $purchaseOrder)->update(['status' => PurchaseOrder::ORDERED]);
+
         return [
-            'article' => $article, 'order' => $order, 'draft' => $order, 'supplier' => $supplier,
+            'article' => $article, 'order' => $order, 'supplier' => $supplier, 'openOrder' => $openOrder, 'key' => $location, 'category' => $category->id, 'debtor' => $debtor->id,
+            'transportOrder' => $transport->id, 'request' => $request->id,
+            'draft' => $this->made('/api/webshop/order-drafts', ['source' => 'telefoon', 'customer_id' => self::first('customers'), 'title' => 'Concept', 'data' => ['lines' => [['code' => 'A', 'qty' => 1]]]]),
+            'plan' => $this->made('/api/plans', ['data' => ['meta' => ['name' => 'Tuin', 'customer' => 'Jan', 'address' => 'Dorpsstraat 1'], 'areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]]),
             'customer' => self::first('customers'), 'quote' => self::first('quotes'), 'workOrder' => self::first('work_orders'), 'return' => self::first('web_returns'),
             'invoice' => self::first('invoices'),
-            'purchaseOrder' => $this->made('/api/purchasing/orders', ['supplier_id' => $supplier, 'lines' => [['article_id' => $article, 'quantity' => '5', 'unit_cost_cents' => 500]]]),
+            'purchaseOrder' => $purchaseOrder,
             'count' => $this->made('/api/stock-counts', ['kind' => 'tussentijds', 'name' => 'Telling', 'reference_date' => now()->toDateString(), 'scope' => 'alles']),
-            'shipment' => $this->made('/api/webshop/sales-shipments', ['web_order_id' => $order]),
+            'shipment' => $shipment,
         ];
     }
 
@@ -318,7 +376,7 @@ final class SensitiveDataTest extends TestCase
     }
 
     /**
-     * Every GET address that gives this user JSON, with the field names and the text of the answer.
+     * Every GET address that answers this user, with the field names (JSON), or the texts (a file), and the whole text.
      *
      * @param  array<string, string>  $ids
      * @param  int  $least  so many answers must hold data; without records the walk would always pass
@@ -327,20 +385,47 @@ final class SensitiveDataTest extends TestCase
     private function answers(User $user, array $ids, int $least = 80): array
     {
         $answers = [];
+        $unread = [];
         foreach (Route::getRoutes()->getRoutes() as $route) {
             if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->uri(), 'api/')) {
                 continue;
             }
-            $purchase = preg_match('/purchasing|receipts/', $route->uri()) === 1;
-            $uri = (string) preg_replace_callback('/\{(\w+)\}/', static fn (array $match): string => $ids[$purchase && $match[1] === 'order' ? 'purchaseOrder' : $match[1]] ?? '-', $route->uri());
+            $query = self::QUERY[$route->uri()] ?? '';
+            $uri = (string) preg_replace_callback('/\{(\w+)\}/', static fn (array $match): string => self::recordFor($route->uri(), $match[1], $ids), $route->uri().($query === '' ? '' : '?'.$query));
             $response = $this->actingAs($user)->getJson('/'.$uri);
+            $type = (string) $response->headers->get('Content-Type');
             if ($response->isOk() && $response->baseResponse instanceof JsonResponse) {
                 $answers[$route->uri()] = [self::keys($response->json()), (string) $response->getContent()];
+            } elseif ($response->isOk() && str_contains($type, 'spreadsheetml')) {
+                $texts = array_merge(...array_map(static fn (int $sheet): array => WorkbookText::texts((string) $response->getContent(), $sheet), range(1, 9)));
+                $answers[$route->uri()] = [array_values(array_filter($texts, static fn (string $text): bool => preg_match(self::COST_COLUMN, $text) === 1)), implode("\n", $texts)];
+            } elseif ($response->isOk() && str_contains($type, 'pdf')) {
+                $answers[$route->uri()] = [[], PdfText::of((string) $response->getContent())];
+            } elseif ($response->getStatusCode() !== 403 && ! in_array($route->uri(), self::UNREAD, true)) {
+                $unread[] = $route->uri().': '.$response->getStatusCode();
             }
         }
+        $this->assertSame([], array_values(array_diff(self::UNREAD, array_map(static fn (LaravelRoute $route): string => $route->uri(), Route::getRoutes()->getRoutes()))), 'These addresses are gone: remove them from UNREAD.');
+        $this->assertSame([], $unread, 'The walk does not see what these addresses give: see UNREAD.');
         $this->assertGreaterThan($least, count(array_filter($answers, static fn (array $answer): bool => $answer[0] !== [])));
 
         return $answers;
+    }
+
+    /**
+     * The record that fits a parameter of an address: some names mean something else in another part of the app.
+     *
+     * @param  array<string, string>  $ids
+     */
+    private static function recordFor(string $uri, string $name, array $ids): string
+    {
+        return $ids[match (true) {
+            $name === 'order' && preg_match('/purchasing|receipts/', $uri) === 1 => 'purchaseOrder',
+            $name === 'order' && str_contains($uri, 'orderpick') => 'openOrder',
+            $name === 'subject' => str_contains($uri, 'categories') ? 'category' : 'article',
+            $name === 'id' && str_contains($uri, 'service-requests') => 'request',
+            default => $name,
+        }] ?? '-';
     }
 
     /**
@@ -349,7 +434,7 @@ final class SensitiveDataTest extends TestCase
      */
     private function costOrMargin(string $uri, array $keys): array
     {
-        $found = array_filter($keys, static fn (string $key): bool => preg_match(self::COST_OR_MARGIN, $key) === 1 && ! in_array($key, self::HARMLESS, true));
+        $found = array_filter($keys, static fn (string $key): bool => (preg_match(self::COST_OR_MARGIN, $key) === 1 || preg_match(self::COST_COLUMN, $key) === 1) && ! in_array($key, self::HARMLESS, true));
 
         return array_values(array_map(static fn (string $key): string => $uri.': '.$key, $found));
     }

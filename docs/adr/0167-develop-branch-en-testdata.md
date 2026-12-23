@@ -30,7 +30,9 @@ switch of apps01 to `develop` is a separate step Daniël takes once real work ha
    healthy update when the stack's `.env` has `TESTDATA=aan`. Only servertaak 0023 sets that, and it refuses a stack with
    its own database (`DB_MODE=eigen`, the VPS).
 6. **apps01 switch.** `servertaken.sh ontwikkelomgeving aan|uit|testdata-opnieuw|testdata-weg` (servertaak 0023). Host
-   task 040 only brings the new servertaken to the server; it switches nothing.
+   task 040 only brings the new servertaken to the server; it switches nothing. The smoke tests after a release must follow
+   `master`: the repository variable `SMOKE_BASE_URL` holds the address of the VPS (set at the switch on 2026-12-22; the
+   default in `rooktests.yml` is still apps01). Change it when production gets its final address.
 
 ## Consequences
 - Until the owner sets branch protection on `develop` and recreates it from `master` (the old `develop` from

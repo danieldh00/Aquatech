@@ -12,6 +12,7 @@
  * Exit code: 0 = nothing to do or released/ready, 3 = blocked (the reasons are printed), 1 = error.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -113,11 +114,13 @@ function judge(code, changedAt, approvals, now) {
   const testableFrom = new Date(changedAt.getTime() + ROLLOUT_MINUTES * 60_000);
   // The status too: an approval left on a melding that is rejected or being rebuilt does not count.
   const isApproved = (record) => record && record.state === 'approved' && ['testing', 'done'].includes(record.status) && new Date(record.approvedAt) > testableFrom;
+  // Before the rounds: the list of open requests leaves rejected meldingen out, so unknown can mean rejected.
+  if (!own) return { approved: false, unknown: true, reason: 'status unknown: add its get-request answer as an extra --approvals file' };
   if (isApproved(own)) return { approved: true, by: own.approvedBy };
-  for (const round of approvals.values()) {
+  // A round says nothing about a melding that is rejected, being rebuilt or has an open question (Melding: TAK-0396).
+  for (const round of ['testing', 'done'].includes(own.status) ? approvals.values() : []) {
     if (coveredBy(round).includes(code) && isApproved(round)) return { approved: true, by: round.approvedBy, via: round.code };
   }
-  if (!own) return { approved: false, unknown: true, reason: 'status unknown: add its get-request answer as an extra --approvals file' };
   if (own.state === 'approved' && ['testing', 'done'].includes(own.status)) {
     return { approved: false, reason: `approved at ${own.approvedAt}, but changed on develop at ${changedAt.toISOString()} (testable about ${ROLLOUT_MINUTES} minutes later): set testing again` };
   }
@@ -130,11 +133,11 @@ function judge(code, changedAt, approvals, now) {
 
 /**
  * Makes the gate on a git repository and the GitHub API.
- * @param {{cwd: string, api: function(string, object=): any, now?: Date, base?: string}} options Folder, API call (path, {method, body}), clock, base branch ref.
+ * @param {{cwd: string, api: function(string, object=): any, now?: Date, base?: string, develop?: string}} options Folder, API call (path, {method, body}), clock, refs of both branches.
  * @returns {object} The functions of the gate.
  */
-function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
-  const git = (args, input) => execFileSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
+function createGate({ cwd, api, now = new Date(), base = 'origin/master', develop = 'origin/develop' }) {
+  const git = (args, input, env) => execFileSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
   const pulls = new Map();
   /** The merged pull requests of a commit; asked once per run, because several commits of develop may be evaluated. */
   const pullsOf = (sha) => { if (!pulls.has(sha)) pulls.set(sha, api(`repos/${REPOSITORY}/commits/${sha}/pulls`)); return pulls.get(sha); };
@@ -142,13 +145,38 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   const isAncestor = (older, newer) => { try { git(['merge-base', '--is-ancestor', older, newer]); return true; } catch (error) { if (error.status === 1) return false; throw error; } };
 
   /**
-   * Merges two commits without touching the working tree.
+   * Whether a changes/ fragment is finished: master released and removed it, and develop dropped it too when master came back.
+   * @param {string} file Path of the fragment.
+   * @returns {boolean} True when an older commit of develop may lose it as well.
+   */
+  function isFinishedFragment(file) {
+    return FRAGMENT.test(file) && !lines('ls-tree', base, '--', file).length && !lines('ls-tree', develop, '--', file).length
+      && lines('log', '-1', '--first-parent', '--diff-filter=D', '--format=%H', base, '--', file).length > 0;
+  }
+
+  /**
+   * Merges two commits without touching the working tree. A commit from before the last merge of master into develop can
+   * conflict on a fragment that was edited after its release; only that conflict is solved, the way develop did: without it.
    * @param {string} ours First parent.
    * @param {string} theirs Second parent.
-   * @returns {?string} The tree of the merge, null on a conflict.
+   * @returns {?{tree: string, dropped: string[]}} The tree of the merge and the fragments that had to go, null on a conflict.
    */
   function mergeTree(ours, theirs) {
-    try { return git(['merge-tree', '--write-tree', ours, theirs]).trim(); } catch (error) { if (error.status === 1) return null; throw error; }
+    let output;
+    try { return { tree: git(['merge-tree', '--write-tree', ours, theirs]).trim(), dropped: [] }; } catch (error) { if (error.status !== 1) throw error; output = error.stdout; }
+    const [info] = output.split('\n\n');
+    const [tree, ...entries] = info.split('\n').filter(Boolean);
+    const files = [...new Set(entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)))];
+    if (!files.length || !files.every(isFinishedFragment)) return null;
+    const kept = git(['ls-tree', '-r', '-z', '--full-tree', tree]).split('\0').filter((entry) => entry && !files.includes(entry.slice(entry.indexOf('\t') + 1)));
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gate-index-'));
+    try {
+      const env = { GIT_INDEX_FILE: path.join(folder, 'index') };
+      git(['update-index', '-z', '--index-info'], `${kept.join('\0')}\0`, env);
+      return { tree: git(['write-tree'], undefined, env).trim(), dropped: files };
+    } finally {
+      fs.rmSync(folder, { recursive: true });
+    }
   }
 
   /**
@@ -185,8 +213,9 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
       return { sha, parent, second, date: new Date(date), title: message[0], body: message.slice(1).join('\n'), files: lines('diff', '--name-only', '--no-renames', parent, sha) };
     });
     const differs = new Set(lines('diff', '--name-only', '--no-renames', base, head));
-    // master merged back into develop by release.yml: only skipped when it is exactly the automatic merge.
-    const isMergeBack = (commit) => commit.second && isAncestor(commit.second, base) && mergeTree(commit.parent, commit.second) === git(['rev-parse', `${commit.sha}^{tree}`]).trim();
+    // master merged back into develop by release.yml: only skipped when it is exactly the automatic merge. The same for the merge
+    // commit that open() puts on a release branch.
+    const isMergeBack = (commit) => commit.second && isAncestor(commit.second, base) && (mergeTree(commit.parent, commit.second) || {}).tree === git(['rev-parse', `${commit.sha}^{tree}`]).trim();
     const own = commits.filter((commit) => !isMergeBack(commit));
     // Without a file that differs, master already has it (a hotfix brought to both).
     let live = own.filter((commit) => commit.files.some((file) => differs.has(file)));
@@ -222,12 +251,15 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
     for (const change of all) for (const code of change.codes.filter((entry) => released.has(entry))) lastChange.set(code, new Date(Math.max(change.date, lastChange.get(code) || 0)));
     const verdicts = [...lastChange].map(([code, changedAt]) => ({ code, ...judge(code, changedAt, approvals, now) }));
     const blockers = verdicts.filter((verdict) => !verdict.approved).map((verdict) => `${verdict.code}: ${verdict.reason}`);
-    const tree = mergeTree(base, head);
+    const merge = mergeTree(base, head);
+    const tree = merge && merge.tree;
     const files = tree ? lines('diff', '--name-only', '--no-renames', base, tree) : [];
     if (!tree) blockers.push('develop conflicts with master: merge master into develop first');
     if (files.includes(REVIEW_WORKFLOW)) blockers.push(`${REVIEW_WORKFLOW} differs from master, so the Claude reviews cannot run: the owner first merges that file to master in its own pull request`);
     return {
       head, all, changes, leftovers, verdicts, blockers,
+      dropped: merge ? merge.dropped : [],
+      mergedTree: merge && merge.dropped.length ? merge.tree : null, // GitHub itself cannot merge this one: open() adds the merge
       workflows: files.filter((file) => file.startsWith(WORKFLOWS)),
       hasNotes: tree ? lines('ls-tree', '--name-only', tree, 'changes/').some((file) => FRAGMENT.test(file)) : false,
     };
@@ -291,6 +323,7 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
         + block('Wijzigingen', result.changes.filter((change) => change.codes.length).map(line))
         + block('Zonder melding (technisch, niet apart getest)', technical)
         + block('Achtergebleven migraties van teruggedraaide wijzigingen', result.leftovers.map((file) => `- \`${file}\``))
+        + block('Weggelaten releasenotes (al uitgebracht, op develop ook weg)', result.dropped.map((file) => `- \`${file}\``))
         + block('Workflow-bestanden', result.workflows.map((file) => `- \`${file}\``))
         + '\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n',
     };
@@ -342,15 +375,29 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master' }) {
   }
 
   /**
+   * The commit to put on the release branch: the checked commit, or a merge of master on top of it when GitHub cannot merge
+   * it by itself. Name and date are fixed, so a run that stopped halfway makes the same commit again.
+   * @param {object} result Result of evaluate without blockers.
+   * @returns {string} The commit.
+   */
+  function releaseCommit(result) {
+    if (!result.mergedTree) return result.head;
+    const person = { NAME: 'github-actions[bot]', EMAIL: '41898282+github-actions[bot]@users.noreply.github.com', DATE: git(['show', '-s', '--format=%cI', base]).trim() };
+    const env = Object.fromEntries(['AUTHOR', 'COMMITTER'].flatMap((role) => Object.entries(person).map(([key, value]) => [`GIT_${role}_${key}`, value])));
+    return git(['commit-tree', result.mergedTree, '-p', result.head, '-p', base, '-m', 'Merge master into the release'], undefined, env).trim();
+  }
+
+  /**
    * Opens the release pull request on a branch that stays on the checked commit, so later merges into develop wait.
    * @param {object} result Result of evaluate without blockers.
    * @returns {{number: number, url: string, merged: boolean}} The pull request; merged when every check was already green.
    */
   function open(result) {
-    const branch = `${BRANCH_PREFIX}${now.toISOString().slice(0, 10)}-${result.head.slice(0, 9)}`;
+    const commit = releaseCommit(result);
+    const branch = `${BRANCH_PREFIX}${now.toISOString().slice(0, 10)}-${commit.slice(0, 9)}`;
     // A plain push: the GitHub proxy of the cloud sessions refuses the REST call that makes a branch. Pushing again after a
     // run that stopped halfway changes nothing, because the name holds the commit.
-    git(['push', '--quiet', 'origin', `${result.head}:refs/heads/${branch}`]);
+    git(['push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`]);
     const pull = api(`repos/${REPOSITORY}/pulls`, { method: 'POST', body: { ...describe(result), head: branch, base: 'master' } });
     const merged = settle(pull, result);
     return { number: pull.number, url: pull.html_url, merged };

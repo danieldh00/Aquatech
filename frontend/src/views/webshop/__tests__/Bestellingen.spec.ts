@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { fakeApi, owner, signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { ordersPath } from '@/api/webshop'
 import { refreshSession, resetSessionForTests } from '@/session'
 import { saveFile } from '@/utils/save-file'
@@ -158,6 +158,32 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Geannuleerd op')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
+  })
+
+  it('offers nothing to ship any more once the order is cancelled (Melding: TAK-0425)', async () => {
+    await signIn()
+    const pickOrder = {
+      id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 0,
+      lines: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000b1', code: 'SPR-1', name: 'Sproeier', unit: 'st', location: 'A1', ordered: 2, shipped: 0, remaining: 2, ready: 2, packaging: null, scan_codes: [] }],
+      shipments: [], label: { needed: false, available: false },
+    }
+    const routes: Routes = {
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+    }
+    stubFetch(routes)
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    const cards = () => wrapper.findAll('h2').map((title) => title.text())
+    expect(cards()).toContain('Zendingen')
+
+    routes[`GET /api/orderpick/orders/${ORDER_ID}`] = [409, { message: 'Deze bestelling kan niet gepickt worden.', code: 'not_pickable' }]
+    await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await wrapper.findAll('dialog button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Geannuleerd op')
+    expect(cards()).not.toContain('Zendingen')
   })
 
   it('makes no shipment of an order that goes via a work order, and a new work order after a cancelled one (Melding: TAK-0404)', async () => {

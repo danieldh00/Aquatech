@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import {
   deletePhoto,
@@ -111,10 +111,33 @@ onMounted(() => {
   void load()
 })
 
-// The button Foto's of the block Vandaag links to #fotos; the card only exists once the work order is loaded.
+// The button Foto's of the block Vandaag links to #fotos; the card only exists once the work order is loaded. The blocks
+// around it are still filling then, so the page follows the card until it is complete or the user takes over.
+const FOLLOW_MS = 5000
+const USER_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+let follower: ResizeObserver | null = null
+let followTimer: ReturnType<typeof setTimeout> | undefined
+
+function stopFollowing(): void {
+  follower?.disconnect()
+  follower = null
+  clearTimeout(followTimer)
+  for (const name of USER_EVENTS) window.removeEventListener(name, stopFollowing)
+}
+
 onMounted(() => {
-  if (window.location.hash === '#fotos') document.getElementById('fotos')?.scrollIntoView()
+  const card = window.location.hash === '#fotos' ? document.getElementById('fotos') : null
+  if (!card) return
+  card.scrollIntoView()
+  const page = card.closest('main')
+  if (!page || typeof ResizeObserver === 'undefined') return
+  follower = new ResizeObserver(() => { card.scrollIntoView() })
+  follower.observe(page)
+  followTimer = setTimeout(stopFollowing, FOLLOW_MS)
+  for (const name of USER_EVENTS) window.addEventListener(name, stopFollowing, { passive: true })
 })
+
+onBeforeUnmount(stopFollowing)
 </script>
 
 <template>
@@ -303,3 +326,10 @@ onMounted(() => {
     </div>
   </UiCard>
 </template>
+
+<style scoped>
+/* Room for the fixed header when the page scrolls to this card. */
+#fotos {
+  scroll-margin-top: 84px;
+}
+</style>

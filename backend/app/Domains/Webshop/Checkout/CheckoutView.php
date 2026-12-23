@@ -25,6 +25,20 @@ final class CheckoutView
     public const string ORDER_KEY = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
     /**
+     * The delivery country a checkout is drawn for: the asked one when the shop delivers there, else the first one.
+     *
+     * @param  Shipping  $config  The shipping settings.
+     * @param  array<string, string>  $input  The form or query: country (or land).
+     */
+    public static function country(array $config, array $input): string
+    {
+        $asked = strtoupper(($input['country'] ?? '') !== '' ? $input['country'] : ($input['land'] ?? ''));
+        $codes = array_column(ShippingQuote::countries($config), 'code');
+
+        return in_array($asked, $codes, true) ? $asked : ($codes[0] ?? 'NL');
+    }
+
+    /**
      * The country, method and totals of a checkout.
      *
      * @param  CheckoutCart  $cart  The priced cart.
@@ -35,10 +49,7 @@ final class CheckoutView
      */
     public static function choice(array $cart, array $config, array $input, string $approvedVatNumber): array
     {
-        $countries = ShippingQuote::countries($config);
-        $asked = strtoupper(($input['country'] ?? '') !== '' ? $input['country'] : ($input['land'] ?? ''));
-        $codes = array_column($countries, 'code');
-        $country = in_array($asked, $codes, true) ? $asked : ($codes[0] ?? 'NL');
+        $country = self::country($config, $input);
         $quote = ShippingQuote::quote($cart, $config, $country);
         $method = ShippingQuote::defaultMethod($quote['options'], $input['shippingMethod'] ?? '');
         $vatNumber = CheckoutTotals::normalizeVat($input['vatNumber'] ?? '');

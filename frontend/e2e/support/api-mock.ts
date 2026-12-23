@@ -11,6 +11,8 @@ export const owner = {
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
   rights: [...ALL_RIGHTS],
+  // The test environment has guides (Melding: TAK-0401).
+  guides: [['/offertes']],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -62,6 +64,18 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
     if (state.visitor === 'app-user') return route.fulfill({ json: appUser })
     return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
   })
+  await page.route('**/api/guides', (route) =>
+    route.fulfill({
+      json: {
+        data: [{
+          melding: 'TAK-0361', title: 'Installatieposten op een offerte', what: 'De klant ziet één regel met één bedrag. Het materiaal en de uren erachter zijn alleen voor ons.',
+          screens: ['/offertes'], steps: ['Open een offerte met soort Installatie en klik op "+ Post".', 'Vul de naam in en voeg materiaal toe met "+ Uit voorraad".'],
+          modules: [{ label: 'Offertes', ok: true }, { label: 'Werkorders', ok: false }], rights: [{ label: 'Offertes: bewerken', ok: true }, { label: 'Nacalculatie & winst', ok: false }],
+          settings: ['Uurtarief hoofdmonteur ingevuld bij Beheer > Modules > Offertes: teksten en tarieven.'],
+        }],
+      },
+    }),
+  )
   await page.route('**/api/account/profile', (route) =>
     route.fulfill({ json: { name: owner.name, email: owner.email, phone: '', start_page: '', mail_copy: false, username: owner.email, role: 'Beheerder', created_at: '2026-10-19T10:00:00+00:00', version: '1.77.7', recovery_codes_left: 10 } }),
   )
