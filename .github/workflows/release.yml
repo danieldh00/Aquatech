@@ -17,7 +17,9 @@ on:
     branches: [master]
     paths:
       - "changes/**"
-      - ".github/workflows/release.yml"
+      # A change to any workflow file on master has to reach develop soon: until then the Claude reviews on PRs to develop
+      # can stop with "Workflow validation failed". Without files in changes/ such a run makes no version (Melding: TAK-0450).
+      - ".github/workflows/**"
   schedule:
     - cron: "0,30 * * * *"
   workflow_dispatch:
