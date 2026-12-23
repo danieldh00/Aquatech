@@ -20,6 +20,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { saveFile } from '@/utils/save-file'
 import { can } from '@/session'
 
@@ -29,7 +30,11 @@ import { can } from '@/session'
  * ordered and mailed in one step ("Goedkeuren en versturen"); nothing goes to the supplier without this click.
  */
 
-const props = defineProps<{ order: Order }>()
+const props = defineProps<{
+  order: Order
+  /** Saves what is still typed on the order itself; false when that did not work. */
+  beforeMail?: () => Promise<boolean>
+}>()
 const emit = defineEmits<{ changed: [order: Order] }>()
 
 const notice = ref<string | null>(null)
@@ -44,9 +49,22 @@ const deliveryEditable = computed(() => approve.value)
 const kindOptions = DELIVERY_KINDS.map((kind) => ({ value: kind, label: DELIVERY_LABELS[kind] }))
 const delivery = ref({ kind: 'klant', name: '', street: '', postcode: '', city: '', country: 'NL' })
 const tracking = ref('')
+const deliveryBlock = useDirtyBlock('Afleveradres', () => delivery.value)
+const trackingBlock = useDirtyBlock('Volgcode', () => tracking.value.trim())
 
-/** Fills the delivery and tracking fields from the order. */
-function fill(order: Order): void {
+/**
+ * Fills the delivery and tracking fields from the order. Another card on the page can send a new order while something
+ * is typed here, so a field is only filled again when its saved value changed.
+ */
+function fill(order: Order, previous?: Order): void {
+  if (previous?.id !== order.id || JSON.stringify(previous.delivery) !== JSON.stringify(order.delivery)) fillDelivery(order)
+  if (previous?.id !== order.id || previous.tracking_code !== order.tracking_code) {
+    tracking.value = order.tracking_code ?? ''
+    trackingBlock.markClean()
+  }
+}
+
+function fillDelivery(order: Order): void {
   const address = order.delivery?.address
   delivery.value = {
     kind: order.delivery?.kind ?? 'klant',
@@ -56,12 +74,12 @@ function fill(order: Order): void {
     city: address?.city ?? '',
     country: address?.country ?? 'NL',
   }
-  tracking.value = order.tracking_code ?? ''
+  deliveryBlock.markClean()
 }
 watch(() => props.order, fill, { immediate: true })
 
 /** Saves the delivery address of a concept. */
-async function saveDelivery(): Promise<void> {
+async function saveDelivery(): Promise<boolean> {
   notice.value = null
   const { kind: chosen, ...address } = delivery.value
   const kind = DELIVERY_KINDS.find((item) => item === chosen) ?? 'klant'
@@ -69,10 +87,11 @@ async function saveDelivery(): Promise<void> {
   const ok = await acting.run(async () => {
     result.order = await updateOrderDelivery(props.order.id, kind, kind === 'magazijn' ? null : address)
   })
-  if (ok && result.order) {
-    notice.value = 'Het afleveradres is opgeslagen.'
-    emit('changed', result.order)
-  }
+  if (!ok || result.order === null) return false
+  fillDelivery(result.order)
+  notice.value = 'Het afleveradres is opgeslagen.'
+  emit('changed', result.order)
+  return true
 }
 
 /** Saves the tracking code; the customer gets it by mail once when the supplier delivers there. */
@@ -83,6 +102,7 @@ async function saveTracking(): Promise<void> {
     result.order = await updateOrderTracking(props.order.id, tracking.value.trim())
   })
   if (ok && result.order) {
+    trackingBlock.markClean()
     notice.value = result.order.tracking_mailed ? 'De volgcode is opgeslagen en naar de klant gemaild.' : 'De volgcode is opgeslagen.'
     emit('changed', result.order)
   }
@@ -107,9 +127,15 @@ async function onExcel(): Promise<void> {
 const mailOpen = ref(false)
 const mail = ref({ to: '', subject: '', text: '', resend: false, sentBefore: false })
 
-/** Opens the mail as it will go out, to check and adjust it. */
+/** Opens the mail as it will go out, to check and adjust it. What is typed on the page is saved first: the mail holds it. */
 async function openMail(): Promise<void> {
   notice.value = null
+  acting.error.value = null
+  if (deliveryEditable.value && deliveryBlock.dirty.value && !(await saveDelivery())) return
+  if (props.beforeMail !== undefined && !(await props.beforeMail())) {
+    acting.error.value = 'De wijzigingen in de inkooporder konden niet worden opgeslagen. Kijk bij Regels wat er mis is.'
+    return
+  }
   const ok = await loadingMail.run(async () => {
     const draft = await fetchOrderMail(props.order.id)
     mail.value = { to: draft.to, subject: draft.subject, text: draft.text, resend: false, sentBefore: draft.sent_at !== null }

@@ -66,8 +66,10 @@ final class AutoProposals
                 }
             }
 
+            // Locked: a proposal that a buyer is placing at this moment is no longer a concept once the lock is ours, so
+            // it drops out instead of being deleted or rewritten.
             $existing = [];
-            foreach (PurchaseOrder::query()->where('status', PurchaseOrder::CONCEPT)->where('origin', PurchaseOrder::PROPOSAL)->orderBy('created_at')->get() as $order) {
+            foreach (PurchaseOrder::query()->where('status', PurchaseOrder::CONCEPT)->where('origin', PurchaseOrder::PROPOSAL)->orderBy('created_at')->lockForUpdate()->get() as $order) {
                 if (isset($existing[$order->supplier_id]) || ! isset($plans[$order->supplier_id])) {
                     $order->delete();
                     $outcome['removed']++;

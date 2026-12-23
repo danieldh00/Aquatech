@@ -339,6 +339,7 @@ async function finish(): Promise<void> {
       enqueueWork(userId(), {
         kind: 'pick', clientId, orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
         shipmentCount: current.shipment_count, backorder: backorderChoices.value, queuedAt: new Date().toISOString(),
+        ...(goReference.value ? { trackingCode: goReference.value } : {}),
       })
       pickKey = null
       refreshQueue()

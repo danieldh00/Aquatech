@@ -14,7 +14,8 @@ use Illuminate\Container\Attributes\Bind;
 interface ShipmentStock
 {
     /**
-     * On hand in whole base units and the warehouse location per article; unknown articles are left out. A composed
+     * On hand in whole base units and the warehouse location per article; unknown articles are left out and
+     * an article whose stock is not kept always has enough. A composed
      * product (Melding: TAK-0373) also has its `parts`: the quantity per piece and the stock of each part, both in
      * ten-thousandths, and where it lies.
      *

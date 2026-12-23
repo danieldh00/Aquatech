@@ -28,6 +28,9 @@ final class DpdClient
 
     private const int TIMEOUT_SECONDS = 20;
 
+    /** The longest a label can take: log in and store, and both once more after an expired token. */
+    public const int MAX_SECONDS = 4 * self::TIMEOUT_SECONDS;
+
     /** Heaviest parcel DPD takes, in decagram (31.5 kg). */
     public const int MAX_WEIGHT_DECAGRAM = 3150;
 

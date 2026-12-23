@@ -27,6 +27,9 @@ final class ShippingLabels
     /** A parked label that still cannot be stored is removed after this many days (it holds an address). */
     private const int KEPT_DAYS = 7;
 
+    /** Longer than DPD can take, so a second tap never orders a second parcel while the first still runs. */
+    public const int LOCK_SECONDS = DpdClient::MAX_SECONDS + 40;
+
     public function __construct(
         private readonly DpdSettings $settings,
         private readonly DpdClient $dpd,
@@ -67,7 +70,7 @@ final class ShippingLabels
         if (! $this->settings->ready()) {
             throw new ShipmentRefused(409, 'label_not_configured');
         }
-        $lock = Cache::lock('orderpick_label:'.$shipment->id, 60);
+        $lock = Cache::lock('orderpick_label:'.$shipment->id, self::LOCK_SECONDS);
         if (! $lock->get()) {
             throw new ShipmentRefused(409, 'label_busy');
         }
@@ -240,10 +243,7 @@ final class ShippingLabels
                 $articleIds[] = $line->articleId;
             }
         }
-        $weights = [];
-        foreach ($this->articles->orderable(ids: $articleIds) as $article) {
-            $weights[$article['id']] = $article['weight_grams'] ?? 0;
-        }
+        $weights = $this->articles->weights($articleIds);
         $grams = 0;
         foreach ($order->lines as $line) {
             if ($line->articleId !== null && isset($pieces[$line->id])) {

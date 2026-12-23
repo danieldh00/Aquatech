@@ -81,7 +81,8 @@ function proposals(names: string[], group: Article | null | undefined, attribute
 function start(): void {
   const proposed = proposals(props.articles.map((article) => article.name), props.fixedGroup, props.fixedGroup?.options?.[0]?.name ?? 'Variant')
   rows.value = props.articles.map((article, index) => ({ ...article, variant: proposed[index] ?? article.name, proposal: proposed[index] ?? article.name }))
-  mode.value = props.fixedGroup ? 'existing' : 'new'
+  // A new main product is made by merging, which needs the full right; linking to an existing one does not.
+  mode.value = props.fixedGroup || !can('artikelen.volledig') ? 'existing' : 'new'
   newName.value = ''
   newCode.value = proposeGroupCode(props.articles.map((article) => article.code))
   existing.value = null
@@ -192,7 +193,10 @@ async function confirm(): Promise<void> {
       <p>{{ fixedGroup.code }} {{ fixedGroup.name }}</p>
     </template>
     <template v-else>
-      <div class="modes">
+      <div
+        v-if="can('artikelen.volledig')"
+        class="modes"
+      >
         <label><input
           v-model="mode"
           type="radio"
@@ -345,7 +349,7 @@ async function confirm(): Promise<void> {
       :exclude-ids="excluded"
       @pick="add"
     />
-    <template v-if="fixedGroup">
+    <template v-if="fixedGroup && can('artikelen.volledig')">
       <p class="hint">
         Staan de subartikelen onder een ander hoofdartikel? Kies dat hoofdartikel: al zijn subartikelen komen hieronder en het andere hoofdartikel wordt gearchiveerd.
       </p>

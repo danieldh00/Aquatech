@@ -29,6 +29,8 @@ const previewSchema = z.object({
   changing: z.int(),
   skipped: z.int(),
   unknown: z.int(),
+  /** Mark of the prices shown; sent along with the change, which is refused when they changed meanwhile. */
+  basis: z.string(),
   rows: z.array(z.object({ id: z.guid(), code: z.string(), name: z.string(), before: valuesSchema, after: valuesSchema, skip: z.nullable(z.string()) })),
   cost_effective_on: z.nullable(z.string()),
   scheduled: z.boolean(),
@@ -51,6 +53,6 @@ export function previewBulkPrices(ids: readonly string[], changes: BulkPriceChan
   return client.request('/api/articles/bulk-prices/preview', { method: 'POST', body: { ids, ...changes, ...effective(costEffectiveOn) }, schema: previewSchema })
 }
 
-export function applyBulkPrices(ids: readonly string[], changes: BulkPriceChanges, costEffectiveOn = '', client: ApiClient = api): Promise<BulkPriceApplied> {
-  return client.request('/api/articles/bulk-prices', { method: 'POST', body: { ids, ...changes, ...effective(costEffectiveOn) }, schema: appliedSchema })
+export function applyBulkPrices(ids: readonly string[], changes: BulkPriceChanges, costEffectiveOn: string, basis: string, client: ApiClient = api): Promise<BulkPriceApplied> {
+  return client.request('/api/articles/bulk-prices', { method: 'POST', body: { ids, ...changes, ...effective(costEffectiveOn), basis }, schema: appliedSchema })
 }

@@ -369,6 +369,13 @@ onBeforeUnmount(() => { camera.stop() })
             />
           </div>
           <p
+            v-if="camera.error.value"
+            class="op-scan-result op-scan-result--wrong"
+            role="alert"
+          >
+            {{ camera.error.value }}
+          </p>
+          <p
             v-if="feedback"
             class="op-scan-result"
             :class="feedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"

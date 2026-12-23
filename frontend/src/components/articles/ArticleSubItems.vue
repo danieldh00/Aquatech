@@ -75,8 +75,8 @@ async function saveOrder(next: SubRow[]): Promise<void> {
 async function detach(row: SubRow): Promise<void> {
   listError.value = null
   try {
-    emit('saved', await regroupSubItem(row.id, null))
-    // The answer is the loose article; the group is read again for its new list.
+    // The answer is the loose article, not the group: the screen would show that article under the address of the group.
+    await regroupSubItem(row.id, null)
     emit('saved', await fetchArticle(props.group.id))
   } catch (caught) {
     listError.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'

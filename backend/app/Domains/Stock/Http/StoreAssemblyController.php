@@ -22,11 +22,13 @@ final class StoreAssemblyController
         $actor = $request->user();
         $found = StockArticle::findOrFail($articles, $article);
         try {
-            $ledger->assemble($found, $request->quantity(), $request->note(), $actor);
+            $made = $ledger->assemble($found, $request->quantity(), $request->note(), $actor, $request->clientId());
         } catch (StockException $error) {
             throw ValidationException::withMessages(['quantity' => [$error->getMessage()]]);
         }
-        $audit->record('stock.assembled', $actor->id, ['article' => $found['code'], 'quantity' => Quantity::format($request->quantity())]);
+        if ($made) {
+            $audit->record('stock.assembled', $actor->id, ['article' => $found['code'], 'quantity' => Quantity::format($request->quantity())]);
+        }
 
         return new Response(status: 204);
     }

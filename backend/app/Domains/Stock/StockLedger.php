@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
  */
 final class StockLedger
 {
+    private const string MANUAL_SOURCE = 'handmatig';
+
     public function __construct(
         private readonly ArticleDirectory $articles,
         private readonly CostLayers $layers,
@@ -58,6 +60,7 @@ final class StockLedger
         $actor = $actorId === null ? null : User::query()->find($actorId);
         $articles = $this->articles->byIds(array_map(static fn (array $line): string => $line['article_id'], $lines));
         DB::transaction(function () use ($lines, $source, $actor, $articles): void {
+            $this->lockArticles(array_keys($articles));
             foreach ($lines as $line) {
                 $article = $articles[$line['article_id']] ?? null;
                 if ($article === null) {
@@ -183,13 +186,18 @@ final class StockLedger
      *
      * @param  ArticleBrief  $article
      * @param  int  $quantity  in ten-thousandths, not zero
+     * @param  string|null  $clientId  key of one filled-in form: the same key again books nothing (false)
      *
      * @throws StockException
      */
-    public function assemble(array $article, int $quantity, string $note, ?User $actor): void
+    public function assemble(array $article, int $quantity, string $note, ?User $actor, ?string $clientId = null): bool
     {
-        DB::transaction(function () use ($article, $quantity, $note, $actor): void {
+        return DB::transaction(function () use ($article, $quantity, $note, $actor, $clientId): bool {
             $this->lockArticles([$article['id']]);
+            if ($this->bookedBefore($article['id'], $clientId) !== null) {
+                return false;
+            }
+            $source = self::manualSource($clientId);
             $parts = $this->compositions->stockPartsOf([$article['id']])[$article['id']] ?? [];
             if ($parts === []) {
                 throw new StockException(StockText::get('assemble_not_composed'));
@@ -205,7 +213,9 @@ final class StockLedger
                     ]));
                 }
             }
-            $quantity > 0 ? $this->make($article, $quantity, 'handmatig', $note, $actor) : $this->takeApart($article, -$quantity, $parts, $note, $actor);
+            $quantity > 0 ? $this->make($article, $quantity, $source, $note, $actor) : $this->takeApart($article, -$quantity, $parts, $source, $note, $actor);
+
+            return true;
         });
     }
 
@@ -243,10 +253,10 @@ final class StockLedger
      *
      * @throws StockException
      */
-    private function takeApart(array $article, int $quantity, array $parts, string $note, ?User $actor): void
+    private function takeApart(array $article, int $quantity, array $parts, string $source, string $note, ?User $actor): void
     {
         $text = self::assemblyNote(self::dutch($quantity).' × '.$article['code'].' uit elkaar gehaald', $note);
-        $value = $this->layers->valueTaken($this->bookFor($article, -$quantity, StockMovement::ASSEMBLY, 'handmatig', $text, $actor));
+        $value = $this->layers->valueTaken($this->bookFor($article, -$quantity, StockMovement::ASSEMBLY, $source, $text, $actor));
         $briefs = $this->briefsOf($parts);
         $current = 0;
         foreach ($briefs as [$part, $perPiece]) {
@@ -254,7 +264,7 @@ final class StockLedger
         }
         foreach ($briefs as [$part, $perPiece]) {
             $unit = $value === null || $current <= 0 || $part['cost_price_cents'] === null ? false : (int) round($part['cost_price_cents'] * $value / $current);
-            $this->bookFor($part, self::times($quantity, $perPiece), StockMovement::ASSEMBLY, 'handmatig', $text, $actor, $unit);
+            $this->bookFor($part, self::times($quantity, $perPiece), StockMovement::ASSEMBLY, $source, $text, $actor, $unit);
         }
     }
 
@@ -295,6 +305,37 @@ final class StockLedger
     private static function assemblyNote(string $what, string $note): string
     {
         return $note === '' ? $what : $what.' — '.$note;
+    }
+
+    /** Source of a booking by hand: `handmatig`, with the key of the form that was filled in behind it. */
+    public static function manualSource(?string $clientId): string
+    {
+        return $clientId === null ? self::MANUAL_SOURCE : self::MANUAL_SOURCE.':'.$clientId;
+    }
+
+    /**
+     * The movement that was already booked by hand for this article under the key (a lost answer, sent again), or null.
+     * Call it while the stock row is locked: that lock also serialises two requests with the same key.
+     */
+    public function bookedBefore(string $articleId, ?string $clientId): ?string
+    {
+        $id = $clientId === null ? null : StockMovement::query()->where('article_id', $articleId)->where('source', self::manualSource($clientId))->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
+    /**
+     * The given articles whose stock is not kept ("Voorraad bijhouden" off): always deliverable, never booked or reserved.
+     * A composed product with parts in stock is not one of them: its parts limit it and leave the stock with it.
+     *
+     * @param  list<string>  $articleIds
+     * @return list<string>
+     */
+    public function untracked(array $articleIds): array
+    {
+        $loose = array_filter($this->articles->byIds($articleIds), static fn (array $article): bool => ! $article['stock_managed']);
+
+        return array_keys(array_diff_key($loose, $this->compositions->stockPartsOf(array_keys($loose))));
     }
 
     /**

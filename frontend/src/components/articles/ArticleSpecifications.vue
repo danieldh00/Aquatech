@@ -8,6 +8,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * Card "Specificaties" of an article (Melding: TAK-0160): the technical attributes of its category. A loose article is
@@ -26,6 +27,7 @@ const notice = ref<string | null>(null)
 const texts = ref<Record<string, string>>({})
 const original = ref<Record<string, string>>({})
 const saving = useSubmit()
+const block = useDirtyBlock('Specificaties', () => texts.value)
 
 const attributes = computed(() => grid.value?.attributes ?? [])
 const groupRow = computed(() => grid.value?.group ?? null)
@@ -55,6 +57,7 @@ function fill(data: SpecGrid): void {
   }
   texts.value = next
   original.value = { ...next }
+  block.markClean()
 }
 
 function key(articleId: string, attributeId: string): string {

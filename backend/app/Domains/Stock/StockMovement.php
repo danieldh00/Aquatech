@@ -57,4 +57,10 @@ final class StockMovement extends Model
     {
         return ['created_at' => 'immutable_datetime'];
     }
+
+    /** The source as people read it: without the key that keeps a repeated booking from counting twice. */
+    public function shownSource(): string
+    {
+        return (string) preg_replace('/^(handmatig|bulk-boeken):.+$/', '$1', $this->source);
+    }
 }

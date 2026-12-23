@@ -209,6 +209,11 @@ interface SupplierForm {
   contacts: ContactRow[]
 }
 
+/** A contact row nothing was typed in; it is left out when saving. */
+function isEmptyContact(contact: ContactRow): boolean {
+  return [contact.name, contact.email, contact.phone, contact.mobile].every((text) => text.trim() === '')
+}
+
 function emptyForm(): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, ''])) as Record<TextKey, string>
   text.country = 'Nederland'
@@ -386,6 +391,9 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   for (const field of TEXT_FIELDS) {
     if (REQUIRED_FIELDS.includes(field.key) && current.text[field.key].trim() === '') errors[field.key] = 'Dit veld is verplicht.'
   }
+  current.contacts.forEach((contact, index) => {
+    if (contact.name.trim() === '' && !isEmptyContact(contact)) errors[`contacts.${String(index)}.name`] = 'Vul de naam in, of haal deze contactpersoon weg.'
+  })
   localErrors.value = errors
   if (Object.keys(errors).length > 0) return null
 
@@ -405,7 +413,7 @@ function inputOf(current: SupplierForm): SupplierInput | null {
     transport_days: transportDays,
     incoterm: current.incoterm === '' ? null : current.incoterm,
     contacts: current.contacts
-      .filter((contact) => contact.name.trim() !== '')
+      .filter((contact) => !isEmptyContact(contact))
       .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone), mobile: emptyToNull(contact.mobile) })),
   }
 }
@@ -800,13 +808,15 @@ async function onDelete(): Promise<void> {
               class="contact"
             >
               <UiField
-                v-slot="{ id, describedBy }"
+                v-slot="{ id, describedBy, invalid }"
                 label="Naam"
+                :error="localErrors[`contacts.${index}.name`]"
               >
                 <UiInput
                   :id="id"
                   v-model="contact.name"
                   :described-by="describedBy"
+                  :invalid="invalid"
                   autocomplete="off"
                 />
               </UiField>

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Stock;
 
+use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\OrderStock;
@@ -22,6 +23,7 @@ final class StockOrderStock implements OrderStock
         private readonly StockDirectory $stock,
         private readonly Tenancy $tenancy,
         private readonly Compositions $compositions,
+        private readonly ArticleDirectory $articles,
     ) {}
 
     /**
@@ -31,10 +33,7 @@ final class StockOrderStock implements OrderStock
      */
     public function reserve(WebOrder $order, array $lines): void
     {
-        $wanted = [];
-        foreach ($lines as $line) {
-            $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['qty'];
-        }
+        $wanted = $this->perArticle(array_map(static fn (array $line): array => [$line['article_id'], $line['qty']], $lines));
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
         $given = $this->stock->budget(array_keys($wanted))->takeAll($wanted);
         $short = array_keys(array_filter($wanted, static fn (int $qty, string $articleId): bool => $qty > ($given[$articleId] ?? 0), ARRAY_FILTER_USE_BOTH));
@@ -46,13 +45,7 @@ final class StockOrderStock implements OrderStock
 
     public function reserveAvailable(WebOrder $order, array $lines): array
     {
-        $wanted = [];
-        foreach ($lines as $line) {
-            $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['qty'];
-        }
-        if ($wanted === []) {
-            return [];
-        }
+        $wanted = $this->perArticle(array_map(static fn (array $line): array => [$line['article_id'], $line['qty']], $lines));
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
         $given = $this->stock->budget(array_keys($wanted))->takeAll($wanted);
         $composed = $this->compositions->stockPartsOf(array_keys($wanted));
@@ -74,10 +67,7 @@ final class StockOrderStock implements OrderStock
 
     public function issueFractions(WebOrder $order, array $lines): void
     {
-        $wanted = [];
-        foreach ($lines as $line) {
-            $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['hundredths'];
-        }
+        $wanted = $this->perArticle(array_map(static fn (array $line): array => [$line['article_id'], $line['hundredths']], $lines));
         // Making pieces books their parts too: lock those rows in a fixed order.
         $this->ledger->lockArticles(array_keys($this->compositions->stockPartsOf(array_keys($wanted))));
         foreach ($wanted as $articleId => $hundredths) {
@@ -103,9 +93,34 @@ final class StockOrderStock implements OrderStock
             $article = $row->getAttribute('article_id');
             $moved = is_numeric($sum) ? Quantity::parse((string) $sum) : 0;
             if ($moved < 0 && is_string($article)) {
-                $this->ledger->book($article, -$moved, StockMovement::RETURN, self::fractionSource($order), 'Order geannuleerd '.$order->number, null);
+                $this->takeBack($article, -$moved, $order);
             }
         }
+    }
+
+    /** Books what left for the order back in, also when the article was archived meanwhile: cancelling must stay possible. */
+    private function takeBack(string $articleId, int $quantity, WebOrder $order): void
+    {
+        $article = $this->articles->find($articleId);
+        if ($article !== null) {
+            DB::transaction(fn (): string => $this->ledger->bookFor([...$article, 'archived' => false], $quantity, StockMovement::RETURN, self::fractionSource($order), 'Order geannuleerd '.$order->number, null));
+        }
+    }
+
+    /**
+     * The total per article, without the articles whose stock is not kept: those are never short, reserved or booked.
+     *
+     * @param  list<array{string, int}>  $quantities  article id and quantity
+     * @return array<string, int>
+     */
+    private function perArticle(array $quantities): array
+    {
+        $totals = [];
+        foreach ($quantities as [$articleId, $quantity]) {
+            $totals[$articleId] = ($totals[$articleId] ?? 0) + $quantity;
+        }
+
+        return array_diff_key($totals, array_flip($this->ledger->untracked(array_keys($totals))));
     }
 
     public function issuedFractions(array $orderNumbers): array

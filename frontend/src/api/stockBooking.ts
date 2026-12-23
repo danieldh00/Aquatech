@@ -64,22 +64,18 @@ export interface BookRowInput {
   cost_price: string
 }
 
-function filterQuery(filter: BookFilter): string {
-  const params = new URLSearchParams()
-  for (const category of filter.categories) params.append('categories[]', category)
-  if (filter.supplier !== '') params.set('supplier', filter.supplier)
-  for (const article of filter.articles) params.append('articles[]', article)
-  const query = params.toString()
-  return query === '' ? '' : `?${query}`
+/** The filter as a body: a selection of hundreds of articles does not fit in an address. */
+function filterBody(filter: BookFilter): Record<string, unknown> {
+  return { categories: filter.categories, supplier: filter.supplier === '' ? null : filter.supplier, articles: filter.articles }
 }
 
 export async function fetchBookLines(filter: BookFilter, client: ApiClient = api, signal?: AbortSignal): Promise<BookLine[]> {
-  return (await client.request(`/api/stock/book-lines${filterQuery(filter)}`, { schema: bookLinesSchema, signal })).data
+  return (await client.request('/api/stock/book-lines', { method: 'POST', body: filterBody(filter), schema: bookLinesSchema, signal })).data
 }
 
 /** The Excel file of exactly the listed articles; filled in it is the import. */
 export function downloadBookSheet(filter: BookFilter, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
-  return client.download(`/api/stock/book-sheet${filterQuery(filter)}`)
+  return client.download('/api/stock/book-sheet', undefined, 'POST', undefined, filterBody(filter))
 }
 
 function options(input: BookOptions, apply: boolean, skipErrors: boolean): Record<string, unknown> {

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 import { formatCents } from '@/utils/money'
@@ -41,12 +42,16 @@ function makeRouter() {
 }
 
 describe('Zendingen', () => {
+  let restoreDialog: () => void
+
   beforeEach(async () => {
+    restoreDialog = stubDialogMethods()
     resetSessionForTests()
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
   })
 
   afterEach(() => {
+    restoreDialog()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
@@ -207,5 +212,66 @@ describe('Zendingen', () => {
     await flushPromises()
     const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
     expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ expected_weight_kg: 24000 })
+  })
+
+  /** Opens the shipment with one booked and one invoiced transport order, and keeps the request bodies. */
+  async function open(shown: Record<string, unknown>, routes: Record<string, [number, unknown]> = {}) {
+    const calls = stubFetch({ [`GET /api/purchasing/shipments/${shipmentId}`]: [200, shown], 'GET /api/suppliers?page=1&per_page=200': [200, carriers], ...routes })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}`)
+    const wrapper = mount(VerzendingView, { attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
+    const press = async (label: string): Promise<void> => {
+      await wrapper.findAll('button').find((button) => button.text() === label)?.trigger('click')
+      await flushPromises()
+    }
+    const lastBody = (): unknown => JSON.parse(fetchSpy.mock.calls.filter(([, init]) => init?.method !== undefined && init.method !== 'GET').pop()?.[1]?.body as string)
+    /** The last field with this label: the legs come after the form of the shipment. */
+    const field = (label: string) => {
+      const found = wrapper.findAll('label').filter((candidate) => candidate.text().startsWith(label)).pop()
+      return wrapper.get<HTMLInputElement>(`[id="${found?.attributes('for') ?? ''}"]`)
+    }
+    return { wrapper, router, calls, press, lastBody, field }
+  }
+
+  it('saves the shown invoice amount again and hides cancelling for an order booked at GO! (TAK-0388)', async () => {
+    const invoiced = { ...detail, transport_orders: [{ ...transportOrder, status: 'gefactureerd', invoiced_cents: 260000, carrier_booked: true, carrier_cancellable: true }] }
+    const { wrapper, press, lastBody } = await open(invoiced, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, invoiced] })
+    await press('Factuurbedrag opslaan')
+    expect(lastBody()).toEqual({ invoiced_cents: 260000 })
+    expect(wrapper.text()).toContain('annuleren kan onder Zendingseenheden')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren')).toBe(false)
+  })
+
+  it('closes an order GO! no longer cancels after a phone call (TAK-0388)', async () => {
+    const late = { ...detail, transport_orders: [{ ...transportOrder, carrier_booked: true, carrier_cancellable: false }] }
+    const { press, lastBody } = await open(late, { [`PUT /api/purchasing/transport-orders/${transportOrder.id}`]: [200, late] })
+    await press('GO! gebeld, geannuleerd')
+    expect(lastBody()).toEqual({ status: 'geannuleerd', carrier_called: true })
+  })
+
+  it('names the shipments whose freight was spread along (TAK-0388)', async () => {
+    const ready = { ...detail, freight: { ...freight, total_cents: 80000, received_layers: 1 } }
+    const { wrapper, press } = await open(ready, { [`POST /api/purchasing/shipments/${shipmentId}/apply-freight`]: [200, { ...ready, applied: { layers: 1, amount_cents: 180000, with_shipments: ['ZD2026-0002'] } }] })
+    await press('Vracht verdelen over ontvangen goederen')
+    expect(wrapper.text()).toContain('samen met de vracht van ZD2026-0002')
+  })
+
+  it('keeps the average transit time and typed legs through other actions on the page (TAK-0388)', async () => {
+    const average = { ...detail, legs: [], documents: [], route_average: { count: 3, average_transit_days: 32, average_deviation_days: 1.5 } }
+    const { wrapper, router, press, lastBody, field } = await open(average, { [`PUT /api/purchasing/shipments/${shipmentId}`]: [200, { ...average, transit_days: 32 }] })
+    await press('Etappe toevoegen')
+    await field('Laadhaven').setValue('Shanghai')
+    await press('Gemiddelde als transittijd overnemen')
+    expect(field('Transporttijd').element.value).toBe('32')
+    await press('Opslaan')
+    expect(lastBody()).toMatchObject({ transit_days: 32 })
+    expect(wrapper.findAll('input').some((input) => input.element.value === 'Shanghai')).toBe(true)
+
+    void router.push('/zendingen')
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe(shipmentId)
+    expect(document.body.textContent).toContain('niet-opgeslagen wijzigingen in: Etappes.')
   })
 })
