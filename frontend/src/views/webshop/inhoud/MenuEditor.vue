@@ -38,6 +38,7 @@ function load(): void {
 /** Only a changed menu on the server replaces the tree; saving another part or a new picture keeps the edits. */
 watch(() => JSON.stringify(props.view.menu), load)
 
+// The form is inert during a request: what is typed then would be lost or count as saved.
 const actions = usePartActions({
   part: () => 'menu',
   save: () => saveMenu(forServer(roots.value)),
@@ -98,7 +99,10 @@ function uploadFailed(message: string): void {
 </script>
 
 <template>
-  <div class="sc-form">
+  <div
+    class="sc-form"
+    :inert="actions.busy.value"
+  >
     <p class="sc-muted sc-small">
       Pas hier de indeling van het menu en de categoriepagina's aan. De koppen (Beregening, Pomp &amp; techniek, …) kun je hernoemen; daaronder maak je zelf categorieën en subcategorieën. Wijzigingen blijven een concept totdat je op <b>Publiceren</b> klikt.
     </p>

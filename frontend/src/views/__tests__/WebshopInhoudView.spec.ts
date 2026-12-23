@@ -193,6 +193,7 @@ describe('WebshopInhoudView', () => {
 
     await tab('Menu')?.trigger('click')
     await save()?.trigger('click')
+    expect(wrapper.get('div.sc-form').attributes('inert')).toBeDefined()
     await flushPromises()
     await tab('Startpagina en gegevens')?.trigger('click')
     expect(heroInput?.isVisible()).toBe(true)

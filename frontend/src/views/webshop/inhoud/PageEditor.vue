@@ -56,6 +56,7 @@ load()
 const slugLocked = computed(() => !props.isNew || props.slug === 'over-ons' || props.view.defaults.legal[props.slug] !== undefined)
 const choices = computed(() => categoryChoices(props.view))
 
+// The form is inert during a request: what is typed then would be lost or count as saved.
 const actions = usePartActions({
   part: () => `page:${currentSlug()}`,
   save: async () => {
@@ -183,6 +184,7 @@ function removeFaq(block: PageBlock, index: number): void {
 <template>
   <form
     class="sc-form"
+    :inert="actions.busy.value"
     autocomplete="off"
     @submit.prevent
   >

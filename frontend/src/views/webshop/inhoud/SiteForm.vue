@@ -38,6 +38,7 @@ function load(): void {
 /** Only a changed site on the server replaces the form; saving another part or a new picture keeps the edits. */
 watch(() => JSON.stringify(props.view.site), load)
 
+// The form is inert during a request: what is typed then would be lost or count as saved.
 const actions = usePartActions({
   part: () => 'site',
   save: () => saveSite(JSON.parse(JSON.stringify(site.value)) as Record<string, unknown>),
@@ -67,6 +68,7 @@ function uploadFailed(message: string): void {
 <template>
   <form
     class="sc-form"
+    :inert="actions.busy.value"
     autocomplete="off"
     @submit.prevent
   >
