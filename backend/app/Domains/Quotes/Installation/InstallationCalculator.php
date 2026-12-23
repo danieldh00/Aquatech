@@ -92,6 +92,7 @@ final class InstallationCalculator
         $workMinutes = TravelCosts::workMinutes($settings['day_hours_hundredths'] * 60, $minutes, $settings['travel_in_day']);
         // The price counts all hours; only the planning leaves the time in the workshop out.
         $onsite = max(0, $expected - ($block['workshop_minutes_hundredths'] ?? 0));
+        $allInWorkshop = $onsite === 0 && $expected > 0;
         $plan = static fn (int $people, ?int $days, ?int $vans, ?int $work = null): array => TravelCosts::plan($work ?? $expected, $people, $days, $vans, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $hourRate);
         $planned = $plan($installers, $travel['days'], $travel['vans']);
         $amount = $travel['mode'] === 'niet' ? 0 : $planned['total_cents'];
@@ -132,7 +133,7 @@ final class InstallationCalculator
             ],
             'own_crew_result' => [...$crew, 'price_cents' => $labour + $amount, 'margin_cents' => $labour + $amount - $crew['cost_cents']],
             'crew_prices' => $crewPrices,
-            'planning' => self::planning($onsite, $installers, $travel['days'] ?? $plan($installers, null, null, $onsite)['days'], $minutes),
+            'planning' => self::planning($onsite, $installers, $allInWorkshop ? 0 : $travel['days'] ?? $plan($installers, null, null, $onsite)['days'], $minutes),
         ]];
     }
 

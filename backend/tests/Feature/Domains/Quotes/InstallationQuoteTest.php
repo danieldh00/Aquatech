@@ -283,7 +283,7 @@ final class InstallationQuoteTest extends TestCase
         $this->assertStringNotContainsString('prefab', $public);
 
         // More than the expected time is allowed, a client that does not know the field keeps it, and a copy has it too.
-        $this->postJson('/api/quotes/preview', $draft(66000, false))->assertOk()->assertJsonPath('installation.result.planning.onsite_minutes_hundredths', 0);
+        $this->postJson('/api/quotes/preview', $draft(66000, false))->assertOk()->assertJsonPath('installation.result.planning.onsite_minutes_hundredths', 0)->assertJsonPath('installation.result.planning.travel_minutes_hundredths', 0);
         $unaware = $draft(null, true);
         unset($unaware['installation']['workshop_minutes_hundredths']);
         $this->putJson('/api/quotes/'.$id, $unaware)->assertOk()->assertJsonPath('installation.workshop_minutes_hundredths', 18000);
