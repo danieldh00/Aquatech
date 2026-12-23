@@ -390,6 +390,14 @@
   text-transform: uppercase;
 }
 
+.qt-doc-content {
+  display: block;
+  padding-left: 12px;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
 .qt-doc-note {
   margin: 0;
   color: var(--color-text-muted);

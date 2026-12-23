@@ -1,0 +1,84 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { ApiError } from '@/api/errors'
+import type { PublicQuote, PublicQuotePreview, QuoteSource } from '@/api/quotes'
+
+import OpenbareOfferteView from '../OpenbareOfferteView.vue'
+
+const line = {
+  section: 'post', section_label: 'Installatieposten', code: null, quantity: '1', unit: null, unit_price_cents: 10000, amount_cents: 10000, vat_rate: 21, contents: [],
+}
+const quote: PublicQuote = {
+  number: 'O2026-0001', kind: 'installatie', title: 'Beregening', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: null, expired: false,
+  language: 'nl', company: { name: 'AquaTech Service', address: null, email: null, phone: null, website: null, kvk: null, vat_number: null, iban: null },
+  customer: { name: 'Jan Tuin' }, delivery_address: 'Dorpsstraat 1', intro: null, terms: null, layout: 'totaal',
+  lines: [
+    { ...line, key: 'k1', description: 'Pomp plaatsen', optional: false, selected: true, unit_price_cents: null, amount_cents: null, contents: [{ quantity: '1', unit: 'st', name: 'Pomp 230V' }, { quantity: '2.5', unit: 'm', name: 'Leiding' }] },
+    { ...line, key: 'k2', description: 'Regensensor', optional: true, selected: false },
+    { ...line, key: 'k3', description: 'Extra zone', optional: true, selected: false },
+  ],
+  sections: [], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100,
+  vat: [], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
+}
+
+function preview(total: number): PublicQuotePreview {
+  return { subtotal_cents: 0, discount_total_cents: 0, excl_cents: 0, vat_cents: 0, total_cents: total, vat: [], sections: [], deposit_amount_cents: 0, lines: [{ amount_cents: null }] } as PublicQuotePreview
+}
+
+describe('OpenbareOfferteView: what the customer reads and signs', () => {
+  let answers: { resolve: (value: PublicQuotePreview) => void; reject: (reason: unknown) => void }[] = []
+  let wrapper: VueWrapper
+
+  beforeEach(async () => {
+    answers = []
+    const source: QuoteSource = {
+      load: () => Promise.resolve(structuredClone(quote)),
+      preview: () => new Promise((resolve, reject) => { answers.push({ resolve, reject }) }),
+      respond: () => Promise.reject(new Error('not expected')),
+      pdf: () => Promise.reject(new Error('not expected')),
+    }
+    wrapper = mount(OpenbareOfferteView, { props: { source } })
+    await flushPromises()
+  })
+
+  afterEach(() => { wrapper.unmount() })
+
+  const agree = () => wrapper.findAll('button').find((button) => button.text() === 'Akkoord geven')
+
+  it('names the work address and the contents of a post, also with only a total', () => {
+    expect(wrapper.text()).toContain('Werkadres: Dorpsstraat 1')
+    expect(wrapper.text()).not.toContain('Afleveradres')
+    expect(wrapper.findAll('.qt-doc-content').map((row) => row.text())).toEqual(['1 st Pomp 230V', '2,5 m Leiding'])
+  })
+
+  it('keeps the total of the last choice when an older answer comes in later, and waits with signing (TAK-0383)', async () => {
+    const boxes = wrapper.findAll('.qt-doc-option input')
+    await boxes[0]?.setValue(true)
+    await boxes[1]?.setValue(true)
+    expect(answers).toHaveLength(2)
+    expect(agree()?.attributes('disabled')).toBeDefined()
+
+    answers[1]?.resolve(preview(36300))
+    await flushPromises()
+    answers[0]?.resolve(preview(24200))
+    await flushPromises()
+    expect(wrapper.text()).toContain('363,00')
+    expect(wrapper.text()).not.toContain('242,00')
+    expect(agree()?.attributes('disabled')).toBeUndefined()
+  })
+
+  it('never lets the customer sign for an old total when the new one fails, and tries again', async () => {
+    await wrapper.findAll('.qt-doc-option input')[0]?.setValue(true)
+    answers[0]?.reject(new ApiError('HTTP 500', 500, 'Er ging iets mis.'))
+    await flushPromises()
+    expect(agree()?.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('kon niet worden berekend')
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Opnieuw proberen')?.trigger('click')
+    answers[1]?.resolve(preview(24200))
+    await flushPromises()
+    expect(wrapper.text()).toContain('242,00')
+    expect(agree()?.attributes('disabled')).toBeUndefined()
+  })
+})

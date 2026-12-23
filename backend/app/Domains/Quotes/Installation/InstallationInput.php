@@ -12,10 +12,12 @@ use Illuminate\Support\Str;
  * A post from a template with choice fields (Melding: TAK-0367) keeps those fields in `choices` and one entry in `rows` per
  * combination; the chosen articles are ordinary parts that name their row and field, with the quantity per unit.
  *
+ * `show_contents` of a post lets the customer read the articles in it, `hidden` leaves one out (PostContents, Melding: TAK-0410).
+ *
  * @phpstan-type Choice array{key: string, name: string, category_id: string|null, article_ids: list<string>, default_article_id: string|null, quantity_hundredths: int}
  * @phpstan-type Row array{key: string, quantity_hundredths: int}
- * @phpstan-type Part array{key: string, kind: 'artikel'|'kosten'|'arbeid', article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, price_manual: bool, minutes_hundredths: int|null, time_manual: bool, note: string|null, plan_key: string|null, row: string|null, choice: string|null, per_unit_hundredths: int|null}
- * @phpstan-type Post array{kind: 'materiaal_werk'|'werk', situation: string|null, situation_text: string|null, quantity_hundredths: int|null, unit: string|null, unit_minutes_hundredths: int|null, expected_minutes_hundredths: int|null, expected_basis_hundredths: int|null, reason: string|null, amount_cents: int|null, links: list<string>, parts: list<Part>, choices: list<Choice>, time_choice: string|null, rows: list<Row>}
+ * @phpstan-type Part array{key: string, kind: 'artikel'|'kosten'|'arbeid', article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, price_manual: bool, minutes_hundredths: int|null, time_manual: bool, note: string|null, plan_key: string|null, row: string|null, choice: string|null, per_unit_hundredths: int|null, hidden: bool}
+ * @phpstan-type Post array{kind: 'materiaal_werk'|'werk', situation: string|null, situation_text: string|null, quantity_hundredths: int|null, unit: string|null, unit_minutes_hundredths: int|null, expected_minutes_hundredths: int|null, expected_basis_hundredths: int|null, reason: string|null, amount_cents: int|null, links: list<string>, parts: list<Part>, choices: list<Choice>, time_choice: string|null, rows: list<Row>, show_contents: bool}
  * @phpstan-type Travel array{mode: 'verdelen'|'regel'|'niet', km_hundredths: int|null, minutes_hundredths: int|null, manual: bool, installers: int|null, days: int|null, vans: int|null}
  * @phpstan-type Helper array{key: string, name: string, cost_rate_cents: int, tempo_pct: int, days: int|null}
  * @phpstan-type Company array{key: string, name: string, hourly: bool, amount_cents: int, hours_hundredths: int, travel_cents: int}
@@ -78,6 +80,7 @@ final class InstallationInput
             'choices' => $choices,
             'time_choice' => in_array($raw['time_choice'] ?? null, $fields, true) ? $raw['time_choice'] : ($fields[0] ?? null),
             'rows' => $rows,
+            'show_contents' => ($raw['show_contents'] ?? false) === true,
         ];
     }
 
@@ -179,6 +182,7 @@ final class InstallationInput
             'row' => self::text($raw['row'] ?? null, 40),
             'choice' => self::text($raw['choice'] ?? null, 40),
             'per_unit_hundredths' => self::int($raw['per_unit_hundredths'] ?? null, 0, 100_000_000),
+            'hidden' => ($raw['hidden'] ?? false) === true,
         ];
     }
 

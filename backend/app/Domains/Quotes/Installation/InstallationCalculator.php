@@ -150,7 +150,12 @@ final class InstallationCalculator
      */
     public static function isHourLine(array $line): bool
     {
-        return $line['section'] === 'arbeid' && ($line['post'] ?? null) === null && preg_match('/^(uur|uren|u)$/i', trim((string) ($line['unit'] ?? ''))) === 1;
+        return $line['section'] === 'arbeid' && ($line['post'] ?? null) === null && self::isHourUnit((string) ($line['unit'] ?? ''));
+    }
+
+    public static function isHourUnit(string $unit): bool
+    {
+        return preg_match('/^(uur|uren|u)$/i', trim($unit)) === 1;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes\Pdf;
 
 use App\Domains\Invoices\Http\InvoiceData;
+use App\Domains\Quotes\Installation\PostContents;
 use App\Domains\Quotes\LineDiscount;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
@@ -18,6 +19,8 @@ use Carbon\CarbonImmutable;
  * per VAT rate, the deposit, the terms and (after an answer) the evidence with the drawn signature. With the layout
  * "totaal" the fixed lines show no price; only the section totals and the options do. Header and footer come from the
  * shared frame of Beheer > Documentopmaak (`DocumentFrames`).
+ *
+ * @phpstan-import-type Content from PostContents
  */
 final class QuotePdf
 {
@@ -136,7 +139,7 @@ final class QuotePdf
         }
         $this->top = max($recipientTop, $infoTop) + 14;
         if (! $quote->delivery_same && $quote->delivery_address !== null && trim($quote->delivery_address) !== '') {
-            $this->pdf->text($this->t('delivery'), self::LEFT, $this->top, 8, false, self::MUTED);
+            $this->pdf->text($this->t($quote->kind === Quote::INSTALLATION ? 'work_address' : 'delivery'), self::LEFT, $this->top, 8, false, self::MUTED);
             $this->top += 12;
             $this->paragraph($quote->delivery_address, 9.5);
         }
@@ -190,7 +193,9 @@ final class QuotePdf
         }
         $description = $this->pdf->wrap($label, $this->discountColumns ? 175 : 290, 9);
         $height = count($description) * 11.5 + 5;
-        $this->ensure($height, true);
+        // The name keeps the first row of its contents on the same page.
+        $contents = PostContents::of($line->installation, $line->description);
+        $this->ensure($height + ($contents === [] ? 0 : 11), true);
         $color = $line->counts() ? '#1d2733' : self::MUTED;
         foreach ($description as $index => $descriptionLine) {
             $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, false, $color);
@@ -210,7 +215,25 @@ final class QuotePdf
         }
         $this->pdf->text($quote->vatRateOf($line).'%', $at['vat'], $this->top, 9, false, $color, 'right');
         $this->top += $height;
+        $this->contents($contents);
         $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);
+    }
+
+    /**
+     * What is in a post, under its name, when the customer may see it (Melding: TAK-0410).
+     *
+     * @param  list<Content>  $contents
+     */
+    private function contents(array $contents): void
+    {
+        foreach ($contents as $content) {
+            foreach ($this->pdf->wrap(PostContents::text($content), $this->discountColumns ? 165 : 280, 8.5) as $row) {
+                $this->ensure(11, true);
+                $this->pdf->text($row, self::LEFT + 14, $this->top - 2, 8.5, false, self::MUTED);
+                $this->top += 11;
+            }
+        }
+        $this->top += $contents === [] ? 0 : 2;
     }
 
     /**

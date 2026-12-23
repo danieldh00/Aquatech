@@ -7,6 +7,7 @@ use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanDrawing;
 use App\Domains\Planner\PlanSummary;
 use App\Domains\Quotes\Installation\InstallationInput;
+use App\Domains\Quotes\Installation\PostContents;
 
 /**
  * The fields of a quote the API returns (ADR 0070), never the whole model. Quantities as decimal text, money in cents.
@@ -140,6 +141,7 @@ final class QuoteData
 
         return [
             'number' => $quote->number,
+            'kind' => $quote->kind,
             'title' => $quote->title,
             'status' => $quote->status,
             'status_label' => Quote::STATUSES[$quote->status] ?? $quote->status,
@@ -209,6 +211,7 @@ final class QuoteData
             'vat_rate' => $internal ? $line->vat_rate : $quote->vatRateOf($line),
             'optional' => $line->optional,
             'selected' => $line->selected,
+            'contents' => PostContents::of($line->installation, $line->description),
         ];
         if ($internal) {
             $data['note'] = $line->note;

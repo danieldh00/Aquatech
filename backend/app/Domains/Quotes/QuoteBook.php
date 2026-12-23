@@ -7,6 +7,7 @@ use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Quotes\Installation\InstallationCalculator;
 use App\Domains\Quotes\Installation\InstallationInput;
+use App\Domains\Quotes\Installation\PostContents;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -186,6 +187,7 @@ final class QuoteBook
             'deposit_amount_cents' => self::depositAmount($quote),
             'lines' => array_map(static fn (array $line): array => [
                 'amount_cents' => LineDiscount::amount($line),
+                'contents' => PostContents::of(self::lineInstallation($line), $line['description']),
                 ...($quote->kind === Quote::INSTALLATION ? [
                     ...QuoteData::lineWork($line['base_unit_price_cents'], $line['unit_price_cents'], self::lineInstallation($line)),
                     'travel_share_cents' => QuoteData::travelShare($line, $line['base_unit_price_cents']),
@@ -307,7 +309,9 @@ final class QuoteBook
             $lines[] = [$line->line_key, $line->section, $line->code, $line->description, $line->quantity_hundredths, $line->unit,
                 $line->unit_price_cents, $quote->vatRateOf($line), $line->optional, $line->selected,
                 // Only a real discount enters the hash, so a quote without one keeps its version.
-                ...(LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents) ? [$line->discount_type, $line->discount_bp, $line->discount_cents] : [])];
+                ...(LineDiscount::has($line->discount_type, $line->discount_bp, $line->discount_cents) ? [$line->discount_type, $line->discount_bp, $line->discount_cents] : []),
+                // The same for the contents of a post, which the customer only sees when they are shown.
+                ...array_filter([PostContents::of($line->installation, $line->description)])];
         }
 
         return hash('sha256', (string) json_encode([

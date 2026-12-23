@@ -70,7 +70,7 @@ final class InstallationTemplatesController
             'id' => $template['id'], 'name' => $template['name'], 'kind' => $template['kind'], 'unit' => $template['unit'],
             'unit_minutes_hundredths' => $template['unit_minutes_hundredths'], 'unit_amount_cents' => $template['unit_amount_cents'],
             'parts' => array_map(QuoteData::part(...), $template['parts']),
-            'choices' => $template['choices'], 'time_choice' => $template['time_choice'],
+            'choices' => $template['choices'], 'time_choice' => $template['time_choice'], 'show_contents' => $template['show_contents'],
         ], $templates->all()), 'categories' => $this->choices->categories()]))->header('Cache-Control', 'no-store');
     }
 }

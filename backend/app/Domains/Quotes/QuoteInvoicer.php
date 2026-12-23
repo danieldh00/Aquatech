@@ -5,12 +5,15 @@ namespace App\Domains\Quotes;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLifecycle;
+use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\QuoteDeposits;
 use App\Domains\Invoices\QuoteInvoices;
+use App\Domains\Quotes\Installation\PostContents;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\QuoteOrderPlacer;
+use App\Domains\WorkOrders\WorkOrderExtras;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
@@ -85,7 +88,8 @@ final class QuoteInvoicer
         $existing = $this->quoteInvoices->forQuote($quote->id);
         self::refuseSecondFinal($existing);
 
-        return $this->finalDraft($this->book->fresh($quote->id));
+        // The work order still adds its extra work, at most 200 lines and a heading.
+        return $this->finalDraft($this->book->fresh($quote->id), InvoiceBook::MAX_LINES - WorkOrderExtras::MAX_LINES - 1);
     }
 
     /**
@@ -113,16 +117,18 @@ final class QuoteInvoicer
     /**
      * The counting lines of the quote, minus the open deposit (per VAT rate). With sales orders of the quote only the
      * labour is left, minus what an order took over, and the quote discount went to the order (a discounted quote
-     * converts as a whole).
+     * converts as a whole). Under a post come its contents as lines of text, when the customer may see them and they fit.
      *
+     * @param  int  $room  the number of lines that still fits; more would be cut off
      * @return array{draft: Draft, links: Links}
      */
-    private function finalDraft(Quote $full): array
+    private function finalDraft(Quote $full, int $room = InvoiceBook::MAX_LINES): array
     {
         $english = $full->language === 'en';
         $withOrders = $this->orders->hasLiveOrder($full->id);
         $converted = $withOrders ? $this->orders->converted($full->id) : [];
         $lines = [];
+        $contents = [];
         $base = [];
         foreach ($full->lines as $line) {
             if (! $line->counts() || ($withOrders && ! in_array($line->section, ['arbeid', 'post'], true))) {
@@ -138,6 +144,12 @@ final class QuoteInvoicer
                 'quantity_hundredths' => $withOrders ? $quantity : $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->netUnitPriceCents(),
                 'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
             ];
+            foreach (PostContents::of($line->installation, $line->description) as $content) {
+                $contents[array_key_last($lines)][] = [
+                    'description' => InvoiceLine::CONTENTS_PREFIX.PostContents::text($content), 'quantity_hundredths' => 0, 'unit_price_cents' => 0,
+                    'vat_rate' => $rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+                ];
+            }
             $base[$rate] = ($base[$rate] ?? 0) + ($withOrders ? Money::mulDiv($line->amount_cents, $quantity, max(1, $line->quantity_hundredths)) : $line->amount_cents);
         }
         // A quote without orders deducts every open deposit as before; next to orders never more than this invoice holds.
@@ -150,6 +162,9 @@ final class QuoteInvoicer
             // Without a discount the base per rate is the real one: the deduction can then drop the total by exactly the deposit.
             $withOrders || ($full->discount_bp === 0 && $full->discount_cents === 0) ? $base : null,
         );
+        if (count($lines) + count($deductions) + array_sum(array_map(count(...), $contents)) <= $room) {
+            $lines = array_merge(...array_map(static fn (array $line, int $index): array => [$line, ...($contents[$index] ?? [])], $lines, array_keys($lines)));
+        }
         $discount = $withOrders ? ['discount_type' => 'pct', 'discount_bp' => 0, 'discount_cents' => 0, 'discount_note' => null]
             : ['discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents, 'discount_note' => $full->discount_note];
 

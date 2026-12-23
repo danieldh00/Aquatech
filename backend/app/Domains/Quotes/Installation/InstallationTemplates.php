@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Choice from InstallationInput
  * @phpstan-import-type Fact from ArticleFacts
  *
- * @phpstan-type InstallationTemplate array{id: string, name: string, kind: 'materiaal_werk'|'werk', unit: string, unit_minutes_hundredths: int|null, unit_amount_cents: int|null, parts: list<Part>, choices: list<Choice>, time_choice: string|null}
+ * @phpstan-type InstallationTemplate array{id: string, name: string, kind: 'materiaal_werk'|'werk', unit: string, unit_minutes_hundredths: int|null, unit_amount_cents: int|null, parts: list<Part>, choices: list<Choice>, time_choice: string|null, show_contents: bool}
  */
 final class InstallationTemplates
 {
@@ -52,7 +52,7 @@ final class InstallationTemplates
                 $defaults[] = [
                     'id' => $default['id'], 'name' => $default['name'], 'kind' => 'werk', 'unit' => $default['unit'], 'unit_minutes_hundredths' => null, 'unit_amount_cents' => null,
                     'parts' => isset($default['cost']) ? [InstallationInput::part(['key' => 'machine', 'kind' => 'kosten', 'description' => $default['cost'], 'unit' => $default['unit']])] : [],
-                    'choices' => [], 'time_choice' => null,
+                    'choices' => [], 'time_choice' => null, 'show_contents' => false,
                 ];
             }
 
@@ -179,6 +179,7 @@ final class InstallationTemplates
             ], [...$parts, ...$template['parts']]),
             'choices' => $template['choices'],
             'time_choice' => $template['time_choice'],
+            'show_contents' => $template['show_contents'],
             'rows' => $row === null ? [] : [['key' => $row, 'quantity_hundredths' => $quantityHundredths]],
         ]);
     }
@@ -209,6 +210,7 @@ final class InstallationTemplates
             'parts' => array_map(static fn (array $part): array => $part['kind'] === 'artikel' ? [...$part, 'unit_price_cents' => 0, 'price_manual' => false] : $part, array_slice($post['parts'], 0, self::MAX_PARTS)),
             'choices' => $post['choices'],
             'time_choice' => $post['time_choice'],
+            'show_contents' => $post['show_contents'],
         ];
     }
 }

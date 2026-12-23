@@ -52,6 +52,8 @@ export const partSchema = z.object({
   row: z._default(z.nullable(z.string()), null),
   choice: z._default(z.nullable(z.string()), null),
   per_unit_hundredths: z._default(z.nullable(z.int()), null),
+  /** Left out when the customer sees the contents of the post (Melding: TAK-0410). */
+  hidden: z._default(z.boolean(), false),
 })
 export type Part = z.infer<typeof partSchema>
 
@@ -82,6 +84,7 @@ export const postSchema = z.object({
   parts: z.array(partSchema),
   ...choicesShape,
   rows: z._default(z.array(z.object({ key: z.string(), quantity_hundredths: z.int() })), []),
+  show_contents: z._default(z.boolean(), false),
 })
 export type Post = z.infer<typeof postSchema>
 
@@ -103,6 +106,10 @@ export const postCalcSchema = z.object({
 })
 export type PostCalc = z.infer<typeof postCalcSchema>
 
+/** What the customer reads of the contents of a post: never a price or a time. The server decides what is in it. */
+export const postContentSchema = z.object({ quantity: z.string(), unit: z.nullable(z.string()), name: z.string() })
+export type PostContent = z.infer<typeof postContentSchema>
+
 /** What an Installatie quote adds to a line, in the quote and in the preview. */
 export const lineWorkShape = {
   base_unit_price_cents: z.optional(z.int()),
@@ -110,6 +117,7 @@ export const lineWorkShape = {
   time_manual: z.optional(z.boolean()),
   post: z.optional(z.nullable(postSchema)),
   calc: z.optional(z.nullable(postCalcSchema)),
+  contents: z._default(z.array(postContentSchema), []),
 }
 
 export const helperSchema = z.object({ key: z.string(), name: z.string(), cost_rate_cents: sensitiveNumber(), tempo_pct: z.int(), days: z.nullable(z.int()) })

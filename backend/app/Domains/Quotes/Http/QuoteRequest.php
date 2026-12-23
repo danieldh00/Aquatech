@@ -130,7 +130,8 @@ class QuoteRequest extends FormRequest
             'lines.*.price_manual' => ['nullable', 'boolean'],
             'lines.*.minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationInput::MAX_MINUTES],
             'lines.*.time_manual' => ['nullable', 'boolean'],
-            'lines.*.post' => ['nullable', 'array:kind,situation,situation_text,quantity,unit,unit_minutes_hundredths,expected_minutes_hundredths,expected_basis_hundredths,reason,amount_cents,links,parts,choices,time_choice,rows'],
+            'lines.*.post' => ['nullable', 'array:kind,situation,situation_text,quantity,unit,unit_minutes_hundredths,expected_minutes_hundredths,expected_basis_hundredths,reason,amount_cents,links,parts,choices,time_choice,rows,show_contents'],
+            'lines.*.post.show_contents' => ['nullable', 'boolean:strict'],
             'lines.*.post.kind' => ['nullable', Rule::in(['materiaal_werk', 'werk'])],
             'lines.*.post.situation' => ['nullable', Rule::in(array_keys(InstallationInput::SITUATIONS))],
             'lines.*.post.situation_text' => ['nullable', 'string', 'max:300'],
@@ -174,7 +175,7 @@ class QuoteRequest extends FormRequest
     {
         return [
             $list => ['nullable', 'array', 'max:'.$max],
-            $list.'.*' => ['array:key,kind,article_id,code,description,quantity,unit,unit_price_cents,price_manual,minutes_hundredths,time_manual,note,plan_key,row,choice,per_unit_hundredths'],
+            $list.'.*' => ['array:key,kind,article_id,code,description,quantity,unit,unit_price_cents,price_manual,minutes_hundredths,time_manual,note,plan_key,row,choice,per_unit_hundredths,hidden'],
             $list.'.*.key' => ['nullable', 'string', 'max:40'],
             $list.'.*.kind' => ['required', Rule::in(['artikel', 'kosten', 'arbeid'])],
             $list.'.*.article_id' => ['nullable', 'uuid'],
@@ -190,6 +191,7 @@ class QuoteRequest extends FormRequest
             $list.'.*.plan_key' => ['nullable', 'string', 'max:80'],
             $list.'.*.row' => ['nullable', 'string', 'max:40'],
             $list.'.*.choice' => ['nullable', 'string', 'max:40'],
+            $list.'.*.hidden' => ['nullable', 'boolean:strict'],
             $list.'.*.per_unit_hundredths' => ['nullable', 'integer', 'min:0', 'max:100000000'],
         ];
     }

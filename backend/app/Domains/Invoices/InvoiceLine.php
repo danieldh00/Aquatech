@@ -28,6 +28,9 @@ final class InvoiceLine extends Model
 {
     use BelongsToTenant, HasUuids;
 
+    /** What stands before a line of text that says what is in the line above it (Melding: TAK-0410). */
+    public const string CONTENTS_PREFIX = '– ';
+
     public $timestamps = false;
 
     public const array COLUMNS = [
@@ -54,5 +57,11 @@ final class InvoiceLine extends Model
     public function isHeading(): bool
     {
         return $this->quantity_hundredths === 0 && $this->unit_price_cents === 0;
+    }
+
+    /** A line of text under a line, instead of above one: not bold. */
+    public function isContents(): bool
+    {
+        return $this->isHeading() && str_starts_with($this->description, self::CONTENTS_PREFIX);
     }
 }
