@@ -3,18 +3,15 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { formatHundredths, parseHundredths } from '@/api/workorders'
 import { can } from '@/session'
-import { centsToInput, inputToCents } from '@/utils/money'
 
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
+import WorkOrderNumber from './WorkOrderNumber.vue'
 
 /** Block Overige kosten of the work order (Melding: TAK-0353), such as hiring a machine; only for who sees project amounts. */
 const { addOtherCost, otherCostList, removeOtherCost, workOrder } = useWorkOrderEditorContext()
 
 const VAT_OPTIONS = [21, 9, 0].map((rate) => ({ value: String(rate), label: `${String(rate)}% btw` }))
-
-const textOf = (event: Event): string => (event.target as HTMLInputElement).value
 </script>
 
 <template>
@@ -39,18 +36,17 @@ const textOf = (event: Event): string => (event.target as HTMLInputElement).valu
         aria-label="Omschrijving van de kosten"
         placeholder="Omschrijving"
       />
-      <UiInput
-        :model-value="formatHundredths(cost.quantity_hundredths)"
-        inputmode="decimal"
+      <WorkOrderNumber
+        :model-value="cost.quantity_hundredths"
         aria-label="Aantal"
-        @change="cost.quantity_hundredths = Math.max(0, parseHundredths(textOf($event)) ?? cost.quantity_hundredths)"
+        @update:model-value="cost.quantity_hundredths = $event ?? 0"
       />
-      <UiInput
-        :model-value="centsToInput(cost.unit_price_cents)"
-        inputmode="decimal"
+      <WorkOrderNumber
+        :model-value="cost.unit_price_cents"
+        money
         aria-label="Prijs per stuk excl. btw"
         placeholder="Prijs excl."
-        @change="cost.unit_price_cents = inputToCents(textOf($event)) ?? cost.unit_price_cents"
+        @update:model-value="cost.unit_price_cents = $event ?? 0"
       />
       <UiSelect
         :model-value="String(cost.vat_rate)"

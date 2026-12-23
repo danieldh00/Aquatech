@@ -329,6 +329,8 @@ export interface ReceiveLineInput {
   seen: string
 }
 
+const keyHeader = (key: string | undefined): Record<string, string> | undefined => (key === undefined ? undefined : { 'Idempotency-Key': key })
+
 const orderPath = (id: string): string => `/api/purchasing/orders/${encodeURIComponent(id)}`
 
 export function fetchOrders(query: OrderQuery = {}, client: ApiClient = api, signal?: AbortSignal): Promise<OrderPage> {
@@ -339,13 +341,14 @@ export function fetchOrder(id: string, client: ApiClient = api, signal?: AbortSi
   return client.request(orderPath(id), { schema: orderSchema, signal })
 }
 
-export function createOrder(input: OrderInput, client: ApiClient = api): Promise<Order> {
-  return client.request('/api/purchasing/orders', { method: 'POST', body: input, schema: orderSchema })
+/** With `idempotencyKey` a retry after a lost answer gives the first order back instead of making a second one. */
+export function createOrder(input: OrderInput, client: ApiClient = api, idempotencyKey?: string): Promise<Order> {
+  return client.request('/api/purchasing/orders', { method: 'POST', body: input, schema: orderSchema, headers: keyHeader(idempotencyKey) })
 }
 
-/** A receipt without an order: created and booked at once. */
-export function createReceivedOrder(input: OrderInput, client: ApiClient = api): Promise<Order> {
-  return client.request('/api/purchasing/orders/received', { method: 'POST', body: input, schema: orderSchema })
+/** A receipt without an order: created and booked at once. With `idempotencyKey` a retry never books it twice. */
+export function createReceivedOrder(input: OrderInput, client: ApiClient = api, idempotencyKey?: string): Promise<Order> {
+  return client.request('/api/purchasing/orders/received', { method: 'POST', body: input, schema: orderSchema, headers: keyHeader(idempotencyKey) })
 }
 
 export function updateOrder(id: string, input: OrderInput, client: ApiClient = api): Promise<Order> {
@@ -474,16 +477,6 @@ export function applyPriceListFile(supplierId: string, file: File, options: Pric
 /** "2.5" from the API as "2,5" for the screen. */
 export function formatQuantity(quantity: string): string {
   return quantity.replace('.', ',')
-}
-
-/**
- * A typed quantity ("2,5") as the API expects it ("2.5"). Gives undefined for anything that is not a number above 0
- * with at most 4 decimals, so the form can say so. Only reading input, no arithmetic.
- */
-export function inputToQuantity(text: string): string | undefined {
-  const value = text.trim().replace(',', '.')
-  if (!/^\d{1,9}(\.\d{1,4})?$/.test(value)) return undefined
-  return /^0+(\.0+)?$/.test(value) ? undefined : value
 }
 
 const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium' })

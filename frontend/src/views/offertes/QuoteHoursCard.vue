@@ -6,7 +6,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { computed } from 'vue'
 import { centsToInput, formatCents } from '@/utils/money'
-import { formatHours } from './installation-form'
+import { formatHours, numberError } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** The hours of the job at a glance, with the rate and the correction on labour (Melding: TAK-0362). */
@@ -47,26 +47,30 @@ const typedAmounts = computed(() => work.correction.trim() !== '' && lines.value
     </p>
     <UiFormGrid :columns="3">
       <UiField
-        v-slot="{ id, describedBy }"
+        v-slot="{ id, describedBy, invalid }"
         label="Uurtarief hoofdmonteur"
         hint="Alleen intern. Leeg = standaard."
+        :error="numberError(work.hourly_rate)"
       >
         <UiInput
           :id="id"
           v-model="work.hourly_rate"
+          :invalid="invalid"
           inputmode="decimal"
           :placeholder="centsToInput(settings?.hourly_rate_cents)"
           :described-by="describedBy"
         />
       </UiField>
       <UiField
-        v-slot="{ id, describedBy }"
+        v-slot="{ id, describedBy, invalid }"
         label="Correctie op totaal arbeid (%)"
         :hint="typedAmounts ? 'Posten met een aangepast bedrag veranderen niet mee.' : 'Verandert alleen bedragen, geen uren.'"
+        :error="numberError(work.correction, 'correction')"
       >
         <UiInput
           :id="id"
           v-model="work.correction"
+          :invalid="invalid"
           placeholder="0"
           :described-by="describedBy"
         />

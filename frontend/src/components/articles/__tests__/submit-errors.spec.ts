@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { allMessages, inputToInt, inputToLeadRange, leadRangeToInput } from '../submit-errors'
+import { inputToInt } from '@/utils/number-input'
+
+import { allMessages, inputToLeadRange, leadRangeToInput } from '../submit-errors'
 
 describe('allMessages', () => {
   it('lists unique field messages first', () => {

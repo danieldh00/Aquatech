@@ -7,7 +7,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents, numberToInput } from '@/utils/money'
-import { blankPost, type RowForm } from './installation-form'
+import { blankPost, numberError, type RowForm } from './installation-form'
 import { useCombinations } from './useCombinations'
 import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 
@@ -43,13 +43,15 @@ function withoutTime(row: RowForm): boolean {
     :aria-label="`Combinatie ${String(index + 1)}`"
   >
     <UiField
-      v-slot="{ id }"
+      v-slot="{ id, invalid }"
       class="qt-combination__number"
       :label="`Aantal${post.unit ? ` (${post.unit})` : ''}`"
+      :error="numberError(row.quantity)"
     >
       <UiInput
         :id="id"
         :model-value="row.quantity"
+        :invalid="invalid"
         inputmode="decimal"
         :disabled="locked"
         @update:model-value="setQuantity(row, $event)"

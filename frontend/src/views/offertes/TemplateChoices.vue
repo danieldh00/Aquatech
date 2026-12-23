@@ -12,6 +12,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { inputToCents, numberToInput } from '@/utils/money'
+import { UNREADABLE_NUMBER } from '@/utils/number-input'
 
 import ArticlePicker from './ArticlePicker.vue'
 import { newKey } from './installation-form'
@@ -100,13 +101,23 @@ function defaultsOf(choice: Choice): { value: string; label: string }[] {
   return [{ value: '', label: 'Geen' }, ...list]
 }
 
+/** What was typed per choice field while it cannot be read; its quantity is NaN then, which the form around refuses. */
+const unreadable = ref<Record<string, string>>({})
+
 function setQuantity(choice: Choice, text: string): void {
-  choice.quantity_hundredths = inputToCents(text) ?? 0
+  const quantity = inputToCents(text)
+  choice.quantity_hundredths = quantity === undefined ? Number.NaN : (quantity ?? 0)
+  const others = Object.entries(unreadable.value).filter(([key]) => key !== choice.key)
+  unreadable.value = Object.fromEntries(quantity === undefined ? [...others, [choice.key, text]] : others)
 }
 
 /** The time goes to the article itself, so every template and quote sees it. */
 async function saveTime(option: ChoiceOption, text: string): Promise<void> {
-  const minutes = inputToCents(text) ?? null
+  const minutes = inputToCents(text)
+  if (minutes === undefined) {
+    saving.error.value = `${option.code}: ${UNREADABLE_NUMBER}`
+    return
+  }
   if (minutes === null || minutes === option.minutes_hundredths) return
   saved.value = null
   await saving.run(async () => {
@@ -174,12 +185,14 @@ async function saveTime(option: ChoiceOption, text: string): Promise<void> {
       />
     </UiField>
     <UiField
-      v-slot="{ id }"
+      v-slot="{ id, invalid }"
       :label="`Aantal per ${unit}`"
+      :error="unreadable[choice.key] === undefined ? undefined : UNREADABLE_NUMBER"
     >
       <UiInput
         :id="id"
-        :model-value="numberToInput(choice.quantity_hundredths)"
+        :model-value="unreadable[choice.key] ?? numberToInput(choice.quantity_hundredths)"
+        :invalid="invalid"
         inputmode="decimal"
         @change="setQuantity(choice, ($event.target as HTMLInputElement).value)"
       />

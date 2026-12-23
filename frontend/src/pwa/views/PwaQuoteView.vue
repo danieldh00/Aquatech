@@ -25,6 +25,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
+import { inputToPositiveQuantity } from '@/utils/quantity'
 
 import { usePwaActions } from '../in-pwa'
 import { screenAllowed } from '../pwa-screens'
@@ -126,7 +127,10 @@ function onArticleInput(): void {
 /** Adds the article as a material line of 1; the same article again raises its quantity. */
 function addArticle(hit: ArticleHit): void {
   const existing = lines.value.find((line) => line.article_id === hit.id)
-  if (existing !== undefined) existing.quantity = String(Number(existing.quantity) + 1)
+  if (existing !== undefined) {
+    existing.quantity = String(Number(existing.quantity) + 1)
+    unreadable.value.delete(existing)
+  }
   else lines.value.push({ article_id: hit.id, code: hit.code, description: hit.name, quantity: '1', unit: hit.unit, unit_price_cents: hit.unit_price_cents, vat_rate: hit.vat_rate, section: 'materiaal' })
   articleHits.value = []
   articleText.value = ''
@@ -134,16 +138,28 @@ function addArticle(hit: ArticleHit): void {
 
 /** Adds the hours at the hourly rate of the quote settings. */
 function addHours(): void {
-  const value = Number.parseFloat(hours.value.replace(',', '.'))
-  if (settings.value === null || !Number.isFinite(value) || value <= 0) return
-  lines.value.push({ description: 'Arbeid', quantity: String(value), unit: 'uur', unit_price_cents: settings.value.hourly_rate_cents, vat_rate: settings.value.vat_rate, section: 'arbeid' })
+  const value = inputToPositiveQuantity(hours.value)
+  if (value === undefined) {
+    failure.value = 'Vul een aantal uren groter dan 0 in.'
+    return
+  }
+  if (settings.value === null) return
+  failure.value = ''
+  lines.value.push({ description: 'Arbeid', quantity: value, unit: 'uur', unit_price_cents: settings.value.hourly_rate_cents, vat_rate: settings.value.vat_rate, section: 'arbeid' })
   hours.value = ''
 }
 
-function setQuantity(index: number, text: string): void {
-  const line = lines.value[index]
-  const value = Number.parseFloat(text.replace(',', '.'))
-  if (line !== undefined && Number.isFinite(value) && value > 0) line.quantity = String(value)
+/** What was typed at a line whose quantity cannot be read; the concept is not saved while there is one. */
+const unreadable = ref(new Map<DraftLine, string>())
+
+function setQuantity(line: DraftLine, text: string): void {
+  const value = inputToPositiveQuantity(text)
+  if (value === undefined) {
+    unreadable.value.set(line, text)
+    return
+  }
+  unreadable.value.delete(line)
+  line.quantity = value
 }
 
 function removeLine(index: number): void {
@@ -184,6 +200,10 @@ async function save(): Promise<void> {
   if (saving.value) return
   if (customer.value === null || lines.value.length === 0) {
     failure.value = 'Kies een klant en voeg minstens één regel toe.'
+    return
+  }
+  if (lines.value.some((line) => unreadable.value.has(line))) {
+    failure.value = 'Vul bij elke regel een aantal groter dan 0 in.'
     return
   }
   saving.value = true
@@ -344,10 +364,11 @@ onBeforeUnmount(() => {
               </span>
               <input
                 class="pwa-quantity"
-                :value="line.quantity.replace('.', ',')"
+                :value="unreadable.get(line) ?? line.quantity.replace('.', ',')"
+                :aria-invalid="unreadable.has(line) ? 'true' : undefined"
                 inputmode="decimal"
                 :aria-label="`Aantal ${line.description}`"
-                @change="setQuantity(index, ($event.target as HTMLInputElement).value)"
+                @change="setQuantity(line, ($event.target as HTMLInputElement).value)"
               >
               <button
                 type="button"
@@ -487,6 +508,10 @@ onBeforeUnmount(() => {
   text-align: right;
   border: 1px solid var(--color-border);
   border-radius: 6px;
+}
+
+.pwa-quantity[aria-invalid='true'] {
+  border-color: var(--color-danger);
 }
 
 .pwa-remove {

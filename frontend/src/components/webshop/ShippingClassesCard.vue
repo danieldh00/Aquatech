@@ -19,6 +19,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { inputToScaled } from '@/utils/number-input'
 
 /**
  * Shipping classes on Beheer > Webshop > Verzenden (Melding: TAK-0080, ADR 0152): per class a rate and a free-shipping
@@ -72,14 +73,6 @@ const categoryOptions = computed(() => [
 /** A stored limit (grams or mm) as typed kg or cm; empty for null (= no limit). */
 function limitText(value: number | null, divisor: number): string {
   return value === null ? '' : String(value / divisor).replace('.', ',')
-}
-
-/** A typed limit (kg or cm, comma allowed) in grams or mm: null for empty, undefined for unreadable. */
-function limitValue(text: string, factor: number): number | null | undefined {
-  const trimmed = text.trim().replace(',', '.')
-  if (trimmed === '') return null
-  const value = Number(trimmed)
-  return Number.isFinite(value) && value > 0 ? Math.round(value * factor) : undefined
 }
 
 /** Cents as typed euros; empty for null (= never free). */
@@ -166,9 +159,9 @@ async function save(): Promise<void> {
       localError.value = `Vul bij ${row.name.trim() || 'de nieuwe klasse'} een naam, een tarief en geldige bedragen in (bijvoorbeeld 7,40; leeg = nooit gratis).`
       return
     }
-    const maxWeight = limitValue(row.maxKg, 1000)
-    const maxGirth = limitValue(row.maxGirthCm, 10)
-    const maxLength = limitValue(row.maxLengthCm, 10)
+    const maxWeight = inputToScaled(row.maxKg, 1000)
+    const maxGirth = inputToScaled(row.maxGirthCm, 10)
+    const maxLength = inputToScaled(row.maxLengthCm, 10)
     if (maxWeight === undefined || maxGirth === undefined || maxLength === undefined) {
       localError.value = `Vul bij ${row.name.trim()} bij Max gewicht, Max gordelmaat en Max lengte een getal groter dan 0 in, of laat het leeg (geen grens).`
       return

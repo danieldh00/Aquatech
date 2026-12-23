@@ -23,7 +23,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
-import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 
 import WorkOrderArticleSearch from './WorkOrderArticleSearch.vue'
 import './workorders.css'
@@ -69,7 +69,7 @@ function show(next: WorkOrderExtras): void {
     const old = before.get(line.id)
     return [line.id, field(typedNow[line.id], old && text(old), text(line))]
   }))
-  quantities.value = texts(quantities.value, (line) => formatHundredths(line.quantity_hundredths))
+  quantities.value = texts(quantities.value, (line) => numberToInput(line.quantity_hundredths))
   prices.value = texts(prices.value, (line) => centsToInput(line.unit_price_cents))
   // Whatever starts to wait for a decision is ticked, so approving everything is one click.
   ticked.value = new Set(next.data.filter((line) => line.status === 'verstuurd' && (before.get(line.id)?.status !== 'verstuurd' || ticked.value.has(line.id))).map((line) => line.id))

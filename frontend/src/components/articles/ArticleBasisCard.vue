@@ -292,7 +292,7 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Inhoud per eenheid"
-          :error="fieldError('unit_content')"
+          :error="priceErrors.unitContent ?? fieldError('unit_content')"
         >
           <UiInput
             :id="id"

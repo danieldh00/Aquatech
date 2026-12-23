@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatQuantity, inputToQuantity, isNegative, quantityToInput } from '../quantity'
+import { formatQuantity, inputToPositiveQuantity, inputToQuantity, isNegative, quantityToInput } from '../quantity'
 
 describe('formatQuantity', () => {
   it.each([
@@ -26,6 +26,8 @@ describe('inputToQuantity', () => {
     [' 12.50 ', '12.5'],
     ['007', '7'],
     ['0,0001', '0.0001'],
+    ['1.250', '1250'],
+    ['1.250,5', '1250.5'],
   ])('reads %s', (text, expected) => {
     expect(inputToQuantity(text)).toBe(expected)
   })
@@ -39,6 +41,16 @@ describe('inputToQuantity', () => {
   it('only accepts a negative quantity when asked', () => {
     expect(inputToQuantity('-2')).toBeUndefined()
     expect(inputToQuantity('-2,5', true)).toBe('-2.5')
+  })
+})
+
+describe('inputToPositiveQuantity', () => {
+  it('wants a number above 0', () => {
+    expect(inputToPositiveQuantity('1.250')).toBe('1250')
+    expect(inputToPositiveQuantity('2,5')).toBe('2.5')
+    expect(inputToPositiveQuantity('0')).toBeUndefined()
+    expect(inputToPositiveQuantity('')).toBeUndefined()
+    expect(inputToPositiveQuantity('twee')).toBeUndefined()
   })
 })
 

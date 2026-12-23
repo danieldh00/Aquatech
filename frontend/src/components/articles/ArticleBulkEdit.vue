@@ -13,6 +13,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { BULK_PRICE_LABELS, BULK_PRICE_MODES, BULK_PRICE_UNITS, useBulkPriceFields } from '@/composables/useBulkPriceFields'
 import { formatCents, formatFactor } from '@/utils/money'
+import { readNumber } from '@/utils/number-input'
 import { resizedImage, thumbnailImage } from '@/utils/resize-image'
 
 /**
@@ -137,8 +138,8 @@ function articleChanges(): { changes: BulkArticleChanges; problem: string | null
   else if (brand.value.trim() !== '') changes.brand = brand.value.trim()
   if (promoMode.value === 'clear') changes.promo_clear = true
   else if (promoMode.value !== '') {
-    const percent = Number(promoPercent.value.replace(',', '.'))
-    if (promoPercent.value.trim() === '' || !Number.isFinite(percent) || percent <= 0 || percent > (promoMode.value === 'lower' ? 99.99 : 500)) return { changes, problem: 'Aanbieding: vul een percentage groter dan 0 in (korting maximaal 99,99).' }
+    const percent = Number(readNumber(promoPercent.value) ?? Number.NaN)
+    if (!Number.isFinite(percent) || percent <= 0 || percent > (promoMode.value === 'lower' ? 99.99 : 500)) return { changes, problem: 'Aanbieding: vul een percentage groter dan 0 in (korting maximaal 99,99).' }
     changes.promo = { percent: promoMode.value === 'lower' ? -percent : percent, ...(promoFrom.value === '' ? {} : { from: promoFrom.value }), ...(promoUntil.value === '' ? {} : { until: promoUntil.value }) }
   }
   return { changes, problem: null }

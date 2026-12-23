@@ -12,7 +12,8 @@ import { sensitiveNullable } from './sensitive'
  * settings needs `beheer`.
  */
 
-const factorSchema = z.nullable(z.string())
+/** The factor gives away the cost price, so it is left out without the right on purchase prices. */
+const factorSchema = sensitiveNullable(z.string())
 
 export const articleSummarySchema = z.object({
   id: z.guid(),

@@ -264,6 +264,27 @@ describe('ArtikelView', () => {
     expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
   })
 
+  it('refuses a content per unit it cannot read and reads "1.250" as a thousand', async () => {
+    const { wrapper, calls } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article({ unit_content: '375' })],
+      [`PUT /api/articles/${articleId}`]: [200, article({ unit_content: '1250' })],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const content = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '375')
+    const form = wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))
+    await content?.setValue('rol')
+    await form?.trigger('submit')
+    await flushPromises()
+    expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
+    expect(wrapper.text()).toContain('Geen geldig getal')
+
+    await content?.setValue('1.250')
+    await form?.trigger('submit')
+    await flushPromises()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ unit_content: '1250' })
+  })
+
   it('shows subartikelen of an artikelgroep and hides leveranciers', async () => {
     const { wrapper } = await mountWith({ [`GET /api/articles/${groupId}`]: [200, groupArticle] }, groupId)
     const text = wrapper.text()

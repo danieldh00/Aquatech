@@ -13,6 +13,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 /**
  * Beheer > Captcha en spam (ADR 0121): the invisible captcha of the public forms (drawing without an account, and the
@@ -32,7 +33,7 @@ const SECRET_CHECKS: Record<string, string> = {
 }
 
 const form = ref<CaptchaInput | null>(null)
-const minScore = ref('0.5')
+const minScore = ref('0,5')
 const status = ref<CaptchaSetting | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -42,7 +43,7 @@ const saving = useSubmit()
 
 function fill(setting: CaptchaSetting): void {
   status.value = setting
-  minScore.value = setting.min_score.toFixed(1)
+  minScore.value = setting.min_score.toFixed(1).replace('.', ',')
   form.value = {
     enabled: setting.enabled,
     provider: setting.provider,
@@ -92,8 +93,10 @@ async function submit(): Promise<void> {
   if (current === null) return
   notice.value = null
   warning.value = null
+  const score = readNumber(minScore.value)
+  if (saving.refuse({ min_score: typeof score !== 'string' && UNREADABLE_NUMBER })) return
   const ok = await saving.run(async () => {
-    const answer = await saveCaptcha({ ...current, min_score: Number(minScore.value) })
+    const answer = await saveCaptcha({ ...current, min_score: Number(score) })
     fill(answer.captcha)
     if (answer.secret_check !== null && answer.secret_check !== 'ok') warning.value = SECRET_CHECKS[answer.secret_check] ?? null
   })

@@ -36,12 +36,21 @@ export function useSubmit() {
     }
   }
 
+  /** Shows messages of our own at their fields, for input that must not be sent; false when there are none. */
+  function refuse(messages: Record<string, string | false>): boolean {
+    const own = Object.entries(messages).filter((entry): entry is [string, string] => entry[1] !== false)
+    if (own.length === 0) return false
+    fieldErrors.value = Object.fromEntries(own.map(([field, message]) => [field, [message]]))
+    error.value = 'Controleer de invoer.'
+    return true
+  }
+
   /** First message for a field, for display under its input. */
   function fieldError(name: string): string | undefined {
     return fieldErrors.value[name]?.[0]
   }
 
-  return { busy, error, fieldErrors, fieldError, run }
+  return { busy, error, fieldErrors, fieldError, refuse, run }
 }
 
 // Lives here (not in its own file) so the build adds no extra chunk to the preload map of the main bundle.

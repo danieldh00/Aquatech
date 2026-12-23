@@ -36,6 +36,7 @@ import PwaSignaturePad from '../PwaSignaturePad.vue'
 import { screenAllowed } from '../pwa-screens'
 import PlanDrawing from '@/components/plan/PlanDrawing.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 /*
  * Werkbon afmelden in the mobile app (Melding: TAK-0036): what to do and where, tick off the steps, book hours and
@@ -110,13 +111,15 @@ async function toggleStep(stepId: string): Promise<void> {
 const hours = ref({ date: todayIso(), start: '', end: '', pause: '0' })
 const savingHours = ref(false)
 async function bookHours(): Promise<void> {
+  const pause = inputToInt(hours.value.pause)
+  if (pause === undefined) return
   savingHours.value = true
   try {
     await addHours(props.id, {
       work_date: hours.value.date,
       start_time: hours.value.start || null,
       end_time: hours.value.end || null,
-      break_minutes: Number.parseInt(hours.value.pause, 10) || 0,
+      break_minutes: pause ?? 0,
       kind: 'werk',
       client_id: crypto.randomUUID(),
     })
@@ -138,12 +141,6 @@ function minutesLabel(minutes: number): string {
 const material = ref({ description: '', quantity: '1', unit: 'st' })
 const savingMaterial = ref(false)
 
-/** "2,5" or "2.5" as hundredths; null when it is not a positive number. */
-function hundredthsOf(text: string): number | null {
-  const value = Number.parseFloat(text.replace(',', '.'))
-  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : null
-}
-
 async function useMaterial(line: { article_id?: string | null; code?: string; description: string; unit: string; quantity_hundredths: number }): Promise<void> {
   savingMaterial.value = true
   try {
@@ -157,9 +154,9 @@ async function useMaterial(line: { article_id?: string | null; code?: string; de
 }
 
 async function addFreeMaterial(): Promise<void> {
-  const quantity = hundredthsOf(material.value.quantity)
-  if (quantity === null || material.value.description.trim() === '') {
-    fail(null, 'Vul een omschrijving en een aantal groter dan 0 in.')
+  const quantity = inputToHundredths(material.value.quantity)
+  if (typeof quantity !== 'number' || quantity <= 0 || material.value.description.trim() === '') {
+    fail(null, 'Vul een omschrijving en een aantal groter dan 0 in (hoogstens twee decimalen).')
     return
   }
   await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
@@ -461,6 +458,7 @@ watch(() => props.id, () => {
               <UiField
                 v-slot="field"
                 label="Pauze (minuten)"
+                :error="inputToInt(hours.pause) === undefined ? UNREADABLE_NUMBER : undefined"
               >
                 <UiInput
                   v-bind="field"

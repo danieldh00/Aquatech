@@ -58,7 +58,8 @@ import {
   type QueuedBooking,
 } from '@/offline/werkorders-offline'
 import { can, moduleOn, session } from '@/session'
-import { centsToInput, inputToCents } from '@/utils/money'
+import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
+import { readNumber } from '@/utils/number-input'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -281,7 +282,7 @@ export function useWorkOrderEditor() {
     const sorted = [...stockRows.value].sort((left, right) => {
       const a = left[key as keyof StockRow]
       const b = right[key as keyof StockRow]
-      const order = numeric ? (parseHundredths(String(a)) ?? 0) - (parseHundredths(String(b)) ?? 0) : String(a).localeCompare(String(b), 'nl')
+      const order = numeric ? (Number(a) || 0) - (Number(b) || 0) : String(a).localeCompare(String(b), 'nl')
       return sort?.direction === 'desc' ? -order : order
     })
     const from = (stockPage.value - 1) * stockPageSize.value
@@ -315,10 +316,13 @@ export function useWorkOrderEditor() {
     stepList.value = stepList.value.filter((step) => step.id !== stepId)
   }
 
-  /** Reads an hours field: empty is nothing, otherwise a number of hours. */
-  function hoursOf(value: string): number | null {
-    const number = Number(value.replace(',', '.'))
-    return value.trim() === '' || !Number.isFinite(number) ? null : Math.max(0, number)
+  /** The fields of the plan that hold a text that is no number (WorkOrderNumber keeps this); saving waits for them. */
+  const unreadableFields = reactive(new Set<string>())
+
+  function hasUnreadable(): boolean {
+    if (unreadableFields.size === 0) return false
+    saving.error.value = 'Niet opgeslagen: verbeter eerst het getal dat niet te lezen is.'
+    return true
   }
 
   /** Adds a planned material: an article (reserved after saving), or an empty line; behind an installation post when one is given. */
@@ -533,6 +537,7 @@ export function useWorkOrderEditor() {
 
   async function save(): Promise<void> {
     saved.value = null
+    if (hasUnreadable()) return
     if (isNew.value) {
       const created = ref<WorkOrder | null>(null)
       const done = await saving.run(async () => {
@@ -552,7 +557,7 @@ export function useWorkOrderEditor() {
 
   async function toggleDone(): Promise<void> {
     const current = workOrder.value
-    if (!current) return
+    if (!current || hasUnreadable()) return
     await saving.run(async () => {
       const saved = await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision })
       fill(saved, true, true)
@@ -570,14 +575,19 @@ export function useWorkOrderEditor() {
   async function bookHours(): Promise<void> {
     const current = workOrder.value
     if (!current) return
-    const typed = hoursForm.minutes.trim() === '' ? null : Math.round(Number(hoursForm.minutes.replace(',', '.')) * 60)
+    const hours = readNumber(hoursForm.minutes)
+    if (hours === undefined || Number(hours) < 0) {
+      booking.error.value = 'Vul een geldig aantal uren in, bijvoorbeeld 7,5.'
+      return
+    }
+    const typed = Math.round(Number(hours) * 60)
     const clientId = crypto.randomUUID()
     const input = {
       work_date: hoursForm.date,
       start_time: hoursForm.start || null,
       end_time: hoursForm.end || null,
       break_minutes: Number(hoursForm.pause) || 0,
-      minutes: typed !== null && Number.isFinite(typed) && typed > 0 ? typed : null,
+      minutes: typed > 0 ? typed : null,
       kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
       step_id: hoursForm.stepId,
       note: hoursForm.note,
@@ -611,7 +621,7 @@ export function useWorkOrderEditor() {
       start: row.start_time ?? '',
       end: row.end_time ?? '',
       pause: String(row.break_minutes),
-      minutes: row.start_time && row.end_time ? '' : String(row.minutes / 60),
+      minutes: row.start_time && row.end_time ? '' : String(Math.round((row.minutes / 60) * 10000) / 10000).replace('.', ','),
       kind: row.kind,
       stepId: row.step_id,
       note: row.note,
@@ -633,7 +643,7 @@ export function useWorkOrderEditor() {
       code: row.code,
       description: row.description,
       unit: row.unit,
-      quantity: formatHundredths(row.quantity_hundredths),
+      quantity: numberToInput(row.quantity_hundredths),
       price: centsToInput(row.unit_price_cents),
       note: row.note,
     })
@@ -876,7 +886,7 @@ export function useWorkOrderEditor() {
     stepsOf,
     addStep,
     removeStep,
-    hoursOf,
+    unreadableFields,
     addPlannedMaterial,
     removePlannedMaterial,
     plannedHours,

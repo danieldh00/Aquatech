@@ -1,0 +1,44 @@
+{
+    "price_group_id": null,
+    "groups": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Basis"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Installateur S"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Installateur M"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Installateur L"
+        },
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "name": "Groothandel"
+        }
+    ],
+    "agreements": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "target": "artikel",
+            "category_id": null,
+            "article_id": "00000000-0000-4000-8000-000000000000",
+            "article_code": "WC-5915",
+            "article_name": "Artikel WC-5915",
+            "kind": "netto",
+            "value_bp": null,
+            "net_price_cents": 1250,
+            "project": null,
+            "valid_until": null,
+            "note": null,
+            "expired": false,
+            "group_bp": null,
+            "group_price_cents": 1697
+        }
+    ]
+}
