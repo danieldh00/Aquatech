@@ -65,7 +65,8 @@ final class CountImportTest extends TestCase
     public function test_several_lines_of_one_article_replace_the_layers(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $article = $this->article('A.1', 100);
+        // Another price than any line, so the price of the last line is seen to arrive.
+        $article = $this->article('A.1', 300);
         $this->receive($article, '1');
 
         $this->postJson('/api/stock/count-import', ['rows' => [

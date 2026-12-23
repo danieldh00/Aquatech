@@ -41,7 +41,7 @@ Docker is not available in the cloud sandbox. PostgreSQL is the only database (a
 
 ## Workflow and PRs
 - General workflow: `docs/WERKWIJZE.md`; AquaTech context: `docs/AQUATECH-CONTEXT.md`. **Whoever changes the workflow updates `docs/WERKWIJZE.md` in the same PR.**
-- Never work directly on `master`. Branch fresh from `origin/master` (`claude/<name>`); one PR per builder thread; workflow-file changes in their own PR, which Daniël merges.
+- Never work directly on `master` or `develop`. Branch fresh from `origin/develop`, PR base `develop` (`claude/<name>`); one PR per builder thread; workflow-file changes in their own PR, which Daniël merges.
 - `docs/features/` has one short file per existing feature. Check it before building, and add or update the file in the same PR.
 - Order: change → touched tests → `changes/<name>.md` → `docs/stand/` file → push → PR → CI green + mandatory **Claude code review** and **Claude security review** → fix findings → auto-merge (skill `/pr-afronden`).
 - **Never touch `VERSION`, `CHANGELOG.md` or `backend/resources/releases/releases.js` yourself**; `release.yml` does that after the merge. Docs/CI only: PR label `geen-releasenotes`.
