@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -73,6 +73,8 @@ describe('Offertes', () => {
     restoreDialog()
     document.body.innerHTML = ''
   })
+  // Runs before the hook above: a screen that stays mounted saves later, in the middle of another test.
+  enableAutoUnmount(afterEach)
 
   it('lists quotes with a link and the archive switch', async () => {
     const calls = stubFetch({
