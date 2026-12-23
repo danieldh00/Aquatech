@@ -8,8 +8,10 @@ use App\Domains\Articles\Category;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -79,5 +81,19 @@ final class CountSheetExportTest extends TestCase
         $this->assertSame([], $codes('?supplier='.$supplier->id.'&only_with_stock=1'));
         $this->getJson('/api/stock/count-sheet?supplier='.Str::uuid7())->assertNotFound();
         $this->getJson('/api/stock/count-sheet?brand='.Str::uuid7())->assertNotFound();
+    }
+
+    public function test_the_sheet_holds_every_article_once_when_there_are_more_than_one_page(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $rows = [];
+        for ($number = 1; $number <= 503; $number++) {
+            $rows[] = ['id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'code' => sprintf('M.%04d', $number), 'name' => 'Artikel', 'unit' => 'st'];
+        }
+        DB::table('articles')->insert($rows);
+
+        $table = (new XlsxReader)->read((string) $this->get('/api/stock/count-sheet')->assertOk()->getContent());
+
+        $this->assertSame(array_column($rows, 'code'), array_map(static fn (array $row): string => $row['cells'][0], $table['rows']));
     }
 }

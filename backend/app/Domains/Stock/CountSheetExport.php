@@ -58,7 +58,7 @@ final class CountSheetExport
 
         /** @var list<list<float|string|null>> $rows */
         $rows = [];
-        foreach ($query->orderBy('code')->lazyById(500) as $article) {
+        foreach ($query->orderBy('code')->orderBy('id')->lazy(500) as $article) {
             if ($onlyWithStock && ($levels[$article->id] ?? 0.0) <= 0.0) {
                 continue;
             }

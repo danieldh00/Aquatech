@@ -15,6 +15,8 @@ set -uo pipefail
 
 APP_DIR="${APP_DIR:-/opt/apps/aquatech}"
 CONTAINER="${PG_CONTAINER:-aquatech-postgres}"
+# On a server with servertaak 0010 only the newest KEEP_OLD_BASES (1) survive its daily clean-up, whatever is set here:
+# a deliberate choice for disk space (Melding: TAK-0186). Point-in-time recovery then goes back to last night at most.
 KEEP_BASE_DAYS="${KEEP_BASE_DAYS:-7}"
 KEEP_NEWEST=2
 BASE_DIR="$APP_DIR/backups/basebackup"
@@ -46,6 +48,7 @@ write_status() {
     local row
     row="$(psql_pg -F '|' -c "SELECT current_setting('archive_mode'), COALESCE(to_char(last_archived_time AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), ''), COALESCE(to_char(last_failed_time AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), ''), archived_count, failed_count FROM pg_stat_archiver" 2>/dev/null || true)"
     IFS='|' read -r mode archived_at failed_at archived_count failed_count <<<"$row"
+    [[ -n "$row" ]] || archiving="onbekend"
     [[ "${mode:-off}" == on || "${mode:-off}" == always ]] && enabled=true
     [[ "$archived_count" =~ ^[0-9]+$ ]] || archived_count=0
     [[ "$failed_count" =~ ^[0-9]+$ ]] || failed_count=0
@@ -54,7 +57,8 @@ write_status() {
   else
     archiving="onbekend"
   fi
-  [[ "$enabled" == true ]] || archiving="uit"
+  # A database that does not answer says nothing about the setting: "onbekend", never "uit".
+  [[ "$enabled" == true || "$archiving" == onbekend ]] || archiving="uit"
   local newest oldest
   newest="$(ls -1t "$BASE_DIR"/base-*.tar.gz.enc 2>/dev/null | head -n1 || true)"
   oldest="$(ls -1t "$BASE_DIR"/base-*.tar.gz.enc 2>/dev/null | tail -n1 || true)"

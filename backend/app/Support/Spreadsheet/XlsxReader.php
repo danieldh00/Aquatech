@@ -13,7 +13,8 @@ final class XlsxReader
 {
     public const int MAX_ROWS = 1000;
 
-    public const int MAX_COLUMNS = 40;
+    /** Wide enough for the specification sheet: a category can have 150 attributes. */
+    public const int MAX_COLUMNS = 200;
 
     private const int MAX_CELL_LENGTH = 1000;
 
@@ -50,7 +51,7 @@ final class XlsxReader
             if (count($table) > self::MAX_ROWS) {
                 throw new SpreadsheetException('Hoogstens '.self::MAX_ROWS.' regels per keer; splits het bestand.');
             }
-            $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared)];
+            $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared, $table === [])];
             $numbers[$line] = $this->numberColumns($row);
         }
 
@@ -118,13 +119,23 @@ final class XlsxReader
     }
 
     /**
+     * The cells of one row. Cells past the last allowed column are left out, but a heading there is refused: the column
+     * would otherwise be missing without anyone noticing.
+     *
      * @param  list<string>  $shared
      * @return list<string>
      */
-    private function cells(SimpleXMLElement $row, array $shared): array
+    private function cells(SimpleXMLElement $row, array $shared, bool $isHeader): array
     {
         $cells = [];
         foreach ($this->cellsByColumn($row) as $index => $cell) {
+            if ($index >= self::MAX_COLUMNS) {
+                if ($isHeader && $this->cellText($cell, $shared) !== '') {
+                    throw new SpreadsheetException('Het bestand mag hoogstens '.self::MAX_COLUMNS.' kolommen hebben. Verwijder kolommen die niet nodig zijn.');
+                }
+
+                continue;
+            }
             $cells = array_pad($cells, $index, '');
             $cells[$index] = $this->cellText($cell, $shared);
         }
@@ -143,7 +154,7 @@ final class XlsxReader
     }
 
     /**
-     * The cells of a row by zero-based column, within the column limit.
+     * The cells of a row by zero-based column, also past the column limit.
      *
      * @return array<int, SimpleXMLElement>
      */
@@ -155,9 +166,6 @@ final class XlsxReader
         foreach ($row->xpath('m:c') ?: [] as $cell) {
             $reference = (string) ($cell['r'] ?? '');
             $index = $reference !== '' ? $this->columnIndex($reference) : $position;
-            if ($index >= self::MAX_COLUMNS) {
-                continue;
-            }
             $cells[$index] = $cell;
             $position = $index + 1;
         }

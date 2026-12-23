@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles;
 
+use App\Domains\Articles\Composition\Compositions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class PurchasePrices
 {
-    public function __construct(private readonly PriceFactors $factors) {}
+    public function __construct(private readonly PriceFactors $factors, private readonly Compositions $compositions) {}
 
     /**
      * Article facts by id, also archived ones and groups (the caller refuses those).
@@ -249,13 +250,13 @@ final class PurchasePrices
 
     /**
      * Adds an article for an unknown row of a price list (ADR 0127): code = the supplier's article number, unit `st`,
-     * price mode `factor` (the sale price follows at once when a purchase price is given), not in the webshop (no shop
+     * price mode `factor` (`firstSalePrice` sets the sale price once the supplier is linked), not in the webshop (no shop
      * terms). Gives the id, or an error text when the code is not usable or already taken. Call inside the caller's
      * transaction.
      *
      * @return array{id?: string, error?: string}
      */
-    public function createForPriceList(string $code, string $name, ?string $ean, ?int $costPriceCents, ?string $actorId, string $note): array
+    public function createForPriceList(string $code, string $name, ?string $ean, ?int $costPriceCents, string $note): array
     {
         if (preg_match(ArticleCode::FREE_CODE_PATTERN, $code) !== 1) {
             return ['error' => ArticleText::get('code_invalid')];
@@ -280,13 +281,32 @@ final class PurchasePrices
             'is_group' => false,
             'sub_values' => [],
         ])->save();
-        $this->factors->reprice($actorId, 'prijslijst', [$article->id]);
 
         return ['id' => $article->id];
     }
 
     /**
-     * Archives an article that vanished from a price list; never an article group.
+     * Gives an article that was just added its first sale price from the factor (a new article is a direct choice,
+     * TAK-0165). Call it after the supplier is linked, because the supplier can give the factor.
+     */
+    public function firstSalePrice(string $articleId, ?string $actorId): void
+    {
+        $this->factors->reprice($actorId, 'prijslijst', [$articleId], direct: true);
+    }
+
+    /**
+     * Per article the codes of the active composed products it is a part of; such an article cannot be archived.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, list<string>>
+     */
+    public function usedIn(array $articleIds): array
+    {
+        return $this->compositions->usedIn($articleIds);
+    }
+
+    /**
+     * Archives an article that vanished from a price list; never an article group. The caller checks usedIn() first.
      */
     public function archive(string $articleId): bool
     {

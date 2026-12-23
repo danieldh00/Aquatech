@@ -221,4 +221,18 @@ final class BulkArticlesTest extends TestCase
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'shipping_class_id' => (string) Str::uuid7()])
             ->assertUnprocessable()->assertJsonValidationErrors('shipping_class_id');
     }
+
+    public function test_a_group_stays_when_a_selected_sub_article_is_refused_because_it_is_a_part(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        [$red] = $this->subIdsOf($group);
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'SET-1', 'components' => [['article_id' => $red, 'quantity' => '1']]]))->assertCreated();
+
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $red]])
+            ->assertOk()->assertJsonPath('done', 0)->assertJsonCount(2, 'blocked');
+        $this->assertNull(Article::query()->findOrFail($group)->archived_at);
+        $this->assertNull(Article::query()->findOrFail($red)->archived_at);
+    }
 }

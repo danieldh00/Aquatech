@@ -6,3 +6,4 @@
 006-back-ups|Back-ups, WAL-archief en opruimen inrichten
 007-servertaken-zelfde-commit|Servertaken bijwerken: app en website altijd uit dezelfde versie
 008-kaartdienst-toestaan|Kaartdienst voor reistijd toestaan en stack herstarten
+009-back-ups-en-bewaking-herstellen|Bewaking laten meekijken met de server en veiliger back-ups

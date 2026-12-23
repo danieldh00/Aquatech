@@ -40,7 +40,7 @@ final class DrawingSubmissionTest extends TestCase
             'question' => 'Graag advies.',
             'consent' => true,
             'form_ms' => 6000,
-            'data' => ['meta' => ['name' => 'Mijn tuin'], 'areas' => [self::LAWN], 'serverId' => 'x', 'background' => 'data:image/png;base64,AAAA'],
+            'data' => ['meta' => ['name' => 'Mijn tuin'], 'areas' => [self::LAWN], 'serverId' => 'x', 'background' => ['dataUrl' => 'data:image/png;base64,AAAA', 'width' => 100, 'height' => 50, 'x' => 0, 'y' => 0, 'scale' => 0.3, 'opacity' => 0.6]],
             ...$extra,
         ];
     }
@@ -73,7 +73,8 @@ final class DrawingSubmissionTest extends TestCase
         $this->assertSame('Mijn tuin', $plan->title);
         $this->assertSame(Plan::IN_REVIEW, $plan->review_status);
         $this->assertSame(DrawingSubmissions::VIA, $plan->submitted_via);
-        $this->assertSame('data:image/png;base64,AAAA', $plan->background);
+        $this->actingAs(User::factory()->admin()->create())->getJson("/api/plans/{$plan->id}")->assertOk()
+            ->assertJsonPath('data.background', ['dataUrl' => 'data:image/png;base64,AAAA', 'width' => 100, 'height' => 50, 'x' => 0, 'y' => 0, 'scale' => 0.3, 'opacity' => 0.6]);
         $this->assertArrayNotHasKey('serverId', $plan->data);
         $this->assertArrayNotHasKey('background', $plan->data);
 

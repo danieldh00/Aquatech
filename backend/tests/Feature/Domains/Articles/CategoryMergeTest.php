@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Category;
 use App\Domains\Webshop\Content\ShopContentItem;
 use App\Domains\Webshop\Redirects\ShopRedirects;
+use App\Domains\Webshop\ShippingClasses\ShippingClass;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -175,5 +176,15 @@ final class CategoryMergeTest extends TestCase
         $this->assertSame('/categorie/unidelta-tyleenkoppelingen/', $redirects->pathFor(ShopRedirects::CATEGORY, 'unidelta-knie'));
         $this->assertSame('/categorie/unidelta-tyleenkoppelingen/', $redirects->pathFor(ShopRedirects::CATEGORY, 'unidelta-t-stuk'));
         $this->assertNull($redirects->pathFor(ShopRedirects::CATEGORY, 'unidelta-tyleenkoppelingen'));
+    }
+
+    public function test_the_preview_counts_the_installation_time_and_shipping_class_that_are_lost(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $class = new ShippingClass;
+        $class->forceFill(['name' => 'Europallet'])->save();
+        $this->first->forceFill(['install_minutes_hundredths' => 1500, 'shipping_class_id' => $class->id, 'price_factor' => '2.0000'])->save();
+
+        $this->postJson('/api/articles/categories/merge/preview', $this->body())->assertOk()->assertJsonPath('rules', 3);
     }
 }

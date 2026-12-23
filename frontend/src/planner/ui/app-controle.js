@@ -209,7 +209,7 @@ export function install(window) {
       try {
         let res;
         if (ANON) {
-          const { calc, serverId, ...data } = this.state;
+          const data = this._serverData();
           const original = data.background;
           data.background = await this._compactBackground(original);
           if (original && !data.background) {
@@ -229,9 +229,7 @@ export function install(window) {
             }),
           });
         } else {
-          clearTimeout(this._syncT);
-          if (this._syncPending || !this.state.serverId) await this._sync();
-          if (!this.state.serverId) throw new Error('Het plan kon niet op de server worden bewaard; probeer het zo opnieuw.');
+          if (!await this._ensureSaved()) throw new Error('Het plan kon niet op de server worden bewaard; probeer het zo opnieuw.');
           res = await fetch(`api/plans/${encodeURIComponent(this.state.serverId)}/review-request`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: form.question.value }),
           });
@@ -260,8 +258,10 @@ export function install(window) {
      * @returns {Promise<void>} klaar na verwerken of melding
      */
     async reviewPlan(action) {
-      clearTimeout(this._syncT);
-      if (this._syncPending) await this._sync();
+      if (!await this._ensureSaved()) {
+        this.toast('Het plan kon niet op de server worden bewaard; probeer het zo opnieuw.', true);
+        return;
+      }
       try {
         const res = await fetch(`api/plans/${encodeURIComponent(this.state.serverId)}/review`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),

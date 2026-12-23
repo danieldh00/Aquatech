@@ -64,6 +64,15 @@ final class MonitoringChecks
     /** The Drive round runs hourly; a WAL file or base backup not on Drive after this many minutes is a warning. */
     private const int WAL_NOT_ON_DRIVE_MINUTES = 180;
 
+    /** On the shared database server: the status is written every 10 minutes and handed on every 15. */
+    private const int SHARED_WAL_STATUS_MAX_MINUTES = 60;
+
+    /** The base backup is made every night. */
+    private const int SHARED_BASE_MAX_HOURS = 36;
+
+    /** The point-in-time trial runs every week. */
+    private const int SHARED_TRIAL_MAX_DAYS = 9;
+
     /** A backup only starts when this percentage of the disk stays free afterwards (MIN_FREE_AFTER_PCT in back-up-lib.sh). */
     private const int BACKUP_RESERVE_PCT = 10;
 
@@ -91,7 +100,7 @@ final class MonitoringChecks
             ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
             ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
-            ['key' => 'wal-archief', 'title' => 'WAL-archief naar de cloud', 'interval' => 15, 'run' => $this->walArchive(...)],
+            ['key' => 'wal-archief', 'title' => 'WAL-archief en herstel tot op de minuut', 'interval' => 15, 'run' => $this->walArchive(...)],
             ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
@@ -235,7 +244,7 @@ final class MonitoringChecks
     /**
      * The WAL archive of a stack with its own database (servertaak 0021, ADR 0165): archiving off or failing and a
      * stalled task are errors; WAL that stays in the spool, or files that are not on Google Drive after
-     * WAL_NOT_ON_DRIVE_MINUTES, are warnings. A host without the archive (apps01) has nothing to check.
+     * WAL_NOT_ON_DRIVE_MINUTES, are warnings. A host without this archive can have the one of the shared server.
      *
      * @return Result
      */
@@ -243,7 +252,7 @@ final class MonitoringChecks
     {
         $wal = $this->backupHost->walArchive();
         if ($wal === null) {
-            return self::skip();
+            return $this->sharedServerArchive();
         }
         if ($wal['error'] !== '') {
             return self::problem('fout', 'WAL-archief: '.$wal['error']);
@@ -262,6 +271,42 @@ final class MonitoringChecks
         }
         if ($wal['not_on_drive_oldest_minutes'] > self::WAL_NOT_ON_DRIVE_MINUTES) {
             return self::problem('waarschuwing', "{$wal['not_on_drive']} WAL- of basisback-upbestanden staan na {$wal['not_on_drive_oldest_minutes']} minuten nog niet op Google Drive. Controleer de Drive-kopie; de server houdt ze tot ze er staan.");
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * The WAL archive, base backup and weekly trial restore of the shared database server (apps01, `deploy/apps01/wal`).
+     * A host without them has nothing to check.
+     *
+     * @return Result
+     */
+    private function sharedServerArchive(): array
+    {
+        $archive = $this->backupHost->sharedServerArchive();
+        if ($archive === null) {
+            return self::skip();
+        }
+        $now = CarbonImmutable::now();
+        $olderThan = static fn (string $moment, CarbonImmutable $limit): bool => $moment === '' || CarbonImmutable::parse($moment)->lessThan($limit);
+        if ($olderThan($archive['checked_at'], $now->subMinutes(self::SHARED_WAL_STATUS_MAX_MINUTES))) {
+            return self::problem('fout', 'De status van het WAL-archief is al meer dan '.self::SHARED_WAL_STATUS_MAX_MINUTES.' minuten niet bijgewerkt (aquatech-wal-status.timer of servertaak 0009).');
+        }
+        if ($archive['archiving'] === 'uit') {
+            return self::problem('fout', 'De WAL-archivering van de database staat uit: terugzetten tot op de minuut kan niet.');
+        }
+        if ($archive['archiving'] === 'fout') {
+            return self::problem('fout', 'PostgreSQL kan WAL-bestanden niet archiveren (laatste fout '.$archive['last_failed_at'].'). Controleer de vrije schijfruimte van de server.');
+        }
+        if ($olderThan($archive['last_base_at'], $now->subHours(self::SHARED_BASE_MAX_HOURS))) {
+            return self::problem('fout', 'De nachtelijke basisback-up is mislukt of ontbreekt: de laatste is van '.($archive['last_base_at'] === '' ? 'nooit' : $archive['last_base_at']).'.');
+        }
+        if ($archive['trial'] !== null && $archive['trial']['state'] !== 'geslaagd') {
+            return self::problem('fout', 'De wekelijkse herstelproef tot op de minuut is mislukt: '.$archive['trial']['message']);
+        }
+        if ($archive['trial'] !== null && $olderThan($archive['trial']['finished_at'], $now->subDays(self::SHARED_TRIAL_MAX_DAYS))) {
+            return self::problem('waarschuwing', 'De wekelijkse herstelproef tot op de minuut heeft al meer dan '.self::SHARED_TRIAL_MAX_DAYS.' dagen niet gedraaid.');
         }
 
         return self::ok();

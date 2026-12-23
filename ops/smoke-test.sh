@@ -60,6 +60,10 @@ ok "allowlist: egress.conf and the aliases of uitgang match, and cover every hos
 compose up -d --wait --wait-timeout 180
 ok "stack is up and healthy (migrate done, app, queue, scheduler, ssr, web, hub-edge)"
 
+compose exec -T scheduler sh -c '[ "$UPDATE_STATUS_DIR" = /update/status ] && [ -d /update/status ]' \
+  || fail "the scheduler does not see the host status (/update/status), so Bewaking skips the disk and backup checks"
+ok "Bewaking (scheduler) reads the host status"
+
 # get <path> [wget options]: response headers and body in one text (headers first).
 get() { local path="$1"; shift; compose exec -T web wget -S -qO- "$@" "http://127.0.0.1:8080$path" 2>&1; }
 # Capture first, then grep: `get | grep -q` can fail under pipefail when grep exits early (SIGPIPE).

@@ -6,6 +6,9 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Kind;
 use App\Domains\Suppliers\Supplier;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -52,6 +55,16 @@ trait ArticleTestHelpers
         $supplier->forceFill(['price_factor' => $factor])->save();
 
         return $supplier;
+    }
+
+    /** Articles whose ids do not follow the order of their codes, as after years of adding articles. */
+    private function manyArticles(int $count): void
+    {
+        $rows = [];
+        for ($number = 1; $number <= $count; $number++) {
+            $rows[] = ['id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'code' => sprintf('M.%04d', $number), 'name' => 'Artikel', 'unit' => 'st'];
+        }
+        DB::table('articles')->insert($rows);
     }
 
     /**

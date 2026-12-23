@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\Brand;
+use App\Domains\Articles\CodeChange\CodeChange;
 use App\Domains\Articles\Kind;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ final class CodeConversion
     /** Most articles in one proposal and in one apply. */
     public const int MAX_ROWS = 1000;
 
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly CodeChange $codeChange) {}
 
     /**
      * One series of proposals: at most MAX_ROWS articles without a kind, in code order, starting after the code `$after`
@@ -138,6 +139,7 @@ final class CodeConversion
                         $taken['aliases'][Str::lower($oldCode)] = true;
                     }
                     $taken['codes'][Str::lower($built['code'])] = $article->id;
+                    $this->codeChange->followOpenDocuments($article->id, $oldCode, $built['code']);
                 }
                 $results[] = $result;
             }

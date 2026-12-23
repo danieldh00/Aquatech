@@ -52,23 +52,25 @@ final class MonitoringView
     }
 
     /**
-     * A page of the history, newest first; `before` is the `last_at` of the last row of the previous page.
+     * A page of the history, newest first; `before` is the `next` of the previous page: the moment and id of its last
+     * row, because several incidents can share one moment.
      *
+     * @param  array{at: CarbonImmutable, id: string}|null  $before
      * @return array{incidents: list<array<string, mixed>>, next: string|null}
      */
-    public static function page(?string $state, ?string $before, int $limit): array
+    public static function page(?string $state, ?array $before, int $limit): array
     {
         $query = MonitorIncident::query()->orderByDesc('last_at')->orderByDesc('id')->limit($limit);
         if ($state !== null) {
             $query->where('state', $state);
         }
         if ($before !== null) {
-            $query->where('last_at', '<', CarbonImmutable::parse($before));
+            $query->whereRaw('(last_at, id) < (?, ?::uuid)', [$before['at'], $before['id']]);
         }
         $rows = $query->get(MonitorIncident::COLUMNS);
         $incidents = array_values($rows->map(fn (MonitorIncident $incident): array => $incident->toView())->all());
         $last = $rows->last();
 
-        return ['incidents' => $incidents, 'next' => $rows->count() === $limit && $last !== null ? $last->last_at->toIso8601String() : null];
+        return ['incidents' => $incidents, 'next' => $rows->count() === $limit && $last !== null ? $last->last_at->utc()->format('Y-m-d\TH:i:s\Z').'_'.$last->id : null];
     }
 }

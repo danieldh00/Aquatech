@@ -314,6 +314,15 @@ describe('update window', () => {
     markRecovered()
   })
 
+  it('reads an HTML refusal (413) as a file that is too large, not as an update', async () => {
+    const fetcher: typeof fetch = (input) => (input === '/sanctum/csrf-cookie' ? Promise.resolve(new Response(null, { status: 204 })) : Promise.resolve(html(413)))
+    const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t', sleep: () => Promise.resolve() })
+    const error: unknown = await client.request('/api/items', { method: 'POST', body: {}, schema: itemSchema }).catch((e: unknown) => e)
+    expect((error as ApiError).status).toBe(413)
+    expect((error as ApiError).userMessage).toContain('te groot')
+    expect(noticeShown()).toBe(false)
+  })
+
   it('gives up after the retries with the update message', async () => {
     const fetcher: typeof fetch = () => Promise.resolve(html(502))
     const client = createApiClient({ fetcher, readCookies: () => '', sleep: () => Promise.resolve() })

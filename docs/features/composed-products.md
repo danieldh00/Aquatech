@@ -7,3 +7,4 @@ ADR: 0174
 - Mutatie boeken: "Samenstellen uit onderdelen" and "Uit elkaar halen" (`POST /api/stock/articles/{id}/assemblies`, movement kind `samenstellen`). The figures show how many can still be made and which part runs out first.
 - Orders: assembled stock first, parts are held for the rest (Gereserveerd shows "onderdeel van CODE"), the pick screen lists the parts with their location, shipping makes and books them. The purchase proposal proposes the short parts, never the product.
 - Never visible in the webshop or on customer documents. Reusable: `StockBudget` for any question "how many can be delivered".
+- A part of an active composed product is never archived: not on the article, not in bulk and not as a vanished article of a price list (reported as failed there).

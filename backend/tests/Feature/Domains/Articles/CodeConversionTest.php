@@ -5,6 +5,8 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\Conversion\CodeReading;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteLine;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -119,5 +121,23 @@ final class CodeConversionTest extends TestCase
         $this->getJson('/api/articles/code-conversion')->assertOk()->assertJsonPath('open', 0);
         $this->postJson('/api/articles/code-conversion', ['rows' => [['id' => $id, 'sub_group_id' => $kind->id, 'diameter' => '20', 'thread' => '']]])
             ->assertOk()->assertJsonPath('converted', 0)->assertJsonPath('results.0.status', 'fout');
+    }
+
+    public function test_the_new_code_follows_in_open_documents_only(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $kind = $this->kind();
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'OUD-1', 'name' => 'Koppeling 20 mm'])));
+        foreach ([Quote::DRAFT, 'verzonden'] as $status) {
+            $quote = new Quote;
+            $quote->forceFill(['number' => 'OF-'.$status, 'status' => $status, 'title' => 'Tuin', 'customer' => ['name' => 'X'], 'customer_name' => 'X', 'vat_breakdown' => [], 'quote_date' => '2026-12-01', 'valid_until' => '2026-12-31'])->save();
+            $line = new QuoteLine;
+            $line->forceFill(['quote_id' => $quote->id, 'position' => 1, 'line_key' => 'a', 'section' => 'materiaal', 'article_id' => $id, 'code' => 'OUD-1', 'description' => 'Knie', 'quantity_hundredths' => 100, 'unit_price_cents' => 100, 'amount_cents' => 100, 'vat_rate' => 21])->save();
+        }
+
+        $this->postJson('/api/articles/code-conversion', ['rows' => [['id' => $id, 'sub_group_id' => $kind->id, 'diameter' => '20', 'thread' => '34']]])
+            ->assertOk()->assertJsonPath('converted', 1);
+
+        $this->assertSame(['OUD-1', 'UD.KBI.20.34'], QuoteLine::query()->orderBy('code')->pluck('code')->all());
     }
 }

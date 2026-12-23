@@ -12,3 +12,9 @@ Scheduler order (Melding: TAK-0311): the `bewaking` round is the first schedule 
 Health API (Melding: TAK-0314): the card **Health-API (statusmonitor)** on this screen makes or replaces the bearer token of `/health` and `/health/logs` for the owner's dashboard; open Bewaking errors make `/health` `degraded`. See docs/features/health-api.md.
 
 Check `wachtrij`: a job that waits longer than the threshold is an error. A job on the queue for long work may wait longer while that worker is busy (a Drive copy takes up to an hour); it is reported once nothing there has been picked up within retry_after (Melding: TAK-0337).
+
+Host status (Melding: TAK-0386): the checks run in the `scheduler` container, which mounts `update/status` read-only in both compose files (guard: `ops/servertaken/tests/compose-bewaking.test.sh`, smoke test). Without that mount every host check (disk, containers, WAL, backup schedule) was skipped without a word.
+
+Check `wal-archief` on the shared database server (apps01, no `wal.json`): reads `wal-archive.json` and `pitr-test.json`, handed on every 15 minutes by servertaak 0009 `--timer`. Archiving off or failing, a status older than 60 minutes, no base backup for 36 hours or a failed trial restore = fout; no trial for 9 days = waarschuwing.
+
+History: `next` is an opaque cursor (moment and id), so incidents of the same second are not skipped at a page border.

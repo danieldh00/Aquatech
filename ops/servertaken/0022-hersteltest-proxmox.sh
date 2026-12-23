@@ -130,8 +130,8 @@ finish_run() { # <state> <message>
 }
 
 # ---------- throw-away containers ----------
-NETWORK="hub-hersteltest-net-$$"; DB="hub-hersteltest-db-$$"
-cleanup_containers() { docker rm -f -v "$DB" >/dev/null 2>&1; docker network rm "$NETWORK" >/dev/null 2>&1; true; }
+NETWORK="hub-hersteltest-net-$$"; DB="hub-hersteltest-db-$$"; MIGRATE="hub-hersteltest-app-$$"
+cleanup_containers() { docker rm -f "$MIGRATE" >/dev/null 2>&1; docker rm -f -v "$DB" >/dev/null 2>&1; docker network rm "$NETWORK" >/dev/null 2>&1; true; }
 in_db() { docker exec -i "$DB" psql -U postgres -d aquatech -X -q -A -t -v ON_ERROR_STOP=1 "$@"; }
 count_backup() {
   TABLES_BACKUP="$(in_db -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'hub' AND table_type = 'BASE TABLE'" 2>/dev/null | head -n1 | tr -cd '0-9')"
@@ -236,7 +236,8 @@ SQL
     finish_run mislukt "$IMAGE_ERROR"; cleanup_containers; rm -rf "$work"; return 1
   fi
   check "App-image met handtekening" "$([ "$IMAGE_SIGNATURE" = off ] && echo false || echo true)"
-  output="$(timeout 900 docker run --rm --network "$NETWORK" --memory 512m --read-only --tmpfs /tmp \
+  # --init and the hard stop: PHP as PID 1 ignores the signal of `timeout` (see migration_dry_run in back-up-lib.sh).
+  output="$(timeout -k 30 900 docker run --rm --init --name "$MIGRATE" --network "$NETWORK" --memory 512m --read-only --tmpfs /tmp \
     --tmpfs /var/www/html/bootstrap/cache:uid=82,gid=82 --tmpfs /var/www/html/storage:uid=82,gid=82 --cap-drop ALL \
     --security-opt no-new-privileges:true -e APP_ENV=production -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
     -e LOG_CHANNEL=stderr -e DB_CONNECTION=pgsql -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE=aquatech -e DB_SCHEMA=hub \

@@ -161,6 +161,19 @@ run_backup() { # <volledig|incrementeel>
   return "$rc"
 }
 
+# Bewaking in the app reads <stack>/update/status only. The WAL archive, base backup and weekly point-in-time trial of a
+# shared database server (apps01, deploy/apps01/wal) report in the directory of that server: hand their two status files
+# on (Melding: TAK-0386). Without them (a stack with its own database) there is nothing to hand on.
+hand_on_server_status() {
+  local name file from="$OLD_APP_DIR/update/status"
+  [ -d "$from" ] && [ -d "$STATUS_DIR" ] && ! [ "$from" -ef "$STATUS_DIR" ] || return 0
+  for name in wal-archive.json pitr-test.json; do
+    file="$from/$name"
+    if [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c %s "$file")" -le 8192 ]; then write_status "$name" "$(cat "$file")"
+    else rm -f "$STATUS_DIR/$name"; fi
+  done
+}
+
 # Starts the restore test of servertaak 0007 in the background (its own unit, its own lock).
 start_restore_test() { # <gepland|handmatig>
   printf '%s\n' "$1" >"$TRIGGER_FILE"
@@ -198,17 +211,23 @@ STEP_STARTED=0
 step_begin() { STEP_STARTED="$(date +%s)"; restore_status bezig "$1" "$2"; }
 step_done() { RESTORE_STEPS+="${RESTORE_STEPS:+,}{\"name\":\"$1\",\"seconds\":$(( $(date +%s) - STEP_STARTED )),\"ok\":$2}"; }
 
-# Puts the previous schema back after a failed restore and starts the app again.
+# Puts the previous schema back after a failed restore and starts the app again. The message says what really happened:
+# with a schema that could not go back the app stays stopped and the name of the kept schema stays in the status.
 rollback_restore() { # <message>
   log "terugdraaien: $1"
+  local outcome="De vorige stand draait weer; er is niets veranderd."
   compose stop app queue scheduler >/dev/null 2>&1 || true
-  if [ -n "${PREVIOUS_SCHEMA:-}" ] && [ "$(prod_psql -c "SELECT count(*) FROM pg_namespace WHERE nspname = '$PREVIOUS_SCHEMA'" 2>/dev/null | head -n1)" = 1 ]; then
-    prod_psql -c "DROP SCHEMA IF EXISTS \"$SCHEMA\" CASCADE; ALTER SCHEMA \"$PREVIOUS_SCHEMA\" RENAME TO \"$SCHEMA\";" >/dev/null 2>&1 \
-      || log "LET OP: vorig schema $PREVIOUS_SCHEMA kon niet terug; staat er nog"
+  # One statement string = one transaction: the restored schema only goes when the previous one takes its place.
+  if [ -n "${PREVIOUS_SCHEMA:-}" ] \
+    && ! prod_psql -c "DROP SCHEMA IF EXISTS \"$SCHEMA\" CASCADE; ALTER SCHEMA \"$PREVIOUS_SCHEMA\" RENAME TO \"$SCHEMA\";" >/dev/null 2>&1; then
+    log "LET OP: vorig schema $PREVIOUS_SCHEMA kon niet terug; staat er nog"
+    restore_status mislukt klaar "$1 De vorige stand kon NIET worden teruggezet; die staat nog in schema $PREVIOUS_SCHEMA. De app is gestopt."
+    exit 1
   fi
   PREVIOUS_SCHEMA=""
-  compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 || log "LET OP: app start niet na terugdraaien"
-  restore_status mislukt klaar "$1 De vorige stand draait weer; er is niets veranderd."
+  compose up -d --wait --wait-timeout "$HEALTHY_WAIT_SEC" >/dev/null 2>&1 \
+    || { log "LET OP: app start niet na terugdraaien"; outcome="De vorige gegevens staan terug, maar de app startte niet."; }
+  restore_status mislukt klaar "$1 $outcome"
   exit 1
 }
 
@@ -226,6 +245,9 @@ full_restore() {
 
   step_begin controleren "Back-up controleren…"
   prod_healthy || { step_done controleren false; restore_status mislukt klaar "De database draait niet (healthy)."; exit 1; }
+  SPACE_ERROR=""
+  enough_space_for "$(estimate_source_kb "$SOURCE_KIND" "$SOURCE_NAME")" "$STACK_DIR" "het terugzetten" \
+    || { step_done controleren false; restore_status mislukt klaar "Er is niets teruggezet: $SPACE_ERROR."; exit 1; }
   materialize_dump "$SOURCE_KIND" "$SOURCE_NAME" "$work" || { step_done controleren false; restore_status mislukt klaar "$SOURCE_ERROR"; exit 1; }
   step_done controleren true
 
@@ -441,6 +463,8 @@ open_scratch() {
   write_status herstelbron.json "{\"state\":\"bezig\",\"backup\":\"$(json_text "$SOURCE_LABEL")\",\"request_id\":\"$REQUEST_ID\",\"at\":\"$(now_utc)\"}"
   fail_scratch() { write_status herstelbron.json "{\"state\":\"mislukt\",\"backup\":\"$(json_text "$SOURCE_LABEL")\",\"request_id\":\"$REQUEST_ID\",\"message\":\"$(json_text "$1")\",\"at\":\"$(now_utc)\"}"; exit 1; }
   prod_healthy || fail_scratch "De database draait niet (healthy)."
+  SPACE_ERROR=""
+  enough_space_for "$(estimate_source_kb "$SOURCE_KIND" "$SOURCE_NAME")" "$STACK_DIR" "het openen van de back-up" || fail_scratch "Niet geopend: $SPACE_ERROR."
   materialize_dump "$SOURCE_KIND" "$SOURCE_NAME" "$work" || fail_scratch "$SOURCE_ERROR"
   rename_dump_schema "$work" "$SCRATCH_SCHEMA" || fail_scratch "$SOURCE_ERROR"
   prod_psql -c "DROP SCHEMA IF EXISTS \"$SCRATCH_SCHEMA\" CASCADE" >/dev/null 2>&1 || fail_scratch "De vorige kopie kon niet weg."
@@ -531,6 +555,7 @@ UNIT
     ;;
   --timer)
     ensure_dirs
+    hand_on_server_status
     full_day="$(policy_value fullDay "$DEFAULT_FULL_DAY" '^[0-6]$')"
     full_time="$(policy_value fullTime "$DEFAULT_FULL_TIME" "$CLOCK_RE")"
     incremental_time="$(policy_value incrementalTime "$DEFAULT_INCREMENTAL_TIME" "$CLOCK_RE")"

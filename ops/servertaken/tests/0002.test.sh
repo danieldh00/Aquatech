@@ -289,4 +289,19 @@ grep -q "$NEW1" "$STACK_DIR/images.env" || fail "same commit starts"
 rm "$FAKE_STATE/commit-web"; run --force || fail "an image without a commit label is accepted"
 rm "$FAKE_STATE/commit-app"
 pass "app and web must come from the same commit; a tag that is still moving is waited for"
+# A run that was cut off after images.env was written (Melding: TAK-0386): the next one starts the stack after all.
+[ ! -e "$STACK_DIR/.update-bezig" ] || fail "no marker after a good update"
+touch "$STACK_DIR/.update-bezig"; n=$(ups)
+run || fail "an interrupted update is finished"
+[ "$(ups)" -gt "$n" ] || fail "the stack is started again after an interrupted update"
+[ ! -e "$STACK_DIR/.update-bezig" ] || fail "marker removed"
+n=$(ups); run || fail "no-op after recovery"; [ "$(ups)" = "$n" ] || fail "no extra restart after recovery"
+# Cut off while rolling back: the failed images are not tried again, the previous ones run.
+cp "$STACK_DIR/images.env" "$STACK_DIR/images.failed.env"
+sed "s/$NEW1/$NEW2/" "$STACK_DIR/images.env" >"$STACK_DIR/images.prev.env"; touch "$STACK_DIR/.update-bezig"
+if run; then fail "failed images stay failed"; fi
+grep -q "$NEW2" "$STACK_DIR/images.env" || fail "rollback finished"
+[ ! -e "$STACK_DIR/.update-bezig" ] || fail "marker removed after the rollback"
+grep -q -- '-k 30 \|--init --name hub-proefmigratie-app-' "$FAKE_STATE/runs" || fail "dry run can be stopped (init and a name)"
+pass "an update that was cut off is finished by the next run"
 echo "all 0002 tests passed"

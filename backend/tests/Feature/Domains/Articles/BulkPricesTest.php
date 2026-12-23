@@ -164,4 +164,22 @@ final class BulkPricesTest extends TestCase
         $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/ids')->assertForbidden();
     }
+
+    public function test_a_factor_with_a_later_cost_shows_the_sale_price_that_is_set_now(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F-1', 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => '2.0000', 'sale_price_cents' => null])));
+        $input = [
+            'ids' => [$id], 'cost' => ['mode' => 'set', 'value' => '1500'], 'factor' => ['mode' => 'set', 'value' => '3'],
+            'cost_effective_on' => CarbonImmutable::now('Europe/Amsterdam')->addDays(10)->toDateString(),
+        ];
+
+        $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->assertJsonPath('rows.0.after.cost', 1500)->assertJsonPath('rows.0.after.sale', 3000);
+        $this->postJson('/api/articles/bulk-prices', $input)->assertOk();
+        $this->assertSame(3000, Article::query()->findOrFail($id)->sale_price_cents);
+
+        // Without the later date both change now, so the new purchase price counts.
+        unset($input['cost_effective_on']);
+        $this->postJson('/api/articles/bulk-prices/preview', $input)->assertOk()->assertJsonPath('rows.0.after.sale', 4500);
+    }
 }

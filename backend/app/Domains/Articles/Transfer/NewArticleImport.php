@@ -219,7 +219,8 @@ final class NewArticleImport
         if ($row['supplierId'] !== null) {
             $this->purchasePrices->saveSupplierPrice($article->id, $row['supplierId'], $row['supplierSku'], $row['costCents'], null, null);
         }
-        $this->factors->reprice($actorId, 'import', [$article->id]);
+        // A new article gets its factor price at once (TAK-0165); the supplier above can give the factor.
+        $this->factors->reprice($actorId, 'import', [$article->id], direct: true);
     }
 
     /**
@@ -353,6 +354,9 @@ final class NewArticleImport
             $row['name'] = $article->name;
             if ($article->archived_at !== null) {
                 $problems[] = ArticleText::get('import_archived');
+            }
+            if ($article->is_group) {
+                $problems[] = ArticleText::get('import_group_field', ['column' => self::COLUMNS['cost']]);
             }
             $row['problems'] = $problems;
             if ($problems === []) {

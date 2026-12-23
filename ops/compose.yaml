@@ -143,6 +143,9 @@ services:
       DB_PASSWORD_FILE: /run/secrets/db_app_password
       GRAPH_CLIENT_SECRET_FILE: /run/secrets/graph_client_secret
     networks: [data, uitgang]
+    # A worker finishes its current job after the stop signal; Docker's default of 10 seconds would cut a mail or an
+    # invoice run in half at every update (Melding: TAK-0386).
+    stop_grace_period: 120s
     # Two workers of at most 224M PHP memory each (entrypoint.sh) plus process overhead (Melding: TAK-0305).
     mem_limit: 512m
     healthcheck:

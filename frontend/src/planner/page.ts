@@ -27,7 +27,7 @@ import { install as installLocalRecog } from '@/planner/ui/localrecog.js'
 import { install as installPlanImport } from '@/planner/ui/planimport.js'
 import { plannerShopOf, type PlannerShop } from '@/planner/shop'
 import { install as installShopCatalog } from '@/planner/ui/shopcatalog.js'
-import { install as installSimulation } from '@/planner/ui/simulation.js'
+import { install as installSimulation } from '@/planner/kern/simulation.js'
 import { install as installWalkthrough } from '@/planner/ui/walkthrough.js'
 
 /** Same order as the script tags of the old page: every file reads the globals of the files before it. */
@@ -103,14 +103,14 @@ function statusMessage(status: number): string {
   return status === 0 ? 'Geen verbinding met de server.' : `Fout ${String(status)}.`
 }
 
-/** Reads the session once; null without a session. Sends to sign in or 2FA setup where the SPA would. */
+/** Reads the session once; null without a session, an error when the server gives no usable answer. Sends to sign in or 2FA setup where the SPA would. */
 async function loadMe(): Promise<OldMe | null> {
   const response = await nativeFetch('/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' })
   if (response.status === 401) {
     if (!drawingWithoutAccount) window.location.replace(`/app/inloggen?terug=${encodeURIComponent(`/beregening/${window.location.search}`)}`)
     return null
   }
-  if (!response.ok) return null
+  if (!response.ok) throw new Error(statusMessage(response.status))
   const me = (await response.json()) as Me
   if (!me.rights.includes('plannen.inzien')) {
     window.location.replace('/app/')
@@ -179,4 +179,21 @@ async function start(): Promise<void> {
   for (const install of INSTALLERS) install(window)
 }
 
-void start()
+/** The planner cannot start (server busy with an update, no connection): say so, with a button to try again. */
+function showStartError(error: unknown): void {
+  const box = document.createElement('div')
+  box.className = 'start-error'
+  box.setAttribute('role', 'alert')
+  const text = document.createElement('p')
+  // A failed fetch is a TypeError with an English text of the browser.
+  text.textContent = `De planner kan nu niet starten. ${error instanceof TypeError || !(error instanceof Error) ? statusMessage(0) : error.message}`
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'btn primary'
+  button.textContent = 'Opnieuw proberen'
+  button.addEventListener('click', () => { window.location.reload() })
+  box.append(text, button)
+  document.querySelector('main')?.replaceChildren(box)
+}
+
+start().catch(showStartError)

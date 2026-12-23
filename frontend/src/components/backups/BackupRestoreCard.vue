@@ -102,10 +102,12 @@ async function load(): Promise<void> {
   follow()
 }
 
+const MAX_POLLS = 360
+
 /** While the server works on something, look again every five seconds (at most half an hour). */
 function follow(): void {
   if (timer !== null) clearTimeout(timer)
-  if (!busyHost.value || polls >= 360) return
+  if (!busyHost.value || polls >= MAX_POLLS) return
   timer = setTimeout(() => {
     polls++
     void fetchRestoreSources()
@@ -113,14 +115,16 @@ function follow(): void {
         const wasRestoring = restore.value?.state === 'bezig'
         sources.value = answer
         if (wasRestoring && answer.restore?.state !== 'bezig') emit('changed')
-        follow()
       })
+      // A failed check is expected while a restore stops the app: keep looking.
       .catch(() => undefined)
+      .finally(follow)
   }, 5000)
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  polls = MAX_POLLS // a check that is still running plans no next one
   if (timer !== null) clearTimeout(timer)
 })
 
