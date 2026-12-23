@@ -57,7 +57,7 @@ final class ShopReturnFormsTest extends TestCase
     private function shippedGuestOrder(): void
     {
         $article = $this->shopArticle(self::CODE, 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '10');
         $this->orderId = $this->placeOrder([['code' => self::CODE, 'qty' => 3]]);
         $this->actingAs(User::factory()->withRole('picker')->create());

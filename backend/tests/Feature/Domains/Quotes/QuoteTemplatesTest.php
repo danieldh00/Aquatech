@@ -32,7 +32,7 @@ final class QuoteTemplatesTest extends TestCase
         $id = $this->putJson('/api/quotes/templates', $this->payload('Aanleg gazon'))->assertOk()->json('template.id');
         $this->assertIsString($id);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('offertes.bewerken')->create());
         $this->getJson('/api/quotes/templates')->assertOk()
             ->assertJsonPath('templates.0.name', 'Aanleg gazon')
             ->assertJsonPath('templates.0.lines.0.quantity', '2.5')

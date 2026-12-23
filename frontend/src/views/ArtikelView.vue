@@ -178,7 +178,6 @@ const categoryOptions = computed(() => {
   const options = all
     .filter((category) => category.level >= 2 && (!category.archived || category.id === chosen))
     .map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))
-    .sort((left, right) => left.label.localeCompare(right.label, 'nl'))
   return [{ value: '', label: 'Kies een categorie' }, ...options]
 })
 
@@ -747,7 +746,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           Opnieuw proberen
         </UiButton>
       </UiAlert>
-      <UiEditArea v-if="stockLine" right="voorraad.correctie">
+      <UiEditArea v-if="stockLine" right="voorraad.bewerken">
         <ArticleStockHead
           :stock="stockLine"
           @booked="loadStock(article)"

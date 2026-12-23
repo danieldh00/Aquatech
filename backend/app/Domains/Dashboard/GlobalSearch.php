@@ -74,7 +74,7 @@ final class GlobalSearch
             $q = $this->base('invoices');
             $this->match($q, $words, ['number', 'customer_name']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('invoice_date')->limit(self::PER_GROUP)->get(['id', 'number', 'customer_name', 'status', 'total_cents']);
-            $amounts = ! SensitiveData::hides(SensitiveData::SALES, $user);
+            $amounts = ! SensitiveData::hides(SensitiveData::PROJECT, $user);
             $this->push($groups, 'facturen', 'Facturen', $this->items($rows, '/facturen/', static fn (object $row): array => [Cells::text($row, 'number') !== '' ? Cells::text($row, 'number') : 'Concept', [Cells::text($row, 'customer_name'), Cells::text($row, 'status'), $amounts ? number_format(Cells::int($row, 'total_cents') / 100, 2, ',', '.') : '']]));
         }
         if ($this->allowed($user, 'artikelen.inzien', 'voorraad')) {

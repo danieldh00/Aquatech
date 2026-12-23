@@ -17,7 +17,7 @@ final class ExportOrdersController
 {
     private const int LIMIT = 5000;
 
-    private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
+    private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'werkorder' => 'Via werkorder', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
 
     private const array SHIPPING_LABELS = ['dpd' => 'DPD', 'pallet' => 'Pallet', 'eigen' => 'Eigen transport', 'ophalen' => 'Afhalen'];
 
@@ -69,7 +69,7 @@ final class ExportOrdersController
         ];
 
         return new Response($writer->build(SensitiveData::sheets($sheets, [
-            SensitiveData::SALES => ['Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Verzendkosten', 'Prijs excl. btw', 'Prijs incl. btw'],
+            SensitiveData::PROJECT => ['Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Verzendkosten', 'Prijs excl. btw', 'Prijs incl. btw'],
             SensitiveData::CONTACT => ['E-mail', 'Telefoon'],
         ], $request->user())), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

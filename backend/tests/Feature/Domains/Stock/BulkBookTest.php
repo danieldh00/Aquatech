@@ -37,7 +37,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_filter_is_validated_and_empty_gives_no_lines(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/stock/book-lines')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/stock/book-lines?categories[]=geen-uuid')->assertUnprocessable()->assertJsonValidationErrors('categories.0');
@@ -48,7 +48,7 @@ final class BulkBookTest extends TestCase
 
     public function test_lines_of_a_category_with_its_subcategories_and_of_selected_articles(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         [$top, $child, $other] = $this->categories();
         $a = $this->article('A.1', 250, ['category_id' => $child->id, 'transport_cost_cents' => 30]);
         $this->article('B.1', 100, ['category_id' => $other->id]);
@@ -63,7 +63,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_receipt_books_one_movement_per_article_at_the_entered_price(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $first = $this->article('14-1', 100);
         $second = $this->article('14-2', 100);
@@ -93,7 +93,7 @@ final class BulkBookTest extends TestCase
     /** Melding: TAK-0333. The same batch key again (after a broken request) books each article once. */
     public function test_the_same_batch_key_books_each_article_once(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->article('14-1', 100);
         $second = $this->article('14-2', 100);
         $batch = (string) Str::uuid7();
@@ -129,7 +129,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_write_off_needs_a_reason_and_takes_stock_away_fifo(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10', 100);
         $rows = [['code' => 'A.1', 'quantity' => '4', 'cost_price' => '9,99']];
@@ -146,7 +146,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_count_sets_the_stock_to_the_counted_quantity(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10');
 
@@ -158,7 +158,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_count_uses_the_stock_at_booking_time_not_at_the_check(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10');
         $plan = $this->postJson('/api/stock/bulk-book', ['kind' => 'telling', 'rows' => [['code' => 'A.1', 'quantity' => '7']]])->assertOk();
@@ -172,7 +172,7 @@ final class BulkBookTest extends TestCase
 
     public function test_errors_are_reported_per_article_and_block_unless_skipped(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $good = $this->article('A.1');
         $this->article('B.1');
         $rows = [
@@ -193,7 +193,7 @@ final class BulkBookTest extends TestCase
 
     public function test_an_article_group_and_a_negative_quantity_are_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article('G.1', null, ['is_group' => true]);
         $this->article('A.1');
 
@@ -203,7 +203,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_excel_download_lists_the_articles_and_reads_back_in_unchanged(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         [, $child] = $this->categories();
         $article = $this->article('A.1', 250, ['category_id' => $child->id, 'transport_cost_cents' => 30]);
         $this->article('B.1', 100);
@@ -212,20 +212,51 @@ final class BulkBookTest extends TestCase
 
         $response = $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk();
         $table = (new XlsxReader)->read((string) $response->getContent());
-        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier'], $table['headers']);
+        $this->assertSame(['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Aantal', 'Inkoopprijs', 'Transportkosten per eenheid', 'Kostprijs', 'Waarde', 'Fabrikantcode', 'Minimum voorraad', 'Maximum voorraad', 'Bestellen per', 'Leverancier', 'Hoofdproduct'], $table['headers']);
         $this->assertCount(1, $table['rows']);
         $cells = $table['rows'][0]['cells'];
         $this->assertSame('A.1', $cells[0]);
         $this->assertSame('FAB-1', $cells[9]);
         $this->assertSame('Bosta', $cells[13]);
+        $this->assertSame('', $cells[14] ?? '');
 
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('boeken.xlsx', (string) $response->getContent())], ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('counts.wijzigt', 0)->assertJsonPath('counts.fout', 0)->assertJsonPath('counts.overgeslagen', 1);
     }
 
+    public function test_the_excel_shows_only_the_own_name_and_the_group_in_its_own_narrow_column(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [, $child] = $this->categories();
+        $group = $this->article('106', null, ['is_group' => true, 'name' => 'Unidelta PE eindkap tyleen koppeling', 'category_id' => $child->id]);
+        $this->article('1063', 100, ['group_id' => $group->id, 'name' => 'Unidelta PE eindkap 25 mm tyleen koppeling', 'category_id' => $child->id]);
+        $this->article('1062', 100, ['name' => 'Los artikel', 'category_id' => $child->id]);
+        $article = $this->article('1061', 100, ['group_id' => $group->id, 'name' => 'Unidelta PE eindkap 16 mm tyleen koppeling', 'category_id' => $child->id]);
+
+        $bytes = (string) $this->get('/api/stock/book-sheet?categories[]='.$child->id)->assertOk()->getContent();
+        $table = (new XlsxReader)->read($bytes);
+        $this->assertSame([
+            ['1061', 'Unidelta PE eindkap 16 mm tyleen koppeling', 'Unidelta PE eindkap tyleen koppeling'],
+            ['1063', 'Unidelta PE eindkap 25 mm tyleen koppeling', 'Unidelta PE eindkap tyleen koppeling'],
+            ['1062', 'Los artikel', ''],
+        ], array_map(static fn (array $row): array => [$row['cells'][0] ?? '', $row['cells'][1] ?? '', $row['cells'][14] ?? ''], $table['rows']));
+
+        // The same file with Aantal filled in still books the stock.
+        $rows = array_map(static function (array $row): array {
+            $cells = array_pad($row['cells'], 15, '');
+            $cells[4] = $cells[0] === '1061' ? '7' : '';
+
+            return array_values($cells);
+        }, $table['rows']);
+        $filled = (new XlsxWriter)->build([['name' => 'Voorraad boeken', 'header' => $table['headers'], 'rows' => $rows]]);
+        $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'apply' => '1', 'file' => UploadedFile::fake()->createWithContent('boeken.xlsx', $filled)], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '7');
+    }
+
     public function test_the_filled_in_file_books_stock_and_updates_the_article_fields(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1', 100);
         $link = $this->link($article, 'Bosta', 'OUD', 1);
         $empty = $this->article('B.1', 100);
@@ -254,7 +285,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_fields_need_a_linked_supplier_and_an_empty_cell_changes_nothing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->article('A.1');
 
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => $this->sheet([['A.1', '', '', 'FAB', '', '', '', '']])], ['Accept' => 'application/json'])
@@ -265,7 +296,7 @@ final class BulkBookTest extends TestCase
 
     public function test_the_supplier_column_picks_that_suppliers_line(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('A.1');
         $first = $this->link($article, 'Bosta', 'B-1', 1);
         $second = $this->link($article, 'Unidelta', 'U-1', 1);
@@ -280,7 +311,7 @@ final class BulkBookTest extends TestCase
 
     public function test_a_file_without_the_code_column_is_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $bytes = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Naam'], 'rows' => [['x']]]]);
 
         $this->post('/api/stock/bulk-book', ['kind' => 'ontvangst', 'file' => UploadedFile::fake()->createWithContent('a.xlsx', $bytes)], ['Accept' => 'application/json'])

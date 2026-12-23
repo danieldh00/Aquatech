@@ -3,6 +3,7 @@
 namespace App\Domains\Team;
 
 use App\Models\User;
+use App\Support\Spreadsheet\SpreadsheetException;
 use Illuminate\Support\Str;
 
 /**
@@ -23,11 +24,21 @@ final class SensitiveData
     /** What the company earns on a job; brings purchase prices and margins with it. */
     public const string COSTING = 'gegevens.nacalculatie';
 
-    public const string SALES = 'gegevens.verkoopprijzen';
+    /** The sales price of a single article. */
+    public const string ARTICLE_PRICE = 'gegevens.artikelprijzen';
+
+    /** Totals and line amounts of quotes, orders, work orders and invoices, the turnover and the hourly rate. */
+    public const string PROJECT = 'gegevens.projectbedragen';
 
     public const string CONTACT = 'gegevens.klantcontact';
 
-    /** Stands for every field that ends in `_cents`. */
+    /** A heading of an Excel file with money in it: a price, value, cost, margin, factor, discount or amount. */
+    private const string MONEY_HEADING = '/prijs|waarde|kosten|marge|factor|korting|bedrag/i';
+
+    /** A field of the audit log with money in it, or with the factor or percentage behind it. */
+    private const string AUDIT_AMOUNT = '/_(cents|pct|bp)$|^(total|promo_value)$|price_factor|default_factor/';
+
+    /** Stands for every field that ends in `_cents`, except the price of an article: that one has its own right. */
     private const string ANY_AMOUNT = '*_cents';
 
     /** @var array<string, list<string>> */
@@ -44,6 +55,8 @@ final class SensitiveData
             'margin_pct', 'margin_cents', 'margin_bp', 'new_margin_pct', 'profit_cents', 'after_freight_cents', 'after_freight_pct', 'min_margin_bp', 'markup_bp', 'below_cost',
         ],
         self::COSTING => ['hourly_cost_cents', 'cost_rate_cents'],
+        self::ARTICLE_PRICE => ['sale_price_cents', 'business_price_cents', 'old_sale_price_cents', 'new_sale_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents'],
+        self::PROJECT => ['hourly_rate_cents'],
     ];
 
     /** @var array<string, list<array{routes: list<string>, fields: list<string>}>> */
@@ -53,11 +66,15 @@ final class SensitiveData
             ['routes' => ['stock.*', 'stock-counts.*', 'articles.*', 'webshop.report.*'], 'fields' => ['value_cents', 'value_before_cents', 'value_counted_cents', 'value_difference_cents']],
             ['routes' => ['stock-counts.*'], 'fields' => ['difference_cents', 'booked_cents']],
         ],
-        self::SALES => [
+        self::ARTICLE_PRICE => [
+            ['routes' => ['quotes.articles', 'invoices.articles', 'webshop.order-entry.*'], 'fields' => [self::ANY_AMOUNT]],
+            ['routes' => ['planner.catalog'], 'fields' => ['price']],
+        ],
+        self::PROJECT => [
             [
                 'routes' => [
                     'webshop.orders.*', 'webshop.order-drafts.*', 'webshop.returns.*', 'webshop.refunds.*', 'webshop.sales-shipments.*', 'webshop.transport-orders.*', 'purchasing.transport-orders.*', 'customers.*', 'quotes.*',
-                    'locations', 'locations.*', 'document-chain',
+                    'locations', 'locations.*', 'document-chain', 'workorders', 'workorders.*', 'workorders-*', 'worklog', 'worklog.*', 'planning.*', 'service-requests', 'service-requests.*',
                 ],
                 'fields' => [self::ANY_AMOUNT],
             ],
@@ -98,7 +115,7 @@ final class SensitiveData
     public static function hiddenFields(?User $user, string $route): array
     {
         $hidden = [];
-        foreach ([self::PURCHASE, self::MARGIN, self::COSTING, self::SALES, self::CONTACT] as $right) {
+        foreach ([self::PURCHASE, self::MARGIN, self::COSTING, self::ARTICLE_PRICE, self::PROJECT, self::CONTACT] as $right) {
             if (! self::hides($right, $user)) {
                 continue;
             }
@@ -142,11 +159,33 @@ final class SensitiveData
     }
 
     /**
+     * The context of an audit entry without the amounts, for someone who does not see them all: an entry can be about any
+     * domain, so there is no telling whether an amount in it is a purchase or a sale.
+     *
+     * @param  array<array-key, mixed>  $context
+     * @return array<array-key, mixed>
+     */
+    public static function auditContext(array $context, ?User $user): array
+    {
+        if (! self::hides(self::PURCHASE, $user) && ! self::hides(self::PROJECT, $user)) {
+            return $context;
+        }
+        $visible = [];
+        foreach ($context as $name => $value) {
+            if (! is_string($name) || preg_match(self::AUDIT_AMOUNT, $name) !== 1) {
+                $visible[$name] = is_array($value) ? self::auditContext($value, $user) : $value;
+            }
+        }
+
+        return $visible;
+    }
+
+    /**
      * @param  array<string, true>  $hidden
      */
     private static function matches(string $name, array $hidden): bool
     {
-        return isset($hidden[$name]) || (isset($hidden[self::ANY_AMOUNT]) && str_ends_with($name, '_cents'));
+        return isset($hidden[$name]) || (isset($hidden[self::ANY_AMOUNT]) && str_ends_with($name, '_cents') && ! in_array($name, self::EVERYWHERE[self::ARTICLE_PRICE], true));
     }
 
     /**
@@ -177,6 +216,50 @@ final class SensitiveData
         }
 
         return $data;
+    }
+
+    /**
+     * The headings with money in a file from someone who works without prices: such a file is refused as a whole, so
+     * nobody thinks that a price in it was taken over (Melding: TAK-0350).
+     *
+     * The heading is also judged by its letters only, because the imports read it that way ("Verkooppr ijs").
+     *
+     * @param  array<int, string>  $headings
+     * @param  list<int>  $priceColumns  indexes of columns the import reads as a price, whatever their heading looks like
+     *
+     * @throws SpreadsheetException naming the columns to take out
+     */
+    public static function refuseMoneyColumns(array $headings, ?User $user, array $priceColumns = []): void
+    {
+        if (! self::hides(self::PURCHASE, $user)) {
+            return;
+        }
+        $found = array_filter($headings, static fn (string $heading, int $index): bool => in_array($index, $priceColumns, true)
+            || preg_match(self::MONEY_HEADING, $heading) === 1
+            || preg_match(self::MONEY_HEADING, (string) preg_replace('/[^\p{L}]/u', '', $heading)) === 1, ARRAY_FILTER_USE_BOTH);
+        if ($found !== []) {
+            throw new SpreadsheetException(TeamText::get('import_money_columns', ['columns' => implode(', ', $found)]));
+        }
+    }
+
+    /**
+     * A sheet without the columns with money, for someone who works without prices.
+     *
+     * @param  array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}  $sheet
+     * @return array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}
+     */
+    public static function withoutMoney(array $sheet, ?User $user): array
+    {
+        if (! self::hides(self::PURCHASE, $user)) {
+            return $sheet;
+        }
+        $drop = (array) preg_grep(self::MONEY_HEADING, $sheet['header']);
+
+        return [
+            'name' => $sheet['name'],
+            'header' => array_values(array_diff_key($sheet['header'], $drop)),
+            'rows' => array_map(static fn (array $row): array => array_values(array_diff_key($row, $drop)), $sheet['rows']),
+        ];
     }
 
     /**

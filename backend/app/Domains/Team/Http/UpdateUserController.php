@@ -12,7 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Changes name, phone and role of a staff account. The last active administrator keeps a role with `beheer`.
+ * Changes name, phone, role and the personal rights of a staff account. Only the differences from the role are stored, so
+ * a later change of the role reaches everyone who has it. The last active administrator keeps a role with `beheer`.
  */
 final class UpdateUserController
 {
@@ -27,7 +28,14 @@ final class UpdateUserController
             ->where('key', $request->roleKey())
             ->firstOrFail();
 
-        $guard->serialized(function () use ($request, $user, $role, $guard): void {
+        $wanted = $request->rights();
+        $changes = $wanted === null ? $user->right_changes : Rights::differences($role->rights, $wanted);
+        // The administrator always has everything, so there is nothing to differ from.
+        if (in_array(Rights::MANAGE, $role->rights, true) || $changes === ['added' => [], 'removed' => []]) {
+            $changes = null;
+        }
+
+        $guard->serialized(function () use ($request, $user, $role, $guard, $changes): void {
             if (! in_array(Rights::MANAGE, $role->rights, true) && $guard->isLastActiveAdmin($user)) {
                 throw ValidationException::withMessages(['role' => [TeamText::get('last_admin_role')]]);
             }
@@ -36,11 +44,12 @@ final class UpdateUserController
                 'name' => $request->name(),
                 'phone' => $request->phone(),
                 'role_id' => $role->id,
+                'right_changes' => $changes,
             ])->save();
         });
         $user->setRelation('role', $role);
 
-        $audit->record('team.user_updated', $actor->id, ['target' => $user->id, 'role' => $role->key]);
+        $audit->record('team.user_updated', $actor->id, ['target' => $user->id, 'role' => $role->key, 'extra' => implode(',', $changes['added'] ?? []), 'beperkt' => implode(',', $changes['removed'] ?? [])]);
 
         return new JsonResponse(TeamUserData::from($user));
     }

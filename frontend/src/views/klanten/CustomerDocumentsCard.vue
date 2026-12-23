@@ -16,7 +16,7 @@ const quoteColumns = [
   { key: 'number', label: 'Nummer' },
   { key: 'status_label', label: 'Status' },
   { key: 'title', label: 'Titel' },
-  { key: 'total_cents', label: 'Totaal', right: 'gegevens.verkoopprijzen', align: 'right' as const },
+  { key: 'total_cents', label: 'Totaal', right: 'gegevens.projectbedragen', align: 'right' as const },
   { key: 'date', label: 'Datum' },
 ]
 const workOrderColumns = [
@@ -29,7 +29,7 @@ const invoiceColumns = [
   { key: 'number', label: 'Nummer' },
   { key: 'status_label', label: 'Status' },
   { key: 'kind', label: 'Soort' },
-  { key: 'total_cents', label: 'Totaal', right: 'gegevens.verkoopprijzen', align: 'right' as const },
+  { key: 'total_cents', label: 'Totaal', right: 'gegevens.projectbedragen', align: 'right' as const },
   { key: 'invoice_date', label: 'Factuurdatum' },
   { key: 'due_date', label: 'Vervaldatum' },
 ]

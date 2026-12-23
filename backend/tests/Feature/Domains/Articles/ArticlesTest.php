@@ -30,7 +30,7 @@ final class ArticlesTest extends TestCase
 
     public function test_user_without_voorraad_gets_403_also_for_an_unknown_id(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $id = (string) Str::uuid7();
 
         $this->getJson('/api/articles')->assertForbidden();
@@ -43,7 +43,7 @@ final class ArticlesTest extends TestCase
 
     public function test_unknown_article_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid7();
 
         $this->getJson("/api/articles/{$id}")->assertNotFound();
@@ -55,7 +55,7 @@ final class ArticlesTest extends TestCase
 
     public function test_store_with_a_free_code_and_show(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $category = $this->category();
 
@@ -72,7 +72,7 @@ final class ArticlesTest extends TestCase
 
     public function test_store_builds_the_speaking_code_from_the_kind(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $kind = $this->kind();
         $input = $this->articleInput(['code' => null, 'sub_group_id' => $kind->id, 'diameter' => '20', 'thread' => '1/2"']);
 
@@ -87,7 +87,7 @@ final class ArticlesTest extends TestCase
 
     public function test_an_article_group_with_kind_gets_a_suffix_and_sub_items_sort_small_to_large(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $kind = $this->kind();
         $group = [
             ...$this->articleInput(['code' => null, 'sub_group_id' => $kind->id]),
@@ -117,7 +117,7 @@ final class ArticlesTest extends TestCase
 
     public function test_a_category_is_required_for_a_new_article_and_for_changing_one(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/api/articles', $this->articleInput(['category_id' => null]))->assertUnprocessable()->assertJsonValidationErrors('category_id');
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
 
@@ -128,7 +128,7 @@ final class ArticlesTest extends TestCase
 
     public function test_an_older_article_without_category_can_still_be_saved(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput())->assertCreated());
         Article::query()->whereKey($id)->update(['category_id' => null]);
 
@@ -137,7 +137,7 @@ final class ArticlesTest extends TestCase
 
     public function test_a_sub_article_inherits_its_category_and_is_saved_without_one(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $kind = $this->kind();
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => null, 'sub_group_id' => $kind->id]), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['20 x 1/2"']]]])->assertCreated());
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '12'])->assertCreated();
@@ -149,7 +149,7 @@ final class ArticlesTest extends TestCase
 
     public function test_store_rejects_wrong_input_with_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/articles', $this->articleInput())->assertCreated();
 
         $this->postJson('/api/articles', [])->assertUnprocessable()->assertJsonValidationErrors(['name', 'unit', 'vat_rate', 'price_mode']);
@@ -168,7 +168,7 @@ final class ArticlesTest extends TestCase
 
     public function test_a_group_without_kind_proposes_the_code_from_group_code_and_value(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Diameter', 'values' => ['16', '20 mm']]]]));
 
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Diameter' => '16']])->assertCreated();
@@ -178,7 +178,7 @@ final class ArticlesTest extends TestCase
 
     public function test_a_sub_article_may_have_a_new_value_and_a_missing_value_names_its_option(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['63 x 32 x 63 mm']]]]));
 
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Maat' => ''], 'code' => 'XW-1'])
@@ -193,7 +193,7 @@ final class ArticlesTest extends TestCase
 
     public function test_update_keeps_the_code_and_group_fields_flow_to_sub_items(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
         $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertCreated();
 
@@ -206,7 +206,7 @@ final class ArticlesTest extends TestCase
 
     public function test_list_searches_code_name_ean_and_old_numbers_and_hides_sub_items_without_search(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'name' => 'Druppelslang'])));
         $this->postJson('/api/articles', $this->articleInput(['code' => 'B-2', 'name' => 'Sproeier', 'ean' => '4006381333931']))->assertCreated();
         $this->putJson("/api/articles/{$first}/aliases", ['aliases' => ['OUD-777']])->assertOk()->assertJsonPath('aliases.0.alias', 'OUD-777');
@@ -229,7 +229,7 @@ final class ArticlesTest extends TestCase
 
     public function test_the_concept_filter_shows_articles_that_are_not_published_in_the_webshop(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $live = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'LIVE-1'])));
         $this->postJson('/api/articles', $this->articleInput(['code' => 'NOTERMS-1']))->assertCreated();
         $draft = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'DRAFT-1'])));
@@ -247,7 +247,7 @@ final class ArticlesTest extends TestCase
     public function test_a_grouped_search_shows_the_group_of_a_found_sub_article_and_pickers_still_get_the_sub_article(): void
     {
         // Melding: TAK-0143 (point 4a of TAK-0081): the article list never shows a sub-article as a loose row.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-2', 'name' => 'Koppeling'])));
         $sub = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-2.32', 'name' => 'Koppeling 32 mm'])));
         $this->postJson('/api/articles', $this->articleInput(['code' => 'LOS-32', 'name' => 'Los 32 mm']))->assertCreated();
@@ -265,7 +265,7 @@ final class ArticlesTest extends TestCase
 
     public function test_the_supplier_delivers_filter_lists_exactly_the_articles_with_the_option_on_also_sub_articles(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $loose = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'DROP-1'])));
         $this->postJson('/api/articles', $this->articleInput(['code' => 'OWN-1']))->assertCreated();
         $group = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'GRP-1'])));
@@ -293,7 +293,7 @@ final class ArticlesTest extends TestCase
 
     public function test_catalogue_gives_the_lists_and_kpis(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $category = $this->category();
         $this->postJson('/api/articles', $this->articleInput(['category_id' => $category->id]))->assertCreated();
         $this->postJson('/api/articles', $this->articleInput(['code' => 'ZONDER']))->assertCreated();
@@ -316,7 +316,7 @@ final class ArticlesTest extends TestCase
 
     public function test_archive_restore_and_delete(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
 
         $this->postJson("/api/articles/{$id}/archive")->assertOk()->assertJsonPath('archived', true);

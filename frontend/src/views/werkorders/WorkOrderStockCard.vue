@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
-/** Block Voorraad of the work order: reservations, stock state and booking off. */
-const { bookAllReserved, bookStock, booking, chooseSubItem, notInStock, stockColumns, stockPage, stockPageSize, stockQuantity, stockRows, stockShown, stockSort, stockState, stockSummary } = useWorkOrderEditorContext()
+/** Block Voorraad of the work order: what is reserved and what the nacalculatie booked off (ADR 0170). */
+const { chooseSubItem, notInStock, stockColumns, stockPage, stockPageSize, stockRows, stockShown, stockSort, stockState, stockSummary, workOrder } = useWorkOrderEditorContext()
 </script>
 
 <template>
@@ -17,7 +15,7 @@ const { bookAllReserved, bookStock, booking, chooseSubItem, notInStock, stockCol
     title="Voorraad"
   >
     <p class="wo-lead">
-      {{ stockSummary }}
+      {{ stockSummary }}. {{ workOrder?.costing_final ? 'De nacalculatie heeft het werkelijke materiaal afgeboekt.' : 'Afboeken gebeurt bij de nacalculatie.' }}
     </p>
     <UiTable
       v-if="stockRows.length > 0"
@@ -43,24 +41,6 @@ const { bookAllReserved, bookStock, booking, chooseSubItem, notInStock, stockCol
         {{ row.on_hand }}
         <span class="wo-sub">vrij {{ row.free }}</span>
       </template>
-      <template #cell-book="{ row }">
-        <div class="wo-bookrow">
-          <UiInput
-            v-model="stockQuantity[row.article_id]"
-            inputmode="decimal"
-            aria-label="Aantal"
-          />
-          <UiButton @click="bookStock(row, false)">
-            Afboeken
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            @click="bookStock(row, true)"
-          >
-            Retour
-          </UiButton>
-        </div>
-      </template>
     </UiTable>
     <UiPager
       v-if="stockRows.length > 0"
@@ -68,17 +48,6 @@ const { bookAllReserved, bookStock, booking, chooseSubItem, notInStock, stockCol
       v-model:page-size="stockPageSize"
       :total="stockRows.length"
     />
-    <div
-      v-if="stockRows.some((row) => Number(row.reserved) > 0)"
-      class="wo-actions"
-    >
-      <UiButton
-        :busy="booking.busy.value"
-        @click="bookAllReserved"
-      >
-        Alles afboeken wat gereserveerd staat
-      </UiButton>
-    </div>
     <template
       v-for="group in [
         { key: 'not-in-stock', title: 'Niet op voorraad', lines: notInStock, hint: 'Geen voorraadartikel: hiervoor wordt niets gereserveerd.' },

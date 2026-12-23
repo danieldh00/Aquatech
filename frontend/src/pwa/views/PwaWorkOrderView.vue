@@ -23,6 +23,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import WorkOrderExtrasCard from '@/views/werkorders/WorkOrderExtrasCard.vue'
 import { can, moduleOn } from '@/session'
 import { formatQuantity } from '@/utils/quantity'
 import { resizedImage, THUMB_SIDE } from '@/utils/resize-image'
@@ -36,7 +37,8 @@ import UiEditArea from '@/components/ui/UiEditArea.vue'
 /*
  * Werkbon afmelden in the mobile app (Melding: TAK-0036): what to do and where, tick off the steps, book hours and
  * material, add photos, let the customer sign and close the work order (status Gereed with the report). Everything goes
- * through the existing work order API, so the pc screen shows the same; a closed work order is read-only here.
+ * through the existing work order API, so the pc screen shows the same; a closed work order is read-only here, except
+ * Meerwerk (ADR 0170), which stays open until the nacalculatie is final.
  */
 const props = defineProps<{ id: string }>()
 
@@ -440,6 +442,9 @@ watch(() => props.id, () => {
               </li>
             </ul>
             <template v-if="!closed">
+              <p class="pwa-muted">
+                Boek alleen wat anders ging. De rest telt als gebruikt zoals gepland.
+              </p>
               <p
                 v-if="order.data.materials.length > 0"
                 class="pwa-muted"
@@ -502,6 +507,13 @@ watch(() => props.id, () => {
               </form>
             </template>
           </UiCard>
+        </UiEditArea>
+
+        <UiEditArea right="werkorders.bewerken">
+          <WorkOrderExtrasCard
+            :work-order="order"
+            scan
+          />
         </UiEditArea>
 
         <UiEditArea right="werkorders.bewerken">

@@ -12,7 +12,7 @@ import OrderpickQueue from './OrderpickQueue.vue'
  */
 defineProps<{ active: 'pick' | 'receive' | 'count' }>()
 
-const showReceive = computed(() => can('magazijn.inzien|voorraad.inzien') && moduleOn('ontvangst'))
+const showReceive = computed(() => can('voorraad.bewerken') && moduleOn('ontvangst'))
 // The mobile app (/pwa) reaches Picken, Ontvangen and Tellen as separate screens from its menu: no switch there.
 const inMobileApp = document.body.classList.contains('pwa')
 const router = useRouter()

@@ -27,7 +27,7 @@ final class CustomerBulkTest extends TestCase
 
     public function test_wrong_body_gives_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/bulk', ['ids' => [Str::uuid()->toString()]])->assertUnprocessable()->assertJsonValidationErrors('action');
         $this->postJson('/api/customers/bulk', ['action' => 'wissen', 'ids' => [Str::uuid()->toString()]])->assertUnprocessable()->assertJsonValidationErrors('action');
@@ -41,7 +41,7 @@ final class CustomerBulkTest extends TestCase
     {
         $first = $this->customer('Jan Jansen');
         $second = $this->customer('Piet Pieters');
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/bulk', ['action' => 'archive', 'ids' => [$first->id, $second->id]])
             ->assertOk()->assertJson(['action' => 'archive', 'done' => 2, 'blocked' => []]);
@@ -56,7 +56,7 @@ final class CustomerBulkTest extends TestCase
     {
         $known = $this->customer('Jan Jansen');
         $unknown = Str::uuid()->toString();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $response = $this->postJson('/api/customers/bulk', ['action' => 'archive', 'ids' => [$known->id, $unknown]])->assertOk();
 
@@ -67,7 +67,7 @@ final class CustomerBulkTest extends TestCase
     {
         $customer = $this->customer('Verwijderde persoon');
         $customer->forceFill(['archived_at' => now(), 'anonymized_at' => now()])->save();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/customers/bulk', ['action' => 'restore', 'ids' => [$customer->id]])
             ->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $customer->id);
@@ -78,7 +78,7 @@ final class CustomerBulkTest extends TestCase
     {
         $customer = $this->customer('Jan Jansen');
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/api/customers/bulk-delete', ['ids' => [$customer->id], 'password' => 'password'])->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());

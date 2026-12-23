@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Labels\LabelPdf;
 use App\Domains\Articles\Labels\LabelTemplates;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -29,6 +30,10 @@ final class PrintLabelsController
         }
         if ($template === null) {
             throw ValidationException::withMessages(['template' => 'Dit etiketsjabloon bestaat niet (meer).']);
+        }
+
+        if (SensitiveData::hides(SensitiveData::ARTICLE_PRICE, $request->user())) {
+            $template['show_price'] = false;
         }
 
         $quantities = $request->quantities();

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-type ClassRow array{id: string, name: string, sort: int, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int, max_weight_grams: int|null, max_girth_mm: int|null, max_length_mm: int|null}
  * @phpstan-type ClassInput array{id?: string|null, name: string, rate_cents: int, free_private_cents: int|null, free_business_cents: int|null, free_wholesale_cents: int|null, pickup_only: bool, island_rule: string, island_surcharge_cents: int, max_weight_grams?: int|null, max_girth_mm?: int|null, max_length_mm?: int|null}
- * @phpstan-type CategoryRow array{id: string, parent_id: string|null, level: int, name: string, shipping_class_id: string|null}
+ * @phpstan-type CategoryRow array{id: string, parent_id: string|null, level: int, sort: int, name: string, shipping_class_id: string|null}
  */
 final class ShippingClasses
 {
@@ -133,7 +133,7 @@ final class ShippingClasses
     }
 
     /**
-     * The article categories (not archived) with their own default class, in tree order.
+     * The article categories (not archived) with their own default class, by level; the screen puts them in tree order.
      *
      * @return list<CategoryRow>
      */
@@ -143,13 +143,14 @@ final class ShippingClasses
             ->where('tenant_id', $this->tenancy->id())
             ->whereNull('archived_at')
             ->orderBy('level')->orderBy('sort')->orderBy('name')
-            ->get(['id', 'parent_id', 'level', 'name', 'shipping_class_id'])
+            ->get(['id', 'parent_id', 'level', 'sort', 'name', 'shipping_class_id'])
             ->map(static function (object $row): array {
-                /** @var object{id: string, parent_id: string|null, level: int|string, name: string, shipping_class_id: string|null} $row */
+                /** @var object{id: string, parent_id: string|null, level: int|string, sort: int|string, name: string, shipping_class_id: string|null} $row */
                 return [
                     'id' => $row->id,
                     'parent_id' => $row->parent_id,
                     'level' => (int) $row->level,
+                    'sort' => (int) $row->sort,
                     'name' => $row->name,
                     'shipping_class_id' => $row->shipping_class_id,
                 ];

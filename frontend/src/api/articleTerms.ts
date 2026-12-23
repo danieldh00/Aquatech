@@ -30,7 +30,7 @@ export const articleTermsSchema = z.object({
   promo: z.nullable(promoSchema),
   pack_size: z.int(),
   min_qty: z.int(),
-  price_tiers: z.array(z.object({ min_qty: z.int(), discount_bp: z.int() })),
+  price_tiers: z._default(z.array(z.object({ min_qty: z.int(), discount_bp: z.int() })), []),
 })
 export type ArticleTerms = z.infer<typeof articleTermsSchema>
 

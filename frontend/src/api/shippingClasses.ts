@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 
+import { categoryTreeOrder } from './articles'
 import { api, type ApiClient } from './http'
 
 /**
@@ -37,7 +38,7 @@ export type ShippingClass = z.infer<typeof classSchema>
 const islandSchema = z.object({ name: z.string(), from: z.int(), to: z.int() })
 export type IslandRange = z.infer<typeof islandSchema>
 
-const categorySchema = z.object({ id: z.guid(), parent_id: z.nullable(z.guid()), level: z.int(), name: z.string(), shipping_class_id: z.nullable(z.guid()) })
+const categorySchema = z.object({ id: z.guid(), parent_id: z.nullable(z.guid()), level: z.int(), sort: z.int(), name: z.string(), shipping_class_id: z.nullable(z.guid()) })
 export type ClassCategory = z.infer<typeof categorySchema>
 
 const settingsSchema = z.object({ data: z.object({ classes: z.array(classSchema), islands: z.array(islandSchema), categories: z.array(categorySchema) }) })
@@ -46,9 +47,14 @@ export type ShippingClassSettings = z.infer<typeof settingsSchema>['data']
 /** A class as it is sent back: a new class has no id yet. */
 export type ShippingClassInput = Omit<ShippingClass, 'id' | 'sort'> & { id: string | null }
 
+/** The category defaults are listed as in Indeling (Melding: TAK-0368). */
+function inTreeOrder(settings: ShippingClassSettings): ShippingClassSettings {
+  return { ...settings, categories: categoryTreeOrder(settings.categories) }
+}
+
 /** The shipping classes, island postcodes and category defaults. */
 export async function fetchShippingClasses(client: ApiClient = api): Promise<ShippingClassSettings> {
-  return (await client.request('/api/webshop/shipping-classes', { schema: settingsSchema })).data
+  return inTreeOrder((await client.request('/api/webshop/shipping-classes', { schema: settingsSchema })).data)
 }
 
 /** Replaces the classes (in this order), the island postcodes and the category defaults. */
@@ -56,7 +62,7 @@ export async function saveShippingClasses(
   body: { classes: ShippingClassInput[]; islands: IslandRange[]; categories: { id: string; shipping_class_id: string | null }[] },
   client: ApiClient = api,
 ): Promise<ShippingClassSettings> {
-  return (await client.request('/api/webshop/shipping-classes', { method: 'PUT', body, schema: settingsSchema })).data
+  return inTreeOrder((await client.request('/api/webshop/shipping-classes', { method: 'PUT', body, schema: settingsSchema })).data)
 }
 
 /** The class that applies to a unit and why ("automatisch", "handmatig gekozen", "van categorie X ..."); flagged = needs a look. */

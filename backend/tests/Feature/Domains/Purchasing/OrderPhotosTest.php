@@ -33,19 +33,6 @@ final class OrderPhotosTest extends TestCase
         return $id;
     }
 
-    /** Gives the role installateur extra rights and signs in a user with it. */
-    private function userWith(string ...$extra): User
-    {
-        $role = DB::table('roles')->where('key', 'installateur')->first(['id', 'rights']);
-        $this->assertNotNull($role);
-        $raw = $role->rights;
-        $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
-        $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, ...$extra], JSON_THROW_ON_ERROR)]);
-
-        return $this->stockUser();
-    }
-
     /** @return array<string, mixed> */
     private function upload(string $kind, string $caption = ''): array
     {
@@ -69,9 +56,9 @@ final class OrderPhotosTest extends TestCase
         $this->post("/api/orderpick/receipts/{$id}/photos", $this->upload('pakbon'), ['Accept' => 'application/json'])->assertForbidden();
         $this->getJson("/api/purchasing/orders/{$id}/photos")->assertForbidden();
 
-        // Voorraad alone may see the photos of an order, but adding one in the app needs Mobiele app: inkoop.
-        $this->stockUser();
-        $this->getJson("/api/purchasing/orders/{$id}/photos")->assertNotFound();
+        // Someone who books receipts adds photos there, not on the order itself.
+        $this->receiver();
+        $this->getJson("/api/orderpick/receipts/{$id}/photos")->assertNotFound();
         $this->post("/api/purchasing/orders/{$id}/photos", $this->upload('pakbon'), ['Accept' => 'application/json'])->assertForbidden();
     }
 
@@ -79,8 +66,7 @@ final class OrderPhotosTest extends TestCase
     {
         $id = $this->placedOrder();
 
-        $picker = User::factory()->withRole('picker')->create(['name' => 'Piet']);
-        $this->actingAs($picker);
+        $this->receiver();
         $this->post("/api/orderpick/receipts/{$id}/photos", $this->upload('schade', '  Doos 2 ingedeukt '), ['Accept' => 'application/json'])
             ->assertCreated()->assertJsonPath('kind', 'schade')->assertJsonPath('caption', 'Doos 2 ingedeukt')->assertJsonPath('by', 'Piet');
         $this->post("/api/orderpick/receipts/{$id}/photos", $this->upload('cmr'), ['Accept' => 'application/json'])->assertCreated();
@@ -101,7 +87,7 @@ final class OrderPhotosTest extends TestCase
         $this->assertSame(2, DB::table('purchase_order_photos')->count());
 
         // The logbook of the order in the mobile app has one line per photo, naming the photo.
-        $this->userWith('mobiel.app', 'mobiel.inkoop');
+        $this->stockUser();
         $timeline = $this->getJson("/api/purchasing/orders/{$id}/timeline")->assertOk();
         $all = $timeline->json('events');
         $this->assertIsArray($all);
@@ -120,7 +106,7 @@ final class OrderPhotosTest extends TestCase
     public function test_photos_of_another_organisation_are_not_found(): void
     {
         $id = $this->placedOrder();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->receiver();
         $photoId = $this->post("/api/orderpick/receipts/{$id}/photos", $this->upload('pakbon'), ['Accept' => 'application/json'])->assertCreated()->json('id');
         $this->assertIsString($photoId);
 
@@ -137,12 +123,12 @@ final class OrderPhotosTest extends TestCase
         $this->fakeStock();
         $this->stockUser();
         $concept = $this->text($this->order($this->supplier('Bosta'), [['article_id' => $this->article('B-1'), 'quantity' => '2']]), 'id');
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->receiver();
         $this->getJson("/api/orderpick/receipts/{$concept}/photos")->assertConflict()->assertJsonPath('code', 'not_receivable');
         $this->post("/api/orderpick/receipts/{$concept}/photos", $this->upload('pakbon'), ['Accept' => 'application/json'])->assertConflict();
 
         $id = $this->placedOrder();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->receiver();
         $this->get("/api/orderpick/receipts/{$id}/photos/".Str::uuid7())->assertNotFound();
         $this->post("/api/orderpick/receipts/{$id}/photos", ['photo' => $this->png(), 'kind' => 'pakbon'], ['Accept' => 'application/json'])->assertUnprocessable();
     }

@@ -26,7 +26,7 @@ final class KeywordListsTest extends TestCase
     public function test_it_needs_the_right_voorraad(): void
     {
         $this->getJson('/api/webshop/keyword-lists')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/webshop/keyword-lists')->assertForbidden();
         $this->postJson('/api/webshop/keyword-lists', ['ids' => ['00000000-0000-4000-8000-000000000000']])->assertForbidden();
     }
@@ -37,7 +37,7 @@ final class KeywordListsTest extends TestCase
         $this->shopArticle('SENT-1', 1000, [], ['seo_description' => 'Een stevige pomp, geschikt voor tuin. Levering uit voorraad.']);
         $this->shopArticle('PLAIN-1', 1000, [], ['seo_description' => 'Een stevige pomp voor de tuin']);
         $this->shopArticle('NONE-1', 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->getJson('/api/webshop/keyword-lists')->assertOk()
             ->assertJsonPath('total', 1)->assertJsonCount(1, 'items')
@@ -49,7 +49,7 @@ final class KeywordListsTest extends TestCase
     {
         $moved = $this->shopArticle('ATN.PF', 1000, [], ['seo_description' => 'Pressflow, drukschakelaar, afslag', 'keywords' => 'afslag, pomp']);
         $sentence = $this->shopArticle('SENT-1', 1000, [], ['seo_description' => 'Mooi, sterk. Snel geleverd.']);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/webshop/keyword-lists', ['ids' => [$moved->id, $sentence->id, $moved->id]])->assertOk()->assertJsonPath('changed', 1);
 
@@ -89,7 +89,7 @@ final class KeywordListsTest extends TestCase
             $existing[] = 'bestand'.$i;
         }
         $full = $this->shopArticle('FULL-1', 1000, [], ['seo_description' => 'nieuwwoord, '.str_repeat('x', 40), 'keywords' => implode(', ', $existing)]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
 
         $this->postJson('/api/webshop/keyword-lists', ['ids' => [$full->id]])->assertOk()->assertJsonPath('changed', 0);
 

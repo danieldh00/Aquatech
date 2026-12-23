@@ -27,7 +27,7 @@ final class PickingStatusTest extends TestCase
         $this->withOnlinePayment();
         $article = $this->shopArticle('SPR-1', 1000);
         $this->shopArticle('PIJP-32', 1000);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '10');
         $this->receive(Article::query()->where('code', 'PIJP-32')->firstOrFail(), '10');
     }
@@ -35,7 +35,7 @@ final class PickingStatusTest extends TestCase
     public function test_routes_need_the_right_orderpick_and_an_unknown_order_is_404(): void
     {
         $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->withRights('voorraad.volledig')->create());
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertForbidden();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->postJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/picking/start')->assertNotFound();

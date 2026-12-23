@@ -17,6 +17,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { can } from '@/session'
 import { formatCents } from '@/utils/money'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -152,7 +153,7 @@ function apply(): Promise<void> | undefined {
     </h2>
     <p class="intro">
       Vul in een Excel-bestand de kolommen <strong>Artikelcode</strong> en <strong>Geteld aantal</strong> in, en eventueel
-      <strong>Inkoopprijs</strong>, <strong>Inkoopdatum</strong> en <strong>Opmerking telling</strong>. Een lege
+      <template v-if="can('gegevens.inkoopprijzen')"><strong>Inkoopprijs</strong>, </template><strong>Inkoopdatum</strong> en <strong>Opmerking telling</strong>. Een lege
       <strong>Geteld aantal</strong> wordt overgeslagen. Dezelfde artikelcode op meer regels geeft meer voorraadlagen.
       Eerst volgt een controle; er wordt pas iets geboekt als je op opslaan drukt.
     </p>
@@ -268,7 +269,7 @@ function apply(): Promise<void> | undefined {
           {{ preview.counts.fout }} fout
         </UiPill>
         <UiPill
-          v-if="preview.counts.wijzigt > 0"
+          v-if="can('gegevens.inkoopprijzen') && preview.counts.wijzigt > 0"
           tone="neutral"
           data-test="count-value"
         >
@@ -276,7 +277,7 @@ function apply(): Promise<void> | undefined {
         </UiPill>
       </div>
       <p
-        v-if="preview.totals.without_price > 0"
+        v-if="can('gegevens.inkoopprijzen') && preview.totals.without_price > 0"
         class="sub"
       >
         Bij {{ preview.totals.without_price }} artikelen is geen inkoopprijs bekend: die tellen niet mee in het waardeverschil.

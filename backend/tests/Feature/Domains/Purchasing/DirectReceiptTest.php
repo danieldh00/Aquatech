@@ -21,13 +21,13 @@ final class DirectReceiptTest extends TestCase
 {
     use RefreshDatabase, StockTestHelpers;
 
-    public function test_every_route_needs_login_and_the_right_orderpick(): void
+    public function test_every_route_needs_login_and_the_right_voorraad(): void
     {
         $routes = [['GET', '/api/orderpick/receipts/direct/suppliers'], ['GET', '/api/orderpick/receipts/direct/article?code=A'], ['POST', '/api/orderpick/receipts/direct']];
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertUnauthorized();
         }
-        $this->actingAs(User::factory()->withRole('planner')->create());
+        $this->actingAs(User::factory()->withRole('picker')->create());
         foreach ($routes as [$method, $uri]) {
             $this->json($method, $uri)->assertForbidden();
         }
@@ -35,7 +35,7 @@ final class DirectReceiptTest extends TestCase
 
     public function test_a_picker_receives_without_order_and_sees_no_prices(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRole('picker')->withRightChanges(added: ['voorraad.bewerken'])->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
         $archived = Supplier::query()->create(['name' => 'Oud']);
         $archived->forceFill(['archived_at' => now()])->save();
@@ -80,7 +80,7 @@ final class DirectReceiptTest extends TestCase
 
     public function test_another_tenants_supplier_and_article_are_not_found(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRole('picker')->withRightChanges(added: ['voorraad.bewerken'])->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
         $article = $this->article('TEN.1', 100, ['ean' => '4006381333948']);
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
@@ -94,7 +94,7 @@ final class DirectReceiptTest extends TestCase
 
     public function test_the_same_key_with_other_lines_is_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRole('picker')->withRightChanges(added: ['voorraad.bewerken'])->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
         $article = $this->article('KEY.1', 100);
         $headers = ['Idempotency-Key' => 'key-abcdef-1'];
@@ -105,7 +105,7 @@ final class DirectReceiptTest extends TestCase
 
     public function test_the_received_slip_shows_freight_and_cost_per_line(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
         $article = $this->article('KBI.20.12', 100);
         $other = $this->article('PE.32', 100);
@@ -129,7 +129,7 @@ final class DirectReceiptTest extends TestCase
 
     public function test_an_unknown_price_stays_unknown(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
         $unpriced = $this->article('NOP.1', null);
         $id = $this->postJson('/api/purchasing/orders/received', [

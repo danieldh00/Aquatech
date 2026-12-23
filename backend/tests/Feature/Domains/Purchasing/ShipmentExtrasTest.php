@@ -25,7 +25,7 @@ final class ShipmentExtrasTest extends TestCase
 
     private function stockUser(): User
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
 
         return $user;

@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Articles\ArticleTestHelpers;
 
 /**
- * Builders for the purchasing tests: a stock user, articles through the API and a fake stock.
+ * Builders for the purchasing tests: a user who may purchase (only Beheerder, ADR 0171) and one who receives, articles through the API and a fake stock.
  */
 trait PurchasingTestHelpers
 {
@@ -21,7 +21,16 @@ trait PurchasingTestHelpers
 
     private function stockUser(): User
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
+        $this->actingAs($user);
+
+        return $user;
+    }
+
+    /** A picker who personally got Voorraad: bewerken, and so may book receipts. */
+    private function receiver(string $name = 'Piet'): User
+    {
+        $user = User::factory()->withRole('picker')->withRightChanges(added: ['voorraad.bewerken'])->create(['name' => $name]);
         $this->actingAs($user);
 
         return $user;

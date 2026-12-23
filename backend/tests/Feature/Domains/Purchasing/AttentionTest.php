@@ -19,19 +19,6 @@ final class AttentionTest extends TestCase
 {
     use PurchasingTestHelpers, RefreshDatabase;
 
-    /** Signs in a user whose role has voorraad and Mobiele app: inkoop and artikel. */
-    private function appUser(): User
-    {
-        $role = DB::table('roles')->where('key', 'installateur')->first(['id', 'rights']);
-        $this->assertNotNull($role);
-        $raw = $role->rights;
-        $rights = is_string($raw) ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [];
-        $this->assertIsArray($rights);
-        DB::table('roles')->where('id', $role->id)->update(['rights' => json_encode([...$rights, 'mobiel.app', 'mobiel.inkoop', 'mobiel.artikelen'], JSON_THROW_ON_ERROR)]);
-
-        return $this->stockUser();
-    }
-
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
@@ -45,17 +32,17 @@ final class AttentionTest extends TestCase
         $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/purchasing/attention')->assertForbidden();
+        $this->actingAs(User::factory()->withRights('magazijn.volledig', 'mobiel.magazijn')->create());
         $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertForbidden();
-        // Voorraad alone does not open the screens of the app.
-        $this->stockUser();
+        // Voorraad alone does not open the purchasing screens of the app.
+        $this->receiver();
         $this->getJson('/api/purchasing/attention')->assertForbidden();
-        $this->getJson("/api/purchasing/articles/{$article}/incoming")->assertForbidden();
     }
 
     public function test_late_and_unconfirmed_orders_and_containers_need_attention(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-10 09:00:00', 'Europe/Amsterdam'));
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Irriplast');
         $article = $this->article('A-1');
@@ -94,7 +81,7 @@ final class AttentionTest extends TestCase
     public function test_an_order_late_on_its_ready_date_is_not_pushed_out_by_its_later_arrival_date(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-10 09:00:00', 'Europe/Amsterdam'));
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Irriplast');
         $article = $this->article('A-1');
@@ -115,7 +102,7 @@ final class AttentionTest extends TestCase
 
     public function test_recent_conversations_and_what_is_on_the_way(): void
     {
-        $this->appUser();
+        $this->stockUser();
         $this->fakeStock();
         $supplier = $this->supplier('Irriplast');
         $article = $this->article('A-1');

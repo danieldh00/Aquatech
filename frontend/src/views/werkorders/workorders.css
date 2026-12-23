@@ -1020,13 +1020,6 @@
   margin-bottom: var(--space-3);
 }
 
-.wo-bookrow {
-  display: grid;
-  grid-template-columns: 72px auto auto;
-  gap: var(--space-1);
-  align-items: center;
-}
-
 /* Tabs Uren / Materiaal in het boekingsblok, zoals de oude app. */
 .wo-lead {
   margin: 0 0 12px;
@@ -1090,18 +1083,73 @@
 
 /* Nacalculatie: marge in de kop en het materiaaloverzicht inklapbaar, zoals de oude app. */
 .wo-costing__head {
+  align-self: center;
   font-weight: 600;
   margin-right: 8px;
 }
 
-.wo-costing__materials {
-  margin: 12px 0;
+.wo-costing__pill {
+  align-self: center;
 }
 
-.wo-costing__materials > summary {
-  min-height: 24px;
-  cursor: pointer;
+.wo-costing__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.wo-costing__add {
+  margin-top: 0;
+}
+
+.wo-costing__line {
+  margin: 0;
+}
+
+.wo-costing__number {
+  max-width: 96px;
+  margin-left: auto;
+  text-align: right;
+}
+
+.wo-costing__text {
+  min-width: 180px;
+}
+
+.wo-costing__cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Only what differs from the planning gets a colour. */
+.wo-costing__more {
+  color: var(--color-danger);
   font-weight: 600;
+}
+
+.wo-costing__less {
+  color: var(--at-green-dark);
+  font-weight: 600;
+}
+
+/* Material lines of the work order: a price for loose material, and adding. */
+.wo-mat__price {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+}
+
+.wo-mat__add {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 12px;
+}
+
+.wo-mat__add > :first-child {
+  width: 100%;
+  max-width: 480px;
 }
 
 .wo-unreserved {

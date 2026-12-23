@@ -23,18 +23,18 @@ final class ImportArticlesController
         $actor = $request->user();
 
         try {
-            $plan = $import->plan($request->bytes());
+            $plan = $import->plan($request->bytes(), $actor);
         } catch (SpreadsheetException $exception) {
             throw ValidationException::withMessages(['file' => [$exception->getMessage()]]);
         }
 
         if (! $request->applying()) {
-            return new JsonResponse($plan->preview());
+            return new JsonResponse($plan->preview($actor));
         }
 
         $counts = $plan->counts();
         if ($counts[ArticleImportPlan::WRONG] > 0 && ! $request->skippingErrors()) {
-            return new JsonResponse(['message' => ArticleText::get('import_has_errors'), ...$plan->preview()], 409);
+            return new JsonResponse(['message' => ArticleText::get('import_has_errors'), ...$plan->preview($actor)], 409);
         }
 
         $done = $import->apply($plan, $actor->id);

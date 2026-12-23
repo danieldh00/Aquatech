@@ -41,7 +41,7 @@ final class SubItemOrderTest extends TestCase
     {
         $id = (string) Str::uuid7();
         $this->postJson("/api/articles/{$id}/link-items", [])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson("/api/articles/{$id}/link-items", [])->assertForbidden();
         $this->putJson("/api/articles/{$id}/sub-items/order", [])->assertForbidden();
         $this->postJson("/api/articles/{$id}/regroup", [])->assertForbidden();
@@ -49,7 +49,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_merge_keeps_the_given_order_not_the_code_order(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->loose('M-1');
         $second = $this->loose('M-2');
         $third = $this->loose('M-3');
@@ -68,7 +68,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_loose_articles_join_an_existing_group_after_the_ones_it_has_and_reorder_works(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->group('GRP');
         $first = $this->loose('L-1');
         $second = $this->loose('L-2');
@@ -85,7 +85,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_a_variant_value_may_be_as_long_as_an_article_name_and_a_longer_one_names_the_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->group('GRP');
         $long = $this->loose('L-LONG');
         $tooLong = $this->loose('L-TOO');
@@ -101,7 +101,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_a_derived_sub_article_name_that_is_too_long_is_refused_instead_of_failing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->idOf($this->postJson('/api/articles', [
             ...$this->articleInput(['code' => 'LNG', 'name' => str_repeat('g', 190)]),
             'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['0,5 kW']]],
@@ -115,7 +115,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_linked_articles_come_after_sub_articles_without_a_saved_order(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->group('GRP');
         $old = $this->loose('Z-OLD');
         $new = $this->loose('A-NEW');
@@ -129,7 +129,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_linking_refuses_a_taken_value_an_other_unit_and_a_sub_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->group('GRP');
         $first = $this->loose('L-1');
         $second = $this->loose('L-2');
@@ -143,7 +143,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_reorder_refuses_an_article_of_another_group(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->group('GRP');
         $loose = $this->loose('L-1');
 
@@ -152,7 +152,7 @@ final class SubItemOrderTest extends TestCase
 
     public function test_detach_and_move_keep_the_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $from = $this->group('GRP-A');
         $to = $this->group('GRP-B');
         $first = $this->loose('L-1');

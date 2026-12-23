@@ -1,7 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { stubFetch } from '@/__tests__/fake-api'
+import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
 import { rememberBookSelection } from '@/api/stockBooking'
 import { saveFile } from '@/utils/save-file'
 
@@ -34,11 +35,43 @@ const preview = {
 }
 const bookLinesPath = `GET /api/stock/book-lines?categories%5B%5D=${category}`
 
+/** Signs in a user with exactly these rights. */
+async function signIn(...rights: string[]) {
+  resetSessionForTests()
+  await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights }] }))
+}
+
 describe('VoorraadBoekenView', () => {
+  beforeEach(() => signIn('voorraad.bewerken', 'voorraad.correctie', 'gegevens.inkoopprijzen'))
+
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.clearAllMocks()
     sessionStorage.clear()
+  })
+
+  it('groups the categories per main category in tree order, also after choosing one (TAK-0368)', async () => {
+    const uuid = (suffix: string): string => `0193a1c2-7d4e-7f00-8a00-0000000c00${suffix}`
+    const row = (suffix: string, parent: string | null, level: number, sort: number, name: string) => ({ ...catalogue.categories[0], id: uuid(suffix), parent_id: parent === null ? null : uuid(parent), level, sort, name })
+    // As the API sends them: per level, then by sort across all main categories.
+    const mixed = [
+      row('11', null, 1, 10, 'Pomp en techniek'), row('12', null, 1, 20, 'Beregening'),
+      row('13', '12', 2, 10, 'Sproeiers'), row('14', '11', 2, 10, 'Bronpompen'), row('15', '12', 2, 20, 'Druppelslangen'),
+      row('16', '14', 3, 10, 'Aansluitkasten'), row('17', '13', 3, 20, 'Pop-up sproeiers'),
+    ]
+    stubFetch({ 'GET /api/articles/catalogue': [200, { ...catalogue, categories: mixed }], [`GET /api/stock/book-lines?categories%5B%5D=${uuid('14')}`]: [200, { data: [] }] })
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    const options = (): string[] => wrapper.findAll('select').find((select) => /Kies een categorie|Categorie toevoegen/.test(select.text()))?.findAll('option').slice(1).map((option) => option.text()) ?? []
+    const tree = [
+      'Pomp en techniek', 'Pomp en techniek › Bronpompen', 'Pomp en techniek › Bronpompen › Aansluitkasten',
+      'Beregening', 'Beregening › Sproeiers', 'Beregening › Sproeiers › Pop-up sproeiers', 'Beregening › Druppelslangen',
+    ]
+    expect(options()).toEqual(tree)
+
+    await wrapper.findAll('select').find((select) => select.text().includes('Kies een categorie'))?.setValue(uuid('14'))
+    await flushPromises()
+    expect(options()).toEqual(tree.filter((label) => label !== 'Pomp en techniek › Bronpompen'))
   })
 
   it('lists nothing until a category is chosen, then lists the articles under their group', async () => {
@@ -93,5 +126,17 @@ describe('VoorraadBoekenView', () => {
 
     expect(calls).toContain(`GET /api/stock/book-sheet?categories%5B%5D=${category}`)
     expect(saveFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('books only a receipt, without any price, for a colleague without purchase prices (TAK-0350)', async () => {
+    await signIn('voorraad.bewerken')
+    rememberBookSelection([first])
+    const hidden = lines.slice(0, 1).map((line) => ({ article_id: line.article_id, code: line.code, name: line.name, unit: line.unit, group_code: '', group_name: '', on_hand: line.on_hand }))
+    stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], [`GET /api/stock/book-lines?articles%5B%5D=${first}`]: [200, { data: hidden }] })
+    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test="book-kind"]').findAll('option').map((option) => option.text())).toEqual(['Ontvangst (erbij)'])
+    expect(wrapper.get('table.book').text()).toContain('14-1')
+    expect(wrapper.text()).not.toMatch(/prijs|transport|waarde/i)
   })
 })

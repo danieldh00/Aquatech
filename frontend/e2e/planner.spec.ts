@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 import { mockApi } from './support/api-mock'
@@ -54,4 +55,35 @@ test('without a session the planner sends to sign in, with ?tekenen it opens wit
   await expect(page.locator('#steps')).not.toBeEmpty()
   await expect(page.locator('body')).toHaveClass(/anon/)
   expect(errors).toEqual([])
+})
+
+test('the button Menu opens the whole main menu over the drawing and leaves the plan as it was', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('./beregening/')
+  await expect(page.locator('#steps')).not.toBeEmpty()
+  const stage = page.locator('.stage')
+  const before = await stage.boundingBox()
+  const menu = page.locator('#at-nav')
+  const button = page.getByRole('button', { name: 'Menu', exact: true })
+  await expect(menu).toBeHidden()
+
+  // The drawing starts at the left edge of the window (next to its own steps on a pc), without a rail.
+  expect(await page.locator('.layout').evaluate((element) => element.getBoundingClientRect().left)).toBe(0)
+  await button.click()
+  await expect(menu.getByRole('link', { name: 'Werkorders' })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Installatie' })).toBeVisible()
+  await expect.poll(() => menu.evaluate((element) => element.getBoundingClientRect().left)).toBe(0)
+  expect(await stage.boundingBox()).toEqual(before)
+  expect((await new AxeBuilder({ page }).include('#at-nav').include('.topbar').analyze()).violations.map((violation) => violation.id)).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await button.click()
+  await page.locator('.at-nav-backdrop').click({ position: { x: (page.viewportSize()?.width ?? 0) - 10, y: 300 } })
+  await expect(menu).toBeHidden()
+  await button.click()
+  await menu.getByRole('button', { name: 'Menu sluiten' }).click()
+  await expect(menu).toBeHidden()
+  // Nothing of the top bar falls outside the window.
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.topbar')?.scrollWidth ?? Infinity) <= window.innerWidth)).toBe(true)
 })

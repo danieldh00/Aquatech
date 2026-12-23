@@ -58,6 +58,7 @@ final class RouteRightsTest extends TestCase
         'api/quotes/templates/{template}',
         'api/sprinkler-library', // back to the standard list; needs instellingen too
         'api/webshop/order-drafts/{draft}',
+        'api/workorders/{workOrder}/extras/{extra}', // own lines that are not at the office yet (WorkOrderExtras)
         'api/workorders/{workOrder}/hours/{entry}',
         'api/workorders/{workOrder}/materials/{entry}',
         'api/workorders/{workOrder}/photos/{photo}',

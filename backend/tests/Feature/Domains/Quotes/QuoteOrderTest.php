@@ -40,8 +40,8 @@ class QuoteOrderTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
 
-        // An installateur has offertes but not beheer: may see whether there is an order, not convert.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        // Someone with offertes but without verkooporders may see whether there is an order, not convert.
+        $this->actingAs(User::factory()->withRights('offertes.volledig', 'offertes.alle')->create());
         $this->getJson('/api/quotes/'.$id.'/order')->assertOk()->assertJsonPath('order', null);
         $this->postJson('/api/quotes/'.$id.'/order')->assertForbidden();
         $this->actingAs(User::factory()->withRole('picker')->create());

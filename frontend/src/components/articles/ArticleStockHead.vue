@@ -11,6 +11,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity } from '@/utils/quantity'
 
@@ -22,7 +23,8 @@ import { formatQuantity, inputToQuantity } from '@/utils/quantity'
 const props = defineProps<{ stock: StockArticle }>()
 const emit = defineEmits<{ booked: [] }>()
 
-const kindOptions = MOVEMENT_KINDS.filter((kind) => ['ontvangst', 'correctie', 'telling'].includes(kind.value)).map((kind) => ({ value: kind.value, label: kind.label }))
+// Without the extra action only a receipt (TAK-0350).
+const kindOptions = MOVEMENT_KINDS.filter((kind) => (can('voorraad.correctie') ? ['ontvangst', 'correctie', 'telling'] : ['ontvangst']).includes(kind.value)).map((kind) => ({ value: kind.value, label: kind.label }))
 const kind = ref<ManualKind>('ontvangst')
 const quantity = ref('')
 const cost = ref('')
@@ -36,7 +38,7 @@ const stats = computed(() => [
   { value: formatQuantity(props.stock.reserved), label: `gereserveerd (${String(props.stock.reservations.length)} ${props.stock.reservations.length === 1 ? 'werkorder' : 'werkorders'})` },
   { value: formatQuantity(props.stock.available), label: 'beschikbaar' },
   { value: props.stock.location === '' ? '–' : props.stock.location, label: 'locatie' },
-  { value: props.stock.value_cents === 0 && !props.stock.value_complete ? '–' : `${formatCents(props.stock.value_cents)}${props.stock.value_complete ? '' : ' *'}`, label: 'waarde (inkoop)' },
+  ...(can('gegevens.inkoopprijzen') ? [{ value: props.stock.value_cents === 0 && !props.stock.value_complete ? '–' : `${formatCents(props.stock.value_cents)}${props.stock.value_complete ? '' : ' *'}`, label: 'waarde (inkoop)' }] : []),
 ])
 
 const quantityLabel = computed(() => (kind.value === 'telling' ? 'Geteld aantal' : kind.value === 'correctie' ? 'Aantal (+ of −)' : 'Aantal'))
@@ -119,7 +121,7 @@ const failure = computed(() => saving.error.value)
           />
         </UiField>
         <UiField
-          v-if="kind === 'ontvangst'"
+          v-if="kind === 'ontvangst' && can('gegevens.inkoopprijzen')"
           v-slot="{ id, describedBy, invalid }"
           label="Inkoopprijs per eenheid (€)"
           hint="Leeg = huidige inkoopprijs."

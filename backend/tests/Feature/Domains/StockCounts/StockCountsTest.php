@@ -53,7 +53,7 @@ final class StockCountsTest extends TestCase
 
     public function test_unknown_count_and_line_are_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid7();
         $this->getJson("/api/stock-counts/{$id}")->assertNotFound();
         $this->getJson("/api/stock-counts/{$id}/lines")->assertNotFound();
@@ -65,7 +65,7 @@ final class StockCountsTest extends TestCase
 
     public function test_count_of_another_organisation_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $count = $this->startCount();
         $line = $this->lineId($count);
         $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
@@ -81,7 +81,7 @@ final class StockCountsTest extends TestCase
 
     public function test_start_is_validated(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->article();
 
         $this->postJson('/api/stock-counts', ['kind' => 'week', 'reference_date' => '2026-01-01'])->assertUnprocessable()->assertJsonValidationErrors('kind');
@@ -91,7 +91,7 @@ final class StockCountsTest extends TestCase
 
     public function test_only_one_count_runs_at_a_time(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->startCount();
 
         $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => '2026-01-01'])->assertStatus(409)->assertJsonPath('code', 'count_open');
@@ -99,7 +99,7 @@ final class StockCountsTest extends TestCase
 
     public function test_full_count_from_start_to_close(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $counted = $this->article('A.1', 100);
         $untouched = $this->article('B.1', 200);
@@ -136,7 +136,7 @@ final class StockCountsTest extends TestCase
 
     public function test_recount_above_the_threshold_must_be_resolved_before_closing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10', 100);
         $count = $this->startCount();
@@ -152,7 +152,7 @@ final class StockCountsTest extends TestCase
 
     public function test_cancel_books_nothing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $this->receive($article, '3');
         $count = $this->startCount();
@@ -165,7 +165,7 @@ final class StockCountsTest extends TestCase
 
     public function test_counter_counts_blind(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100);
         $this->receive($article, '10', 100);
         $this->putJson("/api/stock/articles/{$article->id}/settings", ['min_qty' => '0', 'location' => 'A-01'])->assertOk();
@@ -216,7 +216,7 @@ final class StockCountsTest extends TestCase
 
     public function test_an_interim_count_can_be_limited_to_categories_and_a_supplier(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $top = new Category;
         $top->forceFill(['name' => 'Beregening', 'level' => 1])->save();
         $child = new Category;

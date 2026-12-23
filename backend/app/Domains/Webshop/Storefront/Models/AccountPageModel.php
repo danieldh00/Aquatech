@@ -50,7 +50,7 @@ final class AccountPageModel
     ];
 
     /** The order status as the customer reads it (STATUSES in web-orders.js). */
-    public const array ORDER_STATUS_LABELS = ['nieuw' => 'Nieuw', 'verzonden' => 'Verzonden', 'afgerond' => 'Afgerond', 'geannuleerd' => 'Geannuleerd'];
+    public const array ORDER_STATUS_LABELS = ['nieuw' => 'Nieuw', 'werkorder' => 'In uitvoering', 'verzonden' => 'Verzonden', 'afgerond' => 'Afgerond', 'geannuleerd' => 'Geannuleerd'];
 
     /**
      * The common part of every account page model: layout, head (always noindex), root and the page's own script (baseOf).

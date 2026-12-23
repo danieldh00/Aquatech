@@ -172,6 +172,8 @@ function teamUser(index: number, name: string, extra: Record<string, unknown> = 
     email: `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.com`,
     phone: null,
     role: { key: 'installateur', name: 'Installateur' },
+    rights_added: [],
+    rights_removed: [],
     disabled: false,
     disabled_at: null,
     invite_pending: false,
@@ -184,7 +186,7 @@ function teamUser(index: number, name: string, extra: Record<string, unknown> = 
 async function mockTeam(page: Page): Promise<void> {
   const users = [
     teamUser(1, 'Eigenaar', { id: owner.id, email: owner.email, role: { key: 'beheerder', name: 'Beheerder' } }),
-    teamUser(2, 'Anna de Vries'),
+    teamUser(2, 'Anna de Vries', { rights_added: ['voorraad.inzien', 'voorraad.bewerken'], rights_removed: ['plannen.bewerken'] }),
     teamUser(3, 'Bram Jansen', { invite_pending: true, two_factor_enabled: false }),
     teamUser(4, 'Carla Smit', { disabled: true, disabled_at: '2026-12-01T10:00:00Z' }),
   ]
@@ -1221,7 +1223,7 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
-  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [] } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null } }))
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/refunds`), (route) =>
     route.fulfill({ json: { refundable_cents: 2515, refunds: [refund] } }),
   )
@@ -1272,27 +1274,39 @@ function url(route: { request: () => { url: () => string } }): string {
   return new URL(route.request().url()).pathname
 }
 
-/** The costing of the work order (ADR 0084): quote with discount, more hours than planned, one extra part. */
+/** The nacalculatie of the work order (ADR 0170): more hours than planned, one part without an article, a cost of its own. */
 const costing = {
   work_order: { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg achtertuin' },
-  quote: { id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', number: 'OF-2026-0001' },
-  source: 'offerte',
-  labour: { planned_hundredths: 150, actual_hundredths: 200, diff_hundredths: 50, rate_cents: 5500, cost_rate_cents: 3000, planned_cents: 8250, actual_cents: 11000, cost_cents: 6000 },
-  materials: [
-    { code: 'KBI.20.12', description: 'Knie 20 mm × ½"', unit: 'st', planned_hundredths: 200, used_hundredths: 300, diff_hundredths: 100, price_cents: 1250, cost_price_cents: 100, planned_cents: 2500, used_cents: 3750, used_cost_cents: 300, extra: false },
-    { code: '', description: 'Losse koppeling', unit: 'st', planned_hundredths: 0, used_hundredths: 100, diff_hundredths: 100, price_cents: 0, cost_price_cents: null, planned_cents: 0, used_cents: 0, used_cost_cents: null, extra: true },
+  status: 'concept', revision: 0, basis: 'e2e', finalized_at: null, finalized_by: '', blockers: ['Zet de werkorder eerst op Gereed.'],
+  lines: [
+    { key: 'a:0193a1c2-7d4e-7f00-8a00-0000000a0001', kind: 'materiaal', origin: 'registratie', article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'KBI.20.12', description: 'Knie 20 mm × ½" met binnendraad en overgangskoppeling', unit: 'st', planned_hundredths: 200, actual_hundredths: 300, unit_cost_cents: 100, edited: false, cost_cents: 300 },
+    { key: 't:LOSSE KOPPELING', kind: 'materiaal', origin: 'registratie', article_id: null, code: '', description: 'Losse koppeling', unit: 'st', planned_hundredths: 0, actual_hundredths: 100, unit_cost_cents: null, edited: false, cost_cents: null },
+    { key: 'uren', kind: 'uren', origin: 'registratie', article_id: null, code: '', description: 'Uren', unit: 'uur', planned_hundredths: 250, actual_hundredths: 200, unit_cost_cents: 3000, edited: false, cost_cents: 6000 },
+    { key: 'o:1', kind: 'overig', origin: 'opdracht', article_id: null, code: '', description: 'Huur minigraver', unit: '', planned_hundredths: 100, actual_hundredths: 100, unit_cost_cents: 12500, edited: false, cost_cents: 12500 },
   ],
-  discount_note: 'Voorjaarsactie',
-  has_discount: true,
-  budget: { labour_cents: 8250, materials_cents: 2500, other_cents: 0, subtotal_cents: 10750, discount_cents: 1075, net_cents: 9675 },
-  actual: { labour_cents: 11000, materials_cents: 3750, other_cents: 0, subtotal_cents: 14750, discount_cents: 1475, net_cents: 13275 },
-  cost: { labour_cents: 6000, materials_cents: 300, total_cents: 6300, complete: false },
+  planned: { materials_cents: 200, labour_cents: 7500, other_cents: 12500, total_cents: 20200 },
+  cost: { materials_cents: 300, labour_cents: 6000, other_cents: 12500, total_cents: 18800, complete: false },
   invoiced: { amount_cents: 0, count: 0, concepts: 0, numbers: [] },
-  revenue_cents: 9675,
-  revenue_source: 'offerte',
-  margin_cents: 3375,
-  margin_bp: 3488,
-  warnings: ['Geen inkoopprijs voor Losse koppeling; die kosten tellen niet mee.'],
+  revenue_cents: 29675, revenue_source: 'offerte', margin_cents: 10875, margin_bp: 3665,
+  warnings: ['Geen kostprijs voor Losse koppeling; die kosten tellen niet mee.'],
+  returns: [{ article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'KBI.20.12', name: 'Knie 20 mm × ½" met binnendraad en overgangskoppeling', unit: 'st', quantity_hundredths: 400, corrected: true }],
+}
+
+/** Meerwerk as the administrator gets it: an article and hours that wait for a decision. */
+const extras = {
+  data: [
+    { id: '0193a1c2-7d4e-7f00-8a00-0000000b0401', kind: 'artikel', status: 'verstuurd', status_label: 'Wacht op goedkeuring', article_id: '0193a1c2-7d4e-7f00-8a00-0000000a0001', code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm × ½ inch', unit: 'st', quantity_hundredths: 200, created_by_name: 'Installateur', created_at: '2026-12-12T12:00:00Z', submitted_at: '2026-12-12T15:00:00Z', invoiced: false, editable: false, article_price_cents: 250, article_amount_cents: 500, unit_price_cents: 250, amount_cents: 500 },
+    { id: '0193a1c2-7d4e-7f00-8a00-0000000b0402', kind: 'uren', status: 'goedgekeurd', status_label: 'Goedgekeurd', article_id: null, code: '', description: 'Extra sleuf langs de schutting gegraven', unit: 'uur', quantity_hundredths: 150, created_by_name: 'Installateur', created_at: '2026-12-12T12:00:00Z', submitted_at: '2026-12-12T15:00:00Z', invoiced: true, editable: false, unit_price_cents: 5500, amount_cents: 8250 },
+  ],
+  article_amount_cents: 500, can_edit: true, can_decide: true,
+  totals: { articles_cents: 500, hours_cents: 8250, total_cents: 8750, approved_cents: 8250 },
+}
+
+const resultTotals = { revenue_cents: 29675, cost_cents: 18800, materials_cents: 300, labour_cents: 6000, other_cents: 12500, planned_cost_cents: 20200, margin_cents: 10875, margin_bp: 3665 }
+const resultRow = { ...resultTotals, id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg beregening achtertuin met druppelleiding', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', completed_on: '2026-12-12', status: 'concept', complete: false, revenue_source: 'offerte' }
+const projectResults = {
+  groups: [{ key: 'offerte:1', label: 'Offerte O2026-0004', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', rows: [resultRow, { ...resultRow, id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', number: 'WO-2026-0002', status: 'definitief', complete: true }], totals: resultTotals }],
+  totals: resultTotals, count: 2, truncated: false,
 }
 
 /** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */
@@ -1300,7 +1314,7 @@ function workOrder() {
   const id = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
   return {
     id, number: 'WO-2026-0001', status: 'gepland', status_label: 'Gepland', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders',
-    customer_name: 'Familie Van den Tuinbouwer-Groenewoud', address: 'Dorpsstraat 1, 8071 AA Nunspeet', customer_id: null, quote_id: null, quote_number: 'O2026-0004',
+    customer_name: 'Familie Van den Tuinbouwer-Groenewoud', address: 'Dorpsstraat 1, 8071 AA Nunspeet', customer_id: null, quote_id: null, quote_number: 'O2026-0004', web_order_id: null, web_order_number: null,
     assignee_id: owner.id, assignee_name: 'Eigenaar', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, summary: 'Sleuven graven',
     progress: { steps: 2, done: 1, pct: 50, hours: 6, actual_hours: 0, materials: 1, picked: 0 }, logged: { minutes: 90, materials: 1 }, revision: 3,
     updated_at: '2026-12-12T09:00:00Z', deleted_at: null, owner_id: owner.id, plan_id: null, plan_title: null,
@@ -1314,7 +1328,8 @@ function workOrder() {
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },
       ],
-      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', picked: false }],
+      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', unit_price_cents: 250, vat_rate: 21, from_order: false, picked: false }],
+      other_costs: [{ id: 'o1', description: 'Huur minigraver', quantity_hundredths: 100, unit_price_cents: 12500, vat_rate: 21 }],
       report: { notes: '', completed_on: null, signed_by: '' },
     },
     locked: false, work_days: ['2026-12-14', '2026-12-15'],
@@ -1334,10 +1349,26 @@ const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXB
 /** Werkorders: list, one work order, staff and the timesheet. */
 async function mockWorkOrders(page: Page): Promise<void> {
   const one = workOrder()
+  await page.route('**/api/installation', (route) => route.fulfill({
+    json: {
+      today: '2026-12-14',
+      work_orders: {
+        counts: { today: 1, open: 7, unplanned: 3 },
+        week: [
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', status: 'gepland', status_label: 'Gepland', title: 'Aanleg achtertuin', customer_name: 'Jan Tuin', address: 'Dorpsstraat 1, Nunspeet', assignee_name: 'Eigenaar', day: '2026-12-14', start_time: '08:00' },
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', number: 'WO-2026-0002', status: 'bezig', status_label: 'In uitvoering', title: 'Onderhoud beregening sportveld met een lange omschrijving', customer_name: '', address: '', assignee_name: null, day: '2026-12-16', start_time: null },
+        ],
+      },
+      quotes: { count: 1, items: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'OF-2026-0003', title: 'Beregening voortuin', customer_name: 'Familie Proef', accepted_on: '2026-12-10' }] },
+    },
+  }))
   await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, counts: { open: 0, gepland: 1, bezig: 0, gereed: 0, geannuleerd: 0, soon: 1, unlinked: 0 }, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/costing$/.test(url.pathname), (route) => route.fulfill({ json: costing }))
+  await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/extras$/.test(url.pathname), (route) => route.fulfill({ json: extras }))
+  await page.route((url) => /\/api\/workorder-sources\/(quotes|orders)$/.test(url.pathname), (route) => route.fulfill({ json: { data: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0501', number: 'O2026-0005', title: 'Aanleg beregening voortuin', customer_name: 'Familie Van den Tuinbouwer-Groenewoud', date: '2026-12-10' }] } }))
+  await page.route((url) => url.pathname.endsWith('/api/workorders-results'), (route) => route.fulfill({ json: projectResults }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/photos$/.test(url.pathname), (route) =>
     route.fulfill({
       json: {

@@ -9,7 +9,7 @@ use Illuminate\Http\Response;
 
 /**
  * Hands out an Excel report the AI app made. Only the signed-in user who asked for it gets it; anyone else (or after
- * 15 minutes) gets 404, so a link that leaks is worth nothing.
+ * 15 minutes, or once the rights of that user changed) gets 404, so a link that leaks is worth nothing.
  */
 final class DownloadReportController
 {
@@ -17,7 +17,7 @@ final class DownloadReportController
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
-        $report = $downloads->get($user->id, $token);
+        $report = $downloads->get($user, $token);
         abort_if($report === null, 404);
 
         return new Response($report['content'], 200, [

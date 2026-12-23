@@ -47,7 +47,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/{quote}/status', QuoteStatusController::class)->whereUuid('quote')->name('quotes.status');
     Route::post('/{quote}/copy', CopyQuoteController::class)->whereUuid('quote')->name('quotes.copy');
     Route::post('/{quote}/archive', ArchiveQuoteController::class)->whereUuid('quote')->name('quotes.archive');
-    Route::get('/{quote}/pdf', QuotePdfController::class)->whereUuid('quote')->middleware(['right:gegevens.verkoopprijzen', 'right:gegevens.klantcontact'])->name('quotes.pdf');
+    Route::get('/{quote}/pdf', QuotePdfController::class)->whereUuid('quote')->middleware(['right:gegevens.projectbedragen', 'right:gegevens.klantcontact'])->name('quotes.pdf');
     Route::post('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.share');
     Route::delete('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.unshare');
     Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.mail');

@@ -71,7 +71,7 @@ final class Push
     private function queue(array $userIds, PushMessage $message): int
     {
         $users = User::query()->with('role')->whereIn('id', array_values(array_unique($userIds)))
-            ->get(['id', 'tenant_id', 'role_id', 'disabled_at', 'preferences']);
+            ->get(['id', 'tenant_id', 'role_id', 'right_changes', 'disabled_at', 'preferences']);
         $phonesByUser = PushSubscription::query()->whereIn('user_id', $users->pluck('id')->all())->get(['id', 'user_id'])->groupBy('user_id');
         $sent = 0;
         foreach ($users as $user) {
@@ -101,7 +101,7 @@ final class Push
         $ids = [];
         $users = User::query()->with('role')->whereNull('disabled_at')->whereNotNull('role_id')
             ->whereIn('id', PushSubscription::query()->select('user_id'))
-            ->get(['id', 'role_id', 'disabled_at']);
+            ->get(['id', 'role_id', 'right_changes', 'disabled_at']);
         foreach ($users as $user) {
             if (array_all($rights, static fn (string $right): bool => $user->hasRight($right))) {
                 $ids[] = $user->id;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, computed, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -19,6 +19,7 @@ import {
   type OrderAddress,
   type OrderDetail,
 } from '@/api/webshop'
+import { createWorkOrder } from '@/api/workorders'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
 import { downloadPackingSlip, downloadPrePickSlips, fetchPickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import OrderSalesShipments from '@/components/purchasing/OrderSalesShipments.vue'
@@ -36,7 +37,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
-import { can } from '@/session'
+import { can, moduleOn } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
@@ -51,6 +52,7 @@ import './web-orders.css'
  */
 
 const route = useRoute()
+const router = useRouter()
 
 const detail = ref<OrderDetail | null>(null)
 const loading = ref(true)
@@ -72,19 +74,31 @@ const canRefund = computed(
 )
 const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw' && order.value.pay_status !== 'betaald')
 
+// A work order for the installation of this order (ADR 0170): it takes the material over; one per order.
+const canPlanWork = computed(() => can('werkorders.bewerken') && moduleOn('werkorders') && order.value?.status === 'nieuw' && !detail.value?.work_order)
+const workOrderMaking = useSubmit()
+
+async function makeWorkOrder(): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  const made = { id: '' }
+  const ok = await workOrderMaking.run(async () => { made.id = (await createWorkOrder({ order_id: current.id })).id })
+  if (ok) await router.push({ name: 'workorder', params: { id: made.id } })
+}
+
 const lineColumns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
   { key: 'qty', label: 'Aantal', align: 'right' as const },
-  { key: 'price', label: 'Prijs', right: 'gegevens.verkoopprijzen', align: 'right' as const },
-  { key: 'total', label: 'Bedrag', right: 'gegevens.verkoopprijzen', align: 'right' as const },
+  { key: 'price', label: 'Prijs', right: 'gegevens.projectbedragen', align: 'right' as const },
+  { key: 'total', label: 'Bedrag', right: 'gegevens.projectbedragen', align: 'right' as const },
 ]
 
 const refundColumns = [
   { key: 'created', label: 'Datum' },
   { key: 'status', label: 'Status' },
   { key: 'note', label: 'Toelichting' },
-  { key: 'amount', label: 'Bedrag', right: 'gegevens.verkoopprijzen', sortKey: 'amount_cents', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', right: 'gegevens.projectbedragen', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 /** The refunds load next to the order; without them the order still shows, only the refund block stays away. */
@@ -413,6 +427,38 @@ async function confirmRefund(): Promise<void> {
           {{ STATUS_LABELS[order.status] }}
         </p>
         <p>{{ paymentLabel(order) }}</p>
+        <p v-if="detail?.work_order">
+          Werkorder
+          <RouterLink
+            v-if="can('werkorders.inzien')"
+            :to="{ name: 'workorder', params: { id: detail.work_order.id } }"
+          >
+            {{ detail.work_order.number }}
+          </RouterLink>
+          <template v-else>
+            {{ detail.work_order.number }}
+          </template>
+        </p>
+        <template v-else-if="canPlanWork">
+          <UiButton
+            :busy="workOrderMaking.busy.value"
+            @click="makeWorkOrder"
+          >
+            Werkorder maken
+          </UiButton>
+          <UiAlert
+            v-if="workOrderMaking.error.value"
+            tone="error"
+          >
+            {{ workOrderMaking.error.value }}
+          </UiAlert>
+        </template>
+        <p
+          v-if="order.status === 'werkorder'"
+          class="wo-muted"
+        >
+          De werkorder levert en factureert het materiaal; hier hoeft niets meer verzonden te worden.
+        </p>
         <p
           v-if="order.paid_at"
           class="wo-muted"
@@ -448,7 +494,7 @@ async function confirmRefund(): Promise<void> {
             Openstaand: {{ formatCents(openInvoiceCents(invoices)) }}
           </li>
         </ul>
-        <template v-else-if="can('facturen.bewerken') && order.status !== 'geannuleerd' && (order.paid_at || order.status === 'verzonden')">
+        <template v-else-if="can('facturen.bewerken') && order.status !== 'geannuleerd' && order.status !== 'werkorder' && (order.paid_at || order.status === 'verzonden')">
           <UiButton
             :busy="invoiceMaking.busy.value"
             @click="makeInvoice"

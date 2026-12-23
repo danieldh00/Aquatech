@@ -28,8 +28,8 @@ final class SensitiveDataTest extends TestCase
     /** Names that look like a purchase price or a margin. */
     private const string COST_OR_MARGIN = '/cost|margin|marge|markup|purchase_price|profit|landed|freight|price_factor|default_factor|value_cents|value_\w+_cents|discount_pct/i';
 
-    /** Look like it, but are a count, a source or the price of an AI call. */
-    private const array HARMLESS = ['no_cost_lines', 'cost_source', 'freight', 'freight_source', 'cost_eur', 'cost_usd'];
+    /** Look like it, but are a count, a source, the price of an AI call or a state; `other_costs` are lines for the customer. */
+    private const array HARMLESS = ['no_cost_lines', 'cost_source', 'freight', 'freight_source', 'cost_eur', 'cost_usd', 'other_costs', 'costing_final'];
 
     private User $admin;
 
@@ -55,40 +55,63 @@ final class SensitiveDataTest extends TestCase
     public function test_no_address_gives_a_purchase_price_margin_or_customer_address_without_the_right(): void
     {
         $ids = $this->records();
-        $leaks = [];
         // Also catches an address under a name nobody thought of, such as sent_to.
         $contacts = array_filter(DB::table('customers')->pluck('email')->merge(DB::table('web_orders')->pluck('email'))->unique()->all(), static fn (mixed $email): bool => is_string($email) && $email !== '');
         DB::table('quotes')->update(['owner_id' => $this->viewer->id, 'sent_to' => DB::table('customers')->where('email', '<>', '')->value('email')]);
         DB::table('work_orders')->update(['sent_to' => DB::table('customers')->where('email', '<>', '')->value('email')]);
-        $withData = 0;
-        foreach (Route::getRoutes()->getRoutes() as $route) {
-            if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->uri(), 'api/')) {
-                continue;
-            }
-            $purchase = preg_match('/purchasing|receipts/', $route->uri()) === 1;
-            $uri = (string) preg_replace_callback('/\{(\w+)\}/', static fn (array $match): string => $ids[$purchase && $match[1] === 'order' ? 'purchaseOrder' : $match[1]] ?? '-', $route->uri());
-            $response = $this->actingAs($this->viewer)->getJson('/'.$uri);
-            if (! $response->isOk() || ! $response->baseResponse instanceof JsonResponse) {
-                continue;
-            }
+
+        $leaks = [];
+        foreach ($this->answers($this->viewer, $ids) as $uri => [$keys, $content]) {
             foreach ($contacts as $email) {
-                if (str_contains((string) $response->getContent(), $email)) {
-                    $leaks[] = $route->uri().': address of a customer';
+                if (str_contains($content, $email)) {
+                    $leaks[] = $uri.': address of a customer';
                     break;
                 }
             }
-            $keys = self::keys($response->json());
-            $withData += $keys === [] ? 0 : 1;
-            foreach ($keys as $key) {
-                if (preg_match(self::COST_OR_MARGIN, $key) === 1 && ! in_array($key, self::HARMLESS, true)) {
-                    $leaks[] = $route->uri().': '.$key;
+            array_push($leaks, ...$this->costOrMargin($uri, $keys));
+        }
+
+        $this->assertSame([], $leaks);
+    }
+
+    /** Whatever an administrator ticks for a role or a person: purchase prices and margins stay with Beheerder (TAK-0350). */
+    public function test_someone_with_every_right_that_can_be_given_still_gets_no_purchase_price_or_margin(): void
+    {
+        $ids = $this->records();
+        $everything = User::factory()->withRights('nieuws.inzien')->withRightChanges([...Rights::forKind(Rights::KIND_STAFF), ...Rights::ADMIN_ONLY])->withTwoFactor()->create();
+        $leaks = [];
+        foreach ($this->answers($everything, $ids) as $uri => [$keys]) {
+            array_push($leaks, ...$this->costOrMargin($uri, $keys));
+        }
+
+        $this->assertSame([], $leaks);
+        foreach (['/api/purchasing/orders', "/api/purchasing/orders/{$ids['purchaseOrder']}", "/api/workorders/{$ids['workOrder']}/costing", '/api/articles/price-overview'] as $uri) {
+            $this->actingAs($everything)->getJson($uri)->assertForbidden();
+            $this->actingAs($this->admin)->getJson($uri)->assertOk();
+        }
+    }
+
+    /** The starting role of an installer: the price of an article, never what a job or an hour costs the customer. */
+    public function test_an_installer_sees_article_prices_but_no_job_amounts_or_hourly_rate(): void
+    {
+        $ids = $this->records();
+        $installer = User::factory()->withRole('installateur')->create();
+        $allowed = ['sale_price_cents', 'business_price_cents', 'group_price_cents', 'price_tiers', 'article_price_cents', 'article_amount_cents'];
+        $leaks = [];
+        foreach ($this->answers($installer, $ids, 40) as $uri => [$keys]) {
+            array_push($leaks, ...$this->costOrMargin($uri, $keys));
+            // The article screens show what an article costs; everywhere else an amount is one of a job.
+            if (! str_starts_with($uri, 'api/articles')) {
+                foreach (array_filter($keys, static fn (string $key): bool => preg_match('/_cents$|hourly/', $key) === 1 && ! in_array($key, $allowed, true)) as $key) {
+                    $leaks[] = $uri.': '.$key;
                 }
             }
         }
 
         $this->assertSame([], $leaks);
-        // The walk must really have seen data; without records it would always pass.
-        $this->assertGreaterThan(80, $withData);
+        $this->actingAs($installer)->getJson("/api/workorders/{$ids['workOrder']}")->assertOk();
+        $this->assertContains('sale_price_cents', self::keys($this->getJson("/api/articles/{$ids['article']}")->assertOk()->json()));
+        $this->getJson('/api/quotes')->assertForbidden();
     }
 
     public function test_the_same_article_differs_per_right(): void
@@ -103,12 +126,12 @@ final class SensitiveDataTest extends TestCase
             $this->assertContains($key, self::keys($full->json()));
             $this->assertNotContains($key, self::keys($seen->json()));
         }
-        $this->assertContains('sale_price_cents', self::keys($seen->json()));
+        $this->assertNotContains('sale_price_cents', self::keys($seen->json()));
 
-        // Margin without purchase price is a choice of its own (template Verkoop).
-        $sales = $this->actingAs(User::factory()->withRights('artikelen.inzien', 'gegevens.marges')->create())->getJson("/api/articles/$article")->assertOk();
-        $this->assertContains('margin_pct', self::keys($sales->json()));
-        $this->assertNotContains('cost_price_cents', self::keys($sales->json()));
+        // The sales price of an article is a choice of its own.
+        $sales = $this->actingAs(User::factory()->withRights('artikelen.inzien', 'gegevens.artikelprijzen')->create())->getJson("/api/articles/$article")->assertOk();
+        $this->assertContains('sale_price_cents', self::keys($sales->json()));
+        $this->assertSame([], array_intersect([...$hidden, 'margin_pct', 'margin_cents', 'proposal'], self::keys($sales->json())));
     }
 
     public function test_sale_amounts_and_contact_details_follow_their_own_right(): void
@@ -139,49 +162,34 @@ final class SensitiveDataTest extends TestCase
         }
     }
 
-    public function test_costing_is_a_right_of_its_own_that_brings_cost_and_margin(): void
+    public function test_costing_is_only_for_the_administrator(): void
     {
         $workOrder = $this->records()['workOrder'];
-        $installer = User::factory()->withRights('werkorders.inzien', 'gegevens.marges', 'gegevens.inkoopprijzen')->create();
         foreach (["/api/workorders/$workOrder/costing", "/api/workorders/$workOrder/costing.xlsx"] as $uri) {
-            $this->actingAs($installer)->getJson($uri)->assertForbidden();
+            $this->actingAs(User::factory()->staff()->create())->getJson($uri)->assertForbidden();
+            $this->actingAs($this->admin)->getJson($uri)->assertOk();
         }
-
-        $this->actingAs(User::factory()->withRights('werkorders.inzien', 'gegevens.nacalculatie')->create())->getJson("/api/workorders/$workOrder/costing.xlsx")->assertOk();
-        $this->assertContains('gegevens.inkoopprijzen', Rights::withNeeds(['gegevens.nacalculatie']));
     }
 
-    public function test_the_transport_order_of_a_sales_shipment_hides_price_and_phone(): void
+    public function test_the_transport_order_of_a_sales_shipment_is_only_for_the_administrator(): void
     {
         $shipment = $this->records()['shipment'];
-        $supplier = self::first('suppliers');
         DB::table('sales_shipments')->where('id', $shipment)->update(['contact_name' => 'Contact', 'contact_phone' => '0612345678']);
-        $order = TransportOrder::query()->create(['number' => 'TO-1', 'sales_shipment_id' => $shipment, 'supplier_id' => $supplier, 'kind' => TransportOrder::KIND_QUOTE, 'status' => TransportOrder::QUOTE_RECEIVED, 'amount_cents' => 12345]);
-        $clerk = User::factory()->withRights('inkoop.bewerken')->create();
+        $order = TransportOrder::query()->create(['number' => 'TO-1', 'sales_shipment_id' => $shipment, 'supplier_id' => self::first('suppliers'), 'kind' => TransportOrder::KIND_QUOTE, 'status' => TransportOrder::QUOTE_RECEIVED, 'amount_cents' => 12345]);
 
-        // The mail to the carrier takes the right of the send button.
-        $this->actingAs($clerk)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => true])->assertForbidden();
-        $converted = $this->actingAs($clerk)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => false])->assertOk();
-        $this->assertSame([], array_values((array) preg_grep('/revenue|phone$/', self::keys($converted->json()))));
+        $this->actingAs(User::factory()->staff()->create());
+        $this->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => false])->assertForbidden();
+        $this->getJson("/api/purchasing/transport-orders/{$order->id}/pdf")->assertForbidden();
 
-        $seen = $this->pdf(User::factory()->withRights('inkoop.inzien')->create(), $order->id);
-        $this->assertStringNotContainsString('0612345678', $seen);
-        $this->assertStringNotContainsString('Afgesproken prijs', $seen);
-        $full = $this->pdf($this->admin, $order->id);
+        $this->actingAs($this->admin)->postJson("/api/webshop/transport-orders/{$order->id}/convert", ['send' => false])->assertOk();
+        $full = PdfText::of((string) $this->get("/api/purchasing/transport-orders/{$order->id}/pdf")->assertOk()->getContent());
         $this->assertStringContainsString('0612345678', $full);
         $this->assertStringContainsString('Afgesproken prijs', $full);
     }
 
-    public function test_saving_a_sales_shipment_keeps_a_phone_number_someone_does_not_see(): void
+    public function test_a_picker_does_not_reach_a_sales_shipment(): void
     {
         $shipment = $this->records()['shipment'];
-        DB::table('sales_shipments')->where('id', $shipment)->update(['contact_phone' => '0612345678']);
-        $buyer = User::factory()->withRights('inkoop.bewerken')->create();
-
-        $this->actingAs($buyer)->putJson("/api/webshop/sales-shipments/$shipment", ['contact_name' => 'Nieuw', 'contact_phone' => ''])->assertOk();
-        $this->assertDatabaseHas('sales_shipments', ['id' => $shipment, 'contact_name' => 'Nieuw', 'contact_phone' => '0612345678']);
-
-        // A picker stays in the pick screens.
         $this->actingAs(User::factory()->withRights('magazijn.volledig')->create())->getJson("/api/webshop/sales-shipments/$shipment")->assertForbidden();
     }
 
@@ -306,9 +314,41 @@ final class SensitiveDataTest extends TestCase
         return WorkbookText::texts($bytes);
     }
 
-    private function pdf(User $user, string $order): string
+    /**
+     * Every GET address that gives this user JSON, with the field names and the text of the answer.
+     *
+     * @param  array<string, string>  $ids
+     * @param  int  $least  so many answers must hold data; without records the walk would always pass
+     * @return array<string, array{list<string>, string}>
+     */
+    private function answers(User $user, array $ids, int $least = 80): array
     {
-        return PdfText::of((string) $this->actingAs($user)->get("/api/purchasing/transport-orders/$order/pdf")->assertOk()->getContent());
+        $answers = [];
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->uri(), 'api/')) {
+                continue;
+            }
+            $purchase = preg_match('/purchasing|receipts/', $route->uri()) === 1;
+            $uri = (string) preg_replace_callback('/\{(\w+)\}/', static fn (array $match): string => $ids[$purchase && $match[1] === 'order' ? 'purchaseOrder' : $match[1]] ?? '-', $route->uri());
+            $response = $this->actingAs($user)->getJson('/'.$uri);
+            if ($response->isOk() && $response->baseResponse instanceof JsonResponse) {
+                $answers[$route->uri()] = [self::keys($response->json()), (string) $response->getContent()];
+            }
+        }
+        $this->assertGreaterThan($least, count(array_filter($answers, static fn (array $answer): bool => $answer[0] !== [])));
+
+        return $answers;
+    }
+
+    /**
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    private function costOrMargin(string $uri, array $keys): array
+    {
+        $found = array_filter($keys, static fn (string $key): bool => preg_match(self::COST_OR_MARGIN, $key) === 1 && ! in_array($key, self::HARMLESS, true));
+
+        return array_values(array_map(static fn (string $key): string => $uri.': '.$key, $found));
     }
 
     /**

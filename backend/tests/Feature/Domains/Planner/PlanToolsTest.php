@@ -95,6 +95,23 @@ final class PlanToolsTest extends TestCase
             ->assertJsonPath('result.structuredContent.status', 'concept');
     }
 
+    public function test_the_material_total_needs_the_right_on_job_amounts(): void
+    {
+        $plan = [...self::GARDEN, 'druk' => 3.2, 'debiet' => 1.8];
+        $installer = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
+        $made = $this->callTool($installer, 'plan_maken', $plan)->assertOk()->assertJsonPath('result.isError', false);
+        $seen = [$made, $this->callTool($installer, 'plan_details', ['planId' => $made->json('result.structuredContent.planId')])->assertOk()->assertJsonPath('result.isError', false)];
+        foreach ($seen as $answer) {
+            $this->assertNotSame([], $answer->json('result.structuredContent.stuklijst'));
+            $this->assertStringNotContainsString('totaalMateriaalExclBtw', (string) $answer->getContent());
+            $this->assertStringNotContainsString('totaalExclBtw', (string) $answer->getContent());
+        }
+        $this->app['auth']->forgetGuards();
+
+        $admin = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $this->assertArrayHasKey('totaalMateriaalExclBtw', (array) $this->callTool($admin, 'plan_maken', $plan)->assertOk()->json('result.structuredContent'));
+    }
+
     public function test_wrong_input_comes_back_as_readable_problems(): void
     {
         $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];

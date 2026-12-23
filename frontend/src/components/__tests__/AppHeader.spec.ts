@@ -25,6 +25,7 @@ function makeRouter() {
       { path: '/klanten', name: 'customers', component: { template: '<div />' } },
       { path: '/klantdossiers', name: 'klantdossiers', component: { template: '<div />' } },
       { path: '/klanten/notities', name: 'customer-notes', component: { template: '<div />' } },
+      { path: '/installatie', name: 'installation', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
@@ -62,6 +63,7 @@ function makeRouter() {
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
       { path: '/planning', name: 'planning', component: { template: '<div />' } },
       { path: '/werkorders/urenstaat', name: 'timesheet', component: { template: '<div />' } },
+      { path: '/werkorders/resultaten', name: 'project-results', component: { template: '<div />' } },
       { path: '/meldingen', name: 'meldingen', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
       { path: '/beheer', name: 'beheer', component: { template: '<div />' } },
@@ -212,14 +214,14 @@ describe('AppHeader rights', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Verkoop', 'Planner & werk'])
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Verkoop', 'Installatie'])
     expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Beheer'])
     expect(wrapper.text()).not.toContain('Gebruikers')
     expect(wrapper.text()).not.toContain('Rollen')
 
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen.inzien'] }] }))
     await flushPromises()
-    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Planner & werk'])
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Installatie'])
     expect(wrapper.findAll('.at-nav-single a')).toHaveLength(0)
   })
 })
@@ -227,6 +229,27 @@ describe('AppHeader rights', () => {
 describe('AppHeader sub-headings and badges', () => {
   beforeEach(() => {
     resetSessionForTests()
+  })
+
+  it('opens the start page from the head of Installatie and unfolds the group, which a second click leaves open', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/klanten')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    const head = () => wrapper.get('a.at-nav-sec-head')
+    expect(head().text()).toBe('Installatie')
+    expect(head().attributes('aria-expanded')).toBe('false')
+
+    await head().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/installatie')
+    expect(head().attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.brand-name').text()).toBe('Installatie')
+
+    await head().trigger('click')
+    await flushPromises()
+    expect(head().attributes('aria-expanded')).toBe('true')
+    expect(router.currentRoute.value.path).toBe('/installatie')
   })
 
   it('opens only the group that holds the current page and marks Beheer on its screens', async () => {

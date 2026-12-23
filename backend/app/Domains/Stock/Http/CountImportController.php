@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Stock\CountImport;
 use App\Domains\Stock\CountSheet;
 use App\Domains\Stock\StockText;
+use App\Domains\Team\SensitiveData;
 use App\Models\User;
 use App\Support\Spreadsheet\SpreadsheetException;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -25,11 +26,16 @@ final class CountImportController
         $actor = $request->user();
         try {
             $bytes = $request->fileBytes();
-            $rows = $bytes === null ? $request->rows() : $sheet->rows($bytes);
+            $rows = $bytes === null ? $request->rows() : $sheet->rows($bytes, $actor);
         } catch (SpreadsheetException $problem) {
             return new JsonResponse(['message' => $problem->getMessage(), 'errors' => ['file' => [$problem->getMessage()]]], 422);
         }
-        $results = $import->plan($rows);
+        $showPrices = ! SensitiveData::hides(SensitiveData::PURCHASE, $actor);
+        if (! $showPrices) {
+            // Without the right for cost prices the count uses the known price.
+            $rows = array_map(static fn (array $row): array => [...$row, 'cost_price' => ''], $rows);
+        }
+        $results = $import->plan($rows, $showPrices);
 
         $counts = [CountImport::CHANGES => 0, CountImport::UNCHANGED => 0, CountImport::SKIPPED => 0, CountImport::ERROR => 0];
         foreach ($results as $result) {

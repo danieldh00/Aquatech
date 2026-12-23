@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 
 import {
   categoryLabels,
-  categoryTreeOrder,
   cataloguePreload,
   createUnit,
   deleteUnit,
@@ -57,7 +56,7 @@ async function reload(message: string): Promise<void> {
   }
 }
 
-const categories = computed(() => categoryTreeOrder(catalogue.value?.categories ?? []))
+const categories = computed(() => catalogue.value?.categories ?? [])
 const brands = computed(() => catalogue.value?.brands ?? [])
 const kinds = computed(() => catalogue.value?.kinds ?? [])
 const units = computed(() => catalogue.value?.units ?? [])

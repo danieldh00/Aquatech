@@ -30,7 +30,7 @@ final class OrderPageModel
     private const int MAX_EVENT_ITEMS = 50;
 
     /** The labels of the order statuses (STATUSES in web-orders.js). */
-    public const array ORDER_STATUSES = ['nieuw' => 'Nieuw', 'verzonden' => 'Verzonden', 'afgerond' => 'Afgerond', 'geannuleerd' => 'Geannuleerd'];
+    public const array ORDER_STATUSES = ['nieuw' => 'Nieuw', 'werkorder' => 'In uitvoering', 'verzonden' => 'Verzonden', 'afgerond' => 'Afgerond', 'geannuleerd' => 'Geannuleerd'];
 
     /** The notices of a refused change of the order (EDIT_ERRORS in storefront-order-pages.js). */
     private const array EDIT_ERRORS = [

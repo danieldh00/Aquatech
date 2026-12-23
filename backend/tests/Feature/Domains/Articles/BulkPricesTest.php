@@ -20,14 +20,14 @@ final class BulkPricesTest extends TestCase
     public function test_guest_401_and_without_right_403(): void
     {
         $this->postJson('/api/articles/bulk-prices/preview', [])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson('/api/articles/bulk-prices/preview', [])->assertForbidden();
         $this->postJson('/api/articles/bulk-prices', [])->assertForbidden();
     }
 
     public function test_preview_shows_old_and_new_and_writes_nothing(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $fixed = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
 
         $this->postJson('/api/articles/bulk-prices/preview', ['ids' => [$fixed], 'sale' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '10']])
@@ -37,7 +37,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_applies_sale_price_and_the_article_becomes_fixed(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
 
         $this->postJson('/api/articles/bulk-prices', ['ids' => [$id], 'sale' => ['mode' => 'lower', 'unit' => 'amount', 'value' => '500']])
@@ -49,7 +49,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_cost_change_reprices_an_article_on_a_factor(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F-1', 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => '2.0000', 'sale_price_cents' => null])));
 
         $this->postJson('/api/articles/bulk-prices/preview', ['ids' => [$id], 'cost' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '50']])
@@ -64,7 +64,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_factor_change_puts_the_article_on_the_factor(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
 
         // The preview shows the same sale price the commit sets: a chosen factor is a direct change (TAK-0165).
@@ -79,7 +79,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_refuses_sale_and_factor_together_nothing_and_groups_are_skipped(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'G-1']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
 
@@ -92,7 +92,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_warns_about_a_deviating_factor(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $ids = [];
         foreach ([['A-1', '2.0000'], ['A-2', '2.0000'], ['A-3', '1.5000']] as [$code, $factor]) {
             $ids[] = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => $code, 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => $factor, 'sale_price_cents' => null])));
@@ -103,7 +103,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_cost_with_a_future_date_is_planned_and_applied_when_due(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'F-1', 'cost_price_cents' => 1000, 'price_mode' => 'factor', 'price_factor' => '2.0000', 'sale_price_cents' => null])));
         $date = CarbonImmutable::now('Europe/Amsterdam')->addDays(10)->toDateString();
         $input = ['ids' => [$id], 'cost' => ['mode' => 'raise', 'unit' => 'pct', 'value' => '50'], 'cost_effective_on' => $date];
@@ -124,7 +124,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_a_date_of_today_applies_at_once_and_a_past_date_is_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
         $today = CarbonImmutable::now('Europe/Amsterdam')->toDateString();
 
@@ -135,7 +135,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_a_later_immediate_cost_change_drops_the_plan(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'P-1', 'cost_price_cents' => 1000, 'sale_price_cents' => 2000])));
         $date = CarbonImmutable::now('Europe/Amsterdam')->addDays(5)->toDateString();
 
@@ -149,7 +149,7 @@ final class BulkPricesTest extends TestCase
 
     public function test_ids_endpoint_returns_the_articles_of_the_filter(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-1', 'name' => 'Zeef alpha']))->assertCreated();
         $this->postJson('/api/articles', $this->articleInput(['code' => 'ZZ-2', 'name' => 'Zeef beta']))->assertCreated();
         $this->postJson('/api/articles', $this->articleInput(['code' => 'YY-1', 'name' => 'Anders']))->assertCreated();
@@ -161,7 +161,7 @@ final class BulkPricesTest extends TestCase
     public function test_ids_endpoint_needs_the_right(): void
     {
         $this->getJson('/api/articles/ids')->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->getJson('/api/articles/ids')->assertForbidden();
     }
 }

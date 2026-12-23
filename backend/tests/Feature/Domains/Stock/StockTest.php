@@ -54,7 +54,7 @@ final class StockTest extends TestCase
 
     public function test_unknown_article_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $id = (string) Str::uuid7();
 
         $this->getJson("/api/stock/articles/{$id}")->assertNotFound();
@@ -64,7 +64,7 @@ final class StockTest extends TestCase
 
     public function test_article_of_another_organisation_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $foreign = $this->article('VREEMD.1');
         DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
 
@@ -76,7 +76,7 @@ final class StockTest extends TestCase
 
     public function test_invalid_movement_is_422(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article();
         $url = "/api/stock/articles/{$article->id}/movements";
 
@@ -91,7 +91,7 @@ final class StockTest extends TestCase
 
     public function test_receipt_correction_and_count_book_movements_and_layers(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->admin()->create();
         $this->actingAs($user);
         $article = $this->article(costCents: 100);
         $url = "/api/stock/articles/{$article->id}/movements";
@@ -115,7 +115,7 @@ final class StockTest extends TestCase
 
     public function test_a_shortage_is_allowed_and_an_archived_article_refuses_bookings(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $archived = $this->article('OUD.1', extra: ['archived_at' => now()]);
 
@@ -127,7 +127,7 @@ final class StockTest extends TestCase
 
     public function test_list_with_kpis_and_toon_choices(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $full = $this->article('A.1', 200);
         $low = $this->article('B.1', null);
         $short = $this->article('C.1');
@@ -158,7 +158,7 @@ final class StockTest extends TestCase
 
     public function test_reservations_lower_the_available_stock(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $this->receive($article, '3');
         StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '5']);
@@ -169,7 +169,7 @@ final class StockTest extends TestCase
 
     public function test_the_article_screen_gets_every_reservation_field(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $this->receive($article, '3');
         StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => $this->workOrderRow(), 'quantity' => '2']);
@@ -183,7 +183,7 @@ final class StockTest extends TestCase
     public function test_every_stock_article_gets_a_stock_line_also_without_any_stock_row_or_layer(): void
     {
         // Melding: TAK-0078: the figures and "Mutatie boeken" at the top of the article screen need this answer for every article.
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('ATN.PF230V13A');
         $this->assertSame(0, StockLevel::query()->where('article_id', $article->id)->count());
 
@@ -196,7 +196,7 @@ final class StockTest extends TestCase
 
     public function test_available_gives_free_stock_per_article_in_whole_units(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
         $other = $this->article('ANDER.1');
         $this->receive($article, '7.5');
@@ -212,7 +212,7 @@ final class StockTest extends TestCase
 
     public function test_movement_log_filters_on_kind_and_article(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $first = $this->article('A.1');
         $second = $this->article('B.1');
         $this->receive($first, '2');
@@ -227,7 +227,7 @@ final class StockTest extends TestCase
 
     public function test_settings_are_validated_and_audited(): void
     {
-        $user = User::factory()->withRole('installateur')->create();
+        $user = User::factory()->staff()->create();
         $this->actingAs($user);
         $article = $this->article();
 
@@ -240,7 +240,7 @@ final class StockTest extends TestCase
 
     public function test_an_unknown_price_of_a_layer_can_be_filled_in_and_follows_the_cost_of_what_was_issued(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('LAAG.1', 100);
         $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => 'ontvangst', 'quantity' => '10'])->assertCreated();
         $layer = StockLayer::query()->where('article_id', $article->id)->sole();
@@ -262,7 +262,7 @@ final class StockTest extends TestCase
 
     public function test_the_price_of_the_opening_stock_can_be_corrected_but_a_receipt_price_cannot(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('LAAG.2', 100);
         $this->receive($article, '5', 100);
         $layer = StockLayer::query()->where('article_id', $article->id)->sole();
@@ -274,7 +274,7 @@ final class StockTest extends TestCase
 
     public function test_layer_price_input_is_checked_and_a_layer_of_another_article_is_404(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $article = $this->article('LAAG.3', 100);
         $other = $this->article('LAAG.4', 100);
         $this->receive($other, '5', 100);

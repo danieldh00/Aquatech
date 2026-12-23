@@ -47,6 +47,8 @@ export const screens = {
   invoice: { load: () => import('../views/facturen/FactuurView.vue') },
   workOrders: { load: () => import('../views/werkorders/WerkordersView.vue'), warm: warmWith(() => import('@/api/workorders'), (module) => module.workOrdersPreload) },
   workOrder: { load: () => import('../views/werkorders/WerkorderView.vue') },
+  installation: { load: () => import('../views/werkorders/InstallatieView.vue') },
+  projectResults: { load: () => import('../views/werkorders/ProjectResultatenView.vue') },
   timesheet: { load: () => import('../views/werkorders/UrenstaatView.vue') },
   planning: { load: () => import('../views/werkorders/PlanningView.vue') },
   appointment: { load: () => import('../views/werkorders/AfspraakView.vue') },

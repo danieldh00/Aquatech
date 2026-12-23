@@ -44,7 +44,6 @@ const categoryOptions = computed(() => {
   const options = categories.value
     .filter((category) => !category.archived)
     .map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))
-    .sort((left, right) => left.label.localeCompare(right.label, 'nl'))
   return [{ value: '', label: 'Kies een categorie' }, ...options]
 })
 

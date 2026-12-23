@@ -234,7 +234,12 @@ final class InvoicePdf
                 $this->tableHead();
             }
             foreach ($description as $index => $descriptionLine) {
-                $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9);
+                $this->pdf->text($descriptionLine, self::LEFT + 4, $this->top + $index * 11.5, 9, $line->isHeading());
+            }
+            if ($line->isHeading()) {
+                $this->top += $height;
+
+                continue;
             }
             $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), 352, $this->top, 9, align: 'right');
             $this->pdf->text((string) $line->unit, 358, $this->top, 9);

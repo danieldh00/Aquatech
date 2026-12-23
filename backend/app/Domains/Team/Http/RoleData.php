@@ -21,7 +21,7 @@ final class RoleData
             'name' => $role->name,
             'description' => $role->description,
             'kind' => $role->kind,
-            'rights' => Rights::withNeeds($role->rights),
+            'rights' => Rights::ofRole($role->rights),
             'locked' => $role->locked,
             'is_default' => $role->is_default,
             'users_count' => $usersCount,

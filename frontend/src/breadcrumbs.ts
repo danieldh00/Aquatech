@@ -20,7 +20,7 @@ function humanize(segment: string): string {
 /**
  * The trail for the open page, derived from the sidebar: group > sub-heading > entry, plus one step for a detail or
  * sub page below that entry (the record name, or the last address segment). The overview has the single step "Overzicht"; empty on pages the
- * sidebar does not know. Every step but the last links to its page.
+ * sidebar does not know. The start page of a group has the single step with the group name. Every step but the last links to its page.
  *
  * @param path path of the open route.
  * @param groups sidebar groups the user may see.
@@ -51,12 +51,16 @@ export function crumbsFor(
       }
     }
   }
-  if (best === null) return path === '/' ? [{ label: 'Overzicht' }] : []
+  if (best === null) {
+    const start = groups.find((group) => group.to !== undefined && resolve(group.to) === path)
+    if (start?.title) return [{ label: start.title }]
+    return path === '/' ? [{ label: 'Overzicht' }] : []
+  }
 
   const { group, item, prefix } = best
   const rest = path.slice(prefix.length).split('/').filter((segment) => segment !== '')
   const crumbs: Crumb[] = []
-  if (group.title !== null) crumbs.push({ label: group.title, to: group.items.find((other) => other.to !== undefined)?.to })
+  if (group.title !== null) crumbs.push({ label: group.title, to: group.to ?? group.items.find((other) => other.to !== undefined)?.to })
   if (item.section !== undefined && item.section !== item.label) {
     crumbs.push({ label: item.section, to: group.items.find((other) => other.section === item.section)?.to })
   }

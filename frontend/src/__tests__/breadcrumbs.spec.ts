@@ -31,6 +31,12 @@ describe('crumbsFor', () => {
     expect(crumbs[1]?.to).toBeUndefined()
   })
 
+  it('starts at the start page of a group that has one', () => {
+    const installation: NavGroup[] = [{ title: 'Installatie', to: '/installatie', items: [{ label: 'Werkorders', to: '/werkorders' }] }]
+    expect(crumbsFor('/installatie', installation, resolve, null, false)).toEqual([{ label: 'Installatie' }])
+    expect(crumbsFor('/werkorders', installation, resolve, null, false)).toEqual([{ label: 'Installatie', to: '/installatie' }, { label: 'Werkorders', to: undefined }])
+  })
+
   it('falls back to a generic label without a record name and to nothing on unknown pages', () => {
     expect(crumbsFor('/artikelen/artikel/42', groups, resolve, null, true)[2]?.label).toBe('Details')
     expect(crumbsFor('/nergens', groups, resolve, null, false)).toEqual([])

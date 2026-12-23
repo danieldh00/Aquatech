@@ -15,7 +15,7 @@ final class ListUsersController
     public function __invoke(ListUsersRequest $request): JsonResponse
     {
         $query = User::query()
-            ->select(['id', 'name', 'email', 'phone', 'role_id', 'disabled_at', 'must_change_password', 'two_factor_confirmed_at'])
+            ->select(['id', 'name', 'email', 'phone', 'role_id', 'right_changes', 'disabled_at', 'must_change_password', 'two_factor_confirmed_at'])
             ->with('role')
             ->where(fn (Builder $staff) => $staff
                 ->whereNull('role_id')

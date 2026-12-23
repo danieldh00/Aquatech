@@ -52,13 +52,13 @@ final class GroupMergeTest extends TestCase
     public function test_guest_401_and_without_right_403(): void
     {
         $this->postJson('/api/articles/merge-groups', [])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson('/api/articles/merge-groups', [])->assertForbidden();
     }
 
     public function test_merges_the_sub_articles_under_the_kept_group_and_archives_the_other(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $keep = $this->group('WC-64', ['16', '20']);
         $other = $this->group('WC-64-2', ['25', '32']);
         $stock = Article::query()->findOrFail($other['subs'][0])->only(['code', 'sale_price_cents', 'vat_rate']);
@@ -79,7 +79,7 @@ final class GroupMergeTest extends TestCase
 
     public function test_a_changed_option_value_is_saved_and_duplicates_are_refused(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $keep = $this->group('WC-64', ['16']);
         $other = $this->group('WC-64-2', ['16']);
         $order = [$keep['subs'][0], $other['subs'][0]];
@@ -98,7 +98,7 @@ final class GroupMergeTest extends TestCase
 
     public function test_refuses_a_list_that_does_not_match_and_groups_that_do_not_qualify(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $keep = $this->group('WC-64', ['16']);
         $other = $this->group('WC-64-2', ['20']);
         $values = [$keep['subs'][0] => '16', $other['subs'][0] => '20'];

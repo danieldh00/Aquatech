@@ -44,9 +44,9 @@ final class ArticleShippingTest extends TestCase
         $roll = ['packaging_code' => null, 'shape' => 'rol', 'outer_diameter_mm' => 500, 'inner_diameter_mm' => 200, 'height_mm' => 200, 'weight_grams' => 8000];
 
         $this->getJson($url)->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->putJson($url, ['units' => [$roll]])->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->putJson('/api/articles/00000000-0000-4000-8000-000000000000/shipping', ['units' => [$roll]])->assertNotFound();
         $this->putJson($url, ['units' => [[...$roll, 'shape' => 'kist']]])->assertUnprocessable()->assertJsonValidationErrors('units.0.shape');
         $this->putJson($url, ['units' => [[...$roll, 'height_mm' => 0]]])->assertUnprocessable()->assertJsonValidationErrors('units.0.height_mm');
@@ -96,7 +96,7 @@ final class ArticleShippingTest extends TestCase
         $article = $this->article('X-1');
         DB::table('articles')->where('id', $article->id)->update(['tenant_id' => $other->id]);
 
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->getJson('/api/articles/'.$article->id.'/shipping')->assertNotFound();
     }
 }

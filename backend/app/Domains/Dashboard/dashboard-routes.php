@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Dashboard\Http\SearchController;
+use App\Domains\Dashboard\Http\ShowInstallationController;
 use App\Domains\Dashboard\Http\ShowKpisController;
 use App\Domains\Dashboard\Http\ShowKpiSettingsController;
 use App\Domains\Dashboard\Http\ShowOpenTasksController;
@@ -28,3 +29,6 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,search'])->get('/search', Sear
 
 /* Open tasks for the dashboard block and the bell; every task follows its own right and module. */
 Route::middleware(['auth:sanctum', 'throttle:120,1,tasks'])->get('/tasks', ShowOpenTasksController::class)->name('dashboard.tasks');
+
+/* The start page of the menu group Installatie (TAK-0351): whoever sees one of its screens; every block follows its own right and module. */
+Route::middleware(['auth:sanctum', 'throttle:120,1,installation', 'right:werkorders.inzien|planning.inzien|plannen.inzien'])->get('/installation', ShowInstallationController::class)->name('dashboard.installation');

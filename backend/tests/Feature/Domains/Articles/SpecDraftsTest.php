@@ -39,15 +39,15 @@ final class SpecDraftsTest extends TestCase
     {
         $id = (string) Str::uuid7();
         $this->postJson("/api/articles/{$id}/specs/drafts", ['action' => 'accept'])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson("/api/articles/{$id}/specs/drafts", ['action' => 'accept'])->assertForbidden();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $this->postJson("/api/articles/{$id}/specs/drafts", ['action' => 'accept'])->assertNotFound();
     }
 
     public function test_accepting_all_moves_the_drafts_to_the_specifications(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article(['specifications' => [['name' => 'Materiaal', 'value' => 'Messing']], 'specifications_draft' => $this->drafts()]);
 
         $this->postJson("/api/articles/{$article->id}/specs/drafts", ['action' => 'accept'])->assertOk()
@@ -61,7 +61,7 @@ final class SpecDraftsTest extends TestCase
 
     public function test_one_named_draft_can_be_accepted_or_rejected(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article(['specifications_draft' => $this->drafts()]);
 
         $this->postJson("/api/articles/{$article->id}/specs/drafts", ['action' => 'accept', 'names' => ['werkdruk']])->assertOk()->assertJsonPath('accepted', 1);
@@ -74,7 +74,7 @@ final class SpecDraftsTest extends TestCase
 
     public function test_a_draft_whose_name_the_article_got_meanwhile_is_dropped_not_overwritten(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article(['specifications' => [['name' => 'Werkdruk', 'value' => '4 bar']], 'specifications_draft' => $this->drafts()]);
 
         $this->postJson("/api/articles/{$article->id}/specs/drafts", ['action' => 'accept'])->assertOk()
@@ -85,7 +85,7 @@ final class SpecDraftsTest extends TestCase
 
     public function test_a_draft_stays_when_the_specification_list_is_full(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $own = array_map(static fn (int $n): array => ['name' => "Eigen {$n}", 'value' => 'x'], range(1, 50));
         $article = $this->article(['specifications' => $own, 'specifications_draft' => $this->drafts()]);
 
@@ -96,7 +96,7 @@ final class SpecDraftsTest extends TestCase
 
     public function test_the_list_filter_the_count_and_the_catalogue_show_what_waits(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $waiting = $this->article(['specifications_draft' => $this->drafts()]);
         $this->article(['code' => 'DRAFT.2']);
         $this->article(['code' => 'DRAFT.3', 'specifications_draft' => [$this->drafts()[0]], 'archived_at' => now()]);
@@ -120,7 +120,7 @@ final class SpecDraftsTest extends TestCase
 
     public function test_the_action_is_required(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article();
 
         $this->postJson("/api/articles/{$article->id}/specs/drafts", [])->assertUnprocessable();

@@ -129,7 +129,7 @@ final class TransportUnitsTest extends TestCase
 
     public function test_the_stacking_options_need_two_pieces_with_measures(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $piece = ['length_mm' => 500, 'width_mm' => 500, 'height_mm' => 200];
 
         $this->postJson('/api/purchasing/transport-units/stack', ['pieces' => [$piece]])->assertUnprocessable()->assertJsonValidationErrors('pieces');

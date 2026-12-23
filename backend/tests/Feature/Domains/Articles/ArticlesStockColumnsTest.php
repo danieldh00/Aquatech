@@ -17,7 +17,7 @@ final class ArticlesStockColumnsTest extends TestCase
 
     public function test_the_list_shows_stock_of_a_stock_managed_article_and_null_for_the_rest(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $managed = $this->article('A.1', 100, ['stock_managed' => true]);
         $this->article('B.1', 100, ['stock_managed' => false]);
         $this->receive($managed, '12');
@@ -32,7 +32,7 @@ final class ArticlesStockColumnsTest extends TestCase
 
     public function test_reserved_quantity_lowers_available_and_can_put_the_article_under_its_minimum(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $article = $this->article('A.1', 100, ['stock_managed' => true]);
         $this->receive($article, '12');
         StockLevel::query()->where('article_id', $article->id)->update(['min_qty' => '10']);
@@ -46,7 +46,7 @@ final class ArticlesStockColumnsTest extends TestCase
 
     public function test_a_group_sums_its_sub_articles_and_the_list_shows_orders_value_and_group_filter(): void
     {
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->staff()->create());
         $group = $this->article('G.1', 0, ['is_group' => true, 'stock_managed' => false]);
         $first = $this->article('G.1.1', 100, ['group_id' => $group->id, 'stock_managed' => true, 'cost_price_cents' => 50]);
         $second = $this->article('G.1.2', 100, ['group_id' => $group->id, 'stock_managed' => true, 'cost_price_cents' => 50]);

@@ -25,13 +25,14 @@ final class BulkBookController
         $actor = $request->user();
         try {
             $bytes = $request->fileBytes();
-            $rows = $bytes === null ? $request->rows() : $sheet->rows($bytes);
+            $rows = $bytes === null ? $request->rows() : $sheet->rows($bytes, $actor);
         } catch (SpreadsheetException $problem) {
             return new JsonResponse(['message' => $problem->getMessage(), 'errors' => ['file' => [$problem->getMessage()]]], 422);
         }
         if (SensitiveData::hides(SensitiveData::PURCHASE, $actor)) {
-            // Without the right for cost prices the booking uses the known price; a price in the file is ignored.
-            $rows = array_map(static fn (array $row): array => [...$row, 'cost_price' => ''], $rows);
+            // Without the right for cost prices the booking uses the known price; a price sent along is ignored. The same goes
+            // for the supplier line of the article, which that person cannot change on the article either.
+            $rows = array_map(static fn (array $row): array => [...$row, 'cost_price' => '', 'manufacturer_code' => '', 'order_qty' => ''], $rows);
         }
         $plans = $booking->plan($request->kind(), $rows);
 

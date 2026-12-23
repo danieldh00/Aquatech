@@ -53,7 +53,7 @@ final class SendWebPush implements ShouldBeEncrypted, ShouldQueue
     {
         $row = PushSubscription::query()->whereKey($this->subscriptionId)->where('user_id', $this->userId)
             ->first(['id', 'user_id', 'endpoint', 'p256dh', 'auth']);
-        $user = User::query()->with('role')->whereKey($this->userId)->first(['id', 'tenant_id', 'role_id', 'disabled_at', 'preferences']);
+        $user = User::query()->with('role')->whereKey($this->userId)->first(['id', 'tenant_id', 'role_id', 'right_changes', 'disabled_at', 'preferences']);
         if ($row === null || $user === null || ! $push->allowed($user, $this->message->topic)) {
             return;
         }

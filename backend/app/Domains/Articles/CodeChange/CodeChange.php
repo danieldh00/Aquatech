@@ -72,7 +72,6 @@ final class CodeChange
             ['quote_lines', 'quote_id', 'quotes', [Quote::DRAFT]],
             ['invoice_lines', 'invoice_id', 'invoices', [Invoice::DRAFT]],
             ['purchase_order_lines', 'order_id', 'purchase_orders', PurchaseOrder::OPEN_STATUSES],
-            ['web_order_lines', 'web_order_id', 'web_orders', [WebOrder::NEW]],
             ['stock_count_lines', 'count_id', 'stock_counts', [StockCount::COUNTING]],
         ];
         foreach ($targets as [$lines, $foreign, $parents, $statuses]) {
@@ -84,12 +83,20 @@ final class CodeChange
                 ->update(['code' => $new]);
         }
 
+        // An order at a work order is open until that work order is done, so not by status alone.
+        $count += DB::table('web_order_lines')
+            ->where('tenant_id', $tenant)
+            ->where('article_id', $articleId)
+            ->where('code', $old)
+            ->whereIn('web_order_id', WebOrder::query()->select('id')->unfinished())
+            ->update(['code' => $new]);
+
         // A packaging line has the cart code OLD@PACKAGING; the part before the @ is the article code.
         $packaged = DB::table('web_order_lines')
             ->where('tenant_id', $tenant)
             ->where('article_id', $articleId)
             ->where('code', 'like', str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $old).'@%')
-            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->where('status', WebOrder::NEW))
+            ->whereIn('web_order_id', WebOrder::query()->select('id')->unfinished())
             ->get(['id', 'code']);
         foreach ($packaged as $line) {
             if (is_string($line->code)) {
@@ -102,7 +109,7 @@ final class CodeChange
             ->where('tenant_id', $tenant)
             ->where('article_id', $articleId)
             ->where('base_code', $old)
-            ->whereIn('web_order_id', DB::table('web_orders')->select('id')->where('tenant_id', $tenant)->where('status', WebOrder::NEW))
+            ->whereIn('web_order_id', WebOrder::query()->select('id')->unfinished())
             ->update(['base_code' => $new]);
 
         return $count;

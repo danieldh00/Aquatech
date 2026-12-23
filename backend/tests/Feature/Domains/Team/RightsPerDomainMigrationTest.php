@@ -55,14 +55,14 @@ final class RightsPerDomainMigrationTest extends TestCase
 
     public function test_every_new_key_exists_and_an_admin_role_gets_the_whole_catalogue(): void
     {
-        $everything = array_values(array_filter(Rights::keys(), static fn (string $key): bool => $key === 'beheer' || Rights::all()[$key]['kinds'] === ['medewerker']));
-        $this->assertSame($everything, $this->convert('beheerder', ['plannen', 'beheer']));
+        $this->assertSame([...Rights::forAdmin(), 'gegevens.verkoopprijzen'], $this->convert('beheerder', ['plannen', 'beheer']));
 
         $all = ['plannen.goedkeuren', 'offertes.alle', 'klanten', 'planning', 'uitvoerder', 'nieuws', 'voorraad', 'orderpick', 'nacalculatie', 'facturen', 'pwa', 'pwa.inkoop', 'pwa.ontvangst', 'pwa.artikel', 'pwa.planning', 'pwa.werkbon', 'pwa.klanten', 'pwa.offerte', 'pwa.notities', 'pwa.facturen'];
         DB::table('roles')->where('key', 'planner')->update(['rights' => json_encode($all)]);
         $this->migrate();
         foreach ($this->stored('planner') as $right) {
-            $this->assertTrue(Rights::exists($right), $right);
+            // 0655 splits the sales prices in two.
+            $this->assertTrue(Rights::exists($right) || $right === 'gegevens.verkoopprijzen', $right);
         }
     }
 
@@ -84,7 +84,18 @@ final class RightsPerDomainMigrationTest extends TestCase
         DB::table('roles')->where('key', $role)->update(['rights' => json_encode($old)]);
         $this->migrate();
 
-        return Rights::withNeeds($this->stored($role));
+        return $this->withNeeds($this->stored($role));
+    }
+
+    /**
+     * Rights::withNeeds() that also keeps the key 0655 split later (gegevens.verkoopprijzen).
+     *
+     * @param  list<string>  $stored
+     * @return list<string>
+     */
+    private function withNeeds(array $stored): array
+    {
+        return [...Rights::withNeeds($stored), ...array_values(array_diff($stored, Rights::keys()))];
     }
 
     private function migrate(): void

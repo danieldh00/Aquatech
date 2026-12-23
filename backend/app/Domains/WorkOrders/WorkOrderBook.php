@@ -11,10 +11,12 @@ use Illuminate\Support\Str;
 
 /**
  * Makes and changes work orders (ADR 0080): from an accepted quote (steps from the labour lines, material from the
- * material lines) or on its own, saving, planning, deleting (soft) and restoring. Every change keeps the stock in step
- * (WorkOrderStock) in the same transaction.
+ * material lines), from a sales order or on its own, saving, planning, deleting (soft) and restoring. Every change keeps the
+ * reservation in step (WorkOrderStock) in the same transaction. A work order from a sales order takes the material of an
+ * untouched order over, and gives it back when it is cancelled or deleted (ADR 0170).
  *
  * @phpstan-import-type Document from WorkOrderData
+ * @phpstan-import-type OrderForWorkOrder from OrderSource
  *
  * @phpstan-type QuoteForWorkOrder array{id: string, number: string, status: string, title: string, owner_id: string|null, customer_id: string|null, customer: array<string, string|null>, plan_id: string|null, plan_title: string|null, internal_note: string|null, lines: list<array{section: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null}>}
  * @phpstan-type Input array{title?: string, customer?: array<string, string>, customer_id?: string|null, assignee_id?: string|null, status?: string, planned_date?: string|null, start_time?: string|null, end_time?: string|null, days?: int, crew?: string, instructions?: string, site_notes?: string, internal_note?: string, data?: array<array-key, mixed>, revision?: int|null}
@@ -39,6 +41,8 @@ final class WorkOrderBook
         private readonly Tenancy $tenancy,
         private readonly WorkOrderStock $stock,
         private readonly CustomerDirectory $customers,
+        private readonly OrderSource $orders,
+        private readonly QuoteSource $quotes,
     ) {}
 
     /**
@@ -46,16 +50,17 @@ final class WorkOrderBook
      *
      * @param  QuoteForWorkOrder  $quote
      * @param  Input  $input  extra fields from the screen (assignee, planning); empty for the automatic one
+     * @param  OrderForWorkOrder|null  $order  the sales order it was asked from
      *
      * @throws WorkOrderRefused
      */
-    public function fromQuote(array $quote, array $input, ?User $actor, ?string $ownerId = null): WorkOrder
+    public function fromQuote(array $quote, array $input, ?User $actor, ?string $ownerId = null, ?array $order = null): WorkOrder
     {
         if ($quote['status'] !== 'akkoord') {
             throw WorkOrderRefused::because('not_accepted');
         }
 
-        return DB::transaction(function () use ($quote, $input, $actor, $ownerId): WorkOrder {
+        return DB::transaction(function () use ($quote, $input, $actor, $ownerId, $order): WorkOrder {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-quote:'.$quote['id']]);
             if (WorkOrder::query()->where('quote_id', $quote['id'])->whereNull('deleted_at')->exists()) {
                 throw WorkOrderRefused::because('has_work_order');
@@ -63,7 +68,7 @@ final class WorkOrderBook
             $customer = $quote['customer'];
             $workOrder = new WorkOrder;
             $workOrder->forceFill([
-                'quote_id' => $quote['id'], 'quote_number' => $quote['number'], 'plan_id' => $quote['plan_id'], 'plan_title' => $quote['plan_title'],
+                'quote_id' => $quote['id'], 'quote_number' => $quote['number'], 'web_order_id' => $order['id'] ?? null, 'web_order_number' => $order['number'] ?? null, 'plan_id' => $quote['plan_id'], 'plan_title' => $quote['plan_title'],
                 'owner_id' => $ownerId ?? ($actor !== null ? $actor->id : $quote['owner_id']), 'customer_id' => $quote['customer_id'],
                 'title' => mb_substr(trim($quote['title']) !== '' ? $quote['title'] : 'Werkorder '.$quote['number'], 0, 200),
                 'internal_note' => mb_substr((string) ($quote['internal_note'] ?? ''), 0, 2000),
@@ -73,6 +78,56 @@ final class WorkOrderBook
 
             return $this->insert($workOrder, $input, $actor);
         });
+    }
+
+    /**
+     * A work order from a sales order. An order has one work order: a second attempt gives that one back. An order nothing
+     * was done with hands its material over; any other order is only linked. An order made from a quote gets the
+     * work order of that quote, with the labour (the order delivers the material).
+     *
+     * @param  Input  $input
+     * @return array{work_order: WorkOrder, existing: bool}
+     *
+     * @throws WorkOrderRefused
+     */
+    public function fromOrder(string $orderId, array $input, User $actor): array
+    {
+        return DB::transaction(function () use ($orderId, $input, $actor): array {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$orderId]);
+            $order = $this->orders->forWorkOrder($orderId) ?? throw WorkOrderRefused::because('order_not_found');
+            $existing = $this->ofOrder($order['id'], $order['quote_id']);
+            if ($existing !== null) {
+                return ['work_order' => $existing, 'existing' => true];
+            }
+            if ($order['quote_id'] !== null && ($quote = $this->quotes->forWorkOrder($order['quote_id'])) !== null && $quote['status'] === 'akkoord') {
+                // The work order shows texts of the quote, so the rights on that quote count here too.
+                if (! $actor->hasRight('offertes.inzien') || ($quote['owner_id'] !== $actor->id && ! $actor->hasRight('offertes.alle'))) {
+                    throw WorkOrderRefused::because('order_from_quote');
+                }
+
+                return ['work_order' => $this->fromQuote($quote, $input, $actor, null, $order), 'existing' => false];
+            }
+            $workOrder = new WorkOrder;
+            $workOrder->forceFill([
+                'owner_id' => $actor->id, 'customer_id' => $order['customer_id'], 'web_order_id' => $order['id'], 'web_order_number' => $order['number'],
+                'title' => 'Bestelling '.$order['number'], 'internal_note' => mb_substr($order['note'], 0, 2000),
+            ]);
+            $workOrder->customer = self::cleanCustomer($order['customer']);
+            $workOrder->data = WorkOrderData::clean([]);
+            $this->takeOrder($workOrder);
+
+            return ['work_order' => $this->insert($workOrder, $input, $actor), 'existing' => false];
+        });
+    }
+
+    /**
+     * The live work order of a sales order, or of the quote the order came from.
+     */
+    public function ofOrder(string $orderId, ?string $quoteId): ?WorkOrder
+    {
+        return WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNull('deleted_at')
+            ->where(static fn ($query) => $query->where('web_order_id', $orderId)->when($quoteId !== null, static fn ($query) => $query->orWhere('quote_id', $quoteId)))
+            ->orderByRaw('(web_order_id is null)')->first();
     }
 
     /**
@@ -95,15 +150,16 @@ final class WorkOrderBook
     }
 
     /**
-     * Saves a work order. Without the right `planning` the date, times, days and assignee stay as they are.
+     * Saves a work order. Without the right `planning` the date, times, days and assignee stay as they are,
+     * and without the right to see project amounts the prices do (`$canPrice`).
      *
      * @param  Input  $input
      *
      * @throws WorkOrderRefused
      */
-    public function update(WorkOrder $workOrder, array $input, ?User $actor, bool $canPlan): WorkOrder
+    public function update(WorkOrder $workOrder, array $input, ?User $actor, bool $canPlan, bool $canPrice = true): WorkOrder
     {
-        return DB::transaction(function () use ($workOrder, $input, $actor, $canPlan): WorkOrder {
+        return DB::transaction(function () use ($workOrder, $input, $actor, $canPlan, $canPrice): WorkOrder {
             $locked = $this->lock($workOrder->id);
             $base = $input['revision'] ?? null;
             if ($base !== null && $base !== $locked->revision) {
@@ -112,11 +168,16 @@ final class WorkOrderBook
             if (! $canPlan) {
                 unset($input['planned_date'], $input['start_time'], $input['end_time'], $input['days'], $input['assignee_id']);
             }
+            if (isset($input['data'])) {
+                $input['data'] = self::keepProtected($locked->data, $input['data'], $canPrice);
+            }
             $before = self::planningOf($locked);
+            $status = $locked->status;
             $this->fill($locked, $input);
+            $this->statusChanged($locked, $status);
             $locked->revision++;
             $locked->save();
-            $this->stock->sync($locked, $actor);
+            $this->stock->sync($locked);
             $this->announcePlanning($locked, $before, $actor);
 
             return $this->fresh($locked->id);
@@ -152,7 +213,7 @@ final class WorkOrderBook
      */
     public function delete(WorkOrder $workOrder, ?User $actor, bool $canPlan, bool $hasInvoice, ?string $confirm = null): void
     {
-        DB::transaction(function () use ($workOrder, $actor, $canPlan, $hasInvoice, $confirm): void {
+        DB::transaction(function () use ($workOrder, $canPlan, $hasInvoice, $confirm): void {
             $locked = $this->lock($workOrder->id);
             if (! $canPlan && ($locked->status === WorkOrder::DONE || $hasInvoice
                 || WorkOrderHour::query()->where('work_order_id', $locked->id)->exists()
@@ -164,9 +225,10 @@ final class WorkOrderBook
                 || WorkOrderMaterial::query()->where('work_order_id', $locked->id)->exists())) {
                 throw WorkOrderRefused::because('confirm_required');
             }
+            $this->release($locked);
             $locked->deleted_at = CarbonImmutable::now();
             $locked->save();
-            $this->stock->sync($locked, $actor);
+            $this->stock->sync($locked);
         });
     }
 
@@ -177,7 +239,7 @@ final class WorkOrderBook
      */
     public function restore(string $id, ?User $actor): WorkOrder
     {
-        return DB::transaction(function () use ($id, $actor): WorkOrder {
+        return DB::transaction(function () use ($id): WorkOrder {
             $row = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($id)->whereNotNull('deleted_at')->lockForUpdate()->first();
             if ($row === null || ($row->data[self::PURGED] ?? false) === true) {
                 throw WorkOrderRefused::because('not_found');
@@ -185,9 +247,19 @@ final class WorkOrderBook
             if ($row->quote_id !== null && WorkOrder::query()->where('quote_id', $row->quote_id)->whereNull('deleted_at')->exists()) {
                 throw WorkOrderRefused::because('has_work_order');
             }
+            if ($row->web_order_id !== null) {
+                // Same lock as fromOrder(): a new work order of this order at the same moment waits.
+                DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-order:'.$row->web_order_id]);
+            }
+            if ($row->web_order_id !== null && WorkOrder::query()->where('web_order_id', $row->web_order_id)->whereNull('deleted_at')->exists()) {
+                throw WorkOrderRefused::because('has_work_order', 'Van deze bestelling is al een werkorder.');
+            }
+            if ($row->status !== WorkOrder::CANCELLED) {
+                $this->takeOrder($row);
+            }
             $row->deleted_at = null;
             $row->save();
-            $this->stock->sync($row, $actor);
+            $this->stock->sync($row);
 
             return $this->fresh($row->id);
         });
@@ -202,7 +274,7 @@ final class WorkOrderBook
      */
     public function purge(string $id, ?User $actor): WorkOrder
     {
-        return DB::transaction(function () use ($id, $actor): WorkOrder {
+        return DB::transaction(function () use ($id): WorkOrder {
             $row = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($id)->lockForUpdate()->first();
             if ($row === null) {
                 throw WorkOrderRefused::because('not_found');
@@ -210,6 +282,16 @@ final class WorkOrderBook
             WorkOrderPhoto::query()->where('work_order_id', $id)->delete();
             WorkOrderHour::query()->where('work_order_id', $id)->delete();
             WorkOrderMaterial::query()->where('work_order_id', $id)->delete();
+            WorkOrderExtra::query()->where('work_order_id', $id)->delete();
+            WorkOrderCostingRecord::query()->where('work_order_id', $id)->delete();
+            $this->stock->release($row);
+            // Material that was booked off or invoiced is delivered: the order must not do that again.
+            if ($row->order_material && $row->web_order_id !== null && ! WorkOrderInvoicer::invoiced($row) && $this->stock->bookedOff($id) === []) {
+                $this->orders->takeBack($row->web_order_id);
+            }
+            $row->order_material = false;
+            $row->web_order_id = null;
+            $row->web_order_number = null;
             $row->deleted_at ??= CarbonImmutable::now();
             $row->title = '';
             $row->customer = self::cleanCustomer([]);
@@ -230,7 +312,7 @@ final class WorkOrderBook
             $row->share_token = null;
             $row->appointment = [];
             $row->save();
-            $this->stock->sync($row, $actor);
+            $this->stock->sync($row);
 
             return $row;
         });
@@ -259,13 +341,114 @@ final class WorkOrderBook
     public function staff(): array
     {
         $staff = [];
-        foreach (User::query()->select(['id', 'name', 'role_id', 'disabled_at'])->with('role')->whereNull('disabled_at')->orderBy('name')->get() as $user) {
+        foreach (User::query()->select(['id', 'name', 'role_id', 'right_changes', 'disabled_at'])->with('role')->whereNull('disabled_at')->orderBy('name')->get() as $user) {
             if ($user->hasRight('werkorders.uitvoerder')) {
                 $staff[] = ['id' => $user->id, 'name' => $user->name];
             }
         }
 
         return $staff;
+    }
+
+    /**
+     * What the screen may not change on its own: which lines came from the order, and prices the user cannot see.
+     *
+     * @param  array<string, mixed>  $stored
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private static function keepProtected(array $stored, array $data, bool $canPrice): array
+    {
+        if (! $canPrice) {
+            unset($data['other_costs']);
+        }
+        if (! is_array($data['materials'] ?? null)) {
+            return $data;
+        }
+        $known = array_column(WorkOrderData::clean($stored)['materials'], null, 'id');
+        foreach ($data['materials'] as $index => $material) {
+            if (! is_array($material)) {
+                continue;
+            }
+            $old = is_string($material['id'] ?? null) ? ($known[$material['id']] ?? null) : null;
+            $material['from_order'] = $old['from_order'] ?? false;
+            if (! $canPrice) {
+                $material['unit_price_cents'] = $old['unit_price_cents'] ?? null;
+                $material['vat_rate'] = $old['vat_rate'] ?? null;
+            }
+            $data['materials'][$index] = $material;
+        }
+
+        return $data;
+    }
+
+    /**
+     * A final nacalculatie closes the work order; cancelling gives a taken over order back and reopening takes it again.
+     *
+     * @throws WorkOrderRefused
+     */
+    private function statusChanged(WorkOrder $workOrder, string $before): void
+    {
+        if ($workOrder->status === $before) {
+            return;
+        }
+        if ($workOrder->status === WorkOrder::CANCELLED) {
+            $this->release($workOrder);
+
+            return;
+        }
+        if (WorkOrderCostingRecord::isFinal($workOrder->id)) {
+            throw WorkOrderRefused::because('costing_final');
+        }
+        if ($before === WorkOrder::CANCELLED) {
+            $this->takeOrder($workOrder);
+        }
+    }
+
+    /**
+     * Before cancelling or deleting: nothing a final nacalculatie booked may stay behind, and a taken over order is new again.
+     *
+     * @throws WorkOrderRefused
+     */
+    private function release(WorkOrder $workOrder): void
+    {
+        if (WorkOrderCostingRecord::isFinal($workOrder->id) && $this->stock->bookedOff($workOrder->id) !== []) {
+            throw WorkOrderRefused::because('costing_booked');
+        }
+        $orderId = $workOrder->web_order_id;
+        if (! $workOrder->order_material || $orderId === null) {
+            return;
+        }
+        if (WorkOrderInvoicer::invoiced($workOrder)) {
+            throw WorkOrderRefused::because('order_invoiced');
+        }
+        // First free what the work order reserves, or the order finds nothing left to reserve.
+        $this->stock->release($workOrder);
+        $this->orders->takeBack($orderId);
+        $workOrder->order_material = false;
+        // Its lines go back with it; reopening takes the lines the order has then.
+        $data = WorkOrderData::clean($workOrder->data);
+        $workOrder->data = [...$data, 'materials' => array_values(array_filter($data['materials'], static fn (array $material): bool => ! $material['from_order']))];
+    }
+
+    /**
+     * Takes the material of the linked sales order over when that is still possible, with the lines the order has now.
+     * Otherwise the order keeps it, and the work order holds no line of it.
+     */
+    private function takeOrder(WorkOrder $workOrder): void
+    {
+        if ($workOrder->web_order_id === null) {
+            return;
+        }
+        $order = $this->orders->forWorkOrder($workOrder->web_order_id);
+        $workOrder->order_material = $order !== null && $order['movable'] && $this->orders->handOver($order['id']);
+        $data = WorkOrderData::clean($workOrder->data);
+        $own = array_values(array_filter($data['materials'], static fn (array $material): bool => ! $material['from_order']));
+        $taken = [];
+        foreach ($workOrder->order_material ? $order['lines'] ?? [] : [] as $index => $line) {
+            $taken[] = [...$line, 'id' => 'b'.($index + 1), 'from_order' => true];
+        }
+        $workOrder->data = WorkOrderData::clean([...$data, 'materials' => [...$taken, ...$own]]);
     }
 
     /**
@@ -333,6 +516,7 @@ final class WorkOrderBook
         if (in_array($workOrder->status, [WorkOrder::OPEN, WorkOrder::PLANNED], true) && ! is_string($status) && WorkOrderData::progress($workOrder->data)['done'] > 0) {
             $workOrder->status = WorkOrder::BUSY;
         }
+        $workOrder->completed_at = $workOrder->status === WorkOrder::DONE ? ($workOrder->completed_at ?? CarbonImmutable::now()) : null;
         // An archived work order that is worked on again leaves the archive.
         if ($workOrder->archived_at !== null && ! in_array($workOrder->status, [WorkOrder::DONE, WorkOrder::CANCELLED], true)) {
             $workOrder->archived_at = null;
@@ -346,10 +530,16 @@ final class WorkOrderBook
      */
     private function insert(WorkOrder $workOrder, array $input, ?User $actor): WorkOrder
     {
+        if (isset($input['data'])) {
+            $input['data'] = self::keepProtected($workOrder->data, $input['data'], true);
+            if ($workOrder->order_material && is_array($input['data']['materials'] ?? null)) {
+                $input['data']['materials'] = [...WorkOrderData::clean($workOrder->data)['materials'], ...$input['data']['materials']];
+            }
+        }
         $this->fill($workOrder, $input);
         $workOrder->number = $this->nextNumber(CarbonImmutable::now('Europe/Amsterdam')->year);
         $workOrder->save();
-        $this->stock->sync($workOrder, $actor);
+        $this->stock->sync($workOrder);
         $this->announcePlanning($workOrder, null, $actor);
 
         return $this->fresh($workOrder->id);

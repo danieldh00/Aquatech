@@ -83,7 +83,7 @@ function editDone(text: string): void {
       Etiketten printen
     </UiButton>
     <UiButton
-      v-if="can('voorraad.correctie')"
+      v-if="can('voorraad.bewerken')"
       :disabled="labelIds.length === 0"
       data-test="bulk-book-stock"
       @click="bookStock"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { categoryLabels, categoryTreeOrder, fetchCatalogue, type Catalogue } from '@/api/articles'
+import { categoryLabels, fetchCatalogue, type Catalogue } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import { applySpecImport, downloadSpecExport, previewSpecImport, type SpecImportPreview } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -34,7 +34,7 @@ const busy = ref(false)
 const categoryOptions = computed(() => {
   const list = catalogue.value?.categories.filter((category) => !category.archived) ?? []
   const labels = categoryLabels(list)
-  return [{ value: '', label: 'Kies een categorie' }, ...categoryTreeOrder(list).map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))]
+  return [{ value: '', label: 'Kies een categorie' }, ...list.map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name }))]
 })
 const brandOptions = computed(() => [{ value: '', label: 'Alle merken' }, ...(catalogue.value?.brands ?? []).filter((brand) => !brand.archived).map((brand) => ({ value: brand.id, label: brand.name }))])
 const supplierOptions = computed(() => [
