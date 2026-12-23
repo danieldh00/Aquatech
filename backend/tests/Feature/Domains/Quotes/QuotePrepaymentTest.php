@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
 use App\Domains\Webshop\Orders\OrderPayments;
@@ -192,6 +193,51 @@ final class QuotePrepaymentTest extends TestCase
         $this->postJson('/api/webshop/orders/'.$third->id.'/cancel')->assertConflict()->assertJsonPath('code', 'paid_needs_refund');
     }
 
+    public function test_a_covered_order_with_an_added_line_can_be_cancelled(): void
+    {
+        [$first, $second, $supplement] = $this->coveredWithAddition();
+        $this->getJson('/api/webshop/orders/'.$first->id)->assertOk()->assertJsonPath('prepayment.covered', true);
+
+        $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertOk()->assertJsonPath('order.status', WebOrder::CANCELLED);
+        $this->assertNotNull($supplement->refresh()->credited_at);
+        $this->assertSame(0, Invoice::query()->where('web_order_id', $first->id)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->count());
+        $this->assertSame(WebOrder::PAY_PAID, $second->refresh()->pay_status);
+        // A late run of the listener makes no new invoice for the cancelled order.
+        Invoice::query()->whereKey($supplement->id)->update(['web_order_id' => null, 'web_order_change_id' => null]);
+        $this->assertNull(app(WebOrderInvoicer::class)->supplement($first->id, (string) $supplement->web_order_change_id));
+    }
+
+    public function test_a_covered_order_with_a_paid_addition_first_needs_that_invoice_credited(): void
+    {
+        [$first, $second, $supplement] = $this->coveredWithAddition();
+        $this->postJson('/api/invoices/'.$supplement->id.'/paid', ['paid' => true])->assertOk();
+
+        $refused = $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertConflict()->assertJsonPath('code', 'addition_paid');
+        $message = $refused->json('message');
+        $this->assertIsString($message);
+        $this->assertStringContainsString((string) $supplement->number, $message);
+        $this->assertSame([WebOrder::NEW, WebOrder::PAY_PAID], [$first->refresh()->status, $first->pay_status]);
+        $this->assertSame(2, Invoice::query()->where('web_order_id', $first->id)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->count());
+
+        $credit = $this->postJson('/api/invoices/'.$supplement->id.'/credit')->assertCreated()->json('id');
+        $this->assertIsString($credit);
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertOk();
+        $this->postJson('/api/webshop/orders/'.$first->id.'/cancel')->assertOk();
+        $this->assertSame(WebOrder::PAY_PAID, $second->refresh()->pay_status);
+    }
+
+    public function test_an_order_paid_by_the_bank_with_an_added_line_still_needs_a_refund(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $order = $this->order($quote);
+        $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 7100])->assertOk();
+        $this->addLine($order);
+
+        $this->getJson('/api/webshop/orders/'.$order->id)->assertOk()->assertJsonPath('prepayment.covered', false);
+        $this->postJson('/api/webshop/orders/'.$order->id.'/cancel')->assertConflict()->assertJsonPath('code', 'paid_needs_refund');
+    }
+
     public function test_a_covered_order_that_is_partly_shipped_keeps_its_deposit(): void
     {
         $quote = $this->accepted($this->lines(), 5000);
@@ -359,6 +405,32 @@ final class QuotePrepaymentTest extends TestCase
         app(OrderPayments::class)->start($order);
         $this->providerStatus = 'paid';
         app(OrderPayments::class)->sync($order);
+    }
+
+    /**
+     * An order that the deposit covers with a line added after it was paid, and a next order that waits for the deposit.
+     *
+     * @return array{WebOrder, WebOrder, Invoice}
+     */
+    private function coveredWithAddition(): array
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $line = $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines.0.id');
+        $first = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 400]]);
+        $second = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 200]]);
+        $this->assertSame([WebOrder::PAY_PAID, WebOrder::PAY_OPEN], [$first->pay_status, $second->pay_status]);
+        $this->addLine($first);
+        $supplement = Invoice::query()->where('web_order_id', $first->id)->whereNotNull('web_order_change_id')->sole();
+        $this->assertGreaterThan(0, $supplement->total_cents);
+
+        return [$first, $second, $supplement];
+    }
+
+    private function addLine(WebOrder $order): void
+    {
+        $this->shopArticle('PIJP-32', 1000);
+        $this->postJson('/api/webshop/orders/'.$order->id.'/changes', ['send_confirmation' => false, 'changes' => [['op' => 'add', 'code' => 'PIJP-32', 'qty' => 1]]])->assertOk();
     }
 
     private function payDeposit(string $quoteId): void

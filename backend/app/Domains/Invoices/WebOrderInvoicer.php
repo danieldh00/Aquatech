@@ -124,7 +124,7 @@ final class WebOrderInvoicer
 
     /**
      * Takes back the invoice of a cancelled order that the deposit of its quote paid completely: a final invoice (of zero)
-     * is credited, a draft is removed. The deposit is then open again for the other orders and invoices of the quote.
+     * is credited, a draft is removed. The same goes for the unpaid invoice of what was added later. The deposit is then open again for the other orders and invoices of the quote.
      */
     public function withdrawCovered(string $orderId, ?User $actor): void
     {
@@ -139,9 +139,20 @@ final class WebOrderInvoicer
     }
 
     /**
+     * The number of a paid invoice for what was added to the order later, null when there is none (or it was credited).
+     */
+    public function paidSupplement(string $orderId): ?string
+    {
+        $number = Invoice::query()->where('web_order_id', $orderId)->whereNotNull('web_order_change_id')->where('kind', Invoice::INVOICE)
+            ->where('status', Invoice::PAID)->whereNull('credited_at')->orderBy('created_at')->value('number');
+
+        return is_string($number) ? $number : null;
+    }
+
+    /**
      * The additional invoice for the lines a change added to an already paid order (TAK-0041): dated today, final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
-     * off, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
+     * off, when the order was cancelled meanwhile, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
      * change added nothing. Running twice returns the same invoice (unique index per change).
      */
     public function supplement(string $orderId, string $changeId): ?Invoice
@@ -157,7 +168,7 @@ final class WebOrderInvoicer
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
         // Only a whole-order invoice counts: an order on account invoiced per shipment invoices the added lines with their own shipment.
         $hasOriginal = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id')->whereNull('web_order_shipment_id')->exists();
-        if ($order === null || ! $hasOriginal) {
+        if ($order === null || $order->status === WebOrder::CANCELLED || ! $hasOriginal) {
             return null;
         }
         $lines = array_values(WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $orderId)->where('added_by_change_id', $changeId)->orderBy('position')->get()->all());

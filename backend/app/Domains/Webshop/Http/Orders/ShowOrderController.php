@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Http\Orders;
 use App\Domains\Webshop\Orders\OrderAmountDue;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
+use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
 use App\Domains\WorkOrders\WorkOrder;
@@ -89,6 +90,8 @@ final class ShowOrderController
             // Paying up front (Melding: TAK-0371): what is due, and who registered the bank payment.
             'prepayment' => ! $found->isPrepaidSale() ? null : [
                 'due_cents' => app(OrderAmountDue::class)->cents($found),
+                // Paid by the deposit of the quote alone: cancelling needs no refund (Melding: TAK-0449).
+                'covered' => app(OrderPayments::class)->coveredByDeposit($found),
                 'registered_by' => $found->payment_registered_by === null ? null : User::query()->whereKey($found->payment_registered_by)->value('name'),
             ],
             // What the customer agreed to at the checkout (Melding: TAK-0372); the texts are at orders/{order}/terms.

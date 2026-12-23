@@ -161,6 +161,19 @@ describe('Bestellingen', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
   })
 
+  it('offers cancelling a paid order only when the API says the deposit alone paid it (Melding: TAK-0449)', async () => {
+    const show = async (covered: boolean) => {
+      stubFetch({
+        [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, pay_status: 'betaald' }, payments: [], prepayment: { due_cents: 2420, covered, registered_by: null } }],
+      })
+      const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+      await flushPromises()
+      return wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))
+    }
+    expect(await show(true)).toBe(true)
+    expect(await show(false)).toBe(false)
+  })
+
   it('offers nothing to ship any more once the order is cancelled (Melding: TAK-0425)', async () => {
     await signIn()
     const pickOrder = {

@@ -15,4 +15,5 @@ Order totals (`ManualOrders::totals`, used by `OrderPlacer`, manual orders and `
 - A payment that comes in too late or double is sent back on that payment itself, not on the first paid one.
 - An unpaid order that is opened again gets a new reservation time.
 - An order with a shipment, also a partial one, cannot be cancelled: enter a return instead.
+- An order that the deposit of its quote paid completely can be cancelled without a refund, also after lines were added (Melding: TAK-0449). The unpaid invoice of the addition is credited with it (the credit note is not mailed by itself). When that invoice is paid, the answer is 409 `addition_paid` with its number: credit it and pay it back first. The screen shows *Annuleren* by `prepayment.covered` of the order, the same check as the API.
 - The confirmation mail and PDF show the VAT per rate, the same split as the invoice.

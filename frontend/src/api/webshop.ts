@@ -151,7 +151,7 @@ const orderDetailSchema = z.object({
     source_message: z.nullable(z.string()),
   })),
   /** Only for an order paid online or up front: what is still due and who registered a bank payment (ADR 0173). */
-  prepayment: z.optional(z.nullable(z.object({ due_cents: sensitiveNumber(), registered_by: z.nullable(z.string()) }))),
+  prepayment: z.optional(z.nullable(z.object({ due_cents: sensitiveNumber(), covered: z.boolean(), registered_by: z.nullable(z.string()) }))),
   /** When the customer agreed to the terms at the checkout and the version of the texts. */
   terms: z.optional(z.nullable(z.object({ accepted_at: z.string(), version: z.nullable(z.int()) }))),
   /** The customer ticked "Ik bestel zakelijk, zonder bedenktijd". */

@@ -13,14 +13,15 @@ use Illuminate\Support\Facades\DB;
  * same moment is either stored before (then: running) or not stored at all, and stock that an expired payment already
  * freed is not freed again. Once a part of the order was shipped it is not cancelled any more: what was delivered must stay
  * returnable, creditable and in the sales figures (Melding: TAK-0387). An order from a quote that was paid by the deposit alone can be cancelled too: its invoice of
- * zero is credited, so the deposit is free again.
+ * zero is credited, so the deposit is free again, and so is the unpaid invoice of what was added later. Once that one is
+ * paid, it has to be credited and paid back first (Melding: TAK-0449).
  */
 final class OrderCancellation
 {
     public function __construct(private readonly OrderStock $stock, private readonly OrderPayments $payments, private readonly WebOrderInvoicer $invoicer) {}
 
     /**
-     * @return string `cancelled`, `running` (a payment can still become paid) or `refused` (not new, paid, or partly shipped)
+     * @return string `cancelled`, `running` (a payment can still become paid), `addition_paid` (money came in for what was added later) or `refused` (not new, paid, or partly shipped)
      */
     public function cancel(WebOrder $order, ?User $actor = null): string
     {
@@ -35,6 +36,9 @@ final class OrderCancellation
                 return 'refused';
             }
             if ($current !== null && $current->status === WebOrder::NEW && $this->payments->coveredByDeposit($current)) {
+                if ($this->invoicer->paidSupplement($current->id) !== null) {
+                    return 'addition_paid';
+                }
                 $this->invoicer->withdrawCovered($current->id, $actor);
                 // Nothing was paid for this order: without a payment date no invoice is made for it any more.
                 $current->forceFill(['pay_status' => WebOrder::PAY_OPEN, 'paid_at' => null])->save();

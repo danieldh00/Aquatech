@@ -80,8 +80,8 @@ const canRefund = computed(
 const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw'
   // What was delivered must stay returnable: an order that was shipped in part is not cancelled any more.
   && (pick.value?.shipments.length ?? 0) === 0
-  // Paid by the deposit of its quote alone: nothing to pay back.
-  && (order.value.pay_status !== 'betaald' || (order.value.source === 'offerte' && detail.value?.prepayment?.due_cents === 0)))
+  // Paid by the deposit of its quote alone: nothing to pay back. The API decides, so the button follows the same rule.
+  && (order.value.pay_status !== 'betaald' || detail.value?.prepayment?.covered === true))
 
 // A work order for the installation of this order (ADR 0170): it takes the material over; one per order, a cancelled one
 // does not count (Melding: TAK-0404).
