@@ -196,7 +196,7 @@ onMounted(() => {
               <td>{{ appointment.customer }}</td>
             </tr>
             <tr v-if="appointment.address">
-              <td>Adres</td>
+              <td>Werkadres</td>
               <td class="ap-lines">
                 {{ appointment.address }}
               </td>

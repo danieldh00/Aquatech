@@ -14,7 +14,7 @@ const ID = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
 const ARTICLE = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
 const part = {
   key: 'p1', kind: 'artikel' as const, article_id: ARTICLE, code: 'RB1804', description: 'Pop-up 1804', quantity: '4', unit: 'st', unit_price_cents: 1500,
-  price_manual: false, minutes_hundredths: 1500, time_manual: false, note: null, plan_key: 'plan-1',
+  price_manual: false, minutes_hundredths: 1500, time_manual: false, note: null, plan_key: 'plan-1', hidden: false,
   row: null, choice: null, per_unit_hundredths: null,
 }
 const post = {

@@ -305,6 +305,92 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Gekoppeld aan een klant.')
   })
 
+  /** Opens the quote with these answers next to the usual ones and keeps what every PUT sent. */
+  async function openQuote(source: object, routes: Parameters<typeof stubFetch>[0] = {}) {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, source], 'POST /api/quotes/preview': [200, preview], [`PUT /api/quotes/${ID}`]: [200, source], ...routes,
+    })
+    const saved: { title: string | null; customer: Record<string, string | null>; payment_days: number | null; language: string; vat_reverse_charge: boolean; lines: { code: string | null }[] }[] = []
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') saved.push(JSON.parse(init.body) as (typeof saved)[number])
+      return inner(input, init)
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const press = async (text: string) => {
+      await wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click')
+      await flushPromises()
+    }
+    const input = (value: string) => wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === value)
+    return { wrapper, calls, saved, press, input }
+  }
+
+  it('saves first what was just typed, and only then runs an action on the quote', async () => {
+    const { calls, saved, press, input } = await openQuote(full, { [`GET /api/quotes/${ID}/mail`]: [200, { to: 'jan@example.nl', subject: 'Offerte', text: 'Tekst' }] })
+    await input('Beregening')?.setValue('Beregening achtertuin')
+    await press('Versturen per e-mail')
+    expect(saved[0]?.title).toBe('Beregening achtertuin')
+    expect(calls.filter((call) => call.startsWith('PUT') || call.endsWith('/mail'))).toEqual([`PUT /api/quotes/${ID}`, `GET /api/quotes/${ID}/mail`])
+  })
+
+  it('stops an action with a message while the quote cannot be saved, and keeps what was typed', async () => {
+    const { wrapper, calls, press, input } = await openQuote(full, {
+      [`PUT /api/quotes/${ID}`]: [422, { message: 'x', errors: { title: ['Te lang.'] } }], [`POST /api/quotes/${ID}/archive`]: [200, full],
+    })
+    await input('Beregening')?.setValue('Beregening achtertuin')
+    await press('Archiveren')
+    expect(calls).not.toContain(`POST /api/quotes/${ID}/archive`)
+    expect(wrapper.text()).toContain('Niet uitgevoerd: de laatste wijzigingen zijn nog niet opgeslagen.')
+    expect(input('Beregening achtertuin')).toBeDefined()
+
+    await wrapper.get('input[placeholder="10% of 2,50"]').setValue('abc')
+    await press('Kopie maken')
+    expect(calls.some((call) => call.endsWith('/copy'))).toBe(false)
+    expect(wrapper.text()).toContain('Niet uitgevoerd: een getal op de offerte is niet te lezen.')
+  })
+
+  it('leaves the shipping costs off after the user removed them, until they are asked for again', async () => {
+    const goods = { ...full.lines[0], code: 'RB1804', quantity: '1' }
+    const shipping = { ...full.lines[0], id: 'l2', key: 'k2', section: 'overig', code: 'VERZENDKOSTEN', description: 'Verzendkosten', quantity: '1', unit_price_cents: 995 }
+    const { wrapper, saved, press, input } = await openQuote({ ...full, lines: [goods, shipping] }, {
+      'POST /api/quotes/shipping-class': [200, { shipping_class: {
+        active: true, class: { id: ID, name: 'Pakket' }, rate_cents: 995, free_from_cents: null, free: false, remaining_cents: null, shipping_excl_cents: 995, island: null,
+        island_surcharge_cents: 0, total_excl_cents: 995, delivery_possible: true, blocked_reason: null, blocked_articles: [],
+      } }],
+    })
+    await vi.advanceTimersByTimeAsync(2500)
+    const remove = wrapper.findAll('button[aria-label="Regel verwijderen"]')
+    await remove[remove.length - 1]?.trigger('click')
+    await vi.advanceTimersByTimeAsync(2500)
+    await input('Sproeier')?.setValue('Sproeier groot')
+    await wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === '1')?.setValue('3')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(saved[saved.length - 1]?.lines.map((line) => line.code)).toEqual(['RB1804'])
+    await press('Opnieuw berekenen')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(saved[saved.length - 1]?.lines.map((line) => line.code)).toEqual(['RB1804', 'VERZENDKOSTEN'])
+  })
+
+  it('takes every field over from a new customer, nothing stays of the one before', async () => {
+    const customer = {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Piet Nieuw', company_name: null, email: null, phone: null, address: null,
+      customer_group: 'particulier', kvk_number: null, vat_number: null, vat_check: null, business_requested: false, wholesale: false,
+      wholesale_discount_bp: 0, payment_days: null, document_language: 'nl', reminders_off: false, auto_invoice: true, login: 'geen', archived: false,
+      anonymized: false, archived_at: null, created_at: null,
+    }
+    const { saved, press } = await openQuote({
+      ...full, payment_days: 60, language: 'en', vat_reverse_charge: true, customer: { ...full.customer, contact: 'Inkoop', vat_number: 'BE0123456749' },
+    }, { 'POST /api/customers': [201, { customer }] })
+    await press('+ Nieuwe klant')
+    await press('Klant maken')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(saved[saved.length - 1]).toMatchObject({
+      customer: { name: 'Piet Nieuw', contact: null, vat_number: null }, payment_days: null, language: 'nl', vat_reverse_charge: false,
+    })
+  })
+
   it('applies and saves a template', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     vi.useFakeTimers()

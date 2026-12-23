@@ -27,7 +27,7 @@ interface Host {
   shippingCode: string
   blankLine: (section: QuoteSection) => LineForm
   change: (action: (current: Quote) => Promise<Quote>, message: string) => Promise<boolean>
-  saveNow: () => Promise<void>
+  flush: () => Promise<boolean>
 }
 
 /** Anything with an installation time: an article in a post, in "Nog in te delen" or on a material line. */
@@ -321,10 +321,10 @@ export function useInstallation(host: Host) {
   const planOpen = ref(false)
 
   async function askPlanUpdate(): Promise<void> {
+    if (!(await host.flush())) return
     const current = quote.value
     if (current === null) return
     const ok = await working.run(async () => {
-      await host.saveNow()
       planChanges.value = await fetchPlanChanges(current.id)
     })
     if (ok) planOpen.value = true

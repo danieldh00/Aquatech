@@ -314,6 +314,7 @@ watch(() => props.id, () => {
             </template>
           </p>
           <p v-if="order.customer.address">
+            Werkadres:
             <a
               :href="mapsUrl"
               target="_blank"

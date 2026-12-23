@@ -10,7 +10,7 @@ import ArticlePicker from './ArticlePicker.vue'
 import { formatHours, inputToNumber, numberError, type PartForm } from './installation-form'
 import { useQuoteEditorContext } from './useQuoteEditor'
 
-/** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, never for the customer. */
+/** One row behind a post or in "Nog in te delen": an article, a cost or hours. Internal, except an article the customer may see (TAK-0410). */
 const props = defineProps<{
   list: PartForm[]
   calc?: { amount_cents: number; minutes_hundredths: number }
@@ -20,6 +20,8 @@ const props = defineProps<{
   timeless?: boolean
   /** The number of units of the combination this row belongs to. */
   units?: string
+  /** The customer sees the contents of the post, so an article can be left out of it. */
+  shown?: boolean
 }>()
 const part = defineModel<PartForm>('part', { required: true })
 const emit = defineEmits<{ remove: []; move: [target: string] }>()
@@ -134,6 +136,18 @@ function split(): void {
       </UiButton>
     </div>
     <div class="qt-part__extra">
+      <label
+        v-if="shown && part.kind === 'artikel'"
+        class="qt-check"
+      >
+        <input
+          type="checkbox"
+          :checked="!part.hidden"
+          :aria-label="`${part.description} tonen aan de klant`"
+          @change="part.hidden = !part.hidden"
+        >
+        Tonen
+      </label>
       <span
         v-if="part.code"
         class="qt-sub"

@@ -206,6 +206,7 @@ export const installationTemplateSchema = z.object({
   unit_minutes_hundredths: z.nullable(z.int()),
   unit_amount_cents: sensitiveNullable(z.int()),
   parts: z.array(partSchema),
+  show_contents: z._default(z.boolean(), false),
   ...choicesShape,
 })
 export type InstallationTemplate = z.infer<typeof installationTemplateSchema>

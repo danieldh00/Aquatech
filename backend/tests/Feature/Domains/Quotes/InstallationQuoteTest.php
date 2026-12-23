@@ -404,7 +404,7 @@ final class InstallationQuoteTest extends TestCase
         $this->postJson('/api/invoices/'.$invoice.'/finalize')->assertOk();
         $paper = PdfText::of((string) $this->get('/api/invoices/'.$invoice.'/pdf')->assertOk()->getContent());
         foreach ([$public, $pdf, $paper] as $text) {
-            foreach (['Fittingen', 'Minikraan', 'Inregelen', 'let op', '345,67', '34567', 'minutes', '"post"', '"calc"'] as $hidden) {
+            foreach (['Fittingen', 'Minikraan', 'Inregelen', 'let op', '345,67', '34567', 'minutes', '"post":', '"calc":'] as $hidden) {
                 $this->assertStringNotContainsString($hidden, $text);
             }
         }

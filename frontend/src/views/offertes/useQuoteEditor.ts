@@ -341,12 +341,7 @@ export function useQuoteEditor() {
   let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 
   const installation = useInstallation({
-    form, lines, filledLines, quote, preview, locked, notice, shippingCode: SHIPPING_CODE, blankLine, change,
-    saveNow: async () => {
-      clearTimeout(autosaveTimer)
-      await autosave()
-    },
-  })
+    form, lines, filledLines, quote, preview, locked, notice, shippingCode: SHIPPING_CODE, blankLine, change, flush })
 
   async function load(id: string): Promise<void> {
     // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
@@ -544,7 +539,34 @@ export function useQuoteEditor() {
       || (form.kind === 'installatie' && ((line.section === 'materiaal' && line.article_id !== null && numberError(line.minutes) !== undefined) || (line.post !== null && hasUnreadablePost(line.post)))))
   }
 
-  async function autosave(): Promise<void> {
+  /** The save that is on its way; an action waits for it. */
+  let running: Promise<void> = Promise.resolve()
+
+  function autosave(): Promise<void> {
+    running = store()
+    return running
+  }
+
+  /**
+   * Saves what is not saved yet, because an action (mail, link, status, copy, invoice) works on the quote as the server
+   * has it. False, with a message, when that does not work: then the action must not run.
+   */
+  async function flush(): Promise<boolean> {
+    const id = quote.value?.id
+    clearTimeout(autosaveTimer)
+    await running
+    // Twice, for what is typed while the first save is on its way.
+    for (let attempt = 0; attempt < 2 && hasUnsavedChanges() && !hasUnreadable(); attempt++) await autosave()
+    clearTimeout(autosaveTimer)
+    if (quote.value?.id !== id) return false
+    if (!hasUnsavedChanges()) return true
+    acting.error.value = hasUnreadable()
+      ? 'Niet uitgevoerd: een getal op de offerte is niet te lezen. Verbeter het en probeer het opnieuw.'
+      : 'Niet uitgevoerd: de laatste wijzigingen zijn nog niet opgeslagen. Kijk wat er bij de velden staat en probeer het opnieuw.'
+    return false
+  }
+
+  async function store(): Promise<void> {
     const current = quote.value
     if (current === null || !hasUnsavedChanges()) return
     // The red hint at the line says what is wrong; the previous saved version stays until it is fixed.
@@ -610,6 +632,8 @@ export function useQuoteEditor() {
   let lastClassCents: number | null = null
   let classSeen = false
   let classRequest = 0
+  /** The quote whose shipping line the user removed: it stays away until "Opnieuw berekenen". */
+  let shippingRemovedOn: string | null = null
 
   /** Forgets the class state of the quote that was open. */
   function resetClassShipping(): void {
@@ -647,8 +671,9 @@ export function useQuoteEditor() {
   function applyClassCost(): void {
     const quote = classQuote.value
     if (quote === null) return
+    shippingRemovedOn = null
     if (!quote.active || !quote.delivery_possible) {
-      if (shippingLine.value !== undefined) removeLine(shippingLine.value.id)
+      lines.value = lines.value.filter((line) => line.code !== SHIPPING_CODE)
       lastClassCents = null
       return
     }
@@ -664,18 +689,18 @@ export function useQuoteEditor() {
     if (wanted === null) return
     const mine = ++classRequest
     classBusy.value = true
-    calculateClassShipping('quote', wanted).then((quote) => {
+    calculateClassShipping('quote', wanted).then((answer) => {
       if (mine !== classRequest) return
-      classQuote.value = quote
+      classQuote.value = answer
       classError.value = null
       const current = shippingLineCents.value
       if (!classSeen) {
         // The quote as it was opened: only remember whether its shipping line is the calculated one.
         classSeen = true
-        if (current !== null && quote.active && current === quote.total_excl_cents) lastClassCents = current
+        if (current !== null && answer.active && current === answer.total_excl_cents) lastClassCents = current
         return
       }
-      if (current === null || current === lastClassCents) applyClassCost()
+      if (current === null ? shippingRemovedOn !== quote.value?.id : current === lastClassCents) applyClassCost()
     }, (error: unknown) => {
       if (mine !== classRequest) return
       classError.value = error instanceof ApiError ? error.userMessage : 'Verzendkosten berekenen lukt nu niet.'
@@ -753,11 +778,10 @@ export function useQuoteEditor() {
     const made = holder.made
     if (!ok || made === null) return
     newCustomerOpen.value = false
-    form.customer_id = made.id
-    form.name = made.name
-    form.address = made.address ?? ''
-    form.email = made.email ?? ''
-    form.phone = made.phone ?? ''
+    Object.assign(form, {
+      customer_id: made.id, name: made.name, contact: '', address: made.address ?? '', email: made.email ?? '', phone: made.phone ?? '',
+      vat_number: '', payment_days: '', language: 'nl', vat_reverse_charge: false,
+    })
     reverseChargeAllowed.value = false
   }
 
@@ -820,6 +844,7 @@ export function useQuoteEditor() {
   }
 
   function removeLine(id: number): void {
+    if (shippingLine.value?.id === id) shippingRemovedOn = quote.value?.id ?? null
     lines.value = lines.value.filter((line) => line.id !== id)
   }
 
@@ -837,24 +862,33 @@ export function useQuoteEditor() {
     return index < 0 ? undefined : saving.fieldError(`lines.${String(index)}.${field}`)
   }
 
-  /** Runs a server action that returns the changed quote and shows it. */
+  /** Runs a server action that returns the changed quote and shows it; unsaved changes are saved first. */
   async function change(action: (current: Quote) => Promise<Quote>, message: string): Promise<boolean> {
+    if (!(await flush())) return false
     const current = quote.value
     if (current === null) return false
+    const before = JSON.stringify(draft())
     const holder: { next: Quote | null } = { next: null }
     const ok = await acting.run(async () => {
       holder.next = await action(current)
     })
     if (ok && holder.next !== null) {
+      const typed = JSON.stringify(draft()) !== before
       quote.value = holder.next
-      fill(holder.next)
-      savedDraft = JSON.stringify(draft())
+      // What was typed while the action ran stays in the form and is saved after this.
+      if (typed && !locked.value) {
+        scheduleAutosave()
+      } else {
+        fill(holder.next)
+        savedDraft = JSON.stringify(draft())
+      }
       notice.value = message
     }
     return ok
   }
 
   async function pdf(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     await acting.run(async () => {
@@ -879,6 +913,7 @@ export function useQuoteEditor() {
   }
 
   async function copy(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     const holder: { made: Quote | null } = { made: null }
@@ -890,6 +925,7 @@ export function useQuoteEditor() {
 
   /** Excel of the quote as the server calculated it. */
   async function excel(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     await acting.run(async () => {
@@ -961,6 +997,7 @@ export function useQuoteEditor() {
   const canInvoice = computed(() => can('facturen.bewerken+offertes.bewerken'))
 
   async function invoice(deposit: boolean): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     const holder: { id: string | null } = { id: null }
@@ -975,6 +1012,7 @@ export function useQuoteEditor() {
   const mail = reactive({ to: '', subject: '', text: '' })
 
   async function openMail(): Promise<void> {
+    if (!(await flush())) return
     const current = quote.value
     if (current === null) return
     const ok = await acting.run(async () => {
@@ -1050,6 +1088,7 @@ export function useQuoteEditor() {
     scheduleAutosave,
     hasUnreadable,
     autosave,
+    flush,
     totals,
     sectionAmount,
     amountOf,
