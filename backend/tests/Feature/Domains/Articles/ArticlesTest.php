@@ -244,6 +244,20 @@ final class ArticlesTest extends TestCase
         $this->getJson('/api/articles?concept=ja')->assertUnprocessable();
     }
 
+    public function test_a_picker_finds_a_group_behind_a_page_full_of_sub_articles(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'Z-1', 'name' => 'Koppeling']), 'is_group' => true]));
+        foreach (['A-1', 'A-2'] as $code) {
+            $this->postJson('/api/articles', $this->articleInput(['code' => $code, 'name' => "Koppeling {$code}"]))->assertCreated();
+        }
+
+        $this->getJson('/api/articles?q=koppeling&pick=groep&per_page=1')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $group);
+        $this->getJson('/api/articles?q=koppeling&pick=los')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/articles?q=koppeling&pick=artikel')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/articles?pick=iets')->assertUnprocessable();
+    }
+
     public function test_a_grouped_search_shows_the_group_of_a_found_sub_article_and_pickers_still_get_the_sub_article(): void
     {
         // Melding: TAK-0143 (point 4a of TAK-0081): the article list never shows a sub-article as a loose row.

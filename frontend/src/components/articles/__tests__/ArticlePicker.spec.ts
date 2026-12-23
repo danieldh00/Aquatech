@@ -21,8 +21,16 @@ async function search(wrapper: ReturnType<typeof mount>, text: string): Promise<
 describe('ArticlePicker', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows only loose, active, not excluded articles and emits the choice', async () => {
-    answer([row({}), row({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a2', code: 'G-1', is_group: true }), row({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a3', code: 'S-1', group_id: '0193a1c2-7d4e-7f00-8a00-0000000000a2' }), row({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a4', code: 'X-1', archived: true }), row({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a5', code: 'E-1' })])
+  it('asks the server for the right kind, so the first 25 hits are never all of another kind (TAK-0391)', async () => {
+    for (const [kind, pick] of [['group', 'groep'], ['loose', 'los'], ['any', 'artikel']] as const) {
+      answer([])
+      await search(mount(ArticlePicker, { props: { kind, label: 'Zoek' } }), 'koppeling')
+      expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toContain(`pick=${pick}`)
+    }
+  })
+
+  it('leaves out the excluded articles and emits the choice', async () => {
+    answer([row({}), row({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a5', code: 'E-1' })])
     const wrapper = mount(ArticlePicker, { props: { kind: 'loose', label: 'Zoek', excludeIds: ['0193a1c2-7d4e-7f00-8a00-0000000000a5'] } })
     await search(wrapper, 'a')
     const choices = wrapper.findAll('.picker__choice')
