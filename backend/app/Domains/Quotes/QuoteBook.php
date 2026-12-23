@@ -55,10 +55,11 @@ final class QuoteBook
      * Makes a quote with a new number. The owner is the user who makes it.
      *
      * @param  Draft  $draft
+     * @param  string|null  $copyOf  the quote this draft was copied from
      *
      * @throws QuoteRefused
      */
-    public function create(array $draft, ?string $ownerId): Quote
+    public function create(array $draft, ?string $ownerId, ?string $copyOf = null): Quote
     {
         $settings = $this->settings->get();
         $draft['kind'] = $this->kindFor($draft);
@@ -70,7 +71,7 @@ final class QuoteBook
             $draft['payment_plan'] = ($draft['deposit_on'] ?? false) ? null : $this->schedules->defaultFor($draft['kind']);
         }
 
-        return DB::transaction(function () use ($draft, $ownerId, $settings): Quote {
+        return DB::transaction(function () use ($draft, $ownerId, $settings, $copyOf): Quote {
             $quote = new Quote;
             $quote->forceFill(['owner_id' => $ownerId]);
             $lines = $this->fill($quote, $draft);
@@ -79,7 +80,7 @@ final class QuoteBook
             $quote->forceFill(['number' => $this->nextNumber($settings['number_prefix'], (int) $quote->quote_date->format('Y'))]);
             $quote->save();
             $this->writeLines($quote, $lines);
-            $this->plans->store($quote, $draft['payment_plan'] ?? null);
+            $this->plans->store($quote, $draft['payment_plan'] ?? null, $copyOf);
 
             return $this->fresh($quote->id);
         });
@@ -125,7 +126,7 @@ final class QuoteBook
         unset($draft['quote_date'], $draft['valid_until']);
         $draft['title'] = $source->title;
 
-        return $this->create($draft, $ownerId);
+        return $this->create($draft, $ownerId, $source->id);
     }
 
     /**

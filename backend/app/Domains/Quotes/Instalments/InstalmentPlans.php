@@ -107,13 +107,14 @@ final class InstalmentPlans
      * Replaces the plan of a quote that is not accepted yet.
      *
      * @param  Plan|null  $plan
+     * @param  string|null  $copyOf  the quote this one is a copy of: its moments stay usable too
      *
      * @throws QuoteRefused
      */
-    public function store(Quote $quote, ?array $plan): void
+    public function store(Quote $quote, ?array $plan, ?string $copyOf = null): void
     {
         $rows = $plan === null ? [] : $plan['rows'];
-        $names = $this->checked($rows, QuoteInstalment::ofQuote($quote->id));
+        $names = $this->checked($rows, QuoteInstalment::ofQuote($copyOf ?? $quote->id));
         QuoteInstalment::query()->where('quote_id', $quote->id)->delete();
         foreach ($rows as $index => $row) {
             (new QuoteInstalment)->forceFill(['quote_id' => $quote->id, 'position' => $index + 1, ...self::columns($row, $names[$row['moment']])])->save();
