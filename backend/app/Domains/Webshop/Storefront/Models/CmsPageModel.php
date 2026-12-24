@@ -10,7 +10,7 @@ namespace App\Domains\Webshop\Storefront\Models;
  * @phpstan-import-type Flags from ShopPageState
  * @phpstan-import-type Content from ShopPublicContent
  *
- * @phpstan-type Input array{content: Content, shop: Flags, groups: list<array<string, mixed>>, catalogue: array<string, mixed>, plannerOn: bool, version: string, today: string}
+ * @phpstan-type Input array{content: Content, shop: Flags, groups: list<array<string, mixed>>, catalogue: array<string, mixed>, plannerOn: bool, version: string, today: string, editing?: bool}
  */
 final class CmsPageModel
 {
@@ -23,19 +23,19 @@ final class CmsPageModel
      */
     public static function content(array $page, array $input): array
     {
-        $blocks = ShopKnowledge::blocksOf($page);
+        $blocks = BlockModels::visible(ShopKnowledge::blocksOf($page), $input['editing'] ?? false);
         if (($page['slug'] ?? null) === ShopPolicyPage::SLUG) {
             $blocks = ShopPolicyPage::withAnchors($blocks);
         }
-        $models = self::blockModels($blocks, $input);
+        [$models, $titleInHero] = BlockModels::withTitle(BlockModels::of($blocks, $input), true);
         $faq = ShopKnowledge::faqJsonLd(ShopKnowledge::faqEntriesOfPage($page, $blocks));
         $isAbout = ($page['slug'] ?? null) === 'over-ons';
         $title = JsValue::string($page['title'] ?? null);
         $description = JsValue::text($page['description'] ?? null);
 
         return [
-            ...self::base($input, $isAbout ? '../' : '../../', self::titleOf($page['seoTitle'] ?? null, $title.' – '.ShopLayout::SHOP_NAME), $description !== '' ? $description : $title.' bij '.ShopLayout::SHOP_NAME.'.', $isAbout ? 'over-ons/' : 'pagina/'.JsValue::string($page['slug'] ?? null).'/', $faq !== null ? [$faq] : [], self::cardCount($models)),
-            'page' => ['kind' => $isAbout ? 'about-own' : 'content', 'title' => $page['title'] ?? null, 'blocks' => $models, 'facts' => $isAbout ? self::facts($input['content']['site']) : []],
+            ...self::base($input, $isAbout ? '../' : '../../', self::titleOf($page['seoTitle'] ?? null, $title.' – '.ShopLayout::SHOP_NAME), $description !== '' ? $description : $title.' bij '.ShopLayout::SHOP_NAME.'.', $isAbout ? 'over-ons/' : 'pagina/'.JsValue::string($page['slug'] ?? null).'/', $faq !== null ? [$faq] : [], $models),
+            'page' => ['kind' => $isAbout ? 'about-own' : 'content', 'title' => $page['title'] ?? null, 'blocks' => $models, 'facts' => $isAbout ? self::facts($input['content']['site']) : [], ...($titleInHero ? ['titleInHero' => true] : [])],
         ];
     }
 
@@ -48,7 +48,7 @@ final class CmsPageModel
     public static function about(array $input): array
     {
         return [
-            ...self::base($input, '../', 'Over ons – '.ShopLayout::SHOP_NAME, 'Aquatechshop.nl is ontstaan vanuit HVT Beregening: scherpe tarieven, een eigen technische dienst en levering op locatie.', 'over-ons/', [], 0),
+            ...self::base($input, '../', 'Over ons – '.ShopLayout::SHOP_NAME, 'Aquatechshop.nl is ontstaan vanuit HVT Beregening: scherpe tarieven, een eigen technische dienst en levering op locatie.', 'over-ons/', [], []),
             'page' => ['kind' => 'about', 'title' => 'Over ons', 'blocks' => [], 'facts' => self::facts($input['content']['site'])],
         ];
     }
@@ -79,7 +79,7 @@ final class CmsPageModel
         $title = $rubriek !== '' ? ShopLayout::RUBRIEK_TITLES[$rubriek] : 'Kennisbank';
 
         return [
-            ...self::base($input, $rubriek !== '' ? '../../' : '../', $title.' – '.ShopLayout::SHOP_NAME, 'Advies, installatiegidsen en tips van '.ShopLayout::SHOP_NAME.'.', $needle !== '' ? null : 'kennisbank/'.($rubriek !== '' ? $rubriek.'/' : ''), [], 0),
+            ...self::base($input, $rubriek !== '' ? '../../' : '../', $title.' – '.ShopLayout::SHOP_NAME, 'Advies, installatiegidsen en tips van '.ShopLayout::SHOP_NAME.'.', $needle !== '' ? null : 'kennisbank/'.($rubriek !== '' ? $rubriek.'/' : ''), [], []),
             'page' => ['kind' => 'knowledge-index', 'title' => $title, 'rubriek' => $rubriek, 'query' => JsValue::slice($query, ShopKnowledge::MAX_QUERY), 'maxQuery' => ShopKnowledge::MAX_QUERY, 'chips' => $chips, 'cards' => array_map(static fn (array $page): array => self::knowledgeCard($page, $input['version']), $shown)],
         ];
     }
@@ -96,9 +96,9 @@ final class CmsPageModel
         $products = ShopKnowledge::linkedProducts($page, $input['catalogue']);
         $rubriek = JsValue::string($page['rubriek'] ?? null);
         $rubriek = isset(ShopLayout::RUBRIEK_TITLES[$rubriek]) ? $rubriek : 'tips';
-        $marked = ShopKnowledge::withHeadingIds(ShopKnowledge::listOf($page['blocks'] ?? null));
-        $models = self::blockModels($marked['blocks'], $input);
-        $cards = self::cards($products, $input['shop']);
+        $marked = ShopKnowledge::withHeadingIds(BlockModels::visible(ShopKnowledge::listOf($page['blocks'] ?? null), $input['editing'] ?? false));
+        $models = BlockModels::of($marked['blocks'], $input);
+        $cards = BlockModels::cardsOf($products, $input['shop']);
         $title = JsValue::string($page['title'] ?? null);
         $intro = JsValue::text($page['intro'] ?? null);
         $description = JsValue::text($page['description'] ?? null);
@@ -114,7 +114,7 @@ final class CmsPageModel
         $fallback = $description !== '' ? $description : ($intro !== '' ? $intro : $title.' bij '.ShopLayout::SHOP_NAME.'.');
 
         return [
-            ...self::base($input, '../../../', self::titleOf($page['seoTitle'] ?? null, $title.' – '.ShopLayout::SHOP_NAME), $fallback, ShopLayout::pagePath($page), [$article], count($cards) + self::cardCount($models)),
+            ...self::base($input, '../../../', self::titleOf($page['seoTitle'] ?? null, $title.' – '.ShopLayout::SHOP_NAME), $fallback, ShopLayout::pagePath($page), [$article], $models, $cards !== []),
             'page' => [
                 'kind' => 'article', 'title' => $page['title'] ?? null, 'rubriek' => $rubriek, 'rubriekTitle' => ShopLayout::RUBRIEK_TITLES[$rubriek],
                 'meta' => ShopKnowledge::RUBRIEK_SINGULAR[$rubriek].($date !== '' ? ' · '.$date : '').' · '.ShopKnowledge::readingMinutes($page).' min lezen',
@@ -132,7 +132,7 @@ final class CmsPageModel
     public static function adviceIndex(array $input): array
     {
         return [
-            ...self::base($input, '../', 'Advies – '.ShopLayout::SHOP_NAME, 'Advies per onderwerp van '.ShopLayout::SHOP_NAME.'.', 'advies/', [], 0),
+            ...self::base($input, '../', 'Advies – '.ShopLayout::SHOP_NAME, 'Advies per onderwerp van '.ShopLayout::SHOP_NAME.'.', 'advies/', [], []),
             'page' => ['kind' => 'advice-index', 'title' => 'Advies', 'cards' => array_map(static fn (array $page): array => self::knowledgeCard($page, $input['version']), ShopKnowledge::landings($input['content']['pages'], $input['today']))],
         ];
     }
@@ -164,15 +164,16 @@ final class CmsPageModel
                 break;
             }
         }
-        $models = self::blockModels(ShopKnowledge::listOf($page['blocks'] ?? null), $input);
-        $cards = self::cards($products, $input['shop']);
+        $blocks = BlockModels::visible(ShopKnowledge::listOf($page['blocks'] ?? null), $input['editing'] ?? false);
+        [$models, $titleInHero] = BlockModels::withTitle(BlockModels::of($blocks, $input), true);
+        $cards = BlockModels::cardsOf($products, $input['shop']);
         $title = JsValue::string($page['title'] ?? null);
         $intro = JsValue::text($page['intro'] ?? null);
         $description = JsValue::text($page['description'] ?? null);
 
         return [
-            ...self::base($input, '../../', self::titleOf($page['seoTitle'] ?? null, $title.' – '.ShopLayout::SHOP_NAME), $description !== '' ? $description : ($intro !== '' ? $intro : $title.' bij '.ShopLayout::SHOP_NAME.'.'), ShopLayout::pagePath($page), [], count($cards) + self::cardCount($models)),
-            'page' => ['kind' => 'landing', 'title' => $page['title'] ?? null, 'intro' => $intro, 'blocks' => $models, 'products' => $cards, 'reads' => $reads],
+            ...self::base($input, '../../', self::titleOf($page['seoTitle'] ?? null, $title.' – '.ShopLayout::SHOP_NAME), $description !== '' ? $description : ($intro !== '' ? $intro : $title.' bij '.ShopLayout::SHOP_NAME.'.'), ShopLayout::pagePath($page), [], $models, $cards !== []),
+            'page' => ['kind' => 'landing', 'title' => $page['title'] ?? null, 'intro' => $intro, 'blocks' => $models, 'products' => $cards, 'reads' => $reads, ...($titleInHero ? ['titleInHero' => true] : [])],
         ];
     }
 
@@ -181,79 +182,21 @@ final class CmsPageModel
      *
      * @param  Input  $input
      * @param  list<mixed>  $jsonLd
+     * @param  list<array<string, mixed>>  $models  The blocks of the page.
+     * @param  bool  $linked  Whether the page shows cards besides its blocks (linked products).
      * @return array<string, mixed>
      */
-    private static function base(array $input, string $root, string $title, string $description, ?string $canonicalPath, array $jsonLd, int $cardCount): array
+    private static function base(array $input, string $root, string $title, string $description, ?string $canonicalPath, array $jsonLd, array $models, bool $linked = false): array
     {
+        $cards = BlockModels::cards($models);
+
         return [
             'layout' => ShopLayout::layout($input['content'], $input['shop'], $input['groups'], $input['plannerOn'], $input['version'], $input['today']),
             'head' => [...ShopLayout::head($input['shop'], ['title' => $title, 'description' => $description, 'canonicalPath' => $canonicalPath, 'ogImage' => '', 'ogType' => 'website', 'jsonLd' => $jsonLd], $input['version']), 'events' => ''],
             'canonical' => $canonicalPath !== null,
             'root' => $root,
-            'scripts' => ['subItems' => false, 'productCards' => $cardCount > 0],
+            'scripts' => ['subItems' => $cards['subItems'], 'productCards' => $linked || $cards['cards']],
         ];
-    }
-
-    /**
-     * The blocks of a page as the Vue page draws them (blockModelsOf); a products block without products is left out.
-     *
-     * @param  list<array<string, mixed>>  $blocks
-     * @param  Input  $input
-     * @return list<array<string, mixed>>
-     */
-    private static function blockModels(array $blocks, array $input): array
-    {
-        $models = [];
-        foreach ($blocks as $block) {
-            $type = $block['type'] ?? null;
-            if ($type === 'text') {
-                $models[] = ['type' => 'text', 'html' => $block['html'] ?? null];
-            } elseif ($type === 'image') {
-                $models[] = ['type' => 'image', 'src' => ShopImages::path($block['image'] ?? null, $input['version']), 'alt' => $block['alt'] ?? null, 'link' => JsValue::text($block['link'] ?? null), 'caption' => JsValue::text($block['caption'] ?? null)];
-            } elseif ($type === 'products') {
-                $products = ShopKnowledge::productsOfBlock($block, $input['catalogue']);
-                if ($products !== []) {
-                    $models[] = ['type' => 'products', 'title' => JsValue::text($block['title'] ?? null), 'cards' => self::cards($products, $input['shop'])];
-                }
-            } elseif ($type === 'faq') {
-                $models[] = ['type' => 'faq', 'title' => JsValue::text($block['title'] ?? null), 'items' => array_map(static fn (array $item): array => [
-                    ...(JsValue::text($item['topic'] ?? null) !== '' ? ['topic' => JsValue::text($item['topic'])] : []),
-                    'question' => $item['question'] ?? null,
-                    'paragraphs' => array_map(static fn (mixed $part): array => explode("\n", (string) $part), (array) preg_split('/\n{2,}/', JsValue::string($item['answer'] ?? null))),
-                ], ShopKnowledge::listOf($block['items'] ?? null))];
-            } else {
-                $models[] = ['type' => 'cta', 'title' => JsValue::text($block['title'] ?? null), 'text' => JsValue::text($block['text'] ?? null), 'link' => JsValue::text($block['link'] ?? null), 'button' => JsValue::text($block['button'] ?? null)];
-            }
-        }
-
-        return $models;
-    }
-
-    /**
-     * The cards of products (no packagings: the old page passed none either).
-     *
-     * @param  list<array<string, mixed>>  $products
-     * @param  Flags  $shop
-     * @return list<array<string, mixed>>
-     */
-    private static function cards(array $products, array $shop): array
-    {
-        return array_map(static fn (array $product): array => ShopCards::listCard($product, $shop), $products);
-    }
-
-    /**
-     * How many cards the blocks hold.
-     *
-     * @param  list<array<string, mixed>>  $models
-     */
-    private static function cardCount(array $models): int
-    {
-        $count = 0;
-        foreach ($models as $model) {
-            $count += is_array($model['cards'] ?? null) ? count($model['cards']) : 0;
-        }
-
-        return $count;
     }
 
     /**

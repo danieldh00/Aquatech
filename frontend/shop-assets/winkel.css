@@ -983,3 +983,36 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .status-pill.status-cancelled { background: var(--at-badge-bad-bg); color: var(--at-stock-out); }
 @media (min-width: 900px) { .order-layout { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
 .orders-page .tablewrap { margin: 16px 0; padding: 8px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }
+
+/* Free blocks of the page editor (ADR 0177): sections on every page, two new blocks, and the look of a block. */
+.home-hero h2 { color: var(--at-white); font-size: 2.6rem; line-height: 1.1; font-weight: 800; margin: 0; }
+.cms-plain { max-width: none; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.cms-split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+.cms-split img { display: block; width: 100%; height: 340px; object-fit: cover; border-radius: 20px; }
+.cms-split.foto-links .cms-split-text { order: 2; }
+.cms-split h2 { margin: 0 0 10px; color: var(--at-shop-navy); font-size: 1.6rem; }
+.cms-split p { margin: 0 0 14px; line-height: 1.6; white-space: pre-line; }
+.cms-split .button { display: inline-block; text-decoration: none; }
+.cms-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 24px; }
+.cms-columns h3 { margin: 0 0 6px; color: var(--at-shop-navy); }
+.cms-columns p { margin: 0; line-height: 1.6; white-space: pre-line; }
+.cms-look.bg-wit { background: var(--at-white); padding: 24px 0; }
+.cms-look.bg-groen { background: var(--at-shop-green-soft); padding: 24px 0; }
+.cms-look.bg-navy { background: var(--at-shop-navy); color: var(--at-white); padding: 24px 0; }
+.cms-look.bg-navy .cms-page, .cms-look.bg-navy h2, .cms-look.bg-navy h3, .cms-look.bg-navy .cms-text a, .cms-look.bg-navy figcaption, .cms-look.bg-navy blockquote { color: var(--at-white); }
+.cms-look.bg-navy .product-card, .cms-look.bg-navy details, .cms-look.bg-navy .cms-cta { background: var(--at-white); color: var(--at-ink); }
+.cms-look.bg-navy .cms-cta h2 { color: var(--at-shop-navy); }
+.cms-look.space-klein { padding: 8px 0; }
+.cms-look.space-ruim { padding: 56px 0; }
+.cms-look > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .business, .planner-promo) { margin-top: 0; margin-bottom: 0; }
+.cms-page .home-hero, .cms-page .home-banners, .cms-page .home-quote, .cms-page .planner-promo { width: 100%; }
+.cms-page .home-hero a.button, .cms-page .home-banner, .cms-page .assortment-tile { text-decoration: none; }
+@media (max-width: 800px) {
+  .home-hero h2 { font-size: 1.9rem; }
+  .cms-split { grid-template-columns: 1fr; gap: 16px; }
+  .cms-split img { height: 220px; }
+  .cms-split.foto-links .cms-split-text { order: 0; }
+  .cms-look.space-ruim { padding: 32px 0; }
+}
+@media (max-width: 600px) { .cms-look.hide-phone { display: none; } }
+@media (min-width: 601px) { .cms-look.hide-pc { display: none; } }

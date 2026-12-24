@@ -10,9 +10,27 @@ import { golden } from './golden'
 import HomePage from '../pages/HomePage.vue'
 import { homePageHead } from '../pages/home-head'
 import { shopDocument, stripVueMarkers } from '../render'
-import type { HomePageModel } from '../model'
+import type { CmsBlock, HomePageModel } from '../model'
 import { normalizeDocument } from './dom-normalize'
 import { homeScenarios, type HomeScenario } from './home-fixtures'
+
+type Fields<Type extends CmsBlock['type']> = Omit<Extract<CmsBlock, { type: Type }>, 'type' | 'look' | 'editKey'>
+
+/** The view model as it was recorded: a page with fixed sections. */
+type OldHomeModel = Omit<HomePageModel, 'page'> & {
+  page: {
+    empty: boolean
+    hero: Fields<'hero'>
+    tiles?: Fields<'assortment'>['tiles']
+    popular?: { mode: 'tabs' | 'single' | 'none'; best: Fields<'popular'>['best']; featured: Fields<'popular'>['featured'] }
+    banners?: Fields<'banners'>['items'] | null
+    columns?: Fields<'product-columns'>['items'] | null
+    benefits?: Fields<'benefits'>['items'] | null
+    brands?: Fields<'brands'> | null
+    quote?: Fields<'quote'> | null
+    business?: Fields<'business'> | null
+  }
+}
 
 const DEFAULT_SITE = golden<[], Record<string, unknown>>('home-page', 'DEFAULT_SITE')()
 
@@ -31,7 +49,38 @@ async function newPage(scenario: HomeScenario): Promise<string> {
 const scenarios = homeScenarios({ site: DEFAULT_SITE })
 
 const oldPage = golden<[HomeScenario], string>('home-page', 'oldPage')
-const modelOf = golden<[HomeScenario], HomePageModel>('home-page', 'modelOf')
+const oldModelOf = golden<[HomeScenario], OldHomeModel>('home-page', 'modelOf')
+
+/**
+ * The recorded view model with its fixed sections turned into the blocks of today, in the fixed order of then.
+ * @param scenario The inputs.
+ * @returns The view model as the shop gets it now.
+ */
+function modelOf(scenario: HomeScenario): HomePageModel {
+  const { page, ...rest } = oldModelOf(scenario)
+  const blocks: CmsBlock[] = [{ type: 'hero', ...page.hero, ...(page.hero.title ? { main: true } : {}) }]
+  if (!page.empty) {
+    blocks.push({ type: 'assortment', title: 'Assortiment', text: 'Alles voor jouw project', tiles: page.tiles ?? [] })
+    if (scenario.plannerOn) blocks.push({ type: 'planner' })
+    if (page.popular && page.popular.mode !== 'none') blocks.push({ type: 'popular', ...page.popular, mode: page.popular.mode })
+    if (page.banners?.length) blocks.push({ type: 'banners', items: page.banners })
+    if (page.columns?.length) blocks.push({ type: 'product-columns', items: page.columns })
+    if (page.benefits?.length) blocks.push({ type: 'benefits', items: page.benefits })
+    if (page.brands) blocks.push({ type: 'brands', ...page.brands })
+    if (page.quote) blocks.push({ type: 'quote', ...page.quote })
+    if (page.business) blocks.push({ type: 'business', ...page.business })
+  }
+  return { ...rest, page: { kind: 'home', empty: page.empty, blocks } }
+}
+
+/**
+ * The business block of a page.
+ * @param model The page.
+ * @returns The block, or undefined.
+ */
+function businessOf(model: HomePageModel): Extract<CmsBlock, { type: 'business' }> | undefined {
+  return model.page.blocks.find((block) => block.type === 'business')
+}
 
 describe('Home page in Vue equals the old page', () => {
   it.each(Object.entries(scenarios))('%s', async (_name, scenario) => {
@@ -49,7 +98,7 @@ describe('Home page behaviour', () => {
   it('loads the card script only when popular products are shown and the sub-item script for an artikelgroep', () => {
     expect(modelOf(scenarios['default site, consumer, tabs'] as HomeScenario).scripts).toEqual({ subItems: true, productCards: true })
     expect(modelOf(scenarios['no popular products'] as HomeScenario).scripts.productCards).toBe(false)
-    expect(modelOf(scenarios['only bestsellers (no popular): no product block'] as HomeScenario).page.popular?.mode).toBe('none')
+    expect(modelOf(scenarios['only bestsellers (no popular): no product block'] as HomeScenario).page.blocks.some((block) => block.type === 'popular')).toBe(false)
   })
 
   it('has a canonical start page and the company data only with a web address', () => {
@@ -61,9 +110,9 @@ describe('Home page behaviour', () => {
   })
 
   it('shows the business form only when the mail is ready and keeps the outcome of a request', () => {
-    expect(modelOf(scenarios['business form offered'] as HomeScenario).page.business?.form).toEqual({ sent: '' })
-    expect(modelOf(scenarios['business form sent'] as HomeScenario).page.business?.form).toEqual({ sent: 'ja' })
-    expect(modelOf(scenarios['business form on but mail not ready'] as HomeScenario).page.business?.form).toBeNull()
+    expect(businessOf(modelOf(scenarios['business form offered'] as HomeScenario))?.form).toEqual({ sent: '' })
+    expect(businessOf(modelOf(scenarios['business form sent'] as HomeScenario))?.form).toEqual({ sent: 'ja' })
+    expect(businessOf(modelOf(scenarios['business form on but mail not ready'] as HomeScenario))?.form).toBeNull()
   })
 
   it('draws no planner promotion while the planner is off', async () => {
