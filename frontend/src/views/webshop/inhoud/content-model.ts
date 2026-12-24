@@ -18,6 +18,8 @@ const asObject = (value: unknown): Loose => (value !== null && typeof value === 
 const asText = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 const asList = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(asObject) : [])
 const asFlag = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback)
+/** Codes from a list, or from a text with commas or lines between them. */
+export const asCodes = (value: unknown): string[] => (Array.isArray(value) ? value.map(asText).filter((code) => code !== '') : asText(value).split(/[,;\n]+/).map((code) => code.trim()).filter((code) => code !== ''))
 const codesText = (value: unknown): string => (Array.isArray(value) ? value.map(asText).join(', ') : asText(value))
 
 /** The shop details as the form needs them: every field present. */
@@ -109,6 +111,10 @@ export function pageFields(input: Loose): PageFields {
   }
 }
 
+/** The most articles and categories that the server links to a page (SaveShopPageRequest). */
+export const MAX_LINKED_PRODUCTS = 12
+export const MAX_LINKED_CATEGORIES = 6
+
 /** The page type of a stored page; pages from before the types are information pages. */
 export function pageTypeOf(value: unknown): PageType {
   return value === 'artikel' || value === 'landing' ? value : 'informatie'
@@ -154,8 +160,8 @@ export function pageForServer(fields: PageFields): Record<string, unknown> {
     intro: fields.intro,
     cover: fields.cover,
     publishedOn: fields.publishedOn,
-    codes: fields.codes,
-    categories: fields.categories,
+    codes: asCodes(fields.codes),
+    categories: asCodes(fields.categories),
     column: fields.column,
     blocks: fields.blocks,
   }

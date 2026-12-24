@@ -7,7 +7,7 @@ import type { BlockContent, CmsBlock, CmsPageModel, HomePageModel } from '@/shop
 import { pageFields, pageForServer, startFields, type PageFields } from '../content-model'
 import {
   asItems, asText, blocksForServer, blocksFrom, copyOf, duplicate, localContent, lookOf, newBlock, setAt, valueAt,
-  type BlockType, type EditorBlock, type EditorLook, type Loose,
+  MAX_BLOCKS, type BlockType, type EditorBlock, type EditorLook, type Loose,
 } from './editor-blocks'
 
 /**
@@ -201,10 +201,12 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
   /** Saves the draft now when something changed; resolves true when the server holds what is on the screen. */
   async function save(over = false): Promise<boolean> {
     clearTimeout(saveTimer)
-    if (running !== null) await running
-    // Only the first save goes over the version of someone else; after it this screen knows the stored version again.
+    // Another save may start while this one waits: two at once would send the same `seen` and conflict with each other.
+    while (running !== null) await running
+    // Only the first save goes over the version of someone else, also when nothing changed here since the last save;
+    // after it this screen knows the stored version again.
     let known = over ? undefined : seen.value
-    while (unsaved.value) {
+    while (known === undefined || unsaved.value) {
       running = send(known)
       const done = await running
       running = null
@@ -251,8 +253,8 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
     clearTimeout(saveTimer)
     if (action === 'publish') {
       if (!await save()) throw new Error(saveError.value ?? 'Opslaan is mislukt.')
-    } else if (running !== null) {
-      await running
+    } else {
+      while (running !== null) await running
     }
     try {
       adopt(await runContentAction(slug === null ? 'home' : `page:${slug}`, action, seen.value))
@@ -336,7 +338,7 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
 
   function copy(uid: number): void {
     const block = find(uid)
-    if (block === undefined) return
+    if (block === undefined || blocks.value.length >= MAX_BLOCKS) return
     mark()
     const twin = duplicate(block)
     const shown = drawn.value.get(uid)

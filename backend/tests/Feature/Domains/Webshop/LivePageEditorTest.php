@@ -98,6 +98,14 @@ final class LivePageEditorTest extends TestCase
         $this->getJson(self::BASE)->assertJsonCount(0, 'pages');
     }
 
+    public function test_a_page_keeps_its_linked_articles_and_categories(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $page = ['title' => 'Tips', 'type' => 'artikel', 'codes' => ['DS.16', 'DS.20'], 'categories' => ['druppelslang'], 'blocks' => [], 'seen' => null];
+        $this->putJson(self::BASE.'/pages/tips-tuin', $page)->assertOk()
+            ->assertJsonPath('pages.0.draft.codes', ['DS.16', 'DS.20'])->assertJsonPath('pages.0.draft.categories', ['druppelslang']);
+    }
+
     public function test_publishing_needs_its_own_right(): void
     {
         $this->postJson(self::BASE.'/home/publish')->assertUnauthorized();
@@ -140,7 +148,7 @@ final class LivePageEditorTest extends TestCase
             ['type' => 'quote', 'text' => 'Weg', 'look' => $hidden],
         ]]);
 
-        $this->assertSame('<h2>Levering</h2><h2>Retour &amp; ruil</h2><p>Binnen 14 dagen</p><h3>Een</h3><p>a &lt; b</p><p>Twee</p><h3>Hoe?</h3><p>Zo</p>', $html);
+        $this->assertSame('<h2>Levering</h2><h3>Retour &amp; ruil</h3><p>Binnen 14 dagen</p><h3>Een</h3><p>a &lt; b</p><p>Twee</p><h3>Hoe?</h3><p>Zo</p>', $html);
     }
 
     public function test_a_hidden_heading_never_becomes_the_title_of_the_page(): void

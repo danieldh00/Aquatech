@@ -4,10 +4,9 @@ import { computed, inject } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
 import CheckField from '../CheckField.vue'
-import { COLUMN_LABELS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, pagePath } from '../content-model'
+import { asCodes, COLUMN_LABELS, MAX_LINKED_CATEGORIES, MAX_LINKED_PRODUCTS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, pagePath } from '../content-model'
 import ImagePicker from '../ImagePicker.vue'
 import TextField from '../TextField.vue'
-import { asCodes } from './editor-blocks'
 import { EDITOR_KEY } from './editor-key'
 import ProductPicker from './ProductPicker.vue'
 import type { PageMeta } from './use-page-draft'
@@ -115,7 +114,7 @@ function dropCategory(slug: string): void {
         </div>
         <ProductPicker
           label="Gekoppelde artikelen"
-          :max="20"
+          :max="MAX_LINKED_PRODUCTS"
           :model-value="asCodes(meta.codes)"
           @update:model-value="emit('change', 'codes', $event.join(', '))"
         />
@@ -123,6 +122,7 @@ function dropCategory(slug: string): void {
           Gekoppelde categorieën
           <select
             value=""
+            :disabled="chosenCategories.length >= MAX_LINKED_CATEGORIES"
             @change="addCategory"
           >
             <option value="">Categorie toevoegen…</option>

@@ -1,7 +1,7 @@
 import type { ContentView } from '@/api/webshop-content'
 import type { BlockContent, BlockLook } from '@/shop/model'
 
-import { bodyForServer } from '../content-model'
+import { asCodes, bodyForServer } from '../content-model'
 import type { IconName } from './icons'
 
 /**
@@ -176,7 +176,8 @@ export const MAX_BLOCKS = 40
 export const asText = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 export const asObject = (value: unknown): Loose => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Loose : {})
 export const asItems = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(asObject) : [])
-export const asCodes = (value: unknown): string[] => (Array.isArray(value) ? value.map(asText).filter((code) => code !== '') : asText(value).split(/[,;\n]+/).map((code) => code.trim()).filter((code) => code !== ''))
+
+export { asCodes }
 
 /** A copy without any link to the original (blocks are plain JSON). */
 export function copyOf<Value>(value: Value): Value {

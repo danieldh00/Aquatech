@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Directive } from 'vue'
 
-import { BLOCK_KINDS, type EditorBlock } from './editor-blocks'
+import { BLOCK_KINDS, MAX_BLOCKS, type EditorBlock } from './editor-blocks'
 import EditorIcon from './EditorIcon.vue'
 import PageContent from './PageContent.vue'
 import { DEVICES, boxOf, frameDocument, placeAt, textOf, type Box, type Device } from './page-frame'
@@ -484,6 +484,7 @@ defineExpose({
             type="button"
             aria-label="Dupliceren"
             title="Dupliceren"
+            :disabled="blocks.length >= MAX_BLOCKS"
             @click="emit('act', 'copy')"
           >
             <EditorIcon name="copy" />

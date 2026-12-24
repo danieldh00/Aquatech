@@ -5,6 +5,7 @@ import { shallowRef } from 'vue'
 import { stubFetch, type Routes } from '@/__tests__/fake-api'
 import type { ContentView } from '@/api/webshop-content'
 
+import { MAX_BLOCKS } from '../editor-blocks'
 import { usePageDraft, type PageDraft } from '../use-page-draft'
 
 const part = (over: Record<string, unknown>) => ({ draft: null, published: null, has_draft: false, can_revert: false, is_default: false, updated_at: '2026-12-01T09:00:00Z', published_at: '2026-12-01T09:00:00Z', ...over })
@@ -112,6 +113,52 @@ describe('usePageDraft', () => {
     expect(calls('PUT')).toHaveLength(1)
     await draft.overwrite()
     expect(bodyOf(calls('PUT')[1])).not.toHaveProperty('seen')
+  })
+
+  it('saves over the version of someone else, also when nothing changed here since the last save', async () => {
+    serve({
+      'POST /api/webshop/content/preview': [200, preview(SHOWN)],
+      'POST /api/webshop/content/home/publish': [409, { code: 'changed_elsewhere', message: 'Iemand anders heeft deze pagina aangepast.' }],
+      'PUT /api/webshop/content/home': [200, contentView({ has_draft: true, updated_at: '2026-12-02T09:00:00Z' })],
+    })
+    const draft = start()
+    await expect(draft.act('publish')).rejects.toThrow()
+    expect(draft.conflict.value).toBe(true)
+    expect(calls('PUT')).toHaveLength(0)
+    expect(await draft.overwrite()).toBe(true)
+    expect(calls('PUT')).toHaveLength(1)
+    expect(bodyOf(calls('PUT')[0])).not.toHaveProperty('seen')
+    expect(draft.conflict.value).toBe(false)
+  })
+
+  it('never has two saves on the way at once', async () => {
+    let busy = 0
+    let most = 0
+    vi.mocked(fetch).mockImplementation(async (...call) => {
+      if (call[1]?.method !== 'PUT') return Response.json(preview(SHOWN))
+      most = Math.max(most, ++busy)
+      await new Promise((resolve) => { setTimeout(resolve, 1000) })
+      busy -= 1
+      return Response.json(contentView({ has_draft: true, updated_at: '2026-12-02T09:00:00Z' }))
+    })
+    const draft = start()
+    const uid = draft.blocks.value[0]?.uid ?? 0
+    draft.setField(uid, 'title', 'Een')
+    draft.setField(uid, 'title', 'Eerste')
+    const first = draft.save()
+    draft.setField(uid, 'title', 'Tweede')
+    const others = [draft.save(), draft.save()]
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await Promise.all([first, ...others])).toEqual([true, true, true])
+    expect(most).toBe(1)
+    expect(calls('PUT')).toHaveLength(2)
+  })
+
+  it('makes no copy on a page that is full', () => {
+    const draft = start()
+    while (draft.blocks.value.length < MAX_BLOCKS) draft.add('quote')
+    draft.copy(draft.blocks.value[0]?.uid ?? 0)
+    expect(draft.blocks.value).toHaveLength(MAX_BLOCKS)
   })
 
   it('keeps the text someone is typing on the page out of the answer of the shop until it is left', async () => {

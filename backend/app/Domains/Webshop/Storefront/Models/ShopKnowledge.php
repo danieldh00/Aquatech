@@ -143,8 +143,8 @@ final class ShopKnowledge
             $html .= match ($block['type'] ?? null) {
                 'text' => JsValue::string($block['html'] ?? null),
                 'faq' => implode('', array_map(static fn (array $item): string => '<h3>'.ShopLegalPages::escape(self::plainText(JsValue::text($item['question'] ?? null))).'</h3><p>'.JsValue::text($item['answer'] ?? null).'</p>', $items)),
-                'hero', 'split', 'quote' => self::titleAndText($block, 'h2'),
-                'columns', 'benefits' => implode('', array_map(static fn (array $item): string => self::titleAndText($item, 'h3'), $items)),
+                'hero', 'split', 'quote' => self::titleAndText($block),
+                'columns', 'benefits' => implode('', array_map(static fn (array $item): string => self::titleAndText($item), $items)),
                 default => '',
             };
         }
@@ -153,17 +153,17 @@ final class ShopKnowledge
     }
 
     /**
-     * The plain title and text of a block or item as HTML; an empty one is left out.
+     * The plain title and text of a block or item as HTML; an empty one is left out. The title is an h3: an h2 would open a
+     * part of the shipping page (ShopPolicyPage), and only headings in text blocks have the anchor of a part.
      *
      * @param  array<string, mixed>  $fields
-     * @param  'h2'|'h3'  $heading
      */
-    private static function titleAndText(array $fields, string $heading): string
+    private static function titleAndText(array $fields): string
     {
         $title = JsValue::text($fields['title'] ?? null);
         $text = JsValue::text($fields['text'] ?? null);
 
-        return ($title === '' ? '' : "<{$heading}>".ShopLegalPages::escape($title)."</{$heading}>").($text === '' ? '' : '<p>'.ShopLegalPages::escape($text).'</p>');
+        return ($title === '' ? '' : '<h3>'.ShopLegalPages::escape($title).'</h3>').($text === '' ? '' : '<p>'.ShopLegalPages::escape($text).'</p>');
     }
 
     /**
