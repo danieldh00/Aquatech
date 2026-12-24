@@ -63,6 +63,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/betaalschemas', 'payment-schedules', 'offertes.inzien+instellingen.inzien'],
   ['/beheer/captcha', 'captcha', 'instellingen.inzien'],
   ['/beheer/webshop/inhoud', 'webshop-content', 'webshop.inzien'],
+  ['/beheer/webshop/inhoud/bewerken/:slug?', 'webshop-page-editor', 'webshop.bewerken'],
   ['/beheer/webshop/levermethodes', 'webshop-delivery-rules', 'instellingen.inzien'],
   ['/beheer/webshop/zakelijke-kortingen', 'webshop-category-discounts', 'instellingen.inzien'],
   ['/beheer/prijsafspraken', 'price-agreements', 'instellingen.inzien'],

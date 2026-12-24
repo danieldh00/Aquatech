@@ -27,7 +27,9 @@ for (const screen of selectScreens(process.env.E2E_CHANGED_FILES)) {
     })
 
     test('has no axe violations (WCAG 2.2 AA)', async ({ page }) => {
-      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+      const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      for (const part of screen.axeExclude ?? []) axe.exclude(part)
+      const results = await axe.analyze()
       expect(results.violations.map((v) => `${v.id}: ${v.help} (${String(v.nodes.length)}x)`)).toEqual([])
     })
   })

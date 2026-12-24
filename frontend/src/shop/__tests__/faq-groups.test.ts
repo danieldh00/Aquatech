@@ -13,7 +13,7 @@ function render(items: ReturnType<typeof item>[]) {
   const host = defineComponent({
     setup() {
       provideShop({ layout: { shop: {}, site: {} } as unknown as LayoutModel, root: '../../' })
-      return () => h(CmsBlocks, { blocks })
+      return () => h(CmsBlocks, { blocks: blocks.map((block, position) => ({ block, position })) })
     },
   })
   return mount(host)

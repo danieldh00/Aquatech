@@ -159,10 +159,57 @@ final class WinkelmodellenTest extends TestCase
                 continue;
             }
             $this->assertNotNull($model, $label);
+            $actual = $case['route'] === '' ? [...$model, 'page' => self::fixedSections((array) $model['page'])] : $model;
             foreach ((array) $this->expected('cmsCases', $index, 'model') as $key => $expected) {
-                $this->assertSame(self::canonical($expected), self::canonical($model[$key] ?? null), "{$label} {$key}");
+                if ($key === 'scripts' && $expected instanceof \stdClass && $case['route'] !== '') {
+                    // The old shop forgot the script of the choice list on a page with an artikelgroep (ADR 0177).
+                    $expected->subItems = str_contains((string) json_encode(((array) $model['page'])['blocks'] ?? []), '"subItems":[{');
+                }
+                if ($key === 'page' && $expected instanceof \stdClass && isset($expected->popular) && $expected->popular instanceof \stdClass && $expected->popular->mode === 'none') {
+                    // Without popular products the old page drew nothing; now there is no block at all.
+                    $expected->popular = null;
+                }
+                $this->assertSame(self::canonical($expected), self::canonical($actual[$key] ?? null), "{$label} {$key}");
             }
             $this->assertSame(array_keys($case['model']), array_keys($model), "{$label} keys");
         }
+    }
+
+    /**
+     * The start page as the old shop had it: fixed sections instead of a list of blocks (ADR 0177). It also proves that the
+     * blocks taken over from the old sections stand in the old order.
+     *
+     * @param  array<array-key, mixed>  $page
+     * @return array<string, mixed>
+     */
+    private static function fixedSections(array $page): array
+    {
+        $order = ['hero', 'assortment', 'planner', 'popular', 'banners', 'product-columns', 'benefits', 'brands', 'quote', 'business'];
+        $sections = [];
+        foreach ((array) $page['blocks'] as $block) {
+            self::assertIsArray($block);
+            self::assertArrayNotHasKey('look', $block);
+            $type = $block['type'] ?? null;
+            self::assertIsString($type);
+            unset($block['type'], $block['main']);
+            $sections[$type] = $block;
+        }
+        self::assertSame(array_values(array_intersect($order, array_keys($sections))), array_keys($sections));
+        if ($page['empty'] === true) {
+            return ['kind' => 'home', 'empty' => true, 'hero' => $sections['hero'] ?? null];
+        }
+        self::assertSame(['Assortiment', 'Alles voor jouw project'], [$sections['assortment']['title'] ?? null, $sections['assortment']['text'] ?? null]);
+
+        return [
+            'kind' => 'home', 'empty' => false, 'hero' => $sections['hero'] ?? null,
+            'tiles' => $sections['assortment']['tiles'] ?? [],
+            'popular' => $sections['popular'] ?? null,
+            'banners' => $sections['banners']['items'] ?? [],
+            'columns' => $sections['product-columns']['items'] ?? [],
+            'benefits' => $sections['benefits']['items'] ?? [],
+            'brands' => $sections['brands'] ?? null,
+            'quote' => $sections['quote'] ?? null,
+            'business' => $sections['business'] ?? null,
+        ];
     }
 }

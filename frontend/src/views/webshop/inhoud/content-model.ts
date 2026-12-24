@@ -1,32 +1,16 @@
 import { contentImageUrl, type ContentPart, type ContentView } from '@/api/webshop-content'
 
 /**
- * The shapes the Webshop-inhoud editor works with and the small rules of the old screen
- * (hub/frontend/beheer/webshop-inhoud.js): defaults for missing fields, new rows and blocks, picture addresses,
- * the status line. The server sanitizes again on saving, so these only have to be good enough to edit.
+ * The shapes of Beheer > Webshop-inhoud and their small rules: defaults for missing fields, picture addresses, the status
+ * line, page addresses. The server sanitizes again on saving, so these only have to be good enough to edit.
  */
 
-export interface Benefit { image: string, title: string, text: string }
-export interface Banner { image: string, title: string, button: string, link: string }
-export interface Column { title: string, group: string, codes: string }
-export interface Brand { image: string, name: string }
-
+/** The details of the shop that every page shows: the notice bar, the contact details and the text in the footer. */
 export interface SiteContent {
   notice: { enabled: boolean, text: string, color: string }
-  hero: { image: string, title: string, text: string, button: string, link: string }
-  banners: { enabled: boolean, items: Banner[] }
-  columns: { enabled: boolean, items: Column[] }
-  benefits: { enabled: boolean, items: Benefit[] }
-  brands: { enabled: boolean, title: string, items: Brand[] }
-  quote: { enabled: boolean, text: string }
-  business: { enabled: boolean, form: boolean, image: string, title: string, text: string, button: string, link: string }
   contact: { phone: string, email: string, kvk: string, address: string }
   footer: { about: string }
 }
-
-/** How many rows each list may have, as in the old screen. */
-export const LIST_LIMITS = { banners: 4, columns: 3, benefits: 6, brands: 16 } as const
-export type SiteList = keyof typeof LIST_LIMITS
 
 type Loose = Record<string, unknown>
 
@@ -34,52 +18,25 @@ const asObject = (value: unknown): Loose => (value !== null && typeof value === 
 const asText = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 const asList = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(asObject) : [])
 const asFlag = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback)
+/** Codes from a list, or from a text with commas or lines between them. */
+export const asCodes = (value: unknown): string[] => (Array.isArray(value) ? value.map(asText).filter((code) => code !== '') : asText(value).split(/[,;\n]+/).map((code) => code.trim()).filter((code) => code !== ''))
 const codesText = (value: unknown): string => (Array.isArray(value) ? value.map(asText).join(', ') : asText(value))
 
-/** The blocks as the editor needs them: every field present, lists as rows, codes as one text. */
+/** The shop details as the form needs them: every field present. */
 export function siteFrom(input: Loose): SiteContent {
   const notice = asObject(input.notice)
-  const hero = asObject(input.hero)
-  const banners = asObject(input.banners)
-  const columns = asObject(input.columns)
-  const benefits = asObject(input.benefits)
-  const brands = asObject(input.brands)
-  const quote = asObject(input.quote)
-  const business = asObject(input.business)
   const contact = asObject(input.contact)
   const footer = asObject(input.footer)
   return {
     notice: { enabled: asFlag(notice.enabled, false), text: asText(notice.text), color: asText(notice.color) || 'purple' },
-    hero: { image: asText(hero.image), title: asText(hero.title), text: asText(hero.text), button: asText(hero.button), link: asText(hero.link) },
-    banners: { enabled: asFlag(banners.enabled, true), items: asList(banners.items).map((item) => ({ image: asText(item.image), title: asText(item.title), button: asText(item.button), link: asText(item.link) })) },
-    columns: { enabled: asFlag(columns.enabled, true), items: asList(columns.items).map((item) => ({ title: asText(item.title), group: asText(item.group), codes: codesText(item.codes) })) },
-    benefits: { enabled: asFlag(benefits.enabled, true), items: asList(benefits.items).map((item) => ({ image: asText(item.image), title: asText(item.title), text: asText(item.text) })) },
-    brands: { enabled: asFlag(brands.enabled, true), title: asText(brands.title), items: asList(brands.items).map((item) => ({ image: asText(item.image), name: asText(item.name) })) },
-    quote: { enabled: asFlag(quote.enabled, true), text: asText(quote.text) },
-    business: {
-      enabled: asFlag(business.enabled, true), form: asFlag(business.form, false), image: asText(business.image), title: asText(business.title),
-      text: asText(business.text), button: asText(business.button), link: asText(business.link),
-    },
     contact: { phone: asText(contact.phone), email: asText(contact.email), kvk: asText(contact.kvk), address: asText(contact.address) },
     footer: { about: asText(footer.about) },
   }
 }
 
-/** The blocks the editor starts from: the draft, else the published version, else the defaults. */
+/** The details the form starts from: the draft, else the published version, else the defaults. */
 export function workingSite(view: ContentView): SiteContent {
   return siteFrom(view.site.draft ?? view.site.published ?? view.defaults.site)
-}
-
-/** A new, empty row for a list; banners and brands start with the first shop picture of their kind. */
-export function newRow(list: SiteList, assets: readonly string[]): Banner | Column | Benefit | Brand {
-  const first = (prefix: string): string => {
-    const name = assets.find((candidate) => candidate.startsWith(prefix))
-    return name === undefined ? '' : `asset:${name}`
-  }
-  if (list === 'banners') return { image: first('banner-'), title: '', button: '', link: '' }
-  if (list === 'columns') return { title: '', group: '', codes: '' }
-  if (list === 'brands') return { image: first('merk-'), name: '' }
-  return { image: '', title: '', text: '' }
 }
 
 /** The address of a picture reference (`asset:<file>` of the shop or `media:<id>` uploaded) for showing in Beheer. */
@@ -104,22 +61,12 @@ export function partStatus(part: Pick<ContentPart, 'has_draft' | 'published_at' 
 
 /* ---------- pages ---------- */
 
-export type BlockType = 'text' | 'image' | 'products' | 'faq' | 'cta'
-
-export const BLOCK_LABELS: Record<BlockType, string> = { text: 'Tekst', image: 'Afbeelding', products: 'Artikelen', faq: 'Veelgestelde vragen', cta: 'Knop met tekst' }
-
-export interface TextBlock { type: 'text', html: string }
-export interface ImageBlock { type: 'image', image: string, alt: string, caption: string, link: string }
-export interface ProductsBlock { type: 'products', title: string, mode: 'codes' | 'category', codes: string, category: string, limit: number }
-export interface FaqBlock { type: 'faq', title: string, items: { topic: string, question: string, answer: string }[] }
-export interface CtaBlock { type: 'cta', title: string, text: string, button: string, link: string }
-export type PageBlock = TextBlock | ImageBlock | ProductsBlock | FaqBlock | CtaBlock
-
 export interface PageFields {
   title: string
   description: string
   seoTitle: string
-  blocks: PageBlock[]
+  /** The blocks as they are stored (the live editor reads them, editor-blocks.ts). */
+  blocks: Loose[]
   menu: boolean
   footer: boolean
   order: number
@@ -141,31 +88,9 @@ export const PAGE_TYPE_LABELS: Record<PageType, string> = { informatie: 'Informa
 export const RUBRIEK_LABELS: Record<Rubriek, string> = { installatiegidsen: 'Installatiegidsen', tips: 'Tips', blog: 'Blog' }
 export const COLUMN_LABELS: Record<FooterColumn, string> = { niet: 'Niet in de voet', kennisbank: 'Kennisbank', klantenservice: 'Klantenservice', account: 'Account', 'over-ons': 'Over ons' }
 
-/** A new, empty block of a kind. */
-export function newBlock(type: BlockType): PageBlock {
-  if (type === 'image') return { type, image: '', alt: '', caption: '', link: '' }
-  if (type === 'products') return { type, title: '', mode: 'codes', codes: '', category: '', limit: 6 }
-  if (type === 'faq') return { type, title: '', items: [{ topic: '', question: '', answer: '' }] }
-  if (type === 'cta') return { type, title: '', text: '', button: '', link: '' }
-  return { type: 'text', html: '' }
-}
-
-/** A stored block for the editor; an unknown kind becomes an empty text. */
-export function blockFrom(input: Loose): PageBlock {
-  const type = asText(input.type)
-  if (type === 'image') return { type, image: asText(input.image), alt: asText(input.alt), caption: asText(input.caption), link: asText(input.link) }
-  if (type === 'products') {
-    const limit = Number(input.limit)
-    return { type, title: asText(input.title), mode: input.mode === 'category' ? 'category' : 'codes', codes: codesText(input.codes), category: asText(input.category), limit: Number.isFinite(limit) && limit > 0 ? limit : 6 }
-  }
-  if (type === 'faq') return { type, title: asText(input.title), items: asList(input.items).map((item) => ({ topic: asText(item.topic), question: asText(item.question), answer: asText(item.answer) })) }
-  if (type === 'cta') return { type, title: asText(input.title), text: asText(input.text), button: asText(input.button), link: asText(input.link) }
-  return { type: 'text', html: asText(input.html) }
-}
-
 /** The fields of a stored page; a page with only a body gets one text block. */
 export function pageFields(input: Loose): PageFields {
-  const blocks = Array.isArray(input.blocks) ? asList(input.blocks).map(blockFrom) : (asText(input.body) !== '' ? [{ type: 'text' as const, html: asText(input.body) }] : [])
+  const blocks = Array.isArray(input.blocks) ? asList(input.blocks) : (asText(input.body) !== '' ? [{ type: 'text', html: asText(input.body) }] : [])
   const order = Number(input.order)
   return {
     title: asText(input.title),
@@ -185,6 +110,10 @@ export function pageFields(input: Loose): PageFields {
     column: columnOf(input),
   }
 }
+
+/** The most articles and categories that the server links to a page (SaveShopPageRequest). */
+export const MAX_LINKED_PRODUCTS = 12
+export const MAX_LINKED_CATEGORIES = 6
 
 /** The page type of a stored page; pages from before the types are information pages. */
 export function pageTypeOf(value: unknown): PageType {
@@ -209,14 +138,12 @@ export function startFields(view: ContentView, slug: string): PageFields {
   return pageFields({})
 }
 
-/** Pictures in a text block: `media:<id>` gets an address Beheer can show… */
-export function bodyForEditor(html: string): string {
-  return html.replace(/src="media:([0-9a-f-]{36})"/g, (_match, id: string) => `src="${contentImageUrl(id)}"`)
-}
-
-/** …and back to `media:<id>` for the server. */
+/**
+ * The html of a text block for the server: own pictures by their name (`media:<id>`) again. On the page they have the
+ * address of the shop (`/media/<id>`), one that was just put in has the address of Beheer.
+ */
 export function bodyForServer(html: string): string {
-  return html.replace(/src="[^"]*\/api\/webshop\/content\/images\/([0-9a-f-]{36})"/g, (_match, id: string) => `src="media:${id}"`)
+  return html.replace(/src="[^"]*\/(?:media|api\/webshop\/content\/images)\/([0-9a-f-]{36})"/g, (_match, id: string) => `src="media:${id}"`)
 }
 
 /** A page as the server expects it. */
@@ -233,10 +160,10 @@ export function pageForServer(fields: PageFields): Record<string, unknown> {
     intro: fields.intro,
     cover: fields.cover,
     publishedOn: fields.publishedOn,
-    codes: fields.codes,
-    categories: fields.categories,
+    codes: asCodes(fields.codes),
+    categories: asCodes(fields.categories),
     column: fields.column,
-    blocks: fields.blocks.map((block) => (block.type === 'text' ? { type: 'text', html: bodyForServer(block.html) } : block)),
+    blocks: fields.blocks,
   }
 }
 

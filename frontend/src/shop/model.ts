@@ -268,13 +268,42 @@ export interface SearchPageModel {
   cards: CardItem[]
 }
 
-/** A block of a CMS page (storefront-vue-cms-model.js, blockModelsOf). Paths are below the shop root, without relative prefix. */
-export type CmsBlock =
+/** How a block stands on the page, only what differs from the normal look (ADR 0177). `false` = not shown there. */
+export interface BlockLook {
+  bg?: 'wit' | 'groen' | 'navy'
+  space?: 'klein' | 'ruim'
+  pc?: false
+  phone?: false
+}
+
+/** The own fields of each kind of block (BlockModels in the backend). Paths are below the shop root, without relative prefix. */
+export type BlockContent =
   | { type: 'text'; html: string }
   | { type: 'image'; src: string; alt: string; link: string; caption: string }
   | { type: 'products'; title: string; cards: CardItem[] }
   | { type: 'faq'; title: string; items: { topic?: string; question: string; paragraphs: string[][] }[] }
   | { type: 'cta'; title: string; text: string; link: string; button: string }
+  | { type: 'split'; title: string; text: string; button: string; link: string; image: HomeImage | null; side: 'links' | 'rechts' }
+  | { type: 'columns'; items: { title: string; text: string }[] }
+  /** `main`: this heading is the title of the page (h1). */
+  | { type: 'hero'; image: HomeImage | null; defaultImage: boolean; title: string; text: string; button: string; href: string; main?: boolean }
+  | { type: 'assortment'; title: string; text: string; tiles: { slug: string; name: string; image: string }[] }
+  | { type: 'planner' }
+  | { type: 'popular'; mode: 'tabs' | 'single'; best: CardItem[]; featured: CardItem[] }
+  | { type: 'banners'; items: { href: string; image: HomeImage | null; title: string; button: string }[] }
+  | { type: 'product-columns'; items: { title: string; group: string; rows: HomeRow[] }[] }
+  | { type: 'benefits'; items: { image: string; title: string; text: string }[] }
+  | { type: 'brands'; title: string; items: { image: string; name: string }[] }
+  | { type: 'quote'; head: string; last: string }
+  | { type: 'business'; image: HomeImage | null; title: string; text: string; button: string; href: string; form: { sent: string } | null }
+  /** Only in the page editor: a block with nothing to show, its kind and why. */
+  | { type: 'empty'; of: string; note: string }
+
+/**
+ * A block of a page: its content and its look. In the page editor also the key it is known by there, and in `at` the
+ * places of the shown items when some items of the block have nothing to show.
+ */
+export type CmsBlock = BlockContent & { look?: BlockLook; editKey?: string; at?: number[] }
 
 /** A card of the knowledge base overview. */
 export interface KnowledgeCard {
@@ -285,15 +314,18 @@ export interface KnowledgeCard {
   intro: string
 }
 
-/** What differs per CMS page kind (the content of the main part of the page). */
+/**
+ * What differs per CMS page kind (the content of the main part of the page). `titleInHero`: the first block is a big
+ * heading that is the title of the page, so the page draws no title of its own.
+ */
 export type CmsPageContent =
-  | { kind: 'content'; title: string; blocks: CmsBlock[]; facts: AboutFact[] }
-  | { kind: 'about-own'; title: string; blocks: CmsBlock[]; facts: AboutFact[] }
+  | { kind: 'content'; title: string; blocks: CmsBlock[]; facts: AboutFact[]; titleInHero?: boolean }
+  | { kind: 'about-own'; title: string; blocks: CmsBlock[]; facts: AboutFact[]; titleInHero?: boolean }
   | { kind: 'about'; title: string; blocks: CmsBlock[]; facts: AboutFact[] }
   | { kind: 'knowledge-index'; title: string; rubriek: string; query: string; maxQuery: number; chips: { key: string; label: string; path: string; current: boolean }[]; cards: KnowledgeCard[] }
   | { kind: 'advice-index'; title: string; cards: KnowledgeCard[] }
   | { kind: 'article'; title: string; rubriek: string; rubriekTitle: string; meta: string; cover: string; intro: string; blocks: CmsBlock[]; headings: { id: string; text: string }[]; products: CardItem[] }
-  | { kind: 'landing'; title: string; intro: string; blocks: CmsBlock[]; products: CardItem[]; reads: { path: string; title: string }[] }
+  | { kind: 'landing'; title: string; intro: string; blocks: CmsBlock[]; products: CardItem[]; reads: { path: string; title: string }[]; titleInHero?: boolean }
 
 /** A company fact on the Over ons page. */
 export interface AboutFact {
@@ -322,7 +354,7 @@ export interface HomeImage {
 /** A small product line in the columns of the home page. */
 export type HomeRow = ShopItem & { stockLabel: { text: string; state: 'in' | 'out' } }
 
-/** The home page (Melding: TAK-0163), resolved for one request. */
+/** The home page (Melding: TAK-0163), resolved for one request. `empty`: the shop has no products yet. */
 export interface HomePageModel {
   layout: LayoutModel
   head: HeadModel
@@ -332,15 +364,7 @@ export interface HomePageModel {
   page: {
     kind: 'home'
     empty: boolean
-    hero: { image: HomeImage | null; defaultImage: boolean; title: string; text: string; button: string; href: string }
-    tiles?: { slug: string; name: string; image: string }[]
-    popular?: { mode: 'tabs' | 'single' | 'none'; best: CardItem[]; featured: CardItem[] }
-    banners?: { href: string; image: HomeImage | null; title: string; button: string }[]
-    columns?: { title: string; group: string; rows: HomeRow[] }[]
-    benefits?: { image: string; title: string; text: string }[]
-    brands?: { title: string; items: { image: string; name: string }[] } | null
-    quote?: { head: string; last: string } | null
-    business?: { image: HomeImage | null; title: string; text: string; button: string; href: string; form: { sent: string } | null } | null
+    blocks: CmsBlock[]
   }
 }
 

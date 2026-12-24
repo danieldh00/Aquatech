@@ -11,6 +11,8 @@ export interface Screen {
   view: string
   /** Who is signed in when the screen is checked (see `mockApi`); defaults to the owner. */
   visitor?: Visitor
+  /** Parts that belong to another page, as [frame, selector]; the axe check leaves them out. */
+  axeExclude?: [string, string][]
 }
 
 export const screens: Screen[] = [
@@ -113,6 +115,8 @@ export const screens: Screen[] = [
   { name: 'quote-follow-up', path: './beheer/instellingen/offerte-opvolging', view: 'src/views/OfferteOpvolgingView.vue' },
   { name: 'captcha', path: './beheer/captcha', view: 'src/views/CaptchaView.vue' },
   { name: 'webshop-content', path: './beheer/webshop/inhoud', view: 'src/views/webshop/WebshopInhoudView.vue' },
+  // The page in the editor shows the header and footer of the shop as they are; they are not part of this screen.
+  { name: 'webshop-page-editor', path: './beheer/webshop/inhoud/bewerken', view: 'src/views/webshop/PaginaBewerkenView.vue', axeExclude: [['iframe', '.shop-head'], ['iframe', '.shop-foot']] },
   { name: 'webshop-delivery-rules', path: './beheer/webshop/levermethodes', view: 'src/views/webshop/LevermethodesView.vue' },
   { name: 'webshop-category-discounts', path: './beheer/webshop/zakelijke-kortingen', view: 'src/views/webshop/ZakelijkeKortingenView.vue' },
   { name: 'price-agreements', path: './beheer/prijsafspraken', view: 'src/views/PrijsafsprakenView.vue' },

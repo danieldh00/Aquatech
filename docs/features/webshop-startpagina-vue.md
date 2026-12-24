@@ -1,5 +1,5 @@
 # Webshop startpagina in Vue
 The home page of the shop built from Vue components and rendered on the server (Inertia SSR), pixel-identical to the old page: hero, category tiles, popular products (tabs), banners, product columns, benefits, brands, quote block and the business request form.
 Where: the real address `/`; preview (noindex) on `/test/`. backend/routes/shop.php, backend/app/Domains/Webshop/Storefront/ (HomePageController, LiveHomePageController, ShopPageRenderer), frontend/src/shop/ (pages/HomePage.vue, components HomeImage, HomeRow, ProductCard), ops/docker/web/nginx.conf (exact `= /`).
-ADR: 0154 (rollout addendum, step 6)
+ADR: 0154 (rollout addendum, step 6), 0177: the sections are blocks in the order chosen in Beheer (webshop-content.md); without stored blocks the standard sections show
 Page data, access rules, notices and redirects are built in Laravel (`Storefront/Models/`, Melding: TAK-0183) and every form POST is handled by Laravel (`Storefront/Forms/`, TAK-0181/0184); the old Node storefront and the fallback to it are gone (TAK-0201). frontend/src/shop/__tests__/home-page.test.ts compares the Vue page with golden answers recorded once from the old storefront (`frontend/src/shop/__tests__/golden/`).
