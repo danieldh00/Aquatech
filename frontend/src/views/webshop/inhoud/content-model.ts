@@ -1,9 +1,8 @@
 import { contentImageUrl, type ContentPart, type ContentView } from '@/api/webshop-content'
 
 /**
- * The shapes the Webshop-inhoud editor works with and the small rules of the old screen
- * (hub/frontend/beheer/webshop-inhoud.js): defaults for missing fields, new rows and blocks, picture addresses,
- * the status line. The server sanitizes again on saving, so these only have to be good enough to edit.
+ * The shapes of Beheer > Webshop-inhoud and their small rules: defaults for missing fields, picture addresses, the status
+ * line, page addresses. The server sanitizes again on saving, so these only have to be good enough to edit.
  */
 
 /** The details of the shop that every page shows: the notice bar, the contact details and the text in the footer. */

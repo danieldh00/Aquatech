@@ -1,5 +1,5 @@
 /*
- * Beheer > Webshop-inhoud (ADR 0138): the .sc-/.pb- styles of the old screen (hub/frontend/beheer/beheer.css), with the
+ * Beheer > Webshop-inhoud (ADR 0138): the .sc- styles of the old screen (hub/frontend/beheer/beheer.css), with the
  * colours from huisstijl.css. One file for the lazy chunk of the screen and its parts.
  */
 .sc-intro {
@@ -67,7 +67,6 @@
 }
 
 .sc-block label,
-.pb-fields label,
 .sc-field {
   display: flex;
   flex-direction: column;
@@ -78,9 +77,6 @@
 .sc-block textarea,
 .sc-block input:not([type='checkbox']),
 .sc-block select,
-.pb-fields textarea,
-.pb-fields input:not([type='checkbox']),
-.pb-fields select,
 .sc-field input,
 .sc-field textarea,
 .sc-field select {
@@ -172,8 +168,7 @@
 }
 
 .sc-actions,
-.sc-toolbar,
-.pb-add {
+.sc-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -193,56 +188,6 @@
 
 .sc-row-actions {
   white-space: nowrap;
-}
-
-.sc-toolbar-rich {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.sc-editor {
-  min-height: 140px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: var(--at-navy);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.sc-editor:focus {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.sc-editor img {
-  max-width: 100%;
-  height: auto;
-}
-
-.sc-editor blockquote {
-  margin: 1em 0;
-  padding: 2px 14px;
-  border-left: 4px solid var(--at-teal);
-}
-
-.sc-editor h2,
-.sc-editor h3 {
-  margin: 1em 0 0.4em;
-  color: var(--at-navy);
-  font-size: 1.3em;
-}
-
-.sc-editor h3 {
-  font-size: 1.1em;
-}
-
-.sc-editor p,
-.sc-editor ul,
-.sc-editor ol {
-  margin: 0 0 1em;
 }
 
 .sc-image-pick {
@@ -314,74 +259,6 @@
 
 .sc-small {
   font-size: 0.875rem;
-}
-
-.pb-title {
-  margin: 8px 0 0;
-  font-size: 1.1rem;
-}
-
-.pb-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-}
-
-.pb-block {
-  min-width: 0;
-  padding: 14px 16px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.pb-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.pb-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pb-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 12px 16px;
-  align-items: start;
-}
-
-.pb-fields > .pb-wide {
-  grid-column: 1 / -1;
-}
-
-.pb-faq {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 8px 14px;
-  padding: 8px 0;
-  border-top: 1px dashed var(--color-border);
-}
-
-.pb-faq > :last-child {
-  justify-self: start;
-}
-
-.pb-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.sc-table-wrap {
-  overflow-x: auto;
 }
 
 /* ---------- Menu tab: the category tree (as .mn-* in the old screen) ---------- */

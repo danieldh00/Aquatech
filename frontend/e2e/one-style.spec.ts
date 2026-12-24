@@ -20,28 +20,3 @@ for (const screen of screens.filter(({ name }) => NAMES.includes(name))) {
     }
   })
 }
-
-/** The address of a link is asked in the app's own dialog, and lands on the text that was selected (Melding: TAK-0453). */
-test('a link in a page of the webshop goes on the selected text', async ({ page }) => {
-  await mockApi(page)
-  await page.goto('./beheer/webshop/inhoud')
-  await page.locator('.sc-tabs').getByText("Pagina's").click()
-  await page.getByRole('button', { name: '+ Nieuw artikel' }).click()
-  const editor = page.locator('.pb-list .sc-editor').first()
-  await page.getByRole('button', { name: '+ Tekst', exact: true }).first().click()
-  await editor.click()
-  await page.keyboard.type('Lees de handleiding')
-  await page.keyboard.press('Control+Shift+ArrowLeft')
-  const dialog = page.locator('dialog[open]')
-  const link = page.getByRole('button', { name: 'Link', exact: true }).first()
-
-  await link.click()
-  await dialog.getByRole('button', { name: 'Annuleren' }).click()
-  await expect(editor.locator('a')).toHaveCount(0)
-
-  await link.click()
-  await dialog.getByLabel('Adres van de link').fill('https://example.test/handleiding')
-  await page.keyboard.press('Enter')
-  await expect(editor.locator('a')).toHaveText('handleiding')
-  await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.test/handleiding')
-})

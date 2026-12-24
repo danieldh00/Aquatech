@@ -93,6 +93,7 @@ function uploaded(reference: string): void {
       role="toolbar"
       aria-label="Opmaak van de tekst"
       class="live-rich-buttons"
+      data-layout-scroll-x
     >
       <button
         v-for="[command, label] in BUTTONS"

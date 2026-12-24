@@ -79,6 +79,8 @@ function fit(): void {
 const hovered = ref<number | null>(null)
 const boxes = ref(new Map<number, Box>())
 const pageWidth = ref(0)
+/** Where the first block of an empty page comes: below what the page shows of itself. */
+const emptyTop = ref(0)
 let measuring = 0
 
 const uidOf = (element: Element | null): number | null => {
@@ -99,6 +101,8 @@ function measure(): void {
     })
     boxes.value = next
     pageWidth.value = body.value.clientWidth
+    const main = body.value.querySelector('main')
+    emptyTop.value = main === null ? 240 : boxOf(main).top + boxOf(main).height
   })
 }
 
@@ -117,7 +121,7 @@ const plusses = computed(() => {
   const list: { place: number, box: Partial<Box> }[] = []
   if (selectedBox.value) list.push(at(selectedBox.value, false, selectedPlace.value), at(selectedBox.value, true, selectedPlace.value + 1))
   else if (hoveredBox.value) list.push(at(hoveredBox.value, true, props.blocks.findIndex((block) => block.uid === hovered.value) + 1))
-  else if (props.blocks.length === 0) list.push({ place: 0, box: { left: pageWidth.value / 2, top: 240 } })
+  else if (props.blocks.length === 0) list.push({ place: 0, box: { left: pageWidth.value / 2, top: emptyTop.value } })
   return list
 })
 
@@ -126,7 +130,7 @@ const lineTop = computed(() => {
   if (place === null) return null
   const next = order.value[place]
   const last = order.value.at(-1)
-  return next?.top ?? (last === undefined ? 200 : last.top + last.height)
+  return next?.top ?? (last === undefined ? emptyTop.value : last.top + last.height)
 })
 
 /** Brings a block into view. */
@@ -281,7 +285,11 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
   const area = targetOf(event)?.closest<HTMLElement>(EDITABLE) ?? null
-  if (event.key === 'Escape') leaveText()
+  if (event.key === ' ' && area?.closest('summary')) {
+    // In a question the space key would open or close the answer instead of typing a space.
+    event.preventDefault()
+    insertText(area, ' ')
+  } else if (event.key === 'Escape') leaveText()
   else if (area === null && event.key === 'Delete' && props.editing && props.selected !== null) emit('act', 'remove')
   else if (area !== null && event.key === 'Enter' && !area.hasAttribute('data-rich') && !LONG.test(area.getAttribute('data-text') ?? '')) {
     event.preventDefault()
@@ -289,9 +297,16 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** A space in a question would also open or close it. */
+/** The second half of the space key in a question, see onKeydown. */
 function onKeyup(event: KeyboardEvent): void {
   if (event.key === ' ' && targetOf(event)?.closest('summary') !== null) event.preventDefault()
+}
+
+/** Puts text at the cursor. */
+function insertText(area: HTMLElement, text: string): void {
+  // execCommand is the only way that keeps the browser's own typing history.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  area.ownerDocument.execCommand('insertText', false, text)
 }
 
 /** Pasting keeps only the text, so no layout from other programs comes along. */
@@ -300,9 +315,7 @@ function onPaste(event: ClipboardEvent): void {
   if (!area) return
   event.preventDefault()
   const text = event.clipboardData?.getData('text/plain') ?? ''
-  // execCommand is the only way to put text at the cursor and keep the browser's own typing history.
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
-  area.ownerDocument.execCommand('insertText', false, area.hasAttribute('data-rich') || LONG.test(area.getAttribute('data-text') ?? '') ? text : text.replace(/\s+/g, ' '))
+  insertText(area, area.hasAttribute('data-rich') || LONG.test(area.getAttribute('data-text') ?? '') ? text : text.replace(/\s+/g, ' '))
 }
 
 function onPointer(event: PointerEvent): void {
@@ -413,18 +426,23 @@ defineExpose({
         v-place="hoveredBox"
         class="edit-box hover"
       />
-      <template v-if="selectedBox && selectedBlock && dropPlace === null">
+      <!-- Hidden while dragging, not removed: the grip in the bar holds the pointer. -->
+      <template v-if="selectedBox && selectedBlock">
         <div
+          v-show="dropPlace === null"
           v-place="selectedBox"
           class="edit-box"
         />
         <div
-          v-place="{ left: Math.max(4, selectedBox.left + 6), top: Math.max(4, selectedBox.top) }"
-          class="edit-bar"
-          :class="{ under: selectedBox.top < 60 }"
-          role="toolbar"
-          aria-label="Blok"
+          v-show="dropPlace === null"
+          v-place="{ left: Math.max(4, selectedBox.left), top: selectedBox.top }"
+          class="edit-bar-place"
         >
+          <div
+            class="edit-bar"
+            role="toolbar"
+            aria-label="Blok"
+          >
           <button
             type="button"
             class="edit-grip"
@@ -478,6 +496,7 @@ defineExpose({
           >
             <EditorIcon name="bin" />
           </button>
+          </div>
         </div>
       </template>
       <template v-if="dropPlace === null">

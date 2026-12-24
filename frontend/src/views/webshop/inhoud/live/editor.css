@@ -22,9 +22,8 @@
 
 .live-hidden {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+  font-size: 1px;
+  white-space: nowrap;
   clip-path: inset(50%);
 }
 
@@ -285,7 +284,7 @@
   background: var(--color-surface);
   color: var(--at-navy);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.78rem;
   font-weight: 600;
   line-height: 1.2;
   cursor: grab;
@@ -655,8 +654,14 @@
     width: 0;
   }
 
+  .live-bar-button:not(.publish) {
+    min-width: 36px;
+    padding: 0 6px;
+  }
+
   .live-bar-button.publish {
-    padding: 0 12px;
+    padding: 0 10px;
+    font-size: 0.875rem;
   }
 
   .live-work {
@@ -691,7 +696,4 @@
     display: none;
   }
 
-  .live-palette {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }

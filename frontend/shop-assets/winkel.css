@@ -1009,10 +1009,12 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .cms-page .home-hero a.button, .cms-page .home-banner, .cms-page .assortment-tile { text-decoration: none; }
 @media (max-width: 800px) {
   .home-hero h2 { font-size: 1.9rem; }
+  * + .home-hero { margin-top: 16px; }
   .cms-split { grid-template-columns: 1fr; gap: 16px; }
   .cms-split img { height: 220px; }
   .cms-split.foto-links .cms-split-text { order: 0; }
   .cms-look.space-ruim { padding: 32px 0; }
 }
-@media (max-width: 600px) { .cms-look.hide-phone { display: none; } }
-@media (min-width: 601px) { .cms-look.hide-pc { display: none; } }
+/* The second selector: a card with nothing to show does not leave an empty box. */
+@media (max-width: 600px) { .cms-look.hide-phone, .cms-page:has(> .hide-phone):not(:has(> :not(.hide-phone))) { display: none; } }
+@media (min-width: 601px) { .cms-look.hide-pc, .cms-page:has(> .hide-pc):not(:has(> :not(.hide-pc))) { display: none; } }

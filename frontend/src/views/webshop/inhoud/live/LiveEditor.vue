@@ -195,7 +195,7 @@ function actOnBlock(action: 'settings' | 'copy' | 'remove'): void {
 
 const richArea = shallowRef<HTMLElement | null>(null)
 /** The address of a link or a picture is being chosen: the text on the page keeps waiting for the cursor. */
-const asking = false
+const asking = ref(false)
 
 function setRich(area: HTMLElement | null): void {
   if (!asking.value) richArea.value = area
@@ -405,6 +405,7 @@ onBeforeUnmount(() => {
               :used="used"
               :full="blocks.length >= MAX_BLOCKS"
               :placed="insertAt !== null"
+              :narrow="narrow"
               @add="add($event)"
               @drag="dragNew"
             />

@@ -349,6 +349,12 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
   /** Someone starts typing on the page in a block or in the title. */
   function hold(what: number | 'page'): void {
     held = what
+    if (what === 'page') return
+    // A block that the editor draws itself follows its data; while someone types in it, it must stand still.
+    const block = find(what)
+    const known = drawn.value.get(what)
+    const own = block !== undefined && (known === undefined || known.type === 'empty') ? localContent(copyOf(block)) : null
+    if (own !== null) redraw(what, own)
   }
 
   /** The text on the page is left: show the answer of the server for it. */

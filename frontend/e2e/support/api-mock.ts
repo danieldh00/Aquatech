@@ -877,11 +877,11 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => /\/api\/webshop\/content\/(home|pages\/[a-z0-9-]+)$/.test(url.pathname), (route) => route.fulfill({ json: webshopContentView() }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content/products'), (route) => route.fulfill({ json: { products: [{ code: 'DS.0', name: 'Druppelslang 16 mm', image: '', price: 10.45 }] } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content/preview'), (route) => route.fulfill({ json: webshopPreview(route.request().postDataJSON() as Record<string, unknown>) }))
-  // The stylesheets of the shop, for the page in the live editor.
-  await page.route((url) => /^\/assets\/[\w.-]+\.css$/.test(url.pathname), (route) => route.fulfill({ path: fileURLToPath(new URL(`../../shop-assets/${new URL(route.request().url()).pathname.slice(8)}`, import.meta.url)), contentType: 'text/css' }))
   await page.route((url) => /^\/assets\/[\w.-]+$/.test(url.pathname) || /\/api\/webshop\/content\/images\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
     route.fulfill({ body: tinyPng, contentType: 'image/png' }),
   )
+  // The stylesheets of the shop, for the page in the live editor.
+  await page.route((url) => /^\/assets\/[\w.-]+\.css$/.test(url.pathname), (route) => route.fulfill({ path: fileURLToPath(new URL(`../../shop-assets/${new URL(route.request().url()).pathname.slice(8)}`, import.meta.url)), contentType: 'text/css' }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/seo'), (route) => route.fulfill({ json: { seo: { indexing: false } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),

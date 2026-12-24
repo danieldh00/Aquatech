@@ -8,12 +8,13 @@ defineProps<{ name: IconName }>()
 <template>
   <svg
     class="edit-icon"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
     :class="{ bold: name === 'grip' }"
     viewBox="0 0 24 24"
     aria-hidden="true"
-  ><path
-    v-for="path in ICONS[name]"
-    :key="path"
-    :d="path"
-  /></svg>
+  ><path :d="ICONS[name].join(' ')" /></svg>
 </template>

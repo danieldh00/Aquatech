@@ -9,8 +9,8 @@ html { position: relative; min-height: 100%; }
 .edit-icon.bold { stroke-width: 3; }
 .edit-box { position: absolute; z-index: 50; border: 2px solid var(--at-teal); border-radius: 3px; pointer-events: none; }
 .edit-box.hover { border: 1px dashed var(--at-teal); }
-.edit-bar { position: absolute; z-index: 52; display: flex; align-items: center; border-radius: 8px; background: var(--at-navy); color: #fff; box-shadow: 0 3px 12px var(--at-shadow); transform: translateY(-100%); zoom: var(--edit-zoom, 1); }
-.edit-bar.under { transform: none; }
+.edit-bar-place { position: absolute; z-index: 52; }
+.edit-bar { position: absolute; left: 0; bottom: 4px; display: flex; width: max-content; align-items: center; border-radius: 8px; background: var(--at-navy); color: #fff; box-shadow: 0 3px 12px var(--at-shadow); zoom: var(--edit-zoom, 1); }
 .edit-bar b { padding: 0 6px 0 2px; white-space: nowrap; }
 .edit-bar button { display: grid; place-items: center; width: 36px; height: 38px; padding: 0; border: 0; border-radius: 8px; background: none; color: #fff; }
 .edit-bar button:hover { background: rgba(255, 255, 255, 0.17); }
@@ -29,7 +29,7 @@ html { position: relative; min-height: 100%; }
 .editing :is([data-text], [data-rich], [data-page]):empty { min-width: 4em; min-height: 1.3em; }
 .editing :is([data-text], [data-rich], [data-page]):empty::before { content: attr(data-placeholder); opacity: 0.6; }
 .editing [data-rich] { min-height: 1.6em; }
-.editing .cms-look.hide-pc, .editing .cms-look.hide-phone { display: block; }
+.editing :is(.cms-look.hide-pc, .cms-look.hide-phone), .editing.editing .cms-page:has(> .cms-look) { display: block; }
 .editing .cms-look.hide-pc.hide-phone { opacity: 0.4; }
 @media (max-width: 600px) { .editing .cms-look.hide-phone { opacity: 0.4; } }
 @media (min-width: 601px) { .editing .cms-look.hide-pc { opacity: 0.4; } }
