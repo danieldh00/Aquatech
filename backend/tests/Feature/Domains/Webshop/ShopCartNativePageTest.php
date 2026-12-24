@@ -161,6 +161,8 @@ final class ShopCartNativePageTest extends TestCase
         $encode = static fn (string $kind, string $slug): string => rtrim(strtr(base64_encode((string) json_encode([$kind, $slug])), '+/', '-_'), '=');
         $this->assertSame('groep/'.str_repeat('a', 80).'/', CartPageModel::lastListPath($encode('groep', str_repeat('a', 80))));
         $this->assertSame('', CartPageModel::lastListPath($encode('groep', str_repeat('a', 81))));
+        // A standard main category has an underscore in its address (Melding: TAK-0458).
+        $this->assertSame('groep/beregening_nieuw/', CartPageModel::lastListPath($encode('groep', 'beregening_nieuw')));
         $request = Request::create('/categorie/x/');
         $this->assertNotNull(NativeShopPages::lastListCookie($request, 'categorie', str_repeat('a', 80)));
         // A slug longer than 80 characters is not remembered (it was before: the length was counted in pairs of bytes).

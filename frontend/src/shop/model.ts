@@ -285,6 +285,8 @@ export type BlockContent =
   | { type: 'cta'; title: string; text: string; link: string; button: string }
   | { type: 'split'; title: string; text: string; button: string; link: string; image: HomeImage | null; side: 'links' | 'rechts' }
   | { type: 'columns'; items: { title: string; text: string }[] }
+  /** Only empty space. */
+  | { type: 'space'; size: 'klein' | 'normaal' | 'ruim' | 'extra' }
   /** `main`: this heading is the title of the page (h1). */
   | { type: 'hero'; image: HomeImage | null; defaultImage: boolean; title: string; text: string; button: string; href: string; main?: boolean }
   | { type: 'assortment'; title: string; text: string; tiles: { slug: string; name: string; image: string }[] }

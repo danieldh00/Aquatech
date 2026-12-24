@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 import { expect, test, type Page } from '@playwright/test'
 
 import { mockApi } from './support/api-mock'
@@ -5,15 +7,15 @@ import { mockApi } from './support/api-mock'
 /** The live page editor (Melding: TAK-0457, ADR 0177), on the mocked start page: a big heading, a text and a quote. */
 
 /** Opens the editor and gives what the tests look at; `saves` fills with the bodies of the saved drafts. */
-async function openEditor(page: Page) {
+async function openEditor(page: Page, name = '', count = 3) {
   const saves: { blocks: Record<string, unknown>[] }[] = []
   await mockApi(page)
   page.on('request', (request) => {
     if (request.method() === 'PUT') saves.push(request.postDataJSON() as { blocks: Record<string, unknown>[] })
   })
-  await page.goto('./beheer/webshop/inhoud/bewerken')
+  await page.goto(`./beheer/webshop/inhoud/bewerken${name}`)
   const shop = page.frameLocator('iframe')
-  await expect(shop.locator('[data-block]')).toHaveCount(3)
+  await expect(shop.locator('[data-block]')).toHaveCount(count)
   return { saves, shop, panel: page.locator('.live-panel'), tree: page.locator('.live-tree .live-pick') }
 }
 
@@ -73,6 +75,64 @@ test.describe('on a wide screen', () => {
     await page.keyboard.press('Enter')
     await expect(text.locator('a')).toHaveText('handleiding')
     await expect(text.locator('a')).toHaveAttribute('href', 'https://example.test/handleiding')
+  })
+
+  // Every kind of block, on the start page and in the white card of a page, with the real styles of the shop.
+  for (const [where, name, count] of [['start page', '', 3], ['page with a card', '/klantenservice', 1]] as const) {
+    test(`the look of every block does something on the ${where}`, async ({ page }) => {
+      test.setTimeout(90_000)
+      await page.route(/\/assets\/[a-z-]+\.css/, (route) => route.fulfill({ path: fileURLToPath(new URL(`../shop-assets${new URL(route.request().url()).pathname.replace('/assets', '')}`, import.meta.url)) }))
+      const { shop, panel, tree } = await openEditor(page, name, count)
+      const tab = (label: string) => panel.getByRole('button', { name: label, exact: true })
+      const kinds = ['Tekst', 'Afbeelding', 'Artikelen', 'Veelgestelde vragen', 'Knop met tekst', 'Grote kop met foto', 'Assortiment', 'Beregeningsplanner', 'Populaire artikelen', 'Banners',
+        'Kolommen met artikelen', 'Voordelen', 'Merken', 'Citaat', 'Zakelijk account', 'Tekst naast afbeelding', 'Kolommen']
+      for (const kind of kinds) {
+        await tab('Blokken').click()
+        await tab(kind).first().click()
+      }
+      await expect(shop.locator('[data-block]')).toHaveCount(count + kinds.length)
+      await expect(shop.locator('.edit-empty')).toHaveCount(0)
+      const height = () => shop.locator('main').evaluate((main) => main.getBoundingClientRect().height)
+      for (let row = 0; row < count + kinds.length; row++) {
+        await tab('Blokken').click()
+        const label = await tree.nth(row).innerText()
+        await tree.nth(row).click()
+        await tab('Instellingen').click()
+        const space = panel.getByRole('group', { name: 'Ruimte boven en onder' })
+        const heights: number[] = []
+        for (const choice of ['Klein', 'Normaal', 'Ruim']) {
+          await space.getByRole('button', { name: choice }).click()
+          heights.push(await height())
+        }
+        const [small = 0, normal = 0, wide = 0] = heights
+        expect(normal, `${label}: Normaal is more than Klein`).toBeGreaterThan(small)
+        expect(wide, `${label}: Ruim is more than Normaal`).toBeGreaterThan(normal)
+        await space.getByRole('button', { name: 'Normaal' }).click()
+        const box = shop.locator('[data-block]').nth(row)
+        await panel.getByLabel('Tonen op pc').click()
+        await expect(box, `${label}: hidden on a pc`).toHaveCSS('opacity', '0.4')
+        await panel.getByLabel('Tonen op pc').click()
+      }
+    })
+  }
+
+  test('empty space goes under the last section, above the footer', async ({ page }) => {
+    await page.route(/\/assets\/[a-z-]+\.css/, (route) => route.fulfill({ path: fileURLToPath(new URL(`../shop-assets${new URL(route.request().url()).pathname.replace('/assets', '')}`, import.meta.url)) }))
+    const { saves, shop, panel } = await openEditor(page)
+    const add = async (kind: string) => {
+      await panel.getByRole('button', { name: 'Blokken', exact: true }).click()
+      await panel.getByRole('button', { name: kind, exact: true }).click()
+    }
+    const gap = () => shop.locator('body').evaluate((body) => (body.querySelector('.shop-foot')?.getBoundingClientRect().top ?? 0) - (body.querySelector('.benefits')?.getBoundingClientRect().bottom ?? 0))
+    await shop.locator('[data-block]').last().click()
+    await add('Voordelen')
+    await expect.poll(gap).toBe(48)
+    await add('Witruimte')
+    await expect.poll(gap).toBe(96)
+    await expect(panel.getByRole('group', { name: 'Ruimte boven en onder' })).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Ruim', exact: true }).click()
+    await expect.poll(gap).toBe(144)
+    await expect.poll(() => saves.at(-1)?.blocks.at(-1)).toMatchObject({ type: 'space', size: 'ruim' })
   })
 
   test('the example shows the page without the editor', async ({ page }) => {

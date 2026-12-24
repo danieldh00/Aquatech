@@ -13,7 +13,7 @@ final class BlockSanitizer
 
     /** Every kind of block. */
     public const array TYPES = [
-        'text', 'image', 'products', 'faq', 'cta', 'split', 'columns',
+        'text', 'image', 'products', 'faq', 'cta', 'split', 'columns', 'space',
         'hero', 'assortment', 'planner', 'popular', 'banners', 'product-columns', 'benefits', 'brands', 'quote', 'business',
     ];
 
@@ -28,6 +28,9 @@ final class BlockSanitizer
 
     /** Space above and below besides normal. */
     public const array SPACES = ['klein', 'ruim'];
+
+    /** Heights of a block with only empty space, besides normal. */
+    public const array HEIGHTS = ['klein', 'ruim', 'extra'];
 
     private const int MAX_FAQ_ITEMS = 40;
 
@@ -136,7 +139,7 @@ final class BlockSanitizer
             $look['bg'] = $background;
         }
         $space = $given['space'] ?? null;
-        if (is_string($space) && in_array($space, self::SPACES, true)) {
+        if ($type !== 'space' && is_string($space) && in_array($space, self::SPACES, true)) {
             $look['space'] = $space;
         }
         foreach (['pc', 'phone'] as $device) {
@@ -164,6 +167,7 @@ final class BlockSanitizer
             'cta' => self::ctaBlock($raw),
             'split' => self::splitBlock($raw),
             'columns' => self::withItems($raw, 4, static fn (array $item): ?array => self::filled(['title' => self::text($item, 'title', 120), 'text' => self::text($item, 'text', 600)])),
+            'space' => ['size' => in_array($raw['size'] ?? null, self::HEIGHTS, true) ? $raw['size'] : 'normaal'],
             'hero' => self::heroBlock($raw),
             'assortment' => ['title' => self::text($raw, 'title', 60, 'Assortiment'), 'text' => self::text($raw, 'text', 120, 'Alles voor jouw project')],
             'banners' => self::withItems($raw, 4, self::banner(...)),
@@ -207,7 +211,7 @@ final class BlockSanitizer
         $mode = ($raw['mode'] ?? null) === 'category' ? 'category' : 'codes';
         $limit = is_numeric($raw['limit'] ?? null) ? max(self::MIN_PRODUCTS, min(self::MAX_PRODUCTS, (int) round((float) $raw['limit']))) : 6;
         $codes = ContentSanitizer::codes($raw['codes'] ?? null, self::MAX_PRODUCTS);
-        $category = is_string($raw['category'] ?? null) && preg_match('/^[a-z0-9][a-z0-9-]{0,80}$/', $raw['category']) === 1 ? $raw['category'] : '';
+        $category = is_string($raw['category'] ?? null) && preg_match(ContentSanitizer::CATEGORY_SLUG, $raw['category']) === 1 ? $raw['category'] : '';
         if ($mode === 'codes' ? $codes === [] : $category === '') {
             return null;
         }

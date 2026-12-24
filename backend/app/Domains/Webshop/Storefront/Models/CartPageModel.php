@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Storefront\Models;
 use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\ShippingQuote;
+use App\Domains\Webshop\Content\ContentSanitizer;
 use App\Domains\Webshop\ShippingSettings;
 
 /**
@@ -168,7 +169,7 @@ final class CartPageModel
             return '';
         }
 
-        return preg_match('/^[a-z0-9][a-z0-9-]*$/', $value) === 1 ? "{$kind}/{$value}/" : '';
+        return preg_match(ContentSanitizer::CATEGORY_SLUG, $value) === 1 ? "{$kind}/{$value}/" : '';
     }
 
     /**

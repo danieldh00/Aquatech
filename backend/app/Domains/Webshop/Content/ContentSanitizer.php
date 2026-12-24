@@ -14,6 +14,9 @@ final class ContentSanitizer
 {
     public const int MAX_HTML = 100_000;
 
+    /** The address of a category, as the menu makes them; the standard main groups have an underscore in it. */
+    public const string CATEGORY_SLUG = '/^[a-z0-9_-]{1,81}$/D';
+
     public const int MAX_PAGES = 300;
 
     public const int MAX_TREE_NODES = 600;
@@ -485,7 +488,7 @@ final class ContentSanitizer
         $slugs = [];
         foreach (is_array($list) ? $list : [] as $slug) {
             $clean = self::text(is_scalar($slug) ? (string) $slug : '', 81);
-            if (preg_match('/^[a-z0-9][a-z0-9-]{0,80}$/', $clean) === 1 && ! in_array($clean, $slugs, true)) {
+            if (preg_match(self::CATEGORY_SLUG, $clean) === 1 && ! in_array($clean, $slugs, true)) {
                 $slugs[] = $clean;
             }
         }

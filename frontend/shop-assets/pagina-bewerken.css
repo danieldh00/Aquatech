@@ -33,4 +33,6 @@ html { position: relative; min-height: 100%; }
 .editing .cms-look.hide-pc.hide-phone { opacity: 0.4; }
 @media (max-width: 600px) { .editing .cms-look.hide-phone { opacity: 0.4; } }
 @media (min-width: 601px) { .editing .cms-look.hide-pc { opacity: 0.4; } }
+.editing .cms-space { display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(44, 176, 192, 0.16) 8px 10px); color: var(--at-muted); font: 600 13px/1 var(--at-font); }
+.editing .cms-space::before { content: 'Witruimte'; }
 .edit-no-picture, .edit-empty { display: grid; place-items: center; min-height: 160px; padding: 20px; border: 2px dashed var(--at-muted); border-radius: 12px; background: var(--at-preview-bg); color: var(--at-muted); font-weight: 600; text-align: center; }

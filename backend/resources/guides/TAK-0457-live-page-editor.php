@@ -12,6 +12,7 @@ return new Guide(
         'Sleep links een blok naar de pagina. De groene lijn laat zien waar het komt. Klikken kan ook, en met een groene plus voeg je op die plek een blok toe.',
         'Klik op een tekst op de pagina en typ. Selecteer tekst in een tekstblok om hem vet te maken of een link te geven.',
         'Klik op een blok: in het balkje erboven verplaats, kopieer of verwijder je het. Links bij "Instellingen" staan de velden, de achtergrond, de ruimte en of het blok op pc en telefoon te zien is.',
+        'Sleep het blok "Witruimte" naar een plek die meer lucht nodig heeft, ook onder het laatste blok, en kies links de hoogte.',
         'Kies bij het blok "Artikelen" een artikel door op de naam te zoeken.',
         'Bekijk bovenin de pagina op pc, tablet en telefoon, en klik op "Voorbeeld". Met de pijlen maak je iets ongedaan.',
         'Klik op "Publiceren" en open de webshop: de pagina is gelijk aan het voorbeeld.',

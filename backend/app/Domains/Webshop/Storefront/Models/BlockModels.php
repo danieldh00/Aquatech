@@ -154,6 +154,7 @@ final class BlockModels
             'cta' => ['title' => $text('title'), 'text' => $text('text'), 'link' => $text('link'), 'button' => $text('button')],
             'split' => ['title' => $text('title'), 'text' => $text('text'), 'button' => $text('button'), 'link' => $text('link'), 'image' => ShopImages::picture($block['image'] ?? null, $version), 'side' => $text('side')],
             'columns' => ['items' => array_map(static fn (array $item): array => ['title' => JsValue::text($item['title'] ?? null), 'text' => JsValue::text($item['text'] ?? null)], $items)],
+            'space' => ['size' => $text('size')],
             'hero' => self::hero($block, $input),
             'assortment' => self::assortment($block, $input['catalogue']),
             'planner' => $input['plannerOn'] ? [] : null,

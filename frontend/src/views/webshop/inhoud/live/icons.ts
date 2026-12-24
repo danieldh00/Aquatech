@@ -16,6 +16,7 @@ export const ICONS = {
   business: ['M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z', 'M9 8V5h6v3M3 13h18'],
   split: ['M13 5h8v14h-8z', 'M3 8h7M3 12h7M3 16h5'],
   columns: ['M3 6h5M3 10h5M3 14h4M10 6h5M10 10h5M10 14h4M17 6h4M17 10h4M17 14h3'],
+  space: ['M4 4h16M4 20h16M12 8v8', 'm9 10 3-3 3 3M9 14l3 3 3-3'],
   grip: ['M9 6v.1M15 6v.1M9 12v.1M15 12v.1M9 18v.1M15 18v.1'],
   up: ['m6 14 6-6 6 6'],
   down: ['m6 10 6 6 6-6'],

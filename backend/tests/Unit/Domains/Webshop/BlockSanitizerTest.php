@@ -47,6 +47,16 @@ final class BlockSanitizerTest extends TestCase
                 ['type' => 'business', 'title' => 'Zakelijk', 'form' => 'yes'],
                 ['type' => 'business', 'image' => '', 'title' => 'Zakelijk', 'text' => '', 'button' => '', 'link' => '', 'form' => false],
             ],
+            'empty space has only a known height and no space of its own' => [
+                ['type' => 'space', 'size' => '300px', 'look' => ['space' => 'ruim', 'phone' => false]],
+                ['type' => 'space', 'size' => 'normaal', 'look' => ['phone' => false]],
+            ],
+            'empty space with a height' => [['type' => 'space', 'size' => 'extra'], ['type' => 'space', 'size' => 'extra']],
+            'articles of a main category with an underscore' => [
+                ['type' => 'products', 'mode' => 'category', 'category' => 'beregening_nieuw'],
+                ['type' => 'products', 'title' => '', 'mode' => 'category', 'codes' => [], 'category' => 'beregening_nieuw', 'limit' => 6],
+            ],
+            'articles of a category that is no address' => [['type' => 'products', 'mode' => 'category', 'category' => '../x'], null],
             'planner has no fields' => [['type' => 'planner', 'title' => 'x'], ['type' => 'planner']],
             'look: only known values that differ from normal' => [
                 ['type' => 'columns', 'items' => [['title' => 'A']], 'look' => ['bg' => 'navy', 'space' => 'ruim', 'pc' => false, 'phone' => true, 'css' => 'x']],

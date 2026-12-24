@@ -179,9 +179,18 @@ final class ShopModelSource
     }
 
     /**
-     * The shop version as the asset addresses carry it (?v=): the newest version of the release log the image was built
-     * with, the same number the old storefront read from its package.json.
+     * The version in the addresses of the shop's own files (?v=). Browsers keep those files for a year, so it has to
+     * change with every build: the test environment gets new builds without a new release, and showed old styles.
+     * The build is a keyed hash: public pages never show which commit runs (Melding: TAK-0307).
      */
+    public static function assetVersion(): string
+    {
+        $build = config()->string('app.version');
+
+        return self::version().($build === '0.0.0' ? '' : '-'.substr(hash_hmac('sha256', $build, config()->string('app.key')), 0, 8));
+    }
+
+    /** The shop version: the newest version of the release log the image was built with. */
     public static function version(): string
     {
         if (self::$version !== null) {
