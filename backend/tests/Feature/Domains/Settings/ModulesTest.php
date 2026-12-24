@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Settings;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Settings\ModuleDefinition;
 use App\Domains\Settings\ModuleRegistry;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
@@ -96,6 +97,33 @@ final class ModulesTest extends TestCase
         $this->assertFalse($modules->isOn('visma'));
         $this->assertTrue($modules->isOn('webshop-gast'));
         $this->assertTrue($modules->switches()['etiketten'], 'the own switch of a part stays as it was');
+    }
+
+    /** Melding: TAK-0470: 16 switches of the mobile app became 3; Klantnotities stands on its own. */
+    public function test_the_mobile_app_has_one_part_and_customer_notes_stand_alone(): void
+    {
+        $parts = array_filter(ModuleRegistry::all(), static fn (ModuleDefinition $module): bool => $module->partOf === 'pwa');
+        $this->assertSame(['pwa-push'], array_keys($parts));
+        $this->assertSame('klantcontact', ModuleRegistry::find('pwa-klantnotities')?->category);
+    }
+
+    public function test_stored_switches_of_removed_parts_are_ignored_and_saving_keeps_working(): void
+    {
+        // As an older back-up may hold them: some off, some on, next to switches that still exist.
+        app(Settings::class)->set('modules', ['pwa-planning' => false, 'pwa-notities' => false, 'pwa-push-meldingen' => true, 'pwa-klantnotities' => false, 'nieuws' => false]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $data = collect((array) $this->getJson('/api/admin/modules')->assertOk()->json('data'))->keyBy('key');
+        $this->assertFalse($data->has('pwa-planning'));
+        $this->assertSame([false, false], [data_get($data, 'pwa-klantnotities.enabled'), data_get($data, 'nieuws.enabled')]);
+        $this->getJson('/api/me')->assertOk()->assertJsonMissingPath('modules.pwa-planning')->assertJsonPath('modules.pwa', true);
+        $this->postJson('/api/notes', ['kind' => 'taak', 'body' => 'Klep bestellen'])->assertCreated();
+
+        // The screen sends every switch it got.
+        $flags = $data->map(static fn (mixed $item): bool => data_get($item, 'enabled') === true)->all();
+        $this->putJson('/api/admin/modules', ['flags' => [...$flags, 'nieuws' => true]])->assertOk();
+        $this->assertTrue(app(Modules::class)->isOn('nieuws'));
+        $this->assertFalse(app(Modules::class)->isOn('pwa-klantnotities'));
     }
 
     public function test_an_unknown_module_is_a_programming_error(): void

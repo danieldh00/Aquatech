@@ -45,7 +45,7 @@ final class InvoicePayments
     ) {}
 
     /**
-     * Online paying works: the part is on, "Online betalen" is on (Webshop > Betalen, as the old app asked), Mollie has a
+     * Online paying works: the part is on, "Online betalen" is on (Koppelingen > Betalen, as the old app asked), Mollie has a
      * key and the app has a public address for the webhook.
      */
     public function enabled(): bool

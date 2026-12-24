@@ -117,7 +117,7 @@ async function save(): Promise<void> {
             automatisch een vriendelijke herinnering met de knop naar de digitale offerte. Er komt geen herinnering voor een
             offerte met antwoord, een verlopen offerte of een offerte die alleen via een link is gedeeld. De tekst pas je aan bij
             <RouterLink :to="{ name: 'mail-layout' }">
-              Mailteksten
+              Huisstijl > Mail-opmaak
             </RouterLink>.
           </p>
           <UiFormGrid>

@@ -2,10 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { stubFetch, type Routes } from '@/__tests__/fake-api'
-import { parseRulesText, percentToBp, rulesText } from '@/api/webshop-settings'
+import { parseRulesText, rulesText } from '@/api/webshop-settings'
 
 import LevermethodesView from '../webshop/LevermethodesView.vue'
-import ZakelijkeKortingenView from '../webshop/ZakelijkeKortingenView.vue'
 
 const SPROEIERS = '0193a1c2-7d4e-7f00-8a00-00000000c001'
 const ROTORS = '0193a1c2-7d4e-7f00-8a00-00000000c002'
@@ -41,13 +40,6 @@ describe('webshop rules helpers', () => {
     expect(parseRulesText('dpd 1-2')).toBeNull()
     expect(rulesText([{ method: 'eigen', min_qty: 5, max_qty: null }])).toBe('eigen:5-')
   })
-
-  it('turns a percentage into basis points', () => {
-    expect(percentToBp('12,5')).toBe(1250)
-    expect(percentToBp('0')).toBeNull()
-    expect(percentToBp('95')).toBeNull()
-    expect(percentToBp('')).toBeNull()
-  })
 })
 
 describe('LevermethodesView', () => {
@@ -79,28 +71,5 @@ describe('LevermethodesView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('minstens één regel')
     expect((fetchSpy.mock.calls as [string, RequestInit | undefined][]).some(([, init]) => init?.method === 'PUT')).toBe(false)
-  })
-})
-
-describe('ZakelijkeKortingenView', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-    document.body.innerHTML = ''
-  })
-
-  it('adds a discount and saves it in basis points', async () => {
-    const { wrapper, fetchSpy } = await mountWith(ZakelijkeKortingenView, {
-      'GET /api/webshop/category-discounts': [200, { rules: [] }],
-      'PUT /api/webshop/category-discounts': [200, { rules: [{ category_id: SPROEIERS, discount_bp: 1250 }] }],
-    })
-    expect(wrapper.text()).toContain('ze worden niet opgeteld.')
-    await wrapper.findAll('button').find((button) => button.text() === 'Categorie toevoegen')?.trigger('click')
-    await wrapper.get('select').setValue(SPROEIERS)
-    await wrapper.get('input').setValue('12,5')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(putBody(fetchSpy)).toEqual({ rules: [{ category_id: SPROEIERS, discount_bp: 1250 }] })
-    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('12,5')
   })
 })

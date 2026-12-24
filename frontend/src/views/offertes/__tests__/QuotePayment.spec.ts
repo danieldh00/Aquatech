@@ -11,7 +11,7 @@ import QuotePaymentCard from '../QuotePaymentCard.vue'
 import { QUOTE_EDITOR } from '../useQuoteEditor'
 
 const push = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', async (original) => ({ ...(await original<object>()), useRouter: () => ({ push, beforeEach: () => () => undefined }) }))
+vi.mock('vue-router', async (original) => ({ ...(await original<object>()), useRouter: () => ({ push, beforeEach: () => () => undefined, afterEach: () => () => undefined, onError: () => () => undefined }) }))
 
 const QUOTE = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
 const ROW = '0193a1c2-7d4e-7f00-8a00-0000000b0101'

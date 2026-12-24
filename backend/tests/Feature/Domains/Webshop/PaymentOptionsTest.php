@@ -9,7 +9,7 @@ use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
- * Beheer > Webshop > Betalen: rights, checks, defaults and saving of the payment options.
+ * Beheer > Koppelingen > Betalen (Mollie): rights, checks, defaults and saving of the payment options.
  */
 final class PaymentOptionsTest extends TestCase
 {

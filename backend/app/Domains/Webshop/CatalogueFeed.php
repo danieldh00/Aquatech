@@ -48,7 +48,6 @@ final class CatalogueFeed
         $rows = $this->pricer->published($this->articles->orderable());
         $ids = array_map(fn (array $row): string => $row['article']['id'], $rows);
         $categories = $this->articles->categories();
-        $discounts = $this->pricer->categoryDiscounts();
         $stock = $this->stock->available($ids);
         $groupIds = array_values(array_unique(array_filter(array_map(fn (array $row): ?string => $row['article']['group_id'], $rows), 'is_string')));
         $groups = $this->articles->groups($groupIds);
@@ -94,8 +93,8 @@ final class CatalogueFeed
             $packagings[$packaging['article_id']][] = [
                 'code' => $packaging['code'], 'name' => $packaging['name'], 'factor' => $packaging['factor'], 'audience' => $packaging['audience'],
                 'ean' => $packaging['ean'], 'sale_price_cents' => $packaging['sale_price_cents'], 'business_price_cents' => $packaging['business_price_cents'],
-                'price' => $this->pricer->packagingPrice($row['article'], $row['terms'], $packaging, Buyer::guest(), $discounts, $today),
-                'business' => $this->pricer->packagingPrice($row['article'], $row['terms'], $packaging, $business, $discounts, $today),
+                'price' => $this->pricer->packagingPrice($row['article'], $row['terms'], $packaging, Buyer::guest(), $today),
+                'business' => $this->pricer->packagingPrice($row['article'], $row['terms'], $packaging, $business, $today),
             ];
         }
 
@@ -145,7 +144,7 @@ final class CatalogueFeed
                     'promo_percent' => $applied['lowered'] ? $applied['percent'] : null,
                     'promo_until' => $applied['lowered'] ? $promo?->until : null,
                 ],
-                'business' => ShopPricer::businessPrice($article, $promo, $discounts, $today),
+                'business' => ShopPricer::businessPrice($article, $promo, $today),
                 'wholesale' => ['pack_size' => $wholesale->packSize, 'minimum' => $wholesale->minimum(), 'tiers' => $wholesale->tiers],
                 'packagings' => $packagings[$article['id']] ?? [],
                 'stock' => ['managed' => $article['stock_managed'], 'available' => $available, 'display' => $displays[$article['id']]['display'] ?? 'auto', 'display_days' => $displays[$article['id']]['days'] ?? null],

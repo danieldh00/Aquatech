@@ -2,14 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { searchBeheerMenu, visibleBeheerMenu, type BeheerItem } from '@/beheer-menu'
+import { searchBeheerMenu, visibleBeheerMenu, type BeheerItem, type BeheerScreen } from '@/beheer-menu'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { useBeheerTrail } from '@/composables/useSubmit'
+import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import { can, moduleOn } from '@/session'
+import SalesTabs from '@/views/sales/SalesTabs.vue'
 
 /*
  * Beheer like the old app (hub/frontend/beheer/indeling.js): a menu column left of the content with a search field and
  * collapsible groups, one group open at a time. On a narrow screen the column folds into one button with the open page.
+ * Screens that belong together share one entry and get tabs above the content (Melding: TAK-0471). The layout asks before
+ * leaving for every form in it that calls `useDirtyBlock`, so typed input does not get lost on a click on a tab.
  */
 defineSlots<{ default(): unknown }>()
 
@@ -22,8 +27,10 @@ const listOpen = ref(false)
 const menu = computed(() => visibleBeheerMenu(can, moduleOn))
 const shown = computed(() => searchBeheerMenu(menu.value, query.value))
 
-/** Whether this entry is the open page. */
-function isCurrent(item: BeheerItem): boolean {
+const guard = provideUnsavedGuard()
+
+/** Whether this screen is the open page. */
+function isOpenScreen(item: BeheerScreen): boolean {
   try {
     const target = router.resolve(item.to)
     // The OAuth return screens (.../terug) count as their parent entry.
@@ -31,6 +38,11 @@ function isCurrent(item: BeheerItem): boolean {
   } catch {
     return false
   }
+}
+
+/** Whether this entry is the open page, or holds it as a tab. */
+function isCurrent(item: BeheerItem): boolean {
+  return (item.tabs ?? [item]).some(isOpenScreen)
 }
 
 const currentGroup = computed(() => menu.value.find((group) => group.items.some(isCurrent))?.title ?? null)
@@ -41,8 +53,16 @@ const currentLabel = computed(() => {
   return group && item ? `${group.title}: ${item.label}` : 'Beheer'
 })
 
-/** The right to change the open screen, when that screen is one form (see `BeheerItem.edit`). */
-const editRight = computed(() => menu.value.flatMap((group) => group.items).find(isCurrent)?.edit ?? null)
+/** The tabs of the open entry; none when it has no tabs or the user may open only one of them. */
+const tabs = computed(() => {
+  const all = menu.value.flatMap((group) => group.items).find(isCurrent)?.tabs ?? []
+  return all.length > 1 ? all.map((tab) => ({ key: tab.label, label: tab.label, to: tab.to })) : []
+})
+const openScreen = computed(() => menu.value.flatMap((group) => group.items.flatMap((item) => item.tabs ?? [item])).find(isOpenScreen) ?? null)
+const currentEntry = computed(() => menu.value.flatMap((group) => group.items).find(isCurrent)?.label ?? 'Beheer')
+
+/** The right to change the open screen, when that screen is one form (see `BeheerScreen.edit`). */
+const editRight = computed(() => openScreen.value?.edit ?? null)
 
 useBeheerTrail(() => {
   const group = menu.value.find((candidate) => candidate.items.some(isCurrent))
@@ -173,6 +193,18 @@ function isOpen(title: string): boolean {
       </div>
     </nav>
     <div class="beheer-content">
+      <SalesTabs
+        v-if="tabs.length > 0"
+        class="beheer-tabs"
+        :label="currentEntry"
+        :current="openScreen?.label ?? ''"
+        :items="tabs"
+      />
+      <UnsavedChangesDialog
+        :labels="guard.asking.value"
+        @stay="guard.stay"
+        @leave="guard.leave"
+      />
       <UiEditArea
         v-if="editRight !== null"
         :right="editRight"
@@ -197,6 +229,9 @@ function isOpen(title: string): boolean {
   flex-direction: column;
   gap: 20px;
   min-width: 0;
+}
+.beheer-content .beheer-tabs {
+  margin-bottom: 0;
 }
 .beheer-nav {
   position: sticky;

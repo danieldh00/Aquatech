@@ -191,7 +191,7 @@ async function save(): Promise<void> {
           </UiFormGrid>
           <p class="muted">
             De teksten van het betaalverzoek en de herinnering pas je aan bij
-            <RouterLink :to="{ name: 'mail-layout' }">Mail-opmaak</RouterLink>.
+            <RouterLink :to="{ name: 'mail-layout' }">Huisstijl > Mail-opmaak</RouterLink>.
           </p>
         </UiCard>
 

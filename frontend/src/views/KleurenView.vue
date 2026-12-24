@@ -11,6 +11,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * Beheer > Kleuren: the three house colours of the organisation. The server checks the contrast with white text and
@@ -29,6 +30,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const { markClean } = useDirtyBlock('Kleuren', () => colors.value)
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -37,6 +39,7 @@ function errorText(error: unknown): string {
 function fill(data: ThemeOverview): void {
   overview.value = data
   colors.value = { ...data.data }
+  markClean()
 }
 
 onMounted(async () => {

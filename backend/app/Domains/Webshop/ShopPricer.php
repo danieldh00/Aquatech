@@ -12,17 +12,17 @@ use App\Support\Money;
  * The price rules of the webshop (ADR 0045), the only place where the shop's prices are computed (ADR 0016).
  * Port of priceCart in hub/backend/src/webshop/web-orders.js, in whole cents:
  *
- * - private customer: the sale price, with an active promo; never a business price or category discount;
- * - business customer: the own business price of the article, otherwise the sale price minus the discount of the
- *   deepest category (an own business price gets no category discount); never more than the private promo price;
- * - wholesale customer: over the same base price the highest of tier, fixed customer discount and category discount
- *   (never added up), plus pack size and minimum;
- * - packaging: its own price (no discount), otherwise factor x the unit price with the highest of category and
- *   customer discount (no tier).
+ * - private customer: the sale price, with an active promo; never a business price;
+ * - business price of the catalogue: the own business price of the article, otherwise the sale price; never more than
+ *   the private promo price;
+ * - wholesale terms: over the same base price the highest of tier and fixed customer discount (never added up), plus
+ *   pack size and minimum;
+ * - packaging: its own price (no discount), otherwise factor x the unit price with the customer discount (no tier).
  *
  * A business customer with a customer card is priced with its Prijsafspraken instead (ADR 0150, CustomerPriceRules):
  * the winning rule on the gross price, settled against the private promo price and the wholesale tier. A surcharge
- * is never shown: the line then has no list price above the price, no discount and no promo.
+ * is never shown: the line then has no list price above the price, no discount and no promo. The former discounts per
+ * category (table shop_category_discounts) are no longer read (Melding: TAK-0469).
  *
  * @phpstan-import-type OrderableArticle from ArticleDirectory
  * @phpstan-import-type PackagingRow from ArticleDirectory
@@ -83,7 +83,6 @@ final class ShopPricer
         }
 
         $rules = $buyer->hasAgreements() ? $this->agreements->rulesFor($buyer->customerId, $buyer->priceGroupId, $today) : null;
-        $discounts = $buyer->isBusiness() && $rules === null ? $this->categoryDiscounts() : CategoryDiscounts::none();
         $stock = $this->stock->available(array_values(array_map(fn (array $row): string => $row['article']['id'], $byCode)));
 
         $lines = [];
@@ -103,7 +102,7 @@ final class ShopPricer
 
                 continue;
             }
-            $lines[] = $this->line($code, $quantities[$code], $row['article'], $row['terms'], $packaging, $buyer, $discounts, $stock, $today, $rules);
+            $lines[] = $this->line($code, $quantities[$code], $row['article'], $row['terms'], $packaging, $buyer, $stock, $today, $rules);
         }
         $lines = self::checkCombinedStock($lines, $stock);
 
@@ -210,7 +209,6 @@ final class ShopPricer
             $packagingOf[$packaging['article_id'].'|'.$packaging['code']] = $packaging;
         }
         $rules = $buyer->hasAgreements() ? $this->agreements->rulesFor($buyer->customerId, $buyer->priceGroupId, $today) : null;
-        $discounts = $buyer->isBusiness() && $rules === null ? $this->categoryDiscounts() : CategoryDiscounts::none();
 
         $prices = [];
         foreach ($quantities as $code => $wanted) {
@@ -223,7 +221,7 @@ final class ShopPricer
             }
             foreach ($wanted as $qty) {
                 $qty = max(1, min(self::MAX_QTY, $qty));
-                $line = $this->line($code, $qty, $row['article'], $row['terms'], $packaging, $buyer, $discounts, [], $today, $rules);
+                $line = $this->line($code, $qty, $row['article'], $row['terms'], $packaging, $buyer, [], $today, $rules);
                 $prices[$code][$qty] = ['excl_cents' => $line['unit_excl_cents'], 'incl_cents' => $line['unit_incl_cents'], 'list_excl_cents' => $line['list_excl_cents'], 'discount_bp' => $line['discount_bp']];
             }
         }
@@ -292,31 +290,22 @@ final class ShopPricer
         return $rows;
     }
 
-    public function categoryDiscounts(): CategoryDiscounts
-    {
-        $discounts = CategoryDiscount::byCategory();
-
-        return $discounts === [] ? CategoryDiscounts::none() : new CategoryDiscounts($this->articles->categories(), $discounts);
-    }
-
     /**
      * The price of one article for a business customer without wholesale terms, as shown in the catalogue.
      *
      * @param  OrderableArticle  $article
      * @return array{excl_cents: int, incl_cents: int, list_excl_cents: int, category_discount_bp: int}
      */
-    public static function businessPrice(array $article, ?Promo $promo, CategoryDiscounts $discounts, string $today): array
+    public static function businessPrice(array $article, ?Promo $promo, string $today): array
     {
-        $own = $article['business_price_cents'];
-        $list = $own ?? $article['sale_price_cents'];
-        $discountBp = $own === null ? $discounts->for($article['category_id']) : 0;
-        $price = Money::percentOff($list, $discountBp);
+        $list = $article['business_price_cents'] ?? $article['sale_price_cents'];
+        $price = $list;
         $applied = Promo::apply($article['sale_price_cents'], $promo, $today);
         if ($applied['lowered']) {
             $price = min($price, $applied['price']);
         }
 
-        return ['excl_cents' => $price, 'incl_cents' => Money::incl($price, $article['vat_rate']), 'list_excl_cents' => $list, 'category_discount_bp' => $discountBp];
+        return ['excl_cents' => $price, 'incl_cents' => Money::incl($price, $article['vat_rate']), 'list_excl_cents' => $list, 'category_discount_bp' => 0];
     }
 
     /**
@@ -327,12 +316,12 @@ final class ShopPricer
      * @param  PackagingRow  $packaging
      * @return array{excl_cents: int, incl_cents: int}|null
      */
-    public function packagingPrice(array $article, ShopArticleTerms $terms, array $packaging, Buyer $buyer, CategoryDiscounts $discounts, string $today): ?array
+    public function packagingPrice(array $article, ShopArticleTerms $terms, array $packaging, Buyer $buyer, string $today): ?array
     {
         if (! $buyer->sees($packaging['audience'])) {
             return null;
         }
-        $line = $this->line($article['code'].'@'.$packaging['code'], 1, $article, $terms, $packaging, $buyer, $discounts, [], $today);
+        $line = $this->line($article['code'].'@'.$packaging['code'], 1, $article, $terms, $packaging, $buyer, [], $today);
 
         return ['excl_cents' => $line['unit_excl_cents'], 'incl_cents' => $line['unit_incl_cents']];
     }
@@ -344,7 +333,7 @@ final class ShopPricer
      * @param  CustomerPriceRules|null  $rules  the Prijsafspraken of a business customer with a customer card
      * @return PricedLine
      */
-    private function line(string $code, int $qty, array $article, ShopArticleTerms $terms, ?array $packaging, Buyer $buyer, CategoryDiscounts $discounts, array $stock, string $today, ?CustomerPriceRules $rules = null): array
+    private function line(string $code, int $qty, array $article, ShopArticleTerms $terms, ?array $packaging, Buyer $buyer, array $stock, string $today, ?CustomerPriceRules $rules = null): array
     {
         $business = $buyer->isBusiness();
         $vatRate = $article['vat_rate'];
@@ -353,7 +342,6 @@ final class ShopPricer
         $promo = Promo::apply($sale, $terms->promo(), $today);
         // A private customer pays the promo price; a business customer computes over the regular price.
         $itemExcl = $ownBusiness ? (int) $article['business_price_cents'] : ($business ? $sale : $promo['price']);
-        $categoryBp = $business && ! $ownBusiness ? $discounts->for($article['category_id']) : 0;
 
         $factor = $packaging['factor'] ?? 1;
         $packagingPrice = $packaging === null ? null : ($business && $packaging['business_price_cents'] !== null ? $packaging['business_price_cents'] : $packaging['sale_price_cents']);
@@ -367,19 +355,16 @@ final class ShopPricer
             $source = null;
             if ($wholesale !== null && $packaging === null) {
                 $fromTier = $wholesale->tierDiscount($qty);
-                $discountBp = max($fromTier, $buyer->wholesaleDiscountBp, $categoryBp);
+                $discountBp = max($fromTier, $buyer->wholesaleDiscountBp);
                 if ($discountBp > 0) {
-                    $source = $fromTier === $discountBp ? 'staffel' : ($buyer->wholesaleDiscountBp === $discountBp ? 'klant' : 'categorie');
+                    $source = $fromTier === $discountBp ? 'staffel' : 'klant';
                 }
             } elseif ($packaging !== null) {
-                // A packaging with its own price gets no discount; a derived one the highest of category and customer discount.
-                $discountBp = $packagingPrice === null ? max($categoryBp, $buyer->wholesaleDiscountBp) : 0;
+                // A packaging with its own price gets no discount; a derived one the customer discount.
+                $discountBp = $packagingPrice === null ? $buyer->wholesaleDiscountBp : 0;
                 if ($discountBp > 0) {
-                    $source = $discountBp === $categoryBp ? 'categorie' : 'klant';
+                    $source = 'klant';
                 }
-            } elseif ($categoryBp > 0) {
-                $discountBp = $categoryBp;
-                $source = 'categorie';
             }
             $unitExcl = Money::percentOff($listExcl, $discountBp);
             // Safety net: a business customer never pays more than the private promo price (not for a priced packaging).

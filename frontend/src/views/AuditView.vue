@@ -13,7 +13,7 @@ import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
 /**
- * Beheer > Toegang & beveiliging > Auditlog: sign-ins (also failed ones), 2FA, users and settings. Passwords, codes and
+ * Beheer > Systeem > Logboeken, tab Auditlog: sign-ins (also failed ones), 2FA, users and settings. Passwords, codes and
  * keys are never logged. Read only; searched on a part of the event name.
  */
 

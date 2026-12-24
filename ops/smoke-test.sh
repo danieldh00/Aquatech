@@ -114,7 +114,7 @@ for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/twees
   '/app/wachtwoord-instellen?token=abc&email=a%40example.com' \
   /app/ /app/login /app/werkorders '/app/werkorders/?id=1' /app/planning /app/portaal /app/meldingen /app/klantdossiers /app/orderpick/ontvangen \
   /app/bestellingen /app/retouren /app/zendingen /app/inkoop/vracht /app/profiel /app/eerste-start /app/openbaar/afspraak.html \
-  /app/artikelen/samenvoegen /app/beheer/systeem/overname /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd \
+  /app/artikelen/samenvoegen /app/beheer/systeem/back-ups /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd \
   /app/beheer/ /app/hoofdbeheer/ /app/inloggenx /app/bestaat/niet; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"
