@@ -101,6 +101,23 @@ describe('useUnsavedChanges', () => {
     expect(router.currentRoute.value.path).toBe('/b')
   })
 
+  it('stays when the browser closes the question itself, and asks again at the next try (TAK-0460)', async () => {
+    const { router, wrapper } = await setup()
+    await wrapper.findAll('input')[0]?.setValue('gewijzigd')
+    const dialog = wrapper.get<HTMLDialogElement>('dialog')
+    for (const attempt of [1, 2]) {
+      void router.push('/b')
+      await flushPromises()
+      expect(dialog.element.open, `attempt ${String(attempt)}`).toBe(true)
+      // A second Escape in a row: the browser closes the dialog without asking.
+      dialog.element.close()
+      await dialog.trigger('close')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/a')
+    }
+    wrapper.unmount()
+  })
+
   it('saving one block removes only that block; changing back removes the mark', async () => {
     const { router, wrapper } = await setup()
     await wrapper.findAll('input')[0]?.setValue('x')

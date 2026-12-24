@@ -363,6 +363,20 @@ describe('Installatie-offerte', () => {
     expect(other.get('.qt-links').text()).toContain('Extra filter')
   })
 
+  it('asks again about the kind after the browser closed the question itself (TAK-0460)', async () => {
+    const { wrapper, saved } = await mountQuote()
+    const trade = wrapper.get('input[type="radio"][value="handel"]')
+    const dialog = wrapper.findAll<HTMLDialogElement>('dialog').find((candidate) => candidate.text().includes('Naar een offerte Handel?'))
+    for (const attempt of [1, 2]) {
+      await clickKind(trade)
+      expect(dialog?.element.open, `attempt ${String(attempt)}`).toBe(true)
+      dialog?.element.close()
+      await dialog?.trigger('close')
+    }
+    await autosave()
+    expect(saved.every((sent) => sent.kind === 'installatie')).toBe(true)
+  })
+
   it('names the address of an Installatie quote "Werkadres" and of a Handel quote "Afleveradres" (TAK-0398)', async () => {
     const { wrapper } = await mountQuote([])
     expect(wrapper.text()).toContain('Werkadres')

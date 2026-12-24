@@ -226,7 +226,10 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
     clearTimeout(previewTimer)
     previewTimer = setTimeout(() => { void refresh() }, PREVIEW_AFTER_MS)
     clearTimeout(saveTimer)
-    if (!conflict.value && unsaved.value) saveTimer = setTimeout(() => { void save() }, SAVE_AFTER_MS)
+    if (!unsaved.value) return
+    // Whether the question about someone else's version is open counts at the moment of saving: the browser can hide that
+    // question a moment before this screen knows it, and a change made in between must be saved too.
+    saveTimer = setTimeout(() => { if (!conflict.value) void save() }, SAVE_AFTER_MS)
   })
   onBeforeUnmount(() => {
     clearTimeout(previewTimer)

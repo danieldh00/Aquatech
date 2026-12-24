@@ -96,7 +96,8 @@ final class BulkArticlesController
             };
             if ($reason !== null) {
                 $blocked[] = ['id' => $id, 'code' => $article->code ?? '', 'name' => $article->name ?? '', 'reason' => $reason];
-            } elseif ($action !== BulkArticlesRequest::RESTORE || $article->archived_at !== null) {
+            } elseif ($action === BulkArticlesRequest::SET || ($article->archived_at === null) === ($action === BulkArticlesRequest::ARCHIVE)) {
+                // What is already archived keeps its archive time: a group comes back with the sub-articles of that time (Melding: TAK-0459).
                 $change[] = $id;
             }
         }

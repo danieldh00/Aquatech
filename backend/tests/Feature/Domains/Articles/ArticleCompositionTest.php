@@ -292,6 +292,31 @@ final class ArticleCompositionTest extends TestCase
         }
     }
 
+    /** Melding: TAK-0459. The second request waits for the lock while the first one archives the group with its sub-article. */
+    public function test_a_group_that_is_archived_twice_at_once_comes_back_with_its_sub_articles(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['alone', 'bulk'] as $way) {
+            $group = $this->part('GROEP-'.$way, 100, 200);
+            $group->forceFill(['is_group' => true])->save();
+            $sub = $this->part('SUB-'.$way, 100, 200);
+            $sub->forceFill(['group_id' => $group->id])->save();
+            $first = now()->subMinute()->startOfSecond();
+            $this->betweenCheckAndSave(static function () use ($group, $sub, $first): void {
+                Article::query()->whereIn('id', [$group->id, $sub->id])->update(['archived_at' => $first]);
+            });
+
+            if ($way === 'alone') {
+                $this->postJson("/api/articles/{$group->id}/archive")->assertOk()->assertJsonPath('archived', true);
+            } else {
+                $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group->id]])->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked', []);
+            }
+            $this->assertEquals($first, $group->refresh()->archived_at);
+            $this->postJson("/api/articles/{$group->id}/restore")->assertOk();
+            $this->assertNull($sub->refresh()->archived_at);
+        }
+    }
+
     public function test_two_saves_at_once_never_store_a_circle(): void
     {
         $this->actingAs(User::factory()->admin()->create());

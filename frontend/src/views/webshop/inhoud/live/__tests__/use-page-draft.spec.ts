@@ -115,6 +115,22 @@ describe('usePageDraft', () => {
     expect(bodyOf(calls('PUT')[1])).not.toHaveProperty('seen')
   })
 
+  it('saves by itself what was typed just before the screen heard that the question was closed', async () => {
+    serve({ 'POST /api/webshop/content/preview': [200, preview(SHOWN)], 'PUT /api/webshop/content/home': [409, { code: 'changed_elsewhere', message: 'Intussen aangepast.' }] })
+    const draft = start()
+    const uid = draft.blocks.value[0]?.uid ?? 0
+    draft.setField(uid, 'title', 'Nieuw')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(draft.conflict.value).toBe(true)
+    // The browser hides the dialog first and tells the screen a moment later.
+    draft.setField(uid, 'title', 'Nieuwer')
+    await vi.advanceTimersByTimeAsync(10)
+    draft.conflict.value = false
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(calls('PUT')).toHaveLength(2)
+    expect(draft.conflict.value).toBe(true)
+  })
+
   it('saves over the version of someone else, also when nothing changed here since the last save', async () => {
     serve({
       'POST /api/webshop/content/preview': [200, preview(SHOWN)],
