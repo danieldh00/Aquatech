@@ -9,6 +9,7 @@ use App\Domains\Webshop\Content\ShopContent;
 use App\Domains\Webshop\Content\ShopContentItem;
 use App\Domains\Webshop\Content\ShopImages;
 use App\Domains\Webshop\Content\UnplacedCategories;
+use App\Domains\Webshop\Storefront\Models\PlacePages;
 
 /**
  * The whole state of the webshop content for Beheer > Webshop-inhoud (ADR 0138): site data, start page, menu tree (with the shop categories it does not place yet) and pages with
@@ -38,6 +39,10 @@ final class ShopContentView
                 $pages[] = ['slug' => substr($key, strlen(ShopContent::PAGE_PREFIX)), ...$this->part($item)];
             }
         }
+        $google = PlacePages::states(array_map(static fn (array $page): array => [...($page['draft'] ?? $page['published'] ?? []), 'slug' => $page['slug']], $pages));
+        foreach ($pages as $index => $page) {
+            $pages[$index]['google'] = $google[$page['slug']] ?? null;
+        }
         $current = $site['draft'] ?? $site['published'] ?? ContentDefaults::site();
         $contact = is_array($current['contact'] ?? null) ? $current['contact'] : [];
         $menuItem = $items[ShopContent::MENU] ?? null;
@@ -58,6 +63,7 @@ final class ShopContentView
                 'site' => ContentDefaults::site(),
                 'home' => $startPage,
                 'menu' => ['roots' => ContentDefaults::menuRoots()],
+                'place_template' => ContentDefaults::placeTemplate(),
                 'about_body' => ContentDefaults::aboutBody(),
                 'legal' => ContentDefaults::legal($contact),
             ],

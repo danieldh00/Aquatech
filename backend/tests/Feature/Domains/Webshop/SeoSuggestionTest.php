@@ -26,6 +26,9 @@ final class SeoSuggestionTest extends TestCase
 
     public ?OrderDocumentFailed $failure = null;
 
+    /** @var array<string, mixed> What the service was asked. */
+    public array $facts = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -36,6 +39,7 @@ final class SeoSuggestionTest extends TestCase
 
             public function suggest(string $apiKey, string $model, array $facts): array
             {
+                $this->test->facts = $facts;
                 if ($this->test->failure !== null) {
                     throw $this->test->failure;
                 }
@@ -87,6 +91,43 @@ final class SeoSuggestionTest extends TestCase
         $this->assertSame('druppelen, slang', ShopArticleTerms::query()->where('article_id', $article->id)->value('keywords'));
     }
 
+    public function test_title_brand_and_product_text_are_proposed_from_the_facts_only(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article();
+        $article->forceFill(['name' => 'Druppelaar Netafim 2 l/u', 'description' => 'Korte tekst.'])->save();
+        $this->answer = ['keywords' => [], 'title' => str_repeat('Druppelaar ', 9), 'description' => '', 'brand' => 'netafim', 'product_text' => "<b>Eerste</b>  alinea.\n\nTweede\nalinea."];
+
+        $this->postJson("/api/webshop/articles/{$article->id}/seo-suggestion")->assertOk()
+            ->assertJsonPath('seo_title', rtrim(str_repeat('Druppelaar ', 6)))->assertJsonPath('brand', 'netafim')
+            ->assertJsonPath('product_text', "Eerste alinea.\n\nTweede alinea.");
+        $this->assertSame(true, $this->wantsText());
+        $this->assertNull(ShopArticleTerms::query()->where('article_id', $article->id)->first());
+
+        // A brand the facts do not name is invented, and a long enough product text needs no draft.
+        $this->answer['brand'] = 'Neta';
+        $article->forceFill(['description' => str_repeat('woord ', 30)])->save();
+        $this->postJson("/api/webshop/articles/{$article->id}/seo-suggestion")->assertOk()->assertJsonPath('brand', '')->assertJsonPath('product_text', '');
+        $this->assertSame(false, $this->wantsText());
+    }
+
+    public function test_a_sub_article_reads_what_it_takes_over_from_its_group(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = new Article;
+        $group->forceFill(['code' => 'GRP', 'name' => 'Slang', 'unit' => 'm', 'vat_rate' => 21, 'is_group' => true, 'description' => str_repeat('groepstekst ', 40)])->save();
+        (new ShopArticleTerms)->forceFill(['article_id' => $group->id, 'brand' => 'Rivulis', 'seo_description' => 'Slang voor de tuin.'])->save();
+        $article = $this->article();
+        $article->forceFill(['group_id' => $group->id])->save();
+
+        $this->getJson("/api/webshop/articles/{$article->id}/terms")->assertOk()
+            ->assertJsonPath('brand', '')->assertJsonPath('inherited.brand', 'Rivulis')->assertJsonPath('inherited.seo_description', 'Slang voor de tuin.');
+        $this->getJson("/api/webshop/articles/{$group->id}/terms")->assertOk()->assertJsonPath('inherited', null);
+        $this->postJson("/api/webshop/articles/{$article->id}/seo-suggestion")->assertOk();
+        $this->assertSame('Rivulis', $this->facts['brand']);
+        $this->assertFalse($this->facts['wants_text']);
+    }
+
     public function test_off_or_not_set_up_or_failing_ai_is_readable(): void
     {
         $this->actingAs(User::factory()->staff()->create());
@@ -104,5 +145,11 @@ final class SeoSuggestionTest extends TestCase
         $result = SeoSuggestion::clean(['keywords' => [], 'description' => str_repeat('woord ', 40)], '', 'X');
         $this->assertLessThanOrEqual(160, mb_strlen($result['seo_description']));
         $this->assertStringEndsWith('woord', $result['seo_description']);
+    }
+
+    /** Whether the last request asked for a product text. */
+    private function wantsText(): mixed
+    {
+        return $this->facts['wants_text'] ?? null;
     }
 }

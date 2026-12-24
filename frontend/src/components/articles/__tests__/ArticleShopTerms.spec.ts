@@ -131,6 +131,54 @@ describe('ArticleShopTerms', () => {
     expect(fields.slice(0, 3)).toEqual(['Rain Bird', 'Titel', 'Tekst'])
   })
 
+  it('shows the suggestions at once and takes over one proposal of the AI at a time (TAK-0463)', async () => {
+    const calls = stubFetch({
+      [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms({ brand: 'Hunter', seo_title: '', seo_description: 'Eigen zin.', keywords: 'sproeier' })],
+      [`POST /api/webshop/articles/${articleId}/seo-suggestion`]: [200, { keywords: 'sproeier, sprinkler', added: ['sprinkler'], seo_title: 'Nieuwe titel', seo_description: 'Nieuwe zin.', brand: 'Hunter', product_text: 'Een producttekst.' }],
+      [`PUT /api/webshop/articles/${articleId}/terms`]: [200, terms({ brand: 'Hunter', seo_title: 'Nieuwe titel', seo_description: 'Eigen zin.', keywords: 'sproeier, sprinkler' })],
+    })
+    const wrapper = mount(ArticleShopTerms, { props: { articleId, name: 'Sproeier', description: '', hasImage: true }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Vul een titel voor zoekmachines in')
+    expect(wrapper.text()).toContain('3 SEO-suggesties')
+    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(0)
+    const values = () => wrapper.findAll('input:not([type="checkbox"])').slice(0, 4).map((input) => (input.element as HTMLInputElement).value)
+    const before = ['Hunter', '', 'Eigen zin.', 'sproeier']
+    await wrapper.findAll('button').find((button) => button.text() === 'Voorstel van AI')?.trigger('click')
+    await flushPromises()
+    expect(values()).toEqual(before)
+    // The brand is the same, so there is nothing to take over.
+    expect(wrapper.find('[aria-label="Merk overnemen"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="Titel overnemen"]').trigger('click')
+    expect(values()).toEqual(['Hunter', 'Nieuwe titel', 'Eigen zin.', 'sproeier'])
+    await wrapper.get('[aria-label="Zoekwoorden overnemen"]').trigger('click')
+    expect(values()).toEqual(['Hunter', 'Nieuwe titel', 'Eigen zin.', 'sproeier, sprinkler'])
+    await wrapper.get('[aria-label="Producttekst overnemen"]').trigger('click')
+    expect(wrapper.emitted('text')).toEqual([['Een producttekst.']])
+    expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(0)
+    expect(wrapper.text()).toContain('Overgenomen. Nog niet opgeslagen.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    // Saved now, so the note is gone; the product text belongs to another card.
+    expect(wrapper.text()).not.toContain('Overgenomen. Nog niet opgeslagen.')
+    expect(wrapper.text()).toContain('Overgenomen in "Webshoptekst en weergave".')
+  })
+
+  it('shows a main product only the part for search engines and keeps its other terms', async () => {
+    stubFetch({
+      [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms()],
+      [`PUT /api/webshop/articles/${articleId}/terms`]: [200, terms({ seo_title: 'Slang' })],
+    })
+    const wrapper = mount(ArticleShopTerms, { props: { articleId, isGroup: true, name: 'Slang' }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.findAll('input')).toHaveLength(4)
+    expect(wrapper.text()).not.toContain('Tijdelijke prijsaanpassing')
+    await wrapper.findAll('input')[1]?.setValue('Slang')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De webshopinstellingen zijn opgeslagen.')
+  })
+
   it('labels the promo for the list', () => {
     expect(promoLabel({ lowered: true, status: 'actief' })).toBe('Actie actief')
     expect(promoLabel({ lowered: false, status: 'gepland' })).toBe('Aanpassing gepland')

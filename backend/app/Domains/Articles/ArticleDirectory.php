@@ -77,6 +77,19 @@ final class ArticleDirectory
     }
 
     /**
+     * Id and description of the artikelgroep of a sub-article, or null for an article without one.
+     *
+     * @return array{id: string, description: string}|null
+     */
+    public function groupOf(string $articleId): ?array
+    {
+        $group = Article::query()->select(['id', 'description'])
+            ->whereIn('id', Article::query()->select('group_id')->whereKey($articleId)->whereNotNull('group_id'))->first();
+
+        return $group === null ? null : ['id' => $group->id, 'description' => (string) $group->description];
+    }
+
+    /**
      * Active articles without group and without sale price (they are not orderable, but they are in stock lists).
      *
      * @return list<array{id: string, code: string, name: string, unit: string, vat_rate: int, stock_managed: bool}>

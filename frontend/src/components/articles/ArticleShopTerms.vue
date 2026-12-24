@@ -16,14 +16,28 @@ import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
 import { rowKey } from '@/utils/row-key'
 
+import { seoAdvice, type ArticleSeoInput } from './article-seo'
+import ArticleSeoPanel, { type SeoTake } from './ArticleSeoPanel.vue'
+
 /**
  * Cards "Webshop" and "Tijdelijke prijsaanpassing" of an article (one state, one save) (ADR 0045, Melding: TAK-0013): in the shop or not, the temporary price change for
  * private customers (lower or raise, percentage or fixed amount excluding VAT, optional first and last day) and the
  * wholesale pack size, minimum and price tiers (Melding: TAK-0075; discount_bp on the wire, % on screen). The sale price
  * itself never changes; the server applies the change only within the period.
+ * A main product (`isGroup`) has a page of its own in the shop but no price, so it only gets the part for search engines.
  */
 
-const props = defineProps<{ articleId: string }>()
+const props = withDefaults(defineProps<{
+  articleId: string
+  isGroup?: boolean
+  /** Name, product text and picture as they are on the screen now, and the known brands: for the SEO suggestions. */
+  name?: string
+  description?: string
+  hasImage?: boolean | null
+  brandNames?: readonly string[]
+}>(), { isGroup: false, name: '', description: '', hasImage: null, brandNames: () => [] })
+/** A proposed product text that is taken over: its field stands in another card with its own save. */
+const emit = defineEmits<{ text: [value: string] }>()
 
 const DIRECTIONS = [
   { value: 'omlaag', label: 'Verlagen (actie)' },
@@ -58,6 +72,7 @@ const tierError = ref<string | null>(null)
 const block = useDirtyBlock('Webshop', () => [published.value, brand.value, seoTitle.value, seoDescription.value, keywords.value, direction.value, kind.value, value.value, from.value, until.value, packSize.value, minQty.value, tiers.value])
 const saving = useSubmit()
 const suggesting = useSubmit()
+const suggestion = ref<SeoSuggestion | null>(null)
 
 /** Fills the form from what the server sent. Percentages are basis points, amounts cents: both show with two decimals. */
 function fill(terms: ArticleTerms): void {
@@ -111,6 +126,7 @@ watch(
   async (id) => {
     loadError.value = null
     notice.value = null
+    suggestion.value = null
     try {
       fill(await fetchArticleTerms(id))
     } catch (error) {
@@ -168,34 +184,34 @@ async function save(): Promise<void> {
   })
   if (!ok || result.saved === null) return
   fill(result.saved)
+  saves.value += 1
   notice.value = 'De webshopinstellingen zijn opgeslagen.'
 }
 
-/** Asks the AI for keywords and a description and puts them in the form; nothing is saved until "Webshop opslaan". */
+const seoInput = computed<ArticleSeoInput>(() => ({
+  name: props.name, brand: brand.value, seoTitle: seoTitle.value, seoDescription: seoDescription.value, description: props.description,
+  hasImage: props.hasImage, brandNames: props.brandNames, inherited: loaded.value?.inherited ?? null,
+}))
+/** How often this card was saved, so the panel stops saying that a taken over proposal is not saved yet. */
+const saves = ref(0)
+const adviceCount = computed(() => seoAdvice(seoInput.value).length)
+/** Asks the AI for a proposal; it stands next to the fields and changes nothing until "Overnemen". */
 async function suggest(): Promise<void> {
   notice.value = null
-  const result: { suggestion: SeoSuggestion | null } = { suggestion: null }
-  const ok = await suggesting.run(async () => {
-    result.suggestion = await suggestSeo(props.articleId)
+  const id = props.articleId
+  await suggesting.run(async () => {
+    const made = await suggestSeo(id)
+    if (id === props.articleId) suggestion.value = made
   })
-  const suggestion = result.suggestion
-  if (!ok || suggestion === null) return
-  // Merge only the new words into what is in the form now, so unsaved edits stay.
-  const current = keywords.value.split(',').map((word) => word.trim()).filter((word) => word !== '')
-  const have = new Set(current.map((word) => word.toLowerCase()))
-  for (const word of suggestion.added) {
-    const next = [...current, word].join(', ')
-    if (!have.has(word.toLowerCase()) && next.length <= 500) {
-      current.push(word)
-      have.add(word.toLowerCase())
-    }
-  }
-  keywords.value = current.join(', ')
-  if (seoDescription.value.trim() === '' && suggestion.seo_description !== '') seoDescription.value = suggestion.seo_description
-  notice.value =
-    suggestion.added.length > 0
-      ? `Voorstel ingevuld: ${String(suggestion.added.length)} nieuwe zoekwoorden. Controleer en sla op.`
-      : 'Voorstel ingevuld: geen nieuwe zoekwoorden. Controleer en sla op.'
+}
+
+/** Takes one proposed value over into its field; saving stays a separate click. */
+function take(field: SeoTake, text: string): void {
+  if (field === 'title') seoTitle.value = text
+  else if (field === 'description') seoDescription.value = text
+  else if (field === 'brand') brand.value = text
+  else if (field === 'keywords') keywords.value = text
+  else emit('text', text)
 }
 
 /** Clears the promo fields; saving then removes the change. */
@@ -234,7 +250,18 @@ function clearPromo(): void {
       {{ saving.error.value }}
     </UiAlert>
     <UiCard title="Webshop">
-      <div class="checkbox">
+      <template
+        v-if="adviceCount > 0"
+        #actions
+      >
+        <UiPill tone="warning">
+          {{ adviceCount }} SEO-{{ adviceCount === 1 ? 'suggestie' : 'suggesties' }}
+        </UiPill>
+      </template>
+      <div
+        v-if="!isGroup"
+        class="checkbox"
+      >
         <label>
           <input
             v-model="published"
@@ -265,7 +292,7 @@ function clearPromo(): void {
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Titel voor zoekmachines"
-          hint="Hoogstens 70 tekens. Leeg: de artikelnaam."
+          hint="Hoogstens 70 tekens, liefst tot 60. Leeg: de artikelnaam."
           :error="saving.fieldError('seo_title')"
         >
           <UiInput
@@ -308,21 +335,18 @@ function clearPromo(): void {
           />
         </UiField>
       </UiFormGrid>
-      <UiAlert
-        v-if="suggesting.error.value"
-        tone="error"
-      >
-        {{ suggesting.error.value }}
-      </UiAlert>
-      <div class="actions">
-        <UiButton
-          :busy="suggesting.busy.value"
-          @click="suggest"
-        >
-          Voorstel van AI
-        </UiButton>
-      </div>
+      <ArticleSeoPanel
+        :input="seoInput"
+        :keywords="keywords"
+        :suggestion="suggestion"
+        :saves="saves"
+        :busy="suggesting.busy.value"
+        :error="suggesting.error.value"
+        @suggest="suggest"
+        @take="take"
+      />
 
+      <template v-if="!isGroup">
       <h3 class="subtitle">
         Groothandel
       </h3>
@@ -410,9 +434,10 @@ function clearPromo(): void {
           Verwijderen
         </UiButton>
       </div>
+      </template>
       <div class="actions">
         <UiButton
-          v-if="tiers.length < MAX_TIERS"
+          v-if="!isGroup && tiers.length < MAX_TIERS"
           type="button"
           @click="addTier"
         >
@@ -428,7 +453,10 @@ function clearPromo(): void {
       </div>
     </UiCard>
 
-    <UiCard title="Tijdelijke prijsaanpassing">
+    <UiCard
+      v-if="!isGroup"
+      title="Tijdelijke prijsaanpassing"
+    >
       <p
         v-if="status"
         class="status"

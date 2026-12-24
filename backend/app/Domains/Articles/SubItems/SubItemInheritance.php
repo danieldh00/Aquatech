@@ -14,7 +14,8 @@ use App\Domains\Webshop\ShopArticleTerms;
 final class SubItemInheritance
 {
     /** The shop text fields that are copied. */
-    private const array TERM_FIELDS = ['brand', 'seo_title', 'seo_description', 'keywords'];
+    // Not the title for search engines: every sub-article would get the same page title (Melding: TAK-0462).
+    private const array TERM_FIELDS = ['brand', 'seo_description', 'keywords'];
 
     /**
      * Copies the picture (with its small version) and the texts of the group to the sub-article. With `$onlyEmpty` an

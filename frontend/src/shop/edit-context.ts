@@ -19,7 +19,8 @@ export interface EditContext {
   page: (field: 'title' | 'intro', placeholder: string) => EditAttributes
 }
 
-export const EDIT_KEY: InjectionKey<EditContext> = Symbol('shop-edit')
+/** Null = the part of the page below is not edited here (the template around a place page). */
+export const EDIT_KEY: InjectionKey<EditContext | null> = Symbol('shop-edit')
 
 const NONE: EditAttributes = {}
 

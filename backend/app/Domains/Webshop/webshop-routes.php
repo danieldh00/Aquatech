@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Webshop\Http\Content\PickShopProductsController;
+use App\Domains\Webshop\Http\Content\PlacePagesController;
 use App\Domains\Webshop\Http\Content\PreviewShopContentController;
 use App\Domains\Webshop\Http\Content\ShopContentController;
 use App\Domains\Webshop\Http\Content\ShopContentImagesController;
@@ -113,6 +114,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:webshop'])->prefix('
     Route::put('/home', [ShopContentController::class, 'saveHome'])->name('webshop.content.home');
     Route::put('/menu', [ShopContentController::class, 'saveMenu'])->name('webshop.content.menu');
     Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'home', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.act');
+    Route::post('/places', [PlacePagesController::class, 'store'])->name('webshop.content.places.store');
+    Route::post('/places/publish', [PlacePagesController::class, 'publish'])->middleware('right:webshop.publiceren')->name('webshop.content.places.publish');
     Route::put('/pages/{slug}', [ShopContentController::class, 'savePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.save');
     Route::post('/pages/{slug}/{action}', [ShopContentController::class, 'actOnPage'])->where('slug', '[A-Za-z0-9-]{1,80}')->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.pages.act');
     Route::delete('/pages/{slug}', [ShopContentController::class, 'removePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->middleware('right:webshop.volledig')->name('webshop.content.pages.destroy');

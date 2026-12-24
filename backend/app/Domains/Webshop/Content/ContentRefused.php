@@ -16,7 +16,7 @@ final class ContentRefused extends RuntimeException
         'no_draft' => [409, 'Er is geen concept om te publiceren.'],
         'changed_elsewhere' => [409, 'Iemand anders heeft dit intussen gewijzigd. Laad de pagina opnieuw om verder te gaan.'],
         'no_previous' => [409, 'Er is geen vorige versie.'],
-        'too_many' => [409, "Er kunnen maximaal 30 pagina's zijn."],
+        'too_many' => [409, "Er kunnen maximaal 300 pagina's zijn."],
         'too_many_images' => [409, 'Er kunnen maximaal 100 afbeeldingen zijn. Verwijder eerst een ongebruikte.'],
         'in_use' => [409, 'Deze afbeelding wordt nog gebruikt in een blok of pagina.'],
         'too_large' => [413, 'De afbeelding is te groot (maximaal 4 MB).'],

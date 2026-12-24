@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Webshop\Content\ContentSanitizer;
+
 /**
  * The rules of the pages from Beheer on the shop (Melding: TAK-0183): which pages visitors see, their address, the
  * knowledge base lists, the products of a page and the FAQ data. A port of storefront-knowledge-core.js, the helpers of
@@ -31,7 +33,7 @@ final class ShopKnowledge
     {
         $type = $page['type'] ?? null;
 
-        return $type === 'artikel' || $type === 'landing' ? $type : 'informatie';
+        return is_string($type) && in_array($type, ContentSanitizer::PAGE_TYPES, true) ? $type : 'informatie';
     }
 
     /**

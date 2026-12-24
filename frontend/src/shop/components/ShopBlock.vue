@@ -2,14 +2,16 @@
 // One block on its place (ADR 0177): in the page card (`card`), or on the full width of the page. A look that differs from
 // the normal one (background, space, hidden on pc or phone) puts one element around the block; without it the block is
 // drawn exactly as before.
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 
 import BlockBody from './BlockBody.vue'
 import type { CmsBlock } from '../model'
-import { useEdit } from '../edit-context'
+import { EDIT_KEY, useEdit } from '../edit-context'
 
 const props = defineProps<{ block: CmsBlock; position: number; card: boolean }>()
 const edit = useEdit()
+// In the page editor only its own blocks have a key: a block of the template around a place page is drawn as in the shop.
+if (edit.on && props.block.editKey === undefined) provide(EDIT_KEY, null)
 
 /** Blocks that need the text styles of the page card when they stand outside it. */
 const TEXT_TYPES: readonly string[] = ['text', 'image', 'faq', 'cta', 'empty']

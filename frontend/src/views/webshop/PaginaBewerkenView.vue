@@ -11,6 +11,7 @@ import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 
 import './inhoud/content.css'
 import './inhoud/live/editor.css'
+import { TEMPLATE_SLUG } from './inhoud/content-model'
 import LiveEditor from './inhoud/live/LiveEditor.vue'
 
 /**
@@ -23,7 +24,7 @@ const slug = computed(() => (typeof route.params.slug === 'string' && route.para
 const view = ref<ContentView | null>(null)
 const loadError = ref<string | null>(null)
 const guard = provideUnsavedGuard()
-const known = computed(() => view.value !== null && (slug.value === null || slug.value === 'over-ons'
+const known = computed(() => view.value !== null && (slug.value === null || slug.value === 'over-ons' || slug.value === TEMPLATE_SLUG
   || view.value.defaults.legal[slug.value] !== undefined || view.value.pages.some((page) => page.slug === slug.value)))
 
 async function load(): Promise<void> {

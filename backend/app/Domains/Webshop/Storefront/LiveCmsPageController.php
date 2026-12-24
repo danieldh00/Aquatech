@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The real CMS pages /over-ons/, /pagina/<slug>/, /kennisbank/... and /advies/... (ADR 0154, Melding: TAK-0161). The
+ * The real CMS pages /over-ons/, /pagina/<slug>/, /kennisbank/..., /advies/... and /beregening/... (ADR 0154, Melding: TAK-0161). The
  * page is drawn with Vue and SSR (Melding: TAK-0183); an address without trailing slash is redirected, a page that does
  * not exist gets the shop's 404 page and a page the SSR server could not draw a short 503 (TAK-0201: the old storefront
  * is gone).
@@ -25,7 +25,7 @@ final class LiveCmsPageController
     public function __invoke(Request $request): Response
     {
         // Without trailing slash: the address with slash, as the old storefront redirected it (Melding: TAK-0183).
-        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/')) {
+        if (! str_ends_with((string) parse_url($request->getRequestUri(), PHP_URL_PATH), '/') || ShopFallback::isOldPlannerLink($request->getRequestUri())) {
             return ShopFallback::answer($request);
         }
         $path = CmsPageController::pathOf($request, false);

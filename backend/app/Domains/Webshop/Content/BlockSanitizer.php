@@ -15,10 +15,14 @@ final class BlockSanitizer
     public const array TYPES = [
         'text', 'image', 'products', 'faq', 'cta', 'split', 'columns', 'space',
         'hero', 'assortment', 'planner', 'popular', 'banners', 'product-columns', 'benefits', 'brands', 'quote', 'business',
+        self::PLACE_TEXT,
     ];
 
+    /** The spot in the template of the place pages where the own blocks of a place come (ADR 0178); only there. */
+    public const string PLACE_TEXT = 'place-text';
+
     /** Blocks that a page has at most once: they carry fixed ids, or a second one would only repeat the first. */
-    public const array ONCE = ['assortment', 'planner', 'popular', 'business'];
+    public const array ONCE = ['assortment', 'planner', 'popular', 'business', self::PLACE_TEXT];
 
     /** Blocks that may get a background; the others have a background or picture of their own. */
     public const array WITH_BACKGROUND = ['text', 'image', 'products', 'faq', 'split', 'columns'];
@@ -42,16 +46,17 @@ final class BlockSanitizer
      * The blocks of one page, cleaned: empty and unknown blocks go, and a second block of a kind that a page has once.
      *
      * @param  array<array-key, mixed>  $raw
+     * @param  bool  $template  Whether this is the template of the place pages, the only page with PLACE_TEXT.
      * @return list<array<string, mixed>>
      *
      * @throws ContentRefused more than MAX_BLOCKS blocks, or more text than fits
      */
-    public static function blocks(array $raw): array
+    public static function blocks(array $raw, bool $template = false): array
     {
         self::refuseTooMuch($raw);
         $blocks = [];
         foreach (self::each($raw) as $block) {
-            if ($block !== null) {
+            if ($block !== null && ($template || $block['type'] !== self::PLACE_TEXT)) {
                 $blocks[] = $block;
             }
         }

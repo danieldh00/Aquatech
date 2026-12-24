@@ -7,6 +7,7 @@ use App\Domains\Webshop\Storefront\Catalogue\ShopSearch;
 use App\Domains\Webshop\Storefront\Catalogue\ShopSeoFiles;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
 use App\Domains\Webshop\Storefront\Models\JsValue;
+use App\Domains\Webshop\Storefront\Models\PlacePages;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -79,8 +80,9 @@ final class ShopSeoController
         return $this->file($request, 'text/plain; charset=utf-8', static function (string $baseUrl): string {
             $source = app(ShopModelSource::class);
             $content = $source->content();
+            $pages = self::list($content['pages']);
 
-            return ShopSeoFiles::llmsTxt($baseUrl, $content['site'], self::list($source->catalogue()['groups'] ?? null), ShopSeoFiles::infoPages(self::list($content['pages']), ShopModelSource::today()));
+            return ShopSeoFiles::llmsTxt($baseUrl, $content['site'], self::list($source->catalogue()['groups'] ?? null), ShopSeoFiles::infoPages($pages, ShopModelSource::today()), PlacePages::listed($pages) !== []);
         });
     }
 
@@ -94,8 +96,9 @@ final class ShopSeoController
     {
         return $this->file($request, 'application/xml; charset=utf-8', static function (string $baseUrl): string {
             $catalogue = app(ShopModelSource::class)->catalogue();
+            $feed = app(CatalogueFeed::class)->build();
 
-            return ShopSeoFiles::merchantFeedXml($baseUrl, self::list($catalogue['products'] ?? null), self::list($catalogue['groups'] ?? null), ShopSeoFiles::descriptions(app(CatalogueFeed::class)->build()));
+            return ShopSeoFiles::merchantFeedXml($baseUrl, self::list($catalogue['products'] ?? null), self::list($catalogue['groups'] ?? null), ShopSeoFiles::descriptions($feed), ShopSeoFiles::brands($feed));
         });
     }
 

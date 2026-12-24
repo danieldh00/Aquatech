@@ -51,6 +51,8 @@ final class ContentPreview
         $model = match (ShopKnowledge::typeOf($page)) {
             'artikel' => CmsPageModel::article($page, $input),
             'landing' => CmsPageModel::landing($page, $input),
+            ContentSanitizer::PLACE => PlacePages::page($page, [...$input, 'content' => [...$input['content'], 'placeTemplate' => $this->content->preview()['placeTemplate']]]),
+            ContentSanitizer::PLACE_TEMPLATE => PlacePages::template($page, $input),
             default => CmsPageModel::content($page, $input),
         };
 

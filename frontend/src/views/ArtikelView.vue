@@ -67,6 +67,8 @@ import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
 // (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
 const mediaCard = shallowRef<Component | null>(null)
+/** Whether the article has a picture, as its card says; null until that is loaded. For the SEO suggestions. */
+const hasImage = ref<boolean | null>(null)
 void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCard.value = module.default })
 
 /**
@@ -120,6 +122,7 @@ const form = ref<ArticleFormState>({
   parts: [],
   fixed: '',
 })
+const brandNames = computed(() => (catalogue.value?.brands ?? []).map((brand) => brand.name))
 const composition = useComposition(form, () => article.value?.composition ?? null)
 const priceErrors = ref<Record<string, string>>({})
 const saving = useSubmit()
@@ -913,6 +916,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               :specifications="article.specifications"
               @specifications="article = { ...article, specifications: $event }"
               @drafts="article = { ...article, specification_drafts: $event }"
+              @image="hasImage = $event"
             />
           </UiEditArea>
           <ArticlePendingCard
@@ -965,13 +969,19 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         title="Specificaties"
         :message="pendingMessage"
       />
-      <UiEditArea v-if="hasId && !isGroup" right="artikelen.bewerken">
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
         <ArticleShopTerms
           :article-id="article.id"
+          :is-group="isGroup"
+          :name="form.name"
+          :description="form.description"
+          :has-image="article.group_id === null ? hasImage : null"
+          :brand-names="brandNames"
+          @text="form.description = $event"
         />
       </UiEditArea>
       <ArticlePendingCard
-        v-else-if="pending && !isGroup"
+        v-else-if="pending"
         title="Webshop"
         :message="pendingMessage"
       />
