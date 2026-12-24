@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { postSummary, type PlannedMaterial, type WorkPost } from '@/api/workorders'
@@ -11,7 +11,7 @@ import WorkOrderNumber from './WorkOrderNumber.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Materialen of the work order: the planned material, per installation post when the quote has posts (ADR 0172). */
-const { addPlannedMaterial, canPrice, canTickPost, materialList, pickedCount, postList, removePlannedMaterial, saving, toggleDone, workOrder } = useWorkOrderEditorContext()
+const { addPlannedMaterial, canPrice, canTickPost, isChangedPart, isWrongPart, materialList, pickedCount, postList, removePlannedMaterial, saving, toggleDone, workOrder } = useWorkOrderEditorContext()
 
 /** A loose line on a work order without a quote has no price of its own yet; anything else is priced by the article, quote or order. */
 function priced(material: PlannedMaterial): boolean {
@@ -29,11 +29,23 @@ const groups = computed<{ id: string; post: WorkPost | null; lines: PlannedMater
     ...postList.value.map((post) => ({ id: post.id, post, lines: materialList.value.filter((material) => material.post_id === post.id) })),
   ]
 })
+
+const summary = computed(() => {
+  const count = materialList.value.length
+  return count === 0 ? 'Geen materiaal gepland' : `${String(count)} ${count === 1 ? 'artikel' : 'artikelen'}, ${String(pickedCount.value)} verzameld`
+})
 </script>
 
 <template>
   <template v-if="workOrder">
-    <UiCard :title="postList.length > 0 ? 'Materialen per post' : 'Materialen'">
+    <UiFoldCard
+      part="materialen"
+      :title="postList.length > 0 ? 'Materialen per post' : 'Materialen'"
+      :summary="summary"
+      :changed="isChangedPart('materialen') || isChangedPart('posten')"
+      :error="isWrongPart('materialen')"
+      right="werkorders.bewerken"
+    >
       <template #actions>
         <span class="wo-sub">{{ pickedCount }} van {{ materialList.length }} verzameld</span>
       </template>
@@ -174,6 +186,6 @@ const groups = computed<{ id: string; post: WorkPost | null; lines: PlannedMater
           </label>
         </div>
       </div>
-    </UiCard>
+    </UiFoldCard>
   </template>
 </template>

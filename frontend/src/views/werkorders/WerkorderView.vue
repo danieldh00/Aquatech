@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, provide, ref } from 'vue'
+import { computed, defineAsyncComponent, provide, ref } from 'vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -9,9 +9,12 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
+import UiFoldGroup from '@/components/ui/UiFoldGroup.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
 import { RouterLink } from 'vue-router'
+import { statusTone, workOrderDate } from '@/api/workorders'
 import { formatCents } from '@/utils/money'
 import WorkOrderCustomerCard from './WorkOrderCustomerCard.vue'
 import WorkOrderPlanningCard from './WorkOrderPlanningCard.vue'
@@ -24,6 +27,9 @@ import WorkOrderSourceCard from './WorkOrderSourceCard.vue'
 import WorkOrderCrewCard from './WorkOrderCrewCard.vue'
 import WorkOrderStockCard from './WorkOrderStockCard.vue'
 import WorkOrderBookingsCard from './WorkOrderBookingsCard.vue'
+import WorkOrderNextStep from './WorkOrderNextStep.vue'
+import WorkOrderSaveBar from './WorkOrderSaveBar.vue'
+import WorkOrderTextCard from './WorkOrderTextCard.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
@@ -44,20 +50,38 @@ const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNaca
 const guard = provideUnsavedGuard()
 const editor = useWorkOrderEditor()
 provide(WORK_ORDER_EDITOR, editor)
-const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, form, headColumns, invoicing, isConflict, isNew, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openPlanner, planWarnings, printWorkOrder, queued, reZones, reload, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, extrasWaiting, form, headColumns, invoicing, isChangedPart, isNew, isWrongPart, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openParts, openPlanner, planWarnings, printWorkOrder, queued, reZones, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
 
 /** Where a new work order comes from; only an empty one has a form to fill in. */
 const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quotes' : can('verkooporders.inzien') ? 'orders' : 'empty')
+
+const zoneSummary = computed(() => {
+  const zones = workOrder.value?.data.zones ?? []
+  const low = zones.filter((zone) => !zone.ok).length
+  return `${String(zones.length)} ${zones.length === 1 ? 'zone' : 'zones'}${low > 0 ? `, ${String(low)} met te weinig druk` : ''}`
+})
+const reportSummary = computed(() => [
+  reportForm.completedOn === '' ? '' : `Opgeleverd op ${workOrderDate(reportForm.completedOn)}`,
+  reportForm.signedBy.trim() === '' ? 'nog niet afgetekend' : `afgetekend door ${reportForm.signedBy.trim()}`,
+].filter((part) => part !== '').join(', ').replace(/^./, (first) => first.toUpperCase()))
+const invoiceSummary = computed(() => (workOrder.value?.invoices ?? []).map((invoice) => invoice.number ?? 'Concept').join(', ') || 'Nog geen factuur')
 </script>
 
 <template>
   <div class="wo-head">
-    <h1>{{ isNew ? 'Nieuwe werkorder' : `Werkorder ${workOrder?.number ?? ''}` }}</h1>
-    <span
-      v-if="saved"
-      class="wo-sub"
-    >{{ saved }}</span>
-    <span class="wo-head__spacer" />
+    <div class="wo-head__title">
+      <h1>{{ isNew ? 'Nieuwe werkorder' : workOrder?.title || `Werkorder ${workOrder?.number ?? ''}` }}</h1>
+      <p
+        v-if="workOrder"
+        class="wo-head__sub"
+      >
+        <span>{{ workOrder.number }}</span>
+        <UiPill :tone="statusTone(workOrder.status)">
+          {{ workOrder.status_label }}
+        </UiPill>
+        <span v-if="saved">{{ saved }}</span>
+      </p>
+    </div>
     <label
       v-if="workOrder"
       class="wo-head__status"
@@ -72,7 +96,6 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
     </label>
     <UiButton
       v-if="workOrder"
-      variant="primary"
       @click="printWorkOrder"
     >
       Werkbon / PDF
@@ -169,11 +192,6 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
     kind="work_order"
   />
 
-  <PaymentPlanCard
-    v-if="workOrder?.quote_id && !isNew && can('offertes.inzien')"
-    :quote-id="workOrder.quote_id"
-  />
-
   <div class="wo-stack">
     <UiAlert
       v-if="loadError"
@@ -242,151 +260,147 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
         <WorkOrderSourceCard v-model="source" />
       </UiEditArea>
       <UiEditArea
-        v-if="!isNew || source === 'empty'"
+        v-if="isNew && source === 'empty'"
         right="werkorders.bewerken"
-        :note="!isNew"
       >
         <div class="wo-cols">
           <WorkOrderCustomerCard />
           <WorkOrderPlanningCard />
         </div>
-
         <div class="wo-cols">
-          <UiCard title="Werkinstructies">
-            <UiTextarea
-              v-model="form.instructions"
-              aria-label="Werkinstructies"
-              :rows="4"
-              :maxlength="4000"
-              placeholder="Wat moet de ploeg weten over de uitvoering: afwijkingen van het plan, afspraken met de klant, volgorde."
-            />
-          </UiCard>
-          <UiCard title="Bijzonderheden locatie">
-            <UiTextarea
-              v-model="form.siteNotes"
-              aria-label="Bijzonderheden locatie"
-              :rows="4"
-              :maxlength="2000"
-              placeholder="Bereikbaarheid, parkeren, sleutel, honden, kabels en leidingen, grondsoort."
-            />
-          </UiCard>
+          <WorkOrderTextCard field="instructions" />
+          <WorkOrderTextCard field="siteNotes" />
         </div>
-
-        <UiCard title="Interne notitie">
-          <UiTextarea
-            v-model="form.internalNote"
-            aria-label="Interne notitie"
-            :rows="3"
-            :maxlength="2000"
-            placeholder="Alleen voor het kantoor (nooit zichtbaar voor de klant)."
-          />
-          <UiAlert
-            v-if="saving.error.value"
-            tone="error"
+        <WorkOrderTextCard field="internalNote" />
+        <UiAlert
+          v-if="saving.error.value"
+          tone="error"
+        >
+          {{ saving.error.value }}
+        </UiAlert>
+        <div class="wo-buttons">
+          <UiButton
+            variant="primary"
+            :busy="saving.busy.value"
+            @click="save"
           >
-            {{ saving.error.value }}
-            <UiButton
-              v-if="isConflict"
-              variant="ghost"
-              @click="reload"
-            >
-              Opnieuw laden
-            </UiButton>
-          </UiAlert>
-          <div class="wo-actions">
-            <UiButton
-              variant="primary"
-              :busy="saving.busy.value"
-              @click="save"
-            >
-              {{ isNew ? 'Werkorder maken' : 'Opslaan' }}
-            </UiButton>
-          </div>
-        </UiCard>
+            Werkorder maken
+          </UiButton>
+        </div>
       </UiEditArea>
 
-      <template v-if="workOrder">
-        <UiCard
-          v-if="workOrder.drawing"
-          title="Tekening"
+      <template v-if="workOrder && !isNew">
+        <!-- Only the line that says the user may not change anything; every part below keeps its own area. -->
+        <UiEditArea
+          right="werkorders.bewerken"
+          note
+        />
+        <WorkOrderNextStep />
+
+        <PaymentPlanCard
+          v-if="workOrder.quote_id && can('offertes.inzien')"
+          :quote-id="workOrder.quote_id"
+        />
+
+        <div class="wo-cols">
+          <WorkOrderCustomerCard />
+          <WorkOrderPlanningCard />
+        </div>
+
+        <UiFoldGroup
+          title="Werk"
+          :open="openParts"
         >
-          <PlanDrawing :drawing="workOrder.drawing" />
-        </UiCard>
-
-        <UiCard
-          v-if="(workOrder.data.zones ?? []).length > 0 || workOrder.data.design"
-          title="Omzetting en zone-indeling"
-        >
-          <p
-            v-if="workOrder.data.design"
-            class="wo-sub"
-          >
-            {{ workOrder.data.design.lawn_m2 }} m² gazon · {{ workOrder.data.design.sprinklers }} sproeiers · {{ workOrder.data.design.zones }} zones ·
-            {{ workOrder.data.design.pressure_bar }} bar · {{ workOrder.data.design.flow_m3h }} m³/u<template v-if="workOrder.data.design.main_pipe"> · hoofdleiding {{ workOrder.data.design.main_pipe }}</template>
-          </p>
-          <UiTable
-            :columns="zoneColumns"
-            :rows="workOrder.data.zones ?? []"
-            :row-key="(zone) => zone.name"
-            caption="Zone-indeling"
-          >
-            <template #cell-zone="{ row }">
-              <span class="wo-name">{{ row.name }}</span>
-              <span class="wo-sub">{{ row.kind }}</span>
-            </template>
-            <template #cell-state="{ row }">
-              <UiPill :tone="row.ok ? 'success' : 'warning'">
-                {{ row.ok ? 'Druk is genoeg' : 'Te weinig druk' }}
-              </UiPill>
-            </template>
-          </UiTable>
-        </UiCard>
-
-        <UiCard
-          v-if="(workOrder.data.heads ?? []).length > 0"
-          title="Afstelling koppen"
-        >
-          <UiTable
-            :columns="headColumns"
-            :rows="workOrder.data.heads ?? []"
-            :row-key="(head) => String(head.nr)"
-            caption="Afstelling van de sproeikoppen"
-          >
-            <template #cell-nozzle="{ row }">
-              {{ row.nozzle || row.kind }}
-              <span
-                v-if="row.body"
-                class="wo-sub"
-              >{{ row.body }}</span>
-            </template>
-            <template #cell-position="{ row }">
-              {{ row.x }} ; {{ row.y }}
-            </template>
-          </UiTable>
-        </UiCard>
-
-        <UiEditArea right="werkorders.bewerken">
-          <WorkOrderTimeCard />
-
+          <WorkOrderTextCard field="instructions" />
+          <WorkOrderTextCard field="siteNotes" />
           <WorkOrderStepsCard />
-
           <WorkOrderMaterialsCard />
-
-          <WorkOrderOtherCostsCard />
-
-          <WorkOrderCrewCard />
-
-          <WorkOrderStockCard />
-
           <WorkOrderBookingsCard />
-
           <WorkOrderExtrasCard
             v-if="offlineSince === null"
             :work-order="workOrder"
             @changed="extrasChanged"
+            @judge="extrasWaiting = $event"
           />
+          <WorkOrderCrewCard />
+          <WorkOrderStockCard />
+          <UiFoldCard
+            v-if="workOrder.drawing"
+            part="tekening"
+            title="Tekening"
+            :summary="`${workOrder.drawing.areas.length} ${workOrder.drawing.areas.length === 1 ? 'vlak' : 'vlakken'}, ${workOrder.drawing.heads.length} ${workOrder.drawing.heads.length === 1 ? 'sproeier' : 'sproeiers'}`"
+          >
+            <PlanDrawing :drawing="workOrder.drawing" />
+          </UiFoldCard>
+          <UiFoldCard
+            v-if="(workOrder.data.zones ?? []).length > 0 || workOrder.data.design"
+            part="zones"
+            title="Omzetting en zone-indeling"
+            :summary="zoneSummary"
+          >
+            <p
+              v-if="workOrder.data.design"
+              class="wo-sub"
+            >
+              {{ workOrder.data.design.lawn_m2 }} m² gazon · {{ workOrder.data.design.sprinklers }} sproeiers · {{ workOrder.data.design.zones }} zones ·
+              {{ workOrder.data.design.pressure_bar }} bar · {{ workOrder.data.design.flow_m3h }} m³/u<template v-if="workOrder.data.design.main_pipe"> · hoofdleiding {{ workOrder.data.design.main_pipe }}</template>
+            </p>
+            <UiTable
+              :columns="zoneColumns"
+              :rows="workOrder.data.zones ?? []"
+              :row-key="(zone) => zone.name"
+              caption="Zone-indeling"
+            >
+              <template #cell-zone="{ row }">
+                <span class="wo-name">{{ row.name }}</span>
+                <span class="wo-sub">{{ row.kind }}</span>
+              </template>
+              <template #cell-state="{ row }">
+                <UiPill :tone="row.ok ? 'success' : 'warning'">
+                  {{ row.ok ? 'Druk is genoeg' : 'Te weinig druk' }}
+                </UiPill>
+              </template>
+            </UiTable>
+          </UiFoldCard>
+          <UiFoldCard
+            v-if="(workOrder.data.heads ?? []).length > 0"
+            part="koppen"
+            title="Afstelling koppen"
+            :summary="`${(workOrder.data.heads ?? []).length} ${(workOrder.data.heads ?? []).length === 1 ? 'kop' : 'koppen'}`"
+          >
+            <UiTable
+              :columns="headColumns"
+              :rows="workOrder.data.heads ?? []"
+              :row-key="(head) => String(head.nr)"
+              caption="Afstelling van de sproeikoppen"
+            >
+              <template #cell-nozzle="{ row }">
+                {{ row.nozzle || row.kind }}
+                <span
+                  v-if="row.body"
+                  class="wo-sub"
+                >{{ row.body }}</span>
+              </template>
+              <template #cell-position="{ row }">
+                {{ row.x }} ; {{ row.y }}
+              </template>
+            </UiTable>
+          </UiFoldCard>
+        </UiFoldGroup>
 
-          <UiCard title="Oplevering">
+        <UiFoldGroup
+          title="Afronden"
+          :open="openParts"
+        >
+          <WerkorderFotos :work-order-id="workOrder.id" />
+          <UiFoldCard
+            part="oplevering"
+            title="Oplevering"
+            :summary="reportSummary"
+            :changed="isChangedPart('oplevering')"
+            :error="isWrongPart('oplevering')"
+            right="werkorders.bewerken"
+          >
             <UiFormGrid :columns="2">
               <UiField
                 v-slot="{ id: fieldId, describedBy }"
@@ -422,61 +436,71 @@ const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quot
                 />
               </UiField>
             </UiFormGrid>
-          </UiCard>
-        </UiEditArea>
+          </UiFoldCard>
+          <WorkOrderOtherCostsCard />
+          <WerkorderNacalculatie
+            v-if="canCost && offlineSince === null && workOrder.id"
+            :key="workOrder.id"
+            :work-order-id="workOrder.id"
+            :version="JSON.stringify([workOrder.revision, workOrder.status, workOrder.hours.map((hour) => [hour.id, hour.minutes]), workOrder.materials.map((line) => [line.id, line.quantity_hundredths, line.article_id]), extrasVersion])"
+            @finalized="costingFinalized"
+          />
+          <UiFoldCard
+            v-if="canInvoice && workOrder.invoices !== null"
+            part="facturen"
+            title="Facturen"
+            :summary="invoiceSummary"
+            :error="invoicing.error.value !== null"
+          >
+            <p
+              v-if="workOrder.invoices.length === 0"
+              class="wo-sub"
+            >
+              Nog geen factuur. Een concept volgt vanzelf als de werkorder gereed is, of maak hem nu.
+            </p>
+            <ul
+              v-else
+              class="wo-steps"
+            >
+              <li
+                v-for="invoice in workOrder.invoices"
+                :key="invoice.id"
+              >
+                <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">
+                  {{ invoice.number ?? 'Concept' }}
+                </RouterLink>
+                <span class="wo-sub">{{ formatCents(invoice.total_cents) }}<template v-if="invoice.credited"> · gecrediteerd</template></span>
+              </li>
+            </ul>
+            <UiAlert
+              v-if="invoicing.error.value"
+              tone="error"
+            >
+              {{ invoicing.error.value }}
+            </UiAlert>
+            <div class="wo-actions">
+              <UiButton
+                :busy="invoicing.busy.value"
+                @click="makeInvoice(invoicing)"
+              >
+                Factuur maken
+              </UiButton>
+            </div>
+          </UiFoldCard>
+        </UiFoldGroup>
 
-        <WerkorderFotos :work-order-id="workOrder.id" />
-
-        <WerkorderNacalculatie
-          v-if="canCost && offlineSince === null && workOrder.id"
-          :key="workOrder.id"
-          :work-order-id="workOrder.id"
-          :version="JSON.stringify([workOrder.revision, workOrder.status, workOrder.hours.map((hour) => [hour.id, hour.minutes]), workOrder.materials.map((line) => [line.id, line.quantity_hundredths, line.article_id]), extrasVersion])"
-          @finalized="costingFinalized"
-        />
-
-        <UiCard
-          v-if="canInvoice && workOrder.invoices !== null"
-          title="Facturen"
+        <UiFoldGroup
+          title="Kantoor"
+          :open="openParts"
         >
-          <p
-            v-if="workOrder.invoices.length === 0"
-            class="wo-sub"
-          >
-            Nog geen factuur. Een concept volgt vanzelf als de werkorder gereed is, of maak hem nu.
-          </p>
-          <ul
-            v-else
-            class="wo-steps"
-          >
-            <li
-              v-for="invoice in workOrder.invoices"
-              :key="invoice.id"
-            >
-              <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">
-                {{ invoice.number ?? 'Concept' }}
-              </RouterLink>
-              <span class="wo-sub">{{ formatCents(invoice.total_cents) }}<template v-if="invoice.credited"> · gecrediteerd</template></span>
-            </li>
-          </ul>
-          <UiAlert
-            v-if="invoicing.error.value"
-            tone="error"
-          >
-            {{ invoicing.error.value }}
-          </UiAlert>
-          <div class="wo-actions">
-            <UiButton
-              :busy="invoicing.busy.value"
-              @click="makeInvoice(invoicing)"
-            >
-              Factuur maken
-            </UiButton>
-          </div>
-        </UiCard>
+          <WorkOrderTextCard field="internalNote" />
+          <WorkOrderTimeCard />
+        </UiFoldGroup>
       </template>
     </template>
   </div>
+
+  <WorkOrderSaveBar v-if="workOrder && !isNew" />
 
   <WerkorderPrint
     v-if="workOrder"

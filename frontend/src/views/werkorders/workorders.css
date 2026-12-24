@@ -664,8 +664,20 @@
   margin: 0;
 }
 
-.wo-head__spacer {
-  flex: 1 1 0;
+.wo-head__title {
+  flex: 1 1 320px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wo-head__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 
 .wo-head__status {
@@ -793,14 +805,32 @@
   background: var(--at-green-soft);
 }
 
-.wo-progress {
-  display: grid;
-  gap: 4px;
+/* Klant en adres and Planning to read (Melding: TAK-0472): lines of text, with links that look like the buttons next to them. */
+.wo-read p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.wo-bar--wide {
-  width: 100%;
-  height: 8px;
+.wo-read__lines {
+  white-space: pre-line;
+}
+
+.wo-read__open {
+  color: var(--color-warn-text);
+}
+
+.wo-link-button {
+  display: inline-block;
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.wo-link-button:hover {
+  background: var(--color-popup-hover);
 }
 
 .wo-appt {

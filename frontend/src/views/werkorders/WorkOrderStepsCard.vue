@@ -1,17 +1,30 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 import WorkOrderNumber from './WorkOrderNumber.vue'
 
 /** Block Werkstappen of the work order: the steps to tick off with planned and actual hours. */
-const { PHASES, actualHours, addStep, plannedHours, removeStep, saving, stepsOf, toggleDone, workOrder } = useWorkOrderEditorContext()
+const { PHASES, actualHours, addStep, isChangedPart, isWrongPart, plannedHours, removeStep, saving, stepList, stepsOf, toggleDone, workOrder } = useWorkOrderEditorContext()
+
+const summary = computed(() => (stepList.value.length === 0
+  ? 'Nog geen stappen'
+  : `${String(stepList.value.filter((step) => step.done).length)} van ${String(stepList.value.length)} klaar`))
 </script>
 
 <template>
   <template v-if="workOrder">
-    <UiCard title="Werkstappen">
+    <UiFoldCard
+      part="werkstappen"
+      title="Werkstappen"
+      :summary="summary"
+      :changed="isChangedPart('werkstappen')"
+      :error="isWrongPart('werkstappen')"
+      right="werkorders.bewerken"
+    >
       <template #actions>
         <span class="wo-sub">Gepland {{ plannedHours }} u · werkelijk {{ actualHours }} u</span>
       </template>
@@ -87,6 +100,6 @@ const { PHASES, actualHours, addStep, plannedHours, removeStep, saving, stepsOf,
           + Stap {{ phase.label.toLowerCase() }}
         </UiButton>
       </div>
-    </UiCard>
+    </UiFoldCard>
   </template>
 </template>

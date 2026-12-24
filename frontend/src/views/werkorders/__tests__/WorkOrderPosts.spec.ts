@@ -104,6 +104,7 @@ describe('work order with posts', () => {
     expect(wrapper.text()).toContain('4 × Pop-up')
     expect(wrapper.find('.wo-workshop').exists()).toBe(false)
     expect(wrapper.find('input[aria-label="Pop-up voorbereiden in de werkplaats"]').exists()).toBe(false)
+    await wrapper.get('textarea[aria-label="Werkinstructies"]').setValue('Eerst de put zoeken')
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()
     expect(saved[saved.length - 1]?.data).not.toHaveProperty('workshop_hours')

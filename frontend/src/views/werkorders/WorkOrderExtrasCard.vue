@@ -17,7 +17,7 @@ import {
 import { formatHundredths, parseHundredths, workOrderDate, type WorkOrder } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -34,7 +34,7 @@ import './workorders.css'
  * the server leaves those out. A changed quantity or price is saved when the field is left.
  */
 const props = defineProps<{ workOrder: WorkOrder; scan?: boolean }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; judge: [count: number] }>()
 
 const block = ref<WorkOrderExtras | null>(null)
 const loading = useSubmit()
@@ -56,6 +56,14 @@ const lines = computed(() => block.value?.data ?? [])
 const decides = computed(() => block.value?.can_decide === true)
 const drafts = computed(() => lines.value.filter((line) => line.status === 'concept').length)
 const waiting = computed(() => lines.value.filter((line) => line.status === 'verstuurd').length)
+// How many lines wait for this user's decision, for the next step of the work order. Also at the start: a reload mounts this card again.
+watch(() => (decides.value ? waiting.value : 0), (count) => { emit('judge', count) }, { immediate: true })
+const summary = computed(() => {
+  const count = lines.value.length
+  if (count === 0) return 'Geen meerwerk'
+  const left = waiting.value > 0 ? `, ${String(waiting.value)} wacht op goedkeuring` : drafts.value > 0 ? `, ${String(drafts.value)} nog niet verstuurd` : ''
+  return `${String(count)} ${count === 1 ? 'regel' : 'regels'}${left}`
+})
 const seesPrices = can('gegevens.artikelprijzen')
 
 /**
@@ -193,7 +201,14 @@ function open(line: WorkOrderExtra): boolean {
 </script>
 
 <template>
-  <UiCard title="Meerwerk">
+  <UiFoldCard
+    part="meerwerk"
+    title="Meerwerk"
+    :summary="summary"
+    :changed="hours.quantity !== '' || hours.description !== ''"
+    :error="(loading.error.value ?? inputError ?? working.error.value) !== null"
+    right="werkorders.bewerken"
+  >
     <template
       v-if="waiting > 0"
       #actions
@@ -403,7 +418,7 @@ function open(line: WorkOrderExtra): boolean {
         </template>
       </template>
     </div>
-  </UiCard>
+  </UiFoldCard>
 </template>
 
 <style scoped>

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { mockApi } from './support/api-mock'
 import { findCrowding, findLayoutProblems } from './support/layout'
+import { openPart } from './support/work-order'
 
 /**
  * Room between the parts of a screen in a state that only shows after a choice or with special data (Melding: TAK-0430,
@@ -30,6 +31,23 @@ test('Klant: the form that erases the personal data has room between its parts',
   await expectRoom(page)
 })
 
+test('Werkorder: every part open, with both cards being edited and something not saved, has room', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('./werkorders/0193a1c2-7d4e-7f00-8a00-0000000b0001')
+  await expect(page.locator('.ui-fold__toggle').first()).toBeVisible()
+  // Closed: every line is at least 44 px high and the page does not scroll sideways.
+  for (const box of await page.locator('.ui-fold__toggle').evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44)
+  await expectRoom(page)
+
+  for (const line of await page.locator('.ui-fold__toggle').all()) await line.click()
+  await page.getByRole('button', { name: 'Klant en adres bewerken' }).click()
+  await page.getByRole('button', { name: 'Planning bewerken' }).click()
+  await page.getByLabel('Titel').fill('Aanleg voortuin')
+  await expect(page.getByText('Wijzigingen nog niet opgeslagen')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expectRoom(page)
+})
+
 test('Nacalculatie: a long description wraps and leaves the numbers in view', async ({ page }) => {
   await mockApi(page)
   const description = 'Beregeningspomp met drukschakelaar en droogloopbeveiliging voor de achtertuin. '.repeat(6)
@@ -44,6 +62,7 @@ test('Nacalculatie: a long description wraps and leaves the numbers in view', as
     } })
   })
   await page.goto('./werkorders/0193a1c2-7d4e-7f00-8a00-0000000b0001')
+  await openPart(page, 'Nacalculatie')
   const text = page.locator('.wo-costing__description').first()
   await expect(text).toContainText('Beregeningspomp')
   // On one line these 480 characters are about 3000 px wide.

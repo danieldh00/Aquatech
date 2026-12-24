@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import UiAlert from '@/components/ui/UiAlert.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 
 import { hoursLabel, jobTime, preparedLine } from './job-time'
@@ -13,7 +13,7 @@ import WorkOrderNumber from './WorkOrderNumber.vue'
  * Block Tijd en werkplaats (Melding: TAK-0411, TAK-0417): how the expected hours split into the workshop and the site,
  * the travel, and what is prepared in the workshop. The Beheerder types the time; only for our own people, no amounts.
  */
-const { canTickPost, form, materialList, stepList, workOrder, workshopHours } = useWorkOrderEditorContext()
+const { canTickPost, form, isChangedPart, isWrongPart, materialList, stepList, workOrder, workshopHours } = useWorkOrderEditorContext()
 
 const time = computed(() => jobTime({
   steps: stepList.value, travel: workOrder.value?.data.travel ?? null, workshop_hours: workshopHours.value === null ? null : workshopHours.value / 100,
@@ -22,7 +22,14 @@ const prepared = computed(() => materialList.value.filter((material) => material
 </script>
 
 <template>
-  <UiCard title="Tijd en werkplaats">
+  <UiFoldCard
+    part="tijd"
+    title="Tijd en werkplaats"
+    :summary="`${hoursLabel(time.expected)} uur verwacht, ${hoursLabel(time.workshop)} in de werkplaats`"
+    :changed="isChangedPart('tijd')"
+    :error="isWrongPart('tijd')"
+    right="werkorders.bewerken"
+  >
     <div class="wo-tiles">
       <div class="wo-tile">
         <span>Verwachte uren</span>
@@ -89,7 +96,7 @@ const prepared = computed(() => materialList.value.filter((material) => material
         Vink bij Materialen aan wat Prefab is.
       </p>
     </template>
-  </UiCard>
+  </UiFoldCard>
 </template>
 
 <style scoped>
