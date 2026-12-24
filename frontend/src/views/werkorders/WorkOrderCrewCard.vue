@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { type CrewMember } from '@/api/workorders'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 
@@ -14,11 +14,13 @@ import WorkOrderNumber from './WorkOrderNumber.vue'
  * Block Ploeg per dag (Melding: TAK-0365): who comes along on which working day, and a hired company. Only for whoever
  * sees the nacalculatie: it changes the planning, the cost and the margin, never what the customer pays.
  */
-const { canCost, crewList, form, workOrder } = useWorkOrderEditorContext()
+const { canCost, crewList, form, isChangedPart, isWrongPart, workOrder } = useWorkOrderEditorContext()
 
 const days = computed(() => Math.max(1, Math.min(20, Number(form.days) || 1)))
 const helpers = computed(() => crewList.value.filter((member) => member.kind === 'hulp'))
 const companies = computed(() => crewList.value.filter((member) => member.kind === 'bedrijf'))
+
+const summary = computed(() => crewList.value.map((member) => member.name || (member.kind === 'hulp' ? 'Hulp' : 'Ingehuurd bedrijf')).join(', ') || 'Alleen de uitvoerder')
 
 const textOf = (event: Event): string => (event.target as HTMLInputElement).value
 
@@ -36,9 +38,14 @@ function remove(id: string): void {
 </script>
 
 <template>
-  <UiCard
+  <UiFoldCard
     v-if="canCost && workOrder?.data.travel"
+    part="ploeg"
     title="Ploeg per dag"
+    :summary="summary"
+    :changed="isChangedPart('ploeg')"
+    :error="isWrongPart('ploeg')"
+    right="werkorders.bewerken"
   >
     <p class="wo-sub">
       Alleen voor planning, kosten en marge. De klant betaalt hetzelfde.
@@ -193,5 +200,5 @@ function remove(id: string): void {
         + Bedrijf inhuren
       </UiButton>
     </div>
-  </UiCard>
+  </UiFoldCard>
 </template>

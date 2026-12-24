@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -12,12 +14,25 @@ import { formatHundredths, formatMinutes, KIND_LABELS, workOrderDate, type HourK
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Uren en materiaalverbruik of the work order: book, change and remove hours and used material. */
-const { bookHours, bookMaterial, bookTab, booking, canPlan, canPrice, cancelHours, cancelMaterial, dropHours, dropMaterial, editHours, editMaterial, editingHours, editingMaterial, hourColumns, hoursForm, hoursPreview, kindOptions, loggedMinutes, materialColumns, materialForm, plannedHours, plannedOptions, plannedPick, stepOptions, stepTitle, whoOptions, workOrder } = useWorkOrderEditorContext()
+const { bookHours, bookMaterial, bookTab, booking, bookingTyped, canPlan, canPrice, cancelHours, cancelMaterial, dropHours, dropMaterial, editHours, editMaterial, editingHours, editingMaterial, hourColumns, hoursForm, hoursPreview, kindOptions, loggedMinutes, materialColumns, materialForm, plannedHours, plannedOptions, plannedPick, stepOptions, stepTitle, whoOptions, workOrder } = useWorkOrderEditorContext()
+
+const summary = computed(() => {
+  const lines = workOrder.value?.materials.length ?? 0
+  const parts = [loggedMinutes.value > 0 ? `${formatMinutes(loggedMinutes.value)} geboekt` : '', lines > 0 ? `${String(lines)} ${lines === 1 ? 'materiaalregel' : 'materiaalregels'}` : '']
+  return parts.filter((part) => part !== '').join(', ') || 'Nog niets geboekt'
+})
 </script>
 
 <template>
   <template v-if="workOrder">
-    <UiCard title="Uren en materiaalverbruik">
+    <UiFoldCard
+      part="uren"
+      title="Uren en materiaalverbruik"
+      :summary="summary"
+      :changed="bookingTyped"
+      :error="booking.error.value !== null"
+      right="werkorders.bewerken"
+    >
       <p class="wo-lead">
         Boek per dag de gewerkte uren en het materiaal dat je hebt verbruikt of retour neemt.
       </p>
@@ -393,6 +408,6 @@ const { bookHours, bookMaterial, bookTab, booking, canPlan, canPrice, cancelHour
       >
         {{ booking.error.value }}
       </UiAlert>
-    </UiCard>
+    </UiFoldCard>
   </template>
 </template>

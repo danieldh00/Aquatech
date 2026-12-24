@@ -39,6 +39,12 @@ async function menu(wrapper: VueWrapper, text: string): Promise<void> {
   await click(wrapper, text)
 }
 
+/** The card Planning shows its form after Bewerken. */
+async function editPlanning(wrapper: VueWrapper): Promise<void> {
+  await wrapper.get('button[aria-label="Planning bewerken"]').trigger('click')
+}
+const plannedDate = (wrapper: VueWrapper) => wrapper.get<HTMLInputElement>('#planning input[type="date"]')
+
 const statusOf = (wrapper: VueWrapper) => wrapper.get<HTMLSelectElement>('select[aria-label="Status"]')
 const instructions = (wrapper: VueWrapper) => wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Werkinstructies"]')
 
@@ -101,7 +107,8 @@ describe('typed input on a work order', () => {
     const server = workOrderServer()
     const calls = serve({ ...server.routes, [`POST ${one}/share`]: () => server.save({ share: SHARE }) })
     const wrapper = await mountView()
-    await wrapper.get('input[type="date"]').setValue('2026-12-21')
+    await editPlanning(wrapper)
+    await plannedDate(wrapper).setValue('2026-12-21')
     await instructions(wrapper).setValue('Sleutel bij de buren.')
     await click(wrapper, 'Link maken')
     expect(calls.filter((call) => call.method !== 'GET').map((call) => `${call.method} ${call.path}`)).toEqual([`PUT ${one}`, `POST ${one}/share`])
@@ -119,24 +126,26 @@ describe('typed input on a work order', () => {
     const calls = serve({ ...server.routes, [`PUT ${one}`]: (call) => new Promise((resolve) => { finish = () => { resolve(server.save(call.body as Record<string, unknown>)) } }) })
     const wrapper = await mountView()
     await wrapper.get('input[type="checkbox"]').setValue(true)
-    await wrapper.get('input[type="date"]').setValue('2026-12-21')
+    await editPlanning(wrapper)
+    await plannedDate(wrapper).setValue('2026-12-21')
     await click(wrapper, 'Link maken')
     expect(calls.some((call) => call.method === 'POST')).toBe(false)
     expect(wrapper.get('.wo-appt-box').text()).toContain('Er wordt nog opgeslagen')
     finish()
     await flushPromises()
-    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('2026-12-21')
+    expect(plannedDate(wrapper).element.value).toBe('2026-12-21')
   })
 
   it('makes no link when saving fails, and says why', async () => {
     const server = workOrderServer()
     const calls = serve({ ...server.routes, [`PUT ${one}`]: () => new Response(JSON.stringify({ message: 'Deze werkorder is intussen door iemand anders gewijzigd.', code: 'conflict' }), { status: 409 }) })
     const wrapper = await mountView()
-    await wrapper.get('input[type="date"]').setValue('2026-12-21')
+    await editPlanning(wrapper)
+    await plannedDate(wrapper).setValue('2026-12-21')
     await click(wrapper, 'Link maken')
     expect(calls.some((call) => call.method === 'POST')).toBe(false)
     expect(wrapper.get('.wo-appt-box').text()).toContain('Je wijzigingen zijn niet opgeslagen')
-    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('2026-12-21')
+    expect(plannedDate(wrapper).element.value).toBe('2026-12-21')
   })
 
   it('writes the mail again when the planning changed after it was made', async () => {
@@ -148,7 +157,8 @@ describe('typed input on a work order', () => {
     })
     const wrapper = await mountView()
     await click(wrapper, 'Afspraak naar de klant')
-    await wrapper.get('input[type="date"]').setValue('2026-12-21')
+    await editPlanning(wrapper)
+    await plannedDate(wrapper).setValue('2026-12-21')
     await wrapper.get('.wo-appt-box form').trigger('submit')
     await flushPromises()
     expect(calls.some((call) => call.path.endsWith('/send'))).toBe(false)

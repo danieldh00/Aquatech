@@ -69,6 +69,15 @@ import { saveFile } from '@/utils/save-file'
  * from; when someone else saved in between the server answers 409 and the screen asks to reload.
  */
 
+/** The part of the screen each saved field stands in. */
+const FIELD_PARTS: readonly (readonly [string, string])[] = [
+  ['customer', 'klant'], ['customer_id', 'klant'],
+  ['title', 'planning'], ['planned_date', 'planning'], ['start_time', 'planning'], ['end_time', 'planning'], ['days', 'planning'], ['assignee_id', 'planning'], ['crew', 'planning'],
+  ['instructions', 'werkinstructies'], ['site_notes', 'locatie'], ['internal_note', 'notitie'],
+  ['data.steps', 'werkstappen'], ['data.materials', 'materialen'], ['data.posts', 'materialen'], ['data.crew_days', 'ploeg'],
+  ['data.other_costs', 'kosten'], ['data.report', 'oplevering'], ['data.workshop_hours', 'tijd'],
+]
+
 /** All state and actions of the work order screen: load, save with revision, planning, steps, material, stock, bookings and dialogs. */
 export function useWorkOrderEditor() {
   const route = useRoute()
@@ -297,13 +306,36 @@ export function useWorkOrderEditor() {
   const crewList = ref<CrewMember[]>([])
   /** Time in the workshop in hundredths of an hour; null = not filled in (Melding: TAK-0417). */
   const workshopHours = ref<number | null>(null)
-  /** What Opslaan saves, for the question before leaving; ticking a step saves the steps and materials on its own. */
-  const typedDetails = useDirtyBlock('Werkorder', () => [form, customerId.value, reportForm, otherCostList.value, postList.value, crewList.value, workshopHours.value])
-  const typedPlan = useDirtyBlock('Werkorder', () => [stepList.value, materialList.value])
-  function markClean(): void {
-    typedDetails.markClean()
-    typedPlan.markClean()
+  /**
+   * What Opslaan saves, for the question before leaving and the mark on a closed part (the key is that part);
+   * ticking a step saves the steps and materials on its own.
+   */
+  const typed = {
+    status: useDirtyBlock('Werkorder', () => form.status),
+    klant: useDirtyBlock('Werkorder', () => [customerId.value, form.customerName, form.customerContact, form.customerEmail, form.customerAddress, form.customerPhone]),
+    planning: useDirtyBlock('Werkorder', () => [form.title, form.plannedDate, form.startTime, form.endTime, form.days, form.assigneeId, form.crew]),
+    werkinstructies: useDirtyBlock('Werkorder', () => form.instructions),
+    locatie: useDirtyBlock('Werkorder', () => form.siteNotes),
+    notitie: useDirtyBlock('Werkorder', () => form.internalNote),
+    werkstappen: useDirtyBlock('Werkorder', () => stepList.value),
+    materialen: useDirtyBlock('Werkorder', () => materialList.value),
+    posten: useDirtyBlock('Werkorder', () => postList.value),
+    ploeg: useDirtyBlock('Werkorder', () => crewList.value),
+    kosten: useDirtyBlock('Werkorder', () => otherCostList.value),
+    oplevering: useDirtyBlock('Werkorder', () => reportForm),
+    tijd: useDirtyBlock('Werkorder', () => workshopHours.value),
   }
+  function markClean(): void {
+    for (const block of Object.values(typed)) block.markClean()
+  }
+  /** Whether something was typed since the last load or save. */
+  const changed = computed(() => Object.values(typed).some((block) => block.dirty.value))
+
+  /** The open lines of the screen; the cards Klant en adres and Planning show their form only while they are edited. */
+  const openParts = reactive(new Set<string>(window.location.hash === '' ? [] : [window.location.hash.slice(1)]))
+  const editing = reactive({ klant: false, planning: false })
+  /** Meerwerk lines this user has to judge. */
+  const extrasWaiting = ref(0)
   /** "Geen materiaal", Prefab and the time in the workshop are for the Beheerder only. */
   const canTickPost = can('beheer')
   const PHASES = [
@@ -327,11 +359,12 @@ export function useWorkOrderEditor() {
     stepList.value = stepList.value.filter((step) => step.id !== stepId)
   }
 
-  /** The fields of the plan that hold a text that is no number (WorkOrderNumber keeps this); saving waits for them. */
-  const unreadableFields = reactive(new Set<string>())
+  /** The fields of the plan that hold a text that is no number, with their part (WorkOrderNumber keeps this); saving waits for them. */
+  const unreadableFields = reactive(new Map<string, string>())
 
   function hasUnreadable(): boolean {
     if (unreadableFields.size === 0) return false
+    for (const part of unreadableFields.values()) openParts.add(part)
     saving.error.value = 'Niet opgeslagen: verbeter eerst het getal dat niet te lezen is.'
     return true
   }
@@ -369,23 +402,79 @@ export function useWorkOrderEditor() {
     return (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? current.status : 'open'
   }
 
-  /** Whether something was typed since the last load or save. */
-  function isChanged(): boolean {
-    return typedDetails.dirty.value || typedPlan.dirty.value
+  /** The part a refused field (422) stands in. */
+  function partOf(field: string): string | undefined {
+    return FIELD_PARTS.find(([prefix]) => field === prefix || field.startsWith(`${prefix}.`))?.[1]
+  }
+  const wrongParts = computed(() => new Set([...unreadableFields.values(), ...Object.keys(saving.fieldErrors.value).map(partOf)]))
+
+  /** Whether a part holds input that Opslaan still has to save. */
+  function isChangedPart(part: string): boolean {
+    return typed[part as keyof typeof typed].dirty.value
+  }
+
+  /** Whether a part holds a field that stops saving. */
+  function isWrongPart(part: string): boolean {
+    return wrongParts.value.has(part)
+  }
+
+  /** Opens every part with a field the server refused, so its message is in view. */
+  function openWrongParts(): void {
+    for (const part of wrongParts.value) {
+      if (part === 'klant' || part === 'planning') editing[part] = true
+      else if (part !== undefined) openParts.add(part)
+    }
+  }
+
+  function fillCustomer(current: WorkOrder): void {
+    form.customerName = current.customer.name ?? ''
+    form.customerContact = current.customer.contact ?? ''
+    form.customerEmail = current.customer.email ?? ''
+    customerId.value = current.customer_id
+    form.customerAddress = current.customer.address ?? current.address ?? ''
+    form.customerPhone = current.customer.phone ?? ''
+    editing.klant = false
+  }
+
+  function fillPlanning(current: WorkOrder): void {
+    form.title = current.title
+    form.plannedDate = current.planned_date ?? ''
+    form.startTime = current.start_time ?? ''
+    form.endTime = current.end_time ?? ''
+    form.days = String(current.days)
+    form.assigneeId = current.assignee_id ?? ''
+    form.crew = current.crew ?? ''
+    editing.planning = false
+  }
+
+  /** Annuleren in Klant en adres or Planning: only that card goes back to what was saved. */
+  function cancelEdit(part: 'klant' | 'planning'): void {
+    if (workOrder.value === null) return
+    if (part === 'klant') {
+      fillCustomer(workOrder.value)
+      customerSearch.value = ''
+      postcode.value = ''
+      houseNumber.value = ''
+      suffix.value = ''
+    } else {
+      fillPlanning(workOrder.value)
+    }
+    typed[part].markClean()
   }
 
   function fill(current: WorkOrder, remember = true, keepInput = false): void {
     // A tick or a booking can move the status on ("Bezig"); the form follows unless the user chose another one himself.
     const statusUntouched = workOrder.value !== null && form.status === shownStatus(workOrder.value)
-    const detailsUntouched = !typedDetails.dirty.value
     workOrder.value = current
     offlineSince.value = null
     if (remember && userId() !== '') rememberWorkOrder(userId(), current)
     // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
     if (keepInput) {
-      if (statusUntouched) form.status = shownStatus(current)
-      // The status that moved on is not something the user typed.
-      if (detailsUntouched) typedDetails.markClean()
+      if (statusUntouched) {
+        form.status = shownStatus(current)
+        // The status that moved on is not something the user typed.
+        typed.status.markClean()
+      }
       return
     }
     stepList.value = current.data.steps.map((step) => ({ ...step }))
@@ -394,20 +483,9 @@ export function useWorkOrderEditor() {
     workshopHours.value = current.data.workshop_hours === null ? null : Math.round(current.data.workshop_hours * 100)
     materialList.value = current.data.materials.map((material) => ({ ...material }))
     otherCostList.value = current.data.other_costs.map((cost) => ({ ...cost }))
-    form.title = current.title
-    form.customerName = current.customer.name ?? ''
-    form.customerContact = current.customer.contact ?? ''
-    form.customerEmail = current.customer.email ?? ''
-    customerId.value = current.customer_id
-    form.customerAddress = current.customer.address ?? current.address ?? ''
-    form.customerPhone = current.customer.phone ?? ''
+    fillCustomer(current)
+    fillPlanning(current)
     form.status = shownStatus(current)
-    form.plannedDate = current.planned_date ?? ''
-    form.startTime = current.start_time ?? ''
-    form.endTime = current.end_time ?? ''
-    form.days = String(current.days)
-    form.assigneeId = current.assignee_id ?? ''
-    form.crew = current.crew ?? ''
     form.instructions = current.instructions ?? ''
     form.siteNotes = current.site_notes ?? ''
     form.internalNote = current.internal_note ?? ''
@@ -517,7 +595,7 @@ export function useWorkOrderEditor() {
     if (result.sent === 0 || isNew.value) return
     const current = workOrder.value
     // What is typed and not yet saved stays; without that the whole work order is read again.
-    if (current !== null && (isChanged() || unreadableFields.size > 0)) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
+    if (current !== null && (changed.value || unreadableFields.size > 0)) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
     else await load()
   }
 
@@ -541,6 +619,7 @@ export function useWorkOrderEditor() {
   })
   watch(id, () => {
     saved.value = null
+    openParts.clear()
     void load()
   })
 
@@ -595,6 +674,7 @@ export function useWorkOrderEditor() {
       void loadStock(current.id)
     })
     if (done) saved.value = 'Opgeslagen.'
+    else openWrongParts()
   }
 
   /**
@@ -603,7 +683,7 @@ export function useWorkOrderEditor() {
    */
   async function saveTyped(): Promise<string | null> {
     if (hasUnreadable()) return saving.error.value
-    if (!isChanged()) return null
+    if (!changed.value) return null
     // A save that is still running would make this one do nothing.
     if (saving.busy.value) return 'Er wordt nog opgeslagen. Probeer het zo opnieuw.'
     await save()
@@ -619,7 +699,8 @@ export function useWorkOrderEditor() {
       // The lists are what was just saved (cleaned by the server); the revision always belongs to them.
       stepList.value = saved.data.steps.map((step) => ({ ...step }))
       materialList.value = saved.data.materials.map((material) => ({ ...material }))
-      typedPlan.markClean()
+      typed.werkstappen.markClean()
+      typed.materialen.markClean()
     })
   }
 
@@ -863,9 +944,20 @@ export function useWorkOrderEditor() {
     return `Materiaal ${workOrderDate(booking.input.used_on)} · ${formatHundredths(booking.input.quantity_hundredths)} × ${booking.input.code || booking.input.description || ''}`
   }
 
+  /** A booking that was typed but not booked: every field that starts empty. */
+  const bookingTyped = computed(() => editingHours.value !== null || editingMaterial.value !== null
+    || [hoursForm.start, hoursForm.end, hoursForm.minutes, hoursForm.stepId, hoursForm.note, hoursForm.userId, materialForm.code, materialForm.description, materialForm.quantity, materialForm.price].some((text) => text !== ''))
+
   const isConflict = computed(() => saving.error.value !== null && saving.error.value.includes('gewijzigd'))
 
   return {
+    changed,
+    openParts,
+    editing,
+    cancelEdit,
+    extrasWaiting,
+    isChangedPart,
+    isWrongPart,
     postList,
     crewList,
     canTickPost,
@@ -989,6 +1081,7 @@ export function useWorkOrderEditor() {
     remove,
     offlineText,
     describe,
+    bookingTyped,
     isConflict,
   }
 }

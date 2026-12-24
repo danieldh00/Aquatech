@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { mockApi } from './support/api-mock'
+import { openPart } from './support/work-order'
 
 /**
  * Offline working on a work order (ADR 0082): an hours booking without a connection waits in the queue and goes out
@@ -24,6 +25,7 @@ test('an hours booking without connection waits and is sent with the same client
   })
 
   await page.goto(`./werkorders/${id}`)
+  await openPart(page, 'Uren en materiaalverbruik')
   await page.getByLabel('Of aantal uren').fill('2')
   await page.getByRole('button', { name: 'Uren boeken' }).click()
   await expect(page.getByText('Wacht op verbinding')).toBeVisible()
@@ -40,10 +42,10 @@ test('an hours booking without connection waits and is sent with the same client
 test('a work order opened before shows its offline copy without connection', async ({ page }) => {
   await mockApi(page)
   await page.goto(`./werkorders/${id}`)
-  await expect(page.getByRole('heading', { name: 'Werkorder WO-2026-0001' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Aanleg beregening achtertuin/, level: 1 })).toBeVisible()
 
   await page.route((url) => url.pathname.endsWith(`/api/workorders/${id}`), (route) => route.abort('internetdisconnected'))
   await page.reload()
   await expect(page.getByText(/Geen verbinding: je ziet de versie van/)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Werkorder WO-2026-0001' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Aanleg beregening achtertuin/, level: 1 })).toBeVisible()
 })

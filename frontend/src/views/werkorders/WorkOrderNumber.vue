@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
 
+import { FOLD_PART } from '@/components/ui/fold-parts'
 import UiInput from '@/components/ui/UiInput.vue'
 import { centsToInput, numberToInput } from '@/utils/money'
 import { inputToHundredths } from '@/utils/number-input'
@@ -16,6 +17,7 @@ const props = defineProps<{ modelValue: number | null; money?: boolean; nullable
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
 
 const { unreadableFields } = useWorkOrderEditorContext()
+const part = inject(FOLD_PART, '')
 const key = useId()
 const errorId = `${key}-error`
 
@@ -39,7 +41,7 @@ watch(() => props.modelValue, (value) => {
 })
 
 watch(invalid, (wrong) => {
-  if (wrong) unreadableFields.add(key)
+  if (wrong) unreadableFields.set(key, part)
   else unreadableFields.delete(key)
 })
 onBeforeUnmount(() => unreadableFields.delete(key))
