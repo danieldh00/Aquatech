@@ -16,7 +16,7 @@ import { searchPreview, seoAdvice, type ArticleSeoInput } from './article-seo'
  * What can be better for search engines on this article, an example of the search result, and the proposal of the AI next to
  * the values in the form (Melding: TAK-0463). It changes nothing itself: `take` asks the form to fill one field.
  */
-const props = defineProps<{ input: ArticleSeoInput; keywords: string; suggestion: SeoSuggestion | null; busy: boolean; error: string | null }>()
+const props = defineProps<{ input: ArticleSeoInput; keywords: string; suggestion: SeoSuggestion | null; saves: number; busy: boolean; error: string | null }>()
 const emit = defineEmits<{ suggest: []; take: [field: SeoTake, text: string] }>()
 
 const MAX_KEYWORDS = 500
@@ -24,6 +24,8 @@ const advice = computed(() => seoAdvice(props.input))
 const preview = computed(() => searchPreview(props.input))
 const taken = ref<SeoTake[]>([])
 watch(() => props.suggestion, () => { taken.value = [] })
+// What was taken over is saved now; only the product text is saved on another card.
+watch(() => props.saves, () => { taken.value = taken.value.filter((field) => field === 'text') })
 
 /** The keywords in the form with the new words after them, as far as they fit. */
 function merged(added: readonly string[]): string {
@@ -95,7 +97,7 @@ function take(field: SeoTake, text: string): void {
   >
     <h4>Voorstel van AI</h4>
     <p v-if="proposals.length === 0">
-      Geen beter voorstel gevonden met de gegevens van dit artikel.
+      Geen ander voorstel dan wat er nu staat.
     </p>
     <div
       v-for="row in proposals"

@@ -58,7 +58,9 @@ const status = computed(() => {
   if (part.value === null) return { text: 'Standaardpagina', error: false }
   return { text: part.value.has_draft ? 'Concept opgeslagen' : 'Alles staat live', error: false }
 })
-const partText = computed(() => (part.value === null ? 'Nog niet aangepast: de shop toont de standaardtekst' : `${partStatus(part.value).text}${part.value.has_draft ? '. Er zijn wijzigingen die nog niet live staan.' : ''}`))
+/** A page someone made here: the shop has no standard content for it. */
+const isOwnPage = computed(() => props.slug !== null && props.slug !== 'over-ons' && props.slug !== TEMPLATE_SLUG && view.value.defaults.legal[props.slug] === undefined)
+const partText = computed(() => (part.value === null ? 'Nog niet aangepast: de shop toont de standaardtekst' : `${partStatus({ ...part.value, isNew: isOwnPage.value }).text}${part.value.has_draft ? '. Er zijn wijzigingen die nog niet live staan.' : ''}`))
 
 function fail(message: string): void {
   failure.value = message

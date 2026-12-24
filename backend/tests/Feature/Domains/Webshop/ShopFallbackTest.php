@@ -111,6 +111,10 @@ final class ShopFallbackTest extends TestCase
         $this->fallback('/afrekenen')->assertStatus(302)->assertHeader('Location', 'afrekenen/');
         $this->fallback('/planner?account=1')->assertStatus(302)->assertHeader('Location', 'planner/');
         $this->send('GET', '/product/sproeier?pak=1')->assertStatus(302)->assertHeader('Location', 'sproeier/?pak=1');
+        $this->send('GET', '/beregening')->assertStatus(302)->assertHeader('Location', 'beregening/');
+        $this->send('GET', '/beregening/rhenen')->assertStatus(302)->assertHeader('Location', 'rhenen/');
+        // An old link to a plan still opens the planner.
+        $this->send('GET', '/beregening/?plan=1')->assertStatus(302)->assertHeader('Location', '../app/beregening/?plan=1');
         $this->send('GET', '/groep/beregening')->assertStatus(302)->assertHeader('Location', 'beregening/');
         // A segment that looks like an address of its own stays below the shop (Melding: TAK-0392).
         $this->fallback('/product/http:example.org')->assertStatus(302)->assertHeader('Location', './http:example.org/');

@@ -135,6 +135,7 @@ describe('ArticleShopTerms', () => {
     const calls = stubFetch({
       [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms({ brand: 'Hunter', seo_title: '', seo_description: 'Eigen zin.', keywords: 'sproeier' })],
       [`POST /api/webshop/articles/${articleId}/seo-suggestion`]: [200, { keywords: 'sproeier, sprinkler', added: ['sprinkler'], seo_title: 'Nieuwe titel', seo_description: 'Nieuwe zin.', brand: 'Hunter', product_text: 'Een producttekst.' }],
+      [`PUT /api/webshop/articles/${articleId}/terms`]: [200, terms({ brand: 'Hunter', seo_title: 'Nieuwe titel', seo_description: 'Eigen zin.', keywords: 'sproeier, sprinkler' })],
     })
     const wrapper = mount(ArticleShopTerms, { props: { articleId, name: 'Sproeier', description: '', hasImage: true }, attachTo: document.body })
     await flushPromises()
@@ -155,6 +156,12 @@ describe('ArticleShopTerms', () => {
     await wrapper.get('[aria-label="Producttekst overnemen"]').trigger('click')
     expect(wrapper.emitted('text')).toEqual([['Een producttekst.']])
     expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(0)
+    expect(wrapper.text()).toContain('Overgenomen. Nog niet opgeslagen.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    // Saved now, so the note is gone; the product text belongs to another card.
+    expect(wrapper.text()).not.toContain('Overgenomen. Nog niet opgeslagen.')
+    expect(wrapper.text()).toContain('Overgenomen in "Webshoptekst en weergave".')
   })
 
   it('shows a main product only the part for search engines and keeps its other terms', async () => {

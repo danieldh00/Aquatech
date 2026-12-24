@@ -184,6 +184,7 @@ async function save(): Promise<void> {
   })
   if (!ok || result.saved === null) return
   fill(result.saved)
+  saves.value += 1
   notice.value = 'De webshopinstellingen zijn opgeslagen.'
 }
 
@@ -191,6 +192,8 @@ const seoInput = computed<ArticleSeoInput>(() => ({
   name: props.name, brand: brand.value, seoTitle: seoTitle.value, seoDescription: seoDescription.value, description: props.description,
   hasImage: props.hasImage, brandNames: props.brandNames, inherited: loaded.value?.inherited ?? null,
 }))
+/** How often this card was saved, so the panel stops saying that a taken over proposal is not saved yet. */
+const saves = ref(0)
 const adviceCount = computed(() => seoAdvice(seoInput.value).length)
 /** Asks the AI for a proposal; it stands next to the fields and changes nothing until "Overnemen". */
 async function suggest(): Promise<void> {
@@ -336,6 +339,7 @@ function clearPromo(): void {
         :input="seoInput"
         :keywords="keywords"
         :suggestion="suggestion"
+        :saves="saves"
         :busy="suggesting.busy.value"
         :error="suggesting.error.value"
         @suggest="suggest"

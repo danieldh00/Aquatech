@@ -375,6 +375,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .cms-image figcaption { margin-top: 6px; color: var(--at-muted); font-size: 0.9rem; }
 .cms-products h2 { margin-top: 0; }
 .cms-products a, .cms-cta a.button { text-decoration: none; }
+.cms-page .cms-cta a.button { color: var(--at-white); }
 .cms-faq h2 { margin-top: 0; }
 .cms-faq details { border: 1px solid var(--at-line); border-radius: 8px; padding: 10px 14px; margin: 0 0 8px; }
 .cms-faq summary { cursor: pointer; font-weight: 600; color: var(--at-shop-navy); }
