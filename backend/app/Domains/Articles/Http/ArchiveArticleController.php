@@ -15,7 +15,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Archives an article; an article group takes its sub-articles along. A part of an active composed product stays: without
  * it that product could not be made any more (Melding: TAK-0373). The check and the update run under the
- * lock of the compositions, so a composition that is saved meanwhile is seen (Melding: TAK-0455).
+ * lock of the compositions, so a composition that is saved meanwhile is seen (Melding: TAK-0455). An article that
+ * is already archived stays as it is: a restore brings back the sub-articles with the archive time of their group (Melding: TAK-0459).
  */
 final class ArchiveArticleController
 {
@@ -23,8 +24,13 @@ final class ArchiveArticleController
     {
         /** @var User $actor */
         $actor = $request->user();
-        DB::transaction(static function () use ($article, $compositions): void {
+        $archived = DB::transaction(static function () use ($article, $compositions): bool {
             $compositions->lock();
+            // Read again: another session can have archived it while this one waited.
+            $article->refresh();
+            if ($article->archived_at !== null) {
+                return false;
+            }
             $now = now();
             $ids = [$article->id];
             if ($article->is_group) {
@@ -41,8 +47,12 @@ final class ArchiveArticleController
             if ($article->is_group) {
                 Article::query()->where('group_id', $article->id)->whereNull('archived_at')->update(['archived_at' => $now]);
             }
+
+            return true;
         });
-        $audit->record('articles.archived', $actor->id, ['article' => $article->code]);
+        if ($archived) {
+            $audit->record('articles.archived', $actor->id, ['article' => $article->code]);
+        }
 
         return $response->make($article);
     }

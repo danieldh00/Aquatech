@@ -146,6 +146,44 @@ test.describe('on a wide screen', () => {
     await expect(shop.locator('main')).toBeVisible()
     await expect(shop.locator('[data-block], [contenteditable], .edit-bar')).toHaveCount(0)
   })
+
+  // The dialog swallows one Escape; at a second one in a row the browser closes it by itself (Melding: TAK-0460).
+  test('the question about a change by someone else comes back after Escape twice', async ({ page }) => {
+    const { saves, shop, panel } = await openEditor(page)
+    await page.route((url) => url.pathname.endsWith('/api/webshop/content/home'), (route) => route.fulfill({ status: 409, json: { code: 'changed_elsewhere', message: 'Intussen aangepast.' } }))
+    const question = page.getByRole('dialog', { name: 'Iemand anders heeft deze pagina aangepast' })
+    const closeByBrowser = async () => {
+      await expect(question).toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      await expect(question).toBeHidden()
+    }
+    await shop.locator('[data-text="title"]').first().click()
+    await panel.getByLabel('Kop').fill('Water in de tuin')
+    await closeByBrowser()
+    await panel.getByLabel('Kop').fill('Water in elke tuin')
+    await closeByBrowser()
+    await page.getByRole('button', { name: 'Publiceren' }).click()
+    await expect(question).toBeVisible()
+    // Every save names the version this screen knows, so none of them goes over the other version.
+    expect(saves).toHaveLength(3)
+    for (const save of saves) expect(save).toHaveProperty('seen', null)
+  })
+
+  test('a new page can be made after Escape twice', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('./beheer/webshop/inhoud')
+    await page.getByRole('tab', { name: 'Pagina\'s' }).click()
+    const button = page.getByRole('button', { name: '+ Nieuw artikel' })
+    const dialog = page.getByRole('dialog', { name: 'Nieuwe pagina: artikel' })
+    await button.click()
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await button.click()
+    await expect(dialog).toBeVisible()
+  })
 })
 
 test.describe('on a phone', () => {

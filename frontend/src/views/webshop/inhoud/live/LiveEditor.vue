@@ -473,10 +473,12 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
+    <!-- Closed by the browser itself (Escape twice): the next save asks again. -->
     <UiDialog
       v-if="draft.conflict.value"
       open
       title="Iemand anders heeft deze pagina aangepast"
+      @update:open="draft.conflict.value = false"
     >
       <p>Terwijl jij bezig was, is er een nieuwere versie opgeslagen. Welke versie wil je houden?</p>
       <template #actions>

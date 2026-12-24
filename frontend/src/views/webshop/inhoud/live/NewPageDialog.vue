@@ -20,6 +20,13 @@ const typedSlug = ref<string | null>(null)
 const slug = computed(() => typedSlug.value ?? title.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' en ').replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, ''))
 const error = ref<string | null>(null)
 const busy = ref(false)
+const open = ref(true)
+
+/** The browser closed the dialog itself (Escape twice). A page that is being made still opens; when that fails, the dialog comes back. */
+function closed(): void {
+  open.value = false
+  if (!busy.value) emit('close')
+}
 
 async function make(): Promise<void> {
   const name = slug.value.trim().toLowerCase()
@@ -34,6 +41,7 @@ async function make(): Promise<void> {
     emit('made', name, await savePage(name, pageForServer(fields), null))
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'De pagina kan niet worden gemaakt.'
+    open.value = true
   } finally {
     busy.value = false
   }
@@ -42,8 +50,9 @@ async function make(): Promise<void> {
 
 <template>
   <UiDialog
-    open
+    :open="open"
     :title="`Nieuwe pagina: ${PAGE_TYPE_LABELS[type].toLowerCase()}`"
+    @update:open="closed"
   >
     <form
       class="sc-form"
