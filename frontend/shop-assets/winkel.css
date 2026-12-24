@@ -1008,8 +1008,8 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .cms-look.space-ruim { padding: 56px 0; }
 /* Klein is always less than normal: without the space a section brings itself, and in a card without the usual distance. */
 .cms-look.space-klein > .wrap { padding-block: 0; }
-.cms-page > .cms-look.space-klein { padding: 0; margin-block: -12px; }
-.cms-page > * + .cms-look.space-klein { margin-top: 8px; }
+.cms-page > .cms-look.space-klein:not(.bg-wit, .bg-groen, .bg-navy) { padding: 0; margin-block: -12px; }
+.cms-page > * + .cms-look.space-klein:not(.bg-wit, .bg-groen, .bg-navy) { margin-top: 8px; }
 .cms-look:is(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim) > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .business, .planner-promo) { margin-top: 0; margin-bottom: 0; }
 .cms-page .home-hero, .cms-page .home-banners, .cms-page .home-quote, .cms-page .planner-promo { width: 100%; }
 .cms-page .home-hero a.button, .cms-page .home-banner, .cms-page .assortment-tile { text-decoration: none; }
@@ -1028,8 +1028,10 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .cms-space.size-extra { height: 160px; }
 @media (max-width: 800px) { .cms-space.size-ruim { height: 64px; } .cms-space.size-extra { height: 96px; } }
 .cms-page > * + .cms-space, .cms-page > * + .cms-look:has(> .cms-space) { margin-top: 0; }
-/* The last section keeps its distance from the footer, also with empty space after it. */
-.shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):is(:last-child, :has(+ .cms-space:last-child)) { margin-bottom: 48px; }
+/* The last section keeps its distance from the footer, also with empty space after it, or a block that this screen does not show. */
+.shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):is(:last-child, :has(+ .cms-space:last-child, + .cms-look:last-child > .cms-space)) { margin-bottom: 48px; }
+@media (max-width: 600px) { .shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):has(+ .hide-phone:last-child) { margin-bottom: 48px; } }
+@media (min-width: 601px) { .shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):has(+ .hide-pc:last-child) { margin-bottom: 48px; } }
 /* The second selector: a card with nothing to show does not leave an empty box. */
-@media (max-width: 600px) { .cms-look.hide-phone, .cms-page:has(> .hide-phone):not(:has(> :not(.hide-phone))) { display: none; } }
-@media (min-width: 601px) { .cms-look.hide-pc, .cms-page:has(> .hide-pc):not(:has(> :not(.hide-pc))) { display: none; } }
+@media (max-width: 600px) { .cms-look.hide-phone, .cms-page:has(> .hide-phone):not(:has(> :not(.hide-phone, .cms-space))) { display: none; } }
+@media (min-width: 601px) { .cms-look.hide-pc, .cms-page:has(> .hide-pc):not(:has(> :not(.hide-pc, .cms-space))) { display: none; } }

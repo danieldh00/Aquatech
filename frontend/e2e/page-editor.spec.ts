@@ -133,6 +133,10 @@ test.describe('on a wide screen', () => {
     await panel.getByRole('button', { name: 'Ruim', exact: true }).click()
     await expect.poll(gap).toBe(144)
     await expect.poll(() => saves.at(-1)?.blocks.at(-1)).toMatchObject({ type: 'space', size: 'ruim' })
+    // In the example hidden space takes no room, and the section above it still keeps its distance.
+    await panel.getByLabel('Tonen op pc').click()
+    await page.getByRole('button', { name: 'Voorbeeld' }).click()
+    await expect.poll(gap).toBe(48)
   })
 
   test('the example shows the page without the editor', async ({ page }) => {

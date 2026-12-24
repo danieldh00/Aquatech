@@ -97,7 +97,8 @@ final class BlockModels
     {
         foreach ($models as $index => $model) {
             // Only the editor still has blocks that are hidden everywhere; the shop skips them, so they never hold the title.
-            if (! self::isVisible($model)) {
+            // Empty space above a hero is no content: the hero still is the top of the page.
+            if (! self::isVisible($model) || ($model['type'] ?? null) === 'space') {
                 continue;
             }
             if (($model['type'] ?? null) === 'hero' && JsValue::truthy($model['title'] ?? null)) {

@@ -191,6 +191,14 @@ final class LivePageEditorTest extends TestCase
         $this->assertTrue($models[1]['main'] ?? false);
     }
 
+    public function test_empty_space_above_a_hero_does_not_give_the_page_a_second_title(): void
+    {
+        [$models, $titleInHero] = BlockModels::withTitle([['type' => 'space', 'size' => 'klein'], ['type' => 'hero', 'title' => 'Welkom']], true);
+
+        $this->assertTrue($titleInHero);
+        $this->assertTrue($models[1]['main'] ?? false);
+    }
+
     public function test_the_preview_draws_every_block_that_was_sent_and_stores_nothing(): void
     {
         $this->actingAs(User::factory()->admin()->create());
