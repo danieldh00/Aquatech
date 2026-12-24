@@ -7,6 +7,7 @@ titel: Beter vindbaar in Google en plaatspagina's
 - [artikelen.inzien] Elk artikel en elke artikelgroep laat zien wat er beter kan voor zoekmachines, met een voorbeeld van het zoekresultaat. "Voorstel van AI" doet nu ook een voorstel voor de titel, het merk en een ontbrekende productomschrijving; jij kiest wat je overneemt.
 - [artikelen.inzien] De titel, omschrijving en het merk voor zoekmachines die je bij een artikel invult, staan nu echt op de artikelpagina. Het merk staat ook in de productfeed.
 - Webshop: de prijsvelden in het filter van een categorie vallen niet meer buiten het kader.
+- Webshop: de tekst op de knop in het blok "Knop met tekst" is weer leesbaar.
 
 ## Changelog
 Shop: the price fields of the category filter stay inside their form. `CatalogueFeed` also carries brand and texts for search engines of a main product;
