@@ -13,6 +13,25 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.112.3',
+      date: '2026-12-24',
+      title: 'Pagina bewerken slaat na een gesloten vraag altijd zelf op',
+      items: [
+        { text: 'Pagina bewerken: ook wat je direct na het sluiten van de vraag over een andere versie typt, wordt nu vanzelf opgeslagen.', for: ['webshop.bewerken'] },
+      ],
+    },
+    {
+      version: '1.112.2',
+      date: '2026-12-24',
+      title: 'Vensters en archiveren werken weer zoals verwacht',
+      items: [
+        { text: 'Pagina bewerken: sluit je de vraag over een andere versie of het venster "Nieuwe pagina" met twee keer Escape, dan komt het daarna gewoon weer terug.', for: ['webshop.bewerken'] },
+        { text: 'Niet-opgeslagen wijzigingen: twee keer Escape op de vraag telt als "Blijven", en de vraag komt terug als je opnieuw weggaat.' },
+        { text: 'De vragen bij het wisselen van de soort offerte komen terug nadat je ze met twee keer Escape hebt gesloten.', for: ['offertes.bewerken'] },
+        { text: 'Een artikelgroep die al in het archief staat, verandert niet meer als je hem nog eens archiveert. Bij terugzetten komen de subartikelen weer mee.', for: ['artikelen.inzien'] },
+      ],
+    },
+    {
       version: '1.112.1',
       date: '2026-12-24',
       title: 'Meer grip op de ruimte op pagina\'s van de webshop',
