@@ -21,13 +21,17 @@ layout with the panel on the left from three mock-ups.
    Marks for the editor come from an injected context (`edit-context.ts`) that a visitor's page does not have.
 5. **Texts are typed on the page**; the block someone types in is not redrawn until it is left. Rich text still uses `execCommand`: the
    only way that keeps the browser's typing history, without a new dependency. The server cleans every value again.
-6. **Drafts save themselves** two seconds after the last change. `seen` holds the version the screen knows; a newer one of someone else gives 409
-   and a question, never a silent overwrite.
+6. **Drafts save themselves** two seconds after the last change. `seen` holds the version the screen knows (null = none is stored). Any other stored
+   version, also a page that was deleted or made in the meantime, gives 409 and a question, never a silent overwrite; publishing, discarding and going back
+   check it too. Leaving `seen` out means: save over it. The version is the time of the last change in seconds, so two saves in the same second count as one.
 7. **Take-over** (migration 0668): published, previous and, when it changes the start page, the draft. The part `site` keeps its old
    sections untouched, so the version before this one still works after going back. Without a stored `home` the shop uses the old
    sections of `site` (`HomeBlocks::shown`).
 
 ## Consequences
+- Once the start page is published as blocks, pictures that only the old sections in `site` still use can be deleted. Going back to the
+  app version before this one then shows those old sections without that picture.
+- Agreed terms and the check of the shipping page read the texts of the blocks (`ShopKnowledge::htmlOf`), without blocks that are hidden everywhere.
 - The golden comparisons with the old shop still hold; the tests turn the recorded sections into blocks first.
 - One deliberate difference: a page from Beheer with an article that has choices now loads the script for the choice list. The old shop forgot it, so the choice
   did not change the price there.

@@ -101,7 +101,7 @@ describe('usePageDraft', () => {
   })
 
   it('stops saving after a change by someone else until that is answered', async () => {
-    serve({ 'POST /api/webshop/content/preview': [200, preview(SHOWN)], 'PUT /api/webshop/content/home': [409, { error: 'changed_elsewhere', message: 'Iemand anders heeft deze pagina aangepast.' }] })
+    serve({ 'POST /api/webshop/content/preview': [200, preview(SHOWN)], 'PUT /api/webshop/content/home': [409, { code: 'changed_elsewhere', message: 'Iemand anders heeft deze pagina aangepast.' }] })
     const draft = start()
     const uid = draft.blocks.value[0]?.uid ?? 0
     draft.setField(uid, 'title', 'Van mij')
@@ -111,7 +111,7 @@ describe('usePageDraft', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(calls('PUT')).toHaveLength(1)
     await draft.overwrite()
-    expect(bodyOf(calls('PUT')[1])).toMatchObject({ seen: null })
+    expect(bodyOf(calls('PUT')[1])).not.toHaveProperty('seen')
   })
 
   it('keeps the text someone is typing on the page out of the answer of the shop until it is left', async () => {

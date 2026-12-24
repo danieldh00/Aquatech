@@ -18,6 +18,7 @@ return new class extends Migration
 
     public function up(): void
     {
+        // contract: this only widens the check; the version before this one never writes the key `home`.
         $this->allowKeys("'site', 'home', 'menu'");
         foreach (DB::table('shop_content')->where('key', 'site')->orderBy('id')->get() as $site) {
             if (DB::table('shop_content')->where('tenant_id', $site->tenant_id)->where('key', 'home')->exists()) {

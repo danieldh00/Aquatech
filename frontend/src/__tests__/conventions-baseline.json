@@ -2,12 +2,12 @@
   "indexKeys": {
     "src/components/AppHeader.vue": 1,
     "src/components/articles/DescriptionEditor.vue": 6,
+    "src/shop/components/BlockBody.vue": 5,
     "src/shop/components/DescriptionText.vue": 4,
     "src/shop/components/account/AccountQuotes.vue": 1,
     "src/shop/components/order/CheckoutForm.vue": 1,
     "src/shop/components/order/OrderDetail.vue": 4,
     "src/shop/components/order/OrderReturns.vue": 1,
-    "src/shop/pages/HomePage.vue": 4,
     "src/shop/pages/WholesalePage.vue": 1,
     "src/views/NieuwsView.vue": 2,
     "src/views/klantdossiers/KlantdossierView.vue": 4,

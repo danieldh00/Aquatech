@@ -129,23 +129,41 @@ final class ShopKnowledge
     }
 
     /**
-     * The whole text of a page as one piece of HTML: the text blocks and the questions with their answers, in order.
+     * The whole text of a page as one piece of HTML, in order: the text blocks, the questions with their answers and the
+     * texts of the other blocks that carry content (ADR 0177). Agreed terms and the policy checks read this, so it only
+     * holds what visitors can see: a block that is hidden everywhere is left out.
      *
      * @param  array<string, mixed>  $page
      */
     public static function htmlOf(array $page): string
     {
         $html = '';
-        foreach (self::blocksOf($page) as $block) {
-            if (($block['type'] ?? null) === 'text') {
-                $html .= JsValue::string($block['html'] ?? null);
-            }
-            foreach (($block['type'] ?? null) === 'faq' ? self::listOf($block['items'] ?? null) : [] as $item) {
-                $html .= '<h3>'.ShopLegalPages::escape(self::plainText(JsValue::text($item['question'] ?? null))).'</h3><p>'.JsValue::text($item['answer'] ?? null).'</p>';
-            }
+        foreach (BlockModels::visible(self::blocksOf($page)) as $block) {
+            $items = self::listOf($block['items'] ?? null);
+            $html .= match ($block['type'] ?? null) {
+                'text' => JsValue::string($block['html'] ?? null),
+                'faq' => implode('', array_map(static fn (array $item): string => '<h3>'.ShopLegalPages::escape(self::plainText(JsValue::text($item['question'] ?? null))).'</h3><p>'.JsValue::text($item['answer'] ?? null).'</p>', $items)),
+                'hero', 'split', 'quote' => self::titleAndText($block, 'h2'),
+                'columns', 'benefits' => implode('', array_map(static fn (array $item): string => self::titleAndText($item, 'h3'), $items)),
+                default => '',
+            };
         }
 
         return $html;
+    }
+
+    /**
+     * The plain title and text of a block or item as HTML; an empty one is left out.
+     *
+     * @param  array<string, mixed>  $fields
+     * @param  'h2'|'h3'  $heading
+     */
+    private static function titleAndText(array $fields, string $heading): string
+    {
+        $title = JsValue::text($fields['title'] ?? null);
+        $text = JsValue::text($fields['text'] ?? null);
+
+        return ($title === '' ? '' : "<{$heading}>".ShopLegalPages::escape($title)."</{$heading}>").($text === '' ? '' : '<p>'.ShopLegalPages::escape($text).'</p>');
     }
 
     /**

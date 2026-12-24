@@ -39,11 +39,19 @@ final class BlockModels
             return $blocks;
         }
 
-        return array_values(array_filter($blocks, static function (array $block): bool {
-            $look = self::map($block['look'] ?? null);
+        return array_values(array_filter($blocks, self::isVisible(...)));
+    }
 
-            return ($look['pc'] ?? true) !== false || ($look['phone'] ?? true) !== false;
-        }));
+    /**
+     * Whether visitors see the block on pc or on the phone.
+     *
+     * @param  array<string, mixed>  $block  A block or its model.
+     */
+    private static function isVisible(array $block): bool
+    {
+        $look = self::map($block['look'] ?? null);
+
+        return ($look['pc'] ?? true) !== false || ($look['phone'] ?? true) !== false;
     }
 
     /**
@@ -88,6 +96,10 @@ final class BlockModels
     public static function withTitle(array $models, bool $ownTitle): array
     {
         foreach ($models as $index => $model) {
+            // Only the editor still has blocks that are hidden everywhere; the shop skips them, so they never hold the title.
+            if (! self::isVisible($model)) {
+                continue;
+            }
             if (($model['type'] ?? null) === 'hero' && JsValue::truthy($model['title'] ?? null)) {
                 $models[$index]['main'] = true;
 

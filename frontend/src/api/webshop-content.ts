@@ -69,7 +69,7 @@ export type ContentView = z.infer<typeof viewSchema>
 const previewSchema = z.object({ component: z.enum(['home', 'cms']), model: looseObject })
 export type ContentPreview = z.infer<typeof previewSchema>
 
-const pickedProductSchema = z.object({ code: z.string(), name: z.string(), image: z.string(), price: z.number() })
+const pickedProductSchema = z.object({ code: z.string(), name: z.string(), image: z.string(), price_cents: z.int() })
 export type PickedProduct = z.infer<typeof pickedProductSchema>
 const pickedProductsSchema = z.object({ products: z.array(pickedProductSchema) })
 
@@ -91,8 +91,11 @@ export function saveSite(site: Record<string, unknown>, client: ApiClient = api)
   return client.request(`${BASE}/site`, { method: 'PUT', body: site, schema: viewSchema })
 }
 
-/** Saves the draft of the start page. `seen` is the version this screen knows: a newer one of someone else is refused (409). */
-export function saveHome(home: Record<string, unknown>, seen: string | null = null, client: ApiClient = api): Promise<ContentView> {
+/**
+ * Saves the draft of the start page. `seen` is the version this screen knows (null = none is stored yet): another one is
+ * refused (409, changed_elsewhere). Undefined saves over whatever is stored.
+ */
+export function saveHome(home: Record<string, unknown>, seen: string | null | undefined, client: ApiClient = api): Promise<ContentView> {
   return client.request(`${BASE}/home`, { method: 'PUT', body: { ...home, seen }, schema: viewSchema })
 }
 
@@ -101,7 +104,7 @@ export function saveMenu(roots: unknown[], client: ApiClient = api): Promise<Con
 }
 
 /** Saves the draft of a page; `seen` as in saveHome. */
-export function savePage(slug: string, page: Record<string, unknown>, seen: string | null = null, client: ApiClient = api): Promise<ContentView> {
+export function savePage(slug: string, page: Record<string, unknown>, seen: string | null | undefined, client: ApiClient = api): Promise<ContentView> {
   return client.request(`${BASE}/pages/${encodeURIComponent(slug)}`, { method: 'PUT', body: { ...page, seen }, schema: viewSchema })
 }
 
@@ -123,10 +126,10 @@ export async function fetchShopProducts(codes: readonly string[], client: ApiCli
 
 export type ContentAction = 'publish' | 'discard' | 'revert'
 
-/** Publish, discard or revert the shop data (`site`), the start page (`home`), the menu (`menu`) or a page (`page:<slug>`). */
-export function runContentAction(part: string, action: ContentAction, client: ApiClient = api): Promise<ContentView> {
+/** Publish, discard or revert the shop data (`site`), the start page (`home`), the menu (`menu`) or a page (`page:<slug>`); `seen` as in saveHome. */
+export function runContentAction(part: string, action: ContentAction, seen?: string | null, client: ApiClient = api): Promise<ContentView> {
   const path = part.startsWith('page:') ? `pages/${encodeURIComponent(part.slice(5))}` : part
-  return client.request(`${BASE}/${path}/${action}`, { method: 'POST', body: {}, schema: viewSchema })
+  return client.request(`${BASE}/${path}/${action}`, { method: 'POST', body: { seen }, schema: viewSchema })
 }
 
 export function deletePage(slug: string, client: ApiClient = api): Promise<ContentView> {

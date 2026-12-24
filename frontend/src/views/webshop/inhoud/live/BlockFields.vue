@@ -3,6 +3,8 @@ import { inject, useId } from 'vue'
 
 import UiButton from '@/components/ui/UiButton.vue'
 
+import { rowKey } from '@/utils/row-key'
+
 import CheckField from '../CheckField.vue'
 import ImagePicker from '../ImagePicker.vue'
 import TextField from '../TextField.vue'
@@ -28,7 +30,8 @@ const visible = (field: BlockField): boolean => !('when' in field) || field.when
 const nameOf = (item: Loose, one: string, index: number): string => asText(item.title) || asText(item.question) || asText(item.name) || `${one} ${String(index + 1)}`
 
 function setItems(key: string, change: (items: Loose[]) => void): void {
-  const items = copyOf(asItems(props.data[key]))
+  // The items themselves stay the same objects, so each keeps its row (rowKey) and stays open.
+  const items = [...asItems(props.data[key])]
   change(items)
   emit('change', pathOf(key), items)
 }
@@ -183,7 +186,7 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
         <span class="live-label">{{ field.label }}</span>
         <details
           v-for="(item, index) in asItems(data[field.key])"
-          :key="index"
+          :key="rowKey(item)"
           class="live-item"
           :open="open?.startsWith(`${field.key}.${String(index)}.`) || undefined"
         >

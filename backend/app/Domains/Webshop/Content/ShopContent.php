@@ -55,19 +55,18 @@ final class ShopContent
      * Saves a draft (new part or change); the published version stays as it is.
      *
      * @param  array<string, mixed>  $data  already cleaned
-     * @param  string|null  $seen  The `updated_at` the page editor last saw. It saves by itself while someone types, so it
-     *                             never overwrites what someone else saved in the meantime. Null = no check.
+     * @param  string|false|null  $seen  The `updated_at` that the page editor last saw, null = it knows of no stored version,
+     *                                   false = no check. The editor saves by itself, so it must never overwrite or
+     *                                   publish what someone else saved in the meantime.
      * @return bool Whether this starts a draft (none yet, or the draft of someone else), for the audit log.
      *
      * @throws ContentRefused
      */
-    public function saveDraft(string $key, array $data, ?string $userId, ?string $seen = null): bool
+    public function saveDraft(string $key, array $data, ?string $userId, string|false|null $seen = false): bool
     {
         return DB::transaction(function () use ($key, $data, $userId, $seen): bool {
             $item = $this->locked($key);
-            if ($item !== null && $seen !== null && $item->updated_at?->utc()->toIso8601String() !== $seen) {
-                throw ContentRefused::because('changed_elsewhere');
-            }
+            self::refuseNewer($item, $seen);
             $starts = $item === null || $item->draft === null || $item->updated_by !== $userId;
             if ($item === null) {
                 // A row lock would not stop a second new page: the count runs under the lock of this organisation (see locked()).
@@ -90,12 +89,15 @@ final class ShopContent
     /**
      * Makes the draft the published version; the published one becomes the previous version.
      *
+     * @param  string|false|null  $seen  As in saveDraft().
+     *
      * @throws ContentRefused
      */
-    public function publish(string $key, ?string $userId): void
+    public function publish(string $key, ?string $userId, string|false|null $seen = false): void
     {
-        DB::transaction(function () use ($key, $userId): void {
+        DB::transaction(function () use ($key, $userId, $seen): void {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
             if ($item === null || $item->draft === null) {
                 throw ContentRefused::because('no_draft');
             }
@@ -112,12 +114,15 @@ final class ShopContent
     /**
      * Throws the draft away; a part that was never published goes completely.
      *
+     * @param  string|false|null  $seen  As in saveDraft().
+     *
      * @throws ContentRefused
      */
-    public function discard(string $key, ?string $userId): void
+    public function discard(string $key, ?string $userId, string|false|null $seen = false): void
     {
-        DB::transaction(function () use ($key, $userId): void {
+        DB::transaction(function () use ($key, $userId, $seen): void {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
             if ($item === null) {
                 throw ContentRefused::because('not_found');
             }
@@ -135,12 +140,15 @@ final class ShopContent
     /**
      * Puts the previous published version back (the current one becomes the previous); a draft goes.
      *
+     * @param  string|false|null  $seen  As in saveDraft().
+     *
      * @throws ContentRefused
      */
-    public function revert(string $key, ?string $userId): void
+    public function revert(string $key, ?string $userId, string|false|null $seen = false): void
     {
-        DB::transaction(function () use ($key, $userId): void {
+        DB::transaction(function () use ($key, $userId, $seen): void {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
             if ($item === null || $item->previous === null) {
                 throw ContentRefused::because('no_previous');
             }
@@ -214,6 +222,18 @@ final class ShopContent
                     ->orWhereRaw('published::text like ?', ['%'.$needle.'%'])
                     ->orWhereRaw('previous::text like ?', ['%'.$needle.'%']);
             })->exists();
+    }
+
+    /**
+     * Refuses to go on when the stored part is not the version that the sender knows (also when it was deleted or made since).
+     *
+     * @throws ContentRefused
+     */
+    private static function refuseNewer(?ShopContentItem $item, string|false|null $seen): void
+    {
+        if ($seen !== false && $item?->updated_at?->utc()->toIso8601String() !== $seen) {
+            throw ContentRefused::because('changed_elsewhere');
+        }
     }
 
     /** The part, locked for this transaction, after the organisation lock that every write of the content takes. */

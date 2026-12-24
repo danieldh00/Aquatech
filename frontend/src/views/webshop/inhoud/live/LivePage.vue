@@ -129,7 +129,7 @@ const lineTop = computed(() => {
   const place = dropPlace.value
   if (place === null) return null
   const next = order.value[place]
-  const last = order.value.at(-1)
+  const last = order.value[order.value.length - 1]
   return next?.top ?? (last === undefined ? emptyTop.value : last.top + last.height)
 })
 

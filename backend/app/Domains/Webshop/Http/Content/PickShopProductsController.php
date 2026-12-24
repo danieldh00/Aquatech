@@ -32,7 +32,7 @@ final class PickShopProductsController
      *
      * @param  list<string>  $codes
      * @param  array<string, mixed>  $catalogue
-     * @return list<array{code: string, name: string, image: string, price: float}>
+     * @return list<array{code: string, name: string, image: string, price_cents: int}>
      */
     private static function chosen(array $codes, array $catalogue): array
     {
@@ -49,7 +49,7 @@ final class PickShopProductsController
 
     /**
      * @param  array<string, mixed>  $catalogue
-     * @return list<array{code: string, name: string, image: string, price: float}>
+     * @return list<array{code: string, name: string, image: string, price_cents: int}>
      */
     private static function search(string $query, array $catalogue): array
     {
@@ -74,12 +74,12 @@ final class PickShopProductsController
 
     /**
      * @param  array<string, mixed>  $product
-     * @return array{code: string, name: string, image: string, price: float}
+     * @return array{code: string, name: string, image: string, price_cents: int}
      */
     private static function row(array $product, string $code): array
     {
         $price = $product['priceIncl'] ?? null;
 
-        return ['code' => $code, 'name' => JsValue::string($product['name'] ?? null), 'image' => JsValue::text($product['image'] ?? null), 'price' => is_numeric($price) ? (float) $price : 0.0];
+        return ['code' => $code, 'name' => JsValue::string($product['name'] ?? null), 'image' => JsValue::text($product['image'] ?? null), 'price_cents' => is_numeric($price) ? (int) round((float) $price * 100) : 0];
     }
 }

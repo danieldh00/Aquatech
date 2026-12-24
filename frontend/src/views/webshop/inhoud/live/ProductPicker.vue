@@ -26,7 +26,7 @@ function remember(products: readonly PickedProduct[]): void {
 }
 
 /** The chosen codes with their article; a code the shop does not have (any more) stays visible to take it out. */
-const chosen = computed(() => props.modelValue.map((code) => known.value.get(code) ?? { code, name: 'Niet in de webshop', image: '', price: null }))
+const chosen = computed(() => props.modelValue.map((code) => known.value.get(code) ?? { code, name: 'Niet in de webshop', image: '', price_cents: null }))
 const full = computed(() => props.modelValue.length >= props.max)
 
 watch(() => props.modelValue.filter((code) => !known.value.has(code)).join(), async (missing) => {
@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
             class="live-no-photo"
           />
           <span class="live-product-name">{{ product.name }}<small>{{ product.code }}</small></span>
-          <b>{{ formatPrice(product.price) }}</b>
+          <b>{{ formatPrice(product.price_cents / 100) }}</b>
         </label>
       </li>
     </ul>

@@ -7,7 +7,7 @@ use RuntimeException;
 
 /**
  * A change to the webshop content that cannot be done (invalid input, limit reached, nothing to publish). Rendered with
- * its HTTP status, a machine code (`error`, as in the old app) and a Dutch message.
+ * its HTTP status, a machine code (`error` as in the old app, `code` as every refusal the app reads) and a Dutch message.
  */
 final class ContentRefused extends RuntimeException
 {
@@ -43,6 +43,6 @@ final class ContentRefused extends RuntimeException
 
     public function render(): JsonResponse
     {
-        return new JsonResponse(['message' => $this->getMessage(), 'error' => $this->reason], $this->status);
+        return new JsonResponse(['message' => $this->getMessage(), 'error' => $this->reason, 'code' => $this->reason], $this->status);
     }
 }

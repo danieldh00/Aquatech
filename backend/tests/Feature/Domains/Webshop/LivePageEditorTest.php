@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\Storefront\Models\BlockModels;
+use App\Domains\Webshop\Storefront\Models\ShopKnowledge;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Migrations\Migration;
@@ -81,8 +82,73 @@ final class LivePageEditorTest extends TestCase
         $this->travel(5)->seconds();
         $this->putJson(self::BASE.'/pages/advies', ['title' => 'Oud scherm', 'blocks' => [], 'seen' => $seen])->assertStatus(409)->assertJsonPath('error', 'changed_elsewhere');
         $this->getJson(self::BASE)->assertJsonPath('pages.0.draft.title', 'Van een ander');
-        // Without `seen` the sender knows and wants to overwrite.
-        $this->putJson(self::BASE.'/pages/advies', ['title' => 'Toch mijn tekst', 'blocks' => []])->assertOk()->assertJsonPath('pages.0.draft.title', 'Toch mijn tekst');
+        // Publishing, discarding and going back would also take the version of the other.
+        foreach (['publish', 'discard', 'revert'] as $action) {
+            $this->postJson(self::BASE.'/pages/advies/'.$action, ['seen' => $seen])->assertStatus(409)->assertJsonPath('code', 'changed_elsewhere');
+        }
+        // A screen that knows of no such page (null), such as a new page with the same name.
+        $this->putJson(self::BASE.'/pages/advies', ['title' => 'Nieuwe pagina', 'blocks' => [], 'seen' => null])->assertStatus(409);
+        $this->getJson(self::BASE)->assertJsonPath('pages.0.draft.title', 'Van een ander')->assertJsonPath('pages.0.published', null);
+
+        // Without `seen` the sender wants to overwrite.
+        $last = $this->putJson(self::BASE.'/pages/advies', ['title' => 'Toch mijn tekst', 'blocks' => []])->assertOk()->assertJsonPath('pages.0.draft.title', 'Toch mijn tekst')->json('pages.0.updated_at');
+        // A page that was deleted in the meantime does not come back by itself.
+        $this->deleteJson(self::BASE.'/pages/advies')->assertOk();
+        $this->putJson(self::BASE.'/pages/advies', ['title' => 'Weer terug', 'blocks' => [], 'seen' => $last])->assertStatus(409);
+        $this->getJson(self::BASE)->assertJsonCount(0, 'pages');
+    }
+
+    public function test_publishing_needs_its_own_right(): void
+    {
+        $this->postJson(self::BASE.'/home/publish')->assertUnauthorized();
+
+        $this->actingAs(User::factory()->withRights('webshop.bewerken')->withTwoFactor()->create());
+        $this->putJson(self::BASE.'/home', ['blocks' => [['type' => 'planner']]])->assertOk();
+        $this->postJson(self::BASE.'/home/publish')->assertForbidden();
+
+        $this->actingAs(User::factory()->withRole('klant')->create());
+        $this->putJson(self::BASE.'/home', ['blocks' => []])->assertForbidden();
+        $this->postJson(self::BASE.'/home/publish')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson(self::BASE.'/home/weggooien')->assertNotFound();
+    }
+
+    public function test_the_start_page_of_another_organisation_stays_out_of_sight(): void
+    {
+        $other = Tenant::query()->create(['name' => 'Ander bedrijf'])->id;
+        DB::table('shop_content')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $other, 'key' => 'home', 'published' => json_encode(['blocks' => [['type' => 'quote', 'text' => 'Van een ander']]]), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $answer = $this->getJson(self::BASE)->assertOk()->assertJsonPath('home.is_default', true);
+        $this->assertStringNotContainsString('Van een ander', (string) $answer->getContent());
+        $this->putJson(self::BASE.'/home', ['blocks' => [['type' => 'quote', 'text' => 'Van ons']], 'seen' => null])->assertOk();
+        $this->postJson(self::BASE.'/home/publish')->assertOk();
+        $this->assertSame('Van een ander', $this->home($other, 'published', 'blocks.0.text'));
+    }
+
+    public function test_the_whole_text_of_a_page_holds_what_visitors_can_read(): void
+    {
+        $hidden = ['pc' => false, 'phone' => false];
+        $html = ShopKnowledge::htmlOf(['blocks' => [
+            ['type' => 'text', 'html' => '<h2>Levering</h2>'],
+            ['type' => 'text', 'html' => '<p>Verborgen</p>', 'look' => $hidden],
+            ['type' => 'split', 'title' => 'Retour & ruil', 'text' => 'Binnen 14 dagen', 'button' => 'Meer'],
+            ['type' => 'columns', 'items' => [['title' => 'Een', 'text' => 'a < b'], ['title' => '', 'text' => 'Twee']]],
+            ['type' => 'faq', 'items' => [['question' => 'Hoe?', 'answer' => 'Zo']], 'look' => ['pc' => false]],
+            ['type' => 'cta', 'title' => 'Koop nu', 'text' => 'Snel'],
+            ['type' => 'quote', 'text' => 'Weg', 'look' => $hidden],
+        ]]);
+
+        $this->assertSame('<h2>Levering</h2><h2>Retour &amp; ruil</h2><p>Binnen 14 dagen</p><h3>Een</h3><p>a &lt; b</p><p>Twee</p><h3>Hoe?</h3><p>Zo</p>', $html);
+    }
+
+    public function test_a_hidden_heading_never_becomes_the_title_of_the_page(): void
+    {
+        [$models] = BlockModels::withTitle([['type' => 'hero', 'title' => 'Weg', 'look' => ['pc' => false, 'phone' => false]], ['type' => 'hero', 'title' => 'Welkom']], true);
+
+        $this->assertArrayNotHasKey('main', $models[0]);
+        $this->assertTrue($models[1]['main'] ?? false);
     }
 
     public function test_the_preview_draws_every_block_that_was_sent_and_stores_nothing(): void
@@ -131,7 +197,7 @@ final class LivePageEditorTest extends TestCase
         $this->shopArticle('GEHEIM', 100, ['name' => 'Druppelslang intern'], published: false);
 
         $this->getJson(self::BASE.'/products?q=20+druppel')->assertOk()
-            ->assertExactJson(['products' => [['code' => 'DS.20', 'name' => 'Druppelslang 20 mm', 'image' => '', 'price' => 24.2]]]);
+            ->assertExactJson(['products' => [['code' => 'DS.20', 'name' => 'Druppelslang 20 mm', 'image' => '', 'price_cents' => 2420]]]);
         $this->getJson(self::BASE.'/products?q=')->assertOk()->assertJsonCount(2, 'products');
         $this->getJson(self::BASE.'/products?codes[]=DS.20&codes[]=ONBEKEND&codes[]=DS.16')->assertOk()
             ->assertJsonPath('products.0.code', 'DS.20')->assertJsonPath('products.1.code', 'DS.16')->assertJsonCount(2, 'products');

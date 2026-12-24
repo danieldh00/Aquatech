@@ -875,7 +875,7 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => /\/api\/customers\/[^/]+\/on-account$/.test(url.pathname), (route) => route.fulfill({ json: { on_account: { allowed: true, limit_cents: 250000, open_cents: 84500, overdue: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content'), (route) => route.fulfill({ json: webshopContentView() }))
   await page.route((url) => /\/api\/webshop\/content\/(home|pages\/[a-z0-9-]+)$/.test(url.pathname), (route) => route.fulfill({ json: webshopContentView() }))
-  await page.route((url) => url.pathname.endsWith('/api/webshop/content/products'), (route) => route.fulfill({ json: { products: [{ code: 'DS.0', name: 'Druppelslang 16 mm', image: '', price: 10.45 }] } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/content/products'), (route) => route.fulfill({ json: { products: [{ code: 'DS.0', name: 'Druppelslang 16 mm', image: '', price_cents: 1045 }] } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content/preview'), (route) => route.fulfill({ json: webshopPreview(route.request().postDataJSON() as Record<string, unknown>) }))
   await page.route((url) => /^\/assets\/[\w.-]+$/.test(url.pathname) || /\/api\/webshop\/content\/images\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
     route.fulfill({ body: tinyPng, contentType: 'image/png' }),

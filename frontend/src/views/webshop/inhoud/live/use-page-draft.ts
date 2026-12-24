@@ -78,7 +78,7 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
   }
 
   function step(from: Ref<string[]>, to: Ref<string[]>): void {
-    const state = from.value.at(-1)
+    const state = from.value[from.value.length - 1]
     if (state === undefined) return
     to.value = [...to.value, snapshot()]
     from.value = from.value.slice(0, -1)
@@ -174,7 +174,7 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let running: Promise<boolean> | null = null
 
-  async function send(): Promise<boolean> {
+  async function send(known: string | null | undefined): Promise<boolean> {
     if (slug !== null && meta.value.title.trim() === '') {
       saveError.value = 'Vul bij Pagina een titel in.'
       return false
@@ -183,14 +183,14 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
     const body = JSON.parse(sent) as Loose
     saving.value = true
     try {
-      const next = slug === null ? await saveHome(body, seen.value) : await savePage(slug, body, seen.value)
+      const next = slug === null ? await saveHome(body, known) : await savePage(slug, body, known)
       adopt(next)
       seen.value = part.value?.updated_at ?? null
       saved.value = sent
       saveError.value = null
       return true
     } catch (error) {
-      conflict.value = error instanceof ApiError && error.status === 409
+      conflict.value = error instanceof ApiError && error.code === 'changed_elsewhere'
       saveError.value = error instanceof ApiError ? error.userMessage : 'Opslaan is mislukt.'
       return false
     } finally {
@@ -199,14 +199,17 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
   }
 
   /** Saves the draft now when something changed; resolves true when the server holds what is on the screen. */
-  async function save(): Promise<boolean> {
+  async function save(over = false): Promise<boolean> {
     clearTimeout(saveTimer)
     if (running !== null) await running
+    // Only the first save goes over the version of someone else; after it this screen knows the stored version again.
+    let known = over ? undefined : seen.value
     while (unsaved.value) {
-      running = send()
+      running = send(known)
       const done = await running
       running = null
       if (!done) return false
+      known = seen.value
     }
     return true
   }
@@ -214,8 +217,7 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
   /** Saves over the version of someone else. */
   async function overwrite(): Promise<boolean> {
     conflict.value = false
-    seen.value = null
-    return save()
+    return save(true)
   }
 
   watch(current, () => {
@@ -252,7 +254,12 @@ export function usePageDraft(slug: string | null, view: Ref<ContentView>, adopt:
     } else if (running !== null) {
       await running
     }
-    adopt(await runContentAction(slug === null ? 'home' : `page:${slug}`, action))
+    try {
+      adopt(await runContentAction(slug === null ? 'home' : `page:${slug}`, action, seen.value))
+    } catch (error) {
+      conflict.value = error instanceof ApiError && error.code === 'changed_elsewhere'
+      throw error
+    }
     seen.value = part.value?.updated_at ?? null
     if (action !== 'publish') reload()
   }

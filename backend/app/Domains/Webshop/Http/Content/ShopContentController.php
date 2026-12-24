@@ -115,9 +115,12 @@ final class ShopContentController
         return $this->show();
     }
 
-    /** The version the page editor last saw (`seen`), or null when the sender does not say. */
-    private static function seen(Request $request): ?string
+    /** The version the page editor last saw (`seen`, null = none); false when the sender leaves it out and wants no check. */
+    private static function seen(Request $request): string|false|null
     {
+        if (! $request->exists('seen')) {
+            return false;
+        }
         $seen = $request->input('seen');
 
         return is_string($seen) && $seen !== '' ? $seen : null;
@@ -129,10 +132,11 @@ final class ShopContentController
     private function run(Request $request, string $key, string $action, array $context): JsonResponse
     {
         $userId = $this->actor($request)->id;
+        $seen = self::seen($request);
         match ($action) {
-            'publish' => $this->content->publish($key, $userId),
-            'discard' => $this->content->discard($key, $userId),
-            default => $this->content->revert($key, $userId),
+            'publish' => $this->content->publish($key, $userId, $seen),
+            'discard' => $this->content->discard($key, $userId, $seen),
+            default => $this->content->revert($key, $userId, $seen),
         };
         $this->audit->record(self::ACTIONS[$action] ?? 'webshop.content_reverted', $userId, $context);
 

@@ -31,7 +31,7 @@ async function make(): Promise<void> {
   busy.value = true
   try {
     const fields = pageFields({ title: title.value.trim(), type: props.type, column: props.type === 'informatie' ? 'over-ons' : 'niet' })
-    emit('made', name, await savePage(name, pageForServer(fields)))
+    emit('made', name, await savePage(name, pageForServer(fields), null))
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'De pagina kan niet worden gemaakt.'
   } finally {
