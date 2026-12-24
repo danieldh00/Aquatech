@@ -11,6 +11,7 @@ use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\CartPrices;
 use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutView;
+use App\Domains\Webshop\Content\ContentSanitizer;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderInvoiceController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
@@ -659,6 +660,14 @@ final class NativeShopPages
             $page = self::firstPage($pages, static fn (array $page): bool => ($page['slug'] ?? null) === $segments[1] && ShopKnowledge::typeOf($page) === 'landing' && ShopKnowledge::isShown($page, $today));
 
             return $page !== null ? CmsPageModel::landing($page, $input) : null;
+        }
+        if ($first === 'beregening' && $count === 1) {
+            return PlacePages::overview($input);
+        }
+        if ($first === 'beregening' && $count === 2) {
+            $page = self::firstPage($pages, static fn (array $page): bool => ($page['slug'] ?? null) === $segments[1] && ShopKnowledge::typeOf($page) === ContentSanitizer::PLACE);
+
+            return $page !== null ? PlacePages::page($page, $input) : null;
         }
         if ($first === 'pagina' && $count === 2) {
             $page = self::firstPage($pages, static fn (array $page): bool => ($page['slug'] ?? null) === $segments[1] && ShopKnowledge::typeOf($page) === 'informatie');

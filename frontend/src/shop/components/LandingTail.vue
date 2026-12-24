@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// The end of a landing page: the linked products and the articles about the same subject.
+// The end of a landing or place page: the linked products and the articles about the same subject.
 import ProductCard from './ProductCard.vue'
 import type { CmsPageContent } from '../model'
 import { useShop } from '../context'
 
-defineProps<{ page: Extract<CmsPageContent, { kind: 'landing' }> }>()
+defineProps<{ page: Extract<CmsPageContent, { kind: 'landing' | 'place' }> }>()
 const { root } = useShop()
 </script>
 

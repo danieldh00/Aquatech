@@ -10,7 +10,7 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can } from '@/session'
 
-import { categoryChoices, pageFields, pagePath, partStatus } from '../content-model'
+import { categoryChoices, pageFields, pagePath, partStatus, PAGE_TYPE_LABELS, TEMPLATE_SLUG } from '../content-model'
 import BlockPalette from './BlockPalette.vue'
 import BlockSettings from './BlockSettings.vue'
 import BlockTree from './BlockTree.vue'
@@ -71,12 +71,13 @@ const reason = (error: unknown): string => (error instanceof ApiError ? error.us
 const pages = computed(() => {
   const own = view.value.pages.map((entry) => {
     const fields = pageFields(entry.draft ?? entry.published ?? {})
-    return { slug: entry.slug, title: fields.title || entry.slug, path: pagePath(entry.slug, fields.type, fields.rubriek) }
+    return { slug: entry.slug, title: entry.slug === TEMPLATE_SLUG ? PAGE_TYPE_LABELS.sjabloon : fields.title || entry.slug, path: pagePath(entry.slug, fields.type, fields.rubriek) }
   })
   const standard = [{ slug: 'over-ons', title: 'Over ons' }, ...Object.values(view.value.defaults.legal)]
     .filter((entry) => !own.some((known) => known.slug === entry.slug))
     .map((entry) => ({ slug: entry.slug, title: entry.title, path: pagePath(entry.slug) }))
-  return [...own, ...standard]
+  const template = own.some((entry) => entry.slug === TEMPLATE_SLUG) || !own.some((entry) => entry.path.startsWith('beregening/')) ? [] : [{ slug: TEMPLATE_SLUG, title: PAGE_TYPE_LABELS.sjabloon, path: pagePath(TEMPLATE_SLUG, 'sjabloon') }]
+  return [...own, ...template, ...standard]
 })
 const path = computed(() => (props.slug === null ? '' : pagePath(props.slug, meta.value.type, meta.value.rubriek)))
 const categories = computed(() => categoryChoices(view.value))
@@ -406,6 +407,7 @@ onBeforeUnmount(() => {
               :full="blocks.length >= MAX_BLOCKS"
               :placed="insertAt !== null"
               :narrow="narrow"
+              :template="slug === TEMPLATE_SLUG"
               @add="add($event)"
               @drag="dragNew"
             />

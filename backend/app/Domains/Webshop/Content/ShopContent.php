@@ -101,13 +101,7 @@ final class ShopContent
             if ($item === null || $item->draft === null) {
                 throw ContentRefused::because('no_draft');
             }
-            $item->previous = $item->published;
-            $item->published = $item->draft;
-            $item->draft = null;
-            $item->published_at = now()->toImmutable();
-            $item->published_by = $userId;
-            $item->updated_by = $userId;
-            $item->save();
+            self::makePublic($item, $userId);
         });
     }
 
@@ -158,6 +152,61 @@ final class ShopContent
             $item->published_by = $userId;
             $item->updated_by = $userId;
             $item->save();
+        });
+    }
+
+    /**
+     * Adds several new pages as a draft; an address that already exists stays as it is.
+     *
+     * @param  array<string, array<string, mixed>>  $pages  Cleaned pages by slug.
+     * @return list<string> The slugs that were added.
+     *
+     * @throws ContentRefused
+     */
+    public function addPages(array $pages, ?string $userId): array
+    {
+        return DB::transaction(function () use ($pages, $userId): array {
+            $this->lock('content');
+            $known = [];
+            foreach (ShopContentItem::query()->where('key', 'like', 'page:%')->get(['key']) as $item) {
+                $known[$item->key] = true;
+            }
+            $new = array_filter($pages, static fn (string $slug): bool => ! isset($known[self::PAGE_PREFIX.$slug]), ARRAY_FILTER_USE_KEY);
+            if (count($known) + count($new) > ContentSanitizer::MAX_PAGES) {
+                throw ContentRefused::because('too_many');
+            }
+            foreach ($new as $slug => $data) {
+                $item = new ShopContentItem;
+                $item->key = self::PAGE_PREFIX.$slug;
+                $item->draft = $data;
+                $item->updated_by = $userId;
+                $item->save();
+            }
+
+            return array_map(strval(...), array_keys($new));
+        });
+    }
+
+    /**
+     * Publishes the drafts of several place pages at once; a page without a draft, or of another kind, is skipped.
+     *
+     * @param  list<string>  $slugs
+     * @return list<string> The slugs that were published.
+     */
+    public function publishPlaces(array $slugs, ?string $userId): array
+    {
+        return DB::transaction(function () use ($slugs, $userId): array {
+            $this->lock('content');
+            $keys = array_map(static fn (string $slug): string => self::PAGE_PREFIX.$slug, $slugs);
+            $published = [];
+            foreach (ShopContentItem::query()->whereIn('key', $keys)->whereNotNull('draft')->orderBy('key')->lockForUpdate()->get(ShopContentItem::COLUMNS) as $item) {
+                if (($item->draft['type'] ?? null) === ContentSanitizer::PLACE) {
+                    self::makePublic($item, $userId);
+                    $published[] = substr($item->key, strlen(self::PAGE_PREFIX));
+                }
+            }
+
+            return $published;
         });
     }
 
@@ -234,6 +283,18 @@ final class ShopContent
         if ($seen !== false && $item?->updated_at?->utc()->toIso8601String() !== $seen) {
             throw ContentRefused::because('changed_elsewhere');
         }
+    }
+
+    /** Makes the draft of a locked part the published version. */
+    private static function makePublic(ShopContentItem $item, ?string $userId): void
+    {
+        $item->previous = $item->published;
+        $item->published = $item->draft;
+        $item->draft = null;
+        $item->published_at = now()->toImmutable();
+        $item->published_by = $userId;
+        $item->updated_by = $userId;
+        $item->save();
     }
 
     /** The part, locked for this transaction, after the organisation lock that every write of the content takes. */

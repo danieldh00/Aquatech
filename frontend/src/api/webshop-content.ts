@@ -22,7 +22,8 @@ const partSchema = z.object({
 })
 export type ContentPart = z.infer<typeof partSchema>
 
-const pageSchema = z.extend(partSchema, { slug: z.string() })
+/** `google`: whether search engines may show a place page (`short` = too little own text, `same` = also on another place); empty for other pages. */
+const pageSchema = z.extend(partSchema, { slug: z.string(), google: z.optional(z.nullable(z.enum(['ok', 'short', 'same']))) })
 export type ContentPage = z.infer<typeof pageSchema>
 
 const imageSchema = z.object({
@@ -57,6 +58,7 @@ const viewSchema = z.object({
     site: looseObject,
     home: looseObject,
     menu: z.object({ roots: z.array(z.unknown()) }),
+    place_template: z.optional(looseObject),
     about_body: z.string(),
     legal: record(legalSchema),
   }),
@@ -130,6 +132,24 @@ export type ContentAction = 'publish' | 'discard' | 'revert'
 export function runContentAction(part: string, action: ContentAction, seen?: string | null, client: ApiClient = api): Promise<ContentView> {
   const path = part.startsWith('page:') ? `pages/${encodeURIComponent(part.slice(5))}` : part
   return client.request(`${BASE}/${path}/${action}`, { method: 'POST', body: { seen }, schema: viewSchema })
+}
+
+const placesAddedSchema = z.object({
+  view: viewSchema,
+  added: z.int(),
+  skipped: z.array(z.object({ name: z.string(), reason: z.enum(['exists', 'invalid']) })),
+})
+export type PlacesAdded = z.infer<typeof placesAddedSchema>
+const placesPublishedSchema = z.object({ view: viewSchema, published: z.int() })
+
+/** Adds a draft place page per name; a name that has a page already is skipped and reported. */
+export function addPlaces(names: readonly string[], client: ApiClient = api): Promise<PlacesAdded> {
+  return client.request(`${BASE}/places`, { method: 'POST', body: { names }, schema: placesAddedSchema })
+}
+
+/** Publishes the drafts of the chosen place pages. */
+export function publishPlaces(slugs: readonly string[], client: ApiClient = api): Promise<{ view: ContentView, published: number }> {
+  return client.request(`${BASE}/places/publish`, { method: 'POST', body: { slugs }, schema: placesPublishedSchema })
 }
 
 export function deletePage(slug: string, client: ApiClient = api): Promise<ContentView> {

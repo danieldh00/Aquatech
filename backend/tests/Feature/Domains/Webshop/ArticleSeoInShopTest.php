@@ -69,7 +69,7 @@ final class ArticleSeoInShopTest extends TestCase
     {
         $catalogue = ShopCatalogue::build(app(CatalogueFeed::class)->build(), app(ShopPublicContent::class)->published()['tree']);
         foreach (['products', 'subItemProducts'] as $list) {
-            foreach (is_array($catalogue[$list] ?? null) ? $catalogue[$list] : [] as $product) {
+            foreach ($catalogue[$list] as $product) {
                 if (data_get($product, 'code') === $code) {
                     $slug = data_get($product, 'slug');
                     $this->assertIsString($slug);

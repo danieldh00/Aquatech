@@ -101,14 +101,14 @@ final class SeoSuggestionTest extends TestCase
         $this->postJson("/api/webshop/articles/{$article->id}/seo-suggestion")->assertOk()
             ->assertJsonPath('seo_title', rtrim(str_repeat('Druppelaar ', 6)))->assertJsonPath('brand', 'netafim')
             ->assertJsonPath('product_text', "Eerste alinea.\n\nTweede alinea.");
-        $this->assertTrue($this->facts['wants_text']);
+        $this->assertSame(true, $this->wantsText());
         $this->assertNull(ShopArticleTerms::query()->where('article_id', $article->id)->first());
 
         // A brand the facts do not name is invented, and a long enough product text needs no draft.
         $this->answer['brand'] = 'Neta';
         $article->forceFill(['description' => str_repeat('woord ', 30)])->save();
         $this->postJson("/api/webshop/articles/{$article->id}/seo-suggestion")->assertOk()->assertJsonPath('brand', '')->assertJsonPath('product_text', '');
-        $this->assertFalse($this->facts['wants_text']);
+        $this->assertSame(false, $this->wantsText());
     }
 
     public function test_a_sub_article_reads_what_it_takes_over_from_its_group(): void
@@ -145,5 +145,11 @@ final class SeoSuggestionTest extends TestCase
         $result = SeoSuggestion::clean(['keywords' => [], 'description' => str_repeat('woord ', 40)], '', 'X');
         $this->assertLessThanOrEqual(160, mb_strlen($result['seo_description']));
         $this->assertStringEndsWith('woord', $result['seo_description']);
+    }
+
+    /** Whether the last request asked for a product text. */
+    private function wantsText(): mixed
+    {
+        return $this->facts['wants_text'] ?? null;
     }
 }

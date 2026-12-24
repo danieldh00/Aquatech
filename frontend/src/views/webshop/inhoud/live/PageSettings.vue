@@ -4,7 +4,7 @@ import { computed, inject } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
 import CheckField from '../CheckField.vue'
-import { asCodes, COLUMN_LABELS, MAX_LINKED_CATEGORIES, MAX_LINKED_PRODUCTS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, pagePath } from '../content-model'
+import { asCodes, CHOOSABLE_TYPES, COLUMN_LABELS, MAX_LINKED_CATEGORIES, MAX_LINKED_PRODUCTS, PAGE_TYPE_LABELS, RUBRIEK_LABELS, pagePath } from '../content-model'
 import ImagePicker from '../ImagePicker.vue'
 import TextField from '../TextField.vue'
 import { EDITOR_KEY } from './editor-key'
@@ -13,7 +13,7 @@ import type { PageMeta } from './use-page-draft'
 
 /**
  * Panel "Pagina": what a page is and where it stands (kind, menu, footer), the texts for search engines with an example of the
- * search result, and throwing the draft away or going back to the version before. The start page has only the last two.
+ * search result (a place page takes the rest from its template), and throwing the draft away or going back to the version before. The start page has only the last two.
  */
 const props = defineProps<{ slug: string | null, meta: PageMeta, seo: { title: string, description: string }, hasDraft: boolean, canRevert: boolean, mayPublish: boolean, status: string }>()
 const emit = defineEmits<{ change: [key: keyof PageMeta, value: string | number | boolean], act: [action: 'discard' | 'revert' | 'open'] }>()
@@ -25,6 +25,13 @@ const { view, setImages, fail, categories } = editor
 const path = computed(() => (props.slug === null ? '' : pagePath(props.slug, props.meta.type, props.meta.rubriek)))
 const chosenCategories = computed(() => asCodes(props.meta.categories))
 const categoryName = (slug: string): string => categories.value.find((choice) => choice.slug === slug)?.label.replace(/^(– )+/, '') ?? slug
+
+const isPlace = computed(() => props.meta.type === 'plaats')
+const isTemplate = computed(() => props.meta.type === 'sjabloon')
+const seoTitleHint = computed(() => {
+  if (props.slug === null) return 'Leeg = de standaardtitel van de webshop.'
+  return isPlace.value ? 'Leeg = de titel uit het sjabloon.' : 'Leeg = de titel van de pagina.'
+})
 
 const input = (event: Event): string => (event.target as HTMLInputElement | HTMLSelectElement).value
 
@@ -46,7 +53,7 @@ function dropCategory(slug: string): void {
     </p>
     <template v-if="slug !== null">
       <TextField
-        label="Titel"
+        :label="isPlace ? 'Naam van de plaats' : 'Titel'"
         :max="120"
         :model-value="meta.title"
         @update:model-value="emit('change', 'title', $event)"
@@ -54,17 +61,32 @@ function dropCategory(slug: string): void {
       <p class="live-note">
         Adres: /{{ path }}
       </p>
-      <label class="sc-field">
+      <p
+        v-if="isPlace"
+        class="live-note"
+      >
+        Zet hier alleen de eigen tekst van deze plaats: grondsoort, waterdruk, een klus die jullie er deden. De rest komt uit het sjabloon. Vanaf 80 eigen woorden mag Google de pagina tonen.
+      </p>
+      <p
+        v-if="isTemplate"
+        class="live-note"
+      >
+        Dit is de opzet van alle plaatspagina's. Typ {plaats} waar de naam van de plaats moet komen. Na Publiceren verandert elke plaats mee.
+      </p>
+      <label
+        v-if="!isPlace && !isTemplate"
+        class="sc-field"
+      >
         Soort pagina
         <select
           :value="meta.type"
           @change="emit('change', 'type', input($event))"
         >
           <option
-            v-for="(label, key) in PAGE_TYPE_LABELS"
+            v-for="key in CHOOSABLE_TYPES"
             :key="key"
             :value="key"
-          >{{ label }}</option>
+          >{{ PAGE_TYPE_LABELS[key] }}</option>
         </select>
       </label>
       <label
@@ -83,8 +105,11 @@ function dropCategory(slug: string): void {
           >{{ label }}</option>
         </select>
       </label>
-      <template v-if="meta.type !== 'informatie'">
-        <label class="sc-field">
+      <template v-if="meta.type !== 'informatie' && !isPlace">
+        <label
+          v-if="!isTemplate"
+          class="sc-field"
+        >
           Publicatiedatum
           <input
             type="date"
@@ -93,13 +118,16 @@ function dropCategory(slug: string): void {
           >
         </label>
         <TextField
-          label="Inleiding (ook op het overzicht)"
+          :label="isTemplate ? 'Inleiding' : 'Inleiding (ook op het overzicht)'"
           long
           :max="400"
           :model-value="meta.intro"
           @update:model-value="emit('change', 'intro', $event)"
         />
-        <div class="sc-field">
+        <div
+          v-if="!isTemplate"
+          class="sc-field"
+        >
           Omslagafbeelding
           <ImagePicker
             optional
@@ -147,12 +175,16 @@ function dropCategory(slug: string): void {
         </p>
       </template>
       <CheckField
+        v-if="!isPlace && !isTemplate"
         label="In het menu"
         :model-value="meta.menu"
         @update:model-value="emit('change', 'menu', $event)"
       />
-      <label class="sc-field">
-        Tonen in voet
+      <label
+        v-if="!isPlace"
+        class="sc-field"
+      >
+        {{ isTemplate ? 'Overzicht van plaatsen tonen in voet' : 'Tonen in voet' }}
         <select
           :value="meta.column"
           @change="emit('change', 'column', input($event))"
@@ -164,7 +196,10 @@ function dropCategory(slug: string): void {
           >{{ label }}</option>
         </select>
       </label>
-      <label class="sc-field">
+      <label
+        v-if="!isPlace"
+        class="sc-field"
+      >
         Volgorde in menu en voet
         <input
           type="number"
@@ -179,7 +214,7 @@ function dropCategory(slug: string): void {
     <TextField
       label="Titel voor zoekmachines"
       :max="70"
-      :hint="slug === null ? 'Leeg = de standaardtitel van de webshop.' : 'Leeg = de titel van de pagina.'"
+      :hint="seoTitleHint"
       :model-value="meta.seoTitle"
       @update:model-value="emit('change', 'seoTitle', $event)"
     />

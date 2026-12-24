@@ -186,7 +186,7 @@ final class CmsPageModel
      * @param  bool  $linked  Whether the page shows cards besides its blocks (linked products).
      * @return array<string, mixed>
      */
-    private static function base(array $input, string $root, string $title, string $description, ?string $canonicalPath, array $jsonLd, array $models, bool $linked = false): array
+    public static function base(array $input, string $root, string $title, string $description, ?string $canonicalPath, array $jsonLd, array $models, bool $linked = false): array
     {
         $cards = BlockModels::cards($models);
 
@@ -232,7 +232,7 @@ final class CmsPageModel
     }
 
     /** The own SEO title, or the automatic one (pageTitleOf). */
-    private static function titleOf(mixed $custom, string $automatic): string
+    public static function titleOf(mixed $custom, string $automatic): string
     {
         $own = JsValue::trim(JsValue::text($custom));
 

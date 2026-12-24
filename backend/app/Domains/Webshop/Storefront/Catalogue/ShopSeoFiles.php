@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Catalogue;
 
 use App\Domains\Webshop\Storefront\Models\JsValue;
+use App\Domains\Webshop\Storefront\Models\PlacePages;
 use App\Domains\Webshop\Storefront\Models\ShopKnowledge;
 use App\Domains\Webshop\Storefront\Models\ShopLayout;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
@@ -90,6 +91,10 @@ final class ShopSeoFiles
         }
         foreach ([...$articles, ...$landings] as $page) {
             $entries[] = ['path' => ShopLayout::pagePath($page)];
+        }
+        // Only the places that search engines may show (ADR 0178), and the overview once there is one.
+        foreach (PlacePages::listed($pages) as $index => $page) {
+            array_push($entries, ...($index === 0 ? [['path' => PlacePages::PATH]] : []), ...[['path' => ShopLayout::pagePath($page)]]);
         }
 
         return $entries;
@@ -230,8 +235,9 @@ final class ShopSeoFiles
      * @param  array<mixed>  $site  The site content from Beheer (contact, footer).
      * @param  list<array<string, mixed>>  $groups  The main categories of the catalogue.
      * @param  list<array{slug: string, title: string, description?: string}>  $pages  The fixed pages (infoPages).
+     * @param  bool  $places  Whether there are place pages for search engines; then their overview is listed.
      */
-    public static function llmsTxt(string $baseUrl, array $site, array $groups, array $pages): string
+    public static function llmsTxt(string $baseUrl, array $site, array $groups, array $pages, bool $places = false): string
     {
         $contact = is_array($site['contact'] ?? null) ? $site['contact'] : [];
         $footer = is_array($site['footer'] ?? null) ? $site['footer'] : [];
@@ -259,6 +265,10 @@ final class ShopSeoFiles
             $description = $page['description'] ?? '';
             $information[] = '- ['.$page['title'].']('.ShopLayout::absoluteUrl($baseUrl, $page['slug'] === 'over-ons' ? 'over-ons/' : 'pagina/'.$page['slug'].'/').')'
                 .($description !== '' ? ': '.JsValue::trim(JsValue::squash($description)) : '');
+        }
+
+        if ($places) {
+            $information[] = '- ['.PlacePages::OVERVIEW_TITLE.']('.ShopLayout::absoluteUrl($baseUrl, PlacePages::PATH).')';
         }
 
         return '# '.self::SHOP_NAME."\n\n> ".$about."\n\n## Bedrijf\n\n".implode("\n", $details)."\n\n## Productgroepen\n\n".implode("\n", $categories)

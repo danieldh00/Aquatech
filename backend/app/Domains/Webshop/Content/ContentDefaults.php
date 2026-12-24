@@ -81,6 +81,33 @@ final class ContentDefaults
     }
 
     /**
+     * The template of the place pages (ADR 0178) until the admin publishes an own one; `{plaats}` is the name of the place.
+     *
+     * @return array<string, mixed>
+     */
+    public static function placeTemplate(): array
+    {
+        return [
+            'type' => ContentSanitizer::PLACE_TEMPLATE,
+            'title' => 'Beregening in {plaats}',
+            'seoTitle' => 'Beregening in {plaats}: materiaal en advies',
+            'description' => 'Beregening voor je tuin of terrein in {plaats}? Bestel het materiaal online en vraag gerust om advies.',
+            'intro' => 'Een groene tuin in {plaats}, ook als het weken droog is.',
+            'column' => 'over-ons',
+            'blocks' => [
+                ['type' => 'text', 'html' => '<p>Met een beregeningsinstallatie krijgt je tuin in {plaats} op vaste tijden precies genoeg water. Je kiest zelf het materiaal, of je vraagt ons om advies over een installatie die past bij je tuin, je waterbron en je beplanting.</p>'],
+                ['type' => BlockSanitizer::PLACE_TEXT],
+                ['type' => 'columns', 'items' => [
+                    ['title' => 'Materiaal', 'text' => 'Sproeiers, leidingen, pompen en besturing uit één webshop.'],
+                    ['title' => 'Advies', 'text' => 'We denken mee over de verdeling van sproeiers en de waterdruk.'],
+                    ['title' => 'Bezorgd', 'text' => 'Je bestelling komt naar je adres in {plaats}.'],
+                ]],
+                ['type' => 'cta', 'title' => 'Beregening in {plaats} laten uitzoeken?', 'text' => 'Vertel ons over je tuin, dan denken we met je mee.', 'button' => 'Neem contact op', 'link' => 'contact/'],
+            ],
+        ];
+    }
+
+    /**
      * The picture files the shop serves (`asset:<name>`).
      *
      * @return list<string>

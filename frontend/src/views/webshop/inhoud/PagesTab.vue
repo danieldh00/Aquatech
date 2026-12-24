@@ -7,7 +7,7 @@ import { deletePage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
-import { PAGE_TYPE_LABELS, pagePath, pageTypeOf, when, type PageType } from './content-model'
+import { CHOOSABLE_TYPES, PAGE_TYPE_LABELS, pagePath, pageTypeOf, when, type PageType } from './content-model'
 import NewPageDialog from './live/NewPageDialog.vue'
 import { can } from '@/session'
 import { askConfirm } from '@/components/ui/ask-confirm'
@@ -38,6 +38,9 @@ const search = ref('')
 const typeFilter = ref<PageType | ''>('')
 const stateFilter = ref<'' | 'live' | 'draft'>('')
 
+/** The places and their template have a tab of their own (PlacesTab). */
+const isPlaceKind = (type: PageType): boolean => type === 'plaats' || type === 'sjabloon'
+
 const rows = computed(() => props.view.pages.map((page) => {
   const working = page.draft ?? page.published ?? {}
   const title = typeof working.title === 'string' ? working.title : page.slug
@@ -45,7 +48,7 @@ const rows = computed(() => props.view.pages.map((page) => {
   const type = pageTypeOf(working.type)
   const rubriek = working.rubriek === 'installatiegidsen' || working.rubriek === 'blog' ? working.rubriek : 'tips'
   return { slug: page.slug, title, type, typeLabel: PAGE_TYPE_LABELS[type], path: pagePath(page.slug, type, rubriek), state, draft: page.has_draft, at: when(page.published_at ?? page.updated_at) }
-}))
+}).filter((row) => !isPlaceKind(row.type)))
 
 const shown = computed(() => {
   const needle = search.value.trim().toLowerCase()
@@ -130,10 +133,10 @@ async function remove(slug: string): Promise<void> {
       <select v-model="typeFilter">
         <option value="">Alle</option>
         <option
-          v-for="(label, key) in PAGE_TYPE_LABELS"
+          v-for="key in CHOOSABLE_TYPES"
           :key="key"
           :value="key"
-        >{{ label }}</option>
+        >{{ PAGE_TYPE_LABELS[key] }}</option>
       </select>
     </label>
     <label class="sc-field">
