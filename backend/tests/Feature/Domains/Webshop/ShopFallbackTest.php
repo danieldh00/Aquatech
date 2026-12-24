@@ -113,6 +113,9 @@ final class ShopFallbackTest extends TestCase
         $this->send('GET', '/product/sproeier?pak=1')->assertStatus(302)->assertHeader('Location', 'sproeier/?pak=1');
         $this->send('GET', '/beregening')->assertStatus(302)->assertHeader('Location', 'beregening/');
         $this->send('GET', '/beregening/rhenen')->assertStatus(302)->assertHeader('Location', 'rhenen/');
+        // Without a published place the address still goes to the planner, as before; an unknown place is a 404.
+        $this->send('GET', '/beregening/')->assertStatus(302)->assertHeader('Location', '../app/beregening/');
+        $this->send('GET', '/beregening/rhenen/')->assertNotFound();
         // An old link to a plan still opens the planner.
         $this->send('GET', '/beregening/?plan=1')->assertStatus(302)->assertHeader('Location', '../app/beregening/?plan=1');
         $this->send('GET', '/groep/beregening')->assertStatus(302)->assertHeader('Location', 'beregening/');

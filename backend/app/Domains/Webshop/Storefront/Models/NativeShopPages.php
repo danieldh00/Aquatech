@@ -140,6 +140,10 @@ final class NativeShopPages
         }
         $query = $request->query('q');
         $model = self::cmsModel($path, is_string($query) ? $query : '', $input, self::cookieServices($input['shop']));
+        if ($model === null && trim($path, '/') === trim(PlacePages::PATH, '/')) {
+            // Temporary, while no place is published: this was the address of the planner, so an old bookmark keeps working.
+            return ProfilePageController::relative('../app/beregening/', 302);
+        }
         if ($model === null) {
             return self::missing($request);
         }

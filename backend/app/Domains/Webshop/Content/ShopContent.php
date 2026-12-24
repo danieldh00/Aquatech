@@ -188,25 +188,32 @@ final class ShopContent
     }
 
     /**
-     * Publishes the drafts of several place pages at once; a page without a draft, or of another kind, is skipped.
+     * Publishes the drafts of several place pages at once; a page without a draft, or of another kind, is left out. A
+     * draft that someone saved after the sender loaded the list does not go live: it may be half finished.
      *
-     * @param  list<string>  $slugs
-     * @return list<string> The slugs that were published.
+     * @param  array<string, string|null>  $seen  The `updated_at` that the sender knows, by slug.
+     * @return array{published: int, newer: int}
      */
-    public function publishPlaces(array $slugs, ?string $userId): array
+    public function publishPlaces(array $seen, ?string $userId): array
     {
-        return DB::transaction(function () use ($slugs, $userId): array {
+        return DB::transaction(function () use ($seen, $userId): array {
             $this->lock('content');
-            $keys = array_map(static fn (string $slug): string => self::PAGE_PREFIX.$slug, $slugs);
-            $published = [];
+            $keys = array_map(static fn (int|string $slug): string => self::PAGE_PREFIX.$slug, array_keys($seen));
+            $counts = ['published' => 0, 'newer' => 0];
             foreach (ShopContentItem::query()->whereIn('key', $keys)->whereNotNull('draft')->orderBy('key')->lockForUpdate()->get(ShopContentItem::COLUMNS) as $item) {
-                if (($item->draft['type'] ?? null) === ContentSanitizer::PLACE) {
-                    self::makePublic($item, $userId);
-                    $published[] = substr($item->key, strlen(self::PAGE_PREFIX));
+                if (($item->draft['type'] ?? null) !== ContentSanitizer::PLACE) {
+                    continue;
                 }
+                if (self::isNewer($item, $seen[substr($item->key, strlen(self::PAGE_PREFIX))] ?? null)) {
+                    $counts['newer']++;
+
+                    continue;
+                }
+                self::makePublic($item, $userId);
+                $counts['published']++;
             }
 
-            return $published;
+            return $counts;
         });
     }
 
@@ -280,9 +287,15 @@ final class ShopContent
      */
     private static function refuseNewer(?ShopContentItem $item, string|false|null $seen): void
     {
-        if ($seen !== false && $item?->updated_at?->utc()->toIso8601String() !== $seen) {
+        if ($seen !== false && self::isNewer($item, $seen)) {
             throw ContentRefused::because('changed_elsewhere');
         }
+    }
+
+    /** Whether the stored part is another version than the one the sender knows (null = it did not exist). */
+    private static function isNewer(?ShopContentItem $item, ?string $seen): bool
+    {
+        return $item?->updated_at?->utc()->toIso8601String() !== $seen;
     }
 
     /** Makes the draft of a locked part the published version. */

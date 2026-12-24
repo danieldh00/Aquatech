@@ -60,16 +60,16 @@ final class PlacePagesController
         return new JsonResponse(['view' => $this->view->toArray(), 'added' => count($added), 'skipped' => $skipped]);
     }
 
-    /** POST /api/webshop/content/places/publish: publishes the drafts of the chosen places. */
+    /** POST /api/webshop/content/places/publish: publishes the drafts of the chosen places, except what changed since the list was loaded. */
     public function publish(PublishPlacePagesRequest $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $published = $this->content->publishPlaces($request->slugs(), $user->id);
-        if ($published !== []) {
-            $this->audit->record('webshop.content_published', $user->id, ['part' => 'plaatspagina\'s', 'count' => count($published)]);
+        $counts = $this->content->publishPlaces($request->seen(), $user->id);
+        if ($counts['published'] > 0) {
+            $this->audit->record('webshop.content_published', $user->id, ['part' => 'plaatspagina\'s', 'count' => $counts['published']]);
         }
 
-        return new JsonResponse(['view' => $this->view->toArray(), 'published' => count($published)]);
+        return new JsonResponse(['view' => $this->view->toArray(), ...$counts]);
     }
 }

@@ -59,13 +59,13 @@ describe('PlacesTab', () => {
   })
 
   it('publishes every draft in one go after a question', async () => {
-    vi.mocked(publishPlaces).mockResolvedValue({ view, published: 1 })
+    vi.mocked(publishPlaces).mockResolvedValue({ view, published: 1, newer: 1 })
     const wrapper = mount(PlacesTab, { props: { view } })
     await wrapper.findAll('button').find((button) => button.text() === 'Alle concepten publiceren (1)')?.trigger('click')
     await flushPromises()
     expect(askConfirm).toHaveBeenCalledOnce()
-    expect(publishPlaces).toHaveBeenCalledWith(['rhenen'])
-    expect(wrapper.emitted('notify')?.[0]).toEqual(['1 plaats gepubliceerd.'])
+    expect(publishPlaces).toHaveBeenCalledWith([{ slug: 'rhenen', seen: '2026-12-01T09:00:00Z' }])
+    expect(wrapper.emitted('notify')?.[0]).toEqual(['1 plaats gepubliceerd. 1 plaats niet: daar is net nog iets gewijzigd. Bekijk het concept en publiceer opnieuw.', false])
   })
 
   it('starts the template from the standard one', () => {

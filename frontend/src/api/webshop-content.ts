@@ -140,7 +140,7 @@ const placesAddedSchema = z.object({
   skipped: z.array(z.object({ name: z.string(), reason: z.enum(['exists', 'invalid']) })),
 })
 export type PlacesAdded = z.infer<typeof placesAddedSchema>
-const placesPublishedSchema = z.object({ view: viewSchema, published: z.int() })
+const placesPublishedSchema = z.object({ view: viewSchema, published: z.int(), newer: z.int() })
 
 /** Adds a draft place page per name; a name that has a page already is skipped and reported. */
 export function addPlaces(names: readonly string[], client: ApiClient = api): Promise<PlacesAdded> {
@@ -148,8 +148,9 @@ export function addPlaces(names: readonly string[], client: ApiClient = api): Pr
 }
 
 /** Publishes the drafts of the chosen place pages. */
-export function publishPlaces(slugs: readonly string[], client: ApiClient = api): Promise<{ view: ContentView, published: number }> {
-  return client.request(`${BASE}/places/publish`, { method: 'POST', body: { slugs }, schema: placesPublishedSchema })
+/** Publishes the drafts of these places; one that was saved after `seen` stays a draft and is counted in `newer`. */
+export function publishPlaces(places: readonly { slug: string, seen: string | null }[], client: ApiClient = api): Promise<{ view: ContentView, published: number, newer: number }> {
+  return client.request(`${BASE}/places/publish`, { method: 'POST', body: { places }, schema: placesPublishedSchema })
 }
 
 export function deletePage(slug: string, client: ApiClient = api): Promise<ContentView> {

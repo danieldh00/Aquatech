@@ -49,12 +49,12 @@ const rows = computed(() => props.view.pages.flatMap((page) => {
   if (fields.type !== 'plaats') return []
   const moment = page.published_at ?? page.updated_at ?? ''
   return [{
-    slug: page.slug, name: fields.title, path: pagePath(page.slug, 'plaats'), draft: page.has_draft,
+    slug: page.slug, seen: page.updated_at, name: fields.title, path: pagePath(page.slug, 'plaats'), draft: page.has_draft,
     state: partStatus({ ...page, isNew: true }).live ? 'Live' : page.published !== null ? 'Live, met wijzigingen in concept' : 'Alleen concept',
     google: GOOGLE[page.google ?? 'short'], ready: page.google === 'ok', moment, at: when(page.published_at ?? page.updated_at),
   }]
 }).sort((left, right) => left.name.localeCompare(right.name, 'nl')))
-const drafts = computed(() => rows.value.filter((row) => row.draft).map((row) => row.slug))
+const drafts = computed(() => rows.value.filter((row) => row.draft).map((row) => ({ slug: row.slug, seen: row.seen })))
 
 const amount = (count: number): string => (count === 1 ? '1 plaats' : `${String(count)} plaatsen`)
 
@@ -86,11 +86,14 @@ async function run(action: () => Promise<void>, failed: string): Promise<void> {
 }
 
 async function publishAll(): Promise<void> {
-  if (!await askConfirm({ title: 'Plaatsen publiceren', text: `${amount(drafts.value.length)} met een concept live zetten in de webshop?`, confirm: 'Publiceren' })) return
+  // What the list shows now; a draft that changes while the question is open must not go live unseen.
+  const chosen = drafts.value
+  if (!await askConfirm({ title: 'Plaatsen publiceren', text: `${amount(chosen.length)} met een concept live zetten in de webshop?`, confirm: 'Publiceren' })) return
   await run(async () => {
-    const answer = await publishPlaces(drafts.value)
+    const answer = await publishPlaces(chosen)
     emit('adopt', answer.view)
-    emit('notify', `${amount(answer.published)} gepubliceerd.`)
+    const newer = answer.newer === 0 ? '' : ` ${amount(answer.newer)} niet: daar is net nog iets gewijzigd. Bekijk het concept en publiceer opnieuw.`
+    emit('notify', `${amount(answer.published)} gepubliceerd.${newer}`, answer.published === 0)
   }, 'Publiceren is mislukt.')
 }
 

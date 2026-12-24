@@ -9,6 +9,8 @@ use App\Domains\Webshop\Storefront\Models\ShopLayout;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
@@ -22,10 +24,10 @@ final class PlacePagesTest extends TestCase
     public function test_only_who_may_change_the_content_adds_and_publishes_places(): void
     {
         $this->postJson('/api/webshop/content/places', ['names' => ['Rhenen']])->assertUnauthorized();
-        $this->postJson('/api/webshop/content/places/publish', ['slugs' => ['rhenen']])->assertUnauthorized();
+        $this->postJson('/api/webshop/content/places/publish', ['places' => [['slug' => 'rhenen', 'seen' => null]]])->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->postJson('/api/webshop/content/places', ['names' => ['Rhenen']])->assertForbidden();
-        $this->postJson('/api/webshop/content/places/publish', ['slugs' => ['rhenen']])->assertForbidden();
+        $this->postJson('/api/webshop/content/places/publish', ['places' => [['slug' => 'rhenen', 'seen' => null]]])->assertForbidden();
     }
 
     public function test_a_list_of_names_gives_drafts_and_reports_what_was_skipped(): void
@@ -42,15 +44,28 @@ final class PlacePagesTest extends TestCase
         $this->assertSame([], app(ShopPublicContent::class)->published()['pages'], 'A draft is not in the shop.');
 
         // Only places are published in one go, and only those with a draft.
-        $this->postJson('/api/webshop/content/places/publish', ['slugs' => ['rhenen', 'doorn', 'onbekend']])->assertOk()->assertJsonPath('published', 1);
-        $this->postJson('/api/webshop/content/places/publish', ['slugs' => ['rhenen']])->assertOk()->assertJsonPath('published', 0);
+        $this->publish(['rhenen', 'doorn', 'onbekend'])->assertOk()->assertJsonPath('published', 1);
+        $this->publish(['rhenen'])->assertOk()->assertJsonPath('published', 0);
+    }
+
+    public function test_a_draft_that_changed_since_the_list_was_loaded_does_not_go_live(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/webshop/content/places', ['names' => ['Rhenen', 'Doorn']])->assertOk();
+        $places = $this->known(['rhenen', 'doorn']);
+        $this->travel(5)->seconds();
+        $this->putJson('/api/webshop/content/pages/doorn', ['title' => 'Doorn', 'type' => 'plaats', 'blocks' => [['type' => 'text', 'html' => '<p>Half een</p>']]])->assertOk();
+
+        $this->postJson('/api/webshop/content/places/publish', ['places' => $places])->assertOk()->assertJsonPath('published', 1)->assertJsonPath('newer', 1);
+        $this->assertSame(['rhenen', ContentSanitizer::TEMPLATE_SLUG], array_column(app(ShopPublicContent::class)->published()['pages'], 'slug'));
+        $this->postJson('/api/webshop/content/places/publish', ['places' => [['slug' => 'doorn']]])->assertUnprocessable();
     }
 
     public function test_every_place_follows_the_template(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/webshop/content/places', ['names' => ['Rhenen', 'Doorn & Co']])->assertOk();
-        $this->postJson('/api/webshop/content/places/publish', ['slugs' => ['rhenen', 'doorn-en-co']])->assertJsonPath('published', 2);
+        $this->publish(['rhenen', 'doorn-en-co'])->assertJsonPath('published', 2);
         // Without an own template the standard one is used.
         $page = $this->previewed('rhenen', []);
         $this->assertSame('Beregening in Rhenen', data_get($page, 'page.title'));
@@ -97,6 +112,32 @@ final class PlacePagesTest extends TestCase
         $this->assertSame(['rhenen' => 'short', 'doorn' => 'ok', 'ede' => 'same', 'epe' => 'same'], PlacePages::states($pages));
         $this->assertSame(['beregening/', 'beregening/doorn/'], array_column(ShopSeoFiles::knowledgeEntries($pages, '2026-12-24'), 'path'));
         $this->assertSame([], ShopSeoFiles::knowledgeEntries([$pages[0]], '2026-12-24'));
+    }
+
+    /**
+     * The places with the version that is stored now, as the list sends them.
+     *
+     * @param  list<string>  $slugs
+     * @return list<array{slug: string, seen: mixed}>
+     */
+    private function known(array $slugs): array
+    {
+        /** @var list<array<string, mixed>> $pages */
+        $pages = $this->getJson('/api/webshop/content')->assertOk()->json('pages');
+        $versions = array_column($pages, 'updated_at', 'slug');
+
+        return array_map(static fn (string $slug): array => ['slug' => $slug, 'seen' => $versions[$slug] ?? null], $slugs);
+    }
+
+    /**
+     * Publishes places as they are stored now.
+     *
+     * @param  list<string>  $slugs
+     * @return TestResponse<Response>
+     */
+    private function publish(array $slugs): TestResponse
+    {
+        return $this->postJson('/api/webshop/content/places/publish', ['places' => $this->known($slugs)]);
     }
 
     /**
