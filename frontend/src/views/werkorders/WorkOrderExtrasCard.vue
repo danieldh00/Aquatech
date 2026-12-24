@@ -56,8 +56,8 @@ const lines = computed(() => block.value?.data ?? [])
 const decides = computed(() => block.value?.can_decide === true)
 const drafts = computed(() => lines.value.filter((line) => line.status === 'concept').length)
 const waiting = computed(() => lines.value.filter((line) => line.status === 'verstuurd').length)
-// How many lines wait for this user's decision, for the next step of the work order.
-watch(() => (decides.value ? waiting.value : 0), (count) => { emit('judge', count) })
+// How many lines wait for this user's decision, for the next step of the work order. Also at the start: a reload mounts this card again.
+watch(() => (decides.value ? waiting.value : 0), (count) => { emit('judge', count) }, { immediate: true })
 const summary = computed(() => {
   const count = lines.value.length
   if (count === 0) return 'Geen meerwerk'

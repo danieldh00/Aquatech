@@ -167,8 +167,12 @@ export function useWorkOrderEditor() {
 
   async function findAddress(): Promise<void> {
     if (postcode.value.trim() === '' || houseNumber.value.trim() === '') return
+    const typedNow = (): string => [postcode.value, houseNumber.value, suffix.value].join('|')
+    const asked = typedNow()
     try {
       const result = await lookupAddress(postcode.value, houseNumber.value, suffix.value)
+      // Annuleren or another postcode in the meantime: this answer is not wanted any more.
+      if (asked !== typedNow()) return
       if (result.found && result.text !== undefined) {
         form.customerAddress = result.text
         addressNote.value = 'Adres ingevuld uit het BAG.'
@@ -176,6 +180,7 @@ export function useWorkOrderEditor() {
         addressNote.value = result.message ?? 'Dit adres staat niet in het BAG.'
       }
     } catch (error) {
+      if (asked !== typedNow()) return
       addressNote.value = error instanceof ApiError ? error.userMessage : 'Opzoeken mislukt.'
     }
   }
@@ -460,6 +465,11 @@ export function useWorkOrderEditor() {
       fillPlanning(workOrder.value)
     }
     typed[part].markClean()
+    // Nothing is left to correct, so the refused save is over too; a conflict stays until the work order is read again.
+    if (!changed.value && unreadableFields.size === 0 && !isConflict.value) {
+      saving.error.value = null
+      saving.fieldErrors.value = {}
+    }
   }
 
   function fill(current: WorkOrder, remember = true, keepInput = false): void {

@@ -13,8 +13,8 @@ import WerkorderView from '../WerkorderView.vue'
 /** The work order opens with the next step, customer and planning; every other part is one line (Melding: TAK-0472). */
 const one = `/api/workorders/${ID}`
 
-async function mountView(order: Record<string, unknown> = {}, put: () => unknown = () => workOrderDetail(order)): Promise<VueWrapper> {
-  serve({ [`GET ${one}`]: () => workOrderDetail(order), 'GET /api/workorder-staff': () => ({ data: [] }), [`PUT ${one}`]: put })
+async function mountView(order: Record<string, unknown> = {}, put: () => unknown = () => workOrderDetail(order), more: Parameters<typeof serve>[0] = {}): Promise<VueWrapper> {
+  serve({ [`GET ${one}`]: () => workOrderDetail(order), 'GET /api/workorder-staff': () => ({ data: [] }), [`PUT ${one}`]: put, ...more })
   const empty = { render: () => null }
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/werkorders', name: 'workorders', component: empty }, { path: '/werkorders/:id', name: 'workorder', component: empty },
@@ -120,6 +120,54 @@ describe('calm work order screen', () => {
     expect(isOpen(planned, 'werkstappen')).toBe(true)
   })
 
+  it('forgets a refused save when Annuleren leaves nothing to save', async () => {
+    const wrapper = await mountView({}, () => new Response(JSON.stringify({ message: 'Fout', errors: { planned_date: ['Kies een geldige datum.'] } }), { status: 422 }))
+    await wrapper.get('button[aria-label="Planning bewerken"]').trigger('click')
+    await wrapper.get('#planning input[type="date"]').setValue('2026-12-21')
+    await button(wrapper, 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#planning').text()).toContain('Kies een geldige datum.')
+    await button(wrapper, 'Annuleren')?.trigger('click')
+    expect(wrapper.find('.wo-save').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Planning bewerken"]').trigger('click')
+    expect(wrapper.get('#planning').text()).not.toContain('Kies een geldige datum.')
+  })
+
+  it('stops asking to judge Meerwerk that a colleague decided before the reload', async () => {
+    const sent = {
+      id: ID, kind: 'artikel', status: 'verstuurd', status_label: 'Wacht op goedkeuring', article_id: null, code: '', description: 'Knie', unit: 'st', quantity_hundredths: 100,
+      created_by_name: 'Installateur', created_at: '2026-12-22T09:00:00Z', submitted_at: null, invoiced: false, to_bill: false, editable: false, unit_price_cents: 250, amount_cents: 250,
+    }
+    let lines = [sent]
+    const extras = () => ({ data: lines, can_edit: true, can_decide: true, totals: { articles_cents: 250, hours_cents: 0, total_cents: 250, approved_cents: 0 } })
+    const wrapper = await mountView({ status: 'gereed' }, () => new Response(JSON.stringify({ message: 'Deze werkorder is intussen door iemand anders gewijzigd.', code: 'conflict' }), { status: 409 }), { [`GET ${one}/extras`]: extras })
+    expect(button(wrapper, 'Meerwerk openen')).toBeDefined()
+    lines = []
+    await wrapper.get('#werkinstructies textarea').setValue('Hek op slot')
+    await wrapper.get('.wo-save button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.wo-save .ui-alert button').trigger('click')
+    await flushPromises()
+    expect(button(wrapper, 'Meerwerk openen')).toBeUndefined()
+  })
+
+  it('ignores an address that is found after Annuleren', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    const wrapper = await mountView({}, undefined, { 'GET /api/address-lookup': () => new Promise((resolve) => { answer = resolve }) })
+    const before = wrapper.get('#klant').text()
+    await wrapper.get('button[aria-label="Klant en adres bewerken"]').trigger('click')
+    const field = (label: string) => wrapper.findAll('#klant label').find((found) => found.text().startsWith(label))?.attributes('for') ?? ''
+    await wrapper.get(`[id="${field('Postcode')}"]`).setValue('8071AB')
+    const number = wrapper.get(`[id="${field('Huisnr.')}"]`)
+    await number.setValue('12')
+    await number.trigger('blur')
+    await button(wrapper, 'Annuleren')?.trigger('click')
+    answer({ found: true, text: 'Hoofdstraat 12\n8071 AB Nunspeet' })
+    await flushPromises()
+    expect(wrapper.get('#klant').text()).toBe(before)
+    expect(button(wrapper, 'Opslaan')).toBeUndefined()
+  })
+
   it('opens the photos when the address asks for them', async () => {
     window.location.hash = '#fotos'
     const wrapper = await mountView()
@@ -145,9 +193,9 @@ describe('next step of a work order', () => {
   type Order = Parameters<typeof nextStep>[0]
   const step = (done: boolean): Order['data']['steps'][number] => ({ id: 's', phase: 'uitvoering', title: 'Graven', details: '', hours: 1, actual_hours: null, done, post_id: '' })
   const report = (completed: string | null): Order['data']['report'] => ({ notes: '', completed_on: completed, signed_by: '' })
-  const base: Order = { status: 'gepland', assignee_id: ID, crew: null, planned_date: '2026-12-14', costing_final: false, invoices: [], data: { steps: [step(true)], report: report(null) } }
+  const base: Order = { status: 'gepland', assignee_id: ID, crew: null, planned_date: '2026-12-14', quote_id: null, costing_final: false, invoices: [], data: { steps: [step(true)], report: report(null) } }
   const target = (order: Partial<Order>, rights = all, waiting = 0) => nextStep({ ...base, ...order }, rights, waiting, '2026-12-14')?.target ?? null
-  const invoice = (number: string | null, credited = false) => ({ id: ID, number, status: 'x', kind: 'x', total_cents: 1, credited })
+  const invoice = (number: string | null, credited = false, kind = 'factuur') => ({ id: ID, number, status: 'x', kind, total_cents: 1, credited })
 
   it('takes the first step that is open, in order', () => {
     const open = { steps: [step(true), step(false)], report: report(null) }
@@ -163,7 +211,9 @@ describe('next step of a work order', () => {
     expect(target({ status: 'gereed' })).toBe('nacalculatie')
     expect(target({ status: 'gereed', costing_final: true })).toBe('facturen')
     expect(target({ status: 'gereed', costing_final: true, invoices: [invoice(null)] })).toBe('facturen')
-    expect(target({ status: 'gereed', costing_final: true, invoices: [invoice('F1', true)] })).toBe('facturen')
+    expect(target({ status: 'gereed', costing_final: true, invoices: [invoice(null, false, 'credit'), invoice('F1', true)] })).toBe('facturen')
+    expect(nextStep({ ...base, status: 'gereed', costing_final: true, invoices: [invoice(null, false, 'credit'), invoice('F1', true)] }, all, 0, '2026-12-14')?.text).toBe('Maak de factuur')
+    expect(target({ status: 'gereed', costing_final: true, quote_id: ID })).toBeNull()
     expect(target({ status: 'gereed', costing_final: true, invoices: [invoice('F1')] })).toBeNull()
   })
 

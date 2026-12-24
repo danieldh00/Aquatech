@@ -9,6 +9,7 @@
 - A crew typed as text counts as staff in "Volgende stap".
 - On Gereed the questions about staff, date and steps are skipped. Offline there is no next step.
 - "Op Gereed zetten" sets the status and saves in one click.
+- On a work order with a quote and no invoice in its list there is no step "Maak de factuur": an invoice made on the quote is not in that list (the API is unchanged). Gereed makes the draft invoice by itself by default.
 - The progress bar under the header is gone; the line Werkstappen says how many are done.
 
 **Work for the owner**

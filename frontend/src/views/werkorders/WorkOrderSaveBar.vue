@@ -27,7 +27,10 @@ const { changed, isConflict, reload, save, saving, unreadableFields } = useWorkO
         Opnieuw laden
       </UiButton>
     </UiAlert>
-    <div class="wo-save__row">
+    <div
+      v-if="changed || unreadableFields.size > 0"
+      class="wo-save__row"
+    >
       <span>Wijzigingen nog niet opgeslagen</span>
       <UiButton
         variant="primary"

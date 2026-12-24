@@ -14,7 +14,7 @@ export interface NextStepRights {
   invoice: boolean
 }
 
-type Facts = Pick<WorkOrder, 'status' | 'assignee_id' | 'crew' | 'planned_date' | 'costing_final' | 'invoices'> & { data: Pick<WorkOrder['data'], 'steps' | 'report'> }
+type Facts = Pick<WorkOrder, 'status' | 'assignee_id' | 'crew' | 'planned_date' | 'quote_id' | 'costing_final' | 'invoices'> & { data: Pick<WorkOrder['data'], 'steps' | 'report'> }
 
 /**
  * What has to happen next on a work order (Melding: TAK-0472): the first step that is open and that this user may do; null when
@@ -47,7 +47,10 @@ export function nextStep(order: Facts, rights: NextStepRights, extrasWaiting: nu
   }
   if (rights.cost && !order.costing_final) return { text: 'Maak de nacalculatie definitief', button: 'Nacalculatie openen', target: 'nacalculatie' }
   if (rights.invoice && order.invoices !== null) {
-    const invoices = order.invoices.filter((invoice) => !invoice.credited)
+    // A credit note stands in the list next to the invoice it credits; neither counts.
+    const invoices = order.invoices.filter((invoice) => !invoice.credited && invoice.kind !== 'credit')
+    // An invoice made on the quote is not in this list, so with a quote an empty list does not say that it is missing.
+    if (order.quote_id !== null && order.invoices.length === 0) return null
     if (invoices.length === 0) return { text: 'Maak de factuur', button: 'Facturen openen', target: 'facturen' }
     if (invoices.some((invoice) => invoice.number === null)) return { text: 'Controleer en verstuur de conceptfactuur', button: 'Facturen openen', target: 'facturen' }
   }
