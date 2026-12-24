@@ -58,3 +58,9 @@ Exception to "no third-party tools": Graphify (`graphifyy`, pinned version in `.
 - **Steering**: `.claude/hooks/graphify-guard.sh` (PreToolUse on Bash|Grep and Read|Glob, plus SessionStart `compact`) gives a hint with the graph hits on a search (`graphify hook-guard`). Only a hint, never blocks and runs next to `guard.mjs` (a deny wins there); silent without graph or in CI. Test: `.claude/hooks/graphify-guard.test.mjs`. No `graphify claude install` (it writes an absolute path and its own CLAUDE.md section).
 - **Docs**: `.md` is structurally in the graph (without model); `graphify section "<heading>"` prints one section instead of the whole file (works only on real headings `#`, not on bold bullets). Paid extraction (`graphify extract`) only after Daniël's OK.
 - **Measurement** (2026-12-11, `graphify/meting-2026-12-11.xlsx` in the project files): ≈95% less context output over 7 representative search tasks; `importers` is a tie.
+
+## External search and research: Firecrawl
+- Use the Firecrawl connector by default for external data and research: web search, reading pages, structured data (Alexandria), developer docs, papers and legislation. So not WebSearch, WebFetch or the `web-fetch` agent.
+- If the Firecrawl tools are deferred, load them first with ToolSearch (query `firecrawl`). Pass the same instruction to subagents that search externally.
+- Fall back to other web tools only when Firecrawl is missing, fails or does not fit (page behind a login, local page). Say so in one line.
+- Never put customer names, personal data, internal hostnames or secrets in queries or in `objective`.
