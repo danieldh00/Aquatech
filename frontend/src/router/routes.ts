@@ -154,11 +154,11 @@ export const routes: RouteRecordRaw[] = [
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
   { path: '/beveiliging', name: 'security', component: screenLoader('security') },
   { path: '/profiel', redirect: { name: 'security' } },
-  // The Google Drive connection moved into Back-ups (TAK-0316); the callback path /beheer/koppelingen/google-drive/terug stays (registered at Google).
   // Screens removed from Beheer (Melding: TAK-0469): bookmarks land on what replaced them.
   { path: '/beheer/plannen', redirect: { name: 'plans' } },
   { path: '/beheer/webshop/zakelijke-kortingen', redirect: { name: 'price-agreements' } },
   { path: '/beheer/systeem/overname', redirect: { name: 'beheer' } },
+  // The Google Drive connection moved into Back-ups (TAK-0316); the callback path /beheer/koppelingen/google-drive/terug stays (registered at Google).
   { path: '/beheer/koppelingen/google-drive', redirect: { name: 'backups', hash: '#drive' } },
   { path: '/nieuws', name: 'news', component: screenLoader('news') },
   { path: '/handleidingen', name: 'guides', component: screenLoader('guides') },
