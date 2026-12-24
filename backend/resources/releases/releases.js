@@ -13,6 +13,70 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.112.1',
+      date: '2026-12-24',
+      title: 'Meer grip op de ruimte op pagina\'s van de webshop',
+      items: [
+        { text: 'Nieuw blok "Witruimte" bij het bewerken van een pagina: lege ruimte in vier hoogtes, op elke plek, ook onder het laatste blok.', for: ['webshop.bewerken'] },
+        { text: '"Ruimte boven en onder" doet nu bij elk blok wat er staat: Klein is altijd minder dan Normaal, en Ruim altijd meer.', for: ['webshop.bewerken'] },
+        { text: 'Een tekstblok heeft geen extra ruimte meer boven de kop, en het laatste blok van een pagina houdt afstand tot de onderkant van de webshop.', for: ['webshop.bewerken'] },
+        { text: 'Een hoofdcategorie zoals Beregening blijft nu gekoppeld aan een kennisbankartikel en aan het blok Artikelen.', for: ['webshop.bewerken'] },
+      ],
+    },
+    {
+      version: '1.112.0',
+      date: '2026-12-24',
+      title: 'Pagina\'s van de webshop live bewerken',
+      items: [
+        { text: 'De startpagina en de pagina\'s van de webshop bouw je nu op de echte pagina: sleep blokken, typ op de pagina en zie direct hoe het wordt op pc, tablet en telefoon. Bezoekers zien niets tot je op Publiceren klikt.', for: ['webshop.bewerken'] },
+        { text: 'Alle blokken van de startpagina staan in elke volgorde en kunnen ook op andere pagina\'s. Nieuw zijn "Tekst naast afbeelding" en "Kolommen".', for: ['webshop.bewerken'] },
+        { text: 'Per blok kies je een achtergrond, de ruimte erboven en eronder, en of het op pc en telefoon te zien is. Artikelen kies je op naam, foto en prijs.', for: ['webshop.bewerken'] },
+        { text: 'Wijzigingen worden vanzelf als concept opgeslagen, en je kunt ze ongedaan maken.', for: ['webshop.bewerken'] },
+      ],
+    },
+    {
+      version: '1.111.2',
+      date: '2026-12-24',
+      title: 'Een onderdeel van een samengesteld product kan niet meer tussendoor in het archief komen',
+      items: [],
+    },
+    {
+      version: '1.111.1',
+      date: '2026-12-24',
+      title: 'Terugzetten uit een back-up: geen gearchiveerd onderdeel in een samengesteld product',
+      items: [
+        { text: 'Zet je één artikel terug uit een back-up, dan zegt het scherm het nu als een samengesteld product daardoor een gearchiveerd onderdeel zou krijgen. Er verandert dan niets.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.111.0',
+      date: '2026-12-24',
+      title: 'Vragen in de Beregeningsplanner in een venster van de app',
+      items: [
+        { text: 'De Beregeningsplanner stelt vragen nu in een venster van de app zelf, met knoppen die zeggen wat er gebeurt. Is een plan ergens anders gewijzigd, dan kies je tussen "Mijn versie als kopie bewaren" en "Nieuwste versie openen".', for: ['plannen.inzien', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.110.9',
+      date: '2026-12-24',
+      title: 'Bestelling uit een offerte annuleren als de aanbetaling alles dekt',
+      items: [
+        { text: 'Heeft de aanbetaling van de offerte een bestelling helemaal betaald, dan kun je die ook annuleren nadat er een regel is bijgekomen. De onbetaalde factuur voor die extra regel wordt dan gecrediteerd en de aanbetaling telt weer mee voor de volgende bestelling. Is die factuur al betaald, dan zegt het scherm welke factuur je eerst crediteert.', for: ['verkooporders.volledig'] },
+      ],
+    },
+    {
+      version: '1.110.8',
+      date: '2026-12-24',
+      title: 'Eén stijl op alle schermen',
+      items: [
+        { text: 'Datums en bedragen zien er overal in de app hetzelfde uit: 12 dec 2026 en € 12,10.' },
+        { text: 'De knop om een lijst naar Excel te halen heet overal "Exporteer naar Excel" en is wit. De groene knop is de belangrijkste knop van het scherm.' },
+        { text: 'Verwijderen is overal een rode knop, en titels, tabbladen en tekstvakken hebben op elk scherm dezelfde vorm.' },
+        { text: 'Vraagt de app of je iets zeker weet, dan gebeurt dat in een venster van de app zelf.' },
+        { text: 'Webshop: de tekst op de groene knoppen is beter leesbaar, en een geannuleerde bestelling is niet meer groen.' },
+      ],
+    },
+    {
       version: '1.110.7',
       date: '2026-12-23',
       title: 'Beveiligingsupdate',

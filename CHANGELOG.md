@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.112.1
+
+Page editor follow-up (ADR 0177): block `space` (four heights), space per block that is always smaller or larger than normal, distance to the footer.
+The shop's own files carry the build in `?v=` (`ShopModelSource::assetVersion`): a new build without a new release (test environment) kept the old
+styles in the browser for a year. Category addresses accept an underscore (`ContentSanitizer::CATEGORY_SLUG`).
+Melding: TAK-0457, TAK-0458.
+
+## 1.112.0
+
+Live page editor for Beheer > Webshop-inhoud (ADR 0177). The start page is stored as a list of blocks (`home` in `shop_content`, migration
+0668 takes over the fixed sections); start page and CMS pages share one set of blocks (`BlockSanitizer`, `BlockModels`, `ShopBlock.vue`).
+The editor (`/beheer/webshop/inhoud/bewerken/:slug?`) draws the page with the shop's own components in a `srcdoc` frame, from
+`POST /api/webshop/content/preview`. New endpoints `PUT content/home`, `POST content/preview`, `GET content/products`; a draft that
+someone else changed answers 409. The old block form and the start page form are gone.
+Melding: TAK-0457.
+
+## 1.111.2
+
+Archiving and un-archiving articles (article screen, bulk actions, vanished articles of a price list) check and write under
+`Compositions::lock()`, so an active composed article never gets an archived part when a composition is saved at the same moment.
+Melding: TAK-0455.
+
+## 1.111.1
+
+`RecordRestore::checkComposition` also refuses a restore that leaves an active composed article with an archived part: the
+composed article itself (`Compositions::restoreProblems`) or a part that comes back as archived (`usedIn`).
+Melding: TAK-0454.
+
+## 1.111.0
+
+The planner and the page editor use the shared dialog instead of `confirm` and `prompt` (Melding: TAK-0453). `ask-confirm.ts` has a new `askText`, and a question can name its cancel button. Keys pressed in an open question no longer reach the drawing.
+
+## 1.110.9
+
+`OrderPayments::coveredByDeposit` leaves out what was added after the payment, cancelling is refused with `addition_paid` while the
+invoice of an addition is paid, no additional invoice is made for a cancelled order, and the order screen uses `prepayment.covered`
+of the API for *Annuleren*. Melding: TAK-0449.
+
+## 1.110.8
+
+One style on all screens. New shared parts: `askConfirm` (question in `UiDialog` instead of `window.confirm`), `UiTabs` (underlined
+page tabs) and `shortDay` (a day as "12 dec 2026"); view switches use `ChoiceSwitch`. Main buttons, page and card titles, text
+areas and delete buttons follow the most used style. `LocalDay::label` gives the open tasks the same dates. Webshop buttons use
+the dark shop green (white text at 4.5:1 or more).
+Melding: TAK-0442.
+
 ## 1.110.7
 
 Security update of `spomky-labs/pki-framework` from 1.6.4 to 1.6.5 (GHSA-p4fv-3wh4-fgcj, medium), a package that comes with
