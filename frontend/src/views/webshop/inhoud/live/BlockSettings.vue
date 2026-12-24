@@ -10,6 +10,12 @@ const emit = defineEmits<{ change: [path: string, value: unknown], look: [look: 
 
 const BACKGROUNDS: [EditorLook['bg'], string][] = [['', 'Geen'], ['wit', 'Wit'], ['groen', 'Groen'], ['navy', 'Navy']]
 const SPACES: [EditorLook['space'], string][] = [['klein', 'Klein'], ['', 'Normaal'], ['ruim', 'Ruim']]
+
+/** Says where a hidden block still shows: the page shows only one screen at a time. */
+function hiddenNote({ pc, phone }: EditorLook): string {
+  if (!pc && !phone) return 'Bezoekers zien dit blok nergens.'
+  return pc ? 'Bezoekers zien dit blok niet op een telefoon.' : 'Bezoekers zien dit blok alleen op een telefoon.'
+}
 </script>
 
 <template>
@@ -42,6 +48,7 @@ const SPACES: [EditorLook['space'], string][] = [['klein', 'Klein'], ['', 'Norma
         </span>
       </div>
       <div
+        v-if="block.type !== 'space'"
         class="live-field"
         role="group"
         aria-label="Ruimte boven en onder"
@@ -67,6 +74,12 @@ const SPACES: [EditorLook['space'], string][] = [['klein', 'Klein'], ['', 'Norma
         :model-value="block.look.phone"
         @update:model-value="emit('look', { phone: $event })"
       />
+      <p
+        v-if="!block.look.pc || !block.look.phone"
+        class="live-note"
+      >
+        {{ hiddenNote(block.look) }}
+      </p>
     </template>
     <template v-else>
       <h2>Instellingen</h2>

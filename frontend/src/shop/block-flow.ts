@@ -30,10 +30,14 @@ export function blockKey(placed: PlacedBlock): string | number {
 export function flowOf(blocks: CmsBlock[]): { lead: PlacedBlock[]; rest: FlowPart[] } {
   const lead: PlacedBlock[] = []
   const rest: FlowPart[] = []
+  const inCard = (block: CmsBlock | undefined): boolean => block !== undefined && CARD_TYPES.includes(block.type) && !block.look?.bg
   blocks.forEach((block, position) => {
     const placed = { block, position }
-    const card = CARD_TYPES.includes(block.type) && !block.look?.bg
     const last = rest[rest.length - 1]
+    // Empty space stands in the card only between two blocks of that card; anywhere else it separates the parts.
+    const card = block.type === 'space'
+      ? (last?.card ?? lead.length > 0) && inCard(blocks.slice(position).find(({ type }) => type !== 'space'))
+      : inCard(block)
     if (card && last === undefined) lead.push(placed)
     else if (card && last?.card) last.blocks.push(placed)
     else rest.push(card ? { card, blocks: [placed] } : { card, block: placed })

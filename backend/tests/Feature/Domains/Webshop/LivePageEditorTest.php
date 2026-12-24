@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\Storefront\Models\BlockModels;
 use App\Domains\Webshop\Storefront\Models\ShopKnowledge;
+use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Migrations\Migration;
@@ -106,6 +107,37 @@ final class LivePageEditorTest extends TestCase
             ->assertJsonPath('pages.0.draft.codes', ['DS.16', 'DS.20'])->assertJsonPath('pages.0.draft.categories', ['druppelslang']);
     }
 
+    /** Melding: TAK-0458. */
+    public function test_a_category_with_an_underscore_stays_linked_after_publishing(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $products = ['type' => 'products', 'title' => 'Beregening', 'mode' => 'category', 'codes' => [], 'category' => 'beregening_nieuw', 'limit' => 6];
+        $page = ['title' => 'Tips', 'type' => 'artikel', 'categories' => ['beregening_nieuw', 'Fout Adres'], 'blocks' => [$products], 'seen' => null];
+        $this->putJson(self::BASE.'/pages/tips-tuin', $page)->assertOk()->assertJsonPath('pages.0.draft.categories', ['beregening_nieuw']);
+        $this->postJson(self::BASE.'/pages/tips-tuin/publish')->assertOk();
+        $this->getJson(self::BASE)->assertOk()
+            ->assertJsonPath('pages.0.published.categories', ['beregening_nieuw'])
+            ->assertJsonPath('pages.0.published.blocks.0.category', 'beregening_nieuw');
+    }
+
+    public function test_the_files_of_the_shop_get_a_new_address_with_every_build(): void
+    {
+        $release = ShopModelSource::version();
+        $this->assertSame($release, ShopModelSource::assetVersion());
+
+        // The test environment gets a new build without a new release; a browser keeps a file a year on its address.
+        config(['app.version' => '0.0.0-6762ab7c0ffee']);
+        $first = ShopModelSource::assetVersion();
+        $this->assertMatchesRegularExpression('/^'.preg_quote($release, '/').'-[0-9a-f]{8}$/', $first);
+        $this->assertStringNotContainsString('6762ab7', $first);
+        config(['app.version' => '0.0.0-1cf7d73c0ffee']);
+        $second = ShopModelSource::assetVersion();
+        $this->assertNotSame($first, $second);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson(self::BASE.'/preview', ['part' => 'home', 'fields' => ['blocks' => [['type' => 'space', 'size' => 'ruim']]]])->assertOk()
+            ->assertJsonPath('model.layout.version', $second)->assertJsonPath('model.page.blocks.0', ['type' => 'space', 'size' => 'ruim']);
+    }
+
     public function test_publishing_needs_its_own_right(): void
     {
         $this->postJson(self::BASE.'/home/publish')->assertUnauthorized();
@@ -156,6 +188,14 @@ final class LivePageEditorTest extends TestCase
         [$models] = BlockModels::withTitle([['type' => 'hero', 'title' => 'Weg', 'look' => ['pc' => false, 'phone' => false]], ['type' => 'hero', 'title' => 'Welkom']], true);
 
         $this->assertArrayNotHasKey('main', $models[0]);
+        $this->assertTrue($models[1]['main'] ?? false);
+    }
+
+    public function test_empty_space_above_a_hero_does_not_give_the_page_a_second_title(): void
+    {
+        [$models, $titleInHero] = BlockModels::withTitle([['type' => 'space', 'size' => 'klein'], ['type' => 'hero', 'title' => 'Welkom']], true);
+
+        $this->assertTrue($titleInHero);
         $this->assertTrue($models[1]['main'] ?? false);
     }
 

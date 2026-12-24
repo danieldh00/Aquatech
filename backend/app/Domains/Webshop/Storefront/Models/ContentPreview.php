@@ -123,7 +123,7 @@ final class ContentPreview
             'groups' => $groups,
             'catalogue' => $catalogue,
             'plannerOn' => $this->state->plannerOn(),
-            'version' => ShopModelSource::version(),
+            'version' => ShopModelSource::assetVersion(),
             'today' => ShopModelSource::today(),
             'editing' => true,
         ];

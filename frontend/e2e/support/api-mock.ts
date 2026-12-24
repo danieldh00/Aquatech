@@ -928,12 +928,27 @@ const homeBlocks = [
   { type: 'quote', text: 'Water waar het nodig is', look: { bg: 'groen' } },
 ]
 
-/** What the shop draws for a page in the live editor: the frame of the shop, with the blocks left to the editor. */
+/** What the shop draws for the blocks that the editor cannot draw by itself. */
+const drawnBlocks: Record<string, Record<string, unknown>> = {
+  image: { src: '', alt: 'Tuin', link: '', caption: 'De tuin in de zomer' },
+  products: { title: 'Aanbevolen artikelen', cards: [] },
+  faq: { title: 'Veelgestelde vragen', items: [{ question: 'Hoe diep?', paragraphs: [['Dertig centimeter.']] }] },
+  assortment: { title: 'Assortiment', text: 'Alles voor jouw project', tiles: [{ slug: 'beregening', name: 'Beregening', image: '' }] },
+  planner: {},
+  popular: { mode: 'single', best: [], featured: [] },
+  banners: { items: [{ href: '', image: null, title: 'Druppelslang', button: 'Bekijken' }] },
+  'product-columns': { items: [{ title: 'Nieuw', group: '', rows: [] }] },
+  benefits: { items: [{ image: '', title: 'Snel in huis', text: 'Op iedere locatie' }] },
+  brands: { title: 'Onze merken', items: [] },
+  business: { image: null, title: 'Zakelijk account', text: '', button: 'Aanvragen', href: '', form: null },
+}
+
+/** What the shop draws for a page in the live editor: the frame of the shop, with the other blocks left to the editor. */
 function webshopPreview(body: Record<string, unknown>): Record<string, unknown> {
   const golden = JSON.parse(readFileSync(new URL('../../src/shop/__tests__/golden/cms-page.json', import.meta.url), 'utf8')) as Record<string, { layout?: unknown }>
   const layout = Object.values(golden).find((entry) => entry.layout !== undefined)?.layout
   const fields = body.fields as { title?: string, blocks: { type: string }[] }
-  const blocks = fields.blocks.map((block) => ({ type: 'empty', of: block.type, note: 'Nog niets te tonen' }))
+  const blocks = fields.blocks.map((block) => (drawnBlocks[block.type] ? { type: block.type, ...drawnBlocks[block.type] } : { type: 'empty', of: block.type, note: 'Nog niets te tonen' }))
   const model = { layout, head: { title: fields.title ?? 'Aquatechshop.nl', description: 'Alles voor beregening', noindex: true, seo: null, events: '' }, canonical: true, root: '/', scripts: { subItems: false, productCards: false } }
   return body.part === 'home'
     ? { component: 'home', model: { ...model, page: { kind: 'home', empty: false, blocks } } }

@@ -14,7 +14,7 @@ export type Loose = Record<string, unknown>
 export type BlockType =
   | 'text' | 'image' | 'products' | 'faq' | 'cta'
   | 'hero' | 'assortment' | 'planner' | 'popular' | 'banners' | 'product-columns' | 'benefits' | 'brands' | 'quote' | 'business'
-  | 'split' | 'columns'
+  | 'split' | 'columns' | 'space'
 
 /** The look of a block with every choice filled in; an empty text is the normal look. */
 export interface EditorLook { bg: '' | 'wit' | 'groen' | 'navy', space: '' | 'klein' | 'ruim', pc: boolean, phone: boolean }
@@ -164,6 +164,10 @@ export const BLOCK_KINDS: Record<BlockType, BlockKind> = {
     start: { items: [1, 2, 3].map((number) => ({ title: `Kolom ${String(number)}`, text: 'Korte tekst over dit onderwerp.' })) },
     fields: [{ kind: 'items', key: 'items', label: 'Kolommen', one: 'Kolom', max: 4, start: { title: 'Nieuwe kolom', text: 'Korte tekst over dit onderwerp.' }, fields: [title(), text(600)] }],
   },
+  space: {
+    label: 'Witruimte', group: 'Basis', icon: 'space', start: { size: 'normaal' },
+    fields: [{ kind: 'choice', key: 'size', label: 'Hoogte', options: [['klein', 'Klein'], ['normaal', 'Normaal'], ['ruim', 'Ruim'], ['extra', 'Extra']] }],
+  },
 }
 
 export const BLOCK_TYPES = Object.keys(BLOCK_KINDS) as BlockType[]
@@ -281,6 +285,7 @@ export function localContent(block: EditorBlock): BlockContent | null {
   if (type === 'cta') return { type, title: field('title'), text: field('text'), link: field('link'), button: field('button') }
   if (type === 'split') return { type, title: field('title'), text: field('text'), button: field('button'), link: field('link'), image: null, side: data.side === 'links' ? 'links' : 'rechts' }
   if (type === 'columns') return { type, items: asItems(data.items).map((item) => ({ title: asText(item.title), text: asText(item.text) })) }
+  if (type === 'space') return { type, size: data.size === 'klein' || data.size === 'ruim' || data.size === 'extra' ? data.size : 'normaal' }
   if (type === 'quote') return { type, head: field('text'), last: '' }
   if (type === 'hero') return { type, image: null, defaultImage: false, title: field('title'), text: field('text'), button: field('button'), href: field('link') }
   return null
