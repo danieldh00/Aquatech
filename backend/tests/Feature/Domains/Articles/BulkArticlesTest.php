@@ -72,6 +72,29 @@ final class BulkArticlesTest extends TestCase
         $this->assertNotNull(Article::query()->findOrFail($group)->archived_at);
     }
 
+    /** Melding: TAK-0459. A second archive time on the group would leave its sub-articles archived after a restore. */
+    public function test_an_archived_group_keeps_its_archive_time_and_comes_back_with_its_sub_articles(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        $other = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $archive = ['action' => 'archive', 'ids' => [$group, $other]];
+        $this->postJson("/api/articles/{$group}/archive")->assertOk();
+        $first = Article::query()->findOrFail($group)->archived_at;
+
+        $this->travel(5)->minutes();
+        $this->postJson('/api/articles/bulk', [...$archive, 'preview' => true])->assertOk()->assertJsonPath('changing', 1);
+        $this->postJson('/api/articles/bulk', $archive)->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked', []);
+        // From a screen that still shows the group as active.
+        $this->postJson("/api/articles/{$group}/archive")->assertOk()->assertJsonPath('archived', true);
+        $this->assertEquals($first, Article::query()->findOrFail($group)->archived_at);
+        $this->assertNotNull(Article::query()->findOrFail($other)->archived_at);
+
+        $this->postJson("/api/articles/{$group}/restore")->assertOk();
+        $this->assertSame(0, Article::query()->where('group_id', $group)->whereNotNull('archived_at')->count());
+    }
+
     public function test_a_sub_article_is_not_restored_under_an_archived_group(): void
     {
         $this->actingAs(User::factory()->staff()->create());

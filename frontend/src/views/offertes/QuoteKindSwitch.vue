@@ -44,6 +44,7 @@ function choose(kind: (typeof QUOTE_KINDS)[number]): void {
   <UiDialog
     :open="kindStep === 'remove'"
     title="Naar een offerte Handel?"
+    @update:open="cancelKind"
   >
     <p>Een offerte Handel heeft alleen artikelregels. Deze regels worden verwijderd.</p>
     <ul class="qt-list-plain">
@@ -70,6 +71,7 @@ function choose(kind: (typeof QUOTE_KINDS)[number]): void {
   <UiDialog
     :open="kindStep === 'prices'"
     title="Prijzen opnieuw berekenen?"
+    @update:open="cancelKind"
   >
     <p>De artikelprijzen kunnen per soort offerte verschillen. Prijzen die je zelf hebt getypt blijven staan.</p>
     <UiAlert
