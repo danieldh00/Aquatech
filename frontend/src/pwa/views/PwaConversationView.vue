@@ -32,7 +32,7 @@ const SKIP = ''
 const route = useRoute()
 const router = useRouter()
 
-const allowed = computed(() => can('mobiel.inkoop+inkoop.bewerken') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
+const allowed = computed(() => can('mobiel.inkoop+inkoop.bewerken') && moduleOn('voorraad'))
 const text = ref('')
 const channel = ref<Channel>('handmatig')
 const candidates = ref<SupplierCandidate[]>([])

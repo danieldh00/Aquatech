@@ -10,10 +10,11 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
- * Beheer > Webshop > Betalen: how customers may pay. Online payment can be switched off (it still needs the Mollie key
- * and web address under Koppelingen > Mollie), and an unpaid online order holds its stock for a number of hours. On
+ * Beheer > Koppelingen > Betalen (Mollie), tab Betalen: how customers may pay. Online payment can be switched off (it still needs the Mollie key
+ * and web address of the tab Mollie), and an unpaid online order holds its stock for a number of hours. On
  * account is a choice per customer on the customer card (ADR 0173). A guest always pays online; ordering without an
  * account is a module (Beheer > Modules).
  */
@@ -27,12 +28,14 @@ const loadError = ref<string | null>(null)
 const formError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const { markClean } = useDirtyBlock('Betalen', () => [online.value, holdHours.value, accountDays.value, paymentReminder.value])
 
 function fill(options: PaymentOptions): void {
   online.value = options.online
   holdHours.value = String(options.hold_hours)
   paymentReminder.value = options.payment_reminder
   accountDays.value = String(options.account_hold_days)
+  markClean()
 }
 
 onMounted(async () => {
@@ -76,7 +79,7 @@ async function submit(): Promise<void> {
 <template>
   <UiPageHeader
     title="Betalen"
-    subtitle="Klanten betalen online via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet). Een onbetaalde online bestelling houdt de voorraad vast en kan pas verzonden worden als hij betaald is. De Mollie-sleutel en het webadres van de webshop staan bij Koppelingen > Mollie."
+    subtitle="Hoe klanten in de webshop mogen betalen. Een onbetaalde online bestelling houdt de voorraad vast en kan pas verzonden worden als hij betaald is."
   />
 
   <div class="stack">

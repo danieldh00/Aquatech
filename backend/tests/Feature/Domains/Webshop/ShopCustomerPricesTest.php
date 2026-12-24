@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Articles\Category;
 use App\Domains\Klanten\Customer;
+use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Buyer;
@@ -115,6 +117,52 @@ final class ShopCustomerPricesTest extends TestCase
         $this->assertSame(8.5, data_get($model, 'shown.priceBusiness'));
         $this->assertSame(10.29, data_get($model, 'shown.priceBusinessIncl'));
         $this->assertSame(85, data_get($model, 'packagings.0.price'));
+    }
+
+    /**
+     * Melding: TAK-0469: the discounts of the removed screen Zakelijke kortingen stay in the database and change no price a
+     * customer sees or pays: loose, per box, at a wholesale tier, with an own business price, on the pages and in an order.
+     */
+    public function test_stored_category_discounts_change_no_price_of_a_business_customer(): void
+    {
+        $root = $this->category('Beregening');
+        $sprinklers = $this->category('Sproeiers', $root);
+        $loose = $this->shopArticle('LOS', 1000, ['category_id' => $sprinklers->id], ['price_tiers' => [['min_qty' => 20, 'discount_bp' => 2000]]]);
+        $this->packaging($loose, 'DOOS10', 10);
+        $this->shopArticle('EIGEN', 2000, ['category_id' => $sprinklers->id, 'business_price_cents' => 1500]);
+        // No rule of the price group reaches this one: the customer pays the sale price.
+        $this->shopArticle('KAAL', 700, ['category_id' => $this->category('Pompen')->id]);
+        $group = $this->priceGroup('Installateur T', [$root->id => -1500]);
+        $installer = $this->customer('zakelijk', ['price_group_id' => $group]);
+        $wholesale = $this->customer('zakelijk', ['price_group_id' => $group, 'wholesale' => true, 'wholesale_discount_bp' => 1200, 'email' => 'g@example.nl']);
+        $bare = $this->customer('zakelijk', ['email' => 'zonder-groep@example.nl']);
+
+        $lines = array_map(static fn (array $line): array => ['code' => $line[0], 'qty' => $line[1]], [['LOS', 20], ['LOS@DOOS10', 1], ['EIGEN', 1], ['KAAL', 1]]);
+        $prices = function () use ($installer, $wholesale, $bare, $lines): array {
+            $all = [];
+            foreach ([$installer, $wholesale, $bare] as $customer) {
+                $profile = app(CustomerDirectory::class)->pricingProfile($customer->id);
+                $this->assertNotNull($profile);
+                $buyer = Buyer::fromProfile($profile);
+                $cart = app(ShopPricer::class)->price($lines, $buyer);
+                $all[] = [
+                    array_column($cart['lines'], 'unit_excl_cents'), $cart['totals'],
+                    app(ShopPricer::class)->customerCatalogue($buyer), app(ShopPricer::class)->unitPrices(['LOS' => [1, 20], 'EIGEN' => [1], 'KAAL' => [1]], $buyer),
+                ];
+            }
+
+            return $all;
+        };
+
+        $before = $prices();
+        $this->assertSame([850, 8500, 1500, 700], $before[0][0]);
+        $this->assertSame([800, 8500, 1500, 700], $before[1][0]);
+        $this->assertSame([1000, 10000, 1500, 700], $before[2][0]);
+
+        foreach (Category::query()->get() as $category) {
+            $this->categoryDiscount($category, 5000);
+        }
+        $this->assertSame($before, $prices());
     }
 
     public function test_a_guest_keeps_the_catalogue_price(): void

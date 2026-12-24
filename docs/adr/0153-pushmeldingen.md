@@ -1,6 +1,6 @@
 # ADR 0153: Push notifications in the mobile app
 
-**Status:** accepted · **Date:** 2026-12-17 · **Extends:** ADR 0151 (mobile app at /pwa), ADR 0143 (module switches) · Melding: TAK-0146
+**Status:** accepted · **Date:** 2026-12-17 · **Changed:** 2026-12-24 (TAK-0470): one switch for push; the switches per kind and per app part are gone, a kind follows the module it is about · **Extends:** ADR 0151 (mobile app at /pwa), ADR 0143 (module switches) · Melding: TAK-0146
 
 ## Context
 The mobile app (/pwa) should tell a user when something needs them: a work order planned for them or moved, a new

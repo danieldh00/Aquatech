@@ -5,7 +5,7 @@ namespace App\Domains\Webshop;
 use App\Domains\Settings\Settings;
 
 /**
- * How customers may pay in the shop (setting `shopPaymentOptions`, Beheer > Webshop > Betalen), as the old shop did:
+ * How customers may pay in the shop (setting `shopPaymentOptions`, Beheer > Koppelingen > Betalen (Mollie)), as the old shop did:
  * whether online payment is offered, how long an unpaid online order holds its stock and whether
  * the customer gets one reminder mail after an hour, and for how many days an order on account keeps its stock reserved.
  * Who may order on account is set per customer (OnAccount, Melding: TAK-0371).

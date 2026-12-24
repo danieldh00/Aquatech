@@ -864,7 +864,7 @@ async function mockMonitoring(page: Page): Promise<void> {
   )
 }
 
-/** Beheer > Webshop (levermethodes, zakelijke kortingen, verzenden, zoekmachines) and Beheer > Captcha en spam. */
+/** Beheer > Webshop (levermethodes, verzenden, zoekmachines) and Beheer > Captcha en spam. */
 async function mockWebshopSettings(page: Page): Promise<void> {
   const carrier = (enabled: boolean, label: string) => ({ enabled, label, lead_days: { min: 1, max: 2 }, day_type: 'calendar', zones: [{ country: 'NL', name: 'Nederland', free_from_cents: 15000, tiers: [{ up_to_grams: 2000, price_cents: 695 }], qty_tiers: [] }] })
   await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
@@ -911,7 +911,6 @@ async function mockWebshopSettings(page: Page): Promise<void> {
       ],
     } }),
   )
-  await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
   await page.route('**/api/admin/route-service', (route) => route.fulfill({ json: { route: { enabled: true, api_key_set: true, ready: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
     route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),

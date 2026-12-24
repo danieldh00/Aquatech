@@ -76,6 +76,8 @@ final class ModuleRegistry
             new ModuleDefinition('seizoensherinneringen', 'Seizoensherinneringen', partOf: 'portaal', default: false),
             new ModuleDefinition('nieuws', 'Nieuws', category: 'klantcontact', summary: 'Berichten voor collega\'s en klanten en wat er nieuw is in de app.'),
             new ModuleDefinition('klantdossier', 'Klantdossiers', category: 'klantcontact', summary: 'Alle installaties en foto\'s per klant en locatie bij elkaar.'),
+            // Also on the pc (menu Verkoop, customer card). The key dates from when it was a part of the mobile app and stays, so the stored switch stays.
+            new ModuleDefinition('pwa-klantnotities', 'Klantnotities', category: 'klantcontact', summary: 'Gesprekken, afspraken en klachten bij de klant vastleggen, op de pc en in de mobiele app.'),
             // Koppelingen
             new ModuleDefinition('visma', 'Visma eAccounting', category: 'koppelingen', needs: 'facturen', summary: 'Definitieve facturen en debiteuren doorsturen naar de boekhouding.'),
             new ModuleDefinition('ai-koppeling', 'AI-koppeling', category: 'koppelingen', default: false, summary: 'Claude of ChatGPT laten meewerken in de Hub.'),
@@ -83,23 +85,9 @@ final class ModuleRegistry
             new ModuleDefinition('dashboard-cijfers', 'KPI\'s op het dashboard', category: 'app', summary: 'De tegels met cijfers bovenaan het dashboard van beheerders.'),
             new ModuleDefinition('dashboard-taken', 'Openstaande taken', category: 'app', summary: 'Het blok en de bel met wat er nog te doen ligt.'),
             new ModuleDefinition('pwa', 'Mobiele app', category: 'app', summary: 'De backoffice als app op de telefoon (adres /pwa), met snelknoppen voor planning, werkbonnen, klanten, voorraad, offertes, inkoop en het magazijn.'),
-            // Parts of the mobile app (Melding: TAK-0036): each one can be switched off, and a part also needs its own module.
-            new ModuleDefinition('pwa-planning', 'Planning in de app', partOf: 'pwa', needs: 'planning'),
-            new ModuleDefinition('pwa-werkbon', 'Werkbon afmelden in de app', partOf: 'pwa', needs: 'werkorders'),
-            new ModuleDefinition('pwa-klanten', 'Klant opzoeken in de app', partOf: 'pwa'),
-            new ModuleDefinition('pwa-klantnotities', 'Klantnotities (app en klantkaart)', partOf: 'pwa'),
-            new ModuleDefinition('pwa-voorraad', 'Voorraadcheck en artikel in de app', partOf: 'pwa', needs: 'voorraad'),
-            new ModuleDefinition('pwa-offerte', 'Snelle offerte in de app', partOf: 'pwa', needs: 'offertes'),
-            new ModuleDefinition('pwa-notities', 'Taken en notities in de app', partOf: 'pwa'),
-            new ModuleDefinition('pwa-facturen', 'Openstaande facturen in de app', partOf: 'pwa', needs: 'facturen'),
-            new ModuleDefinition('pwa-inkoop', 'Inkoop in de app', partOf: 'pwa', needs: 'voorraad'),
-            new ModuleDefinition('pwa-magazijn', 'Picken, ontvangen en tellen in de app', partOf: 'pwa', needs: 'orderpick'),
-            // Push notifications on the phone (Melding: TAK-0146): the part itself, and per kind of message a switch of its own.
+            // Which screens someone sees in the app follows from the right of the role (mobiel.*) and the module the screen works
+            // on; which kinds of push notification from the person's own choice. No switches of their own (Melding: TAK-0470).
             new ModuleDefinition('pwa-push', 'Pushmeldingen op de telefoon', partOf: 'pwa'),
-            new ModuleDefinition('pwa-push-werkorders', 'Pushmelding: werkorder ingepland of verzet', partOf: 'pwa', needs: 'pwa-push'),
-            new ModuleDefinition('pwa-push-aandacht', 'Pushmelding: nieuw bij Aandacht nodig (inkoop)', partOf: 'pwa', needs: 'pwa-push'),
-            new ModuleDefinition('pwa-push-meldingen', 'Pushmelding: nieuwe klantmelding', partOf: 'pwa', needs: 'pwa-push'),
-            new ModuleDefinition('pwa-push-klantnotities', 'Pushmelding: klantnotitie voor mij', partOf: 'pwa', needs: 'pwa-push'),
         ];
         $modules = [];
         foreach ($list as $module) {

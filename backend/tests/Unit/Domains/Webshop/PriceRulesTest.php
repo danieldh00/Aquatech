@@ -2,14 +2,13 @@
 
 namespace Tests\Unit\Domains\Webshop;
 
-use App\Domains\Webshop\CategoryDiscounts;
 use App\Domains\Webshop\Promo;
 use App\Domains\Webshop\ShopPricer;
 use App\Domains\Webshop\WholesaleTerms;
 use Tests\TestCase;
 
 /**
- * The pure parts of the price rules: promo, wholesale terms, category discount and totals.
+ * The pure parts of the price rules: promo, wholesale terms and totals.
  */
 final class PriceRulesTest extends TestCase
 {
@@ -39,17 +38,6 @@ final class PriceRulesTest extends TestCase
         $this->assertSame(500, $terms->tierDiscount(20));
         $this->assertSame(1000, $terms->tierDiscount(60));
         $this->assertSame(20, $terms->tiers[0]['min_qty']);
-    }
-
-    public function test_deepest_category_with_a_discount_wins(): void
-    {
-        $categories = ['root' => ['parent_id' => null], 'mid' => ['parent_id' => 'root'], 'leaf' => ['parent_id' => 'mid']];
-        $discounts = new CategoryDiscounts($categories, ['root' => 500, 'mid' => 1000]);
-
-        $this->assertSame(1000, $discounts->for('leaf'));
-        $this->assertSame(500, $discounts->for('root'));
-        $this->assertSame(0, $discounts->for(null));
-        $this->assertSame(0, CategoryDiscounts::none()->for('leaf'));
     }
 
     public function test_totals_per_rate(): void

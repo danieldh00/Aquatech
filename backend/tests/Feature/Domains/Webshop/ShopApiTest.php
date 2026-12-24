@@ -49,10 +49,10 @@ final class ShopApiTest extends TestCase
             ->assertJsonPath('articles.0.price.regular_incl_cents', 1210)
             ->assertJsonPath('articles.0.price.regular_excl_cents', 1000)
             ->assertJsonPath('articles.0.price.promo_percent', 20)
-            // Business: 10% category discount from the parent, but never above the private promo price.
-            ->assertJsonPath('articles.0.business.category_discount_bp', 1000)
+            // Business: never above the private promo price; a stored category discount counts nowhere (Melding: TAK-0469).
+            ->assertJsonPath('articles.0.business.category_discount_bp', 0)
+            ->assertJsonPath('articles.0.business.list_excl_cents', 1000)
             ->assertJsonPath('articles.0.business.excl_cents', 800)
-            // An own business price gets no category discount.
             ->assertJsonPath('articles.1.business.excl_cents', 1500)
             ->assertJsonPath('articles.1.business.category_discount_bp', 0)
             ->assertJsonPath('articles.1.price.regular_incl_cents', null)

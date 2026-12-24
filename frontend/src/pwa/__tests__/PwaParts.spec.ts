@@ -43,8 +43,8 @@ afterEach(() => {
 })
 
 describe('PwaNotesView', () => {
-  it('asks nothing when the part is switched off', async () => {
-    const { router, calls } = await signIn(['mobiel.app'], {}, { 'pwa-notities': false })
+  it('asks nothing without the right for the app', async () => {
+    const { router, calls } = await signIn([], {})
     const wrapper = mount(PwaNotesView, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('geen toegang')

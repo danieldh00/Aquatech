@@ -11,36 +11,18 @@ use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
- * The app side of the webshop: category discounts and the webshop terms of an article.
+ * The app side of the webshop: the webshop terms of an article.
  */
 final class WebshopAdminTest extends TestCase
 {
     use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
-    public function test_category_discounts_replace_the_list(): void
+    public function test_the_category_discounts_have_no_api_any_more(): void
     {
-        $category = $this->category('Sproeiers', $this->category('Beregening'));
-        $this->putJson('/api/webshop/category-discounts', ['rules' => []])->assertUnauthorized();
-        $this->actingAs(User::factory()->withRights('artikelen.volledig')->create());
-        $this->putJson('/api/webshop/category-discounts', ['rules' => []])->assertForbidden();
-
         $this->actingAs(User::factory()->admin()->create());
-        $this->putJson('/api/webshop/category-discounts', ['rules' => [['category_id' => $category->id, 'discount_bp' => 9001]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('rules.0.discount_bp');
-        $this->putJson('/api/webshop/category-discounts', ['rules' => [['category_id' => '019b0000-0000-7000-8000-000000000000', 'discount_bp' => 500]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('rules.0.category_id');
-        $this->putJson('/api/webshop/category-discounts', ['rules' => [['category_id' => $category->id, 'discount_bp' => 500], ['category_id' => $category->id, 'discount_bp' => 600]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('rules.0.category_id');
-
-        $this->putJson('/api/webshop/category-discounts', ['rules' => [['category_id' => $category->id, 'discount_bp' => 1250]]])
-            ->assertOk()->assertJsonPath('rules.0.discount_bp', 1250);
-        $this->getJson('/api/webshop/category-discounts')->assertOk()->assertJsonCount(1, 'rules');
-
-        // A category of another organisation cannot be given a discount.
-        DB::table('item_categories')->where('id', $category->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
-        $this->getJson('/api/webshop/category-discounts')->assertJsonCount(1, 'rules');
-        $this->putJson('/api/webshop/category-discounts', ['rules' => [['category_id' => $category->id, 'discount_bp' => 500]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('rules.0.category_id');
+        $this->getJson('/api/webshop/category-discounts')->assertNotFound();
+        $this->putJson('/api/webshop/category-discounts', ['rules' => []])->assertNotFound();
+        $this->getJson('/api/admin/overname')->assertNotFound();
     }
 
     public function test_brand_and_search_texts_of_an_article(): void

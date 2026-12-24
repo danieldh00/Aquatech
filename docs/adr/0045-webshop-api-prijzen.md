@@ -1,6 +1,6 @@
 # ADR 0045: Webshop-API: catalogus en prijsregels in de nieuwe stack
 
-**Status:** geldig · **Besluit van:** de bouwer (adviesoptie, ADR 0018), 2026-12-12 · **Vult aan:** ADR 0015, 0016 en 0023
+**Status:** geldig, behalve de zakelijke categoriekorting (vervallen op 2026-12-24, TAK-0469; vervangen door Prijsafspraken, ADR 0150) · **Besluit van:** de bouwer (adviesoptie, ADR 0018), 2026-12-12 · **Vult aan:** ADR 0015, 0016 en 0023
 
 ## Besluit
 - **Domein `Webshop`** (`backend/app/Domains/Webshop/`). De bestaande, server-gerenderde shop (ADR 0015) praat met de API van server naar server; de bezoeker praat nooit rechtstreeks met de API.

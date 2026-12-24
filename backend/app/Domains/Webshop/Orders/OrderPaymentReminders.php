@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * One reminder mail for an online order that is still unpaid an hour after it was placed (Beheer > Webshop > Betalen, on by
+ * One reminder mail for an online order that is still unpaid an hour after it was placed (Beheer > Koppelingen > Betalen (Mollie), on by
  * default), from the scheduler. An order gets it once (`payment_reminder_sent_at`, claimed with a conditional update), only
  * while its stock is still held, and only when mail is set up and the shop has a web address for the link.
  */

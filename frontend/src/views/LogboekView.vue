@@ -19,7 +19,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 
 /**
- * Beheer > Systeem > Logboek: errors, slow requests, failed jobs and monitoring lines. A line is found by its error
+ * Beheer > Systeem > Logboeken, tab Logboek: errors, slow requests, failed jobs and monitoring lines. A line is found by its error
  * code or request id. Passwords, keys, e-mail addresses and IBANs are never stored. Read only, export to Excel.
  */
 
