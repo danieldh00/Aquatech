@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.112.3
+
+The autosave of the live page editor looks at the open conflict question when it saves, not when the change is made. The browser hides that dialog
+up to a frame before its `close` event, and a change in between was not saved by itself.
+Melding: TAK-0460.
+
+## 1.112.2
+
+Dialogs used with a fixed `open` now handle `update:open`, so the screen knows it when the browser closes them (second Escape in a row): conflict
+question and new page in the live editor, unsaved changes, kind of a quote. Archiving (single and bulk) leaves an article that is already archived
+alone; a second archive time on a group kept its sub-articles in the archive after a restore.
+Melding: TAK-0459, TAK-0460.
+
 ## 1.112.1
 
 Page editor follow-up (ADR 0177): block `space` (four heights), space per block that is always smaller or larger than normal, distance to the footer.
