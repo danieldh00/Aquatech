@@ -119,6 +119,12 @@ Simplicity is not code golf: names, comments and readability stay per the code s
 - A maintained waiting list/overview is updated by the coordinator at every change in the queue.
 - Keep project memory compact: durable agreements and ongoing work, no lists of finished PRs.
 
+## External search and research: Firecrawl
+- Use the Firecrawl connector by default for external data and research: web search, reading pages, structured data (Alexandria), developer docs, papers and legislation. So not WebSearch, WebFetch or the `web-fetch` agent.
+- If the Firecrawl tools are deferred, load them first with ToolSearch (query `firecrawl`). Pass the same instruction to subagents that search externally.
+- Fall back to other web tools only when Firecrawl is missing, fails or does not fit (page behind a login, local page). Say so in one line.
+- Never put customer names, personal data, internal hostnames or secrets in queries or in `objective`.
+
 ## Graphify (code graph for threads, decision Daniël 2026-12-11)
 Exception to "no third-party tools": Graphify (`graphifyy`, pinned version in `.claude/hooks/graphify-start.sh`) builds a knowledge graph of the code. It runs only as a session aid (SessionStart hook, ~25 s, no model, no key; the install fetches uv and graphifyy from PyPI, pinned version, no hash check; the hook skips CI (`GITHUB_ACTIONS`)); it is not in the image or the app.
 - `graphify def NAME`, `graphify callers NAME`, `graphify importers FILE`, `graphify outline FILE`, `graphify query "question"` give file:line without broad greps. A `graph-miss` or empty answer: fall back to `rg`.
