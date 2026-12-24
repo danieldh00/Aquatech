@@ -8,7 +8,7 @@ titel: Korter menu in Beheer en minder schakelaars
 - [instellingen.inzien] Zakelijke kortingen is weg uit Beheer. Prijsafspraken bepaalt al langer de prijs van zakelijke klanten; er verandert geen prijs.
 - [plannen.alle] Plannen staat alleen nog bij Installatie. Je ziet daar dezelfde plannen van iedereen.
 - [instellingen.inzien] De mobiele app heeft nog drie schakelaars: Mobiele app, Pushmeldingen op de telefoon en Klantnotities. Een onderdeel staat aan als de module zelf aan staat. Wil je iets voor iemand verbergen, haal dan het recht uit de rol.
-- [instellingen.inzien] Verlaat je in Beheer een formulier met wijzigingen die nog niet zijn opgeslagen, dan vraagt de app eerst of dat klopt.
+- [instellingen.inzien] Verlaat je Instellingen, Kleuren, Documentopmaak, Mail-opmaak, Betalen, Mollie, Microsoft 365 of AI-sleutel met wijzigingen die nog niet zijn opgeslagen, dan vraagt de app eerst of dat klopt.
 
 ## Changelog
 Removed from Beheer: Zakelijke kortingen (screen, `/api/webshop/category-discounts` and the category discount in `ShopPricer`), Overname oude app

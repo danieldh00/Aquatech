@@ -98,4 +98,28 @@ describe('BeheerLayout tabs (Melding: TAK-0471)', () => {
     expect(router.currentRoute.value.path).toBe('/beheer/documentopmaak')
     wrapper.unmount()
   })
+
+  it('asks once when the way out redirects, like the menu link Beheer', async () => {
+    const { wrapper, router } = await open('/beheer/kleuren')
+    router.addRoute({ path: '/doorsturen', component: { template: '<div />' }, beforeEnter: () => ({ name: 'users' }) })
+    const leave = async () => {
+      void router.push('/doorsturen')
+      await flushPromises()
+      const button = [...document.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === 'Verlaten zonder opslaan')
+      button?.click()
+      await flushPromises()
+    }
+    await wrapper.get('input[name="field"]').setValue('#123456')
+    await leave()
+    expect(router.currentRoute.value.path).toBe('/beheer/gebruikers')
+
+    // The answer counts for that one time: the next form asks again.
+    await router.push('/beheer/kleuren')
+    await flushPromises()
+    await wrapper.get('input[name="field"]').setValue('#654321')
+    void router.push('/beheer/gebruikers')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/beheer/kleuren')
+    wrapper.unmount()
+  })
 })
