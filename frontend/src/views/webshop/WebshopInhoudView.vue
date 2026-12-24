@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchContent, type ContentImage, type ContentView } from '@/api/webshop-content'
@@ -12,24 +13,27 @@ import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import ImagesTab from './inhoud/ImagesTab.vue'
 import MenuEditor from './inhoud/MenuEditor.vue'
 import PagesTab from './inhoud/PagesTab.vue'
+import PartStatus from './inhoud/PartStatus.vue'
 import SiteForm from './inhoud/SiteForm.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './inhoud/content.css'
+import { can } from '@/session'
+import UiTabs from '@/components/ui/UiTabs.vue'
 
 /**
  * Beheer > Webshop-inhoud (ADR 0138): the texts and pictures of the shop, as in the old screen. Every change stays a
  * draft until Publiceren; Voorbeeld bekijken shows the draft in the shop. Tabs: home page and details, menu tree, pages,
- * pictures. The site form and the menu editor stay mounted, so unsaved changes survive a switch of tab; leaving
+ * pictures. The start page and the pages open in the live editor (PaginaBewerkenView, ADR 0177). The site form and the menu editor stay mounted, so unsaved changes survive a switch of tab; leaving
  * the screen with unsaved changes asks first.
  */
 type Tab = 'site' | 'menu' | 'pages' | 'images'
 
 const TABS: [Tab, string][] = [['site', 'Startpagina en gegevens'], ['menu', 'Menu'], ['pages', "Kennisbank & pagina's"], ['images', 'Afbeeldingen']]
 
+const router = useRouter()
 const view = ref<ContentView | null>(null)
 const loadError = ref<string | null>(null)
 const tab = ref<Tab>('site')
-const editingPage = ref(false)
 const guard = provideUnsavedGuard()
 const notice = ref<{ text: string, error: boolean } | null>(null)
 
@@ -57,8 +61,6 @@ function notify(text: string, error = false): void {
 }
 
 function choose(next: Tab): void {
-  if (editingPage.value && next !== 'pages' && !window.confirm('Je bewerkt een pagina. Niet-opgeslagen wijzigingen gaan verloren. Doorgaan?')) return
-  if (next !== 'pages') editingPage.value = false
   notice.value = null
   tab.value = next
 }
@@ -88,22 +90,13 @@ function choose(next: Tab): void {
     <p class="sc-intro">
       Pas hier de teksten en afbeeldingen van de winkel (<code>/</code>) aan. Wijzigingen blijven een concept totdat je op <b>Publiceren</b> klikt; met <b>Voorbeeld bekijken</b> zie je het concept zoals bezoekers het straks zien.
     </p>
-    <div
+    <UiTabs
       class="sc-tabs"
-      role="tablist"
-      aria-label="Onderdelen van de webshop-inhoud"
-    >
-      <UiButton
-        v-for="[id, label] in TABS"
-        :key="id"
-        role="tab"
-        :variant="tab === id ? 'primary' : 'secondary'"
-        :aria-selected="tab === id"
-        @click="choose(id)"
-      >
-        {{ label }}
-      </UiButton>
-    </div>
+      label="Onderdelen van de webshop-inhoud"
+      :tabs="TABS"
+      :current="tab"
+      @choose="choose"
+    />
     <UiAlert
       v-if="notice"
       :tone="notice.error ? 'error' : 'success'"
@@ -120,12 +113,33 @@ function choose(next: Tab): void {
       @notify="notify"
     />
     </UiEditArea>
+    <section
+      v-if="tab === 'site'"
+      class="sc-block"
+    >
+      <h2 class="sc-title">Startpagina</h2>
+      <PartStatus
+        :has-draft="view.home.has_draft"
+        :published-at="view.home.published_at"
+        :is-default="view.home.is_default"
+      />
+      <p>
+        Bouw de startpagina uit blokken en zie direct hoe hij eruitziet in de winkel.
+      </p>
+      <div v-if="can('webshop.bewerken')">
+        <UiButton
+          variant="primary"
+          @click="router.push('/beheer/webshop/inhoud/bewerken')"
+        >
+          Startpagina bewerken
+        </UiButton>
+      </div>
+    </section>
     <UiEditArea right="webshop.bewerken" :note="tab === 'site'">
     <SiteForm
       v-show="tab === 'site'"
       :view="view"
       @adopt="adopt"
-      @images="setImages"
       @notify="notify"
     />
     </UiEditArea>
@@ -133,9 +147,7 @@ function choose(next: Tab): void {
       v-if="tab === 'pages'"
       :view="view"
       @adopt="adopt"
-      @images="setImages"
       @notify="notify"
-      @editing="editingPage = $event"
     />
     <ImagesTab
       v-else-if="tab === 'images'"

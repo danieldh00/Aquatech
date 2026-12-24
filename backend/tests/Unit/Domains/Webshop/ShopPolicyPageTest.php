@@ -33,6 +33,19 @@ final class ShopPolicyPageTest extends TestCase
         $this->assertFalse(ShopPolicyPage::isDefault(ShopPolicyPage::of([], self::TODAY, 30)));
     }
 
+    public function test_a_hidden_block_does_not_count_as_text_of_the_page(): void
+    {
+        $block = ['type' => 'text', 'html' => '<h2>Verzending</h2><p>Met DPD.</p>'];
+        $this->assertFalse(ShopPolicyPage::isDefault(ShopPolicyPage::of(self::pages('', ['blocks' => [$block]]), self::TODAY)));
+        $this->assertTrue(ShopPolicyPage::isDefault(ShopPolicyPage::of(self::pages('', ['blocks' => [[...$block, 'look' => ['pc' => false, 'phone' => false]]]]), self::TODAY)));
+    }
+
+    public function test_the_title_of_another_block_opens_no_part(): void
+    {
+        $blocks = [['type' => 'split', 'title' => 'Retourneren', 'text' => 'Binnen 14 dagen.'], ['type' => 'hero', 'title' => 'Verzending', 'text' => 'Met DPD.']];
+        $this->assertTrue(ShopPolicyPage::isDefault(ShopPolicyPage::of(self::pages('', ['blocks' => $blocks]), self::TODAY)));
+    }
+
     public function test_every_link_follows_its_own_part(): void
     {
         $page = '<h2>Verzending</h2><p>Met DPD.</p><h2>2. Retourneren</h2><h3>Zo werkt het</h3>';

@@ -71,7 +71,7 @@ const mailSourceText: Record<MailSource, string> = {
 const importText = computed<string | null>(() => {
   const taken = mailStatus.value?.import
   if (taken === null || taken === undefined) return null
-  const when = taken.at === null ? '' : ` op ${new Date(taken.at).toLocaleDateString('nl-NL')}`
+  const when = taken.at === null ? '' : ` op ${new Date(taken.at).toLocaleDateString('nl-NL', { dateStyle: 'medium' })}`
   if (!taken.complete) return `De oude app had geen bruikbare Microsoft Graph-gegevens (gecontroleerd${when}); richt de koppeling hierboven in.`
   if (taken.secret !== 'imported') return `Gegevens overgenomen uit de oude app${when}, maar zonder clientgeheim; richt de koppeling opnieuw in.`
   return `Overgenomen uit de oude app${when}.`
@@ -111,7 +111,7 @@ async function setUp(): Promise<void> {
       if (outcome.status === 'pending') continue
       if (outcome.status === 'done') {
         sessionId = ''
-        const until = outcome.expiresAt === undefined ? '' : `; het geheim is geldig tot ${new Date(outcome.expiresAt).toLocaleDateString('nl-NL')}`
+        const until = outcome.expiresAt === undefined ? '' : `; het geheim is geldig tot ${new Date(outcome.expiresAt).toLocaleDateString('nl-NL', { dateStyle: 'medium' })}`
         setupDone.value = `Ingesteld voor ${outcome.organization ?? 'je organisatie'}${until}. Stuur nu een testmail.`
         formKey.value += 1
         void loadMailStatus()

@@ -423,7 +423,7 @@ async function save(): Promise<void> {
             Samenvoegen ongedaan maken
           </UiButton>
           <UiButton
-            variant="ghost"
+            variant="danger"
             @click="remove(index)"
           >
             Verwijderen

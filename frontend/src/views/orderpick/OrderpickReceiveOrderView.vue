@@ -28,6 +28,7 @@ import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import OrderPhotosCard from './OrderPhotosCard.vue'
 import OrderpickHead from './OrderpickHead.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { shortDay } from '@/utils/day'
 import './orderpick.css'
 
 /**
@@ -286,7 +287,7 @@ onBeforeUnmount(() => { camera.stop() })
       <OrderpickHead
         :title="order.number"
         :back-to="{ name: 'orderpick-receive' }"
-        :note="[order.supplier_name, order.supplier_reference, order.expected_on ? `verwacht ${order.expected_on}` : ''].filter(Boolean).join(' · ')"
+        :note="[order.supplier_name, order.supplier_reference, order.expected_on ? `verwacht ${shortDay(order.expected_on)}` : ''].filter(Boolean).join(' · ')"
       />
 
       <div class="op-stack">

@@ -424,7 +424,7 @@ function contentOf(template: InstallationTemplate): string {
     <template #actions>
       <UiButton
         v-if="form?.id && can('instellingen.bewerken')"
-        :variant="confirming ? 'danger' : 'secondary'"
+        variant="danger"
         :busy="submit.busy.value"
         @click="remove"
       >

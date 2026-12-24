@@ -72,7 +72,7 @@ final class ShopHomePageTest extends TestCase
         $model = self::drawnModel();
         $this->assertSame('home', data_get($model, 'page.kind'));
         $this->assertSame('', data_get($model, 'root'));
-        $this->assertIsArray(data_get($model, 'page.hero'));
+        $this->assertSame('hero', data_get($model, 'page.blocks.0.type'));
     }
 
     public function test_the_home_test_address_builds_the_model_here_with_one_step_up(): void

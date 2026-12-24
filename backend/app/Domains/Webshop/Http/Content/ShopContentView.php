@@ -4,13 +4,14 @@ namespace App\Domains\Webshop\Http\Content;
 
 use App\Domains\Webshop\Content\ContentDefaults;
 use App\Domains\Webshop\Content\ContentSanitizer;
+use App\Domains\Webshop\Content\HomeBlocks;
 use App\Domains\Webshop\Content\ShopContent;
 use App\Domains\Webshop\Content\ShopContentItem;
 use App\Domains\Webshop\Content\ShopImages;
 use App\Domains\Webshop\Content\UnplacedCategories;
 
 /**
- * The whole state of the webshop content for Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree (with the shop categories it does not place yet) and pages with
+ * The whole state of the webshop content for Beheer > Webshop-inhoud (ADR 0138): site data, start page, menu tree (with the shop categories it does not place yet) and pages with
  * draft and published version, the pictures and what the editor needs (defaults, colours, groups, shop files).
  */
 final class ShopContentView
@@ -28,6 +29,9 @@ final class ShopContentView
         // An older or incomplete stored version is completed with the defaults, as the shop does.
         $site['draft'] = $siteItem !== null && $siteItem->draft !== null ? ContentSanitizer::site($siteItem->draft) : null;
         $site['published'] = $siteItem !== null && $siteItem->published !== null ? ContentSanitizer::site($siteItem->published) : null;
+        // Without a stored start page the editor starts from what the shop shows: the default sections, or those of `site`.
+        $home = $this->part($items[ShopContent::HOME] ?? null);
+        $startPage = HomeBlocks::shown(null, $site['published'] ?? []);
         $pages = [];
         foreach ($items as $key => $item) {
             if (str_starts_with($key, ShopContent::PAGE_PREFIX)) {
@@ -42,6 +46,7 @@ final class ShopContentView
 
         return [
             'site' => $site,
+            'home' => $home,
             'menu' => $this->part($menuItem),
             // Shop categories the tree does not place yet ("Nog niet ingedeeld" in the menu editor).
             'unplaced' => $this->unplaced->of($roots),
@@ -51,6 +56,7 @@ final class ShopContentView
             'groups' => ContentDefaults::groups(),
             'defaults' => [
                 'site' => ContentDefaults::site(),
+                'home' => $startPage,
                 'menu' => ['roots' => ContentDefaults::menuRoots()],
                 'about_body' => ContentDefaults::aboutBody(),
                 'legal' => ContentDefaults::legal($contact),

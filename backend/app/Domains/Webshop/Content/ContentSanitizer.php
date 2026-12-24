@@ -14,24 +14,21 @@ final class ContentSanitizer
 {
     public const int MAX_HTML = 100_000;
 
+    /** The address of a category, as the menu makes them; the standard main groups have an underscore in it. */
+    public const string CATEGORY_SLUG = '/^[a-z0-9_-]{1,81}$/D';
+
     public const int MAX_PAGES = 300;
 
     public const int MAX_TREE_NODES = 600;
 
     public const int MAX_TREE_DEPTH = 6;
 
-    public const int MAX_BLOCKS = 40;
-
-    private const int MAX_FAQ_ITEMS = 40;
-
     private const int MAX_PRODUCTS = 12;
-
-    private const int MIN_PRODUCTS = 3;
-
-    private const int MAX_HTML_DEPTH = 20;
 
     /** Heading of the removed sale column; stored columns with it are dropped. */
     private const string RETIRED_COLUMN_TITLE = 'Uitverkoop';
+
+    private const int MAX_HTML_DEPTH = 20;
 
     private const string MEDIA_REF = '/^media:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
@@ -45,8 +42,6 @@ final class ContentSanitizer
     private const array BLOCKED_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'svg', 'math', 'textarea', 'select', 'head', 'title'];
 
     private const array ENTITIES = ['amp' => '&', 'lt' => '<', 'gt' => '>', 'quot' => '"', 'apos' => "'", 'nbsp' => ' ', '#39' => "'", '#x27' => "'", '#160' => ' '];
-
-    private const array BLOCK_TYPES = ['text', 'image', 'products', 'faq', 'cta'];
 
     /** Page types: fixed information page, knowledge base article, landing page. */
     public const array PAGE_TYPES = ['informatie', 'artikel', 'landing'];
@@ -170,7 +165,6 @@ final class ContentSanitizer
         $footer = $section('footer');
         [$bNotice, $bHero, $bBanners, $bColumns, $bQuote, $bBenefits, $bBrands, $bBusiness, $bContact, $bFooter] = array_map($baseOf, ['notice', 'hero', 'banners', 'columns', 'quote', 'benefits', 'brands', 'business', 'contact', 'footer']);
         $colors = ContentDefaults::noticeColors();
-        $groups = array_keys(ContentDefaults::groups());
         $email = self::text($contact['email'] ?? null, 120, $str($bContact, 'email'));
 
         return [
@@ -188,20 +182,11 @@ final class ContentSanitizer
             ],
             'banners' => [
                 'enabled' => $flag($banners['enabled'] ?? null, $bBanners['enabled'] ?? false),
-                'items' => self::items($banners, $list($bBanners), 4, static function (array $item): ?array {
-                    $image = self::imageRef($item['image'] ?? null, '');
-
-                    return $image === '' ? null : ['image' => $image, 'title' => self::text($item['title'] ?? null, 120), 'button' => self::text($item['button'] ?? null, 40), 'link' => self::link($item['link'] ?? null)];
-                }),
+                'items' => self::items($banners, $list($bBanners), 4, BlockSanitizer::banner(...)),
             ],
             'columns' => [
                 'enabled' => $flag($columns['enabled'] ?? null, $bColumns['enabled'] ?? false),
-                'items' => self::items(self::withoutRetiredColumns($columns), $list($bColumns), 3, static function (array $item) use ($groups): ?array {
-                    $title = self::text($item['title'] ?? null, 60);
-                    $group = $item['group'] ?? null;
-
-                    return $title === '' ? null : ['title' => $title, 'group' => is_string($group) && in_array($group, $groups, true) ? $group : '', 'codes' => self::codes($item['codes'] ?? null)];
-                }),
+                'items' => self::items(self::withoutRetiredColumns($columns), $list($bColumns), 3, BlockSanitizer::productColumn(...)),
             ],
             'quote' => [
                 'enabled' => $flag($quote['enabled'] ?? null, $bQuote['enabled'] ?? false),
@@ -209,20 +194,12 @@ final class ContentSanitizer
             ],
             'benefits' => [
                 'enabled' => $flag($benefits['enabled'] ?? null, $bBenefits['enabled'] ?? false),
-                'items' => self::items($benefits, $list($bBenefits), 6, static function (array $item): ?array {
-                    $title = self::text($item['title'] ?? null, 80);
-
-                    return $title === '' ? null : ['image' => self::imageRef($item['image'] ?? null, ''), 'title' => $title, 'text' => self::text($item['text'] ?? null, 160)];
-                }),
+                'items' => self::items($benefits, $list($bBenefits), 6, BlockSanitizer::benefit(...)),
             ],
             'brands' => [
                 'enabled' => $flag($brands['enabled'] ?? null, $bBrands['enabled'] ?? false),
                 'title' => self::text($brands['title'] ?? null, 80, $str($bBrands, 'title')),
-                'items' => self::items($brands, $list($bBrands), 16, static function (array $item): ?array {
-                    $image = self::imageRef($item['image'] ?? null, '');
-
-                    return $image === '' ? null : ['image' => $image, 'name' => self::text($item['name'] ?? null, 60)];
-                }),
+                'items' => self::items($brands, $list($bBrands), 16, BlockSanitizer::brand(...)),
             ],
             'business' => [
                 'enabled' => $flag($business['enabled'] ?? null, $bBusiness['enabled'] ?? false),
@@ -463,25 +440,7 @@ final class ContentSanitizer
             throw ContentRefused::because('title_required');
         }
         $raw = is_array($given['blocks'] ?? null) ? array_values($given['blocks']) : [['type' => 'text', 'html' => $given['body'] ?? null]];
-        foreach ($raw as $block) {
-            if (is_array($block) && is_string($block['html'] ?? null) && mb_strlen($block['html']) > self::MAX_HTML) {
-                throw ContentRefused::because('too_long', 'De tekst is te lang.');
-            }
-        }
-        if (count($raw) > self::MAX_BLOCKS) {
-            throw ContentRefused::because('too_many_blocks');
-        }
-        $blocks = [];
-        foreach ($raw as $block) {
-            $cleaned = self::block($block);
-            if ($cleaned !== null) {
-                $blocks[] = $cleaned;
-            }
-        }
-        // One limit for the whole cleaned page (all blocks together); the page lives in the database.
-        if (mb_strlen((string) json_encode($blocks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > self::MAX_HTML) {
-            throw ContentRefused::because('too_long');
-        }
+        $blocks = BlockSanitizer::blocks($raw);
         $order = $given['order'] ?? null;
         $type = in_array($given['type'] ?? null, self::PAGE_TYPES, true) ? $given['type'] : 'informatie';
         // Without a column the old footer flag decides: on = column "over-ons" (where the footer listed these pages), off = none.
@@ -529,78 +488,12 @@ final class ContentSanitizer
         $slugs = [];
         foreach (is_array($list) ? $list : [] as $slug) {
             $clean = self::text(is_scalar($slug) ? (string) $slug : '', 81);
-            if (preg_match('/^[a-z0-9][a-z0-9-]{0,80}$/', $clean) === 1 && ! in_array($clean, $slugs, true)) {
+            if (preg_match(self::CATEGORY_SLUG, $clean) === 1 && ! in_array($clean, $slugs, true)) {
                 $slugs[] = $clean;
             }
         }
 
         return array_slice($slugs, 0, $max);
-    }
-
-    /**
-     * One block of a page, or null when it is unknown or empty.
-     *
-     * @return array<string, mixed>|null
-     */
-    private static function block(mixed $raw): ?array
-    {
-        if (! is_array($raw) || ! in_array($raw['type'] ?? null, self::BLOCK_TYPES, true)) {
-            return null;
-        }
-        switch ($raw['type']) {
-            case 'text':
-                $html = self::html($raw['html'] ?? null);
-
-                return $html === '' ? null : ['type' => 'text', 'html' => $html];
-            case 'image':
-                $image = self::imageRef($raw['image'] ?? null, '');
-
-                return $image === '' ? null : ['type' => 'image', 'image' => $image, 'alt' => self::text($raw['alt'] ?? null, 160), 'caption' => self::text($raw['caption'] ?? null, 200), 'link' => self::link($raw['link'] ?? null)];
-            case 'products':
-                $mode = ($raw['mode'] ?? null) === 'category' ? 'category' : 'codes';
-                $limit = is_numeric($raw['limit'] ?? null) ? max(self::MIN_PRODUCTS, min(self::MAX_PRODUCTS, (int) round((float) $raw['limit']))) : 6;
-                $codes = self::codes($raw['codes'] ?? null, self::MAX_PRODUCTS);
-                $category = is_string($raw['category'] ?? null) && preg_match('/^[a-z0-9][a-z0-9-]{0,80}$/', $raw['category']) === 1 ? $raw['category'] : '';
-                if ($mode === 'codes' ? $codes === [] : $category === '') {
-                    return null;
-                }
-
-                return ['type' => 'products', 'title' => self::text($raw['title'] ?? null, 120), 'mode' => $mode, 'codes' => $mode === 'codes' ? $codes : [], 'category' => $mode === 'category' ? $category : '', 'limit' => $limit];
-            case 'faq':
-                $items = [];
-                foreach (array_slice(is_array($raw['items'] ?? null) ? array_values($raw['items']) : [], 0, self::MAX_FAQ_ITEMS) as $item) {
-                    $question = self::text(is_array($item) ? ($item['question'] ?? null) : null, 200);
-                    $answer = self::answer(is_array($item) ? ($item['answer'] ?? null) : null);
-                    if ($question !== '' && $answer !== '') {
-                        $topic = self::text(is_array($item) ? ($item['topic'] ?? null) : null, 60);
-                        $items[] = $topic !== '' ? ['topic' => $topic, 'question' => $question, 'answer' => $answer] : ['question' => $question, 'answer' => $answer];
-                    }
-                }
-
-                return $items === [] ? null : ['type' => 'faq', 'title' => self::text($raw['title'] ?? null, 120), 'items' => $items];
-            default:
-                $title = self::text($raw['title'] ?? null, 120);
-                $button = self::text($raw['button'] ?? null, 60);
-                $link = self::link($raw['link'] ?? null);
-                if ($title === '' && $button === '') {
-                    return null;
-                }
-
-                return ['type' => 'cta', 'title' => $title, 'text' => self::text($raw['text'] ?? null, 400), 'button' => $link !== '' ? $button : '', 'link' => $button !== '' ? $link : ''];
-        }
-    }
-
-    /** An answer to a question: plain text with empty lines between paragraphs, at most 2000 characters. */
-    private static function answer(mixed $value): string
-    {
-        if (! is_string($value)) {
-            return '';
-        }
-        $text = str_replace(["\r\n", "\r"], "\n", self::utf8($value));
-        $text = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text);
-        $text = (string) preg_replace('/\n{3,}/', "\n\n", $text);
-
-        return mb_substr(trim($text), 0, 2000);
     }
 
     // ---------- HTML ----------
@@ -723,7 +616,7 @@ final class ContentSanitizer
     }
 
     /** Valid UTF-8 (invalid bytes are replaced), so the multibyte functions and `/u` patterns never fail. */
-    private static function utf8(string $text): string
+    public static function utf8(string $text): string
     {
         return mb_check_encoding($text, 'UTF-8') ? $text : mb_scrub($text, 'UTF-8');
     }

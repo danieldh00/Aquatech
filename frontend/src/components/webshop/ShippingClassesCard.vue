@@ -443,6 +443,7 @@ async function save(): Promise<void> {
                   ↓
                 </UiButton>
                 <UiButton
+                  variant="danger"
                   :aria-label="`${row.name} verwijderen`"
                   @click="removeClass(index)"
                 >
@@ -488,6 +489,7 @@ async function save(): Promise<void> {
           autocomplete="off"
         />
         <UiButton
+          variant="danger"
           :aria-label="`${island.name} verwijderen`"
           @click="islands.splice(index, 1)"
         >

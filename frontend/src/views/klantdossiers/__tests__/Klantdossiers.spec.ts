@@ -76,7 +76,7 @@ describe('Klantdossiers', () => {
     const urlApi = URL as unknown as { createObjectURL: (blob: Blob) => string; revokeObjectURL: (url: string) => void }
     urlApi.createObjectURL = vi.fn(() => 'blob:x')
     urlApi.revokeObjectURL = vi.fn()
-    await wrapper.findAll('button').find((button) => button.text() === 'Excel')?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Exporteer naar Excel')?.trigger('click')
     await flushPromises()
     expect(urlApi.createObjectURL).toHaveBeenCalled()
   })

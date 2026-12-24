@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PurchasePrices;
+use App\Support\LocalDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -138,7 +139,6 @@ final class PriceListImport
         }
 
         $archive = array_flip($choices['archive'] ?? []);
-        $usedIn = $archive === [] ? [] : $this->articles->usedIn(array_values(array_filter(array_column($plan['vanished'], 'article_id'), static fn (string $id): bool => isset($archive[$id]))));
         foreach ($plan['vanished'] as $vanished) {
             if (! isset($archive[$vanished['article_id']])) {
                 continue;
@@ -148,12 +148,10 @@ final class PriceListImport
 
                 continue;
             }
-            if (isset($usedIn[$vanished['article_id']])) {
-                $outcome['failed'][] = ['line' => 0, 'message' => $vanished['code'].': '.ArticleText::get('composition_in_use', ['codes' => implode(', ', $usedIn[$vanished['article_id']])])];
-
-                continue;
-            }
-            if ($this->articles->archive($vanished['article_id'])) {
+            $result = $this->articles->archive($vanished['article_id']);
+            if ($result['used_in'] !== []) {
+                $outcome['failed'][] = ['line' => 0, 'message' => $vanished['code'].': '.ArticleText::get('composition_in_use', ['codes' => implode(', ', $result['used_in'])])];
+            } elseif ($result['archived']) {
                 $outcome['archived']++;
             }
         }
@@ -504,7 +502,7 @@ final class PriceListImport
             $waits = $waiting->get($article['id']);
             $dropsWaiting = $link !== null && $changes === [] && $waits !== null;
             if ($dropsWaiting) {
-                $warnings[] = PurchasingText::get('price_list.waiting_dropped', ['price' => $this->euro($waits->cost_price_cents), 'date' => $waits->effective_on->format('d-m-Y')]);
+                $warnings[] = PurchasingText::get('price_list.waiting_dropped', ['price' => $this->euro($waits->cost_price_cents), 'date' => LocalDay::label($waits->effective_on->format('Y-m-d'))]);
             }
 
             $results[] = [...$result,

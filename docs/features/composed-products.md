@@ -9,3 +9,4 @@ ADR: 0174
 - Never visible in the webshop or on customer documents. Reusable: `StockBudget` for any question "how many can be delivered".
 - A part of an active composed product is never archived: not on the article, not in bulk and not as a vanished article of a price list (reported as failed there).
 - Saving parts (new, changed or copied article) takes one lock per organisation and repeats the check inside the transaction (`Compositions::save`), so two saves at once never store A = [B] and B = [A] (Melding: TAK-0446).
+- Archiving and un-archiving (article, bulk, vanished article of a price list) check and write under the same lock, taken before any row lock (Melding: TAK-0455).

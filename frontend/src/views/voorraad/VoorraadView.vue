@@ -266,7 +266,7 @@ const quantityLabel = computed(() => {
 })
 
 function dateTime(value: string): string {
-  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
+  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
 }
 </script>
 
@@ -314,7 +314,7 @@ function dateTime(value: string): string {
         @update:model-value="show = $event as StockShow"
       />
       <UiButton @click="exportExcel">
-        Excel-export
+        Exporteer naar Excel
       </UiButton>
     </div>
 

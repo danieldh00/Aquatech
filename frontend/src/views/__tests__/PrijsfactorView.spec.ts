@@ -136,7 +136,7 @@ describe('PrijsfactorView', () => {
     const save = vi.fn()
     vi.doMock('@/utils/save-file', () => ({ saveFile: save }))
     const { wrapper, calls } = await mountWith({ 'GET /api/articles/price-overview/export': [200, 'x'] })
-    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Exporteer naar Excel')
     await button?.trigger('click')
     await flushPromises()
     expect(calls).toContain('GET /api/articles/price-overview/export')

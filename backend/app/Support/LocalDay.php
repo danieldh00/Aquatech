@@ -15,4 +15,13 @@ final class LocalDay
     {
         return $moment === null || $moment === '' ? '' : CarbonImmutable::parse($moment, 'UTC')->setTimezone('Europe/Amsterdam')->toDateString();
     }
+
+    /** The day as the screens show it ("12 dec 2026"); an empty text without a moment. */
+    public static function label(?string $moment): string
+    {
+        $day = self::of($moment);
+
+        // Carbon writes a dot after a short Dutch month; the screens (Intl in the browser) do not.
+        return $day === '' ? '' : str_replace('.', '', CarbonImmutable::parse($day)->settings(['locale' => 'nl'])->isoFormat('D MMM YYYY'));
+    }
 }

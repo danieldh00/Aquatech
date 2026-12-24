@@ -852,7 +852,7 @@ export function useWorkOrderEditor() {
     await router.push({ name: 'workorders' })
   }
 
-  const offlineText = computed(() => (offlineSince.value === null ? '' : new Date(offlineSince.value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })))
+  const offlineText = computed(() => (offlineSince.value === null ? '' : new Date(offlineSince.value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })))
 
   /** One line describing a waiting booking. */
   function describe(booking: QueuedBooking): string {

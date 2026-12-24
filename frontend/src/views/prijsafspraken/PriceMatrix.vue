@@ -121,7 +121,7 @@ function update(groupId: string, categoryId: string, text: string): void {
               >Hernoemen</button>
               <button
                 type="button"
-                class="matrix__link"
+                class="matrix__link matrix__link--danger"
                 @click="$emit('remove', group)"
               >Verwijderen</button>
             </span>
@@ -232,6 +232,10 @@ function update(groupId: string, categoryId: string, text: string): void {
 .matrix__link {
   min-height: 24px;
   min-width: 24px;
+}
+
+.matrix__link--danger {
+  color: var(--color-danger);
 }
 
 .matrix__toggle {

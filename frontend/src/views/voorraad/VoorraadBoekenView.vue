@@ -735,7 +735,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
 
 .title {
   margin: 0 0 12px;
-  font-size: 1.125rem;
+  font-size: 15px;
 }
 
 .excel {

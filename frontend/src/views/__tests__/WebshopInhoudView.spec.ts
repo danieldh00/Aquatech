@@ -9,7 +9,7 @@ import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { signIn, stubFetch } from '@/__tests__/fake-api'
 
 import WebshopInhoudView from '../webshop/WebshopInhoudView.vue'
-import { bodyForEditor, bodyForServer, pageForServer, partStatus, startFields } from '../webshop/inhoud/content-model'
+import { bodyForServer, partStatus, startFields } from '../webshop/inhoud/content-model'
 
 const defaults = JSON.parse(readFileSync(resolve(process.cwd(), '../backend/resources/webshop/shop-content-defaults.json'), 'utf8')) as {
   site: Record<string, unknown>, menu: { roots: unknown[] }, aboutBody: string, legal: Record<string, { slug: string, title: string, description: string, body: string }>,
@@ -26,12 +26,13 @@ function part(published: Record<string, unknown> | null) {
 function contentView() {
   return {
     site: part(null),
+    home: part(null),
     menu: part(null),
     pages: [{ slug: 'klantenservice', ...part({ title: 'Klantenservice', description: '', seoTitle: '', menu: true, footer: true, order: 10, blocks: [{ type: 'text', html: '<p>Bel ons.</p>' }] }) }],
     images: [{ id: imageId, name: 'voorjaar.webp', mime: 'image/webp', width: 1600, height: 900, size: 182000, created_at: '2026-12-01T09:00:00Z' }],
     notice_colors: defaults.noticeColors,
     groups: defaults.groups,
-    defaults: { site: defaults.site, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
+    defaults: { site: defaults.site, home: { seoTitle: '', description: '', blocks: [] }, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
     assets: defaults.assets,
     unplaced: [{ name: 'Zwembadtechniek', count: 4, group: null }],
     limits: { pages: 30, images: 100, image_bytes: 4194304 },
@@ -47,7 +48,7 @@ beforeEach(() => {
 /** The screen in a router, so that leaving it can be tested. */
 let router: Router
 async function mountView() {
-  router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<p />' } }, { path: '/weg', component: { template: '<p />' } }] })
+  router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<p />' } }, { path: '/weg', component: { template: '<p />' } }, { path: '/beheer/webshop/inhoud/bewerken/:slug?', component: { template: '<p />' } }] })
   await router.push('/')
   return mount(WebshopInhoudView, { attachTo: document.body, global: { plugins: [router] } })
 }
@@ -60,13 +61,11 @@ afterEach(() => {
 })
 
 describe('content model', () => {
-  it('turns media references into addresses and back', () => {
+  it('stores own pictures by their name, from the page as well as from Beheer', () => {
     const stored = `<p>Tuin</p><img src="media:${imageId}" alt="">`
-    const shown = bodyForEditor(stored)
-    expect(shown).toContain(`/api/webshop/content/images/${imageId}`)
-    expect(bodyForServer(shown)).toBe(stored)
-    const page = pageForServer({ ...startFields(contentView(), 'nieuw'), blocks: [{ type: 'text', html: shown }] })
-    expect(page.blocks).toEqual([{ type: 'text', html: stored }])
+    expect(bodyForServer(`<p>Tuin</p><img src="/media/${imageId}" alt="">`)).toBe(stored)
+    expect(bodyForServer(`<p>Tuin</p><img src="/api/webshop/content/images/${imageId}" alt="">`)).toBe(stored)
+    expect(bodyForServer(stored)).toBe(stored)
   })
 
   it('starts Over ons and the legal pages from the shop texts', () => {
@@ -91,8 +90,8 @@ describe('WebshopInhoudView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Webshop-inhoud')
-    const hero = (defaults.site.hero as { title: string }).title
-    expect(wrapper.findAll('input').map((input) => input.element.value)).toContain(hero)
+    const phone = (defaults.site.contact as { phone: string }).phone
+    expect(wrapper.findAll('input').map((input) => input.element.value)).toContain(phone)
     const save = wrapper.findAll('button').find((button) => button.text() === 'Concept opslaan' && button.isVisible())
     await save?.trigger('click')
     expect(wrapper.findAll('.sc-form').find((form) => form.isVisible())?.attributes('inert')).toBe('true')
@@ -101,7 +100,7 @@ describe('WebshopInhoudView', () => {
 
     const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([url, init]) => url.endsWith('/api/webshop/content/site') && init?.method === 'PUT')
     expect(call).toBeDefined()
-    expect((JSON.parse(call?.[1]?.body as string) as { hero: { title: string } }).hero.title).toBe(hero)
+    expect((JSON.parse(call?.[1]?.body as string) as { contact: { phone: string } }).contact.phone).toBe(phone)
   })
 
   it('lists the own pages', async () => {
@@ -113,7 +112,7 @@ describe('WebshopInhoudView', () => {
     expect(wrapper.text()).toContain('Klantenservice')
   })
 
-  it('filters pages on type and opens a new article with its own fields', async () => {
+  it('filters pages on type, state and text', async () => {
     stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
     const wrapper = await mountView()
     await flushPromises()
@@ -127,10 +126,6 @@ describe('WebshopInhoudView', () => {
     expect(wrapper.text()).toContain('Nog geen eigen')
     await wrapper.find('input[type="search"]').setValue('')
     await selects[1]?.setValue('')
-
-    await wrapper.findAll('button').find((button) => button.text() === '+ Nieuw artikel')?.trigger('click')
-    expect(wrapper.text()).toContain('Rubriek')
-    expect(wrapper.text()).toContain('Publicatiedatum')
   })
 
   it('edits the menu tree and saves it as a draft', async () => {
@@ -156,44 +151,48 @@ describe('WebshopInhoudView', () => {
     expect(added[added.length - 1]).toMatchObject({ name: 'Zwembadtechniek', match: ['Zwembadtechniek'] })
   })
 
-  it('keeps a new page in the editor after its first save and refuses the name of an existing page', async () => {
+  it('makes a new page with an address from its title, refuses an existing one and opens the editor', async () => {
     const view = contentView()
-    const saved = { ...view, pages: [...view.pages, { slug: 'retour', ...part({ title: 'Retourneren', description: '', seoTitle: '', menu: false, footer: true, order: 100, blocks: [] }) }] }
-    stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/pages/retour': [200, saved] })
+    stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/pages/tuin-en-zomer': [200, view] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const saves = () => (fetchSpy.mock.calls as [string, RequestInit | undefined][]).filter(([, init]) => init?.method === 'PUT')
     const wrapper = await mountView()
     await flushPromises()
-    const tab = (name: string) => wrapper.findAll('[role="tab"]').find((button) => button.text() === name)
     const button = (name: string) => wrapper.findAll('button').find((entry) => entry.text().startsWith(name) && entry.isVisible())
-    const titleInput = () => wrapper.findAll('input').find((input) => input.isVisible() && input.element.getAttribute('maxlength') === '120')
-    await tab("Kennisbank & pagina's")?.trigger('click')
-
-    await button('+ Nieuwe informatiepagina')?.trigger('click')
-    await wrapper.find('input[placeholder="bijv. klantenservice"]').setValue('klantenservice')
-    await button('Concept opslaan')?.trigger('click')
-    await flushPromises()
+    await wrapper.findAll('[role="tab"]').find((tab) => tab.text() === "Kennisbank & pagina's")?.trigger('click')
+    await button('+ Nieuw artikel')?.trigger('click')
+    const [title, address] = wrapper.findAll('dialog input')
+    await title?.setValue('Klantenservice')
+    await button('Pagina maken')?.trigger('click')
     expect(wrapper.text()).toContain('Er bestaat al een pagina met deze naam')
-    expect((fetchSpy.mock.calls as [string, RequestInit | undefined][]).some(([, init]) => init?.method === 'PUT')).toBe(false)
+    expect(saves()).toHaveLength(0)
 
-    await wrapper.find('input[placeholder="bijv. klantenservice"]').setValue('retour')
-    await titleInput()?.setValue('Retourneren')
-    await button('Concept opslaan')?.trigger('click')
-    expect(wrapper.findAll('.sc-form').find((form) => form.isVisible())?.attributes('inert')).toBe('true')
+    await title?.setValue('Tuin & zomér')
+    expect((address?.element as HTMLInputElement).value).toBe('tuin-en-zomer')
+    await button('Pagina maken')?.trigger('click')
     await flushPromises()
-    expect(wrapper.findAll('.sc-form').find((form) => form.isVisible())?.attributes('inert')).toBe('false')
-    expect((titleInput()?.element)?.value).toBe('Retourneren')
-    expect(wrapper.find('input[placeholder="bijv. klantenservice"]').attributes('readonly')).toBeDefined()
+    expect(JSON.parse(saves()[0]?.[1]?.body as string)).toMatchObject({ title: 'Tuin & zomér', type: 'artikel', column: 'niet', blocks: [] })
+    expect(router.currentRoute.value.path).toBe('/beheer/webshop/inhoud/bewerken/tuin-en-zomer')
   })
 
-  it('keeps unsaved texts of the start page on another tab, also when the menu is saved there, and asks before leaving', async () => {
+  it('opens the start page in the editor', async () => {
+    stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
+    const wrapper = await mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Startpagina bewerken')?.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/beheer/webshop/inhoud/bewerken')
+  })
+
+  it('keeps unsaved shop details on another tab, also when the menu is saved there, and asks before leaving', async () => {
     const view = contentView()
     stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/menu': [200, { ...view, menu: { ...view.menu, updated_at: '2026-12-02T09:00:00Z' } }], 'PUT /api/webshop/content/site': [200, view] })
     const wrapper = await mountView()
     await flushPromises()
     const tab = (name: string) => wrapper.findAll('[role="tab"]').find((button) => button.text() === name)
     const save = () => wrapper.findAll('button').find((button) => button.text() === 'Concept opslaan' && button.isVisible())
-    const heroInput = wrapper.findAll('input').find((input) => input.isVisible() && input.element.type === 'text')
-    await heroInput?.setValue('Nieuwe kop')
+    const phoneInput = wrapper.findAll('input').find((input) => input.isVisible() && input.element.type === 'text')
+    await phoneInput?.setValue('0341 11 22 33')
 
     await tab('Menu')?.trigger('click')
     await save()?.trigger('click')
@@ -201,12 +200,12 @@ describe('WebshopInhoudView', () => {
     await flushPromises()
     expect(wrapper.findAll('.sc-form').find((form) => form.isVisible())?.attributes('inert')).toBe('false')
     await tab('Startpagina en gegevens')?.trigger('click')
-    expect(heroInput?.isVisible()).toBe(true)
-    expect(heroInput?.element.value).toBe('Nieuwe kop')
+    expect(phoneInput?.isVisible()).toBe(true)
+    expect(phoneInput?.element.value).toBe('0341 11 22 33')
 
     void router.push('/weg')
     await flushPromises()
-    expect(document.body.textContent).toContain('Je hebt niet-opgeslagen wijzigingen in: Startpagina en gegevens.')
+    expect(document.body.textContent).toContain('Je hebt niet-opgeslagen wijzigingen in: Gegevens van de winkel.')
     ;[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Blijven')?.click()
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/')
@@ -215,24 +214,5 @@ describe('WebshopInhoudView', () => {
     await flushPromises()
     await router.push('/weg')
     expect(router.currentRoute.value.path).toBe('/weg')
-  })
-
-  it('asks before going back to the list with an unsaved page', async () => {
-    stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const wrapper = await mountView()
-    await flushPromises()
-    const button = (name: string) => wrapper.findAll('button').find((entry) => entry.text().includes(name) && entry.isVisible())
-    await button("Kennisbank & pagina's")?.trigger('click')
-    await button('Bewerken')?.trigger('click')
-    await button("Alle pagina's")?.trigger('click')
-    expect(confirm).not.toHaveBeenCalled()
-
-    await button('Bewerken')?.trigger('click')
-    const title = wrapper.findAll('input').find((input) => input.element.value === 'Klantenservice')
-    await title?.setValue('Klantenservice en contact')
-    await button("Alle pagina's")?.trigger('click')
-    expect(confirm).toHaveBeenCalledOnce()
-    expect(title?.element.isConnected).toBe(true)
   })
 })

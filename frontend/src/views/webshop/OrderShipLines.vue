@@ -99,7 +99,7 @@ async function ship(): Promise<void> {
   if (ok) emit('shipped')
 }
 
-const dateFormat = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'short', timeStyle: 'short' })
+const dateFormat = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })
 </script>
 
 <template>

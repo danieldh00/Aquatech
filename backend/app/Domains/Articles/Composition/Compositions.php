@@ -71,7 +71,9 @@ final class Compositions
 
     /**
      * One composition is saved at a time per organisation, until the end of the transaction: two users who save A = [B] and
-     * B = [A] at the same moment must not both pass the check (Melding: TAK-0446). Taking it twice is harmless.
+     * B = [A] at the same moment must not both pass the check (Melding: TAK-0446). Archiving and un-archiving articles take
+     * it too, so an active composition never keeps an archived part (Melding: TAK-0455). Always take it before the first
+     * lock on an existing article, otherwise two sessions can wait for each other. Taking it twice is harmless.
      */
     public function lock(): void
     {

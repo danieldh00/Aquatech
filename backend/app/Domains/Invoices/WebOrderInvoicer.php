@@ -124,7 +124,7 @@ final class WebOrderInvoicer
 
     /**
      * Takes back the invoice of a cancelled order that the deposit of its quote paid completely: a final invoice (of zero)
-     * is credited, a draft is removed. The deposit is then open again for the other orders and invoices of the quote.
+     * is credited, a draft is removed. The same goes for the unpaid invoice of what was added later. The deposit is then open again for the other orders and invoices of the quote.
      */
     public function withdrawCovered(string $orderId, ?User $actor): void
     {
@@ -139,9 +139,29 @@ final class WebOrderInvoicer
     }
 
     /**
+     * Holds the invoices of the order that are not credited, whatever their status, until the commit: a payment that comes in
+     * meanwhile waits, and then finds the credited invoice. Call inside a transaction with the order locked.
+     */
+    public function lockInvoices(string $orderId): void
+    {
+        Invoice::query()->select(['id'])->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->orderBy('id')->lockForUpdate()->get();
+    }
+
+    /**
+     * The number of a paid invoice for what was added to the order later, null when there is none (or it was credited).
+     */
+    public function paidSupplement(string $orderId): ?string
+    {
+        $number = Invoice::query()->where('web_order_id', $orderId)->whereNotNull('web_order_change_id')->where('kind', Invoice::INVOICE)
+            ->where('status', Invoice::PAID)->whereNull('credited_at')->orderBy('created_at')->value('number');
+
+        return is_string($number) ? $number : null;
+    }
+
+    /**
      * The additional invoice for the lines a change added to an already paid order (TAK-0041): dated today, final, unpaid, mailed with
      * the bank details (no payment link), linked to the order and to that change. Null when invoicing webshop orders is
-     * off, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
+     * off, when the order was cancelled meanwhile, when the order has no whole-order invoice (yet: that invoice then still contains the added lines, or the shipments are invoiced one by one), or when the
      * change added nothing. Running twice returns the same invoice (unique index per change).
      */
     public function supplement(string $orderId, string $changeId): ?Invoice
@@ -166,7 +186,12 @@ final class WebOrderInvoicer
         }
 
         try {
-            $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): Invoice {
+            $made = DB::transaction(function () use ($order, $changeId, $lines, $settings): ?Invoice {
+                // Cancelling locks the order too: it either sees this invoice and credits it, or the order is cancelled here.
+                $status = WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('status');
+                if ($status === WebOrder::CANCELLED) {
+                    return null;
+                }
                 $invoice = $this->book->create([...$this->draft($order, $lines, false, ' (aanvulling)', false), 'invoice_date' => null], ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_change_id' => $changeId]);
 
                 return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
@@ -175,6 +200,9 @@ final class WebOrderInvoicer
             $id = Invoice::query()->where('web_order_change_id', $changeId)->where('kind', Invoice::INVOICE)->value('id');
 
             return is_string($id) ? $this->book->fresh($id) : null;
+        }
+        if ($made === null) {
+            return null;
         }
         try {
             $this->sender->autoSend($made, null);

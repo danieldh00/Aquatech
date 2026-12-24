@@ -217,7 +217,7 @@ async function save(): Promise<void> {
           />
           <div>
             <UiButton
-              variant="secondary"
+              variant="danger"
               @click="removeSchedule(index)"
             >
               Schema verwijderen
@@ -248,7 +248,7 @@ async function save(): Promise<void> {
                 aria-label="Naam van het betaalmoment"
               />
               <UiButton
-                variant="secondary"
+                variant="danger"
                 :disabled="usedIn(moment.key).length > 0"
                 @click="removeMoment(moment.key)"
               >

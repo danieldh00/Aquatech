@@ -190,8 +190,8 @@
   margin: 0 0 16px;
   padding: 4px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  background: var(--color-column);
 }
 
 .op-mode {
@@ -202,16 +202,16 @@
   min-height: 44px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-muted);
-  font-weight: 600;
+  color: var(--color-text);
   text-decoration: none;
 }
 
 .op-mode.active {
   background: var(--at-navy);
   color: #fff;
+  font-weight: 600;
 }
 
 /* The line a receipt or count is busy with, and the buttons of a handled line. */
@@ -460,11 +460,14 @@
 }
 
 .op .op-head h1 {
-  color: var(--color-text);
   flex: 1 1 12rem;
   min-width: 0;
   margin: 0;
-  font-size: 1.375rem;
+}
+
+/* The mobile app has one size for the title of every screen. */
+.pwa .op .op-head h1 {
+  font-size: 22px;
 }
 
 .op-head-back {

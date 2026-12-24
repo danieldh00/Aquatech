@@ -25,6 +25,8 @@ import { HOUR_PX, layoutBlocks, lengthOf, minuteAt, timeRange, toMinutes, toPixe
 import './workorders.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { can } from '@/session'
+import { askConfirm } from '@/components/ui/ask-confirm'
+import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 
 /**
  * Planning (ADR 0081): the agenda like the old app: a time grid per day (installers as columns) or work week, a month
@@ -299,7 +301,7 @@ function openDay(day: string): void {
 async function plan(id: string, day: string, assignee: string | undefined, minute?: number | null): Promise<void> {
   const item = items.value.find((entry) => entry.id === id) ?? unplanned.value.find((entry) => entry.id === id)
   if (!item) return
-  if (item.appointment_state === 'bevestigd' && !window.confirm('De klant heeft dit moment bevestigd. Toch verplaatsen?')) return
+  if (item.appointment_state === 'bevestigd' && !await askConfirm({ title: 'Afspraak verplaatsen', text: 'De klant heeft dit moment bevestigd. Toch verplaatsen?', confirm: 'Verplaatsen' })) return
   const input: Parameters<typeof scheduleWorkOrder>[1] = { planned_date: day }
   if (assignee !== undefined) input.assignee_id = assignee === NO_ONE ? null : assignee
   if (minute === null) {
@@ -416,22 +418,12 @@ onMounted(() => {
 
     <div class="pl-toolbar">
       <div class="pl-toolbar__nav">
-        <div
-          class="pl-seg"
-          role="group"
-          aria-label="Weergave"
-        >
-          <button
-            v-for="option in VIEWS"
-            :key="option.value"
-            type="button"
-            class="pl-seg__btn"
-            :aria-pressed="view === option.value"
-            @click="setView(option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </div>
+        <ChoiceSwitch
+          label="Weergave"
+          :options="VIEWS"
+          :model-value="view"
+          @update:model-value="setView"
+        />
         <UiButton
           aria-label="Vorige"
           @click="move(-1)"
@@ -476,7 +468,7 @@ onMounted(() => {
           type="checkbox"
         > Weekend</label>
         <UiButton @click="exportExcel">
-          Excel
+          Exporteer naar Excel
         </UiButton>
         <RouterLink
           :to="{ name: 'workorders' }"

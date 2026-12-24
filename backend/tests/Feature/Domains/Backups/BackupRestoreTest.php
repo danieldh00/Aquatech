@@ -658,6 +658,48 @@ final class BackupRestoreTest extends TestCase
         $this->assertSame(250, DB::table('articles')->where('id', $article)->value('cost_price_cents'));
     }
 
+    public function test_a_restore_never_leaves_an_active_composed_article_with_an_archived_part(): void
+    {
+        [$article, $part] = $this->articles(['SET' => 100, 'DEEL' => 200]);
+        $this->openSource(['articles', 'article_components']);
+        $this->copyToSource(['articles']);
+        $this->compose('hub_herstelbron.article_components', $article, $part);
+        $this->actingAs(User::factory()->admin()->create());
+
+        // The backup has the composition, by now the part is in the archive.
+        DB::table('articles')->where('id', $part)->update(['archived_at' => now()]);
+        $answer = $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertStatus(409)->assertJsonPath('code', 'conflict');
+        $this->assertStringContainsString('DEEL', $this->stringOf($answer->json('message')));
+        $this->assertSame(0, DB::table('article_components')->count());
+        $this->assertSame(100, DB::table('articles')->where('id', $article)->value('cost_price_cents'));
+
+        // An article that was archived itself comes back into the archive, whatever its part is now.
+        DB::table('hub_herstelbron.articles')->where('id', $article)->update(['archived_at' => now()]);
+        $this->postJson('/api/admin/backups/records/artikelen/'.$article, ['password' => 'password'])->assertOk();
+        $this->assertSame(1, DB::table('article_components')->count());
+        $this->assertNotNull(DB::table('articles')->where('id', $article)->value('archived_at'));
+    }
+
+    public function test_a_restore_never_archives_a_part_of_an_active_composed_article(): void
+    {
+        [$article, $part] = $this->articles(['SET' => 100, 'DEEL' => 200]);
+        $this->openSource(['articles', 'article_components']);
+        $this->copyToSource(['articles']);
+        DB::table('hub_herstelbron.articles')->where('id', $part)->update(['archived_at' => now(), 'name' => 'Oud']);
+        $this->compose('article_components', $article, $part);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $answer = $this->postJson('/api/admin/backups/records/artikelen/'.$part, ['password' => 'password'])->assertStatus(409)->assertJsonPath('code', 'conflict');
+        $this->assertStringContainsString('SET', $this->stringOf($answer->json('message')));
+        $this->assertNull(DB::table('articles')->where('id', $part)->value('archived_at'));
+        $this->assertNotSame('Oud', DB::table('articles')->where('id', $part)->value('name'));
+
+        // Once the composed article is in the archive itself, the part may go there too.
+        DB::table('articles')->where('id', $article)->update(['archived_at' => now()]);
+        $this->postJson('/api/admin/backups/records/artikelen/'.$part, ['password' => 'password'])->assertOk();
+        $this->assertNotNull(DB::table('articles')->where('id', $part)->value('archived_at'));
+    }
+
     public function test_a_removed_quote_comes_back_with_its_payment_moments(): void
     {
         $base = ['tenant_id' => app(Tenancy::class)->id(), 'created_at' => now(), 'updated_at' => now()];

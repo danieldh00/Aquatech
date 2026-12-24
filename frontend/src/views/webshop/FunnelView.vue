@@ -16,6 +16,7 @@ import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 
 import '../sales/sales.css'
 import './web-orders.css'
+import { shortDay } from '@/utils/day'
 
 /** Webshopbestellingen > Funnel: how far visitors get, from product page to order, for a chosen period. */
 
@@ -110,14 +111,13 @@ onMounted(() => void load())
       :options="periods"
     />
     <UiButton
-      variant="primary"
       :disabled="total === 0"
       :busy="exporting.busy.value"
       @click="exportExcel"
     >
       Exporteer naar Excel
     </UiButton>
-    <span class="wo-note">{{ report ? `${report.from} t/m ${report.to}` : '' }}</span>
+    <span class="wo-note">{{ report ? `${shortDay(report.from)} t/m ${shortDay(report.to)}` : '' }}</span>
   </div>
   <p class="wo-note">
     Hoe ver bezoekers van de webshop komen: van productpagina tot bestelling. Het zijn aantallen paginaweergaven en acties, geen unieke bezoekers, dus de percentages zijn indicatief. Medewerkers, voorbeelden en robots tellen niet mee en er wordt nooit bewaard wie het was.

@@ -62,7 +62,7 @@ const movementColumns = [
 ]
 
 function dateTime(value: string): string {
-  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
+  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
 }
 </script>
 

@@ -9,6 +9,7 @@ import './ui/brand.css'
 import './ui/app.css'
 
 import { readCookie } from '@/api/http'
+import { askConfirm, askText } from '@/components/ui/ask-confirm'
 import { token as captchaToken } from '@/planner/captcha'
 import { loadExcel } from '@/planner/excel'
 import { mountPlannerNav } from '@/planner/nav'
@@ -174,6 +175,9 @@ async function start(): Promise<void> {
     ownerOf: (session: OldMe | null): string | null => (session === null ? null : `${session.user.id}@`),
     excel: (): Promise<unknown> => loadExcel().catch(() => null),
     statusMessage,
+    /** The questions of the planner, in the app's own dialog (Melding: TAK-0453). */
+    askConfirm,
+    askText,
   }
   watchBackgrounds()
   for (const install of INSTALLERS) install(window)

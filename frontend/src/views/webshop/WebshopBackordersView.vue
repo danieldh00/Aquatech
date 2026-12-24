@@ -111,7 +111,6 @@ onMounted(async () => {
 
   <div class="sl-filters">
     <UiButton
-      variant="primary"
       :disabled="rows.length === 0"
       @click="exportExcel"
     >

@@ -13,7 +13,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class ShopContent
 {
+    /** Notice bar, contact data and footer (and, unused since ADR 0177, the old sections of the start page). */
     public const string SITE = 'site';
+
+    /** The start page as a list of blocks (HomeBlocks). */
+    public const string HOME = 'home';
 
     public const string MENU = 'menu';
 
@@ -51,13 +55,19 @@ final class ShopContent
      * Saves a draft (new part or change); the published version stays as it is.
      *
      * @param  array<string, mixed>  $data  already cleaned
+     * @param  string|false|null  $seen  The `updated_at` that the page editor last saw, null = it knows of no stored version,
+     *                                   false = no check. The editor saves by itself, so it must never overwrite or
+     *                                   publish what someone else saved in the meantime.
+     * @return bool Whether this starts a draft (none yet, or the draft of someone else), for the audit log.
      *
      * @throws ContentRefused
      */
-    public function saveDraft(string $key, array $data, ?string $userId): void
+    public function saveDraft(string $key, array $data, ?string $userId, string|false|null $seen = false): bool
     {
-        DB::transaction(function () use ($key, $data, $userId): void {
+        return DB::transaction(function () use ($key, $data, $userId, $seen): bool {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
+            $starts = $item === null || $item->draft === null || $item->updated_by !== $userId;
             if ($item === null) {
                 // A row lock would not stop a second new page: the count runs under the lock of this organisation (see locked()).
                 if (str_starts_with($key, self::PAGE_PREFIX)) {
@@ -71,18 +81,23 @@ final class ShopContent
             $item->draft = $data;
             $item->updated_by = $userId;
             $item->save();
+
+            return $starts;
         });
     }
 
     /**
      * Makes the draft the published version; the published one becomes the previous version.
      *
+     * @param  string|false|null  $seen  As in saveDraft().
+     *
      * @throws ContentRefused
      */
-    public function publish(string $key, ?string $userId): void
+    public function publish(string $key, ?string $userId, string|false|null $seen = false): void
     {
-        DB::transaction(function () use ($key, $userId): void {
+        DB::transaction(function () use ($key, $userId, $seen): void {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
             if ($item === null || $item->draft === null) {
                 throw ContentRefused::because('no_draft');
             }
@@ -99,12 +114,15 @@ final class ShopContent
     /**
      * Throws the draft away; a part that was never published goes completely.
      *
+     * @param  string|false|null  $seen  As in saveDraft().
+     *
      * @throws ContentRefused
      */
-    public function discard(string $key, ?string $userId): void
+    public function discard(string $key, ?string $userId, string|false|null $seen = false): void
     {
-        DB::transaction(function () use ($key, $userId): void {
+        DB::transaction(function () use ($key, $userId, $seen): void {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
             if ($item === null) {
                 throw ContentRefused::because('not_found');
             }
@@ -122,12 +140,15 @@ final class ShopContent
     /**
      * Puts the previous published version back (the current one becomes the previous); a draft goes.
      *
+     * @param  string|false|null  $seen  As in saveDraft().
+     *
      * @throws ContentRefused
      */
-    public function revert(string $key, ?string $userId): void
+    public function revert(string $key, ?string $userId, string|false|null $seen = false): void
     {
-        DB::transaction(function () use ($key, $userId): void {
+        DB::transaction(function () use ($key, $userId, $seen): void {
             $item = $this->locked($key);
+            self::refuseNewer($item, $seen);
             if ($item === null || $item->previous === null) {
                 throw ContentRefused::because('no_previous');
             }
@@ -147,15 +168,16 @@ final class ShopContent
     }
 
     /**
-     * What the shop shows: the published blocks, menu tree and pages, or (preview) the draft before the published
-     * version. `site` and `menu` are null without a published version (then the shop uses its defaults); pages are in
-     * their order.
+     * What the shop shows: the published site data, start page, menu tree and pages, or (preview) the draft before the
+     * published version. `site`, `home` and `menu` are null without a published version (then the shop uses its
+     * defaults); pages are in their order.
      *
-     * @return array{site: array<string, mixed>|null, menu: array<string, mixed>|null, pages: list<array<string, mixed>>}
+     * @return array{site: array<string, mixed>|null, home: array<string, mixed>|null, menu: array<string, mixed>|null, pages: list<array<string, mixed>>}
      */
     public function forShop(bool $preview = false): array
     {
         $site = null;
+        $home = null;
         $menu = null;
         $pages = [];
         foreach ($this->items() as $key => $item) {
@@ -165,6 +187,8 @@ final class ShopContent
             }
             if ($key === self::SITE) {
                 $site = $data;
+            } elseif ($key === self::HOME) {
+                $home = $data;
             } elseif ($key === self::MENU) {
                 $menu = $data;
             } elseif (str_starts_with($key, self::PAGE_PREFIX)) {
@@ -180,7 +204,7 @@ final class ShopContent
             return $byOrder !== 0 ? $byOrder : (int) (new Collator('nl_NL'))->compare($leftTitle, $rightTitle);
         });
 
-        return ['site' => $site, 'menu' => $menu, 'pages' => $pages];
+        return ['site' => $site, 'home' => $home, 'menu' => $menu, 'pages' => $pages];
     }
 
     /** Whether a picture is still in a draft, published or previous version. */
@@ -188,13 +212,28 @@ final class ShopContent
     {
         // In HTML the reference stands between escaped quotes, so the plain reference is searched for (an id is unique).
         $needle = 'media:'.strtolower($imageId);
+        // Once the start page is published as blocks, no page shows the old sections in `site` any more.
+        $ownHome = ShopContentItem::query()->where('key', self::HOME)->whereNotNull('published')->exists();
 
         return ShopContentItem::query()
+            ->when($ownHome, static fn ($query) => $query->where('key', '!=', self::SITE))
             ->where(static function ($query) use ($needle): void {
                 $query->whereRaw('draft::text like ?', ['%'.$needle.'%'])
                     ->orWhereRaw('published::text like ?', ['%'.$needle.'%'])
                     ->orWhereRaw('previous::text like ?', ['%'.$needle.'%']);
             })->exists();
+    }
+
+    /**
+     * Refuses to go on when the stored part is not the version that the sender knows (also when it was deleted or made since).
+     *
+     * @throws ContentRefused
+     */
+    private static function refuseNewer(?ShopContentItem $item, string|false|null $seen): void
+    {
+        if ($seen !== false && $item?->updated_at?->utc()->toIso8601String() !== $seen) {
+            throw ContentRefused::because('changed_elsewhere');
+        }
     }
 
     /** The part, locked for this transaction, after the organisation lock that every write of the content takes. */

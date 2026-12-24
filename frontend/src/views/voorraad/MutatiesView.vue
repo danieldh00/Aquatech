@@ -103,7 +103,7 @@ async function exportExcel(): Promise<void> {
 }
 
 function dateTime(value: string): string {
-  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
+  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
 }
 </script>
 
@@ -159,7 +159,7 @@ function dateTime(value: string): string {
       </UiFormGrid>
       <div class="actions">
         <UiButton @click="exportExcel">
-          Excel-export
+          Exporteer naar Excel
         </UiButton>
       </div>
 

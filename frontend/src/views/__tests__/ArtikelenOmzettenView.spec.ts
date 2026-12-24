@@ -115,7 +115,7 @@ describe('ArtikelenOmzettenView', () => {
 
   it('downloads the lines as Excel', async () => {
     const { wrapper } = await mountWith({ 'GET /api/articles/code-conversion': [200, proposals] })
-    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel')
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Exporteer naar Excel')
     expect(button).toBeDefined()
     await button?.trigger('click')
     await flushPromises()

@@ -111,7 +111,7 @@ async function load(): Promise<void> {
     if (cached) {
       day.value = cached.value
       date.value = cached.value.date
-      offlineSince.value = new Date(cached.at).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })
+      offlineSince.value = new Date(cached.at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })
     } else {
       loadError.value = 'Kan de planning nu niet laden.'
     }

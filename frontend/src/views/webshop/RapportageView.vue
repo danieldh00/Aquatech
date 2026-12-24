@@ -211,7 +211,6 @@ const itemColumns = [
     </label>
     <span class="spacer" />
     <UiButton
-      variant="primary"
       :busy="exporting.busy.value"
       @click="exportReport"
     >

@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { modulesPreload, updateModules, type ModuleSwitch, type ModulesOverview } from '@/api/settings'
+import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
@@ -100,7 +101,8 @@ const SETUP_ROUTE: Record<string, string> = {
   'dashboard-cijfers': 'kpis',
 }
 
-const filter = ref<'alles' | 'aan' | 'uit'>('alles')
+const FILTERS = [{ value: 'alles', label: 'Alles' }, { value: 'aan', label: 'Aan' }, { value: 'uit', label: 'Uit' }] as const
+const filter = ref<(typeof FILTERS)[number]['value']>('alles')
 const search = ref('')
 /** Information only: always-on parts of the app. Keep in sync with ALWAYS_ON in hub/frontend/dashboard/modules.js (not in the API). */
 const ALWAYS_ON = [
@@ -217,22 +219,12 @@ async function submit(): Promise<void> {
           aria-label="Zoek een module of onderdeel"
           autocomplete="off"
         >
-        <div
+        <ChoiceSwitch
+          v-model="filter"
           class="md-filter"
-          role="group"
-          aria-label="Filter"
-        >
-          <button
-            v-for="option in (['alles', 'aan', 'uit'] as const)"
-            :key="option"
-            type="button"
-            :class="{ active: filter === option }"
-            :aria-pressed="filter === option"
-            @click="filter = option"
-          >
-            {{ option === 'alles' ? 'Alles' : option === 'aan' ? 'Aan' : 'Uit' }}
-          </button>
-        </div>
+          label="Filter"
+          :options="FILTERS"
+        />
         <span class="md-count"><b>{{ counts.active }}</b> van {{ counts.total }} aan</span>
         <UiButton
           v-if="can('instellingen.bewerken')"
@@ -425,30 +417,6 @@ async function submit(): Promise<void> {
   font: inherit;
   border: 1px solid var(--color-border);
   border-radius: 8px;
-}
-
-.md-filter {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-}
-
-.md-filter button {
-  min-height: 40px;
-  padding: 8px 13px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  background: var(--color-surface);
-  border: 0;
-}
-
-.md-filter button.active {
-  font-weight: 600;
-  color: #fff;
-  background: var(--at-navy);
 }
 
 .md-count {
@@ -743,14 +711,6 @@ async function submit(): Promise<void> {
 @media (max-width: 640px) {
   .md-bar {
     position: static;
-  }
-
-  .md-filter {
-    flex: 1 1 auto;
-  }
-
-  .md-filter button {
-    flex: 1;
   }
 
   .md-all {

@@ -40,7 +40,7 @@ onMounted(async () => {
 
 /** The moment in the local time of the browser, or a dash. */
 function momentText(step: TakeoverStep): string {
-  return step.at === null ? '–' : new Date(step.at).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })
+  return step.at === null ? '–' : new Date(step.at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 /** The counts as "naam 12, naam 3", only what is above zero. */

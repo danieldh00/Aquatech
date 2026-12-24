@@ -44,6 +44,8 @@ export type UnplacedCategory = z.infer<typeof unplacedSchema>
 
 const viewSchema = z.object({
   site: partSchema,
+  /** The start page: its blocks and the texts for search engines (ADR 0177). */
+  home: partSchema,
   menu: partSchema,
   /** Shop categories the menu tree does not place yet. */
   unplaced: z.array(unplacedSchema),
@@ -53,6 +55,7 @@ const viewSchema = z.object({
   groups: record(z.string()),
   defaults: z.object({
     site: looseObject,
+    home: looseObject,
     menu: z.object({ roots: z.array(z.unknown()) }),
     about_body: z.string(),
     legal: record(legalSchema),
@@ -61,6 +64,14 @@ const viewSchema = z.object({
   limits: z.object({ pages: z.int(), images: z.int(), image_bytes: z.int() }),
 })
 export type ContentView = z.infer<typeof viewSchema>
+
+/** The view model of a page that is being edited; its shape is the shop's own model (src/shop/model.ts). */
+const previewSchema = z.object({ component: z.enum(['home', 'cms']), model: looseObject })
+export type ContentPreview = z.infer<typeof previewSchema>
+
+const pickedProductSchema = z.object({ code: z.string(), name: z.string(), image: z.string(), price_cents: z.int() })
+export type PickedProduct = z.infer<typeof pickedProductSchema>
+const pickedProductsSchema = z.object({ products: z.array(pickedProductSchema) })
 
 const imagesSchema = z.object({ image: imageSchema, images: z.array(imageSchema) })
 const imageListSchema = z.object({ images: z.array(imageSchema) })
@@ -80,20 +91,45 @@ export function saveSite(site: Record<string, unknown>, client: ApiClient = api)
   return client.request(`${BASE}/site`, { method: 'PUT', body: site, schema: viewSchema })
 }
 
+/**
+ * Saves the draft of the start page. `seen` is the version this screen knows (null = none is stored yet): another one is
+ * refused (409, changed_elsewhere). Undefined saves over whatever is stored.
+ */
+export function saveHome(home: Record<string, unknown>, seen: string | null | undefined, client: ApiClient = api): Promise<ContentView> {
+  return client.request(`${BASE}/home`, { method: 'PUT', body: { ...home, seen }, schema: viewSchema })
+}
+
 export function saveMenu(roots: unknown[], client: ApiClient = api): Promise<ContentView> {
   return client.request(`${BASE}/menu`, { method: 'PUT', body: { roots }, schema: viewSchema })
 }
 
-export function savePage(slug: string, page: Record<string, unknown>, client: ApiClient = api): Promise<ContentView> {
-  return client.request(`${BASE}/pages/${encodeURIComponent(slug)}`, { method: 'PUT', body: page, schema: viewSchema })
+/** Saves the draft of a page; `seen` as in saveHome. */
+export function savePage(slug: string, page: Record<string, unknown>, seen: string | null | undefined, client: ApiClient = api): Promise<ContentView> {
+  return client.request(`${BASE}/pages/${encodeURIComponent(slug)}`, { method: 'PUT', body: { ...page, seen }, schema: viewSchema })
+}
+
+/** What the shop would show for these fields, without saving anything; `slug` null = the start page. */
+export function previewContent(slug: string | null, fields: Record<string, unknown>, signal?: AbortSignal, client: ApiClient = api): Promise<ContentPreview> {
+  return client.request(`${BASE}/preview`, { method: 'POST', body: slug === null ? { part: 'home', fields } : { part: 'page', slug, fields }, schema: previewSchema, signal })
+}
+
+/** Articles of the shop by name or code, for the article picker. */
+export async function searchShopProducts(query: string, signal?: AbortSignal, client: ApiClient = api): Promise<PickedProduct[]> {
+  return (await client.request(`${BASE}/products?${new URLSearchParams({ q: query }).toString()}`, { schema: pickedProductsSchema, signal })).products
+}
+
+/** The chosen articles that the shop has, in the order of the codes. */
+export async function fetchShopProducts(codes: readonly string[], client: ApiClient = api): Promise<PickedProduct[]> {
+  if (codes.length === 0) return []
+  return (await client.request(`${BASE}/products?${new URLSearchParams(codes.map((code) => ['codes[]', code])).toString()}`, { schema: pickedProductsSchema })).products
 }
 
 export type ContentAction = 'publish' | 'discard' | 'revert'
 
-/** Publish, discard or revert the blocks (`site`), the menu (`menu`) or a page (`page:<slug>`). */
-export function runContentAction(part: string, action: ContentAction, client: ApiClient = api): Promise<ContentView> {
+/** Publish, discard or revert the shop data (`site`), the start page (`home`), the menu (`menu`) or a page (`page:<slug>`); `seen` as in saveHome. */
+export function runContentAction(part: string, action: ContentAction, seen?: string | null, client: ApiClient = api): Promise<ContentView> {
   const path = part.startsWith('page:') ? `pages/${encodeURIComponent(part.slice(5))}` : part
-  return client.request(`${BASE}/${path}/${action}`, { method: 'POST', body: {}, schema: viewSchema })
+  return client.request(`${BASE}/${path}/${action}`, { method: 'POST', body: { seen }, schema: viewSchema })
 }
 
 export function deletePage(slug: string, client: ApiClient = api): Promise<ContentView> {

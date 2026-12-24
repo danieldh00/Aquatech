@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Http\Content;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Webshop\Content\ContentRefused;
 use App\Domains\Webshop\Content\ContentSanitizer;
+use App\Domains\Webshop\Content\HomeBlocks;
 use App\Domains\Webshop\Content\ShopContent;
 use App\Domains\Webshop\Content\ShopContentItem;
 use App\Models\User;
@@ -12,7 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Beheer > Webshop-inhoud (ADR 0138): read everything, save a draft of the blocks, the menu tree or a page, and
+ * Beheer > Webshop-inhoud (ADR 0138): read everything, save a draft of the site data, the start page, the menu tree or a page, and
  * publish, discard or revert a part. Every answer is the whole state, as in the old app.
  */
 final class ShopContentController
@@ -38,6 +39,14 @@ final class ShopContentController
         return $this->show();
     }
 
+    /** PUT /api/webshop/content/home: draft of the start page (ADR 0177). */
+    public function saveHome(SaveShopHomeRequest $request): JsonResponse
+    {
+        $starts = $this->content->saveDraft(ShopContent::HOME, HomeBlocks::clean($request->validated()), $this->actor($request)->id, self::seen($request));
+
+        return $this->saved($request, $starts, ['part' => 'startpagina']);
+    }
+
     /** PUT /api/webshop/content/menu: draft of the menu tree (a missing head category keeps the published one). */
     public function saveMenu(SaveShopMenuRequest $request): JsonResponse
     {
@@ -54,16 +63,21 @@ final class ShopContentController
     public function savePage(SaveShopPageRequest $request, string $slug): JsonResponse
     {
         $slug = strtolower($slug);
-        $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->validated()), $this->actor($request)->id);
-        $this->audit->record('webshop.content_saved', $this->actor($request)->id, ['part' => 'pagina', 'page' => $slug]);
+        $starts = $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->validated()), $this->actor($request)->id, self::seen($request));
 
-        return $this->show();
+        return $this->saved($request, $starts, ['part' => 'pagina', 'page' => $slug]);
     }
 
-    /** POST /api/webshop/content/{site|menu}/{action} */
+    /** POST /api/webshop/content/{site|home|menu}/{action} */
     public function act(Request $request, string $part, string $action): JsonResponse
     {
-        return $this->run($request, $part === 'menu' ? ShopContent::MENU : ShopContent::SITE, $action, ['part' => $part === 'menu' ? 'menuboom' : 'blokken']);
+        [$key, $name] = match ($part) {
+            'menu' => [ShopContent::MENU, 'menuboom'],
+            'home' => [ShopContent::HOME, 'startpagina'],
+            default => [ShopContent::SITE, 'blokken'],
+        };
+
+        return $this->run($request, $key, $action, ['part' => $name]);
     }
 
     /** POST /api/webshop/content/pages/{slug}/{action} */
@@ -87,15 +101,42 @@ final class ShopContentController
     }
 
     /**
+     * The answer to a saved draft of the page editor. It saves every few seconds, so the audit log only gets the start of
+     * a draft (and that someone else goes on with it), not every save.
+     *
+     * @param  array<string, string>  $context
+     */
+    private function saved(Request $request, bool $starts, array $context): JsonResponse
+    {
+        if ($starts) {
+            $this->audit->record('webshop.content_saved', $this->actor($request)->id, $context);
+        }
+
+        return $this->show();
+    }
+
+    /** The version the page editor last saw (`seen`, null = none); false when the sender leaves it out and wants no check. */
+    private static function seen(Request $request): string|false|null
+    {
+        if (! $request->exists('seen')) {
+            return false;
+        }
+        $seen = $request->input('seen');
+
+        return is_string($seen) && $seen !== '' ? $seen : null;
+    }
+
+    /**
      * @param  array<string, string>  $context
      */
     private function run(Request $request, string $key, string $action, array $context): JsonResponse
     {
         $userId = $this->actor($request)->id;
+        $seen = self::seen($request);
         match ($action) {
-            'publish' => $this->content->publish($key, $userId),
-            'discard' => $this->content->discard($key, $userId),
-            default => $this->content->revert($key, $userId),
+            'publish' => $this->content->publish($key, $userId, $seen),
+            'discard' => $this->content->discard($key, $userId, $seen),
+            default => $this->content->revert($key, $userId, $seen),
         };
         $this->audit->record(self::ACTIONS[$action] ?? 'webshop.content_reverted', $userId, $context);
 

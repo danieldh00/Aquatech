@@ -62,8 +62,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .shop-search { flex: 1 1 280px; display: flex; min-width: 0; position: relative; max-width: 560px; }
 .shop-search input { flex: 1; min-width: 0; font: inherit; padding: 11px 56px 11px 20px; border: 1px solid transparent; border-radius: 999px; background: var(--at-page); color: var(--at-ink); }
 .shop-search input:focus { outline: 2px solid var(--at-shop-teal); outline-offset: 0; }
-.shop-search button { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 38px; border: 0; border-radius: 50%; background: var(--at-shop-green); color: var(--at-white); cursor: pointer; }
-.shop-search button:hover { background: var(--at-shop-green-dark); }
+.shop-search button { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 38px; border: 0; border-radius: 50%; background: var(--at-shop-green-dark); color: var(--at-white); cursor: pointer; }
+.shop-search button:hover { filter: brightness(0.92); }
 .shop-phone { display: flex; align-items: center; gap: 10px; color: var(--at-shop-navy); text-decoration: none; }
 .shop-phone svg { width: 34px; height: 34px; }
 .shop-phone span { display: flex; flex-direction: column; line-height: 1.15; }
@@ -197,8 +197,8 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; background: linear-gradient(120deg, var(--at-shop-navy) 40%, var(--at-shop-teal)); color: var(--at-white); border-radius: 12px; padding: 36px 28px; }
 .hero h1 { color: var(--at-white); font-size: 2rem; margin: 0 0 6px; }
 .hero p { margin: 0; max-width: 40em; }
-.button { display: inline-block; background: var(--at-shop-green); color: var(--at-white); text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 8px; }
-.button:hover { background: var(--at-shop-green-dark); }
+.button { display: inline-block; background: var(--at-shop-green-dark); color: var(--at-white); text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 8px; }
+.button:not(.secondary, .button-secondary, :disabled):hover { filter: brightness(0.92); }
 .crumbs { font-size: 0.9rem; color: var(--at-muted); margin-bottom: 4px; }
 
 .group-grid, .category-grid, .product-grid { display: grid; gap: 14px; }
@@ -273,7 +273,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .slip-upload { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
 .slip-upload .form-field { margin: 0; }
 .price-old { font-size: 0.85rem; font-weight: 400; color: var(--at-muted); }
-.badge-promo { display: inline-block; font-size: 0.75rem; font-weight: 600; color: #fff; background: var(--at-green, #19924f); border-radius: 4px; padding: 0.1rem 0.4rem; vertical-align: middle; }
+.badge-promo { display: inline-block; font-size: 0.75rem; font-weight: 600; color: #fff; background: var(--at-shop-green-dark); border-radius: 4px; padding: 0.1rem 0.4rem; vertical-align: middle; }
 .price-vat, .price-incl { font-size: 0.8rem; font-weight: 400; color: var(--at-muted); }
 .business-fields { display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--at-line); border-radius: 8px; }
 .business-fields legend { padding: 0 6px; font-weight: 600; }
@@ -368,6 +368,8 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 @media (max-width: 520px) { .cms-page { padding: 16px; } }
 .cms-page > * + * { margin-top: 20px; }
 .cms-page .cms-text > :last-child { margin-bottom: 0; }
+/* The first heading of a text at the top of a card: the card has its own space there. */
+.cms-page > .cms-text:first-child > :first-child, .cms-page > .cms-look:first-child > .cms-text > :first-child { margin-top: 0; }
 .cms-image { margin: 0; text-align: center; }
 .cms-image a { display: inline-block; }
 .cms-image figcaption { margin-top: 6px; color: var(--at-muted); font-size: 0.9rem; }
@@ -591,8 +593,8 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .consent-text h2 { margin: 0 0 4px; font-size: 1.1rem; color: var(--at-shop-navy); }
 .consent-text p { margin: 0; font-size: 0.9rem; }
 .consent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 0 0 auto; }
-.consent-actions .button { min-width: 140px; border: 2px solid var(--at-shop-green); text-align: center; }
-.consent-actions .button-secondary { background: var(--at-white); color: var(--at-shop-green); }
+.consent-actions .button { min-width: 140px; border: 2px solid var(--at-shop-green-dark); text-align: center; }
+.consent-actions .button-secondary { background: var(--at-white); color: var(--at-shop-green-dark); }
 .consent-actions .button-secondary:hover { background: var(--at-white); color: var(--at-shop-green-dark); border-color: var(--at-shop-green-dark); }
 .consent-actions .link-button { color: var(--at-shop-navy); padding: 10px 6px; }
 .consent-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 42, 82, 0.55); }
@@ -980,5 +982,56 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
   .order-side .cart-table th.num { white-space: normal; }
 }
 .status-pill { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--at-shop-green-soft); color: var(--at-shop-green-dark); }
+.status-pill.status-cancelled { background: var(--at-badge-bad-bg); color: var(--at-stock-out); }
 @media (min-width: 900px) { .order-layout { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
 .orders-page .tablewrap { margin: 16px 0; padding: 8px 20px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 12px; }
+
+/* Free blocks of the page editor (ADR 0177): sections on every page, two new blocks, and the look of a block. */
+.home-hero h2 { color: var(--at-white); font-size: 2.6rem; line-height: 1.1; font-weight: 800; margin: 0; }
+.cms-plain { max-width: none; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.cms-split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+.cms-split img { display: block; width: 100%; height: 340px; object-fit: cover; border-radius: 20px; }
+.cms-split.foto-links .cms-split-text { order: 2; }
+.cms-split h2 { margin: 0 0 10px; color: var(--at-shop-navy); font-size: 1.6rem; }
+.cms-split p { margin: 0 0 14px; line-height: 1.6; white-space: pre-line; }
+.cms-split .button { display: inline-block; text-decoration: none; }
+.cms-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 24px; }
+.cms-columns h3 { margin: 0 0 6px; color: var(--at-shop-navy); }
+.cms-columns p { margin: 0; line-height: 1.6; white-space: pre-line; }
+.cms-look.bg-wit { background: var(--at-white); padding: 24px 0; }
+.cms-look.bg-groen { background: var(--at-shop-green-soft); padding: 24px 0; }
+.cms-look.bg-navy { background: var(--at-shop-navy); color: var(--at-white); padding: 24px 0; }
+.cms-look.bg-navy .cms-page, .cms-look.bg-navy h2, .cms-look.bg-navy h3, .cms-look.bg-navy .cms-text a, .cms-look.bg-navy figcaption, .cms-look.bg-navy blockquote { color: var(--at-white); }
+.cms-look.bg-navy .product-card, .cms-look.bg-navy details, .cms-look.bg-navy .cms-cta { background: var(--at-white); color: var(--at-ink); }
+.cms-look.bg-navy .cms-cta h2 { color: var(--at-shop-navy); }
+.cms-look.space-klein { padding: 8px 0; }
+.cms-look.space-ruim { padding: 56px 0; }
+/* Klein is always less than normal: without the space a section brings itself, and in a card without the usual distance. */
+.cms-look.space-klein > .wrap { padding-block: 0; }
+.cms-page > .cms-look.space-klein:not(.bg-wit, .bg-groen, .bg-navy) { padding: 0; margin-block: -12px; }
+.cms-page > * + .cms-look.space-klein:not(.bg-wit, .bg-groen, .bg-navy) { margin-top: 8px; }
+.cms-look:is(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim) > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .business, .planner-promo) { margin-top: 0; margin-bottom: 0; }
+.cms-page .home-hero, .cms-page .home-banners, .cms-page .home-quote, .cms-page .planner-promo { width: 100%; }
+.cms-page .home-hero a.button, .cms-page .home-banner, .cms-page .assortment-tile { text-decoration: none; }
+@media (max-width: 800px) {
+  .home-hero h2 { font-size: 1.9rem; }
+  * + .home-hero { margin-top: 16px; }
+  .cms-look.space-klein:has(> .home-hero) { padding: 0; }
+  .cms-split { grid-template-columns: 1fr; gap: 16px; }
+  .cms-split img { height: 220px; }
+  .cms-split.foto-links .cms-split-text { order: 0; }
+}
+/* Block Witruimte: only empty space; in a card the usual distance counts once. */
+.cms-space { height: 48px; }
+.cms-space.size-klein { height: 24px; }
+.cms-space.size-ruim { height: 96px; }
+.cms-space.size-extra { height: 160px; }
+@media (max-width: 800px) { .cms-space.size-ruim { height: 64px; } .cms-space.size-extra { height: 96px; } }
+.cms-page > * + .cms-space, .cms-page > * + .cms-look:has(> .cms-space) { margin-top: 0; }
+/* The last section keeps its distance from the footer, also with empty space after it, or a block that this screen does not show. */
+.shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):is(:last-child, :has(+ .cms-space:last-child, + .cms-look:last-child > .cms-space)) { margin-bottom: 48px; }
+@media (max-width: 600px) { .shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):has(+ .hide-phone:last-child) { margin-bottom: 48px; } }
+@media (min-width: 601px) { .shop-main.wide > :is(.home-hero, .assortment, .home-banners, .benefits, .home-quote, .planner-promo, .cms-look:not(.bg-wit, .bg-groen, .bg-navy, .space-klein, .space-ruim)):has(+ .hide-pc:last-child) { margin-bottom: 48px; } }
+/* The second selector: a card with nothing to show does not leave an empty box. */
+@media (max-width: 600px) { .cms-look.hide-phone, .cms-page:has(> .hide-phone):not(:has(> :not(.hide-phone, .cms-space))) { display: none; } }
+@media (min-width: 601px) { .cms-look.hide-pc, .cms-page:has(> .hide-pc):not(:has(> :not(.hide-pc, .cms-space))) { display: none; } }

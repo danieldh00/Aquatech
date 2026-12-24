@@ -343,6 +343,7 @@ async function submitNew(): Promise<void> {
     </UiButton>
     <UiButton
       v-if="mayManage"
+      variant="danger"
       class="small"
       @click="openDelete"
     >

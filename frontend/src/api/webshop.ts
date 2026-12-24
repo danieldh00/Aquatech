@@ -151,7 +151,7 @@ const orderDetailSchema = z.object({
     source_message: z.nullable(z.string()),
   })),
   /** Only for an order paid online or up front: what is still due and who registered a bank payment (ADR 0173). */
-  prepayment: z.optional(z.nullable(z.object({ due_cents: sensitiveNumber(), registered_by: z.nullable(z.string()) }))),
+  prepayment: z.optional(z.nullable(z.object({ due_cents: sensitiveNumber(), covered: z.boolean(), registered_by: z.nullable(z.string()) }))),
   /** When the customer agreed to the terms at the checkout and the version of the texts. */
   terms: z.optional(z.nullable(z.object({ accepted_at: z.string(), version: z.nullable(z.int()) }))),
   /** The customer ticked "Ik bestel zakelijk, zonder bedenktijd". */
@@ -216,7 +216,7 @@ export function fetchOrderTerms(id: string, client: ApiClient = api): Promise<Ag
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
-const orderInvoiceItemSchema = z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: sensitiveNumber() })
+const orderInvoiceItemSchema = z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: sensitiveNumber(), credited_at: z.optional(z.nullable(z.string())) })
 const orderInvoiceSchema = z.object({
   invoice: z.nullable(orderInvoiceItemSchema),
   // Every invoice of the order, oldest first (one per shipment for an order on account); absent on the create answer.
@@ -224,9 +224,9 @@ const orderInvoiceSchema = z.object({
 })
 export type OrderInvoice = NonNullable<z.infer<typeof orderInvoiceSchema>['invoice']>
 
-/** The amount of the invoices that are final and not yet paid (concepts are not yet owed). */
+/** The amount of the invoices that are final, not yet paid and not credited (concepts are not yet owed). */
 export function openInvoiceCents(invoices: readonly OrderInvoice[]): number {
-  return invoices.filter((invoice) => invoice.status === 'definitief').reduce((sum, invoice) => sum + invoice.total_cents, 0)
+  return invoices.filter((invoice) => invoice.status === 'definitief' && (invoice.credited_at ?? null) === null).reduce((sum, invoice) => sum + invoice.total_cents, 0)
 }
 
 /** The invoice of an order, or null while there is none (an order on account gets it at shipping). */

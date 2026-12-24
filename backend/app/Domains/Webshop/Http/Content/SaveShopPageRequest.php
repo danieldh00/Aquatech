@@ -33,6 +33,7 @@ final class SaveShopPageRequest extends FormRequest
             'codes' => ['sometimes', 'nullable', 'array', 'max:12'],
             'categories' => ['sometimes', 'nullable', 'array', 'max:6'],
             'column' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'seen' => ['sometimes', 'nullable', 'string', 'max:40'],
         ];
     }
 }

@@ -88,7 +88,7 @@ final class NativeShopPages
         $flags = $state->flags($request);
         $model = ContactPageModel::of($source->content(), $flags, $source->groups(), [
             'plannerOn' => $state->plannerOn(),
-            'version' => ShopModelSource::version(),
+            'version' => ShopModelSource::assetVersion(),
             'today' => ShopModelSource::today(),
             // The form posts to the contact API of this app (SpamGuard), which is always there.
             'formOn' => true,
@@ -814,7 +814,7 @@ final class NativeShopPages
             'groups' => $groups,
             'catalogue' => $catalogue,
             'plannerOn' => $state->plannerOn(),
-            'version' => ShopModelSource::version(),
+            'version' => ShopModelSource::assetVersion(),
             'today' => ShopModelSource::today(),
         ];
     }

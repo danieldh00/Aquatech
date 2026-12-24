@@ -170,6 +170,7 @@ async function save(): Promise<void> {
           </UiField>
         </UiFormGrid>
         <UiButton
+          variant="danger"
           class="sr-remove"
           :disabled="items.length <= 1"
           @click="remove(index)"

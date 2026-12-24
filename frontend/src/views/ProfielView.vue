@@ -390,12 +390,6 @@ async function onSecurityChanged(): Promise<void> {
 .cell > :deep(.ui-card) > div > form {
   flex: 1;
 }
-.cell > :deep(.ui-card) .ui-card__title {
-  font-size: 17px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-primary-dark, var(--color-accent));
-}
 .cell > :deep(.ui-card) .ui-card__head {
   justify-content: flex-start;
 }

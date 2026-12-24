@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { ALL_RIGHTS } from '../../src/__tests__/all-rights'
 import { mockFreight } from './freight-mock'
@@ -48,7 +49,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   )
   await page.route('**/api/tasks', (route) =>
     route.fulfill({
-      json: { tasks: [{ key: 'bestellingen', title: 'Webshopbestellingen verwerken', count: 2, route: '/bestellingen', items: [{ label: 'WEB-2026-0001 · Jan Jansen', meta: '2026-12-12 · 12,10 euro', route: '/bestellingen/o1' }] }] },
+      json: { tasks: [{ key: 'bestellingen', title: 'Webshopbestellingen verwerken', count: 2, route: '/bestellingen', items: [{ label: 'WEB-2026-0001 · Jan Jansen', meta: '12 dec 2026 · € 12,10', route: '/bestellingen/o1' }] }] },
     }),
   )
   await page.route('**/api/search**', (route) =>
@@ -873,9 +874,14 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/webshop/return-settings'), (route) => route.fulfill({ json: { returns: { cooling_off_days: 14, receipt_days: 5 } } }))
   await page.route((url) => /\/api\/customers\/[^/]+\/on-account$/.test(url.pathname), (route) => route.fulfill({ json: { on_account: { allowed: true, limit_cents: 250000, open_cents: 84500, overdue: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/content'), (route) => route.fulfill({ json: webshopContentView() }))
+  await page.route((url) => /\/api\/webshop\/content\/(home|pages\/[a-z0-9-]+)$/.test(url.pathname), (route) => route.fulfill({ json: webshopContentView() }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/content/products'), (route) => route.fulfill({ json: { products: [{ code: 'DS.0', name: 'Druppelslang 16 mm', image: '', price_cents: 1045 }] } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/content/preview'), (route) => route.fulfill({ json: webshopPreview(route.request().postDataJSON() as Record<string, unknown>) }))
   await page.route((url) => /^\/assets\/[\w.-]+$/.test(url.pathname) || /\/api\/webshop\/content\/images\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
     route.fulfill({ body: tinyPng, contentType: 'image/png' }),
   )
+  // The stylesheets of the shop, for the page in the live editor.
+  await page.route((url) => /^\/assets\/[\w.-]+\.css$/.test(url.pathname), (route) => route.fulfill({ path: fileURLToPath(new URL(`../../shop-assets/${new URL(route.request().url()).pathname.slice(8)}`, import.meta.url)), contentType: 'text/css' }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/seo'), (route) => route.fulfill({ json: { seo: { indexing: false } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
@@ -915,6 +921,40 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   )
 }
 
+/** The start page in the live editor: blocks that the editor can draw without the shop. */
+const homeBlocks = [
+  { type: 'hero', image: '', title: 'Alles voor je tuin', text: 'Beregening van de vakman.', button: 'Bekijk beregening', link: 'groep/beregening/', look: {} },
+  { type: 'text', html: '<h2>Welkom</h2><p>Lees de handleiding</p>', look: {} },
+  { type: 'quote', text: 'Water waar het nodig is', look: { bg: 'groen' } },
+]
+
+/** What the shop draws for the blocks that the editor cannot draw by itself. */
+const drawnBlocks: Record<string, Record<string, unknown>> = {
+  image: { src: '', alt: 'Tuin', link: '', caption: 'De tuin in de zomer' },
+  products: { title: 'Aanbevolen artikelen', cards: [] },
+  faq: { title: 'Veelgestelde vragen', items: [{ question: 'Hoe diep?', paragraphs: [['Dertig centimeter.']] }] },
+  assortment: { title: 'Assortiment', text: 'Alles voor jouw project', tiles: [{ slug: 'beregening', name: 'Beregening', image: '' }] },
+  planner: {},
+  popular: { mode: 'single', best: [], featured: [] },
+  banners: { items: [{ href: '', image: null, title: 'Druppelslang', button: 'Bekijken' }] },
+  'product-columns': { items: [{ title: 'Nieuw', group: '', rows: [] }] },
+  benefits: { items: [{ image: '', title: 'Snel in huis', text: 'Op iedere locatie' }] },
+  brands: { title: 'Onze merken', items: [] },
+  business: { image: null, title: 'Zakelijk account', text: '', button: 'Aanvragen', href: '', form: null },
+}
+
+/** What the shop draws for a page in the live editor: the frame of the shop, with the other blocks left to the editor. */
+function webshopPreview(body: Record<string, unknown>): Record<string, unknown> {
+  const golden = JSON.parse(readFileSync(new URL('../../src/shop/__tests__/golden/cms-page.json', import.meta.url), 'utf8')) as Record<string, { layout?: unknown }>
+  const layout = Object.values(golden).find((entry) => entry.layout !== undefined)?.layout
+  const fields = body.fields as { title?: string, blocks: { type: string }[] }
+  const blocks = fields.blocks.map((block) => (drawnBlocks[block.type] ? { type: block.type, ...drawnBlocks[block.type] } : { type: 'empty', of: block.type, note: 'Nog niets te tonen' }))
+  const model = { layout, head: { title: fields.title ?? 'Aquatechshop.nl', description: 'Alles voor beregening', noindex: true, seo: null, events: '' }, canonical: true, root: '/', scripts: { subItems: false, productCards: false } }
+  return body.part === 'home'
+    ? { component: 'home', model: { ...model, page: { kind: 'home', empty: false, blocks } } }
+    : { component: 'cms', model: { ...model, page: { kind: 'content', title: fields.title, blocks, facts: [] } } }
+}
+
 /** Beheer > Webshop-inhoud: the real defaults of the shop (generated from the old app), one own page and one picture. */
 function webshopContentView(): Record<string, unknown> {
   const defaults = JSON.parse(readFileSync(new URL('../../../backend/resources/webshop/shop-content-defaults.json', import.meta.url), 'utf8')) as {
@@ -923,12 +963,13 @@ function webshopContentView(): Record<string, unknown> {
   const part = (published: Record<string, unknown> | null) => ({ draft: null, published, has_draft: false, can_revert: false, is_default: published === null, updated_at: null, published_at: published === null ? null : '2026-12-01T09:00:00Z' })
   return {
     site: part(null),
+    home: part(null),
     menu: part(null),
     pages: [{ slug: 'klantenservice', ...part({ title: 'Klantenservice', description: '', seoTitle: '', menu: true, footer: true, order: 10, blocks: [{ type: 'text', html: '<h2>Hulp nodig?</h2><p>Bel of mail ons.</p>' }] }) }],
     images: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'voorjaar.webp', mime: 'image/webp', width: 1600, height: 900, size: 182000, created_at: '2026-12-01T09:00:00Z' }],
     notice_colors: defaults.noticeColors,
     groups: defaults.groups,
-    defaults: { site: defaults.site, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
+    defaults: { site: defaults.site, home: { seoTitle: '', description: '', blocks: homeBlocks }, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
     assets: defaults.assets,
     unplaced: [{ name: 'Zwembadtechniek', count: 4, group: 'beregening' }],
     limits: { pages: 30, images: 100, image_bytes: 4194304 },
@@ -1342,7 +1383,7 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
-  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null, prepayment: { due_cents: 0, registered_by: 'Medewerker' }, terms: { accepted_at: '2026-12-10T09:00:00Z', version: 3 }, ordered_as_business: true } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [], work_order: null, prepayment: { due_cents: 0, covered: false, registered_by: 'Medewerker' }, terms: { accepted_at: '2026-12-10T09:00:00Z', version: 3 }, ordered_as_business: true } }))
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/returns`), (route) =>
     route.fulfill({ json: { lines: [{ line_id: '0193a1c2-7d4e-7f00-8a00-000000150002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', shipped: 2, returnable: 1 }], reasons: ['niet_nodig', 'verkeerd', 'defect', 'anders'], returns: [{ ...webReturn(approvedReturnId, 'R2026-0002', 'goedgekeurd'), entered_by: 'Medewerker' }] } }),
   )

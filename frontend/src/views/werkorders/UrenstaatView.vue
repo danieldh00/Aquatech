@@ -133,11 +133,10 @@ onMounted(async () => {
           Tonen
         </UiButton>
         <UiButton
-          variant="primary"
           :busy="exporting.busy.value"
           @click="download"
         >
-          Excel downloaden
+          Exporteer naar Excel
         </UiButton>
       </div>
     </UiCard>

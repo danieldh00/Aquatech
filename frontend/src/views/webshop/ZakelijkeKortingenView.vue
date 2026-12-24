@@ -125,7 +125,7 @@ async function submit(): Promise<void> {
             variant="primary"
             :busy="saving.busy.value"
           >
-            Kortingen opslaan
+            Opslaan
           </UiButton>
         </CategoryRows>
       </UiCard>

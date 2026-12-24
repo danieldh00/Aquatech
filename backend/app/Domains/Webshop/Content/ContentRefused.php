@@ -7,13 +7,14 @@ use RuntimeException;
 
 /**
  * A change to the webshop content that cannot be done (invalid input, limit reached, nothing to publish). Rendered with
- * its HTTP status, a machine code (`error`, as in the old app) and a Dutch message.
+ * its HTTP status, a machine code (`error` as in the old app, `code` as every refusal the app reads) and a Dutch message.
  */
 final class ContentRefused extends RuntimeException
 {
     private const array MESSAGES = [
         'not_found' => [404, 'Niet gevonden.'],
         'no_draft' => [409, 'Er is geen concept om te publiceren.'],
+        'changed_elsewhere' => [409, 'Iemand anders heeft dit intussen gewijzigd. Laad de pagina opnieuw om verder te gaan.'],
         'no_previous' => [409, 'Er is geen vorige versie.'],
         'too_many' => [409, "Er kunnen maximaal 30 pagina's zijn."],
         'too_many_images' => [409, 'Er kunnen maximaal 100 afbeeldingen zijn. Verwijder eerst een ongebruikte.'],
@@ -42,6 +43,6 @@ final class ContentRefused extends RuntimeException
 
     public function render(): JsonResponse
     {
-        return new JsonResponse(['message' => $this->getMessage(), 'error' => $this->reason], $this->status);
+        return new JsonResponse(['message' => $this->getMessage(), 'error' => $this->reason, 'code' => $this->reason], $this->status);
     }
 }

@@ -421,7 +421,7 @@ function formatDay(day: string): string {
 <style scoped>
 .title {
   margin: 0 0 8px;
-  font-size: 1.125rem;
+  font-size: 15px;
 }
 
 .intro {

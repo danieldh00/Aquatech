@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Webshop\Http\Content\PickShopProductsController;
+use App\Domains\Webshop\Http\Content\PreviewShopContentController;
 use App\Domains\Webshop\Http\Content\ShopContentController;
 use App\Domains\Webshop\Http\Content\ShopContentImagesController;
 use App\Domains\Webshop\Http\Insights\ExportFunnelController;
@@ -103,18 +105,26 @@ Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:verkooporders'])->pr
     Route::delete('/order-drafts/{draft}', [OrderDraftsController::class, 'destroy'])->whereUuid('draft')->name('webshop.order-drafts.destroy');
 });
 
-// Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree, pages and pictures, with draft and publish. A slug is checked
+// Beheer > Webshop-inhoud (ADR 0138, 0177): site data, start page, menu tree, pages and pictures, with draft and publish. A slug is checked
 // by ContentSanitizer (pages) or here (parts and actions).
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:webshop'])->prefix('webshop/content')->group(function (): void {
     Route::get('/', [ShopContentController::class, 'show'])->name('webshop.content.show');
     Route::put('/site', [ShopContentController::class, 'saveSite'])->name('webshop.content.site');
+    Route::put('/home', [ShopContentController::class, 'saveHome'])->name('webshop.content.home');
     Route::put('/menu', [ShopContentController::class, 'saveMenu'])->name('webshop.content.menu');
-    Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.act');
+    Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'home', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.act');
     Route::put('/pages/{slug}', [ShopContentController::class, 'savePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.save');
     Route::post('/pages/{slug}/{action}', [ShopContentController::class, 'actOnPage'])->where('slug', '[A-Za-z0-9-]{1,80}')->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.pages.act');
     Route::delete('/pages/{slug}', [ShopContentController::class, 'removePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->middleware('right:webshop.volledig')->name('webshop.content.pages.destroy');
     Route::get('/images/{image}', [ShopContentImagesController::class, 'show'])->whereUuid('image')->name('webshop.content.images.show');
     Route::delete('/images/{image}', [ShopContentImagesController::class, 'destroy'])->whereUuid('image')->middleware('right:webshop.volledig')->name('webshop.content.images.destroy');
+});
+
+// The page editor draws the page again after every pause in typing and looks up articles while someone searches: a limit of
+// its own, so that never eats up the room for saving (Melding: TAK-0457).
+Route::middleware(['auth:sanctum', 'throttle:240,1,webshop-content-editor', 'right:webshop'])->prefix('webshop/content')->group(function (): void {
+    Route::post('/preview', PreviewShopContentController::class)->name('webshop.content.preview');
+    Route::get('/products', PickShopProductsController::class)->name('webshop.content.products');
 });
 
 // Uploading a picture is heavier: at most 30 a minute per user.

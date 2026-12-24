@@ -24,6 +24,7 @@ export const beheerScreens = {
   'route-service': { load: () => import('../views/koppelingen/ReistijdView.vue'), warm: () => void import('@/api/routeService').then((route) => { route.routeServicePreload.warm() }) },
   captcha: { load: () => import('../views/CaptchaView.vue'), warm: () => void import('@/api/captcha').then((captcha) => { captcha.captchaPreload.warm() }) },
   'webshop-content': { load: () => import('../views/webshop/WebshopInhoudView.vue') },
+  'webshop-page-editor': { load: () => import('../views/webshop/PaginaBewerkenView.vue') },
   'webshop-delivery-rules': { load: () => import('../views/webshop/LevermethodesView.vue') },
   'webshop-category-discounts': { load: () => import('../views/webshop/ZakelijkeKortingenView.vue') },
   'warehouse-locations': { load: () => import('../views/LocatiesView.vue') },

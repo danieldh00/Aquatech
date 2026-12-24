@@ -15,6 +15,7 @@ enough to release, without the owner.
    melding without it stops itself and everything newer (point 9). Work without a melding is listed in the release PR and does not block.
 3. **Frozen branch.** The release PR comes from `release/<date>-<sha>` on the checked commit, not from `develop`, so a
    later merge into `develop` never travels along. Auto-merge with a merge commit; never squash.
+   The branch holds a commit of its own on top, a merge of `master`, so only the runs of the PR itself count (Melding: TAK-0452).
 4. **No bypass.** All required checks and both Claude reviews run on the release PR. A release
    PR with workflow files merges by itself too (decision of the owner, 2026-12-22, Melding: TAK-0375); only the PR that
    brings workflow files to `develop` is merged by the owner. A changed `claude-review.yml` blocks: the review action refuses to run on it, so that file goes to

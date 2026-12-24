@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Webshop\Orders\OrderCancellation;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderPayments;
@@ -18,7 +19,7 @@ use Illuminate\Http\Request;
  */
 final class CancelOrderController
 {
-    public function __invoke(Request $request, string $order, OrderCancellation $cancellation, OrderPayments $payments, AuditLog $audit): JsonResponse
+    public function __invoke(Request $request, string $order, OrderCancellation $cancellation, OrderPayments $payments, WebOrderInvoicer $invoicer, AuditLog $audit): JsonResponse
     {
         $found = OrderData::find($order);
         if ($found === null) {
@@ -41,6 +42,9 @@ final class CancelOrderController
         $outcome = $cancellation->cancel($found, $actor);
         if ($outcome === 'running') {
             return new JsonResponse(['message' => __('webshop.payment_running'), 'code' => 'payment_running'], 409);
+        }
+        if ($outcome === 'addition_paid') {
+            return new JsonResponse(['message' => __('webshop.addition_paid', ['number' => (string) $invoicer->paidSupplement($found->id)]), 'code' => 'addition_paid'], 409);
         }
         if ($outcome !== 'cancelled') {
             return new JsonResponse(['message' => __('webshop.not_cancellable'), 'code' => 'not_cancellable'], 409);

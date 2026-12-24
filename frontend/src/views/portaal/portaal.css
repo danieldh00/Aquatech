@@ -137,11 +137,8 @@
 
 .pt-page h2 {
   margin: 8px 0 12px;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--color-text);
+  font-size: 15px;
 }
 
 .pt-intro h1 {
@@ -331,8 +328,6 @@
   color: var(--color-text);
   font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .pt-dossier h3 {

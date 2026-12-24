@@ -351,7 +351,7 @@ function onResetTwoFactor(): void {
           </UiButton>
           <UiButton
             v-if="!isSelf"
-            :variant="confirming === 'delete' ? 'danger' : 'secondary'"
+            variant="danger"
             :busy="saving.busy.value"
             @click="onDelete"
           >

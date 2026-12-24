@@ -28,6 +28,7 @@ import PortalMeldingDetail from './PortalMeldingDetail.vue'
 import PortalMeldingForm from './PortalMeldingForm.vue'
 
 import './portaal.css'
+import { shortDay } from '@/utils/day'
 
 /**
  * Mijn portaal (ADR 0083): the start of a customer with an account, laid out like the old portal: what needs an answer
@@ -523,10 +524,10 @@ function invoiceStatus(row: (typeof invoiceRows.value)[number]): { text: string;
             <b>{{ row.invoice.number }}</b>
           </template>
           <template #cell-date="{ row }">
-            {{ row.invoice.invoice_date }}
+            {{ row.invoice.invoice_date ? shortDay(row.invoice.invoice_date) : '' }}
           </template>
           <template #cell-due="{ row }">
-            {{ row.invoice.due_date }}
+            {{ row.invoice.due_date ? shortDay(row.invoice.due_date) : '' }}
           </template>
           <template #cell-status="{ row }">
             <UiPill :tone="invoiceStatus(row).tone">

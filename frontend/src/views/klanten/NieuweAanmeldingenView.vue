@@ -17,9 +17,9 @@ import { can } from '@/session'
  * Basis is proposed; one choice and "Indelen" makes it business in the chosen group.
  */
 
-/** A date as dd-mm, as the screen proposal shows it. */
+/** A moment from the API as "12 dec 2026" in Amsterdam time. */
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Amsterdam' })
+  return new Date(iso).toLocaleDateString('nl-NL', { dateStyle: 'medium', timeZone: 'Europe/Amsterdam' })
 }
 
 const rows = ref<SignUp[]>([])

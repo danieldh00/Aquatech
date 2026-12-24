@@ -1,7 +1,7 @@
 # Webshop CMS- en kennisbankpagina's in Vue
 Over ons, vaste pagina's (`/pagina/<naam>/`), de kennisbank (`/kennisbank/`, rubriek, artikel) en advies (`/advies/`, landingspagina) of the shop built from Vue components and rendered on the server (Inertia SSR), pixel-identical to the old pages.
 Where: the real addresses; preview (noindex) on `/test/over-ons/`, `/test/pagina/<naam>/`, `/test/kennisbank/…`, `/test/advies/…`. backend/routes/shop.php, backend/app/Domains/Webshop/Storefront/ (CmsPageController, LiveCmsPageController, ShopPageRenderer), frontend/src/shop/ (pages/CmsPage.vue, components CmsBlocks, AboutParts, AboutDefault, KnowledgeCardLink, ProductCard), ops/docker/web/nginx.conf.
-ADR: 0154 (rollout addendum, step 5)
+ADR: 0154 (rollout addendum, step 5), 0177: the pages use the same blocks as the start page, each with a look (`ShopBlock.vue`, `block-flow.ts`)
 Page data, access rules, notices and redirects are built in Laravel (`Storefront/Models/`, Melding: TAK-0183) and every form POST is handled by Laravel (`Storefront/Forms/`, TAK-0181/0184); the old Node storefront and the fallback to it are gone (TAK-0201). frontend/src/shop/__tests__/cms-page.test.ts compares the Vue page with golden answers recorded once from the old storefront (`frontend/src/shop/__tests__/golden/`).
 
 ## Veelgestelde vragen
