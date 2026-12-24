@@ -107,6 +107,9 @@ final class LivePageEditorTest extends TestCase
 
         $this->postJson(self::BASE.'/preview', ['part' => 'page', 'slug' => 'advies', 'fields' => ['title' => 'Advies', 'type' => 'landing', 'blocks' => $blocks]])->assertOk()
             ->assertJsonPath('component', 'cms')->assertJsonPath('model.page.kind', 'landing')->assertJsonPath('model.page.titleInHero', true)->assertJsonCount(4, 'model.page.blocks');
+        $columns = ['type' => 'columns', 'items' => [['title' => 'Een'], ['title' => '', 'text' => ''], ['title' => 'Drie']]];
+        $this->postJson(self::BASE.'/preview', ['part' => 'home', 'fields' => ['blocks' => [$columns]]])->assertOk()
+            ->assertJsonCount(2, 'model.page.blocks.0.items')->assertJsonPath('model.page.blocks.0.at', [0, 2]);
         $this->postJson(self::BASE.'/preview', ['part' => 'page', 'slug' => 'nieuw', 'fields' => ['blocks' => []]])->assertOk()->assertJsonPath('model.page.kind', 'content');
         $this->assertSame(0, DB::table('shop_content')->count());
     }

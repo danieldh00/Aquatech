@@ -1,8 +1,8 @@
-<!-- eslint-disable vue/no-v-html -- the html of a text block is sanitized when it is saved in Beheer (BlockSanitizer), the same html the old page printed. -->
 <script setup lang="ts">
 // The content of one block of a page (ADR 0177): the blocks of the CMS pages and the sections of the start page, each drawn
 // as the old storefront drew it. In the page card (`card`) or on the full width of the page. Paths in the model are
-// below the shop root; the relative root is added here. In the page editor empty texts are drawn too, to type in.
+// below the shop root; the relative root is added here. The html of a text block is sanitized when it is saved in Beheer
+// (BlockSanitizer), so v-html is safe here: it is the html the old page printed. In the page editor empty texts are drawn too, to type in.
 import { computed } from 'vue'
 
 import CaptchaFields from './CaptchaFields.vue'
@@ -66,7 +66,7 @@ function textOf(html: string): string {
  * @returns The attributes, empty in the shop.
  */
 function answerMarks(item: FaqItem): Record<string, string> {
-  return item.paragraphs.length === 1 && item.paragraphs[0]?.length === 1 ? edit.text(`items.${item.row}.answer`, 'Antwoord') : {}
+  return item.paragraphs.length === 1 && item.paragraphs[0]?.length === 1 ? edit.text(`items.${String(item.row)}.answer`, 'Antwoord') : {}
 }
 </script>
 

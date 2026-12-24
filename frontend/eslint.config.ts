@@ -67,6 +67,14 @@ export default defineConfigWithVueTs(
   },
 
   {
+    // The html of a text block is cleaned by the server on saving (BlockSanitizer). A comment in this template would end up
+    // in the page and break the comparison of the blocks, so the rule is off here instead of on the line.
+    name: 'app/shop-block-html',
+    files: ['src/shop/components/BlockBody.vue'],
+    rules: { 'vue/no-v-html': 'off' },
+  },
+
+  {
     ...pluginVitest.configs.recommended,
     files: ['src/**/__tests__/*'],
   },

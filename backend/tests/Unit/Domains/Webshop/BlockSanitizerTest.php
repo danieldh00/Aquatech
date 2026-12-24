@@ -89,7 +89,7 @@ final class BlockSanitizerTest extends TestCase
         $home = HomeBlocks::fromSite([...$site, 'quote' => ['enabled' => false, 'text' => 'Uit'], 'brands' => ['enabled' => true, 'title' => 'Merken', 'items' => []]]);
 
         $types = array_column($home['blocks'], 'type');
-        $this->assertSame(['hero', 'assortment', 'planner', 'popular', 'banners', 'product-columns', 'benefits', 'quote', 'business'], array_values(array_diff($types, ['brands'])));
+        $this->assertSame(['hero', 'assortment', 'planner', 'popular', 'banners', 'product-columns', 'benefits', 'quote', 'business'], array_values(array_filter($types, static fn (mixed $type): bool => $type !== 'brands')));
         $quote = $home['blocks'][(int) array_search('quote', $types, true)];
         $this->assertSame(['type' => 'quote', 'text' => 'Uit', 'look' => ['pc' => false, 'phone' => false]], $quote);
         $this->assertSame($home, HomeBlocks::clean($home));

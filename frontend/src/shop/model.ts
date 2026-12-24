@@ -299,8 +299,11 @@ export type BlockContent =
   /** Only in the page editor: a block with nothing to show, its kind and why. */
   | { type: 'empty'; of: string; note: string }
 
-/** A block of a page: its content, its look, and in the page editor the key it is known by there. */
-export type CmsBlock = BlockContent & { look?: BlockLook; editKey?: string }
+/**
+ * A block of a page: its content and its look. In the page editor also the key it is known by there, and in `at` the
+ * places of the shown items when some items of the block have nothing to show.
+ */
+export type CmsBlock = BlockContent & { look?: BlockLook; editKey?: string; at?: number[] }
 
 /** A card of the knowledge base overview. */
 export interface KnowledgeCard {

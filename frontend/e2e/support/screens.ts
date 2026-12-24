@@ -113,6 +113,7 @@ export const screens: Screen[] = [
   { name: 'quote-follow-up', path: './beheer/instellingen/offerte-opvolging', view: 'src/views/OfferteOpvolgingView.vue' },
   { name: 'captcha', path: './beheer/captcha', view: 'src/views/CaptchaView.vue' },
   { name: 'webshop-content', path: './beheer/webshop/inhoud', view: 'src/views/webshop/WebshopInhoudView.vue' },
+  { name: 'webshop-page-editor', path: './beheer/webshop/inhoud/bewerken', view: 'src/views/webshop/PaginaBewerkenView.vue' },
   { name: 'webshop-delivery-rules', path: './beheer/webshop/levermethodes', view: 'src/views/webshop/LevermethodesView.vue' },
   { name: 'webshop-category-discounts', path: './beheer/webshop/zakelijke-kortingen', view: 'src/views/webshop/ZakelijkeKortingenView.vue' },
   { name: 'price-agreements', path: './beheer/prijsafspraken', view: 'src/views/PrijsafsprakenView.vue' },

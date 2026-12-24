@@ -1,0 +1,36 @@
+/*
+ * The marks of the live page editor in Beheer (ADR 0177), on top of the shop's own styles in the frame of the editor. No visitor
+ * loads this file: the shop pages do not link it.
+ */
+html { position: relative; min-height: 100%; }
+.edit-layer { position: absolute; inset: 0 0 auto; height: 0; font: 600 13px/1.3 var(--at-font); }
+.edit-layer button { font: inherit; cursor: pointer; }
+.edit-icon { width: 18px; height: 18px; }
+.edit-icon.bold { stroke-width: 3; }
+.edit-box { position: absolute; z-index: 50; border: 2px solid var(--at-teal); border-radius: 3px; pointer-events: none; }
+.edit-box.hover { border: 1px dashed var(--at-teal); }
+.edit-bar { position: absolute; z-index: 52; display: flex; align-items: center; border-radius: 8px; background: var(--at-navy); color: #fff; box-shadow: 0 3px 12px var(--at-shadow); transform: translateY(-100%); zoom: var(--edit-zoom, 1); }
+.edit-bar.under { transform: none; }
+.edit-bar b { padding: 0 6px 0 2px; white-space: nowrap; }
+.edit-bar button { display: grid; place-items: center; width: 36px; height: 38px; padding: 0; border: 0; border-radius: 8px; background: none; color: #fff; }
+.edit-bar button:hover { background: rgba(255, 255, 255, 0.17); }
+.edit-bar button:disabled { opacity: 0.35; cursor: default; }
+.edit-bar .edit-grip { cursor: grab; touch-action: none; }
+.edit-plus { position: absolute; z-index: 51; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--at-green-dark); color: #fff; box-shadow: 0 2px 8px var(--at-shadow); transform: translate(-50%, -50%); }
+.edit-line { position: absolute; z-index: 53; left: 0; right: 0; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--at-green-dark); pointer-events: none; }
+.edit-line span { position: absolute; left: 50%; top: 50%; padding: 3px 12px; border-radius: 14px; background: var(--at-green-dark); color: #fff; font-size: 14px; white-space: nowrap; transform: translate(-50%, -50%); }
+
+/* The page itself while editing. */
+.editing [data-block] { cursor: pointer; }
+.editing .shop-head a, .editing .shop-foot a { cursor: default; }
+.editing [data-text], .editing [data-rich], .editing [data-page] { cursor: text; border-radius: 3px; }
+.editing :is([data-text], [data-rich], [data-page]):hover { box-shadow: 0 0 0 2px rgba(44, 176, 192, 0.45); }
+.editing :is([data-text], [data-rich], [data-page]):focus { outline: 0; box-shadow: 0 0 0 2px var(--at-teal); }
+.editing :is([data-text], [data-rich], [data-page]):empty { min-width: 4em; min-height: 1.3em; }
+.editing :is([data-text], [data-rich], [data-page]):empty::before { content: attr(data-placeholder); opacity: 0.6; }
+.editing [data-rich] { min-height: 1.6em; }
+.editing .cms-look.hide-pc, .editing .cms-look.hide-phone { display: block; }
+.editing .cms-look.hide-pc.hide-phone { opacity: 0.4; }
+@media (max-width: 600px) { .editing .cms-look.hide-phone { opacity: 0.4; } }
+@media (min-width: 601px) { .editing .cms-look.hide-pc { opacity: 0.4; } }
+.edit-no-picture, .edit-empty { display: grid; place-items: center; min-height: 160px; padding: 20px; border: 2px dashed var(--at-muted); border-radius: 12px; background: var(--at-preview-bg); color: var(--at-muted); font-weight: 600; text-align: center; }

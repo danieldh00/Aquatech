@@ -32,7 +32,7 @@ final class ContentPreview
         $input = $this->input();
         $input['content']['home'] = [...HomeBlocks::clean([...$fields, 'blocks' => []]), 'blocks' => self::blocks($fields)];
 
-        return ['component' => 'home', 'model' => [...HomePageModel::of($input), 'root' => '/']];
+        return ['component' => 'home', 'model' => self::withPlaces([...HomePageModel::of($input), 'root' => '/'], $fields)];
     }
 
     /**
@@ -54,7 +54,7 @@ final class ContentPreview
             default => CmsPageModel::content($page, $input),
         };
 
-        return ['component' => 'cms', 'model' => [...$model, 'root' => '/']];
+        return ['component' => 'cms', 'model' => self::withPlaces([...$model, 'root' => '/'], $fields)];
     }
 
     /**
@@ -77,6 +77,32 @@ final class ContentPreview
         }
 
         return $blocks;
+    }
+
+    /**
+     * Adds `at` to a block of which some items are not shown (an empty column, a banner without a picture): the places of
+     * the shown items in what was sent, so the editor knows which one a click is about.
+     *
+     * @param  array<string, mixed>  $model
+     * @param  array<array-key, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private static function withPlaces(array $model, array $fields): array
+    {
+        $raw = is_array($fields['blocks'] ?? null) ? array_values($fields['blocks']) : [];
+        $page = is_array($model['page'] ?? null) ? $model['page'] : [];
+        $blocks = [];
+        foreach (ShopKnowledge::listOf($page['blocks'] ?? null) as $index => $block) {
+            $given = $raw[$index] ?? null;
+            $items = is_array($given) && is_array($given['items'] ?? null) ? array_values($given['items']) : [];
+            if (is_array($given) && isset($block['items'])) {
+                $shown = array_keys(array_filter($items, static fn (mixed $item): bool => BlockSanitizer::block([...$given, 'items' => [$item]]) !== null));
+                $block += count($shown) === count($items) ? [] : ['at' => $shown];
+            }
+            $blocks[] = $block;
+        }
+
+        return [...$model, 'page' => [...$page, 'blocks' => $blocks]];
     }
 
     /**
