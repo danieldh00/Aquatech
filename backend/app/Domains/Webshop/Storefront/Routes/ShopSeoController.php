@@ -94,8 +94,9 @@ final class ShopSeoController
     {
         return $this->file($request, 'application/xml; charset=utf-8', static function (string $baseUrl): string {
             $catalogue = app(ShopModelSource::class)->catalogue();
+            $feed = app(CatalogueFeed::class)->build();
 
-            return ShopSeoFiles::merchantFeedXml($baseUrl, self::list($catalogue['products'] ?? null), self::list($catalogue['groups'] ?? null), ShopSeoFiles::descriptions(app(CatalogueFeed::class)->build()));
+            return ShopSeoFiles::merchantFeedXml($baseUrl, self::list($catalogue['products'] ?? null), self::list($catalogue['groups'] ?? null), ShopSeoFiles::descriptions($feed), ShopSeoFiles::brands($feed));
         });
     }
 

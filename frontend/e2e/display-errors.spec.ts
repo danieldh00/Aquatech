@@ -66,3 +66,15 @@ test('Kennisbank in the webshop: the search field looks like the other fields', 
   expect(await look('.kb-search input')).toEqual(await look('.form-field input'))
   await expect(page.locator('.kb-search input')).toHaveCSS('border-top-width', '1px')
 })
+
+test('Category filter in the webshop: the price fields stay inside their form (Melding: TAK-0461)', async ({ page }) => {
+  await page.setContent(`<div class="container browse"><aside class="browse-side"><h2>Prijs</h2><form class="price-filter">
+    <label>Van <input type="number" placeholder="Min. prijs"></label><label>Tot <input type="number" placeholder="Max. prijs"></label>
+    <button class="button">Filter</button></form></aside><div></div></div>`)
+  await page.addStyleTag({ content: readFileSync('shop-assets/brand.css', 'utf8') + readFileSync('shop-assets/winkel.css', 'utf8') })
+  for (const width of [1100, 1440, 1920, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [form, ...inputs] = await page.locator('.price-filter, .price-filter input').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().right))
+    for (const right of inputs) expect(right, `at ${String(width)} px`).toBeLessThanOrEqual((form ?? 0) + 0.5)
+  }
+})

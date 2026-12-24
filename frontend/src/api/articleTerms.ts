@@ -31,6 +31,8 @@ export const articleTermsSchema = z.object({
   pack_size: z.int(),
   min_qty: z.int(),
   price_tiers: z._default(z.array(z.object({ min_qty: z.int(), discount_bp: z.int() })), []),
+  /** What a sub-article takes over from its main product in the shop; null for an article without one. */
+  inherited: z.optional(z.nullable(z.object({ brand: z.string(), seo_description: z.string(), description: z.string() }))),
 })
 export type ArticleTerms = z.infer<typeof articleTermsSchema>
 
@@ -60,10 +62,14 @@ const seoSuggestionSchema = z.object({
   keywords: z.string(),
   added: z.array(z.string()),
   seo_description: z.string(),
+  seo_title: z.string(),
+  brand: z.string(),
+  /** Empty unless the article has no or hardly any product text. */
+  product_text: z.string(),
 })
 export type SeoSuggestion = z.infer<typeof seoSuggestionSchema>
 
-/** An AI concept of search keywords and a search engine description (TAK-0039); nothing is saved on the server. */
+/** An AI concept of search keywords, title, description, brand and product text (TAK-0039, TAK-0463); nothing is saved on the server. */
 export function suggestSeo(articleId: string, client: ApiClient = api): Promise<SeoSuggestion> {
   return client.request(`/api/webshop/articles/${articleId}/seo-suggestion`, { method: 'POST', schema: seoSuggestionSchema })
 }

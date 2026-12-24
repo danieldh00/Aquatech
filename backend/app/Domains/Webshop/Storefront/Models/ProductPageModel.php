@@ -190,8 +190,16 @@ final class ProductPageModel
         $pageDescription = $pack !== null
             ? $productName.' per '.$packLabel.': '.ShopPrices::format($pack['price'] ?? null).' '.$vatWord.' btw bij '.ShopLayout::SHOP_NAME.'.'
             : ($description !== '' ? self::shortText(self::toPlain($description), 155) : $productName.' ('.ShopPrices::format(self::shownPrice($shop, $shown)).' '.$vatWord.' btw) bij AquaTech Service.');
+        // The texts for search engines from the article form belong to the address of this page: a main product uses its own, also
+        // with a chosen sub-article (?v=). A packaging page keeps its own title and description (Melding: TAK-0462).
+        $pageDetails = $details[JsValue::string($product['code'] ?? null)] ?? $shownDetails;
+        if ($pack === null) {
+            $title = ($pageDetails['seoTitle'] ?? '') !== '' ? $pageDetails['seoTitle'] : $title;
+            $pageDescription = ($pageDetails['seoDescription'] ?? '') !== '' ? $pageDetails['seoDescription'] : $pageDescription;
+        }
+        $brand = ($pageDetails['brand'] ?? '') !== '' ? $pageDetails['brand'] : ($shownDetails['brand'] ?? '');
         $jsonLd = [
-            self::productJsonLd($jsonProduct, $baseUrl, $productPath, $productDescription, $shownDetails['ean'], $shownDetails['specifications']),
+            self::productJsonLd($jsonProduct, $baseUrl, $productPath, $productDescription, $shownDetails['ean'], $shownDetails['specifications'], $brand),
             ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => array_map(static fn (array $step, int $index): array => ['@type' => 'ListItem', 'position' => $index + 1, 'name' => $step['name'], 'item' => ShopLayout::absoluteUrl($baseUrl, $step['path'])], $steps, array_keys($steps))],
         ];
         $viewedPrice = $viewed['price'] ?? 0;
@@ -493,7 +501,7 @@ final class ProductPageModel
      * @param  list<array{name: string, value: string}>  $specifications
      * @return array<string, mixed>
      */
-    private static function productJsonLd(array $product, string $baseUrl, string $canonicalPath, string $description, string $ean, array $specifications): array
+    private static function productJsonLd(array $product, string $baseUrl, string $canonicalPath, string $description, string $ean, array $specifications, string $brand): array
     {
         $url = ShopLayout::absoluteUrl($baseUrl, $canonicalPath);
         $seller = ['@type' => 'Organization', 'name' => ShopLayout::SHOP_NAME];
@@ -519,6 +527,7 @@ final class ProductPageModel
 
         return [
             '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product['name'] ?? null, 'sku' => $product['code'] ?? null, 'description' => $description,
+            ...($brand !== '' ? ['brand' => ['@type' => 'Brand', 'name' => $brand]] : []),
             ...($gtin !== '' ? [strlen($gtin) === 13 ? 'gtin13' : 'gtin8' => $gtin] : []),
             ...($image !== '' ? ['image' => [$image]] : []),
             ...(JsValue::truthy($categoryName) ? ['category' => $categoryName] : []),

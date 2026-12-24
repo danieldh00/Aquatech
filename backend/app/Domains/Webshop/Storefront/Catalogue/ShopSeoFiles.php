@@ -147,6 +147,31 @@ final class ShopSeoFiles
     }
 
     /**
+     * The brand per article code, a sub-article without one has that of its artikelgroep (Melding: TAK-0462). Codes without a
+     * brand are left out.
+     *
+     * @param  array<string, mixed>  $feed  The catalogue feed.
+     * @return array<string, string>
+     */
+    public static function brands(array $feed): array
+    {
+        $groupBrands = [];
+        $result = [];
+        foreach (self::maps($feed['groups'] ?? null) as $group) {
+            $groupBrands[JsValue::string($group['id'] ?? null)] = JsValue::trim(JsValue::text($group['brand'] ?? null));
+        }
+        foreach (self::maps($feed['articles'] ?? null) as $article) {
+            $own = JsValue::trim(JsValue::text($article['brand'] ?? null));
+            $brand = $own !== '' ? $own : ($groupBrands[JsValue::text($article['group_id'] ?? null)] ?? '');
+            if ($brand !== '') {
+                $result[JsValue::string($article['code'] ?? null)] = $brand;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * All pages for the sitemap: start page, main categories, categories with products, the fixed pages, products and
      * subartikelen (with their packagings for everyone).
      *
@@ -248,15 +273,16 @@ final class ShopSeoFiles
      * @param  list<array<string, mixed>>  $products  The products of the catalogue.
      * @param  list<array<string, mixed>>  $groups  The main categories (for product_type).
      * @param  array<string, string>  $descriptions  The description per article code (descriptions).
+     * @param  array<string, string>  $brands  The brand per article code (brands).
      */
-    public static function merchantFeedXml(string $baseUrl, array $products, array $groups, array $descriptions): string
+    public static function merchantFeedXml(string $baseUrl, array $products, array $groups, array $descriptions, array $brands = []): string
     {
         $groupName = [];
         foreach ($groups as $group) {
             $groupName[JsValue::string($group['slug'] ?? null)] = $group['name'] ?? null;
         }
         $items = [];
-        $add = static function (string $id, string $title, mixed $slug, mixed $image, mixed $priceIncl, bool $inStock, array $product, ?string $groupId) use ($baseUrl, $groupName, $descriptions, &$items): void {
+        $add = static function (string $id, string $title, mixed $slug, mixed $image, mixed $priceIncl, bool $inStock, array $product, ?string $groupId) use ($baseUrl, $groupName, $descriptions, $brands, &$items): void {
             $imageUrl = self::imageUrlOf($baseUrl, $image);
             if ($imageUrl === '') {
                 return;
@@ -268,6 +294,7 @@ final class ShopSeoFiles
                 .self::escapeXml(ShopLayout::absoluteUrl($baseUrl, 'product/'.JsValue::string($slug).'/'))."</link>\n      <g:image_link>".self::escapeXml($imageUrl)
                 ."</g:image_link>\n      <g:availability>".($inStock ? 'in_stock' : 'out_of_stock')."</g:availability>\n      <g:price>".self::fixed2($priceIncl)
                 ." EUR</g:price>\n      <g:condition>new</g:condition>\n      <g:identifier_exists>no</g:identifier_exists>"
+                .(isset($brands[$id]) ? "\n      <g:brand>".self::escapeXml($brands[$id]).'</g:brand>' : '')
                 .($type !== '' ? "\n      <g:product_type>".self::escapeXml($type).'</g:product_type>' : '')
                 .($groupId !== null && $groupId !== '' ? "\n      <g:item_group_id>".self::escapeXml($groupId).'</g:item_group_id>' : '')."\n    </item>";
         };

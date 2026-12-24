@@ -54,9 +54,9 @@ final class CatalogueFeed
         $groups = $this->articles->groups($groupIds);
         $aliases = $this->articles->aliases([...$ids, ...$groupIds]);
         // Search keywords of the articles and of their groups (TAK-0039): the shop search reads them like old numbers, a
-        // sub-article is found through the keywords of its group, and no page shows them.
-        /** @var array<string, string> $groupKeywords */
-        $groupKeywords = $groupIds === [] ? [] : ShopArticleTerms::query()->select(['article_id', 'keywords'])->whereIn('article_id', $groupIds)->whereNotNull('keywords')->pluck('keywords', 'article_id')->all();
+        // sub-article is found through the keywords of its group, and no page shows them. A group also has its own brand and
+        // texts for search engines (Melding: TAK-0462).
+        $groupTerms = $groupIds === [] ? collect() : ShopArticleTerms::query()->select(['article_id', 'keywords', 'brand', 'seo_title', 'seo_description'])->whereIn('article_id', $groupIds)->get()->keyBy('article_id');
         // Picture (its hash: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
         $media = $this->media->shopMedia([...$ids, ...$groupIds]);
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
@@ -155,7 +155,8 @@ final class CatalogueFeed
 
         $groupRows = [];
         foreach ($groups as $group) {
-            $groupRows[] = [...$group, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($groupKeywords[$group['id']] ?? null)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
+            $ownTerms = $groupTerms->get($group['id']);
+            $groupRows[] = [...$group, 'brand' => $ownTerms?->brand, 'seo_title' => $ownTerms?->seo_title, 'seo_description' => $ownTerms?->seo_description, 'aliases' => [...($aliases[$group['id']] ?? []), ...self::keywordList($ownTerms?->keywords)], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? [], 'related' => $manual[$group['id']] ?? [], 'fitted_by' => $fittedBy[$group['id']] ?? []];
         }
 
         return [
