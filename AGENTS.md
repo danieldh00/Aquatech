@@ -1,8 +1,6 @@
 # AGENTS.md — AquaTech Hub
 
-Short entry point for AI agents. Details: `CLAUDE.md` (working memory; wins on conflict), `README.md` (overview), `docs/ARCHITECTUUR-NIEUW.md`.
-
-**The old app (`hub/`, Node/Express) is gone** (Melding: TAK-0201). Old behaviour as reference: `git show 8ab44b2cb104:hub/<path>`. All work is in `backend/` + `frontend/` + `ops/`.
+Map, commands and core rules. `CLAUDE.md` holds the working memory and wins on conflict; `README.md` gives the overview. All work is in `backend/`, `frontend/` and `ops/`.
 
 **Meldingen and tasks** come from Daniël's dashboard (TAK-xxxx) and are built by the hourly run and the builder threads the coordinator starts; see the project instructions and `docs/WERKWIJZE.md`.
 
@@ -34,15 +32,14 @@ node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"   # 
 ```
 Docker is not available in the cloud sandbox. PostgreSQL is the only database (also in tests). Never `pkill -f`; stop a process by its PID.
 
-- **Skills**: `/nieuwe-migratie`, `/nieuwe-route`, `/nieuw-scherm`, `/servertaak`, `/servertaak-toevoegen`, `/pr-afronden`, `/adr-toevoegen`, `/pariteit-check`; subagents `design`, `tenancy-reviewer`, `map`, `callers`, `tests`.
+- **Skills**: `/nieuwe-migratie`, `/nieuwe-route`, `/nieuw-scherm`, `/servertaak`, `/servertaak-toevoegen`, `/pr-afronden`, `/adr-toevoegen`, `/pariteit-check`, `/structuurcheck`; subagents `design`, `tenancy-reviewer`, `map`, `callers`, `tests`.
 - **Guardrails** (`.claude/settings.json`, `.claude/hooks/guard.mjs`, one rule per file in `.claude/hooks/rules/`): `applied-migrations` (a migration on `master` never changes), `version-files-new-stack` (no manual `VERSION` or `CHANGELOG.md`), `server-commands` (no loose server commands), plus admin-merge, `pkill -f`, working on `master`, force-push, raw GitHub URL without SHA, secrets and model names. A hook message is not a malfunction: change your approach. `lint-file.mjs` runs ESLint (`frontend/`) or Pint (`backend/`) on a changed file.
 - Every domain table has `tenant_id` and the model uses `BelongsToTenant`; ids are `uuid`, times `timestamptz`, money in cents.
-- `.githooks/pre-push` (refuses a push to `master`, quickly runs ESLint/Pint on changed files) is not enabled automatically: `git config core.hooksPath .githooks`.
+- `.githooks/pre-push` refuses a push to `master` and quickly checks changed files (ESLint, Pint, PHPStan). The SessionStart hook enables it; in another clone: `git config core.hooksPath .githooks`.
 
 ## Workflow and PRs
 - General workflow: `docs/WERKWIJZE.md`; AquaTech context: `docs/AQUATECH-CONTEXT.md`. **Whoever changes the workflow updates `docs/WERKWIJZE.md` in the same PR.**
 - Never work directly on `master` or `develop`. Branch fresh from `origin/develop`, PR base `develop` (`claude/<name>`); one PR per builder thread; workflow-file changes in their own PR, which Daniël merges.
-- `docs/features/` has one short file per existing feature. Check it before building, and add or update the file in the same PR.
 - Order: change → touched tests → `changes/<name>.md` → `docs/stand/` file → push → PR → CI green + mandatory **Claude code review** and **Claude security review** → fix findings → auto-merge (skill `/pr-afronden`).
 - **Never touch `VERSION`, `CHANGELOG.md` or `backend/resources/releases/releases.js` yourself**; `release.yml` does that after the merge. Docs/CI only: PR label `geen-releasenotes`.
 - No model names/IDs in commits, PRs, code or docs. No secrets in repo or chat. Only `Melding: TAK-xxxx` in PRs, commits and code, never names or customer data.
@@ -51,23 +48,21 @@ Docker is not available in the cloud sandbox. PostgreSQL is the only database (a
 If Daniël must do something on the server, **never give him a loose command**. Write the script in `ops/servertaken/` with a test (`/servertaak`) and add a numbered task to `deploy/apps01/pve/servertaken.sh` (`/servertaak-toevoegen`); Daniël runs the one fixed command on the PVE host, which runs every open task once (ledger `update/status/host-tasks.json`). For the VPS: a line in `backend/resources/servertaken/vps.txt` and a function in `deploy/vps/servertaken.sh`; its fixed command runs on the VPS itself.
 
 ## Business rules to remember
-- **Price order**: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount. 
+- **Price order**: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount.
 - Every tenant uses its **own AI key**; never a Claude subscription or setup token for AI in the app.
 - No hidden text for bots (cloaking); indexing follows the shop's SEO settings in Beheer.
 - A new public form gets a captcha action and a limit.
 - Never tokens or secrets in logs, audit or frontend.
 
-- **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit) and `graphify-guard.sh` points you to the graph on Grep/Read; docs: `graphify section "<heading>"`; see `CLAUDE.md`, section Graphify.
-
 ## Deploy in brief
 Every push to `master` and `develop` builds `aquatech-app` and `aquatech-web` (`images.yml`, Trivy-scanned). Published (`:<sha>` + the channel tag, signed): every `develop` push, and on `master` the run after the version commit or a push without `changes/` fragments. On apps01 the stack `hub-prod` (`/opt/aquatech-hub/hub-prod`) pulls new images every 15 minutes with servertaak 0002 (backup and migration dry run first, rollback on a failed start). `release.yml` turns changes/ fragments into the version and news. The database runs in the container `aquatech-postgres` (schema `hub`; the old schema `aquatech` is dropped after a final dump by servertaak 0014, Melding: TAK-0205) with daily encrypted backups and WAL archiving; the tunnel points to `http://hub-web:8080`. Time zone Europe/Amsterdam.
 
-## Zuinig werken (economical working, fixed workflow, decision Daniël 2026-11-16)
-1. **Targeted task**: read only the named files and their direct dependencies; no broad greps; subagents and parallel agents may work on different files (see point 8). `CLAUDE.md` is large: search it in a targeted way (e.g. "Prijsfactor", "Orderpick") instead of reading the whole file.
-2. **Reviews cost per run**: every PR to `master` gets a full Claude code review and security review; there is no skip for docs, tests or version bumps. Draft PRs are not reviewed: work in a **draft PR** and mark it *ready for review* only when the work is done, so the reviews do not run on every push. A new push cancels a running review (`cancel-in-progress`).
-3. **Locally run only the touched tests first** (`php artisan test --filter`, `npx vitest run <file>`), then push to CI; that saves rounds of push, fail and fix.
-4. **Small PRs**: one bounded part per PR; big items are split.
-5. **Stop right after the merge**: no extra summaries or verification rounds unless Daniël asks.
+## Zuinig werken (economical working, Daniël 2026-11-16)
+1. **Read what the task needs**: the named files and their direct dependencies. Search with Graphify first (`CLAUDE.md`, *Graphify*).
+2. **Reviews cost per run**: every PR to `develop` or `master` gets a full Claude code review and security review, also for docs and tests. Draft PRs are not reviewed: work in a **draft PR** and mark it *ready for review* when the work is done. A new push cancels a running review.
+3. **Run the touched tests locally first** (`php artisan test --filter`, `npx vitest run <file>`), then push to CI. After a failure, rerun only what failed.
+4. **One PR per builder thread**: it bundles all meldingen and tasks of that thread.
+5. **Stop after the merge** and the status change of the meldingen: no extra summaries or verification rounds unless Daniël asks.
 6. **Simple jobs** (text, release notes, small fixes) may use a lighter model.
-7. Keep project memory compact: no lists of finished PR numbers.
-8. **Scouts for search and tests** (`.claude/agents/`, model Haiku): broad repo search (`map`), finding callers (`callers`) and running tests (`tests`) go through these subagents, so the main session stays small. The main session writes the code; quality judgments and the final decision stay there. Targeted lookups in one file you simply do yourself.
+7. **Scouts** (`.claude/agents/`, light model) keep the main session small: `map` for a broad search over many files, `callers` before changing something that is used widely, `tests` for a run with much output. Look something up in a known file yourself. The main session writes the code and makes the decisions.
+8. Keep project memory compact: no lists of finished PR numbers.

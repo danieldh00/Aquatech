@@ -1,10 +1,10 @@
 # frontend/CLAUDE.md
 
-Frontend of AquaTech Hub in the new stack (ADR 0010): Vue 3 + TypeScript strict + Vite as SPA.
-The app runs under `/app/` (build with base `/app/`, ADR 0012) and sits only behind the login; public
-pages and the webshop stay server-rendered (ADR 0014, ADR 0015).
+Frontend of AquaTech Hub (ADR 0010): Vue 3 + TypeScript strict + Vite as SPA.
+The app runs under `/app/` (build with base `/app/`, ADR 0012) and sits only behind the login. The webshop pages are in
+`src/shop/`: Vue rendered on the server through Inertia SSR (`vite.shop.config.ts`).
 Talks to the API on the same origin (`/api`, `/sanctum`). In development Vite proxies those paths to
-`php artisan serve` on port 8000. The old frontend (`hub/frontend/`) is gone (Melding: TAK-0201).
+`php artisan serve` on port 8000.
 
 ## Structure
 
@@ -30,12 +30,13 @@ Talks to the API on the same origin (`/api`, `/sanctum`). In development Vite pr
 ## Rules
 
 - No `any`; ESLint `strictTypeChecked` and `vue-tsc` must be clean.
-- Visual work: a mockup with 3 options first, then build (ADR 0018).
+- A new screen or other look: a mockup with 3 options first, then build (ADR 0018).
 - UI text in Dutch. Show times in Europe/Amsterdam.
 - Colors and sizes come from `public/huisstijl.css`. A component uses only the variables, never a
   literal color (no `#172f5e`, `rgb(...)` or color name in a component or in `src/assets/`).
 - No money calculation in the frontend: amounts and totals come from the API (ADR 0016). The planner core does live here.
-- `src/main.ts`, `src/router/index.ts` and `vite.config.ts` are changed only by the core thread (ADR 0018).
+- `src/main.ts`, `src/router/index.ts` and `vite.config.ts` are changed by one thread at a time: check that no other
+  open branch touches them.
 
 ## Speed
 
@@ -54,8 +55,9 @@ Fixed build rules from the first PR (ADR 0014):
    they are visible at first paint; until the header chunk arrives, `LazyAppHeader.ts` draws the same classes.
 5. **Only behind the login.** Public pages stay server-rendered.
 
-Measure old against new (Playwright, 5 runs, median, desktop and mobile 4G with 150 ms RTT and CPU 4x; goal: first
-load at most 1.2 times old) only at a milestone or for a screen with new heavy parts. No measurement per PR.
+Measure before against after (`develop` against the branch; Playwright, 5 runs, median, desktop and mobile 4G with 150 ms
+RTT and CPU 4x; goal: first load at most 1.2 times before) only at a milestone or for a screen with new heavy parts. No
+measurement per PR.
 
 ## Tests
 
@@ -71,7 +73,7 @@ load at most 1.2 times old) only at a milestone or for a screen with new heavy p
   logged-in user). Then it automatically gets a
   layout test (overflow, overlap, truncated text, click targets ≥ 24 px; DOM/CSS, no screenshots) and an
   axe check (WCAG 2.2 AA).
-- The workflow for these tests follows in the workflow PR (`docs/stand/2026-12-12-fundament.md`).
+- In CI these tests run in `e2e.yml`.
 - Deliberately overlapping elements (overlays) get `data-layout-ignore`.
 - A container that deliberately scrolls sideways gets `data-layout-scroll-x`; without that attribute
   the check reports horizontal scrolling, also inside a vertical scroll zone.

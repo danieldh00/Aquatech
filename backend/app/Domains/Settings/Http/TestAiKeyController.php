@@ -32,7 +32,7 @@ final class TestAiKeyController
             throw ValidationException::withMessages(['anthropicApiKey' => [SettingsText::get('ai_test_no_key')]]);
         }
         $model = $settings->string('aiModel');
-        $model = in_array($model, AiModels::SELECTABLE, true) ? $model : AiModels::DEFAULT;
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
 
         try {
             $response = Http::withHeaders(['x-api-key' => $apiKey, 'anthropic-version' => self::VERSION])

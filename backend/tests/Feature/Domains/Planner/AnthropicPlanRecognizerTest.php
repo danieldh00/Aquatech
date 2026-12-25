@@ -93,6 +93,14 @@ final class AnthropicPlanRecognizerTest extends TestCase
         $this->assertSame('invalid_output', $this->failure()->errorCode);
     }
 
+    public function test_an_answer_that_never_fitted_the_schema_is_not_used(): void
+    {
+        // Valid JSON, but the service says it does not follow the schema.
+        $this->fake([self::message('{"areas":[]}', 'schema_enforcement_failed')]);
+
+        $this->assertSame('invalid_output', $this->failure()->errorCode);
+    }
+
     public function test_errors_of_the_service_never_show_the_key(): void
     {
         $this->fake([

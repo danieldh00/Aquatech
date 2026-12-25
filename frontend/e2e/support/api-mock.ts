@@ -364,8 +364,8 @@ function setting(type: string, value: string | number | boolean | null, extra: R
 }
 
 const aiModels = [
-  { value: 'claude-opus-5-5', label: 'Opus' },
-  { value: 'claude-sonnet-5-5', label: 'Sonnet' },
+  { value: 'claude-opus-5-6', label: 'Opus' },
+  { value: 'claude-sonnet-5-6', label: 'Sonnet' },
 ]
 
 /** Beheer > Instellingen, Modules, Kleuren and Documentopmaak, plus the theme stylesheet every page loads. */
@@ -380,7 +380,7 @@ async function mockSettings(page: Page): Promise<void> {
     ipRetentionDays: setting('int', 90, { min: 1, max: 3650 }),
     anthropicApiKey: setting('secret', null, { default: null, set: true, hint: '…abcd' }),
     aiEnabled: setting('bool', true),
-    aiModel: setting('choice', 'claude-opus-5-5', { options: aiModels }),
+    aiModel: setting('choice', 'claude-opus-5-6', { options: aiModels }),
     aiDailyLimit: setting('int', 30, { min: 0, max: 500 }),
     mailGraphTenantId: setting('text', 'voorbeeld.onmicrosoft.com'),
     mailGraphClientId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a002'),

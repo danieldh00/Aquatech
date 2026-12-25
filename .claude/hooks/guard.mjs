@@ -74,7 +74,7 @@ export function changesOf(toolName, input, existing) {
 /** Beoordeelt een bestandswijziging; geeft { deny, ask, warn } met meldingen terug. */
 export function checkFile(rel, changes, onMaster) {
   const result = { deny: [], ask: [], warn: [] };
-  if (onMaster) result.deny.push('Nooit rechtstreeks op master werken: maak een branch vers vanaf origin/master (claude/<naam>).');
+  if (onMaster) result.deny.push('Nooit rechtstreeks op master werken: maak een branch vers vanaf origin/develop (claude/<naam>).');
   for (const change of changes) {
     const problem = releaseProblem(rel, change);
     if (problem) result.deny.push(problem);
@@ -186,7 +186,7 @@ async function main() {
   if (call.tool_name === 'Bash') {
     let appChangedWithoutFragment = false;
     if (/\bgit\s+push\b/.test(input.command || '')) {
-      const files = git(root, ['diff', '--name-only', 'origin/master...HEAD']).split('\n').filter(Boolean);
+      const files = git(root, ['diff', '--name-only', 'origin/develop...HEAD']).split('\n').filter(Boolean);
       appChangedWithoutFragment = files.some((file) => /^(backend|frontend)\//.test(file)) && !files.some((file) => /^changes\/(?!README\.md$).+\.md$/.test(file));
     }
     const bashResult = checkBash(input.command || '', { branch, appChangedWithoutFragment });

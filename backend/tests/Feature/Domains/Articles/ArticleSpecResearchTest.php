@@ -8,6 +8,7 @@ use App\Domains\Articles\Brand;
 use App\Domains\Articles\Specs\ArticleSpecResearcher;
 use App\Domains\Articles\Specs\LookupArticleSpecsJob;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
+use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -223,7 +224,7 @@ final class ArticleSpecResearchTest extends TestCase
         $this->actingAs(User::factory()->staff()->create());
         $article = $this->article(['code' => 'MOD.1']);
         $this->answer = ['specifications' => []];
-        $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('model', 'claude-sonnet-5-5');
+        $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('model', AiModels::LIGHT);
 
         app(Settings::class)->set('relatedAiModel', 'claude-haiku-5-5');
         $this->postJson("/api/articles/{$article->id}/specs/lookup")->assertOk()->assertJsonPath('model', 'claude-haiku-5-5');

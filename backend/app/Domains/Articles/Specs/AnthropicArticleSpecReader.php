@@ -55,8 +55,8 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader
         $content[] = ['type' => 'text', 'text' => 'Geef de technische kenmerken van dit artikel uit bovenstaande bestanden.'];
         $body = [
             'model' => $model,
-            'max_tokens' => 4000,
-            'output_config' => ['format' => ['type' => 'json_schema', 'schema' => self::schema()]],
+            'max_tokens' => 10000,
+            'output_config' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => self::schema()]],
             'system' => self::SYSTEM,
             'messages' => [['role' => 'user', 'content' => $content]],
         ];
@@ -77,7 +77,7 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader
                 default => new OrderDocumentFailed('api_error', 'Fout bij de AI-dienst. Probeer het later opnieuw.'),
             };
         }
-        if (in_array($response->json('stop_reason'), ['refusal', 'max_tokens'], true)) {
+        if (in_array($response->json('stop_reason'), ['refusal', 'max_tokens', 'schema_enforcement_failed'], true)) {
             throw new OrderDocumentFailed('unreadable', 'Deze PDF kon niet worden gelezen.');
         }
         $text = '';

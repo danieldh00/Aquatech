@@ -1,10 +1,10 @@
 ---
-description: Proactive structural review (type checking, architecture, data, tests, CI, security, management). Read-only, delivers an Excel in doorlichting/.
+description: Proactive structural review (type checking, architecture, data, tests, CI, security, management). Read-only, delivers a Claude Sheet.
 ---
 
 # Structuurcheck
 
-Goal: spot structural engineering gaps yourself before the user asks. Answer in English, short and businesslike.
+Goal: spot structural engineering gaps yourself before the user asks. Reply to Daniël in Dutch, short and businesslike.
 
 ## When
 - On request (`/structuurcheck`) and at every big milestone (release with migrations, new module, before go-live).
@@ -13,7 +13,7 @@ Goal: spot structural engineering gaps yourself before the user asks. Answer in 
 ## Method
 1. Read only, change no code.
 2. Per topic, check in the code what already exists:
-   - Type checking: TypeScript, or JSDoc + `// @ts-check` + `tsc --noEmit` in CI.
+   - Type checking: TypeScript, PHPStan level, JSDoc where plain JavaScript is left.
    - Architecture: module boundaries, files that are too big, duplication.
    - Data: migrations, constraints/FKs, tenant isolation/RLS, indexes.
    - Tests: unit, integration, e2e, coverage of critical flows.
@@ -22,8 +22,8 @@ Goal: spot structural engineering gaps yourself before the user asks. Answer in 
    - Management: logging, error reporting, monitoring, backup with restore test, deploy and rollback.
    - Dependencies: Renovate/Dependabot, outdated packages.
    - Documentation: README, architecture notes, runbooks.
-3. Follow the decision ladder and the decisions in `CLAUDE.md`: must it exist, does it exist already, can the standard library or the platform do it, can an existing dependency do it? Only then something new. No rewrites or framework switches if a stepwise approach suffices. Do not propose rejected choices again (e.g. Vue, staging, SQLite).
+3. Follow the decision ladder and the decisions in `CLAUDE.md`: must it exist, does it exist already, can the standard library or the platform do it, can an existing dependency do it? Only then something new. No rewrites or framework switches if a stepwise approach suffices. Do not propose rejected choices again: look in `docs/adr/` first.
 
 ## Delivery
-- Excel (`.xlsx`, never CSV) in the folder `doorlichting/` of the project files (`/mnt/project-files/doorlichting/`, never in the repo) with per item: name, current situation, risk, advice, effort (S/M/L), priority, before go-live yes/no.
+- A Claude Sheet (or Excel in `/mnt/project-files/doorlichting/` when Sheets are not available; never CSV, never in the repo), in Dutch, with per item: name, current situation, risk, advice, effort (S/M/L), priority, before go-live yes/no.
 - In chat: top 5 with one sentence per item, and the question which should be picked up.

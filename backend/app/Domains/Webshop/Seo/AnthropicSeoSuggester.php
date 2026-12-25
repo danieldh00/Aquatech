@@ -69,8 +69,8 @@ final class AnthropicSeoSuggester implements SeoSuggester
         $lines[] = $facts['wants_text'] ? 'Producttekst: graag een voorstel, die ontbreekt of is te kort.' : 'Producttekst: niet nodig, laat leeg.';
         $body = [
             'model' => $model,
-            'max_tokens' => 2000,
-            'output_config' => ['format' => ['type' => 'json_schema', 'schema' => self::schema()]],
+            'max_tokens' => 6000,
+            'output_config' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => self::schema()]],
             'system' => self::SYSTEM,
             'messages' => [['role' => 'user', 'content' => implode("\n", $lines)]],
         ];
@@ -91,7 +91,7 @@ final class AnthropicSeoSuggester implements SeoSuggester
                 default => new OrderDocumentFailed('api_error', 'Fout bij de AI-dienst. Probeer het later opnieuw.'),
             };
         }
-        if (in_array($response->json('stop_reason'), ['refusal', 'max_tokens'], true)) {
+        if (in_array($response->json('stop_reason'), ['refusal', 'max_tokens', 'schema_enforcement_failed'], true)) {
             throw new OrderDocumentFailed('invalid_output', 'De AI-dienst gaf geen bruikbaar voorstel. Probeer het opnieuw.');
         }
         $text = '';

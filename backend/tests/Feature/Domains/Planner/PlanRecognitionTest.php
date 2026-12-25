@@ -28,6 +28,9 @@ final class PlanRecognitionTest extends TestCase
 
     private ?RecognitionFailed $failure = null;
 
+    /** @var array<string, mixed> Parts of the fake answer that a test replaces. */
+    private array $changes = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -63,6 +66,7 @@ final class PlanRecognitionTest extends TestCase
             ],
             'elements' => [['kind' => 'source', 'x' => 10, 'y' => 10, 'reason' => 'kraan']],
             'notes' => '',
+            ...$this->changes,
         ]];
     }
 
@@ -118,6 +122,20 @@ final class PlanRecognitionTest extends TestCase
             ->assertJsonPath('recognition.cached', false);
         $this->assertSame(2, $this->calls);
         $this->getJson('/api/plan/status')->assertJsonPath('remainingToday', 28);
+    }
+
+    public function test_a_drawing_without_a_measure_gives_no_scale_but_keeps_the_ratio(): void
+    {
+        $this->actingAs($this->user());
+        $this->withKey();
+        $body = ['image' => self::IMAGE, 'width' => 200, 'height' => 100, 'fresh' => true];
+
+        $this->changes = ['scale' => null, 'scale_ratio' => 100];
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.metersPerPixel', null)
+            ->assertJsonPath('scale.method', null)->assertJsonPath('scale.ratio', 100)->assertJsonCount(1, 'areas');
+        // Not a scale of a garden plan.
+        $this->changes = ['scale' => null, 'scale_ratio' => 2];
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.ratio', null);
     }
 
     public function test_refuses_without_key_when_switched_off_at_the_ceiling_and_for_a_wrong_image(): void
