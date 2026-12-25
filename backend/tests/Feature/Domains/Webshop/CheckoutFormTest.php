@@ -176,7 +176,8 @@ final class CheckoutFormTest extends TestCase
         $this->assertSame('jan@example.nl', $order->email);
         $cookies = implode("\n", $response->headers->all('set-cookie'));
         $this->assertMatchesRegularExpression('/aquatech_winkelwagen=deleted;.*Max-Age=0;/', $cookies);
-        $this->assertMatchesRegularExpression('/aquatech_shopgast='.$order->id.'\.gst_[A-Za-z0-9]{40};.*Max-Age=15552000; path=\/; httponly; samesite=lax/i', $cookies);
+        // One second less when the clock ticks between making and sending the cookie.
+        $this->assertMatchesRegularExpression('/aquatech_shopgast='.$order->id.'\.gst_[A-Za-z0-9]{40};.*Max-Age=(15552000|15551999); path=\/; httponly; samesite=lax/i', $cookies);
         $this->assertSame(1, AuditEntry::query()->where('event', 'webshop_bestelling_geplaatst')->count());
 
         // The same order key again (a second click, a retry after a time-out): the same order, never a second one.
