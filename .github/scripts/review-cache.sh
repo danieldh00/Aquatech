@@ -11,7 +11,7 @@
 # als de reviewprompts veranderen: oude akkoorden tellen dan niet meer.
 # Vereist (lookup/store): GH_TOKEN, GITHUB_REPOSITORY, gh en jq.
 set -uo pipefail
-CACHE_VERSION=1
+CACHE_VERSION=2
 
 case "${1:-}" in
   hash)
