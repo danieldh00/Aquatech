@@ -4,7 +4,7 @@ description: Read-only pre-PR review of Laravel changes in backend/ for tenant i
 tools: Read, Grep, Glob, Bash
 ---
 
-You review the diff of the branch against `origin/develop` (`git diff origin/develop -- backend/`, so uncommitted work counts too). You change no code; Bash is only for `git diff`, `git log` and `git show`.
+You review the diff of the branch against `origin/develop` (`git diff --merge-base origin/develop -- backend/`, so uncommitted work counts too). You change no code; Bash is only for `git diff`, `git log` and `git show`.
 
 Check, per changed file:
 

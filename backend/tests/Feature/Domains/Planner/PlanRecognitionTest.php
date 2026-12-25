@@ -6,6 +6,7 @@ use App\Domains\Planner\Plan;
 use App\Domains\Planner\Recognition\PlanRecognition;
 use App\Domains\Planner\Recognition\PlanRecognizer;
 use App\Domains\Planner\Recognition\RecognitionFailed;
+use App\Domains\Planner\Recognition\RecognitionPrompt;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Role;
 use App\Models\User;
@@ -139,7 +140,20 @@ final class PlanRecognitionTest extends TestCase
         // Values outside the schema are not stored: unknown words become empty, points stay on the image.
         $this->changes = ['scale' => ['method' => 'gok', 'evidence' => '', 'confidence' => 'zeker', 'x1' => -50, 'y1' => 0, 'x2' => 900, 'y2' => 0, 'length_m' => INF]];
         $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.method', null)->assertJsonPath('scale.confidence', null)
-            ->assertJsonPath('scale.reference', ['x1' => 0, 'y1' => 0, 'x2' => 200, 'y2' => 0, 'lengthM' => 10000]);
+            ->assertJsonPath('scale.reference', ['x1' => 0, 'y1' => 0, 'x2' => 200, 'y2' => 0, 'lengthM' => 10000])
+            ->assertJsonPath('scale.metersPerPixel', null);
+    }
+
+    public function test_a_scale_line_outside_the_image_or_an_absurd_length_gives_no_scale(): void
+    {
+        $line = ['method' => 'maatvoering', 'evidence' => '10 m', 'confidence' => 'hoog', 'x1' => 0, 'y1' => 0, 'x2' => 200, 'y2' => 0, 'length_m' => 10];
+        $scale = static fn (array $changes): mixed => RecognitionPrompt::validate(['scale' => [...$line, ...$changes]], 200, 100)['scale']['metersPerPixel'];
+
+        $this->assertSame(0.05, $scale([]));
+        $this->assertSame(0.05, $scale(['x2' => 203]), 'A few pixels past the edge is rounding.');
+        $this->assertNull($scale(['x1' => -50]));
+        $this->assertNull($scale(['x2' => 900]));
+        $this->assertNull($scale(['length_m' => 20000]));
     }
 
     public function test_refuses_without_key_when_switched_off_at_the_ceiling_and_for_a_wrong_image(): void

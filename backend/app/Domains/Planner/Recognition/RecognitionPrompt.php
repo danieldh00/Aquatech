@@ -50,6 +50,9 @@ final class RecognitionPrompt
     /** Longest reference measure in meters that is believed. */
     private const float MAX_LENGTH_M = 10_000.0;
 
+    /** Pixels a reference point may lie outside the image: rounding, not a wrong line. */
+    private const float EDGE_TOLERANCE_PX = 5.0;
+
     /**
      * The JSON schema of the answer (structured output).
      *
@@ -131,6 +134,11 @@ final class RecognitionPrompt
         ];
         $pixels = hypot($reference['x2'] - $reference['x1'], $reference['y2'] - $reference['y1']);
         $length = min(self::MAX_LENGTH_M, $number($scale['length_m'] ?? 0));
+        // A line that is cut off by the image edge or an absurd length no longer fits its measure: then no scale instead of a wrong one.
+        $reliable = $number($scale['length_m'] ?? 0) <= self::MAX_LENGTH_M;
+        foreach ($reference as $key => $value) {
+            $reliable = $reliable && abs($number($scale[$key] ?? 0) - $value) <= self::EDGE_TOLERANCE_PX;
+        }
         $ratio = $number($answer['scale_ratio'] ?? 0);
 
         $areas = [];
@@ -158,7 +166,7 @@ final class RecognitionPrompt
             'scale' => [
                 // The planner uses a ratio 1:N only together with a known paper size (a PDF) and within these limits.
                 'ratio' => $ratio >= 10 && $ratio <= 5000 ? $ratio : null,
-                'metersPerPixel' => $pixels > 2 && $length > 0 ? $length / $pixels : null,
+                'metersPerPixel' => $reliable && $pixels > 2 && $length > 0 ? $length / $pixels : null,
                 'method' => in_array($scale['method'] ?? null, self::SCALE_METHODS, true) ? $scale['method'] : null,
                 'evidence' => $text($scale['evidence'] ?? '', 300),
                 'confidence' => in_array($scale['confidence'] ?? null, self::CONFIDENCES, true) ? $scale['confidence'] : null,
