@@ -136,6 +136,10 @@ final class PlanRecognitionTest extends TestCase
         // Not a scale of a garden plan.
         $this->changes = ['scale' => null, 'scale_ratio' => 2];
         $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.ratio', null);
+        // Values outside the schema are not stored: unknown words become empty, points stay on the image.
+        $this->changes = ['scale' => ['method' => 'gok', 'evidence' => '', 'confidence' => 'zeker', 'x1' => -50, 'y1' => 0, 'x2' => 900, 'y2' => 0, 'length_m' => INF]];
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.method', null)->assertJsonPath('scale.confidence', null)
+            ->assertJsonPath('scale.reference', ['x1' => 0, 'y1' => 0, 'x2' => 200, 'y2' => 0, 'lengthM' => 10000]);
     }
 
     public function test_refuses_without_key_when_switched_off_at_the_ceiling_and_for_a_wrong_image(): void

@@ -43,6 +43,13 @@ final class RecognitionPrompt
         Alleen wat de ontwerper moet controleren, in één tot drie korte Nederlandse zinnen, bijvoorbeeld "Maat 12,50 m is slecht leesbaar." Is er niets onzeker, geef dan een lege tekst. Is de afbeelding geen tuinplan, geef dan lege lijsten en zeg dat hier.
         TEXT;
 
+    public const array SCALE_METHODS = ['maatvoering', 'schaalstok', 'schatting'];
+
+    public const array CONFIDENCES = ['hoog', 'middel', 'laag'];
+
+    /** Longest reference measure in meters that is believed. */
+    private const float MAX_LENGTH_M = 10_000.0;
+
     /**
      * The JSON schema of the answer (structured output).
      *
@@ -62,9 +69,9 @@ final class RecognitionPrompt
                     'additionalProperties' => false,
                     'required' => ['method', 'evidence', 'confidence', 'x1', 'y1', 'x2', 'y2', 'length_m'],
                     'properties' => [
-                        'method' => ['type' => 'string', 'enum' => ['maatvoering', 'schaalstok', 'schatting']],
+                        'method' => ['type' => 'string', 'enum' => self::SCALE_METHODS],
                         'evidence' => ['type' => 'string'],
-                        'confidence' => ['type' => 'string', 'enum' => ['hoog', 'middel', 'laag']],
+                        'confidence' => ['type' => 'string', 'enum' => self::CONFIDENCES],
                         'x1' => ['type' => 'number'],
                         'y1' => ['type' => 'number'],
                         'x2' => ['type' => 'number'],
@@ -118,9 +125,12 @@ final class RecognitionPrompt
         $text = static fn (mixed $value, int $length): string => mb_substr(is_string($value) ? $value : '', 0, $length);
 
         $scale = is_array($answer['scale'] ?? null) ? $answer['scale'] : [];
-        $pixels = hypot($number($scale['x2'] ?? 0) - $number($scale['x1'] ?? 0), $number($scale['y2'] ?? 0) - $number($scale['y1'] ?? 0));
-        $length = $number($scale['length_m'] ?? 0);
-
+        $reference = [
+            'x1' => $clamp($scale['x1'] ?? 0, $width), 'y1' => $clamp($scale['y1'] ?? 0, $height),
+            'x2' => $clamp($scale['x2'] ?? 0, $width), 'y2' => $clamp($scale['y2'] ?? 0, $height),
+        ];
+        $pixels = hypot($reference['x2'] - $reference['x1'], $reference['y2'] - $reference['y1']);
+        $length = min(self::MAX_LENGTH_M, $number($scale['length_m'] ?? 0));
         $ratio = $number($answer['scale_ratio'] ?? 0);
 
         $areas = [];
@@ -149,10 +159,10 @@ final class RecognitionPrompt
                 // The planner uses a ratio 1:N only together with a known paper size (a PDF) and within these limits.
                 'ratio' => $ratio >= 10 && $ratio <= 5000 ? $ratio : null,
                 'metersPerPixel' => $pixels > 2 && $length > 0 ? $length / $pixels : null,
-                'method' => is_string($scale['method'] ?? null) ? $scale['method'] : null,
+                'method' => in_array($scale['method'] ?? null, self::SCALE_METHODS, true) ? $scale['method'] : null,
                 'evidence' => $text($scale['evidence'] ?? '', 300),
-                'confidence' => is_string($scale['confidence'] ?? null) ? $scale['confidence'] : null,
-                'reference' => ['x1' => $number($scale['x1'] ?? 0), 'y1' => $number($scale['y1'] ?? 0), 'x2' => $number($scale['x2'] ?? 0), 'y2' => $number($scale['y2'] ?? 0), 'lengthM' => $length],
+                'confidence' => in_array($scale['confidence'] ?? null, self::CONFIDENCES, true) ? $scale['confidence'] : null,
+                'reference' => [...$reference, 'lengthM' => $length],
             ],
             'areas' => $areas,
             'elements' => $elements,

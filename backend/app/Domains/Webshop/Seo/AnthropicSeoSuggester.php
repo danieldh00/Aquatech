@@ -18,7 +18,7 @@ final class AnthropicSeoSuggester implements SeoSuggester
 
     private const string VERSION = '2026-10-21';
 
-    private const int TIMEOUT_SECONDS = 60;
+    private const int TIMEOUT_SECONDS = 55;
 
     private const string SYSTEM = 'Je helpt een webshop voor beregening en tuinwatersystemen (Nederland) bij het vindbaar maken van een artikel. '
         .'Geef zoekwoorden: synoniemen, gangbare Nederlandse en Vlaamse vaknamen, merknamen en veelgemaakte spelfouten die een klant in de zoekbalk kan typen. '
