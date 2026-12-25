@@ -1,5 +1,8 @@
 # Migratienummers per domein
 
+> Expired since the conversion ended. A new migration takes the next free number on `develop` (skill `/nieuwe-migratie`); this file only
+> explains the numbers up to then.
+
 Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er meerdere threads tegelijk bouwen, heeft elk domein vooraf een eigen blok. Zo botsen twee PR's nooit op hetzelfde nummer en hoeft niemand te wachten op de merge van een ander.
 
 ## Regels

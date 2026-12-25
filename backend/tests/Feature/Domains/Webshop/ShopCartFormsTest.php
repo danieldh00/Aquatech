@@ -101,7 +101,8 @@ final class ShopCartFormsTest extends TestCase
     {
         $added = $this->send('/winkelwagen/', 'action=add&code=ud.kbi&qty=3')->assertStatus(303)->assertHeader('Location', './');
         $this->assertSame([['UD.KBI', 3]], self::cartOf($added));
-        $this->assertMatchesRegularExpression('/^aquatech_winkelwagen=\w+;.*Max-Age=2592000; path=\/; httponly; samesite=lax$/i', (string) $added->headers->get('Set-Cookie'));
+        // One second less when the clock ticks between making and sending the cookie.
+        $this->assertMatchesRegularExpression('/^aquatech_winkelwagen=\w+;.*Max-Age=(2592000|2591999); path=\/; httponly; samesite=lax$/i', (string) $added->headers->get('Set-Cookie'));
         $cookie = self::cartCookie([['UD.KBI', 3]]);
         // No or bad quantity adds one; an existing line gets it added.
         $this->assertSame([['UD.KBI', 4], ['PIJP', 1]], self::cartOf($this->send('/winkelwagen/', 'action=add&code=PIJP&qty=x', [self::cartCookie([['UD.KBI', 4]])])));

@@ -1,6 +1,6 @@
-// New stack (backend/, frontend/): versions are git tags (vX.Y.Z) plus GitHub Releases, made only by the
-// release workflow from changes/ fragments. There is no VERSION or CHANGELOG.md file for the new stack and the
-// version fields in frontend/package.json and backend/composer.json are never bumped by hand.
+// Versions are git tags (vX.Y.Z) plus GitHub Releases, made only by the release workflow from changes/ fragments; it also
+// writes VERSION and CHANGELOG.md on master. Those files and the version fields in frontend/package.json and
+// backend/composer.json are never changed by hand.
 // CHANGELOG.md and releases.js are also guarded by RELEASE_FILES in rules.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
@@ -12,7 +12,7 @@ export const name = 'version-files-new-stack';
 const GENERATED = /^(?:(?:backend|frontend)\/)?(?:VERSION|CHANGELOG\.md)$/;
 const VERSIONED = new Set(['frontend/package.json', 'backend/composer.json']);
 const MESSAGE =
-  'Versies van de nieuwe stack (tags vX.Y.Z, GitHub Releases) maakt alleen de release-workflow; er is geen VERSION of CHANGELOG.md en het versieveld in frontend/package.json en backend/composer.json wijzig je niet met de hand. Voeg een fragment toe in changes/<naam>.md.';
+  'Versies (tags vX.Y.Z, GitHub Releases, VERSION en CHANGELOG.md) maakt alleen de release-workflow, na de merge naar master. Die bestanden en het versieveld in frontend/package.json en backend/composer.json wijzig je niet met de hand. Voeg een fragment toe in changes/<naam>.md.';
 
 /**
  * Path relative to the project root, with forward slashes. Null when outside the project.

@@ -1,9 +1,10 @@
 # backend/CLAUDE.md
 
-Backend of AquaTech Hub in the new stack (ADR 0010): Laravel 13 (PHP 8.5) as a pure JSON API. No Blade, no web routes.
-Everything under `/api`, plus `/sanctum/csrf-cookie` and `/up`. The old app (`hub/`) is gone (Melding: TAK-0201).
+Backend of AquaTech Hub (ADR 0010): Laravel 13 (PHP 8.5). The app is a JSON API under `/api`, plus `/sanctum/csrf-cookie`
+and `/up`. The webshop pages and their form posts are in `routes/shop.php` (`app/Domains/Webshop/Storefront/`) and render
+Vue through Inertia SSR. No Blade.
 
-Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.md`.
+Architecture: `docs/ARCHITECTUUR-NIEUW.md`.
 
 ## Structure
 
@@ -27,10 +28,9 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.
 - Tests per route: 401, 403, 404, 422 and the success case.
 - Data model: ids as uuid, times as timestamptz in UTC, money in whole cents as integer (ADR 0016).
 - Money cores (quote, invoice, prices, discount, VAT) live only here, not in the frontend (ADR 0016).
-- Migrations: new file `NNNN_<description>.php` from the block of your domain (no separate marker file).
-  `tests/Unit/MigrationNumberingTest.php` guards this within the branch; the check `version-must-increase` compares with the
-  other branches. Numbers are handed out per domain in advance (ADR 0018).
-  A migration that is on `master` is no longer changed; expand first, shrink later.
+- Migrations: new file `NNNN_<description>.php` with the next free number on `develop` (skill `/nieuwe-migratie`).
+  `tests/Unit/MigrationNumberingTest.php` guards unique numbers within the branch; the check `version-must-increase` compares
+  with the other branches. A migration that is on `master` is no longer changed; expand first, shrink later.
 - `tests/Feature/Fundament/DatabaseConventionsTest.php` guards PostgreSQL, uuid and timestamptz.
 - Tests run on PostgreSQL (`app_test`), never SQLite; set `DB_*` or `DB_URL` via the environment.
 - Login and 2FA: Fortify headless under `/api/auth` (ADR 0013). The audit log is append-only.
@@ -47,7 +47,8 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.
 - Tests: `User::factory()->admin()` (admin with 2FA), `->withRole('<key>')`, `->disabled()`, `->invited()`.
 - Mail goes via the mailer `graph` and always via the queue (ADR 0019). Check: `php artisan mail:test`.
 - PHPStan level max and Pint must be clean; coverage at least 80%.
-- Core files (`bootstrap/app.php`, `routes/api.php`, `config/*`, `app/Providers/*`, migrations) are changed only by the core thread (ADR 0018).
+- Core files (`bootstrap/app.php`, `routes/api.php`, `config/*`, `app/Providers/*`, migrations) are changed by one thread at a time: check that no other open
+  branch touches them.
 
 ## Commands
 

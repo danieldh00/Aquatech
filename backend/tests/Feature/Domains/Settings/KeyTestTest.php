@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Settings;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Models\User;
@@ -55,12 +56,26 @@ final class KeyTestTest extends TestCase
         Http::fake(['api.anthropic.com/*' => Http::response(['id' => 'x'])]);
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->postJson('/api/admin/settings/test-ai')->assertOk()->assertJsonPath('model', 'claude-opus-5-5');
+        $this->postJson('/api/admin/settings/test-ai')->assertOk()->assertJsonPath('model', AiModels::DEFAULT);
 
         Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'GET'
             && str_starts_with($request->url(), 'https://api.anthropic.com/v1/models/')
             && $request->header('x-api-key') === ['sk-ant-test-0000000000000000']);
         $this->assertTrue(AuditEntry::query()->where('event', 'ai.key_tested')->exists());
+    }
+
+    public function test_ai_test_uses_the_organisations_own_choice_of_model(): void
+    {
+        $settings = app(Settings::class);
+        $settings->set('anthropicApiKey', 'sk-ant-test-0000000000000000');
+        // An older model that was chosen on purpose stays the choice after the default changed.
+        $settings->set('aiModel', 'claude-opus-5-5');
+        Http::fake(['api.anthropic.com/*' => Http::response(['id' => 'x'])]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/admin/settings/test-ai')->assertOk()->assertJsonPath('model', 'claude-opus-5-5');
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/claude-opus-5-5'));
     }
 
     public function test_ai_test_gives_a_readable_answer_per_failure(): void
