@@ -80,7 +80,9 @@ final class NotesTest extends TestCase
         $this->assertIsString($id);
         $stored = DB::table('notes')->where('id', $id)->value('photo');
         $this->assertIsString($stored);
-        $this->assertStringNotContainsString('PNG', $stored);
+        // Compare with the image itself: the random letters of an encrypted text can contain "PNG" by chance.
+        $this->assertStringNotContainsString((string) base64_decode(self::PNG, true), $stored);
+        $this->assertStringNotContainsString(self::PNG, $stored);
         $this->get("/api/notes/{$id}/photo")->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get("/api/notes/{$id}/photo?thumb=1")->assertOk();
 
