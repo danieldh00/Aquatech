@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.119.1',
+      date: '2026-12-28',
+      title: 'Verzendprijs precies zoals ingevuld',
+      items: [
+        { text: 'Een particuliere klant betaalt de verzendprijs incl. btw precies zoals die is ingesteld. Een prijs van € 10,00 werd € 9,99 en € 14,95 werd € 14,96. Bestaande bestellingen en facturen blijven zoals ze zijn.', for: ['webshop.inzien'] },
+      ],
+    },
+    {
       version: '1.119.0',
       date: '2026-12-28',
       title: 'Makkelijker bestellen in de webshop',

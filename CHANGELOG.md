@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.119.1
+
+- Melding: TAK-0567. A shipping price incl. VAT keeps its own VAT from the settings to the order (`shipping_vat_cents`) instead of 21% of the rounded amount excl. VAT. Cart, checkout, order, payment, invoice, Visma, order change, dropped rest and return all use that stored amount. Business prices (excl. VAT), shipping classes and orders placed before this version do not change.
+
 ## 1.119.0
 
 - Melding: TAK-0546. Cart forms post in the background (`in-winkelwagen.js`, JSON answer of `ShopCartFormController`), with the ordinary form as fallback. One filter form for price and specifications. Offer line on product cards. Best sellers from the orders of the last 180 days. `ManualOrders::totals` is the one calculation for checkout and order; a shipping price incl. VAT that cannot be split exactly is shown as it is charged (for example € 9,99 for a setting of € 10,00).
