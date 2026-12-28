@@ -34,6 +34,15 @@ final class OnAccount
     public function __construct(private readonly Tenancy $tenancy, private readonly QuoteDeposits $deposits) {}
 
     /**
+     * Locks the customer until the commit. Always before the stock (OrderStock::lock): the checkout takes them in this order,
+     * and the other way around two requests of one customer could wait for each other for ever.
+     */
+    public function lock(string $customerId): void
+    {
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['on-account:'.$this->tenancy->id().':'.$customerId]);
+    }
+
+    /**
      * Whether an order of this amount may go on account. Inside a transaction the customer is locked until the commit, so
      * two orders at the same moment never pass the maximum together.
      *
@@ -47,7 +56,7 @@ final class OnAccount
             return ['allowed' => false, 'reason' => self::NOT_ENABLED];
         }
         if (DB::transactionLevel() > 0) {
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['on-account:'.$this->tenancy->id().':'.$customerId]);
+            $this->lock($customerId);
         }
         $open = $this->openInvoices($customerId);
         if ($open['overdue']) {

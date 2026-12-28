@@ -175,16 +175,20 @@ final class OrderChangeRulesTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.changes.0.summary.1.op', 'shipping_kept')->assertJsonPath('edit.changes.0.summary.1.to_cents', 740);
     }
 
-    public function test_a_customer_waits_for_other_reservations_before_the_stock_is_read(): void
+    public function test_a_customer_change_locks_the_customer_and_then_the_stock_like_the_checkout(): void
     {
         $id = $this->shopOrder(5);
         $log = [];
         DB::listen(static function (QueryExecuted $query) use (&$log): void {
-            $log[] = str_contains($query->sql, 'pg_advisory_xact_lock') && in_array(true, array_map(static fn (mixed $value): bool => is_string($value) && str_starts_with($value, 'stock_reserve:'), $query->bindings), true)
-                ? 'lock' : (str_contains($query->sql, 'stock_reservations') ? 'stock' : '');
+            $lock = str_contains($query->sql, 'pg_advisory_xact_lock') ? ($query->bindings[0] ?? null) : null;
+            if (is_string($lock)) {
+                $log[] = explode(':', $lock)[0];
+            } elseif (str_contains($query->sql, 'stock_reservations')) {
+                $log[] = 'read';
+            }
         });
         $this->byCustomer($id, [$this->qty($id, 10)])->assertOk();
 
-        $this->assertSame('lock', array_values(array_filter($log))[0] ?? null);
+        $this->assertSame(['on-account', 'stock_reserve', 'read'], array_slice($log, 0, 3));
     }
 }

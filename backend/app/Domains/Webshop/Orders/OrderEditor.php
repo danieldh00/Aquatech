@@ -171,6 +171,9 @@ final class OrderEditor
             // The order holds this stock itself: free it first (reserve() below takes it again), so a customer can use it.
             // Two customers who raise their orders at the same moment wait for each other, so both never get the last pieces.
             if ($customer) {
+                if ($order->customer_id !== null) {
+                    $this->onAccount->lock($order->customer_id);
+                }
                 $this->stock->lock();
                 if ($order->reservation_released_at === null) {
                     $this->stock->release($order);
