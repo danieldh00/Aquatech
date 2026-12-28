@@ -283,6 +283,15 @@ describe('Facturen', () => {
     wrapper.unmount()
   })
 
+  it('shows on the draft what the work order warned about when it was made', async () => {
+    stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview] })
+    window.history.replaceState({ warnings: ['Geen uurtarief ingesteld.', 3] }, '')
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    window.history.replaceState(null, '')
+    expect(wrapper.findAll('.ui-alert--warning').map((alert) => alert.text())).toEqual(['Geen uurtarief ingesteld.'])
+  })
+
   it('shows the expiry date and lets a new payment term make it follow again', async () => {
     stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview] })
     const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })

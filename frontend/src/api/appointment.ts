@@ -46,12 +46,16 @@ export function fetchAppointment(token: string, preview: boolean, client: ApiCli
   return client.request(preview ? `${PATH}?preview=1` : PATH, { schema: showSchema, headers: { 'X-Afspraak-Token': token } })
 }
 
+/** Sends the answer of the customer, for the moment he saw. */
 export function answerAppointment(
   token: string,
+  /** The appointment as it was on the screen: the server refuses the answer (409 `moment_changed`) when it moved since. */
+  shown: Pick<PublicAppointment, 'planned_date' | 'start_time' | 'end_time' | 'days'>,
   input: { answer: 'bevestigd' | 'ander_moment'; name: string; reason: string },
   client: ApiClient = api,
 ): Promise<PublicAppointment> {
+  const moment = { planned_date: shown.planned_date, start_time: shown.start_time, end_time: shown.end_time, days: shown.days }
   return client
-    .request(`${PATH}/respond`, { method: 'POST', body: input, schema: answerSchema, headers: { 'X-Afspraak-Token': token } })
+    .request(`${PATH}/respond`, { method: 'POST', body: { ...input, moment }, schema: answerSchema, headers: { 'X-Afspraak-Token': token } })
     .then((result) => result.appointment)
 }

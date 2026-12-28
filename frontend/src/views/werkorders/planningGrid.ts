@@ -2,7 +2,7 @@
  * Time arithmetic of the planning agenda (ADR 0081): times as minutes, the visible hours, the length of a block, side
  * by side lanes for overlapping work orders and the dropped time from a pointer position. No DOM, so it is testable.
  */
-import type { WorkOrderItem } from '@/api/workorders'
+import { workDays, type WorkOrderItem } from '@/api/workorders'
 
 /** Pixels per hour in the time grid. */
 export const HOUR_PX = 56
@@ -53,6 +53,21 @@ export function lengthOf(workOrder: WorkOrderItem, start: number): number {
 export interface HourRange {
   start: number
   end: number
+}
+
+/**
+ * The new start of a job that was picked up on one of its days and dropped on another: that day moves to `target` and the
+ * rest of the job along with it. Dropped on the same day the start stays.
+ */
+export function movedStart(workOrder: Pick<WorkOrderItem, 'planned_date' | 'days'>, grabbed: string | null, target: string): string {
+  if (workOrder.planned_date === null || grabbed === null) return target
+  if (grabbed === target) return workOrder.planned_date
+  const start = new Date(`${target}T00:00:00Z`)
+  for (let left = workDays(workOrder.planned_date, workOrder.days).indexOf(grabbed); left > 0;) {
+    start.setUTCDate(start.getUTCDate() - 1)
+    if (start.getUTCDay() !== 0 && start.getUTCDay() !== 6) left--
+  }
+  return start.toISOString().slice(0, 10)
 }
 
 /** The hours in view: 07-18 by default, wider when work falls outside it. */

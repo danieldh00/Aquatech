@@ -10,6 +10,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can, moduleOn } from '@/session'
 
 import { usePwaActions } from '../in-pwa'
@@ -28,6 +29,8 @@ const customer = ref<Customer | null>(null)
 const colleagues = ref<NoteColleagues>({ users: [], default_id: null })
 const kind = ref<NoteKind>('gesprek')
 const body = ref('')
+const typedNote = useDirtyBlock('Notitie', () => body.value)
+typedNote.markClean()
 /** The colleague the note is for; null = Niemand. */
 const forUserId = ref<string | null>(null)
 const failure = ref('')
@@ -45,6 +48,7 @@ async function save(): Promise<void> {
   failure.value = ''
   try {
     await addCustomerNote(props.id, { kind: kind.value, body: body.value.trim(), for_user_id: forUserId.value }, attemptKey)
+    typedNote.markClean()
     await router.replace({ name: 'pwa-customer', params: { id: props.id } })
   } catch (error) {
     failure.value = error instanceof ApiError ? error.userMessage : 'Opslaan is niet gelukt.'

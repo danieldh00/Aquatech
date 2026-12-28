@@ -7,7 +7,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
-use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Throwable;
 
 /**
@@ -17,7 +16,7 @@ use Throwable;
  */
 final class DisableTwoFactorController
 {
-    public function __invoke(DisableTwoFactorRequest $request, DisableTwoFactorAuthentication $disable): JsonResponse
+    public function __invoke(TwoFactorProofRequest $request, AuthenticatorCode $authenticator, DisableTwoFactorAuthentication $disable): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -25,7 +24,7 @@ final class DisableTwoFactorController
         if (! Hash::check($request->string('password')->toString(), $user->password)) {
             throw ValidationException::withMessages(['password' => 'Het wachtwoord klopt niet.']);
         }
-        if ($user->two_factor_confirmed_at === null || ! $this->codeIsValid($user, trim($request->string('code')->toString()))) {
+        if ($user->two_factor_confirmed_at === null || ! $this->codeIsValid($authenticator, $user, trim($request->string('code')->toString()))) {
             throw ValidationException::withMessages(['code' => 'De code klopt niet.']);
         }
 
@@ -34,14 +33,13 @@ final class DisableTwoFactorController
         return new JsonResponse(['disabled' => true]);
     }
 
-    /** A TOTP code of the authenticator app (Fortify's provider refuses a replay of a used code), or one of the unused recovery codes. */
-    private function codeIsValid(User $user, string $code): bool
+    /** A code of the authenticator app, or one of the unused recovery codes. */
+    private function codeIsValid(AuthenticatorCode $authenticator, User $user, string $code): bool
     {
+        if ($authenticator->isValid($user, $code)) {
+            return true;
+        }
         try {
-            $secret = $user->two_factor_secret === null ? null : decrypt($user->two_factor_secret);
-            if (is_string($secret) && app(TwoFactorAuthenticationProvider::class)->verify($secret, str_replace(' ', '', $code))) {
-                return true;
-            }
             $raw = $user->two_factor_recovery_codes === null ? '[]' : decrypt($user->two_factor_recovery_codes);
             $codes = is_string($raw) ? json_decode($raw, true, 4, JSON_THROW_ON_ERROR) : null;
 

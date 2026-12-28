@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 import { moduleOn, refreshSession, session, signOut } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
@@ -22,10 +24,14 @@ import { keepPushInStep, pausePush } from './push'
 /** Fixed address in public/ (not bundled), the same logo as the app's top bar. */
 const LOGO = '/app/logo-white.png'
 const route = useRoute()
+const router = useRouter()
+/** Leaving a screen with typed input asks first (Melding: TAK-0534); the screens name their parts with `useDirtyBlock`. */
+const guard = provideUnsavedGuard()
 const ready = ref(false)
 const failed = ref(false)
 const accountOpen = ref(false)
 const signingOut = ref(false)
+const signOutFailed = ref(false)
 
 const access = computed(() => pwaAccess(session.user))
 const showApp = computed(() => ready.value && access.value === 'ok')
@@ -47,6 +53,12 @@ const initials = computed(() => {
 
 /** Stops the notifications on this phone, ends the session and returns to the sign-in of the app. */
 async function logout(): Promise<void> {
+  signOutFailed.value = false
+  if (guard.dirtyLabels().length > 0) {
+    // Asks about typed input like any other way out; staying means not signing out.
+    await router.push('/')
+    if (guard.dirtyLabels().length > 0) return
+  }
   signingOut.value = true
   try {
     if (session.user) await pausePush(session.user.id)
@@ -54,7 +66,17 @@ async function logout(): Promise<void> {
     window.location.replace(loginAddress('/pwa/'))
   } catch {
     signingOut.value = false
+    signOutFailed.value = true
+    accountOpen.value = false
+    resumePush()
+    // Without a connection turning the notifications on again fails too: then once more when it is back.
+    window.addEventListener('online', resumePush, { once: true })
   }
+}
+
+/** Keeps the notifications on this phone going for the user who is signed in. */
+function resumePush(): void {
+  if (session.user !== null && moduleOn('pwa-push')) void keepPushInStep(session.user.id)
 }
 
 /** The fixed bar's real height (incl. the iPhone status-bar area) goes in a variable, so content never starts under it. */
@@ -94,7 +116,7 @@ async function load(): Promise<void> {
     return
   }
   ready.value = true
-  if (access.value === 'ok' && moduleOn('pwa-push')) void keepPushInStep(session.user?.id ?? '')
+  if (access.value === 'ok') resumePush()
 }
 
 onMounted(() => {
@@ -105,6 +127,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   barObserver?.disconnect()
   document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('online', resumePush)
 })
 </script>
 
@@ -166,6 +189,11 @@ onBeforeUnmount(() => {
       </UiButton>
     </div>
   </div>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
   <PwaActionBar v-if="showApp && !isStart" />
   <PwaTabBar v-if="showApp" />
   <main
@@ -173,6 +201,12 @@ onBeforeUnmount(() => {
     :class="{ 'has-actionbar': showApp && !isStart }"
   >
     <div class="pwa-content">
+      <UiAlert
+        v-if="signOutFailed"
+        tone="error"
+      >
+        Uitloggen is niet gelukt. Je bent nog ingelogd. Controleer de verbinding en probeer het opnieuw.
+      </UiAlert>
       <UiAlert
         v-if="failed"
         tone="error"

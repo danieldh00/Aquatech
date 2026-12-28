@@ -26,6 +26,7 @@ final class RouteRightsTest extends TestCase
         'api/account/profile' => 'own profile only',
         'api/account/sessions/end-others' => 'own sessions only',
         'api/account/two-factor/disable' => 'own 2FA only',
+        'api/account/two-factor/recovery-codes' => 'own 2FA only',
         'api/address-lookup' => 'postcode lookup, no organisation data',
         'api/release' => 'only the release number the server runs, for the mobile app update check (Melding: TAK-0314)',
         'api/guides' => 'test instructions of the release, no organisation data (Melding: TAK-0401)',

@@ -23,6 +23,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
@@ -56,6 +57,7 @@ interface Row {
 const costing = ref<Costing | null>(null)
 const rows = ref<Row[]>([])
 const dirty = ref(false)
+useDirtyBlock('Nacalculatie', () => dirty.value).markClean()
 const loadError = ref<string | null>(null)
 const inputError = ref<string | null>(null)
 const saving = useSubmit()

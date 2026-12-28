@@ -10,3 +10,4 @@ ADR: 0013, 0137, 0147
 - Wrong codes of the second step (Melding: TAK-0531): after 5 wrong codes on an account a delay starts and grows (`LoginDelay::codeFailed`), whatever address they come from, and the owner gets a mail (`WrongCodesMail`), because somebody then knows the password.
 - The own routes of Fortify for two-step verification pass `GuardTwoFactorRoutes`: turning off goes only through `/api/account/two-factor/disable` (password and code), and a confirmed account cannot start the set-up again (Melding: TAK-0531).
 - Ending all sessions also forgets the phones with notifications (`PushDevices::forgetAll`); a phone still in use registers itself again. Signing out in the menu of /app stops the notifications of the mobile app on that phone too (Melding: TAK-0531).
+- New recovery codes (Melding: TAK-0551): Mijn profiel asks for the password and a code from the app (`RenewRecoveryCodesController`); the password alone no longer shows or renews them.

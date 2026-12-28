@@ -23,10 +23,11 @@ final class TwoFactorTest extends TestCase
         $this->postJson('/api/auth/user/two-factor-authentication')->assertOk();
         $this->getJson('/api/auth/user/two-factor-qr-code')->assertOk()->assertJsonStructure(['svg', 'url']);
 
+        // The set-up screen reads the recovery codes before the confirmation and shows them right after it.
+        $this->getJson('/api/auth/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
         $this->postJson('/api/auth/user/confirmed-two-factor-authentication', ['code' => $this->otp($user)])->assertOk();
 
         $this->assertNotNull($user->fresh()?->two_factor_confirmed_at);
-        $this->getJson('/api/auth/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
         $this->assertTrue(AuditEntry::query()->where('event', '2fa.confirmed')->exists());
     }
 
@@ -101,6 +102,44 @@ final class TwoFactorTest extends TestCase
         $fresh = $user->fresh();
         $this->assertSame($secret, $fresh?->two_factor_secret);
         $this->assertNotNull($fresh?->two_factor_confirmed_at);
+    }
+
+    public function test_the_password_alone_does_not_show_or_renew_the_recovery_codes(): void
+    {
+        $user = $this->userWithConfirmed2fa();
+        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $this->getJson('/api/auth/user/two-factor-recovery-codes')->assertConflict()->assertJsonPath('code', 'two_factor_already_on');
+        $this->postJson('/api/auth/user/two-factor-recovery-codes')->assertConflict();
+        $this->assertSame(['code-one-1234', 'code-two-5678'], $user->fresh()?->recoveryCodes());
+    }
+
+    public function test_new_recovery_codes_need_the_password_and_a_code_of_the_app(): void
+    {
+        $url = '/api/account/two-factor/recovery-codes';
+        $this->postJson($url, ['password' => 'password', 'code' => '123456'])->assertUnauthorized();
+
+        $user = $this->userWithConfirmed2fa();
+        $this->actingAs($user);
+        $this->postJson($url, ['password' => 'password'])->assertJsonValidationErrors('code');
+        $this->postJson($url, ['password' => 'fout', 'code' => $this->otp($user)])->assertJsonValidationErrors('password');
+        // A recovery code is not enough: one that leaked would give a whole new set.
+        $this->postJson($url, ['password' => 'password', 'code' => 'code-one-1234'])->assertJsonValidationErrors('code');
+        $this->assertSame(['code-one-1234', 'code-two-5678'], $user->fresh()?->recoveryCodes());
+
+        $codes = $this->postJson($url, ['password' => 'password', 'code' => $this->otp($user)])->assertOk()->assertJsonCount(8, 'codes')->json('codes');
+        $this->assertSame($codes, $user->fresh()->recoveryCodes());
+        $this->assertTrue(AuditEntry::query()->where('event', '2fa.recovery_codes_generated')->where('user_id', $user->id)->exists());
+
+        $this->postJson($url, ['password' => 'password', 'code' => '000000'])->assertJsonValidationErrors('code');
+        $this->postJson($url, ['password' => 'password', 'code' => '000000'])->assertTooManyRequests();
+    }
+
+    public function test_an_account_without_2fa_gets_no_recovery_codes(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson('/api/account/two-factor/recovery-codes', ['password' => 'password', 'code' => '123456'])
+            ->assertJsonValidationErrors('code');
     }
 
     public function test_wrong_codes_make_everyone_wait_longer_and_warn_the_owner(): void

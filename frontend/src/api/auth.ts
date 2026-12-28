@@ -62,12 +62,17 @@ export function confirmTwoFactor(code: string, client: ApiClient = api): Promise
   return client.request('/api/auth/user/confirmed-two-factor-authentication', { method: 'POST', body: { code } })
 }
 
+/** The recovery codes during the set-up; once 2FA is confirmed the server refuses them (409). */
 export function fetchRecoveryCodes(client: ApiClient = api): Promise<string[]> {
   return client.request('/api/auth/user/two-factor-recovery-codes', { schema: recoveryCodesSchema })
 }
 
-export function regenerateRecoveryCodes(client: ApiClient = api): Promise<void> {
-  return client.request('/api/auth/user/two-factor-recovery-codes', { method: 'POST' })
+const newCodesSchema = z.object({ codes: recoveryCodesSchema })
+
+/** Makes new recovery codes once 2FA is on: the password and a code the app shows now (no recovery code). The old ones stop working. */
+export async function renewRecoveryCodes(input: { password: string; code: string }, client: ApiClient = api): Promise<string[]> {
+  const result = await client.request('/api/account/two-factor/recovery-codes', { method: 'POST', body: input, schema: newCodesSchema })
+  return result.codes
 }
 
 /** Turns the own 2FA off after the current password and a code from the app (or a recovery code). */

@@ -73,6 +73,8 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const preview = ref<InvoicePreview | null>(null)
 const notice = ref<string | null>(null)
+/** What the server warned about when this draft was made from a work order (passed along by that screen). */
+const warnings = ref<string[]>([])
 
 const form: InvoiceForm = reactive({
   customer_id: null,
@@ -226,6 +228,8 @@ const leaveSignal = useLeaveSignal()
 
 async function load(id: string): Promise<void> {
   notice.value = null
+  const passed: unknown = (window.history.state as { warnings?: unknown } | null)?.warnings
+  warnings.value = Array.isArray(passed) ? passed.filter((text) => typeof text === 'string') : []
   if (id === 'nieuw') {
     invoice.value = null
     lines.value = [blankLine()]
@@ -561,6 +565,13 @@ async function send(): Promise<void> {
       tone="error"
     >
       {{ acting.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-for="warning in isDraft ? warnings : []"
+      :key="warning"
+      tone="warning"
+    >
+      {{ warning }}
     </UiAlert>
     <UiAlert
       v-if="notice"

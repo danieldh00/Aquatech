@@ -53,8 +53,9 @@ final class ShowOrderController
         $tenant = app(Tenancy::class)->id();
         $editing = WebOrder::query()->select(['status', 'packing_slip_printed_at', 'picking_started_at', 'picking_started_by', 'picked_at', 'customer_edit_allowed', 'pay_status'])->whereKey($found->id)->first();
         $hasShipments = DB::table('web_order_shipments')->where('tenant_id', $tenant)->where('web_order_id', $found->id)->exists();
+        // The time has whole seconds; the id (uuid7) keeps changes within one second in order.
         $changes = DB::table('web_order_changes')->select(['actor_kind', 'actor_name', 'summary', 'total_before_cents', 'total_after_cents', 'created_at'])
-            ->where('tenant_id', $tenant)->where('web_order_id', $found->id)->orderByDesc('created_at')->limit(50)->get()
+            ->where('tenant_id', $tenant)->where('web_order_id', $found->id)->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get()
             ->map(static fn (object $row): array => [
                 'by' => $row->actor_kind,
                 'name' => is_string($row->actor_name) ? $row->actor_name : '',

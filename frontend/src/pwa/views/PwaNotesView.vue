@@ -9,6 +9,7 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can, moduleOn } from '@/session'
 import { resizedImage, THUMB_SIDE } from '@/utils/resize-image'
 
@@ -34,6 +35,7 @@ const body = ref('')
 const dueOn = ref('')
 const photo = ref<File | null>(null)
 const saving = ref(false)
+useDirtyBlock('Nieuwe taak of notitie', () => [body.value, dueOn.value, photo.value !== null]).markClean()
 
 async function load(): Promise<void> {
   try {

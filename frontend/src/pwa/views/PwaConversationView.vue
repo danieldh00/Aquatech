@@ -12,6 +12,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can, moduleOn } from '@/session'
 
 import { REASON_LABELS, recognize, saveConversation, type Channel, type SupplierCandidate } from '../api/conversations'
@@ -34,6 +35,8 @@ const router = useRouter()
 
 const allowed = computed(() => can('mobiel.inkoop+inkoop.bewerken') && moduleOn('voorraad'))
 const text = ref('')
+const typedText = useDirtyBlock('Gesprek', () => text.value)
+typedText.markClean()
 const channel = ref<Channel>('handmatig')
 const candidates = ref<SupplierCandidate[]>([])
 const supplierId = ref('')
@@ -192,6 +195,7 @@ async function save(): Promise<void> {
       dates: chosenDates(),
     })
     if (answer.purchase_order_id !== null) {
+      typedText.markClean()
       await router.push({ name: 'pwa-order', params: { id: answer.purchase_order_id } })
       return
     }

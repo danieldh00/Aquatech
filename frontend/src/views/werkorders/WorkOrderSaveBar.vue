@@ -5,7 +5,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Opslaan at the bottom of the window while something is not saved, so it is within reach from every part, also a closed one. */
-const { changed, isConflict, reload, save, saving, unreadableFields } = useWorkOrderEditorContext()
+const { changed, isConflict, reload, reloadNotice, save, saving, unreadableFields } = useWorkOrderEditorContext()
 </script>
 
 <template>
@@ -26,6 +26,12 @@ const { changed, isConflict, reload, save, saving, unreadableFields } = useWorkO
       >
         Opnieuw laden
       </UiButton>
+    </UiAlert>
+    <UiAlert
+      v-if="reloadNotice && changed"
+      tone="info"
+    >
+      {{ reloadNotice }}
     </UiAlert>
     <div
       v-if="changed || unreadableFields.size > 0"

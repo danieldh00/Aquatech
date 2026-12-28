@@ -247,13 +247,16 @@ final class Appointments
 
     /**
      * The answer of the customer: confirm, or ask another moment (with a reason). Only for a planned work order that is
-     * not done and not in the past, and once per moment.
+     * not done and not in the past, and once per moment. `$shown` is the moment the customer had on the screen (as
+     * moment()): when the planner moved the work in the meantime nothing is saved. Null for the portal, which is closed to
+     * customers (TAK-0170).
      *
      * @param  array{via: string, user_id?: string|null, ip?: string, user_agent?: string}  $who
+     * @param  array{date: string, startTime: string, endTime: string, days: int}|null  $shown
      *
      * @throws WorkOrderRefused
      */
-    public function respond(WorkOrder $workOrder, string $answer, string $name, string $reason, array $who): WorkOrder
+    public function respond(WorkOrder $workOrder, string $answer, string $name, string $reason, array $who, ?array $shown = null): WorkOrder
     {
         $name = mb_substr(trim($name), 0, 120);
         $reason = mb_substr(trim($reason), 0, 1000);
@@ -267,12 +270,15 @@ final class Appointments
             throw WorkOrderRefused::because('invalid_answer', 'Laat weten welk moment u beter uitkomt.');
         }
 
-        return DB::transaction(function () use ($workOrder, $answer, $name, $reason, $who): WorkOrder {
+        return DB::transaction(function () use ($workOrder, $answer, $name, $reason, $who, $shown): WorkOrder {
             $latest = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($workOrder->id)->whereNull('deleted_at')->lockForUpdate()->first();
             if ($latest === null) {
                 throw WorkOrderRefused::because('not_found');
             }
             $moment = self::moment($latest);
+            if ($shown !== null && self::momentKey($shown) !== self::momentKey($moment)) {
+                throw WorkOrderRefused::because('moment_changed');
+            }
             if ($moment['date'] === '' || ! self::open($latest)) {
                 throw WorkOrderRefused::because('closed', $latest->status === WorkOrder::CANCELLED ? 'Deze afspraak is geannuleerd.' : null);
             }

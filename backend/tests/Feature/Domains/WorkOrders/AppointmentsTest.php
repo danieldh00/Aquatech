@@ -26,6 +26,9 @@ final class AppointmentsTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** The moment of planned(), as the page of the customer sends it back. */
+    private const array MOMENT = ['planned_date' => '2026-12-08', 'start_time' => '08:00', 'end_time' => null, 'days' => 1];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -97,11 +100,11 @@ final class AppointmentsTest extends TestCase
             ->assertJsonPath('profile.company_name', 'AquaTechService')->assertJsonMissingPath('appointment.internal_note');
         $this->assertNotNull(WorkOrder::query()->whereKey($id)->sole()->viewed_at);
 
-        $this->postJson('/api/public/appointment/respond', ['answer' => 'ander_moment', 'name' => 'Klant', 'reason' => ''], ['X-Afspraak-Token' => $token])
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'ander_moment', 'name' => 'Klant', 'reason' => '', 'moment' => self::MOMENT], ['X-Afspraak-Token' => $token])
             ->assertUnprocessable();
-        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant'], ['X-Afspraak-Token' => $token])
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant', 'moment' => self::MOMENT], ['X-Afspraak-Token' => $token])
             ->assertOk()->assertJsonPath('appointment.appointment.state', 'bevestigd');
-        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant'], ['X-Afspraak-Token' => $token])
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant', 'moment' => self::MOMENT], ['X-Afspraak-Token' => $token])
             ->assertConflict()->assertJsonPath('code', 'answered');
         Mail::assertQueued(AppointmentAnsweredMail::class, 1);
 
@@ -116,6 +119,27 @@ final class AppointmentsTest extends TestCase
         $this->getJson('/api/public/appointment', ['X-Afspraak-Token' => $token])->assertNotFound()->assertJsonPath('code', 'link_unavailable');
     }
 
+    public function test_the_customer_never_confirms_a_moment_he_did_not_see(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->planned();
+        $url = $this->text($this->postJson('/api/workorders/'.$id.'/share')->assertOk()->json('share.url'));
+        $token = ['X-Afspraak-Token' => substr($url, strpos($url, '#t=') + 3)];
+        // The page is open at the customer while the planner moves the work.
+        $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => '2026-12-10', 'start_time' => '13:00'])->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant', 'moment' => self::MOMENT], $token)
+            ->assertConflict()->assertJsonPath('code', 'moment_changed');
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant'], $token)->assertJsonValidationErrors('moment');
+        $this->getJson('/api/public/appointment', $token)->assertOk()->assertJsonPath('appointment.appointment.state', 'wacht');
+        Mail::assertNotQueued(AppointmentAnsweredMail::class);
+
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant', 'moment' => ['planned_date' => '2026-12-10', 'start_time' => '13:00', 'end_time' => null, 'days' => 1]], $token)
+            ->assertOk()->assertJsonPath('appointment.appointment.state', 'bevestigd');
+    }
+
     public function test_public_link_refuses_wrong_tokens_and_past_moments(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -127,10 +151,10 @@ final class AppointmentsTest extends TestCase
         $this->getJson('/api/public/appointment')->assertNotFound();
         $this->getJson('/api/public/appointment', ['X-Afspraak-Token' => 'kort'])->assertNotFound();
         $this->getJson('/api/public/appointment', ['X-Afspraak-Token' => str_repeat('a', 32)])->assertNotFound();
-        $this->postJson('/api/public/appointment/respond', ['answer' => 'weet niet', 'name' => 'Klant'], ['X-Afspraak-Token' => $token])->assertUnprocessable();
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'weet niet', 'name' => 'Klant', 'moment' => self::MOMENT], ['X-Afspraak-Token' => $token])->assertUnprocessable();
 
         CarbonImmutable::setTestNow('2026-12-10 09:00:00');
-        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant'], ['X-Afspraak-Token' => $token])
+        $this->postJson('/api/public/appointment/respond', ['answer' => 'bevestigd', 'name' => 'Klant', 'moment' => self::MOMENT], ['X-Afspraak-Token' => $token])
             ->assertConflict()->assertJsonPath('code', 'past');
 
         // The link expires 180 days after sharing or 90 after the planned date, whichever is later.
