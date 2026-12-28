@@ -40,6 +40,9 @@ final class StockMovement extends Model
     /** A composed product is made from its parts, or taken apart again (Melding: TAK-0373). */
     public const string ASSEMBLY = 'samenstellen';
 
+    /** Source of a correction by a picker ("Voorraad klopte niet"), with the order number behind it. */
+    public const string PICKER_SOURCE = 'bestelling:';
+
     /** Kinds a user books by hand on the stock screen. */
     public const array MANUAL = [self::RECEIPT, self::CORRECTION, self::COUNT];
 

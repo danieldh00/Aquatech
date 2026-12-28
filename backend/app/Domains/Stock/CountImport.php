@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-type ImportRow array{code: string, counted: string, expected?: string, cost_price: string, date: string, note: string}
  * @phpstan-type PlanLine array{quantity: int|null, unit_cost_cents: int|null, date: string}
- * @phpstan-type Result array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: ArticleBrief|null, lines: list<PlanLine>, note: string, expected: int|null}
+ * @phpstan-type Result array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: ArticleBrief|null, lines: list<PlanLine>, note: string, expected: int|null, on_hand: int, off_shelf: array{quantity: int, text: string}|null}
  */
 final class CountImport
 {
@@ -35,6 +35,7 @@ final class CountImport
         private readonly ArticleDirectory $articles,
         private readonly StockLedger $ledger,
         private readonly CostLayers $layers,
+        private readonly ShelfGoods $shelfGoods,
     ) {}
 
     /**
@@ -56,7 +57,7 @@ final class CountImport
             }
             // Group on the article, not on the typed code: a code and an old number of the same article are one article.
             $key = isset($found[$code]) ? 'article:'.$found[$code]['id'] : 'code:'.$code;
-            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $found[$code] ?? null, 'lines' => [], 'note' => '', 'expected' => null];
+            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $found[$code] ?? null, 'lines' => [], 'note' => '', 'expected' => null, 'on_hand' => 0, 'off_shelf' => null];
             $group = &$groups[$key];
             $quantity = null;
             $counted = trim($row['counted']);
@@ -95,7 +96,22 @@ final class CountImport
 
         $levels = $this->ledger->levels(array_values(array_filter(array_map(static fn (array $group): ?string => $group['article']['id'] ?? null, $groups))));
 
-        return array_values(array_map(fn (array $group): array => $this->judge($group, $levels, $showPrices), $groups));
+        $counts = [];
+        foreach ($groups as &$group) {
+            $articleId = $group['article']['id'] ?? null;
+            if ($articleId === null) {
+                continue;
+            }
+            $group['on_hand'] = isset($levels[$articleId]) ? Quantity::parse($levels[$articleId]['on_hand']) : 0;
+            $counted = self::counted($group['lines']);
+            if ($counted !== []) {
+                $counts[$articleId] = ['counted' => self::totalOf($counted), 'on_hand' => $group['on_hand']];
+            }
+        }
+        unset($group);
+        $offShelf = $this->shelfGoods->counting($counts);
+
+        return array_values(array_map(fn (array $group): array => $this->judge([...$group, 'off_shelf' => $offShelf[$group['article']['id'] ?? ''] ?? null], $showPrices), $groups));
     }
 
     /**
@@ -115,7 +131,7 @@ final class CountImport
             }
             $note = 'Telling via Excel '.$stamp.($result['note'] !== '' ? ': '.$result['note'] : '');
             try {
-                DB::transaction(fn () => $this->book($result['article'], $result['lines'], $note, $actor));
+                DB::transaction(fn () => $this->book($result['article'], $result, $note, $actor));
                 $updated++;
             } catch (StockException $error) {
                 $failed[] = ['line' => $result['line'], 'code' => $result['code'], 'message' => $error->getMessage()];
@@ -128,18 +144,27 @@ final class CountImport
     /**
      * One line: the stock becomes the counted quantity (more = new layer, less = FIFO off). More lines: the file gives
      * the complete build-up and replaces the layers. No quantity: only the purchase price. The purchase price of the
-     * article becomes that of the last line with a price.
+     * article becomes that of the last line with a price. Goods that are off the shelf but not booked off yet are added
+     * (ADR 0180).
      *
      * @param  ArticleBrief  $article
-     * @param  list<PlanLine>  $lines
+     * @param  Result  $result
      */
-    private function book(array $article, array $lines, string $note, User $actor): void
+    private function book(array $article, array $result, string $note, User $actor): void
     {
-        $counted = array_values(array_filter($lines, static fn (array $line): bool => $line['quantity'] !== null));
+        $lines = $result['lines'];
+        $counted = self::counted($lines);
         if ($counted !== []) {
-            $total = array_sum(array_map(static fn (array $line): int => (int) $line['quantity'], $counted));
+            $total = self::totalOf($counted);
             $before = Quantity::parse($this->ledger->lockedLevel($article['id'])->on_hand);
-            $delta = $total - $before;
+            // Booked since the check (a nacalculatie, a shipment): look again at what is off the shelf.
+            $offShelf = $before === $result['on_hand'] ? $result['off_shelf']
+                : ($this->shelfGoods->counting([$article['id'] => ['counted' => $total, 'on_hand' => $before]])[$article['id']] ?? null);
+            $offShelfQuantity = $offShelf['quantity'] ?? 0;
+            if ($offShelf !== null) {
+                $note .= ' — '.StockText::get('off_shelf_note', ['counted' => Quantity::format($total), 'goods' => $offShelf['text']]);
+            }
+            $delta = $total + $offShelfQuantity - $before;
             $single = count($counted) === 1;
             if (! $single || $delta !== 0) {
                 $unitCost = $single && $counted[0]['unit_cost_cents'] !== null ? $counted[0]['unit_cost_cents'] : false;
@@ -147,6 +172,8 @@ final class CountImport
                 if (! $single) {
                     $layers = [];
                     $previous = '';
+                    // The price of the layers as they are now, before the file replaces them.
+                    $average = $this->layers->averages([$article['id']])[$article['id']] ?? $article['cost_price_cents'];
                     foreach ($counted as $line) {
                         $previous = $line['date'] !== '' ? $line['date'] : $previous;
                         $layers[] = [
@@ -157,11 +184,16 @@ final class CountImport
                     }
                     usort($layers, static fn (array $left, array $right): int => strcmp($left['date'], $right['date']));
                     $now = CarbonImmutable::now();
-                    $this->layers->replace($article['id'], $movementId, array_map(static fn (array $layer): array => [
+                    $layers = array_map(static fn (array $layer): array => [
                         'quantity' => $layer['quantity'],
                         'unit_cost_cents' => $layer['unit_cost_cents'],
                         'received_at' => $layer['date'] === '' ? $now : CarbonImmutable::parse($layer['date'].' 12:00:00', 'UTC'),
-                    ], $layers));
+                    ], $layers);
+                    if ($offShelfQuantity > 0) {
+                        // Goods off the shelf get a layer in front: they are booked off first and the layers of the file stay.
+                        $layers = [['quantity' => $offShelfQuantity, 'unit_cost_cents' => $average, 'received_at' => min($now, ...array_column($layers, 'received_at'))], ...$layers];
+                    }
+                    $this->layers->replace($article['id'], $movementId, $layers);
                 }
             }
         }
@@ -173,10 +205,9 @@ final class CountImport
 
     /**
      * @param  Result  $group
-     * @param  array<string, array{on_hand: string, reserved: string, min_qty: string, reorder_qty: string|null}>  $levels
      * @return Result
      */
-    private function judge(array $group, array $levels, bool $showPrices): array
+    private function judge(array $group, bool $showPrices): array
     {
         $article = $group['article'];
         if ($article === null) {
@@ -192,7 +223,7 @@ final class CountImport
         if ($group['problems'] !== []) {
             return [...$group, 'status' => self::ERROR];
         }
-        $counted = array_values(array_filter($group['lines'], static fn (array $line): bool => $line['quantity'] !== null));
+        $counted = self::counted($group['lines']);
         $priced = array_values(array_filter($group['lines'], static fn (array $line): bool => $line['unit_cost_cents'] !== null));
         if ($counted === [] && $priced === []) {
             return [...$group, 'status' => self::SKIPPED, 'warnings' => [StockText::get('import_not_counted')]];
@@ -203,10 +234,17 @@ final class CountImport
         $changes = [];
         $valueDifference = null;
         if ($counted !== []) {
-            $total = array_sum(array_map(static fn (array $line): int => (int) $line['quantity'], $counted));
-            $onHand = isset($levels[$article['id']]) ? Quantity::parse($levels[$article['id']]['on_hand']) : 0;
+            $onHand = $group['on_hand'];
+            $offShelf = $group['off_shelf']['quantity'] ?? 0;
+            $total = self::totalOf($counted) + $offShelf;
             $difference = $total - $onHand;
-            $valueDifference = self::valueDifference($article['cost_price_cents'], $onHand, $counted);
+            $valueDifference = self::valueDifference($article['cost_price_cents'], $onHand, $offShelf === 0 ? $counted : [...$counted, ['quantity' => $offShelf, 'unit_cost_cents' => null, 'date' => '']]);
+            if ($group['off_shelf'] !== null) {
+                $group['warnings'][] = StockText::get('off_shelf_added', ['goods' => $group['off_shelf']['text']]);
+                if ($difference > 0) {
+                    $group['warnings'][] = StockText::get('off_shelf_above');
+                }
+            }
             if (count($counted) > 1) {
                 $changed = true;
                 foreach ($counted as $index => $line) {
@@ -231,6 +269,25 @@ final class CountImport
         }
 
         return [...$group, 'status' => $changed ? self::CHANGES : self::UNCHANGED, 'changes' => $changed ? $changes : [], 'value_difference_cents' => $changed ? $valueDifference : null];
+    }
+
+    /**
+     * The lines with a counted quantity.
+     *
+     * @param  list<PlanLine>  $lines
+     * @return list<PlanLine>
+     */
+    private static function counted(array $lines): array
+    {
+        return array_values(array_filter($lines, static fn (array $line): bool => $line['quantity'] !== null));
+    }
+
+    /**
+     * @param  list<PlanLine>  $lines
+     */
+    private static function totalOf(array $lines): int
+    {
+        return array_sum(array_map(static fn (array $line): int => (int) $line['quantity'], $lines));
     }
 
     /**

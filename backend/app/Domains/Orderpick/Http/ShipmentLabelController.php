@@ -20,7 +20,7 @@ final class ShipmentLabelController
         $found = $orders->find($order) ?? throw new ShipmentRefused(404, 'not_found');
         /** @var User $actor */
         $actor = $request->user();
-        $label = $labels->label($found, strtolower($shipment), $actor);
+        $label = $labels->label($found, strtolower($shipment), $actor, $request->boolean('confirm_pending'));
 
         return PdfResponse::make($label['pdf'], $label['file_name']);
     }

@@ -5,6 +5,7 @@ namespace App\Domains\StockCounts;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Orderpick\PickedGoods;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\ShelfGoods;
 use App\Domains\Stock\StockLedger;
 use App\Domains\WorkOrders\WorkOrderGoods;
 use Carbon\CarbonImmutable;
@@ -19,7 +20,7 @@ use Carbon\CarbonImmutable;
  * @phpstan-type Goods array{type: 'job'|'order', id: string, number: string, quantity: int}
  * @phpstan-type Source array{type: 'job'|'order', id: string, number: string, at: \Closure(CarbonImmutable): int}
  */
-final class OffShelf
+final class OffShelf implements ShelfGoods
 {
     public const string JOB = 'job';
 
@@ -31,6 +32,30 @@ final class OffShelf
         private readonly Compositions $compositions,
         private readonly StockLedger $ledger,
     ) {}
+
+    public function now(array $articleIds): array
+    {
+        $now = CarbonImmutable::now();
+
+        return array_filter($this->at(array_fill_keys($articleIds, $now), $now), static fn (array $goods): bool => $goods !== []);
+    }
+
+    public function counting(array $counts, ?string $exceptOrderId = null): array
+    {
+        $found = [];
+        foreach ($this->now(array_map(strval(...), array_keys($counts))) as $articleId => $goods) {
+            $others = array_values(array_filter($goods, static fn (array $item): bool => $item['type'] !== self::ORDER || $item['id'] !== $exceptOrderId));
+            $applied = self::applied($others, $counts[$articleId]['counted'], $counts[$articleId]['on_hand']);
+            if ($applied !== []) {
+                $found[$articleId] = ['quantity' => self::total($applied), 'text' => implode(', ', array_map(
+                    static fn (array $item): string => str_replace('.', ',', Quantity::format($item['quantity'])).' bij '.($item['type'] === self::JOB ? 'werkorder ' : 'order ').$item['number'],
+                    $applied,
+                ))];
+            }
+        }
+
+        return $found;
+    }
 
     /**
      * The goods per article at its own moment.

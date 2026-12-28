@@ -29,6 +29,8 @@ final class PickOrderRequest extends FormRequest
             'backorder.*.actual_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'client_id' => ['nullable', 'uuid'],
             'tracking_code' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9._\\- ]*$/'],
+            // The picker confirmed to ship an order that a colleague started.
+            'take_over' => ['sometimes', 'boolean'],
             'shipment_count' => ['required', 'integer', 'min:0', 'max:1000'],
         ];
     }

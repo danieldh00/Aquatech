@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Stock\ComponentDemand;
 use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\ShelfGoods;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLedger;
@@ -15,14 +16,15 @@ use App\Domains\Stock\StockReservation;
 use Illuminate\Http\JsonResponse;
 
 /**
- * The stock of one article: stock line, open FIFO layers, the last movements and the reservations. A composed product
+ * The stock of one article: stock line, open FIFO layers, the last movements, the reservations and what is off the shelf but
+ * not booked off yet. A composed product
  * (Melding: TAK-0373) also has `assembly`: how many pieces can still be made, the part that runs out first and the total.
  */
 final class ShowStockArticleController
 {
     private const int MOVEMENTS = 25;
 
-    public function __invoke(string $article, ArticleDirectory $articles, StockLedger $ledger, CostLayers $layers, StockDirectory $stock, ComponentDemand $demand): JsonResponse
+    public function __invoke(string $article, ArticleDirectory $articles, StockLedger $ledger, CostLayers $layers, StockDirectory $stock, ComponentDemand $demand, ShelfGoods $shelfGoods): JsonResponse
     {
         $found = StockArticle::findOrFail($articles, $article);
         $level = StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'reorder_qty', 'location'])->where('article_id', $found['id'])->first();
@@ -64,6 +66,7 @@ final class ShowStockArticleController
             'layers' => $openLayers,
             'movements' => $movements,
             'reservations' => $reservations,
+            'off_shelf' => array_map(static fn (array $goods): array => [...$goods, 'quantity' => Quantity::format($goods['quantity'])], $shelfGoods->now([$found['id']])[$found['id']] ?? []),
             'assembly' => $assembly === null ? null : [
                 'makeable' => $assembly['makeable'], 'total' => $assembly['total'],
                 'limited_by' => $assembly['limited_by'] === null ? null : $articles->codeOf($assembly['limited_by']),

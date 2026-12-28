@@ -41,8 +41,9 @@ final class WebOrderInvoiceDocuments implements OrderInvoices
 
     public function hasOpenSupplement(string $orderId): bool
     {
-        return Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)
-            ->whereNotNull('web_order_change_id')->where('status', '!=', Invoice::PAID)->exists();
+        // A draft still has to be sent and paid; a final one counts while something is open, so not after a full credit note.
+        return Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_change_id')
+            ->where(static fn ($query) => $query->where('status', Invoice::DRAFT)->orWhereRaw(OpenAmount::SQL.' > 0'))->exists();
     }
 
     public function supplementedChanges(string $orderId): array

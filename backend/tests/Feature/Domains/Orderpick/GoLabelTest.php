@@ -212,6 +212,73 @@ final class GoLabelTest extends TestCase
         $this->assertSame(1, array_sum(array_column($units, 'quantity')));
     }
 
+    public function test_the_second_delivery_gets_its_own_waybill(): void
+    {
+        $this->configureGo();
+        $id = $this->placeOrder([['code' => 'KOP-25', 'qty' => 4]], ['allow_partial' => true]);
+        $line = $this->lineId($id, 'KOP-25');
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::sequence()
+            ->push(['hwbNumber' => '111111111111', 'hwbOrPackageLabel' => base64_encode(self::PDF)])
+            ->push(['hwbNumber' => '222222222222', 'hwbOrPackageLabel' => base64_encode(self::PDF)])]);
+        foreach (['111111111111', '222222222222'] as $count => $waybill) {
+            $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertOk();
+            $this->postJson('/api/orderpick/orders/'.$id.'/picking/finish')->assertOk();
+            $this->getJson('/api/orderpick/orders/'.$id)->assertJsonPath('order.go.registered', false)->assertJsonPath('order.go.shipment', null);
+            $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $this->units()])->assertOk()->assertJsonPath('go.reference', $waybill);
+            $this->travel(1)->minutes();
+            $this->postJson('/api/orderpick/orders/'.$id.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => $count, 'tracking_code' => $waybill])->assertCreated();
+            // The label of the shipment that just left can be printed again.
+            $this->getJson('/api/orderpick/orders/'.$id)->assertJsonPath('order.go.reference', $waybill)->assertJsonPath('order.go.shipment', $count + 1);
+            $this->travel(1)->weeks();
+        }
+        Http::assertSentCount(2);
+        $this->assertSame(2, SalesShipment::query()->where('web_order_id', $id)->count());
+    }
+
+    public function test_the_label_can_still_be_made_after_order_gepickt(): void
+    {
+        $this->configureGo();
+        $id = $this->placeOrder([['code' => 'KOP-25', 'qty' => 2]]);
+        $lines = [['line_id' => $this->lineId($id, 'KOP-25'), 'qty' => 2]];
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::response(['hwbNumber' => '123456789012', 'hwbOrPackageLabel' => base64_encode(self::PDF)])]);
+        $this->postJson('/api/orderpick/orders/'.$id.'/pick', ['lines' => $lines, 'shipment_count' => 0])->assertCreated()->assertJsonPath('complete', true);
+
+        $this->getJson('/api/orderpick/orders/'.$id)->assertJsonPath('order.go.available', true)->assertJsonPath('order.go.registered', false)->assertJsonPath('order.go.shipment', 1);
+        $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => $lines])->assertOk()->assertJsonPath('go.registered', false);
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $this->units()])->assertOk()->assertJsonPath('go.reference', '123456789012');
+        $this->assertSame('123456789012', DB::table('web_order_shipments')->where('web_order_id', $id)->value('tracking_code'));
+        $this->assertSame(self::PDF, $this->get('/api/orderpick/orders/'.$id.'/go/label')->assertOk()->getContent());
+    }
+
+    public function test_a_shipment_with_another_tracking_code_needs_no_go_label(): void
+    {
+        $this->configureGo();
+        $id = $this->placeOrder([['code' => 'KOP-25', 'qty' => 2]]);
+        $lines = [['line_id' => $this->lineId($id, 'KOP-25'), 'qty' => 2]];
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$id.'/pick', ['lines' => $lines, 'shipment_count' => 0, 'tracking_code' => 'PALLET-7'])->assertCreated();
+        $this->getJson('/api/orderpick/orders/'.$id)->assertJsonPath('order.go.available', false);
+        $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => $lines])->assertStatus(409)->assertJsonPath('code', 'go_not_available');
+    }
+
+    /** The screen shows its confirm buttons on these codes. */
+    public function test_too_large_and_an_unconfirmed_booking_ask_for_a_confirmation(): void
+    {
+        $this->configureGo();
+        $id = $this->pickedOrder();
+        $large = [[...$this->units()[0], 'length_mm' => 2000]];
+        Http::fake([GoClient::TEST.GoClient::CREATE_PATH => Http::sequence()
+            ->push('', 504)
+            ->push(['hwbNumber' => '123456789012', 'hwbOrPackageLabel' => base64_encode(self::PDF)])]);
+
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $large])->assertStatus(409)->assertJsonPath('code', 'go_oversize');
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $large, 'confirm_oversize' => true])->assertUnprocessable()->assertJsonPath('code', 'go_failed');
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $large, 'confirm_oversize' => true])->assertStatus(409)->assertJsonPath('code', 'go_pending');
+        $this->postJson('/api/orderpick/orders/'.$id.'/go', ['units' => $large, 'confirm_oversize' => true, 'confirm_pending' => true])->assertOk()->assertJsonPath('go.reference', '123456789012');
+    }
+
     public function test_contract_of_the_go_label_step(): void
     {
         $this->configureGo();
