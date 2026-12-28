@@ -171,6 +171,10 @@ final class ManualOrders
         $phone = trim((string) $profile['phone']);
 
         $result = DB::transaction(function () use ($input, $details, $entry, $totals, $profile, $company, $address, $shift, $evidence, $buyer, $email, $phone): array {
+            // The concept goes first: of two people who confirm it at once the second waits here and is refused (Melding: TAK-0529).
+            if ($details['draft_id'] !== null && OrderDraft::query()->whereKey($details['draft_id'])->delete() !== 1) {
+                throw new OrderRefused(409, 'draft_gone');
+            }
             // Decided again under the lock of the customer: another order may have used the room under the maximum.
             $onAccount = $this->onAccount->decide($input['customer_id'], $totals['incl_cents'])['allowed'];
             $order = new WebOrder;
@@ -237,9 +241,6 @@ final class ManualOrders
             }
             WebOrderLine::query()->insert($rows);
             $shortages = $this->stock->reserveAvailable($order, $stockLines);
-            if ($details['draft_id'] !== null) {
-                OrderDraft::query()->whereKey($details['draft_id'])->delete();
-            }
             $orderId = $order->id;
             DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));
 

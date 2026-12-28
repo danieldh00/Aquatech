@@ -112,6 +112,25 @@ final class WebOrderInvoiceTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonCount(2, 'invoices');
     }
 
+    public function test_a_later_delivery_without_an_invoice_is_shown_and_invoiced_by_hand(): void
+    {
+        // Melding: TAK-0529: the invoice job of the second delivery failed.
+        $order = $this->order(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null])->save();
+        $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get();
+        $this->shipment($order, 1, [[$lines[0]->id, 1]]);
+        ShipmentCreated::dispatch($order->id);
+        $second = $this->shipment($order, 2, [[$lines[0]->id, 2], [$lines[1]->id, 2]]);
+        $order->forceFill(['status' => WebOrder::SHIPPED])->save();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonCount(1, 'invoices')->assertJsonPath('missing_deliveries', 1);
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertCreated()->assertJsonCount(2, 'invoices')->assertJsonPath('missing_deliveries', 0);
+        $this->assertSame(1, Invoice::query()->where('web_order_shipment_id', $second->id)->count());
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonCount(2, 'invoices');
+        $this->assertSame(2, Invoice::query()->where('web_order_id', $order->id)->count());
+    }
+
     public function test_a_fully_shipped_order_warns_when_the_shipment_invoices_differ_from_the_order_total(): void
     {
         $order = $this->order(paid: false);

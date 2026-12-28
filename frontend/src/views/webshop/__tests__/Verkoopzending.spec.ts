@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
@@ -143,6 +144,26 @@ describe('Verkoopzending', () => {
     await press('Annuleren')
     expect(wrapper.text()).toContain('Geannuleerd.')
     expect(values()).toContain('Bouwplaats 3')
+  })
+
+  it('asks before leaving with typed delivery details, and not right after saving (Melding: TAK-0529)', async () => {
+    const restore = stubDialogMethods()
+    const { wrapper, press } = await open(`/zendingen/${shipmentId}?soort=verkoop`, {
+      [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, detail],
+      [`PUT /api/webshop/sales-shipments/${shipmentId}`]: [200, { ...detail, delivery_address: 'Bouwplaats 3' }],
+    })
+    const router = wrapper.vm.$router
+    await wrapper.findAll('textarea')[1]?.setValue('Bouwplaats 3')
+    const leaving = router.push('/bestellingen')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Je hebt niet-opgeslagen wijzigingen in: Zending')
+    await press('Blijven')
+    await leaving
+    expect(router.currentRoute.value.path).toBe(`/zendingen/${shipmentId}`)
+    await press('Opslaan')
+    await router.push('/bestellingen')
+    expect(router.currentRoute.value.path).toBe('/bestellingen')
+    restore()
   })
 
   it('saves a typed price before the price request becomes the order', async () => {

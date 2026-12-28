@@ -64,6 +64,22 @@ final class WorkOrderExtra extends Model
     ];
 
     /**
+     * The hours (hundredths) of these Meerwerk lines, whatever was decided. They are part of the booked day, so whoever
+     * counts booked hours next to Meerwerk takes them off (ADR 0170).
+     *
+     * @param  iterable<self>  $extras
+     */
+    public static function hours(iterable $extras): int
+    {
+        $hundredths = 0;
+        foreach ($extras as $extra) {
+            $hundredths += $extra->kind === self::HOURS ? $extra->quantity_hundredths : 0;
+        }
+
+        return $hundredths;
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

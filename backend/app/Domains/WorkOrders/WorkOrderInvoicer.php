@@ -24,8 +24,9 @@ use Illuminate\Support\Facades\DB;
  * `links`): the agreement plus the approved Meerwerk, each exactly once.
  * - with an accepted quote: the final invoice of the quote; with a sales order that handed its material over: the
  *   invoice of that order, plus planned lines the office added, hours and other costs;
- * - on its own: the registered material (else the planned material), the booked hours rounded up to a quarter (else the
- *   hours of the steps) at the hourly rate, and the other costs.
+ * - on its own: the registered material (else the planned material; minus the returns when only returns are registered), the
+ *   booked hours without the Meerwerk hours in them, rounded up to a quarter (else the hours of the steps), at the hourly
+ *   rate, and the other costs.
  * Registered material outside the agreement is not billed by itself: that is Meerwerk. Meerwerk that is approved after
  * the invoice was made gets an invoice of its own (source `meerwerk`). Always a draft: the office checks it. The
  * nacalculatie is never read here.
@@ -36,6 +37,8 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-import-type OrderableArticle from ArticleDirectory
  *
  * @phpstan-type OwnMaterial array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int, unit_price_cents: int|null, vat_rate: int|null}
+ * @phpstan-type Later array{hours_hundredths: int, materials: int, extra_hours_hundredths: int}
+ * @phpstan-type MaterialRow array{work_order_id: string, planned: bool, key: string, article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int, unit_price_cents: int|null, vat_rate: int|null}
  * @phpstan-type Catalogue array{ids: array<string, OrderableArticle>, codes: array<string, OrderableArticle>}
  */
 final class WorkOrderInvoicer
@@ -51,6 +54,7 @@ final class WorkOrderInvoicer
         private readonly QuoteSettings $quoting,
         private readonly Modules $modules,
         private readonly InvoiceSettings $invoiceSettings,
+        private readonly WorkOrderArticles $lookup,
     ) {}
 
     /**
@@ -236,22 +240,42 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * The invoices of a work order for the screen, newest first.
+     * The invoices of a work order for the screen, newest first, with what was booked after the invoice was made.
      *
-     * @return list<array{id: string, number: string|null, status: string, kind: string, total_cents: int, credited: bool}>
+     * @return list<array{id: string, number: string|null, status: string, kind: string, total_cents: int, credited: bool, later: Later|null}>
      */
-    public function forWorkOrder(string $workOrderId): array
+    public function forWorkOrder(WorkOrder $workOrder): array
     {
         $rows = [];
-        foreach (Invoice::query()->select(['id', 'number', 'status', 'kind', 'total_cents', 'credited_at', 'created_at'])
-            ->where('work_order_id', $workOrderId)->orderByDesc('created_at')->limit(50)->get() as $invoice) {
+        foreach (Invoice::query()->select(['id', 'number', 'status', 'kind', 'source', 'total_cents', 'credited_at', 'created_at'])
+            ->where('work_order_id', $workOrder->id)->orderByDesc('created_at')->limit(50)->get() as $invoice) {
             $rows[] = [
                 'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status, 'kind' => $invoice->kind,
                 'total_cents' => (int) $invoice->total_cents, 'credited' => $invoice->credited_at !== null,
+                'later' => $workOrder->quote_id === null && $invoice->source === 'werkorder' && $invoice->kind === Invoice::INVOICE && $invoice->credited_at === null ? self::later($workOrder, $invoice) : null,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * What was booked or changed after this invoice of booked hours and material was made (null: nothing). A draft is never
+     * changed silently: the office deletes it and makes it again. Meerwerk hours that were added later may be in the hours that are billed already.
+     *
+     * @return Later|null
+     */
+    private static function later(WorkOrder $workOrder, Invoice $invoice): ?array
+    {
+        $since = $invoice->created_at;
+        $draft = $invoice->status === Invoice::DRAFT;
+        $minutes = $draft ? (int) WorkOrderHour::query()->where('work_order_id', $workOrder->id)->where('updated_at', '>', $since)->sum('minutes') : 0;
+        // With the order on the invoice, registered material is not on it.
+        $materials = $draft && ! $workOrder->order_material ? WorkOrderMaterial::query()->where('work_order_id', $workOrder->id)->where('updated_at', '>', $since)->count() : 0;
+        $extra = WorkOrderHour::query()->where('work_order_id', $workOrder->id)->where('created_at', '<=', $since)->exists()
+            ? (int) WorkOrderExtra::query()->where('work_order_id', $workOrder->id)->where('kind', WorkOrderExtra::HOURS)->where('created_at', '>', $since)->sum('quantity_hundredths') : 0;
+
+        return $minutes === 0 && $materials === 0 && $extra === 0 ? null : ['hours_hundredths' => intdiv($minutes * 100 + 30, 60), 'materials' => $materials, 'extra_hours_hundredths' => $extra];
     }
 
     /**
@@ -278,7 +302,7 @@ final class WorkOrderInvoicer
     private function draft(WorkOrder $workOrder, array $extras, array &$warnings): array
     {
         $fromQuote = $workOrder->quote_id === null ? null : $this->quotes->finalInvoiceDraft($workOrder->quote_id);
-        if ($fromQuote === null && $workOrder->data['posts'] !== []) {
+        if ($fromQuote === null && ($workOrder->data['posts'] ?? []) !== []) {
             // The customer agreed on posts: what is behind them (material, hours, costs) is never on the invoice (ADR 0172).
             throw WorkOrderRefused::because('posts_without_quote');
         }
@@ -415,37 +439,69 @@ final class WorkOrderInvoicer
         $logged = $this->log->forWorkOrders(array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders));
         // What a sales order next to the work order delivers is on the invoice of that order.
         $delivered = $this->orders->delivered(array_values(array_filter($workOrders, static fn (WorkOrder $workOrder): bool => ! $withOrder[$workOrder->id] && $logged[$workOrder->id]['materials'] !== [])));
+        $rows = [];
+        foreach ($workOrders as $workOrder) {
+            array_push($rows, ...self::materialRows($workOrder, $withOrder[$workOrder->id], $logged[$workOrder->id]['materials']));
+        }
+        // One key per article, also when it got another number between planning and registering.
+        $found = $this->lookup->of($rows);
+        $registered = $planned = [];
+        foreach ($rows as $index => $row) {
+            $article = $found[$index] ?? null;
+            $row['key'] = $article !== null && ! $article['is_group'] ? $article['id'] : mb_strtoupper($row['code'] !== '' ? $row['code'] : $row['description']);
+            $row['planned'] ? $planned[$row['work_order_id']][] = $row : $registered[$row['work_order_id']][] = $row;
+        }
+        $extraHours = WorkOrderExtra::query()->select(['work_order_id', 'kind', 'quantity_hundredths'])->whereIn('work_order_id', array_keys($logged))->get()->groupBy('work_order_id');
         $materials = [];
         foreach ($workOrders as $workOrder) {
-            $materials[$workOrder->id] = self::ownMaterials($workOrder, $withOrder[$workOrder->id], $logged[$workOrder->id]['materials'], $delivered[$workOrder->id] ?? []);
+            $materials[$workOrder->id] = self::ownMaterials($registered[$workOrder->id] ?? [], $planned[$workOrder->id] ?? [], $delivered[$workOrder->id] ?? []);
         }
         $articles = $this->catalogue(array_merge(...array_values($materials)));
         $lines = [];
         foreach ($workOrders as $workOrder) {
-            $lines[$workOrder->id] = [...self::priced($materials[$workOrder->id], $articles, $warnings), ...$this->hoursAndCosts($workOrder, $logged[$workOrder->id]['hours'], $warnings)];
+            $lines[$workOrder->id] = [...self::priced($materials[$workOrder->id], $articles, $warnings), ...$this->hoursAndCosts($workOrder, $logged[$workOrder->id]['hours'], WorkOrderExtra::hours($extraHours->get($workOrder->id) ?? []), $warnings)];
         }
 
         return $lines;
     }
 
     /**
-     * Next to a sales order only the planned lines the order does not have; on its own per article what is registered, else
-     * what is planned.
+     * The registered and planned material lines that this work order may bill: next to a sales order only the planned lines the
+     * order does not have.
      *
      * @param  list<WorkOrderMaterial>  $logged
+     * @return list<MaterialRow>
+     */
+    private static function materialRows(WorkOrder $workOrder, bool $withOrder, array $logged): array
+    {
+        $rows = [];
+        foreach ($withOrder ? [] : $logged as $material) {
+            $rows[] = ['work_order_id' => $workOrder->id, 'planned' => false, 'key' => '', 'article_id' => $material->article_id, 'code' => $material->code, 'description' => $material->description, 'unit' => $material->unit,
+                'quantity_hundredths' => $material->quantity_hundredths, 'unit_price_cents' => $material->unit_price_cents, 'vat_rate' => $material->vat_rate];
+        }
+        foreach (WorkOrderData::clean($workOrder->data)['materials'] as $material) {
+            if ($material['quantity_hundredths'] > 0 && ! ($withOrder && $material['from_order'])) {
+                $rows[] = ['work_order_id' => $workOrder->id, 'planned' => true, 'key' => '', 'article_id' => $material['article_id'], 'code' => $material['code'], 'description' => $material['description'], 'unit' => $material['unit'],
+                    'quantity_hundredths' => $material['quantity_hundredths'], 'unit_price_cents' => $material['unit_price_cents'], 'vat_rate' => $material['vat_rate']];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Per article what is registered, else what is planned; with only returns registered the planned quantity minus those.
+     *
+     * @param  list<MaterialRow>  $registered
+     * @param  list<MaterialRow>  $planned
      * @param  array<string, int>  $delivered  article id => hundredths
      * @return list<OwnMaterial>
      */
-    private static function ownMaterials(WorkOrder $workOrder, bool $withOrder, array $logged, array $delivered): array
+    private static function ownMaterials(array $registered, array $planned, array $delivered): array
     {
-        $data = WorkOrderData::clean($workOrder->data);
-        $registered = [];
-        foreach ($withOrder ? [] : $logged as $material) {
-            $registered[] = ['article_id' => $material->article_id, 'code' => $material->code, 'description' => $material->description, 'unit' => $material->unit,
-                'quantity_hundredths' => $material->quantity_hundredths, 'unit_price_cents' => $material->unit_price_cents, 'vat_rate' => $material->vat_rate];
-        }
-        $planned = array_values(array_filter($data['materials'], static fn (array $material): bool => $material['quantity_hundredths'] > 0 && ! ($withOrder && $material['from_order'])));
         $merged = self::merge($registered);
+        $returned = array_filter($merged, static fn (array $material): bool => $material['quantity_hundredths'] < 0);
+        $merged = array_diff_key($merged, $returned);
         // Registered material replaces what was planned, also when the sales order turns out to deliver all of it.
         $replaced = $merged;
         foreach ($merged as $key => $material) {
@@ -457,6 +513,7 @@ final class WorkOrderInvoicer
             }
         }
         foreach (self::merge($planned) as $key => $material) {
+            $material['quantity_hundredths'] += $returned[$key]['quantity_hundredths'] ?? 0;
             if (isset($merged[$key])) {
                 $merged[$key]['unit_price_cents'] ??= $material['unit_price_cents'];
                 $merged[$key]['vat_rate'] ??= $material['vat_rate'];
@@ -469,19 +526,20 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * The booked hours rounded up to a quarter (else those of the steps) and the other costs.
+     * The booked hours without the Meerwerk hours in them, rounded up to a quarter (else those of the steps), and the other costs.
      *
      * @param  list<WorkOrderHour>  $hours
+     * @param  int  $extraHundredths  Meerwerk hours, billed (or not) on their own line
      * @param  list<string>  $warnings
      * @return list<DraftLine>
      */
-    private function hoursAndCosts(WorkOrder $workOrder, array $hours, array &$warnings): array
+    private function hoursAndCosts(WorkOrder $workOrder, array $hours, int $extraHundredths, array &$warnings): array
     {
         $data = WorkOrderData::clean($workOrder->data);
         $lines = [];
         $minutes = array_sum(array_map(static fn (WorkOrderHour $hour): int => $hour->minutes, $hours));
         $hundredths = $minutes > 0
-            ? (int) (ceil($minutes / 15) * 25)
+            ? max(0, (int) (ceil($minutes / 15) * 25) - $extraHundredths)
             : (int) round(array_sum(array_map(
                 static fn (array $step): float => $step['actual_hours'] ?? $step['hours'],
                 $data['steps'],
@@ -506,16 +564,16 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * Material lines joined per article (else code, else description), quantities added up, the first own price kept.
+     * Material lines joined on their key, quantities added up, the first own price kept.
      *
-     * @param  list<array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int, unit_price_cents: int|null, vat_rate: int|null}&array<string, mixed>>  $materials
+     * @param  list<MaterialRow>  $materials
      * @return array<string, OwnMaterial>
      */
     private static function merge(array $materials): array
     {
         $merged = [];
         foreach ($materials as $material) {
-            $key = mb_strtoupper($material['code'] !== '' ? $material['code'] : ($material['article_id'] ?? $material['description']));
+            $key = $material['key'];
             $merged[$key] ??= ['article_id' => $material['article_id'], 'code' => $material['code'], 'description' => $material['description'], 'unit' => $material['unit'], 'quantity_hundredths' => 0, 'unit_price_cents' => null, 'vat_rate' => null];
             $merged[$key]['quantity_hundredths'] += $material['quantity_hundredths'];
             $merged[$key]['unit_price_cents'] ??= $material['unit_price_cents'];

@@ -79,7 +79,8 @@ final class ArchiveKind
     }
 
     /**
-     * The rows that may go to the archive: a quote that is closed, a work order that is done or cancelled, a customer
+     * The rows that may go to the archive: a quote that is closed, a work order that is done (and has its
+     * material booked off) or cancelled, a customer
      * without a login or anonymisation. A plan can always go.
      *
      * @return Builder<covariant Model>
@@ -90,13 +91,24 @@ final class ArchiveKind
 
         return match ($kind) {
             self::QUOTES => $query->whereIn('status', [Quote::ACCEPTED, Quote::REJECTED]),
-            self::WORK_ORDERS => $query->whereIn('status', [WorkOrder::DONE, WorkOrder::CANCELLED]),
+            self::WORK_ORDERS => WorkOrder::query()->whereNull('deleted_at')->archivable(),
             self::CUSTOMERS => $query->whereNull('user_id')->whereNull('anonymized_at'),
             // An open final invoice stays visible (debtors, reminders, Visma); a new web order still holds stock.
             self::INVOICES => $query->where(static fn (Builder $open) => $open->where('status', '!=', Invoice::FINAL)->orWhereNotNull('credited_at')),
             self::WEB_ORDERS => WebOrder::query()->whereNull('archived_at')->finished(),
             default => $query,
         };
+    }
+
+    /**
+     * The rows that are finished but may not go to the archive yet, because something still has to be done with them: work orders
+     * whose material is not booked off. Null for a kind without such rows.
+     *
+     * @return Builder<covariant Model>|null
+     */
+    public static function heldBack(string $kind): ?Builder
+    {
+        return $kind === self::WORK_ORDERS ? WorkOrder::query()->whereNull('deleted_at')->heldBack() : null;
     }
 
     /**

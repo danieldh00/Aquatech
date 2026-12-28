@@ -704,6 +704,82 @@ final class WorkOrderMaterialFlowTest extends TestCase
         $this->assertSame(0, DB::table('invoices')->where('customer_name', 'Jan Tuin')->count());
     }
 
+    public function test_an_article_with_a_new_number_is_billed_once(): void
+    {
+        $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Koppen', 'data' => ['materials' => [$this->planned(400)]]])->assertCreated());
+        $this->postJson('/api/articles/'.$this->article->id.'/change-code', ['code' => 'KOP-25N'])->assertOk();
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => 400])->assertCreated();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+
+        $this->assertSame(['KOP-25N' => 400], DB::table('invoice_lines')->pluck('quantity_hundredths', 'code')->all());
+    }
+
+    public function test_only_a_return_is_taken_off_the_planned_material(): void
+    {
+        $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Koppen', 'data' => ['materials' => [$this->planned(400)]]])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => -100])->assertCreated();
+        $this->assertReserved(3.0);
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('lines.0.planned_hundredths', 400)->assertJsonPath('lines.0.actual_hundredths', 300);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame([300], DB::table('invoice_lines')->pluck('quantity_hundredths')->all());
+        $this->finalize($id, 0)->assertOk();
+        $this->assertSame(7.0, $this->onHand());
+
+        // More back than planned is nothing used, never less than nothing.
+        $other = $this->idOf($this->postJson('/api/workorders', ['title' => 'Koppen', 'data' => ['materials' => [$this->planned(100)]]])->assertCreated());
+        $this->postJson('/api/workorders/'.$other.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => -200])->assertCreated();
+        $this->getJson('/api/workorders/'.$other.'/costing')->assertOk()->assertJsonPath('lines.0.actual_hundredths', 0);
+        $this->assertReserved(0.0);
+    }
+
+    public function test_the_screen_says_what_was_booked_after_the_draft_invoice(): void
+    {
+        $this->travelTo('2026-01-05 12:00:00');
+        $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->getJson('/api/workorders/'.$id)->assertOk()->assertJsonPath('invoices.0.status', 'concept')->assertJsonPath('invoices.0.later', null);
+
+        $this->travel(1)->hours();
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 240])->assertCreated();
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $this->article->id, 'quantity_hundredths' => 100])->assertCreated();
+        $this->postJson('/api/workorders/'.$id.'/extras', ['kind' => 'uren', 'quantity_hundredths' => 200, 'description' => 'Extra sleuf'])->assertCreated();
+        $invoice = $this->textOf($this->getJson('/api/workorders/'.$id)->assertOk()
+            ->assertJsonPath('invoices.0.later', ['hours_hundredths' => 400, 'materials' => 1, 'extra_hours_hundredths' => 200])->json('invoices.0.id'));
+        // The draft itself never changes silently.
+        $this->assertSame([100], DB::table('invoice_lines')->pluck('quantity_hundredths')->all());
+
+        // Deleted and made again it holds everything.
+        $this->deleteJson('/api/invoices/'.$invoice)->assertSuccessful();
+        $this->travel(1)->hours();
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
+        $this->getJson('/api/workorders/'.$id)->assertOk()->assertJsonCount(1, 'invoices')->assertJsonPath('invoices.0.later', null);
+    }
+
+    public function test_a_finished_work_order_stays_out_of_the_archive_until_its_material_is_booked_off(): void
+    {
+        $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Koppen', 'data' => ['materials' => [$this->planned(400)]]])->assertCreated());
+        $without = $this->idOf($this->postJson('/api/workorders', ['title' => 'Zonder materiaal'])->assertCreated());
+        foreach ([$id, $without] as $each) {
+            $this->putJson('/api/workorders/'.$each, ['status' => 'gereed'])->assertOk();
+        }
+        $this->postJson('/api/workorders/archive', ['ids' => [$id]])->assertOk()->assertExactJson(['changed' => 0, 'skipped' => 1, 'held_back' => 1]);
+        $this->postJson('/api/admin/archive/preview', ['kinds' => ['werkorders', 'plannen']])->assertOk()->assertJsonPath('total', 1)->assertJsonPath('kinds.0.held_back', 1)->assertJsonPath('kinds.1.held_back', 0);
+        $this->postJson('/api/admin/archive/apply', ['kinds' => ['werkorders']])->assertOk()->assertJsonPath('total', 1)->assertJsonPath('kinds.0.held_back', 1);
+        $this->assertSame([$without], WorkOrder::query()->whereNotNull('archived_at')->pluck('id')->all());
+
+        $this->finalize($id, 0)->assertOk();
+        $this->postJson('/api/workorders/archive', ['ids' => [$id]])->assertOk()->assertExactJson(['changed' => 1, 'skipped' => 0, 'held_back' => 0]);
+    }
+
+    public function test_a_work_order_from_before_the_posts_can_be_invoiced(): void
+    {
+        $id = $this->idOf($this->postJson('/api/workorders', ['title' => 'Oud', 'data' => ['steps' => [['title' => 'Werk', 'hours' => 2]]]])->assertCreated());
+        DB::table('work_orders')->where('id', $id)->update(['data' => DB::raw("(data::jsonb - 'posts')::text::json")]);
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
+        $this->assertSame(12000, $this->invoiced($id));
+    }
+
     private function order(int $quantity): string
     {
         $customer = $this->customer('particulier', ['name' => 'Jan Tuin', 'email' => Str::random(8).'@example.nl', 'phone' => '0612345678', 'address' => "Dorpsstraat 1\n8071AA Nunspeet"])->id;

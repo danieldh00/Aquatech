@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $tenant_id
  * @property string $web_order_id
  * @property string|null $web_return_id
+ * @property string|null $uncounted_reason why the payment never counted for the order; null = it did count
  * @property string $provider_payment_id
  * @property string|null $provider_refund_id
  * @property int $amount_cents

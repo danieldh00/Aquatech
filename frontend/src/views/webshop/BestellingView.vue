@@ -43,6 +43,7 @@ import { can, moduleOn } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
+import OrderDropRest from './OrderDropRest.vue'
 import OrderEditBlock from './OrderEditBlock.vue'
 import OrderPrepayment from './OrderPrepayment.vue'
 import OrderReturnEntry from './OrderReturnEntry.vue'
@@ -81,8 +82,16 @@ const canRefund = computed(
 const canCancel = computed(() => can('verkooporders.volledig') && order.value !== null && order.value.status === 'nieuw'
   // What was delivered must stay returnable: an order that was shipped in part is not cancelled any more.
   && (pick.value?.shipments.length ?? 0) === 0
-  // Paid by the deposit of its quote alone: nothing to pay back. The API decides, so the button follows the same rule.
-  && (order.value.pay_status !== 'betaald' || detail.value?.prepayment?.covered === true))
+  // Paid by the deposit of its quote alone, or paid back completely: nothing left to pay back. The API decides, so the
+  // button follows the same rule.
+  && (order.value.pay_status !== 'betaald' || detail.value?.prepayment?.covered === true || refunds.value?.paid_back === 'terugbetaald'))
+/** Paid back, but the money is still on its way: cancelling comes right after that. */
+const cancelWaits = computed(() => can('verkooporders.volledig') && order.value?.status === 'nieuw' && order.value.pay_status === 'betaald'
+  && refunds.value?.paid_back === 'onderweg' && (pick.value?.shipments.length ?? 0) === 0)
+/** What happened with the order just now, shown above the cards. */
+const notice = ref<string | null>(null)
+/** The invoice a credit note for a refund without a return is made on. */
+const creditableInvoice = computed(() => invoices.value.find((invoice) => invoice.status !== 'concept' && (invoice.credited_at ?? null) === null))
 
 // A work order for the installation of this order (ADR 0170): it takes the material over; one per order, a cancelled one
 // does not count (Melding: TAK-0404).
@@ -117,19 +126,25 @@ async function loadRefunds(id: string): Promise<void> {
   try {
     refunds.value = await fetchOrderRefunds(id)
   } catch {
-    refunds.value = null
+    // What was loaded before stays on the screen; `load` starts empty.
   }
 }
 
-// The invoice of the order: shown when there is one, made by hand when the order is paid or shipped and has none.
+// The invoices of the order; made by hand when the order is paid or shipped and has none, or when a delivery has none.
 const invoices = ref<OrderInvoice[]>([])
+const missingInvoices = ref(0)
+const canInvoice = computed(() => can('facturen.bewerken') && order.value !== null && order.value.status !== 'geannuleerd' && order.value.status !== 'werkorder'
+  && (missingInvoices.value > 0 || (invoices.value.length === 0 && (order.value.paid_at !== null || order.value.status === 'verzonden'))))
 const invoiceMaking = useSubmit()
 
 async function loadInvoice(id: string): Promise<void> {
   invoices.value = []
+  missingInvoices.value = 0
   if (!can('facturen.inzien')) return
   try {
-    invoices.value = await fetchOrderInvoices(id)
+    const found = await fetchOrderInvoices(id)
+    invoices.value = found.invoices
+    missingInvoices.value = found.missing
   } catch {
     invoices.value = []
   }
@@ -140,7 +155,8 @@ async function makeInvoice(): Promise<void> {
   if (current === null) return
   await invoiceMaking.run(async () => {
     const made = await makeOrderInvoice(current.id)
-    invoices.value = made === null ? [] : [made]
+    invoices.value = made.invoices
+    missingInvoices.value = made.missing
   })
 }
 
@@ -164,6 +180,7 @@ async function load(id: string): Promise<void> {
 watch(
   () => route.params.id,
   (id) => {
+    notice.value = null
     if (typeof id === 'string') void load(id)
   },
   { immediate: true },
@@ -195,7 +212,14 @@ async function confirmCancel(): Promise<void> {
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
   // A cancelled order has nothing left to ship and its open invoices are credited: both cards follow without a reload.
-  await Promise.all([loadPick(current.id), loadInvoice(current.id)])
+  await Promise.all([loadPick(current.id), loadInvoice(current.id), loadRefunds(current.id)])
+}
+
+async function restDropped(message: string): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  await load(current.id)
+  notice.value = message
 }
 
 // The VAT number the customer gave, checked at VIES; checking again never changes the VAT of the order.
@@ -225,8 +249,11 @@ async function togglePartial(allow: boolean, box: HTMLInputElement): Promise<voi
   const ok = await partial.run(async () => {
     result.order = await setAllowPartial(current.id, allow)
   })
-  if (ok && result.order !== null) detail.value = { ...detail.value, order: result.order }
-  else box.checked = current.allow_partial
+  if (ok && result.order !== null) {
+    detail.value = { ...detail.value, order: result.order }
+    // The ship form next to it follows the same choice.
+    if (pick.value !== null) pick.value = { ...pick.value, allow_partial: result.order.allow_partial }
+  } else box.checked = current.allow_partial
 }
 
 // Shipments: what has gone out with its tracking code, and shipping everything that can be delivered now.
@@ -296,11 +323,20 @@ const refundAmount = ref('')
 const refundNote = ref('')
 const refundError = ref<string | null>(null)
 const refunding = useSubmit()
+/** One key per opened window: pressing again after a lost answer never pays back twice (Melding: TAK-0529). */
+let refundKey = ''
+/** The refunds that were there when the window opened. */
+let refundsBefore = new Set<string>()
+/** Refunds that did arrive although their answer got lost. */
+const refundsArrived = computed(() => (refundOpen.value ? (refunds.value?.refunds ?? []).filter((refund) => !refundsBefore.has(refund.id)) : []))
 
 function openRefund(): void {
   refundAmount.value = ''
   refundNote.value = ''
   refundError.value = null
+  refundKey = crypto.randomUUID()
+  refundsBefore = new Set((refunds.value?.refunds ?? []).map((refund) => refund.id))
+  refunding.error.value = null
   refundOpen.value = true
 }
 
@@ -317,9 +353,8 @@ async function confirmRefund(): Promise<void> {
     refundError.value = `Er kan hoogstens ${formatCents(refunds.value.refundable_cents)} worden terugbetaald.`
     return
   }
-  const ok = await refunding.run(() => refundOrder(current.id, { amount_cents: cents, note: refundNote.value.trim() }))
-  if (!ok) return
-  refundOpen.value = false
+  const ok = await refunding.run(() => refundOrder(current.id, { amount_cents: cents, note: refundNote.value.trim() }, refundKey))
+  if (ok) refundOpen.value = false
   await loadRefunds(current.id)
 }
 </script>
@@ -367,6 +402,12 @@ async function confirmRefund(): Promise<void> {
     v-if="order"
     class="wo-stack"
   >
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
     <div class="wo-cards">
       <UiCard title="Klant">
         <p class="wo-strong">
@@ -535,7 +576,13 @@ async function confirmRefund(): Promise<void> {
             Openstaand: {{ formatCents(openInvoiceCents(invoices)) }}
           </li>
         </ul>
-        <template v-else-if="can('facturen.bewerken') && order.status !== 'geannuleerd' && order.status !== 'werkorder' && (order.paid_at || order.status === 'verzonden')">
+        <template v-if="canInvoice">
+          <p
+            v-if="missingInvoices > 0"
+            class="wo-muted"
+          >
+            {{ missingInvoices === 1 ? 'Eén levering heeft' : `${String(missingInvoices)} leveringen hebben` }} nog geen factuur.
+          </p>
           <UiButton
             :busy="invoiceMaking.busy.value"
             @click="makeInvoice"
@@ -580,6 +627,18 @@ async function confirmRefund(): Promise<void> {
         >
           Annuleren
         </UiButton>
+        <p
+          v-else-if="cancelWaits"
+          class="wo-muted"
+        >
+          De terugbetaling is nog onderweg. Annuleren kan zodra de status Terugbetaald is.
+        </p>
+        <OrderDropRest
+          v-if="pick"
+          :order="order"
+          :pick="pick"
+          @dropped="restDropped"
+        />
       </UiCard>
     </div>
 
@@ -777,6 +836,18 @@ async function confirmRefund(): Promise<void> {
       >
         Nog niets terugbetaald.
       </p>
+      <UiAlert
+        v-if="refunds.uncredited_cents > 0 && order.status !== 'geannuleerd'"
+        tone="warning"
+      >
+        {{ formatCents(refunds.uncredited_cents) }} is terugbetaald, maar staat nog niet op een definitieve creditfactuur.
+        <template v-if="creditableInvoice && can('facturen.inzien')">
+          Maak die op
+          <RouterLink :to="{ name: 'invoice', params: { id: creditableInvoice.id } }">
+            factuur {{ creditableInvoice.number }}
+          </RouterLink> met Creditfactuur, en zet daarop alleen het terugbetaalde bedrag met het juiste btw-tarief.
+        </template>
+      </UiAlert>
       <p
         v-if="canRefund"
         class="wo-muted"
@@ -896,6 +967,12 @@ async function confirmRefund(): Promise<void> {
         />
       </UiField>
     </UiFormGrid>
+    <UiAlert
+      v-if="refundsArrived.length > 0"
+      tone="warning"
+    >
+      Let op: er is net {{ formatCents(refundsArrived.reduce((sum, refund) => sum + refund.amount_cents, 0)) }} terugbetaald ({{ refundStatusLabel(refundsArrived[0]?.status ?? 'aangevraagd') }}). Sluit dit venster als dat deze terugbetaling was.
+    </UiAlert>
     <UiAlert
       v-if="refundError || refunding.error.value"
       tone="error"

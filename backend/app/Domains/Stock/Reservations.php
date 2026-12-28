@@ -64,4 +64,24 @@ final class Reservations
 
         return $totals;
     }
+
+    /**
+     * What several owners reserve, per owner and article, in ten-thousandths.
+     *
+     * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn
+     * @param  list<string>  $ownerIds
+     * @return array<string, array<string, int>>
+     */
+    public function perOwner(string $ownerColumn, array $ownerIds): array
+    {
+        $totals = [];
+        foreach (array_chunk($ownerIds, 1000) as $chunk) {
+            foreach (StockReservation::query()->whereIn($ownerColumn, $chunk)->get([$ownerColumn, 'article_id', 'quantity']) as $reservation) {
+                $ownerId = (string) $reservation->{$ownerColumn};
+                $totals[$ownerId][$reservation->article_id] = ($totals[$ownerId][$reservation->article_id] ?? 0) + Quantity::parse($reservation->quantity);
+            }
+        }
+
+        return $totals;
+    }
 }

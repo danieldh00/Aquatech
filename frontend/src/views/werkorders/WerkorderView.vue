@@ -32,6 +32,7 @@ import WorkOrderSaveBar from './WorkOrderSaveBar.vue'
 import WorkOrderTextCard from './WorkOrderTextCard.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
+import { bookedLater } from './next-step'
 import WorkOrderDialogs from './WorkOrderDialogs.vue'
 import { useWorkOrderEditor, WORK_ORDER_EDITOR } from './useWorkOrderEditor'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
@@ -64,7 +65,8 @@ const reportSummary = computed(() => [
   reportForm.completedOn === '' ? '' : `Opgeleverd op ${workOrderDate(reportForm.completedOn)}`,
   reportForm.signedBy.trim() === '' ? 'nog niet afgetekend' : `afgetekend door ${reportForm.signedBy.trim()}`,
 ].filter((part) => part !== '').join(', ').replace(/^./, (first) => first.toUpperCase()))
-const invoiceSummary = computed(() => (workOrder.value?.invoices ?? []).map((invoice) => invoice.number ?? 'Concept').join(', ') || 'Nog geen factuur')
+const laterTexts = computed(() => (workOrder.value?.invoices ?? []).flatMap((invoice) => bookedLater(invoice)))
+const invoiceSummary = computed(() => ((workOrder.value?.invoices ?? []).map((invoice) => invoice.number ?? 'Concept').join(', ') || 'Nog geen factuur') + (laterTexts.value.length > 0 ? ' · controleer de uren en het materiaal' : ''))
 </script>
 
 <template>
@@ -472,6 +474,13 @@ const invoiceSummary = computed(() => (workOrder.value?.invoices ?? []).map((inv
                 <span class="wo-sub">{{ formatCents(invoice.total_cents) }}<template v-if="invoice.credited"> · gecrediteerd</template></span>
               </li>
             </ul>
+            <UiAlert
+              v-for="text in laterTexts"
+              :key="text"
+              tone="warning"
+            >
+              {{ text }}
+            </UiAlert>
             <UiAlert
               v-if="invoicing.error.value"
               tone="error"

@@ -353,7 +353,7 @@ final class ShopAccountsTest extends TestCase
 
     public function test_on_a_paid_order_a_customer_can_only_add_or_raise_a_quantity_and_the_difference_is_priced_today(): void
     {
-        $this->shopArticle('SPR-1', 1000);
+        $this->shopArticle('SPR-1', 1000, ['weight_grams' => 100]);
         $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
         $this->assertIsString($session);
         $order = [
