@@ -8,6 +8,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { RouterLink } from 'vue-router'
 import { quoteDate, quoteMoment, statusTone } from '@/api/quotes'
 import { formatCents } from '@/utils/money'
@@ -37,7 +38,7 @@ const DocumentChain = defineAsyncComponent(() => import('@/components/sales/Docu
 /** One quote (ADR 0070); the state lives in useQuoteEditor, the big blocks are their own components. */
 const editor = useQuoteEditor()
 provide(QUOTE_EDITOR, editor)
-const { STATUS_NAMES, acting, archive, canInvoice, chooseStatus, copy, copyLink, deleteOpen, excel, form, formatBp, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
+const { STATUS_NAMES, acting, archive, canInvoice, changedElsewhere, chooseStatus, copy, copyLink, deleteOpen, excel, form, formatBp, guard, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, reload, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
 const { customerView, isInstallation, result: installationResult } = editor.installation
 </script>
 
@@ -143,6 +144,12 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
       tone="error"
     >
       {{ saving.error.value }}
+      <UiButton
+        v-if="changedElsewhere"
+        @click="reload"
+      >
+        Opnieuw laden
+      </UiButton>
     </UiAlert>
     <UiAlert
       v-if="acting.error.value"
@@ -489,4 +496,10 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
   </div>
 
   <QuoteDialogs />
+
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>

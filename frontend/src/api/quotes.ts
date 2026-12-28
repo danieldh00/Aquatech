@@ -153,6 +153,8 @@ export const quoteSchema = z.extend(summarySchema, {
   /** Whether this kind of quote has general terms (PDF); without them the send dialog warns. */
   terms_file_set: z._default(z.boolean(), true),
   locked: z.boolean(),
+  /** Fingerprint of the content as it was read; goes back with a save, so another person's changes are not overwritten. */
+  draft_version: z.optional(z.string()),
   invoices: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: sensitiveNumber(), deposit: z.boolean(), instalment: z._default(z.boolean(), false) })),
   can_invoice: z.boolean(),
   can_deposit_invoice: z.boolean(),
@@ -366,8 +368,9 @@ export function createQuote(draft: Draft, client: ApiClient = api, idempotencyKe
   return client.request(base, { method: 'POST', body: draft, schema: quoteSchema, headers })
 }
 
-export function updateQuote(id: string, draft: Draft, client: ApiClient = api): Promise<Quote> {
-  return client.request(one(id), { method: 'PUT', body: draft, schema: quoteSchema })
+/** Saves a quote; one that somebody else changed after `version` was read gives a 409 `changed_elsewhere`. */
+export function updateQuote(id: string, draft: Draft, version?: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(one(id), { method: 'PUT', body: { ...draft, draft_version: version }, schema: quoteSchema })
 }
 
 /** Deleting an accepted quote needs its number as confirmation (409 `confirm_required` otherwise). */

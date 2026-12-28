@@ -52,6 +52,20 @@ describe('Rapportage', () => {
     expect(wrapper.get('tbody tr').text()).toContain('SPR-1')
   })
 
+  it('leaves out the series and lists of amounts the user may not see', async () => {
+    const hide = (row: object) => Object.fromEntries(Object.entries(row).filter(([key]) => !['cost_cents', 'profit_cents', 'margin_pct'].includes(key)))
+    const hidden = { ...report, totals: hide(report.totals), series: report.series.map(hide), items: report.items.map(hide), categories: report.categories.map(hide) }
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 13) })
+    stubFetch({ 'GET /api/webshop/report?from=2026-01-01&to=2026-12-13': [200, hidden] })
+    const wrapper = await mountView()
+    await flushPromises()
+    expect(wrapper.findAll('rect').map((rect) => rect.classes().join(' '))).toEqual(['wr-bar wr-bar--revenue'])
+    expect(wrapper.html()).not.toContain('NaN')
+    expect(wrapper.get('.wr-legend').text()).toBe('Omzet')
+    expect(wrapper.text()).toContain('Omzet per maand')
+    expect(wrapper.text()).not.toContain('meeste brutowinst')
+  })
+
   it('computes the period presets', () => {
     const today = new Date(2026, 11, 13)
     expect(presetRange('month', today)).toEqual({ from: '2026-12-01', to: '2026-12-13' })

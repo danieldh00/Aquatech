@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\OpenAmount;
 use App\Domains\Invoices\Reminders\InvoiceReminder;
 use App\Domains\Invoices\Reminders\PaymentReminderSettings;
 use App\Domains\Invoices\Visma\VismaInvoice;
@@ -31,7 +32,7 @@ final class ListInvoicesController
         }
         $status = $request->filter('status');
         if ($status === 'open' || $status === 'te_laat') {
-            $query->where('status', Invoice::FINAL)->where('kind', Invoice::INVOICE)->whereNull('credited_at');
+            $query->where('status', Invoice::FINAL)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->whereRaw(OpenAmount::SQL.' <> 0');
             if ($status === 'te_laat') {
                 $query->where('due_date', '<', CarbonImmutable::now('Europe/Amsterdam')->toDateString());
             }
@@ -52,7 +53,7 @@ final class ListInvoicesController
 
         DocumentKind::filter($query, 'invoices', $request->filter('sales_kind'));
 
-        $open = (clone $query)->where('status', Invoice::FINAL)->sum('total_cents');
+        $open = (clone $query)->where('status', Invoice::FINAL)->selectRaw('COALESCE(SUM('.OpenAmount::SQL.'), 0) AS cents')->toBase()->value('cents');
         DocumentKind::select($query->select(Invoice::LIST_COLUMNS), 'invoices');
         $column = $request->sortColumn();
         if ($column === null) {
@@ -89,13 +90,13 @@ final class ListInvoicesController
             'total' => $page->total(),
             'page' => $page->currentPage(),
             'per_page' => $page->perPage(),
-            'open_cents' => (int) $open,
+            'open_cents' => is_numeric($open) ? (int) $open : 0,
             'stats' => $this->stats(),
         ]);
     }
 
     /**
-     * The four figures above the overview, over all invoices: open (final), past the due date, invoiced this month
+     * The four figures above the overview, over all invoices: open (OpenAmount), past the due date, invoiced this month
      * (excluding VAT, drafts excluded) and the number of drafts.
      *
      * @return array{open_cents: int, open_count: int, overdue_cents: int, overdue_count: int, month_excl_cents: int, draft_count: int}
@@ -105,17 +106,15 @@ final class ListInvoicesController
         $today = CarbonImmutable::now('Europe/Amsterdam');
         $row = Invoice::query()
             ->selectRaw(
-                'COALESCE(SUM(total_cents) FILTER (WHERE status = ?), 0) AS open_cents, '
-                .'COUNT(*) FILTER (WHERE status = ? AND kind = ? AND credited_at IS NULL) AS open_count, '
-                .'COALESCE(SUM(total_cents) FILTER (WHERE status = ? AND kind = ? AND credited_at IS NULL AND due_date < ?), 0) AS overdue_cents, '
-                .'COUNT(*) FILTER (WHERE status = ? AND kind = ? AND credited_at IS NULL AND due_date < ?) AS overdue_count, '
+                'COALESCE(SUM('.OpenAmount::SQL.'), 0) AS open_cents, '
+                .'COUNT(*) FILTER (WHERE '.OpenAmount::SQL.' <> 0) AS open_count, '
+                .'COALESCE(SUM('.OpenAmount::SQL.') FILTER (WHERE due_date < ?), 0) AS overdue_cents, '
+                .'COUNT(*) FILTER (WHERE '.OpenAmount::SQL.' <> 0 AND due_date < ?) AS overdue_count, '
                 .'COALESCE(SUM(excl_cents) FILTER (WHERE status != ? AND invoice_date BETWEEN ? AND ?), 0) AS month_excl_cents, '
                 .'COUNT(*) FILTER (WHERE status = ?) AS draft_count',
                 [
-                    Invoice::FINAL,
-                    Invoice::FINAL, Invoice::INVOICE,
-                    Invoice::FINAL, Invoice::INVOICE, $today->toDateString(),
-                    Invoice::FINAL, Invoice::INVOICE, $today->toDateString(),
+                    $today->toDateString(),
+                    $today->toDateString(),
                     Invoice::DRAFT, $today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString(),
                     Invoice::DRAFT,
                 ],

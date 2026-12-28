@@ -3,13 +3,14 @@
 namespace App\Domains\Klanten\Http;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\OpenAmount;
 use App\Domains\Klanten\Debtor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 /**
  * The debtors, highest number first, searched on name, e-mail address or exact debtor number. With, per debtor, the number of invoices,
- * the open amount (final invoices) and the date of the latest invoice, read in one query for the page.
+ * the open amount (OpenAmount) and the date of the latest invoice, read in one query for the page.
  */
 final class ListDebtorsController
 {
@@ -59,7 +60,7 @@ final class ListDebtorsController
     }
 
     /**
-     * Per debtor id the number of invoices, the open amount (final invoices) and the date of the latest invoice, in one query.
+     * Per debtor id the number of invoices, the open amount (OpenAmount) and the date of the latest invoice, in one query.
      *
      * @param  list<string>  $ids
      * @return array<string, array{invoice_count: int, open_cents: int, last_invoice: string|null}>
@@ -73,7 +74,7 @@ final class ListDebtorsController
         $rows = Invoice::query()
             ->whereIn('debtor_id', $ids)
             ->groupBy('debtor_id')
-            ->selectRaw('debtor_id, count(*) as invoice_count, coalesce(sum(case when status = ? then total_cents else 0 end), 0) as open_cents, max(invoice_date) as last_date', [Invoice::FINAL])
+            ->selectRaw('debtor_id, count(*) as invoice_count, coalesce(sum('.OpenAmount::SQL.'), 0) as open_cents, max(invoice_date) as last_date')
             ->toBase()
             ->get();
         foreach ($rows as $row) {

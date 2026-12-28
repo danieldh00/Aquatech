@@ -45,6 +45,12 @@ final class WebOrderInvoiceDocuments implements OrderInvoices
             ->whereNotNull('web_order_change_id')->where('status', '!=', Invoice::PAID)->exists();
     }
 
+    public function supplementedChanges(string $orderId): array
+    {
+        return array_values(array_filter(Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_change_id')
+            ->pluck('web_order_change_id')->all(), is_string(...)));
+    }
+
     private function finalInvoice(string $orderId): ?Invoice
     {
         return Invoice::query()->select(['id', 'number', 'status', 'invoice_date', 'total_cents'])

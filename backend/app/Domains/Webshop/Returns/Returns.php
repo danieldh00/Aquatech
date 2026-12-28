@@ -5,10 +5,12 @@ namespace App\Domains\Webshop\Returns;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Orderpick\Shipments;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\Orders\OrderInvoices;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,6 +35,7 @@ final class Returns
         private readonly ReturnMails $mails,
         private readonly OrderReceipt $receipt,
         private readonly ReturnOptions $options,
+        private readonly OrderInvoices $invoices,
     ) {}
 
     /**
@@ -334,8 +337,9 @@ final class Returns
     }
 
     /**
-     * What a completed return would refund: the approved pieces at their price incl. VAT, plus the shipping costs when
-     * a private customer sends the whole order back. Never more than the online payment still holds.
+     * What a completed return would refund: the approved pieces at their price incl. VAT, less their share of a discount
+     * line of the order, plus the shipping costs when a private customer sends the whole order back. What was added later on
+     * an invoice of its own was not in the online payment, so it is left out. Never more than that payment still holds.
      */
     public function suggestedRefund(WebReturn $return, WebOrder $order): int
     {
@@ -343,31 +347,50 @@ final class Returns
         if ($refundable === 0 || ! in_array($return->status, [WebReturn::REQUESTED, WebReturn::APPROVED], true)) {
             return 0;
         }
-        $orderLines = WebOrderLine::query()->select(['id', 'qty', 'line_incl_cents'])->where('web_order_id', $order->id)->get()->keyBy('id');
-        $cents = 0;
+        $separate = $this->invoices->supplementedChanges($order->id);
+        $before = $this->piecesBack($return);
+        $after = $before;
         foreach ($return->lines as $line) {
-            $orderLine = $orderLines->get($line->web_order_line_id);
-            if ($orderLine !== null && $orderLine->qty > 0) {
-                $cents += intdiv($orderLine->line_incl_cents * $line->qty + intdiv($orderLine->qty, 2), $orderLine->qty);
+            $after[$line->web_order_line_id] = ($after[$line->web_order_line_id] ?? 0) + $line->qty;
+        }
+        // Per VAT rate, excl. or incl. VAT as the order is priced: what was sold, what was back before this return and what is back after it.
+        $sold = $was = $is = $discount = [];
+        $everything = true;
+        foreach (WebOrderLine::query()->select(['id', 'qty', 'vat_rate', 'line_excl_cents', 'line_incl_cents', 'added_by_change_id'])->where('web_order_id', $order->id)->get() as $orderLine) {
+            $amount = $order->prices_excl ? $orderLine->line_excl_cents : $orderLine->line_incl_cents;
+            $rate = $order->vat_shifted ? 0 : $orderLine->vat_rate;
+            if ($amount < 0) {
+                $discount[$rate] = ($discount[$rate] ?? 0) - $amount;
+
+                continue;
             }
+            $everything = $everything && ($after[$orderLine->id] ?? 0) >= $orderLine->qty;
+            if ($orderLine->qty < 1 || in_array($orderLine->added_by_change_id, $separate, true)) {
+                continue;
+            }
+            $sold[$rate] = ($sold[$rate] ?? 0) + $amount;
+            $was[$rate] = ($was[$rate] ?? 0) + Money::mulDiv($amount, $before[$orderLine->id] ?? 0, $orderLine->qty);
+            $is[$rate] = ($is[$rate] ?? 0) + Money::mulDiv($amount, $after[$orderLine->id] ?? 0, $orderLine->qty);
         }
-        $ordered = [];
-        foreach ($orderLines as $orderLine) {
-            $ordered[$orderLine->id] = $orderLine->qty;
+        $cents = 0;
+        foreach ($sold as $rate => $total) {
+            $net = static fn (int $back): int => $total < 1 ? 0 : $back - Money::mulDiv($discount[$rate] ?? 0, $back, $total);
+            $paid = static fn (int $amount): int => $order->prices_excl ? Money::incl($amount, $rate) : $amount;
+            $cents += $paid($net($is[$rate] ?? 0)) - $paid($net($was[$rate] ?? 0));
         }
-        if ($order->customer_group !== Buyer::BUSINESS && $this->wholeOrderBack($return, $ordered)) {
+        if ($order->customer_group !== Buyer::BUSINESS && $everything) {
             $cents += $order->shipping_excl_cents + $order->shipping_vat_cents;
         }
 
-        return min($cents, $refundable);
+        return max(0, min($cents, $refundable));
     }
 
     /**
-     * True when this return, with the approved and completed returns before it, brings every ordered piece back.
+     * The pieces per order line that the approved and completed returns before this one brought back.
      *
-     * @param  array<string, int>  $ordered  order line id => pieces ordered
+     * @return array<string, int>
      */
-    private function wholeOrderBack(WebReturn $return, array $ordered): bool
+    private function piecesBack(WebReturn $return): array
     {
         $back = [];
         $rows = WebReturnLine::query()->join('web_returns', 'web_returns.id', '=', 'web_return_lines.web_return_id')
@@ -378,16 +401,8 @@ final class Returns
             /** @var object{web_order_line_id: string, qty: int|string} $row */
             $back[$row->web_order_line_id] = ($back[$row->web_order_line_id] ?? 0) + (int) $row->qty;
         }
-        foreach ($return->lines as $line) {
-            $back[$line->web_order_line_id] = ($back[$line->web_order_line_id] ?? 0) + $line->qty;
-        }
-        foreach ($ordered as $lineId => $qty) {
-            if (($back[$lineId] ?? 0) < $qty) {
-                return false;
-            }
-        }
 
-        return true;
+        return $back;
     }
 
     /**

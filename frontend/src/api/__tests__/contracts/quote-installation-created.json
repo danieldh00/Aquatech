@@ -294,5 +294,6 @@
     "invoices": [],
     "can_invoice": false,
     "can_deposit_invoice": false,
+    "draft_version": "0000000000000000000000000000000000000000000000000000000000000000",
     "reverse_charge_allowed": false
 }

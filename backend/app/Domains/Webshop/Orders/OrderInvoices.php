@@ -31,4 +31,11 @@ interface OrderInvoices
      * draft or an open final invoice. Picking of a prepaid order waits for it (TAK-0042).
      */
     public function hasOpenSupplement(string $orderId): bool;
+
+    /**
+     * The changes of the order that have their own additional invoice (final or not): what those added was not in the first payment.
+     *
+     * @return list<string>
+     */
+    public function supplementedChanges(string $orderId): array;
 }

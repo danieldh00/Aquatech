@@ -22,7 +22,7 @@ final class ShowReturnController
         if ($found === null) {
             return new JsonResponse(['message' => __('retouren.return_not_found'), 'code' => 'return_not_found'], 404);
         }
-        $order = WebOrder::query()->select(['id', 'number', 'name', 'email', 'customer_group', 'payment_method', 'pay_status', 'shipping_excl_cents', 'shipping_vat_cents', 'total_incl_cents'])
+        $order = WebOrder::query()->select(['id', 'number', 'name', 'email', 'customer_group', 'payment_method', 'pay_status', 'prices_excl', 'vat_shifted', 'shipping_excl_cents', 'shipping_vat_cents', 'total_incl_cents'])
             ->findOrFail($found->web_order_id);
 
         return new JsonResponse([

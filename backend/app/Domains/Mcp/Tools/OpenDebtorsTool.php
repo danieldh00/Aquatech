@@ -36,7 +36,7 @@ final class OpenDebtorsTool implements McpTool
         return [
             'title' => 'Openstaande debiteuren',
             'description' => 'Wie er nog moet betalen: definitieve, onbetaalde facturen per klant, grootste bedrag eerst, met het bedrag over de vervaldatum. '
-                ."Bedragen incl. btw; creditnota's tellen negatief mee. totaalOpenstaand, totaalTeLaat, aantalDebiteuren en aantalTeLaat gelden altijd voor alle debiteuren; "
+                .'Bedragen incl. btw; van een deels gecrediteerde factuur telt alleen wat nog open staat. totaalOpenstaand, totaalTeLaat, aantalDebiteuren en aantalTeLaat gelden altijd voor alle debiteuren; '
                 .'per debiteur komen hoogstens tien facturen mee (facturenGetoond tegenover aantalFacturen).',
             'inputSchema' => [
                 'type' => 'object',

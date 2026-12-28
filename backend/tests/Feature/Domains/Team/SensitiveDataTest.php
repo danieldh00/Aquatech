@@ -361,7 +361,8 @@ final class SensitiveDataTest extends TestCase
 
     private static function first(string $table): string
     {
-        $id = DB::table($table)->value('id');
+        // The oldest row (the ids follow the time): without an order PostgreSQL may give any row, such as a cancelled order.
+        $id = DB::table($table)->orderBy('id')->value('id');
         self::assertIsString($id, "No test data in $table");
 
         return $id;

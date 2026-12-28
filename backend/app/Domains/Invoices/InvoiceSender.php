@@ -31,6 +31,12 @@ final class InvoiceSender
     /** {betaling} of a credit note and of a paid invoice (old DocText mail.creditSettled / mail.alreadyPaid). */
     private const array SETTLED = ['nl' => 'Het bedrag verrekenen wij met u.', 'en' => 'We will settle the amount with you.'];
 
+    /** {betaling} when nothing is left to pay: credited in full, or covered by the deposit. */
+    private const array NOTHING_LEFT = ['nl' => 'Voor deze factuur hoeft u niets meer te betalen.', 'en' => 'Nothing is left to pay for this invoice.'];
+
+    /** Before {betaling} when part of the invoice was credited. */
+    private const array PARTLY_CREDITED = ['nl' => 'Van deze factuur is {gecrediteerd} gecrediteerd. U hoeft nog {open} te betalen.', 'en' => '{gecrediteerd} of this invoice has been credited. The amount left to pay is {open}.'];
+
     private const array ALREADY_PAID = ['nl' => 'Deze factuur is al voldaan, dank u wel.', 'en' => 'This invoice has already been paid, thank you.'];
 
     public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments, private readonly MailAccount $mail, private readonly InstalmentTexts $instalments) {}
@@ -52,7 +58,8 @@ final class InvoiceSender
         $values = $this->values($invoice);
         $english = $invoice->language === 'en';
         $to = (string) ($invoice->customer['email'] ?? '');
-        $request = $this->instalments->mail(InstalmentTexts::REQUEST, $invoice, $invoice->total_cents, $values);
+        $open = OpenAmount::of($invoice);
+        $request = $this->instalments->mail(InstalmentTexts::REQUEST, $invoice, $open, [...$values, 'bedrag' => self::amount($open, $english ? 'en' : 'nl')]);
         if ($request !== null) {
             return ['to' => $to, ...$request];
         }
@@ -78,10 +85,13 @@ final class InvoiceSender
         $kind = $invoice->isCredit() ? ($english ? 'Credit note' : 'Creditfactuur') : ($english ? 'Invoice' : 'Factuur');
         $dueDate = InvoicePdf::date($invoice->due_date->toDateString(), $language);
         $link = '';
+        $open = OpenAmount::of($invoice);
         if ($invoice->isCredit()) {
             $payment = self::SETTLED[$language];
         } elseif ($invoice->status === Invoice::PAID) {
             $payment = self::ALREADY_PAID[$language];
+        } elseif ($open === 0) {
+            $payment = self::NOTHING_LEFT[$language];
         } else {
             $payment = InvoiceSettings::fill($english ? InvoiceSettings::ENGLISH_PAYMENT_TEXT : $settings['payment_text'], [
                 'dagen' => (string) ($invoice->payment_days ?? $settings['payment_days']),
@@ -89,10 +99,13 @@ final class InvoiceSender
                 'nummer' => $invoice->number ?? '(volgt)',
                 'vervaldatum' => $dueDate,
             ]);
+            if ($open < $invoice->total_cents) {
+                $payment = trim(strtr(self::PARTLY_CREDITED[$language], ['{gecrediteerd}' => self::amount($invoice->total_cents - $open, $language), '{open}' => self::amount($open, $language)])."\n\n".$payment);
+            }
             // An additional invoice of a changed paid order is paid by transfer (EPC-QR on the PDF); a payment link only
             // from the amount in the settings (TAK-0041).
             $threshold = $settings['supplement_pay_link_from_cents'];
-            if ($invoice->status === Invoice::FINAL && ($invoice->web_order_change_id === null || ($threshold !== null && $invoice->total_cents >= $threshold))) {
+            if ($invoice->status === Invoice::FINAL && ($invoice->web_order_change_id === null || ($threshold !== null && $open >= $threshold))) {
                 $link = (string) $this->payments->linkFor($invoice);
             }
             if ($link !== '') {

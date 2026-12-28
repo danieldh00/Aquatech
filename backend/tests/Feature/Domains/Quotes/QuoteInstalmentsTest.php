@@ -4,9 +4,12 @@ namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Invoices\InvoiceSender;
 use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Invoices\Payments\InvoicePayments;
+use App\Domains\Invoices\Pdf\EpcQr;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Invoices\Reminders\InvoiceReminder;
 use App\Domains\Invoices\Reminders\PaymentReminderMail;
@@ -14,7 +17,6 @@ use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Mail\MailTexts;
 use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Quotes\Instalments\InstalmentRound;
-use App\Domains\Quotes\Instalments\InstalmentTexts;
 use App\Domains\Quotes\Instalments\PaymentSchedules;
 use App\Domains\Quotes\Instalments\QuoteInstalment;
 use App\Domains\Quotes\Quote;
@@ -387,6 +389,17 @@ final class QuoteInstalmentsTest extends TestCase
         $this->assertSame(['aanmaning'], InvoiceReminder::query()->pluck('step_key')->all());
     }
 
+    public function test_a_copy_asks_for_a_new_date_instead_of_keeping_the_old_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id([...$this->draft(), 'payment_plan' => $this->plan([4000, 6000], ['akkoord', 'datum'], '2026-04-01')]);
+
+        $copy = $this->postJson("/api/quotes/{$id}/copy")->assertCreated()->assertJsonPath('payment_plan.rows.1.due_on', null)->json('id');
+        $this->assertIsString($copy);
+        $this->postJson("/api/quotes/{$copy}/status", ['status' => 'verzonden'])->assertUnprocessable()->assertJsonPath('code', 'instalment_date_missing');
+        $this->assertSame('2026-04-01', $this->rows($id)[1]->due_on?->toDateString());
+    }
+
     public function test_a_quote_goes_out_only_when_every_instalment_on_a_date_has_one(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -414,19 +427,28 @@ final class QuoteInstalmentsTest extends TestCase
         $this->postJson("/api/quotes/{$id}/status", ['status' => 'akkoord'])->assertOk();
     }
 
-    public function test_a_reminder_names_the_qr_code_only_when_the_invoice_has_one_for_that_amount(): void
+    public function test_mail_and_qr_code_of_a_partly_credited_instalment_ask_what_is_left(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => 'NL91ABNA0417164300', 'email' => 'info@example.nl']);
         $invoice = Invoice::query()->where('quote_id', $this->quote($this->plan([4000, 6000], ['akkoord', 'oplevering'])))->sole();
-        $texts = app(InstalmentTexts::class);
-        $values = app(InvoiceSender::class)->values($invoice);
+        $lifecycle = app(InvoiceLifecycle::class);
+        $credit = $lifecycle->creditPart($invoice, static fn (array $open): array => array_map(static fn (array $entry): int => intdiv($entry['whole'], 2), $open), [], 'Test', null);
+        $this->assertNotNull($credit);
+        $lifecycle->finalize($credit, null);
+        $left = app(InvoicePayments::class)->outstanding($invoice->refresh());
+        $this->assertLessThan($invoice->total_cents, $left);
 
-        $this->assertStringContainsString('QR-code', $texts->mail(InstalmentTexts::REMINDER, $invoice, $invoice->total_cents, $values)['text'] ?? '');
-        // Partly credited: the QR code in the PDF still asks the full amount.
-        $partly = $texts->mail(InstalmentTexts::REMINDER, $invoice, $invoice->total_cents - 100, $values)['text'] ?? '';
-        $this->assertStringContainsString('NL91', $partly);
-        $this->assertStringNotContainsString('QR-code', $partly);
+        $text = app(InvoiceSender::class)->draft($invoice)['text'];
+        $this->assertStringContainsString(InvoiceSender::amount($left, 'nl'), $text);
+        $this->assertStringNotContainsString(InvoiceSender::amount($invoice->total_cents, 'nl'), $text);
+        $this->assertStringContainsString('QR-code', $text);
+        // The code in the PDF is the one for that amount: the same number of dark squares.
+        preg_match_all('/stream\n(.*?)\nendstream/s', app(InvoicePdf::class)->render($invoice), $streams);
+        $dark = array_sum(array_map(static fn (string $stream): int => substr_count((string) @gzuncompress($stream), ' 2.2 2.2 re f'), $streams[1]));
+        $squares = static fn (int $cents): int => array_sum(array_map(static fn (array $row): int => count(array_filter($row)), EpcQr::matrix((string) EpcQr::payload('AquaTech Service', 'NL91ABNA0417164300', '', $cents, (string) $invoice->number))));
+        $this->assertSame($squares($left), $dark);
+        $this->assertNotSame($squares($invoice->total_cents), $dark);
     }
 
     /**

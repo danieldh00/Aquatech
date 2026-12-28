@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Invoices;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\Payments\InvoicePayment;
 use App\Domains\Invoices\Payments\InvoicePaymentGateway;
 use App\Domains\Invoices\Payments\InvoicePayments;
@@ -222,6 +223,12 @@ final class InvoicePaymentsTest extends TestCase
         $this->gateway->pay('tr_test1');
         $this->postJson('/api/portal/invoices/'.$own.'/check')->assertOk()->assertJsonPath('status', 'betaald');
         $this->postJson('/api/portal/invoices/'.$own.'/pay')->assertOk()->assertJsonPath('paid', true);
+
+        // Nothing left to pay after a credit note, while its deposit still has to be given back: no button.
+        DB::table('invoices')->where('id', $own)->update(['status' => 'definitief', 'paid_at' => null, 'paid_via' => null]);
+        $credit = app(InvoiceBook::class)->create(['customer' => ['name' => 'Jan Tuin'], 'lines' => []], ['kind' => Invoice::CREDIT, 'credit_of_id' => $own]);
+        $credit->forceFill(['status' => Invoice::FINAL, 'number' => 'C-TEST', 'number_prefix' => 'C', 'number_year' => 2026, 'number_sequence' => 1, 'total_cents' => -12100])->save();
+        $this->getJson('/api/portal/invoices')->assertOk()->assertJsonPath('invoices.0.outstanding_cents', 0)->assertJsonPath('invoices.0.payable', false);
 
         // An account without a customer card: 404, never an empty list of someone else.
         $this->actingAs(User::factory()->withRole('klant')->create());

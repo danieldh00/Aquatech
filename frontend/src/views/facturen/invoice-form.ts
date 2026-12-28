@@ -22,6 +22,7 @@ export interface InvoiceForm {
   contact: string
   address: string
   email: string
+  phone: string
   vat_number: string
   invoice_date: string
   due_date: string

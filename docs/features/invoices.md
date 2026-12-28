@@ -13,3 +13,8 @@ ADR: 0050, 0052
 - Screen: a line with a price but no description is refused, not dropped; opening an online paid invoice again asks first; leaving with unsaved input asks first (also on a work order).
 - "Btw verlegd" shows on a draft while `reverse_charge_allowed` (approved foreign VAT number of the customer) is true, also after reopening (Melding: TAK-0434). Lines of the draft keep their real rate, so it is back when the choice goes off; `Invoice::vatRateOf` gives 0 where it is read and finalising writes 0 (Melding: TAK-0435).
 - Debtors: two customers with the same name each get their own debtor.
+## Open amount and drafts (Melding: TAK-0523)
+- `OpenAmount` is the one definition of what is still open on an invoice: its total minus its final credit notes, never below zero (an invoice with a negative total keeps that total). List, debtors, KPI's, reminders, mail text, QR code, Mollie, AI connector and its Excel report all use it. A mail about an invoice with nothing left asks for no payment.
+- A draft carries `version` (`InvoiceBook::version`). A save with an older version gives 409 `changed_elsewhere`; the screen offers "Opnieuw laden". So Meerwerk that was added while the draft was open is not lost.
+- "Definitief maken" asks what to do when the invoice date is not today: today (the payment term counts from now) or keep it. The phone number of the customer survives saving.
+- A price correction on a credit note books no stock. An article at the invoiced price is never credited for more pieces than were invoiced, also under another description. A settled deposit can never be credited for more than is left of it.

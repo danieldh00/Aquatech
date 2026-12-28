@@ -3,9 +3,11 @@
 namespace App\Domains\Invoices;
 
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\Orders\OrderInvoices;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnLine;
+use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -15,7 +17,14 @@ use Illuminate\Support\Facades\Log;
  * plus the shipping when a private customer has sent everything back (with earlier returns). One credit note per return
  * and invoice (unique index); running twice changes nothing, and a draft left behind is finalised on the next run.
  *
+ * A discount (a line that lowers the invoice) goes back in proportion to the value of the returned pieces, the last piece
+ * takes the rest of it. What a settled deposit paid goes back to that deposit (InvoiceLifecycle::creditPart).
+ *
  * Reads the return and the order through the models of the domain Webshop, read-only, like WebOrderInvoicer.
+ *
+ * @phpstan-import-type OpenLine from InvoiceLifecycle
+ *
+ * @phpstan-type Wanted array{code: string, price: int, left: int}
  */
 final class WebReturnCreditor
 {
@@ -23,6 +32,7 @@ final class WebReturnCreditor
         private readonly InvoiceBook $book,
         private readonly InvoiceLifecycle $lifecycle,
         private readonly InvoiceSettings $settings,
+        private readonly OrderInvoices $orderInvoices,
     ) {}
 
     /**
@@ -91,12 +101,20 @@ final class WebReturnCreditor
         $private = WebOrder::query()->whereKey($return->web_order_id)->value('customer_group') !== Buyer::BUSINESS;
         $keepsPieces = false;
         $credits = [];
-        foreach ($wanted === [] ? [] : $originals as $row) {
-            $wanted[(string) $row->web_order_change_id] ??= [];
-            $original = $this->book->fresh($row->id);
+        $invoices = $wanted === [] ? [] : array_map(fn (Invoice $row): Invoice => $this->book->fresh($row->id), $originals->all());
+        foreach ($invoices as $index => $original) {
+            $change = (string) $original->web_order_change_id;
+            $wanted[$change] ??= [];
+            // Pieces that are at their own price on an older invoice wait for that one.
+            $later = [];
+            foreach (array_slice($invoices, $index + 1) as $older) {
+                foreach ((string) $older->web_order_change_id === $change ? $older->lines : [] as $line) {
+                    $later[mb_strtoupper((string) $line->code).'|'.$line->unit_price_cents] = true;
+                }
+            }
             $credit = $this->lifecycle->creditPart(
                 $original,
-                $this->picker($wanted[(string) $row->web_order_change_id], $keepsPieces, $private),
+                $this->picker($wanted[$change], $later, $keepsPieces, $private),
                 ['web_return_id' => $return->id],
                 'Creditering van factuur '.$original->number.' voor retour '.$return->number,
                 null,
@@ -105,71 +123,133 @@ final class WebReturnCreditor
                 $credits[] = $credit;
             }
         }
-        $rest = array_keys(array_replace([], ...array_values(array_map(array_filter(...), $wanted))));
+        $rest = [];
+        foreach (array_merge(...array_values($wanted)) as $entry) {
+            if ($entry['left'] > 0) {
+                $rest[] = $entry['code'];
+            }
+        }
         if ($rest !== []) {
-            Log::warning('Retour niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['return' => $return->number, 'codes' => $rest]);
+            Log::warning('Retour niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['return' => $return->number, 'codes' => array_values(array_unique($rest))]);
         }
 
         return $credits;
     }
 
     /**
-     * Per line of the invoice how much to credit: the returned pieces by code, in invoice order. The lines without a code
-     * follow when no piece is left: the deposit settled on this invoice, and the shipping only for a private
-     * customer who keeps nothing of the order at all.
+     * Per line of the invoice how much to credit: the returned pieces by code and price, in invoice order. The office may
+     * have changed the price on a draft invoice, so pieces that are nowhere at their own price go by code alone.
      *
-     * @param  array<string, int>  $wanted  upper-case code => hundredths returned and not credited yet
+     * @param  list<Wanted>  $wanted  what is returned and not credited yet
+     * @param  array<string, true>  $later  `code|price` of the lines on the older invoices, which come next
      * @param  bool  $keepsPieces  whether the customer keeps pieces of the order, over all invoices so far
-     * @return callable(InvoiceLine, int): int
+     * @return callable(list<OpenLine>): list<int>
      */
-    private function picker(array &$wanted, bool &$keepsPieces, bool $private): callable
+    private function picker(array &$wanted, array $later, bool &$keepsPieces, bool $private): callable
     {
-        $piecesLeft = false;
-
-        return function (InvoiceLine $line, int $left) use (&$wanted, &$keepsPieces, &$piecesLeft, $private): int {
-            $code = mb_strtoupper((string) $line->code);
-            if ($code === '') {
-                $shipping = $private && ! $keepsPieces && $line->revenue_group === 'overig';
-
-                return ! $piecesLeft && ($line->is_deposit || $shipping) ? $left : 0;
+        return function (array $open) use (&$wanted, $later, &$keepsPieces, $private): array {
+            /** @var list<OpenLine> $open */
+            $take = array_fill(0, count($open), 0);
+            $isPiece = static fn (InvoiceLine $line): bool => (string) $line->code !== '' && $line->amount_cents >= 0;
+            foreach ([true, false] as $samePrice) {
+                foreach ($wanted as $number => $entry) {
+                    if (! $samePrice && isset($later[$entry['code'].'|'.$entry['price']])) {
+                        continue;
+                    }
+                    foreach ($open as $index => ['line' => $line, 'left' => $left]) {
+                        if (! $isPiece($line) || mb_strtoupper((string) $line->code) !== $entry['code'] || ($samePrice && $line->unit_price_cents !== $entry['price'])) {
+                            continue;
+                        }
+                        $pieces = max(0, min($left - $take[$index], $wanted[$number]['left']));
+                        $take[$index] += $pieces;
+                        $wanted[$number]['left'] -= $pieces;
+                    }
+                }
             }
-            $take = min($left, $wanted[$code] ?? 0);
-            $wanted[$code] = ($wanted[$code] ?? 0) - $take;
-            if ($take < $left) {
-                $piecesLeft = true;
-                $keepsPieces = true;
+            $piecesLeft = array_any($open, static fn (array $entry, int $index): bool => $isPiece($entry['line']) && $take[$index] < $entry['left']);
+            $keepsPieces = $keepsPieces || $piecesLeft;
+            // Nothing of this invoice comes back: a discount that an earlier credit by hand left out is not for this return.
+            $returned = array_sum($take) > 0;
+            foreach ($open as $index => ['line' => $line, 'left' => $left]) {
+                if ($isPiece($line)) {
+                    continue;
+                }
+                $shipping = $line->amount_cents >= 0 && $private && ! $keepsPieces && $line->revenue_group === 'overig';
+                if (! $piecesLeft && ($line->is_deposit || $shipping)) {
+                    $take[$index] = $left;
+                } elseif ($returned && $line->amount_cents < 0 && ! $line->is_deposit) {
+                    $take[$index] = self::discountShare($open, $take, $index, $piecesLeft);
+                }
             }
 
-            return $take;
+            return array_values($take);
         };
     }
 
     /**
-     * The approved pieces of the return in hundredths, per order-line code: under the id of the change for a line that has
-     * its own additional invoice (final or not), under '' for every other line.
+     * How much of a discount goes back with these pieces, in cents: its share of what was sold at the same VAT rate and is
+     * back by now, minus what earlier credit notes gave.
      *
-     * @return array<string, array<string, int>>
+     * @param  list<OpenLine>  $open
+     * @param  array<int, int>  $take
+     */
+    private static function discountShare(array $open, array $take, int $discount, bool $piecesLeft): int
+    {
+        ['line' => $row, 'left' => $left, 'whole' => $whole] = $open[$discount];
+        $sold = 0;
+        $kept = 0;
+        foreach ($open as $index => ['line' => $line, 'left' => $lineLeft]) {
+            if ($line->amount_cents > 0 && $line->vat_rate === $row->vat_rate && $line->revenue_group !== 'overig') {
+                $sold += $line->amount_cents;
+                $kept += InvoiceMath::lineAmount($lineLeft - $take[$index], $line->unit_price_cents);
+            }
+        }
+        if ($sold <= 0) {
+            return $piecesLeft ? 0 : $left;
+        }
+
+        return max(0, min($left, Money::mulDiv($whole, $sold - $kept, $sold) - ($whole - $left)));
+    }
+
+    /**
+     * The approved pieces of the return in hundredths, with the code and the price they have on an invoice: under the id of
+     * the change for a line that has its own additional invoice (final or not), under '' for every other line.
+     *
+     * @return array<string, list<Wanted>>
      */
     private function returnedPieces(WebReturn $return): array
     {
-        $changes = Invoice::query()->where('web_order_id', $return->web_order_id)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_change_id')->pluck('web_order_change_id')->all();
+        $changes = $this->orderInvoices->supplementedChanges($return->web_order_id);
+        $order = WebOrder::query()->select(['id', 'prices_excl', 'quote_id'])->whereKey($return->web_order_id)->firstOrFail();
+        $price = WebOrderInvoicer::pricesIncl($order) ? 'unit_incl_cents' : 'unit_excl_cents';
         $rows = WebReturnLine::query()->join('web_order_lines', 'web_order_lines.id', '=', 'web_return_lines.web_order_line_id')
-            ->where('web_return_lines.web_return_id', $return->id)->where('web_return_lines.qty', '>', 0)
-            ->select(['web_order_lines.code', 'web_order_lines.added_by_change_id', 'web_return_lines.qty'])->toBase()->get();
+            ->where('web_return_lines.web_return_id', $return->id)->where('web_return_lines.qty', '>', 0)->orderBy('web_order_lines.position')
+            ->select(['web_order_lines.code', 'web_order_lines.added_by_change_id', 'web_return_lines.qty'])->selectRaw('web_order_lines.'.$price.' as price')->toBase()->get();
         $wanted = [];
         foreach ($rows as $row) {
-            /** @var object{code: string, added_by_change_id: string|null, qty: int|string} $row */
-            $code = mb_strtoupper($row->code);
+            /** @var object{code: string, added_by_change_id: string|null, qty: int|string, price: int|string} $row */
             $change = in_array($row->added_by_change_id, $changes, true) ? (string) $row->added_by_change_id : '';
-            $wanted[$change][$code] = ($wanted[$change][$code] ?? 0) + (int) $row->qty * 100;
+            $wanted[$change][] = ['code' => mb_strtoupper($row->code), 'price' => (int) $row->price, 'left' => (int) $row->qty * 100];
         }
 
         return $wanted;
     }
 
-    /** Finalises a draft credit note when webshop invoices are finalised at once. */
+    /**
+     * Finalises a draft credit note when webshop invoices are finalised at once. When it comes above what is left (the
+     * office gave part back already by hand) it stays a draft: which amount is right is for the office.
+     */
     private function finish(Invoice $credit, bool $finalize): Invoice
     {
-        return $finalize && $credit->isDraft() ? $this->lifecycle->finalize($credit, null) : $credit;
+        if (! $finalize || ! $credit->isDraft()) {
+            return $credit;
+        }
+        try {
+            return $this->lifecycle->finalize($credit, null);
+        } catch (InvoiceRefused $refused) {
+            Log::warning('Creditnota van een retour blijft concept: '.$refused->getMessage(), ['credit' => $credit->id]);
+
+            return $credit;
+        }
     }
 }

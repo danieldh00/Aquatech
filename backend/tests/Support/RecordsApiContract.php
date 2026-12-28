@@ -31,7 +31,7 @@ trait RecordsApiContract
         $this->assertSame(file_get_contents($file), $actual, "The answer of {$name} changed. Record it again (UPDATE_CONTRACTS=1 php artisan test --filter=contract) and run the frontend tests.");
     }
 
-    /** The answer with a fixed value for what differs per run: ids, moments, days and numbers with a year. */
+    /** The answer with a fixed value for what differs per run: ids, moments, days, numbers with a year and fingerprints. */
     private function stable(mixed $value): mixed
     {
         if (is_array($value)) {
@@ -52,8 +52,8 @@ trait RecordsApiContract
         }
 
         return (string) preg_replace(
-            ['/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/', '/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})/', '/\b\d{4}-\d{2}-\d{2}\b/', '/\b([A-Z]{1,4}-?)20\d{2}-/'],
-            ['00000000-0000-4000-8000-000000000000', '2026-01-01T12:00:00+00:00', '2026-01-01', '${1}2026-'],
+            ['/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/', '/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})/', '/\b\d{4}-\d{2}-\d{2}\b/', '/\b([A-Z]{1,4}-?)20\d{2}-/', '/^[0-9a-f]{64}$/'],
+            ['00000000-0000-4000-8000-000000000000', '2026-01-01T12:00:00+00:00', '2026-01-01', '${1}2026-', str_repeat('0', 64)],
             $value,
         );
     }

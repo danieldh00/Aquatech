@@ -7,7 +7,7 @@ import { useQuoteEditorContext } from './useQuoteEditor'
 
 /** "Soort offerte": Handel or Installatie, with the questions a change asks (Melding: TAK-0360). */
 const { form, installation, locked } = useQuoteEditorContext()
-const { askPrices, cancelKind, chooseKind, finishKind, kindRemoves, kindStep, working } = installation
+const { askPrices, cancelKind, chooseKind, finishKind, kindRemoves, kindStep, kindTarget, working } = installation
 
 /**
  * After the click event: the browser puts the old dot back when a click is prevented, also when the kind changed
@@ -73,7 +73,7 @@ function choose(kind: (typeof QUOTE_KINDS)[number]): void {
     title="Prijzen opnieuw berekenen?"
     @update:open="cancelKind"
   >
-    <p>De artikelprijzen kunnen per soort offerte verschillen. Prijzen die je zelf hebt getypt blijven staan.</p>
+    <p>De artikelprijzen kunnen per {{ kindTarget === form.kind ? 'klant' : 'soort offerte' }} verschillen. Prijzen die je zelf hebt getypt blijven staan.</p>
     <UiAlert
       v-if="working.error.value"
       tone="error"
@@ -81,7 +81,10 @@ function choose(kind: (typeof QUOTE_KINDS)[number]): void {
       {{ working.error.value }}
     </UiAlert>
     <template #actions>
-      <UiButton @click="cancelKind">
+      <UiButton
+        v-if="kindTarget !== form.kind"
+        @click="cancelKind"
+      >
         Annuleren
       </UiButton>
       <UiButton

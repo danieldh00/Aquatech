@@ -246,6 +246,11 @@ final class ShopOrderVisitFormsTest extends TestCase
             {
                 return false;
             }
+
+            public function supplementedChanges(string $orderId): array
+            {
+                return [];
+            }
         });
         $this->send('GET', $this->url('factuur.pdf'))->assertNotFound()->assertSee('Geen factuur gevonden.');
 
