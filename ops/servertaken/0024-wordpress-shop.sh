@@ -31,13 +31,13 @@ source "$HERE/lib.sh"
 SHOP_DIR="${SHOP_DIR:-/opt/aquatech-wpshop}"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
-MIN_MEM_MB="${MIN_MEM_MB:-1800}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
 # Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
 if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=12; else WP_MEM_MB=1400 WP_WORKERS=6; fi
 WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
 export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
+MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
@@ -46,7 +46,7 @@ case "$MODE_ARG $EXTRA" in
   *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --diagnose of --stoppen" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
-require_cmd docker openssl flock tar gzip
+require_cmd docker openssl flock tar gzip setpriv
 
 # ---------- helpers ----------
 # Official WordPress images (Apache + PHP) per PHP version; a version in between or newer gets the nearest one that exists.
@@ -95,7 +95,7 @@ db_sql() { dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)"
 require_memory() {
   local free
   if [ -n "$(docker ps -q --filter label=com.docker.compose.project=wpshop 2>/dev/null)" ]; then return 0; fi
-  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")"
   [ "$free" -ge "$MIN_MEM_MB" ] || die "maar $free MB geheugen vrij, nodig is $MIN_MEM_MB MB: de shop zou de Hub in de weg zitten. Neem eerst een grotere VPS"
 }
 
@@ -109,7 +109,18 @@ sync_files() {
     install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
     install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
   fi
+  page_cache
   [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
+}
+
+# The folder of the page cache, and in the shop the one where Docker mounts wpshop-paginacache.php. 33 = www-data in both containers.
+page_cache() {
+  install -d -m 0700 -o 33 -g 33 "$SHOP_DIR/cache"
+  # WordPress can write in site/, so never as root in there: a symlink would lead to any folder of the server.
+  local plugins="$SHOP_DIR/site/wp-content/mu-plugins"
+  if [ -d "$SHOP_DIR/site/wp-content" ] && [ ! -e "$plugins" ] && [ ! -L "$plugins" ]; then
+    setpriv --reuid=33 --regid=33 --clear-groups mkdir -m 0755 "$plugins" || log "LET OP: de map mu-plugins is niet aangemaakt; de paginacache leegt zich dan niet vanzelf"
+  fi
 }
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
@@ -153,11 +164,12 @@ wait_db() {
 }
 
 # A front-page request the way a visitor makes it: through nginx, with the password on the test copy. Prints the HTTP status.
+# The cookie makes it a personal visit: the page cache would also answer for a shop that is broken.
 request() { # [without password: -] [path]
   local host auth=""
   host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
   if [ "${1:-}" != - ] && [ "$(env_get MODE "$ENV_FILE")" = test ]; then auth="user = \"test:$(cat "$SHOP_DIR/secrets/toegang")\""; fi
-  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
+  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -b controle=1 -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
 }
 shop_answers() {
   local _ code=""
@@ -188,10 +200,11 @@ activate() { # <database> <image> <mode> <url>
   local old_db old_site=0
   RESTORING=0
   old_db="$(env_get DB_NAME "$ENV_FILE")"
-  dc stop wordpress >/dev/null 2>&1 || true
-  rm -rf "$SHOP_DIR/vorig"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
+  dc stop wordpress wpshop-edge >/dev/null 2>&1 || true
+  rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/cache"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
   if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
+  page_cache
   set_env DB_NAME "$1"; set_env WP_IMAGE "$2"; set_env MODE "$3"; set_env SITE_URL "$4"
   if ! { dc up -d --force-recreate wordpress wpshop-edge && dc up -d && shop_answers; }; then
     # The PHP and Apache errors, not the visits.
@@ -200,6 +213,7 @@ activate() { # <database> <image> <mode> <url>
     dc stop wordpress >/dev/null 2>&1 || true
     rm -rf "$SHOP_DIR/site"; mv "$SHOP_DIR/vorig" "$SHOP_DIR/site"
     mv -f "$SHOP_DIR/.env.vorig" "$ENV_FILE"
+    rm -rf "$SHOP_DIR/cache"; page_cache
     dc up -d --force-recreate wordpress wpshop-edge
     db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
     die "de nieuwe shop start niet goed; de vorige shop draait weer"
