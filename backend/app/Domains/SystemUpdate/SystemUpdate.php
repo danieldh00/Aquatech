@@ -88,6 +88,7 @@ final class SystemUpdate
             'window' => $this->window(),
             'checking' => $checking,
             'host_tasks' => $this->hostTasks(),
+            'downtime' => $this->downtime(),
         ];
     }
 
@@ -261,6 +262,31 @@ final class SystemUpdate
         }
 
         return $containers;
+    }
+
+    /**
+     * Whether the server files (compose files, server tasks) are older than the app that runs, as the host compared them
+     * (`opsBehind` in status.json; Melding: TAK-0539). Null when the host cannot tell or does not report it.
+     */
+    public function serverFilesBehind(): ?bool
+    {
+        $behind = ($this->read($this->status(), 'status.json') ?? [])['opsBehind'] ?? null;
+
+        return is_bool($behind) ? $behind : null;
+    }
+
+    /**
+     * How long the site was away at the last update (`stilstand.json`, measured by servertaak 0002), or null.
+     *
+     * @return array{seconds: int, at: string}|null
+     */
+    private function downtime(): ?array
+    {
+        $file = $this->read($this->status(), 'stilstand.json') ?? [];
+        $at = $this->time($file['at'] ?? null);
+        $seconds = $file['seconds'] ?? null;
+
+        return $at !== null && is_int($seconds) && $seconds >= 0 && $seconds < 86400 ? ['seconds' => $seconds, 'at' => $at->toIso8601String()] : null;
     }
 
     /**

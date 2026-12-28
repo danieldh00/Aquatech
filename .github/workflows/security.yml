@@ -2,7 +2,7 @@ name: Security scans
 
 # Finds leaked secrets in the code (gitleaks) on every PR, on master and weekly. The images of the app are scanned with
 # Trivy in images.yml (the old app's image scan went with hub/, Melding: TAK-0201). Code analysis: the Claude security
-# review (claude-review.yml) and CodeQL (codeql.yml).
+# review (claude-review.yml) and CodeQL (codeql.yml). Advisories in the packages: pakketten.yml (Melding: TAK-0547).
 # Secret scanning en push protection van GitHub zelf staan in de repo-instellingen (Settings > Code security), niet hier.
 on:
   push:
@@ -32,19 +32,3 @@ jobs:
         run: >-
           docker run --rm -v "$PWD:/repo" mirror.gcr.io/zricethezav/gitleaks:v8.21.2
           detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
-
-  # Known vulnerabilities in the packages of the smoke tests, which run next to the smoke-test secrets (Melding: TAK-0336).
-  # On its own: not a required check, so a new advisory never blocks unrelated work; the weekly run reports it.
-  rooktest-pakketten:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "24"
-      - name: npm audit (hoog en kritiek)
-        working-directory: tests/smoke
-        run: npm audit --audit-level=high

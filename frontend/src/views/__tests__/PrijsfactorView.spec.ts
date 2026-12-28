@@ -96,7 +96,8 @@ describe('PrijsfactorView', () => {
     await wrapper.get('input[aria-label="Factor voor Leverancier A"]').setValue('1,5')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls).toContain('PUT /api/articles/price-settings')
+    // The server replaces the whole list, so the factor that was already there goes along.
+    expect(calls.sent('PUT /api/articles/price-settings')).toMatchObject({ default_factor: '1.85', categories: [{ id: ids.sub, factor: '2.1' }], suppliers: [{ id: ids.supplier, factor: '1.5' }] })
     expect(wrapper.text()).toContain('Gewijzigde factorprijzen staan als voorstel bij Prijzen na te kijken.')
   })
 

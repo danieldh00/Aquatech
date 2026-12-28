@@ -12,3 +12,6 @@
 
 ## Niet in deze stap
 Sjablonen per klantgroep, delen tussen organisaties, de marge in de lijst met offertes.
+
+## Addendum 2026-12-28 (Melding: TAK-0541)
+The margin is part of the answer of `POST /api/quotes/preview`, under the same right and module; without them the field is absent. The separate route `/api/quotes/margin` is removed: every keystroke cost two calculations of the same lines.

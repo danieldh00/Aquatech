@@ -60,6 +60,11 @@ describe('UpdatesView', () => {
     expect(wrapper.text()).not.toContain('Bevestig met je wachtwoord')
   })
 
+  it('shows how long the site was away at the last update', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ downtime: { seconds: 23, at: '2026-12-14T09:50:00+00:00' } })] })
+    expect(wrapper.text()).toContain('23 seconden (14 dec 2026, 10:50)')
+  })
+
   it('says when updating from the app is not set up', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, { configured: false, running: null }] })
     expect(wrapper.text()).toContain('Niet ingericht')

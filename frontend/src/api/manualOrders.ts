@@ -142,6 +142,22 @@ export function confirmEntry(input: EntryInput, details: EntryDetails, idempoten
   return client.request(`${base}/manual-orders`, { method: 'POST', body: { ...input, ...details }, schema: madeSchema, headers: { 'Idempotency-Key': idempotencyKey } })
 }
 
+const reorderSchema = z.object({
+  number: z.string(),
+  customer: z.nullable(customerHitSchema),
+  address: addressSchema,
+  shipping_method: z.string(),
+  /** Articles come without a price: the customer pays today's. A free text line keeps its price. */
+  lines: z.array(z.object({ code: z.optional(z.string()), name: z.string(), qty: z.int(), unit_excl_cents: z.optional(z.int()), vat_rate: z.optional(z.int()) })),
+  gone: z.array(z.object({ code: z.string(), name: z.string(), qty: z.int() })),
+})
+export type Reorder = z.infer<typeof reorderSchema>
+
+/** What Nieuwe bestelling fills in from an earlier order; `gone` are the articles that can no longer be ordered. */
+export function fetchReorder(id: string, client: ApiClient = api): Promise<Reorder> {
+  return client.request(`${base}/order-entry/from-order/${encodeURIComponent(id)}`, { schema: reorderSchema })
+}
+
 export function fetchOrderDrafts(client: ApiClient = api): Promise<OrderDraftSummary[]> {
   return client.request(`${base}/order-drafts`, { schema: z.object({ data: z.array(draftSummarySchema) }) }).then((answer) => answer.data)
 }

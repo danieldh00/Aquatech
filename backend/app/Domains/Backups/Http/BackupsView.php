@@ -8,6 +8,7 @@ use App\Domains\Backups\DiskUsage;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\DriveClient;
 use App\Domains\Backups\DriveSettings;
+use App\Domains\Backups\KeyProof;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use Carbon\CarbonImmutable;
@@ -48,6 +49,8 @@ final class BackupsView
                 'backups' => $host->backups(),
                 // Only a stack with its own database (ADR 0165): dump + WAL + weekly full backup instead of the chains.
                 'wal' => self::wal($host),
+                // To compare with the copies in the vault; never a key itself (Melding: TAK-0539).
+                'keys' => ['master' => $host->masterKeyFingerprint(), 'app' => KeyProof::fingerprint()],
                 'pending' => $host->pending(),
                 'restore' => $host->restore(),
             ],

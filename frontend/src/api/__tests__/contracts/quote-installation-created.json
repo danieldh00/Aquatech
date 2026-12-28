@@ -22,6 +22,7 @@
     "viewed_at": null,
     "responded_at": null,
     "archived_at": null,
+    "deleted_at": null,
     "invoiced": false,
     "created_at": "2026-01-01T12:00:00+00:00",
     "updated_at": "2026-01-01T12:00:00+00:00",
@@ -287,6 +288,7 @@
         "view_count": 0
     },
     "sent_to": null,
+    "renewal_requested_at": null,
     "send_error": null,
     "acceptance": null,
     "terms_file_set": false,
@@ -295,5 +297,6 @@
     "can_invoice": false,
     "can_deposit_invoice": false,
     "draft_version": "0000000000000000000000000000000000000000000000000000000000000000",
+    "follow_up": null,
     "reverse_charge_allowed": false
 }

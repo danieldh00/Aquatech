@@ -63,14 +63,14 @@ describe('PrijzenNaTeKijkenView (Melding: TAK-0165)', () => {
     const rowButtons = wrapper.findAll('tbody button')
     await rowButtons[0]?.trigger('click')
     await flushPromises()
-    expect(calls).toContain('POST /api/articles/price-proposals/accept')
+    expect(calls.sent('POST /api/articles/price-proposals/accept')).toMatchObject({ ids: [first] })
     expect(wrapper.text()).toContain('1 verkoopprijzen overgenomen.')
 
     await wrapper.get('.toolbar input[type="checkbox"]').setValue(true)
     expect(wrapper.text()).toContain('2 van 2 gekozen')
     await wrapper.get('[data-testid="dismiss-selected"]').trigger('click')
     await flushPromises()
-    expect(calls).toContain('POST /api/articles/price-proposals/dismiss')
+    expect(calls.sent('POST /api/articles/price-proposals/dismiss')).toMatchObject({ ids: [first, second] })
     expect(wrapper.text()).toContain('2 voorstellen genegeerd.')
 
     await wrapper.get('.toolbar input[type="checkbox"]').setValue(true)

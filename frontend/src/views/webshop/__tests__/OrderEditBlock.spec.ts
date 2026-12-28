@@ -1,14 +1,16 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiError } from '@/api/errors'
 import type { OrderDetail } from '@/api/webshop'
 
 import OrderEditBlock from '../OrderEditBlock.vue'
 
 const changeOrder = vi.hoisted(() => vi.fn())
 const setCustomerEdit = vi.hoisted(() => vi.fn())
+const previewOrderChange = vi.hoisted(() => vi.fn())
 
-vi.mock('@/api/webshop', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/webshop')>()), changeOrder, setCustomerEdit }))
+vi.mock('@/api/webshop', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/webshop')>()), changeOrder, setCustomerEdit, previewOrderChange }))
 vi.mock('@/api/manualOrders', () => ({ searchEntryArticles: vi.fn().mockResolvedValue([{ id: 'a1', code: 'PIJP-32', name: 'Pijp', unit: 'm', packagings: [] }]) }))
 
 const LINE_ID = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
@@ -28,6 +30,7 @@ describe('OrderEditBlock', () => {
   beforeEach(() => {
     changeOrder.mockReset().mockResolvedValue({})
     setCustomerEdit.mockReset().mockResolvedValue(undefined)
+    previewOrderChange.mockReset().mockResolvedValue({ prices_excl: false, total_before_cents: 968, total_after_cents: 968, lines: [] })
   })
 
   it('stays away when the order cannot change and has no log', () => {
@@ -68,6 +71,40 @@ describe('OrderEditBlock', () => {
     await save()?.trigger('click')
     await flushPromises()
     expect(changeOrder).toHaveBeenCalledWith(expect.any(String), [{ op: 'qty', line_id: LINE_ID, qty: 1250 }, { op: 'add', code: 'PIJP-32', qty: 3 }], true)
+    vi.useRealTimers()
+  })
+
+  it('shows the new prices and the total before saving, and why a change is not possible (Melding: TAK-0544)', async () => {
+    vi.useFakeTimers()
+    previewOrderChange.mockResolvedValue({
+      prices_excl: false, total_before_cents: 968, total_after_cents: 2783,
+      lines: [
+        { id: LINE_ID, new: false, code: 'KOP-25', qty: 5, unit_excl_cents: 380, unit_incl_cents: 460, line_excl_cents: 1900, line_incl_cents: 2299 },
+        { id: 'new', new: true, code: 'PIJP-32', qty: 1, unit_excl_cents: 400, unit_incl_cents: 484, line_excl_cents: 400, line_incl_cents: 484 },
+      ],
+    })
+    const wrapper = mount(OrderEditBlock, { props: { detail: detailWith({ open: true, full: true, customer_allowed: true, changes: [] }) } })
+    const text = () => wrapper.text().replace(/\s/g, ' ')
+    await wrapper.get('input[aria-label="Nieuw aantal KOP-25"]').setValue('5')
+    await wrapper.get('input[autocomplete="off"]:not(.oe-qty)').setValue('pijp')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'PIJP-32 Pijp')?.trigger('click')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(previewOrderChange).toHaveBeenLastCalledWith(expect.any(String), [{ op: 'qty', line_id: LINE_ID, qty: 5 }, { op: 'add', code: 'PIJP-32', qty: 1 }])
+    expect(text()).toContain('Totaal was € 9,68, wordt € 27,83')
+    expect(text()).toContain('5 × € 4,60 = € 22,99 incl. btw')
+    expect(text()).toContain('1 × € 4,84 = € 4,84 incl. btw')
+    expect(changeOrder).not.toHaveBeenCalled()
+
+    // An old answer never stays next to another change.
+    previewOrderChange.mockRejectedValue(new ApiError('refused', 422, 'Dit artikel is niet meer te bestellen.'))
+    await wrapper.get('input[aria-label="Nieuw aantal KOP-25"]').setValue('6')
+    expect(text()).not.toContain('Totaal was')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(text()).toContain('Dit artikel is niet meer te bestellen.')
     vi.useRealTimers()
   })
 

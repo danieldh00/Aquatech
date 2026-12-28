@@ -22,6 +22,10 @@
   overflow-wrap: anywhere;
 }
 
+.wo-wait {
+  white-space: normal;
+}
+
 .wo-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

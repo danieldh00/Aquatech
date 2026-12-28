@@ -29,7 +29,7 @@ lost. `output_buffering` in `ops/wpshop/wordpress/php.ini` catches this, as norm
 Before the day: mail works. `--diagnose` tells whether the mail server of WP Mail SMTP can be reached from the VPS. Some providers block port 25, 465 and
 587: have them opened, or use a mail service on another port (SMTP2GO: 2525) or a mailer that uses HTTPS. Never the mail server of the old host.
 
-1. Old shop in maintenance mode, then a **fresh** backup: orders after it are lost otherwise. Upload it to `~/wpshop`.
+1. Old shop in maintenance mode, wait until WooCommerce > Status > Scheduled actions has no overdue pending actions, then a **fresh** backup: orders after it are lost otherwise. Upload it to `~/wpshop`.
 2. Right after the backup, switch off in the old shop what writes to other systems (stock sync, shipping labels, feeds): two shops must never do that at once.
    In this order these plugins are on in the new shop.
 3. `aquatech-servertaken taak 0024 --terugzetten --live`, confirm with `live`. Without a new upload it takes the archive of the last restore.
@@ -48,9 +48,46 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
 - Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`; a backup of the live shop comes back as the live shop, after typing `live`.
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
+- **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays, and visitors notice nothing: WordPress is first
+  tried in a container without visitors (`wpshop-proef`), then a new container starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
+  The new nginx also has to show a page before anything is replaced. The files of the last version that worked wait in `stack.werkend` until the new ones are accepted, so they also
+  come back after a run that was cut off (at once, or at the next run). After `--stoppen` a shop that does not work with the new settings starts on the old ones.
+  The names then get another number (`wpshop-wordpress-2`). Settings of the database itself only change after `--stoppen`, at a quiet moment.
+  Never from an older version: that puts the old settings back.
+
+**Error 502 now and then:** the WordPress container is out of memory, so the kernel stops an Apache worker in the middle of a request. `--diagnose` shows the
+memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' <container>` says `true`. The script sets the limit to the size of the server
+(at the top of 0024): 1400 MB and 6 workers on 4 GB, 2600 MB and 12 workers from 8 GB. A request of the real shop takes about 120 MB.
+
+**No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
+not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
+visitor to look for the confirmation first. Status 503, so search engines wait and payment providers send their message again. Errors of WordPress itself (500, maintenance) pass.
+- Place or renew: upload the file through the Cloudflare API as an ES module, then route `<shop>/*` and `www.<shop>/*` to it with `request_limit_fail_open: true`, and `<shop>/wp-content/*` and `<shop>/wp-includes/*`
+  (also with `www.`) without a script: static files do not count for the free limit of 100,000 requests a day. Above it the shop works as without the Worker.
+- Undo: remove the routes. Nothing else changes.
+
+**Page cache:** nginx in front of WordPress keeps pages on disk (`/opt/aquatech-wpshop/cache`, at most 1 GB) for visitors without a cart, quote list or login; the header
+`X-Shop-Cache` says `HIT`, `MISS`, `EXPIRED` (made again) or `STALE` (WordPress gave an error). Everything it does not know is made for the visitor: an unknown cookie, any parameter that is not from an
+advertisement, cart, checkout, account, login, the APIs. The rules are in `ops/wpshop/edge/nginx.conf`, the test is `0024-paginacache.test.sh`. 
+Pages stay for 8 hours, and `ops/wpshop/wordpress/paginacache.php` (a must-use plugin, visible under Plugins > Must-use) removes them when something changes:
+- the stock count of a product, a review: only that page, at once;
+- price, sold out, text, category, menu, theme, plugin or a setting saved by a person: everything, at once for the first change and then at most once per 5 minutes
+  (30 seconds for somebody at work in the admin);
+- every 10 minutes it compares all prices and sold-out states, for a plugin that writes straight into the database. A changed count written that way shows after at most 8 hours.
+
+Cart and checkout always use the present price, and who is logged in always sees the present page. In doubt about an old page: save any setting. 8 hours is the maximum: codes of forms
+in a page are valid for at least 12 hours. A new plugin that shows something personal in a page needs its cookie to be unknown here, or its page in the list. To see a change at once: log in.
+
+**Static files:** a cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
+`Cf-Cache-Status: BYPASS`; that says nothing about visitors. The cache statistics of the zone do.
 
 ## Tested (2026-12-28, sandbox)
 A WooCommerce shop with a payment plugin, backed up with Duplicator 5.3.1: `.daf` from MariaDB as a test copy and `.zip` from MySQL 8 with `--live`. Checked:
 admin login and product list in a browser, addresses inside serialized data, no way out, password, backup and restore, a damaged
 archive and a shop that does not start (the previous one came back). Also a server without the PHP image, a 60 MB
-upload and download through nginx (32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Not tested: going live.
+upload and download through nginx (then 32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Live since the same day. Not tested: a real payment.
+Memory: 8 visitors at once with requests of about 120 MB gave 5 errors 502 in 32 requests with the first limit (640 MB, 6 workers), and none in 140 requests
+(up to 25 at once) with the present sizes.
+Replacing the containers from the version that was live, with a visit and a form about every half second: 125 requests, no error, longest 1.3 seconds. With a mistake in a file of the stack and then the right one: 156 requests, no error. Not tested: replacing the tunnel with a real token.
+Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same time (guest with a cart, two guests without, administrator) saw nothing of each other. Emptying: a changed
+price, stock count, sold-out product, removed product, saved setting and a price changed with SQL showed at the next visit.

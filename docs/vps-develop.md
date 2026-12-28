@@ -29,6 +29,10 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
 - Loose server tasks run through the same command: `aquatech-servertaken taak <nnnn> [options]`, for example
   `aquatech-servertaken taak 0021 --diagnose`; `aquatech-servertaken status` only shows the list. The stack name is added and the
   newest version of the task is used (the checkout moves to the newest commit first).
+- Go-live check: `aquatech-servertaken controle` (servertaak 0025) prints a green or red line for the address, channel, mail, test data,
+  tunnel, containers, backups, restore test, disk, memory and keys. It changes nothing. Run it before go-live and after every server change.
+- `aquatech-servertaken bijwerken` moves the checkout to the newest commit when Bewaking says "Serverbestanden horen bij deze versie" is
+  open; it shows the commits first and asks for a yes. It does not touch the project `wpshop`.
 - A change in `ops/` that the VPS needs = a new line in `backend/resources/servertaken/vps.txt` plus a function in
   `deploy/vps/servertaken.sh`; before it runs, the command moves the checkout to the newest commit.
 - Mail stays on the `log` mailer until `GRAPH_*` and `MAIL_ALWAYS_TO` are set in `.env` (test stack: every mail to one address).
@@ -72,7 +76,8 @@ On a small Debian VM with Docker on the Proxmox (outbound HTTPS only):
 1. Private repository only: `0011-github-toegang.sh` first (see step 2 above).
 2. `git clone` the repository and check out a fixed commit `<sha>` of master.
 3. `0022-hersteltest-proxmox.sh --instellen https://<host>` and paste the token; `0022 --sleutel-zetten` and paste the
-   master key.
+   master key. Then `0022 --app-sleutel-zetten` and paste the app key from the vault: the test then also proves that the
+   stored secrets open with that key.
 4. `0022-hersteltest-proxmox.sh --installeren`: weekly timer (Sunday 05:30) and a first run. The result shows in the
    Hersteltest tab; Bewaking warns when it is older than 9 days. `--installeren` also installs cosign: the test only
    runs an app image with a valid signature, the build production runs when the pull API names it, else `master`.

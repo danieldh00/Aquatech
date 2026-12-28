@@ -82,11 +82,12 @@ describe('BestelvoorstelView', () => {
     expect(wrapper.text()).toContain('IO2026-0001')
   })
 
-  it('approves one proposal and reports what was ordered', async () => {
-    const { wrapper, calls } = await mountWith({ [`POST ${base}/proposals/approve`]: [200, { placed: [{ id: orderId, number: 'IO2026-0001' }], failed: [] }] })
+  it('approves one proposal of two and reports what was ordered', async () => {
+    const other = { ...proposal, id: '0193a1c2-7d4e-7f00-8a00-0000000f0099', number: 'IO2026-0002' }
+    const { wrapper, calls } = await mountWith({ [`GET ${base}/proposals`]: [200, { orders: [proposal, other], dismissed: [] }], [`POST ${base}/proposals/approve`]: [200, { placed: [{ id: orderId, number: 'IO2026-0001' }], failed: [] }] })
     await button(wrapper, 'Goedkeuren').trigger('click')
     await flushPromises()
-    expect(calls).toContain(`POST ${base}/proposals/approve`)
+    expect(calls.sent(`POST ${base}/proposals/approve`)).toEqual({ ids: [orderId] })
     expect(wrapper.text()).toContain('Besteld: IO2026-0001.')
   })
 

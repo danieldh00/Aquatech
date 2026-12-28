@@ -76,7 +76,6 @@ Btw verlegd kan alleen met een gekoppelde klant waarvan VIES het (niet-NL) btw-n
 | GET | `/api/quotes/templates` | `{templates: [{id, name, intro, terms, lines: [{code, description, quantity, unit, unit_price_cents, vat_rate, section, optional}]}]}` (recht `offertes`) |
 | PUT | `/api/quotes/templates` `{template: {id?, name, intro?, terms?, lines}}` | `{template, templates}`; recht `beheer`, module `offertesjablonen`; zelfde id of naam vervangt; 422 bij leeg sjabloon of meer dan 30 sjablonen of 60 regels |
 | DELETE | `/api/quotes/templates/{id}` | `{templates}`; recht `beheer`, 404 bij onbekend id |
-| POST | `/api/quotes/margin` (body als preview) | `{lines: [{counted, margin: {cost_cents, margin_cents, margin_bp, low}\|null}], unknown, revenue_cents, cost_cents, margin_cents, margin_bp, min_margin_bp, low, known_lines}`; rechten `offertes` + `nacalculatie`, module `nacalculatie`, `no-store`, nooit onderdeel van een offerte |
 
 `QuoteSettings`: `number_prefix, valid_days, hourly_rate_cents, hourly_cost_cents, min_margin_bp, markup_bp, vat_rate, call_out_cents, intro, terms, mail_subject, mail_text, deposit_invoice (bool)`.
 

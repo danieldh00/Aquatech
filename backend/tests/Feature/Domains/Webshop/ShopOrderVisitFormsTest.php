@@ -6,9 +6,6 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Orders\OrderInvoices;
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\PaymentProviderError;
-use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderSlip;
 use App\Models\User;
@@ -26,6 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\FakePayments;
 use Tests\TestCase;
 
 /**
@@ -45,10 +43,7 @@ final class ShopOrderVisitFormsTest extends TestCase
 
     private string $token = '';
 
-    /** What the fake payment provider does: 'open' gives a payment page, 'down' fails. */
-    private string $provider = 'open';
-
-    private int $payments = 0;
+    private FakePayments $payments;
 
     protected function setUp(): void
     {
@@ -65,40 +60,10 @@ final class ShopOrderVisitFormsTest extends TestCase
         ]);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true]);
         app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
-        $test = $this;
-        $this->app->instance(PaymentGateway::class, new class($test) implements PaymentGateway
-        {
-            public function __construct(private readonly ShopOrderVisitFormsTest $test) {}
-
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                return $this->test->providerPayment($order);
-            }
-
-            public function fetch(string $providerId): ?ProviderPayment
-            {
-                return null;
-            }
-        });
+        $this->payments = FakePayments::use();
         $article = $this->shopArticle(self::CODE, 1000);
         $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, '10');
-    }
-
-    /** The payment the fake provider makes. */
-    public function providerPayment(WebOrder $order): ProviderPayment
-    {
-        if ($this->provider === 'down') {
-            throw new PaymentProviderError('Mollie is down');
-        }
-        $this->payments++;
-
-        return new ProviderPayment('tr_'.$this->payments, 'open', $order->total_incl_cents, 'https://www.mollie.com/checkout/'.$this->payments, $order->id);
     }
 
     /** A guest order paid online; the guest token goes into $this->token. */
@@ -192,10 +157,10 @@ final class ShopOrderVisitFormsTest extends TestCase
         $this->send('GET', $this->url('betalen/'))->assertStatus(302)->assertHeader('Location', 'https://www.mollie.com/checkout/1')->assertHeader('Cache-Control', 'no-store, private');
         // The open payment is reused.
         $this->send('GET', $this->url('betalen/'))->assertHeader('Location', 'https://www.mollie.com/checkout/1');
-        $this->assertSame(1, $this->payments);
+        $this->assertSame(1, $this->payments->made);
 
         DB::table('web_order_payments')->delete();
-        $this->provider = 'down';
+        $this->payments->down = true;
         $this->send('GET', $this->url('betalen/'))->assertStatus(303)->assertHeader('Location', '../?betaalfout=1');
 
         DB::table('web_orders')->where('id', $this->orderId)->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now()]);
@@ -212,7 +177,7 @@ final class ShopOrderVisitFormsTest extends TestCase
         $page = $this->send('GET', $this->url('betalen/'), cookies: []);
         $page->assertOk();
         $this->assertSame('no-order-access', data_get(self::drawn($page), 'page.kind'));
-        $this->assertSame(0, $this->payments);
+        $this->assertSame(0, $this->payments->made);
 
         for ($attempt = 0; $attempt < 40; $attempt++) {
             $this->send('GET', $this->url('betalen/'))->assertStatus(302);

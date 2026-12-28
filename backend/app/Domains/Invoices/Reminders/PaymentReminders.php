@@ -27,7 +27,8 @@ use Throwable;
 /**
  * The hourly round of payment reminders and dunning letters (ADR 0053): which final, unpaid, not credited invoices
  * are past the days of a step. Per invoice and step one row in invoice_reminders, claimed before the mail is queued,
- * so nothing is ever sent twice. A customer with "geen betalingsherinneringen" on the customer card is left alone.
+ * so nothing is ever sent twice. A customer with "geen betalingsherinneringen" on the customer card is left alone, and
+ * so is an invoice the customer never got (not mailed, not handed over) or one that is paused until a day (TAK-0540).
  * There is no own bookkeeping: a paid or credited invoice simply drops out. Same behaviour as the old app
  * (hub/backend/src/verkoop/payment-reminders.js).
  */
@@ -39,6 +40,9 @@ final class PaymentReminders
 
     /** After a mail to an invoice the next one waits at least this long (for instance after the days were changed). */
     private const int MIN_DAYS_BETWEEN_MAILS = 3;
+
+    /** The day the days of a step count from: the due date, or the later day until which this invoice gets no reminder. */
+    private const string COUNTS_FROM = 'GREATEST(invoices.due_date, invoices.no_reminder_until)';
 
     /** The step a reminder of the payment plan counts as. */
     private const string FIRST = 'herinnering';
@@ -91,7 +95,7 @@ final class PaymentReminders
         while ($budget > 0) {
             $candidates = Invoice::query()->select(Invoice::COLUMNS)
                 ->where('status', Invoice::FINAL)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->where('total_cents', '>', 0)
-                ->where('due_date', '<=', $newestDue)->where('due_date', '>=', $oldestDue)
+                ->whereRaw(Invoice::DELIVERED)->whereRaw(self::COUNTS_FROM.' BETWEEN ? AND ?', [$oldestDue, $newestDue])
                 ->when($cursor !== null, fn (Builder $query) => $query->where(fn (Builder $inner) => $inner->where('due_date', '>', $cursorDate)
                     ->orWhere(fn (Builder $same) => $same->where('due_date', $cursorDate)->where('id', '>', $cursorId))))
                 ->whereNotExists(fn (QueryBuilder $query) => $query->selectRaw('1')->from('invoice_reminders')
@@ -118,10 +122,14 @@ final class PaymentReminders
                     continue;
                 }
                 $daysOverdue = (int) $invoice->due_date->diffInDays($today);
-                $due = array_values(array_filter($active, static fn (array $step): bool => $step['days'] <= $daysOverdue
+                $daysWaiting = self::daysWaiting($invoice, $today);
+                $due = array_values(array_filter($active, static fn (array $step): bool => $step['days'] <= $daysWaiting
                     // The payment plan of the quote sends the first reminder of this instalment itself (instalments()).
                     && ! ($step['key'] === self::FIRST && ($instalments[$invoice->id] ?? null)?->daysOf(PaymentSchedules::REMINDER) !== null)));
                 if ($due === []) {
+                    continue;
+                }
+                if (self::justDelivered($invoice, $today)) {
                     continue;
                 }
                 $target = $due[array_key_last($due)];
@@ -167,7 +175,8 @@ final class PaymentReminders
         $quotes = static fn (): Builder => QuoteInstalment::query()->select('quote_id')->whereJsonContains('events', [['type' => PaymentSchedules::REMINDER]]);
         $pages = Invoice::query()->select(Invoice::COLUMNS)
             ->where('status', Invoice::FINAL)->where('kind', Invoice::INVOICE)->whereNull('credited_at')->where('total_cents', '>', 0)
-            ->where('due_date', '<', $today->toDateString())->where('due_date', '>=', $today->subDays($this->settings->get()['stop_after_days'])->toDateString())
+            ->whereRaw(Invoice::DELIVERED)
+            ->whereRaw(self::COUNTS_FROM.' BETWEEN ? AND ?', [$today->subDays($this->settings->get()['stop_after_days'])->toDateString(), $today->subDay()->toDateString()])
             ->where(static fn (Builder $query): Builder => $query->whereIn('quote_id', $quotes())->orWhereIn('web_order_id', WebOrder::query()->select('id')->whereIn('quote_id', $quotes())))
             ->whereNotIn('id', InvoiceReminder::query()->select('invoice_id'))
             ->lazyById(self::CANDIDATE_LIMIT)->chunk(self::CANDIDATE_LIMIT);
@@ -178,7 +187,7 @@ final class PaymentReminders
             foreach ($invoices as $invoice) {
                 $days = ($rows[$invoice->id] ?? null)?->daysOf(PaymentSchedules::REMINDER);
                 $daysOverdue = (int) $invoice->due_date->diffInDays($today);
-                if ($days === null || $daysOverdue < $days || isset($optedOut[$invoice->customer_id ?? ''])) {
+                if ($days === null || self::daysWaiting($invoice, $today) < $days || self::justDelivered($invoice, $today) || isset($optedOut[$invoice->customer_id ?? ''])) {
                     continue;
                 }
                 $outcome = $this->remindInstalment($invoice, $daysOverdue);
@@ -192,6 +201,26 @@ final class PaymentReminders
         }
 
         return $result;
+    }
+
+    /** Days since the due date, or since the later day until which the office asked for no reminder. */
+    private static function daysWaiting(Invoice $invoice, CarbonImmutable $today): int
+    {
+        $from = $invoice->no_reminder_until !== null && $invoice->no_reminder_until->greaterThan($invoice->due_date) ? $invoice->no_reminder_until : $invoice->due_date;
+
+        return (int) $from->diffInDays($today);
+    }
+
+    /** An invoice that reached the customer only just now (sent late, or once more) gets no reminder on top of it. */
+    private static function justDelivered(Invoice $invoice, CarbonImmutable $today): bool
+    {
+        foreach ([$invoice->sent_at, $invoice->handed_over_at] as $moment) {
+            if ($moment !== null && $moment->diffInDays($today) < self::MIN_DAYS_BETWEEN_MAILS) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

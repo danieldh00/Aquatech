@@ -172,9 +172,23 @@ describe('Werkorders', () => {
     })
     const wrapper = mount(WerkorderView, { attachTo: document.body, global: { plugins: [await router(`/werkorders/${ID}`)] } })
     await flushPromises()
-    await wrapper.findAll('button').find((button) => button.text() === 'Uren boeken')?.trigger('click')
-    await flushPromises()
-    expect(calls).toContain(`POST /api/workorders/${ID}/hours`)
+    const field = (label: string) => {
+      const found = wrapper.findAll('label').find((candidate) => candidate.text() === label)
+      return wrapper.get(`[id="${found?.attributes('for') ?? ''}"]`)
+    }
+    const book = async (): Promise<unknown> => {
+      await wrapper.findAll('button').find((button) => button.text() === 'Uren boeken')?.trigger('click')
+      await flushPromises()
+      return calls.sent(`POST /api/workorders/${ID}/hours`)
+    }
+    await field('Datum').setValue('2026-12-14')
+    await field('Of aantal uren').setValue('2,5')
+    expect(await book()).toMatchObject({ work_date: '2026-12-14', minutes: 150, kind: 'werk' })
+    await field('Van').setValue('08:00')
+    await field('Tot').setValue('12:30')
+    await field('Pauze (minuten)').setValue('30')
+    await field('Soort').setValue('reistijd')
+    expect(await book()).toMatchObject({ start_time: '08:00', end_time: '12:30', break_minutes: 30, kind: 'reistijd' })
     await wrapper.get('textarea[aria-label="Werkinstructies"]').setValue('Eerst de put zoeken')
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()

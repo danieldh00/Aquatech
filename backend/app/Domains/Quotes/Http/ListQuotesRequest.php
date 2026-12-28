@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes\Http;
 
 use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteStates;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -13,6 +14,9 @@ use Illuminate\Validation\Rule;
 final class ListQuotesRequest extends FormRequest
 {
     public const int PER_PAGE = 50;
+
+    /** The archive choice that shows the deleted quotes only. */
+    public const string DELETED = 'verwijderd';
 
     /** The sortable columns of the overview: the key of the screen and the database column behind it. */
     public const array SORTS = [
@@ -27,11 +31,12 @@ final class ListQuotesRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(array_keys(Quote::STATUSES))],
+            'status' => ['nullable', Rule::in([...array_keys(Quote::STATUSES), ...QuoteStates::ALL])],
             'kind' => ['nullable', Rule::in(array_keys(Quote::KINDS))],
             'source' => ['nullable', Rule::in([Quote::SOURCE_WEBSHOP])],
             'archived' => ['nullable', 'boolean'],
-            'archive' => ['nullable', Rule::in(['verberg', 'toon', 'alleen'])],
+            // The deleted quotes are for whoever may delete and restore them.
+            'archive' => ['nullable', Rule::in(['verberg', 'toon', 'alleen', ...(QuoteAccess::user($this)->hasRight('offertes.volledig') ? [self::DELETED] : [])])],
             'all' => ['nullable', 'boolean'],
             'sort' => ['nullable', Rule::in(array_keys(self::SORTS))],
             'dir' => ['nullable', Rule::in(['asc', 'desc'])],
@@ -44,7 +49,7 @@ final class ListQuotesRequest extends FormRequest
         return $this->string($key)->trim()->toString();
     }
 
-    /** `verberg` (default), `toon` or `alleen`; the older boolean `archived` still means `alleen`. */
+    /** `verberg` (default), `toon`, `alleen` or `verwijderd`; the older boolean `archived` still means `alleen`. */
     public function archiveMode(): string
     {
         if ($this->filter('archive') !== '') {

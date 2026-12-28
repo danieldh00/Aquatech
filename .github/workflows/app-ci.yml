@@ -92,6 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 2 # the audit compares the lock file with the base
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -104,9 +105,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Afhankelijkheden
         run: composer install --no-interaction --no-progress --prefer-dist
-      # Known security advisories in the locked packages fail the build; abandoned packages are only reported (Melding: TAK-0189).
-      - name: Composer audit (beveiligingsadviezen)
-        run: composer audit --locked --no-interaction --abandoned=report
+      # A security advisory that this change adds to the locked packages fails the build. One that was there already does not:
+      # it must not block unrelated work, nor an update that solves another advisory. pakketten.yml looks every day and opens the update PR (Melding: TAK-0547).
+      - name: Composer audit (alleen bij een gewijzigde composer.lock)
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- composer.lock; then echo "composer.lock is niet gewijzigd."; exit 0; fi
+          ../.github/scripts/pakketten.sh --nieuw HEAD^1 .
       - name: Pint (codestijl)
         run: vendor/bin/pint --test --parallel
       - name: PHPStan / Larastan
@@ -126,6 +130,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 2 # the audit compares the lock file with the base
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -134,6 +139,10 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Afhankelijkheden
         run: npm ci
+      - name: npm audit (alleen bij een gewijzigde package-lock.json)
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- package-lock.json; then echo "package-lock.json is niet gewijzigd."; exit 0; fi
+          ../.github/scripts/pakketten.sh --nieuw HEAD^1 .
       - name: ESLint
         run: npm run lint
       - name: vue-tsc (strict)

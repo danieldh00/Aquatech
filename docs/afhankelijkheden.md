@@ -1,9 +1,14 @@
-# Afhankelijkheden: vervangingsplan (H-20)
+# Dependencies
 
-| Pakket | Situatie | Plan |
-|---|---|---|
-| Express 4 | ondersteund, maar loopt uiteindelijk af | Express 5 plannen na de typecontrole-uitrol; eigen PR met alle routes en de testsuite als vangnet. Geen haast. |
-| pdf-lib | niet meer onderhouden | PDF-inspectie (`inspectSlip`) draait al alleen in een werkthread, dus een lek raakt de hoofdthread niet. Bij een vervanger: dezelfde functie, zelfde uitvoer. |
-| PostgreSQL 17 | Renovate houdt hem onder 18 | zie `docs/postgres-versiewissel.md` |
+Security updates run by themselves (Melding: TAK-0547):
 
-Beveiligingsupdates: Renovate (`renovate.json`, wekelijkse groepen), `npm audit`, Trivy en gitleaks in CI. De Renovate-app moet in GitHub aanstaan; dat is een handmatige actie van de eigenaar.
+- `.github/workflows/pakketten.yml` looks every day for advisories in `backend/composer.lock`, `frontend/package-lock.json` and
+  `tests/smoke/package-lock.json` (`.github/scripts/pakketten.sh`). It opens one PR to `develop` (branch `pakketten/beveiliging`) that
+  updates only the packages concerned; the usual checks and both reviews apply. An advisory without an update within the version
+  limits turns the run red: raise the limit in `composer.json`/`package.json` in a normal PR.
+- It opens the PR with `RELEASE_PUSH_TOKEN` (environment `release`), because a PR made with the standard token starts no checks. The
+  token needs "Pull requests: write" besides "Contents: write".
+- In a PR the audit only blocks when that PR changes the lock file, so a new advisory no longer stops unrelated work.
+- Images: Trivy in `images.yml`. Secrets: gitleaks in `security.yml`.
+
+Ordinary updates (no advisory) are made by hand in their own PR. PostgreSQL stays on 17: see `docs/postgres-versiewissel.md`.

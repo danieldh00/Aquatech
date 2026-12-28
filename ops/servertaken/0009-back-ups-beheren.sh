@@ -98,7 +98,7 @@ last_moment() { # <day 0-7> <HH:MM>
   printf '0'
 }
 
-# back-ups.json: the chains with their backups, the last run and whether WAL summaries are on.
+# back-ups.json: the chains with their backups, the last run, the fingerprint of the master key and whether WAL summaries are on.
 write_backups_status() { # [state] [message] [kind] [seconds]
   local chains="" chain rel backups name size summarize
   while read -r chain; do
@@ -124,7 +124,7 @@ write_backups_status() { # [state] [message] [kind] [seconds]
   [[ "$free" =~ ^[0-9]+$ ]] || free=0
   [[ "$total" =~ ^[0-9]+$ ]] || total=0
   space="{\"free_mb\":$(( free / 1024 )),\"total_mb\":$(( total / 1024 )),\"next_full_mb\":$(( $(estimate_backup_kb volledig) / 1024 )),\"next_incremental_mb\":$(( $(estimate_backup_kb incrementeel) / 1024 ))}"
-  write_status back-ups.json "{\"chains\":[$chains],\"last\":${last:-null},\"space\":$space,\"summarize_wal\":$([ "$summarize" = on ] && echo true || echo false),\"checked_at\":\"$(now_utc)\"}"
+  write_status back-ups.json "{\"chains\":[$chains],\"last\":${last:-null},\"space\":$space,\"master_key\":\"$(key_fingerprint)\",\"summarize_wal\":$([ "$summarize" = on ] && echo true || echo false),\"checked_at\":\"$(now_utc)\"}"
 }
 
 # Makes one physical backup with a lock, records the outcome and prunes old chains.
@@ -301,7 +301,7 @@ wal_next() { # <segment name>: the name of the segment after it on the same time
 }
 
 wal_restore() { # <directory>
-  local source_dir="$1" work base="" segment name plain expected count=0 last="" volume previous stamp temp="hub-walherstel-$$" need recovering=t deadline
+  local source_dir="$1" work base="" segment name plain expected count=0 last="" volume previous stamp temp="hub-walherstel-$$" need
   STARTED_AT="$(now_utc)"; SAFETY_NAME=""; PREVIOUS_SCHEMA=""
   work="$(mktemp -d "$STACK_DIR/.herstel-XXXXXX")"; chmod 700 "$work"
   # Values filled in now: the trap runs when the subshell ends, after these locals are gone.
@@ -402,28 +402,17 @@ wal_restore() { # <directory>
 
   step_begin terugzetten "Basisback-up terugzetten en WAL terugspelen…"
   decrypt_file "$source_dir/$base" 2>/dev/null \
-    | volume_shell "tar -xf - -C /d && : >/d/recovery.signal && printf '%s\n' \"\$MARK\" \"restore_command = 'cp /wal/%f %p'\" \"recovery_target_action = 'promote'\" 'archive_mode = off' >>/d/postgresql.auto.conf && chown -R postgres:postgres /d && chmod 700 /d" \
-      -e MARK="$RECOVERY_MARK" -v "$volume:/d" >/dev/null 2>&1 \
+    | volume_shell "tar -xf - -C /d && : >/d/recovery.signal && printf '%s\n' \"\$MARK\" \"\$SETTINGS\" >>/d/postgresql.auto.conf && chown -R postgres:postgres /d && chmod 700 /d" \
+      -e MARK="$RECOVERY_MARK" -e SETTINGS="$WAL_REPLAY_SETTINGS" -v "$volume:/d" >/dev/null 2>&1 \
     || { step_done terugzetten false; wal_rollback "De basisback-up liet zich niet uitpakken in het databasevolume."; }
   chmod -R a+rX "$work/wal"
   docker run -d --name "$temp" --network none --memory "${TEST_MEMORY:-768m}" -v "$volume:/var/lib/postgresql/data" \
     -v "$work/wal:/wal:ro" -v "$STACK_DIR/secrets:/herstel-secrets:ro" "$(pg_image)" postgres -c shared_buffers=64MB >/dev/null 2>&1 \
     || { step_done terugzetten false; wal_rollback "De database voor het terugspelen startte niet."; }
-  deadline=$(( $(date +%s) + WAL_RESTORE_WAIT_SEC ))
-  while (( $(date +%s) <= deadline )); do
-    recovering="$(docker exec "$temp" psql -U postgres -X -A -t -c 'SELECT pg_is_in_recovery()' 2>/dev/null | head -n1)"
-    [ "$recovering" = f ] && break
-    docker inspect -f '{{.State.Running}}' "$temp" 2>/dev/null | grep -q true || break
-    sleep "${READY_POLL_SEC:-2}"
-  done
-  if [ "$recovering" != f ]; then
-    step_done terugzetten false
-    wal_rollback "PostgreSQL rondde het terugspelen niet af: $(docker logs "$temp" 2>&1 | grep -E 'FATAL|PANIC|ERROR' | tail -n1 | tr -cd '[:print:]' | head -c 200)."
-  fi
+  wait_wal_replay "$temp" "$WAL_RESTORE_WAIT_SEC" \
+    || { step_done terugzetten false; wal_rollback "PostgreSQL rondde het terugspelen niet af: $REPLAY_ERROR."; }
   # The row was checked before the volume changed; a last segment that was still not replayed is a failure, not a success.
-  # `grep -c` reads the log to the end; `grep -q` stops at the first hit, docker then gets SIGPIPE and pipefail turns a
-  # good restore into a failure.
-  docker logs "$temp" 2>&1 | grep -c "restored log file \"$last\"" >/dev/null \
+  wal_replayed "$temp" "$last" \
     || { step_done terugzetten false; wal_rollback "PostgreSQL speelde het laatste WAL-bestand $last niet terug."; }
   # The base backup carries the role passwords of the old server; this stack's secrets are the ones the app uses.
   docker exec -i "$temp" psql -U postgres -X -q -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' \

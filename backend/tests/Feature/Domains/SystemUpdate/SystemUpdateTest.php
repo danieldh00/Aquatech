@@ -111,6 +111,19 @@ final class SystemUpdateTest extends TestCase
             ->assertJsonPath('pending', null);
     }
 
+    public function test_the_downtime_of_the_last_update_is_shown_and_garbage_is_ignored(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa']);
+        $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('downtime', null);
+
+        file_put_contents($this->status.'/stilstand.json', '{"seconds":23,"at":"2026-12-28T10:00:00Z"}');
+        $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('downtime', ['seconds' => 23, 'at' => '2026-12-28T10:00:00+00:00']);
+
+        file_put_contents($this->status.'/stilstand.json', '{"seconds":"veel","at":"2026-12-28T10:00:00Z"}');
+        $this->getJson('/api/admin/system-update')->assertOk()->assertJsonPath('downtime', null);
+    }
+
     public function test_disk_free_outside_0_to_100_or_not_an_int_is_ignored(): void
     {
         $this->actingAs(User::factory()->admin()->create());

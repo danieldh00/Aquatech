@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * A webshop order (ADR 0046). Placed by the shop through the webshop API; prices, VAT and totals are computed here.
@@ -71,6 +72,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $updated_at
  * @property array<int, int>|null $deposit_deduction the quote deposit that comes off this prepaid order: cents incl. VAT per VAT rate
  * @property CarbonImmutable|null $archived_at
+ * @property string|null $mail_error why the last confirmation mail never left
  */
 final class WebOrder extends Model
 {
@@ -168,8 +170,36 @@ final class WebOrder extends Model
     }
 
     /**
+     * Narrows a query on `web_orders` to the orders that are paid in advance and wait for that payment (Melding: TAK-0544).
+     * Only status Nieuw: an order that went via a work order is invoiced there and never gets paid itself.
+     *
+     * @template TQuery of Builder<WebOrder>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function awaitingPayment(Builder|QueryBuilder $query): Builder|QueryBuilder
+    {
+        $query->where('payment_method', self::ONLINE)->where('status', self::NEW)
+            ->whereRaw('pay_status is distinct from ?', [self::PAY_PAID]);
+
+        return $query;
+    }
+
+    /** For how many local days the order waits for its payment, or null when it waits for none. */
+    public function waitingDays(): ?int
+    {
+        if ($this->payment_method !== self::ONLINE || $this->status !== self::NEW || $this->pay_status === self::PAY_PAID || $this->created_at === null) {
+            return null;
+        }
+
+        return (int) $this->created_at->setTimezone('Europe/Amsterdam')->startOfDay()->diffInDays(now('Europe/Amsterdam')->startOfDay());
+    }
+
+    /**
      * A sales order (entered by hand or from a quote) that is paid up front because the customer may not order on account
-     * (Melding: TAK-0371). It waits for its payment: it never lapses by itself and gets no reminder, unlike an online order.
+     * (Melding: TAK-0371). It waits for its payment: unlike an online order it never lapses by itself, and its one reminder
+     * comes after days instead of an hour (OrderPaymentReminders).
      */
     public function isPrepaidSale(): bool
     {

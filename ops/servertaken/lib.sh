@@ -177,6 +177,28 @@ container_health_json() {
   printf '[%s]' "$out"
 }
 
+# Whether the server files of this stack (compose files and server tasks in the checkout) are older than the app that runs:
+# `true`, `false` or `null` when it cannot be told (Melding: TAK-0539). An update only replaces the images; the checkout
+# moves with `aquatech-servertaken bijwerken`. Only for a stack that follows master or stable: a `develop` stack runs newer
+# work than the fixed command can fetch. The checkout itself is not touched, only its known commits.
+OPS_RUN_PATHS=(ops/compose.yaml ops/compose.db.yaml ops/compose.tunnel.yaml ops/compose.naast-oud.yaml ops/compose.uitgang-dicht.yaml
+  ops/docker/db ops/servertaken/lib.sh ops/servertaken/back-up-lib.sh ops/servertaken/0002-stack-bijwerken.sh
+  ops/servertaken/0005-back-ups-zichtbaar.sh ops/servertaken/0006-updaten-vanuit-de-app.sh ops/servertaken/0008-schijfgebruik.sh
+  ops/servertaken/0009-back-ups-beheren.sh ops/servertaken/0010-schijfruimte-vrijmaken.sh ops/servertaken/0021-wal-archief-vps.sh
+  deploy/apps01/localdb/pg-backup.sh)
+ops_behind() { # <channel>
+  local image commit head
+  [ "$1" != develop ] || { printf null; return 0; }
+  image="$(env_get APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
+  [ -n "$image" ] && commit="$(image_commit "$image")" && [ -n "$commit" ] || { printf null; return 0; }
+  head="$(git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2>/dev/null)" || { printf null; return 0; }
+  if ! git -C "$REPO_DIR" cat-file -e "$commit^{commit}" 2>/dev/null; then
+    timeout 60 git -C "$REPO_DIR" fetch --quiet origin "$commit" 2>/dev/null || { printf null; return 0; }
+  fi
+  if [ "$(git -C "$REPO_DIR" show -s --format=%ct "$commit" 2>/dev/null || echo 0)" -gt "$(git -C "$REPO_DIR" show -s --format=%ct "$head" 2>/dev/null || echo 0)" ] \
+    && ! git -C "$REPO_DIR" diff --quiet "$head" "$commit" -- "${OPS_RUN_PATHS[@]}" 2>/dev/null; then printf true; else printf false; fi
+}
+
 # Writes `<stack>/update/status/status.json` in one go (world-readable, the app mounts it read-only):
 # current build, available build, the moment of this check and the channel. A failed check message is added
 # by 0006 (`checkError`). Never writes through a symlink.
@@ -186,7 +208,7 @@ write_update_status() { # <current> <available> <channel>
   tmp="$(mktemp "$dir/.status.XXXXXX")"
   free="$(disk_free_pct)"; [[ "$free" =~ ^[0-9]+$ ]] || free=null
   free_gb="$(disk_free_gb)"; [[ "$free_gb" =~ ^[0-9]+$ ]] || free_gb=null
-  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s","diskFreePct":%s,"diskFreeGb":%s,"containers":%s}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$free" "$free_gb" "$(container_health_json)" >"$tmp"
+  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s","diskFreePct":%s,"diskFreeGb":%s,"opsBehind":%s,"containers":%s}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$free" "$free_gb" "$(ops_behind "$3")" "$(container_health_json)" >"$tmp"
   chmod 644 "$tmp"; mv -f "$tmp" "$dir/status.json"
 }
 

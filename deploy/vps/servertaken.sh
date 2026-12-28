@@ -4,6 +4,9 @@
 #
 #   aquatech-servertaken                      runs every open task in order and records which ones are done
 #   aquatech-servertaken status               shows the list; changes nothing
+#   aquatech-servertaken controle             is this server ready to go live? One green or red line per point; changes nothing
+#   aquatech-servertaken bijwerken            brings the server files (compose files, server tasks) up to date with the app and
+#                                             restarts the stack once with them; the app says when this is needed
 #   aquatech-servertaken taak <nnnn> [...]    one server task by hand, e.g. `taak 0021 --diagnose` or `taak 0009 --diagnose`
 #                                             (in its newest version: the checkout of the stack moves to TASKS_REF first)
 #   aquatech-servertaken help                 this help
@@ -28,7 +31,7 @@ HUB_ROOT="${HUB_ROOT:-/opt/aquatech-hub}"
 APPS01_DIR="${APPS01_DIR:-/opt/apps/aquatech}"
 LEDGER="host-tasks.json"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
-TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 "
+TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 "
 TAAK_WITHOUT_STACK=" 0011 0015 0024 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
@@ -41,9 +44,9 @@ for argument in "$@"; do
 done
 ACTION="${ARGS[0]:-openstaand}"
 case "$ACTION" in
-  openstaand | status | taak) ;;
+  openstaand | status | controle | bijwerken | taak) ;;
   help | --help | -h) usage; exit 0 ;;
-  *) die "onbekende actie: $ACTION (openstaand, status, taak of help)" ;;
+  *) die "onbekende actie: $ACTION (openstaand, status, controle, bijwerken, taak of help)" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
 if [ -d "$APPS01_DIR/pgdata" ] || [ -f "$APPS01_DIR/compose.yml" ]; then
@@ -177,6 +180,14 @@ vpstask_010_updates_zonder_wachttijd() { vpstask_004_stack_starten; }
 # the shop never holds up a later task of the Hub; the restore is `taak 0024 --terugzetten`.
 vpstask_011_wordpress_shop() { task 0024-wordpress-shop.sh --installeren; }
 
+# Melding: TAK-0539: 0002 stops the queue first and measures the downtime, status.json says when the server files are older
+# than the app, 0009 reports the fingerprint of the master key and 0025 arrives. The run itself moved the checkout; the
+# status of the backups is written once, so the fingerprint shows at once. Restarts nothing.
+vpstask_012_controle_voor_livegang() {
+  grep -q 'ops_behind' "$STACK_DIR/repo/ops/servertaken/lib.sh" || die "de servertaken van $STACK zijn niet bijgewerkt"
+  task 0009-back-ups-beheren.sh "$STACK" --timer
+}
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")
@@ -201,6 +212,15 @@ record_done() { # <id>
   chmod 644 "$tmp"; mv -f "$tmp" "$STATUS_DIR/$LEDGER"
 }
 
+# Asks before something that restarts the app (not with --yes).
+confirm() { # <question>
+  [ "${YES:-}" != 1 ] || return 0
+  printf '%s Typ ja: ' "$1" >&2
+  local answer=""
+  { read -r answer </dev/tty; } 2>/dev/null || die "geen terminal voor de bevestiging; geef --yes mee"
+  [ "$answer" = ja ] || { echo "Niets uitgevoerd."; exit 0; }
+}
+
 OPEN=()
 show_list() {
   local line at
@@ -216,11 +236,7 @@ case "$ACTION" in
   openstaand)
     show_list
     if (( ${#OPEN[@]} == 0 )); then echo "Niets open."; exit 0; fi
-    if [ "${YES:-}" != 1 ]; then
-      printf 'De open taken nu uitvoeren? De app kan daarbij even herstarten. Typ ja: ' >&2
-      answer=""; { read -r answer </dev/tty; } 2>/dev/null || die "geen terminal voor de bevestiging; geef --yes mee"
-      [ "$answer" = ja ] || { echo "Niets uitgevoerd."; exit 0; }
-    fi
+    confirm "De open taken nu uitvoeren? De app kan daarbij even herstarten."
     for line in "${OPEN[@]}"; do
       declare -F "vpstask_$(tr - _ <<<"${line%%|*}")" >/dev/null || die "taak ${line%%|*} kent dit script niet; niets uitgevoerd"
     done
@@ -236,6 +252,19 @@ case "$ACTION" in
     done
     # The first run of 0015 skips the quarter-hour timer (no stack yet); 0006 installs it.
     log "klaar: alle servertaken zijn gedaan"
+    ;;
+  bijwerken)
+    [ -f "$ENV_FILE" ] || die "er is nog geen stack $STACK; draai eerst de openstaande taken"
+    confirm "De serverbestanden van $STACK gaan naar commit ${TASKS_REF:0:7} en de app herstart één keer. Doorgaan?"
+    fetched_task 0001-stack-aanmaken.sh "$STACK" "$TASKS_REF"
+    vpstask_004_stack_starten
+    log "klaar: de serverbestanden horen weer bij de app"
+    ;;
+  controle)
+    [ -f "$ENV_FILE" ] || die "er is nog geen stack $STACK; draai eerst de openstaande taken"
+    # From the work directory, so looking never moves the checkout.
+    [ -f "$WORK/ops/back-up-lib.sh" ] || { mkdir -p "$WORK/ops"; fetch ops/servertaken/back-up-lib.sh "$WORK/ops/back-up-lib.sh"; }
+    fetched_task 0025-livegang-controle.sh "$STACK"
     ;;
   taak)
     number="${ARGS[1]:-}"

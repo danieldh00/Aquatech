@@ -111,6 +111,12 @@ final class PortalController
         return $this->json($this->quoteView->of($done));
     }
 
+    /** POST /api/portal/quotes/{id}/renewal: asks for a new quote after this one expired. */
+    public function quoteRenewal(Request $request, string $id, QuoteFlow $flow): JsonResponse
+    {
+        return $this->json($this->quoteView->of($flow->requestRenewal($this->portal->ownQuote($this->portal->requireCustomer($this->user($request)), $id))));
+    }
+
     /** GET /api/portal/quotes/{id}/pdf */
     public function quotePdf(Request $request, string $id, QuoteBook $book, QuotePdf $pdf): Response
     {

@@ -9,6 +9,7 @@ import {
   ENTRY_SOURCES,
   ENTRY_SOURCE_LABELS,
   fetchOrderDraft,
+  fetchReorder,
   parseEntryForm,
   priceEntry,
   saveOrderDraft,
@@ -20,6 +21,7 @@ import {
   type EntryForm,
   type EntryFormLine,
   type EntryInput,
+  type Reorder,
 } from '@/api/manualOrders'
 import { calculateClassShipping, type ClassQuote } from '@/api/shippingClasses'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -375,8 +377,32 @@ async function discardDraft(): Promise<void> {
   await router.push({ name: 'orders' })
 }
 
+/** The earlier order this form was filled in from ("Opnieuw bestellen"). */
+const earlier = ref<Reorder | null>(null)
+
+/** Fills in the form from an earlier order: articles at today's price, free text lines at the price they had. */
+async function fillFrom(orderId: string): Promise<void> {
+  try {
+    const found = await fetchReorder(orderId)
+    if (found.customer !== null) pickCustomer(found.customer)
+    const { street, house_number, postcode, city, country } = found.address
+    Object.assign(form, { street, house_number, postcode, city, country, shipping_method: found.shipping_method })
+    form.lines = found.lines.map((line) => ({
+      key: ++lineKey, code: line.code ?? null, name: line.name, qty: String(line.qty),
+      price: line.unit_excl_cents === undefined ? '' : centsToInput(line.unit_excl_cents), vat_rate: String(line.vat_rate ?? 21),
+    }))
+    earlier.value = found
+  } catch (error) {
+    loadError.value = `De eerdere bestelling kon niet worden geladen: ${errorText(error)}`
+  }
+}
+
 onMounted(async () => {
   typed.markClean()
+  if (typeof route.query.van === 'string') {
+    await fillFrom(route.query.van)
+    return
+  }
   const wanted = route.query.concept
   if (typeof wanted !== 'string') return
   try {
@@ -389,7 +415,7 @@ onMounted(async () => {
     }
     typed.markClean()
   } catch (error) {
-    loadError.value = errorText(error)
+    loadError.value = `Het concept kon niet worden geladen: ${errorText(error)}`
   }
 })
 onBeforeUnmount(() => {
@@ -411,13 +437,36 @@ onBeforeUnmount(() => {
     v-if="loadError"
     tone="error"
   >
-    Het concept kon niet worden geladen: {{ loadError }}
+    {{ loadError }}
   </UiAlert>
   <UiAlert
     v-if="notice"
     tone="success"
   >
     {{ notice }}
+  </UiAlert>
+  <UiAlert
+    v-if="earlier"
+    tone="info"
+  >
+    Overgenomen van bestelling {{ earlier.number }}, met de prijzen van vandaag.
+    <template v-if="earlier.customer === null">
+      Kies nog de klant: de oude bestelling is niet gekoppeld aan een klant die je kunt kiezen.
+    </template>
+  </UiAlert>
+  <UiAlert
+    v-if="earlier && earlier.gone.length > 0"
+    tone="warning"
+  >
+    Niet meer te bestellen en daarom weggelaten:
+    <ul>
+      <li
+        v-for="line in earlier.gone"
+        :key="line.code"
+      >
+        {{ line.qty }} × {{ line.code }} {{ line.name }}
+      </li>
+    </ul>
   </UiAlert>
 
   <div class="wo-stack">

@@ -66,6 +66,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $send_error
  * @property int $followup_count
  * @property CarbonImmutable|null $followup_at
+ * @property bool $followup_off no reminder for this quote, whatever the settings say
+ * @property CarbonImmutable|null $renewal_requested_at when the customer asked for a new quote on the expired page
  * @property CarbonImmutable|null $responded_at
  * @property array<string, mixed>|null $acceptance
  * @property CarbonImmutable|null $archived_at
@@ -107,13 +109,13 @@ final class Quote extends Model
         'discount_note', 'payment_days', 'language', 'vat_reverse_charge', 'layout', 'deposit_on', 'deposit_type', 'deposit_bp',
         'deposit_cents', 'payment_schedule', 'payment_method', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at',
-        'sent_to', 'send_error', 'followup_count', 'followup_at', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
+        'sent_to', 'send_error', 'followup_count', 'followup_at', 'followup_off', 'renewal_requested_at', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
     ];
 
     /** The columns of the list. */
     public const array LIST_COLUMNS = [
         'id', 'number', 'status', 'kind', 'title', 'owner_id', 'customer_id', 'customer_name', 'source', 'quote_date', 'valid_until', 'excl_cents',
-        'total_cents', 'sent_at', 'viewed_at', 'responded_at', 'archived_at', 'created_at', 'updated_at',
+        'total_cents', 'sent_at', 'viewed_at', 'responded_at', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
     ];
 
     /**
@@ -134,6 +136,7 @@ final class Quote extends Model
         'delivery_same' => true,
         'vat_reverse_charge' => false,
         'view_count' => 0,
+        'followup_off' => false,
     ];
 
     /**
@@ -178,6 +181,8 @@ final class Quote extends Model
             'sent_at' => 'immutable_datetime',
             'followup_count' => 'integer',
             'followup_at' => 'immutable_datetime',
+            'followup_off' => 'boolean',
+            'renewal_requested_at' => 'immutable_datetime',
             'responded_at' => 'immutable_datetime',
             'acceptance' => 'array',
             'archived_at' => 'immutable_datetime',
@@ -227,5 +232,18 @@ final class Quote extends Model
     {
         // The last valid day ends at midnight in the Netherlands, not in UTC (TAK-0192, F-07).
         return $this->valid_until->toDateString() < CarbonImmutable::now('Europe/Amsterdam')->toDateString();
+    }
+
+    /** Whether the customer can ask for a new quote: sent, never answered and expired (Melding: TAK-0541). */
+    public function canRequestRenewal(): bool
+    {
+        return $this->status === self::SENT && $this->acceptance === null && $this->isExpired();
+    }
+
+    /** Whether the customer asked for a new quote since it expired; a longer validity settles an older request. */
+    public function renewalRequested(): bool
+    {
+        return $this->renewal_requested_at !== null && $this->canRequestRenewal()
+            && $this->renewal_requested_at->setTimezone('Europe/Amsterdam')->toDateString() > $this->valid_until->toDateString();
     }
 }

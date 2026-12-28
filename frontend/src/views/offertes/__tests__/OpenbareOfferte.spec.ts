@@ -1,8 +1,8 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import type { PublicQuote, PublicQuotePreview, QuoteSource } from '@/api/quotes'
+import type { PublicQuote, PublicQuotePreview, QuoteSource, RespondInput } from '@/api/quotes'
 
 import OpenbareOfferteView from '../OpenbareOfferteView.vue'
 
@@ -19,7 +19,7 @@ const quote: PublicQuote = {
     { ...line, key: 'k3', description: 'Extra zone', optional: true, selected: false },
   ],
   sections: [], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100,
-  vat: [], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
+  vat: [], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, can_request_renewal: false, renewal_requested: false, acceptance: null,
 }
 
 function preview(total: number): PublicQuotePreview {
@@ -36,6 +36,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve(structuredClone(quote)),
       preview: () => new Promise((resolve, reject) => { answers.push({ resolve, reject }) }),
       respond: () => Promise.reject(new Error('not expected')),
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => Promise.reject(new Error('not expected')),
     }
@@ -43,7 +44,10 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
     await flushPromises()
   })
 
-  afterEach(() => { wrapper.unmount() })
+  afterEach(() => {
+    wrapper.unmount()
+    vi.restoreAllMocks()
+  })
 
   const agree = () => wrapper.findAll('button').find((button) => button.text() === 'Akkoord geven')
 
@@ -84,6 +88,56 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
     expect(agree()?.attributes('disabled')).toBeUndefined()
   })
 
+  /** The page with a source that keeps the answer, and a canvas that can be drawn on. */
+  async function answering() {
+    const context = { beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), clearRect: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,INK')
+    HTMLCanvasElement.prototype.setPointerCapture = vi.fn()
+    const sent: RespondInput[] = []
+    const source: QuoteSource = {
+      load: () => Promise.resolve(structuredClone(quote)),
+      preview: () => Promise.resolve(preview(24200)),
+      respond: (input) => { sent.push(input); return Promise.resolve({ ...structuredClone(quote), can_respond: false }) },
+      renew: () => Promise.reject(new Error('not expected')),
+      pdf: () => Promise.reject(new Error('not expected')),
+      terms: () => Promise.reject(new Error('not expected')),
+    }
+    const page = mount(OpenbareOfferteView, { props: { source } })
+    await flushPromises()
+    const press = async (text: string): Promise<void> => {
+      await page.findAll('button').find((button) => button.text() === text)?.trigger('click')
+      await flushPromises()
+    }
+    return { page, sent, press }
+  }
+
+  it('sends the ticked option, the name, the terms, the signature and the version when the customer agrees (TAK-0547)', async () => {
+    const { page, sent, press } = await answering()
+    await page.findAll('.qt-doc-option input')[1]?.setValue(true)
+    await flushPromises()
+    await page.findAll('input').find((input) => input.element.value === 'Jan Tuin')?.setValue('Jan de Tuin')
+    await page.findAll<HTMLInputElement>('input[type="checkbox"]').pop()?.setValue(true)
+    await press('Akkoord geven')
+    expect(page.text()).toContain('Zet je handtekening.')
+    expect(sent).toEqual([])
+
+    await page.get('canvas').trigger('pointerdown', { pointerId: 1 })
+    await page.get('canvas').trigger('pointermove', { pointerId: 1 })
+    await press('Akkoord geven')
+    expect(sent).toEqual([{ answer: 'akkoord', name: 'Jan de Tuin', terms: true, signature: 'data:image/png;base64,INK', options: ['k3'], reason: null, version: 'v1' }])
+    page.unmount()
+  })
+
+  it('sends the reason and no signature when the customer declines (TAK-0547)', async () => {
+    const { page, sent, press } = await answering()
+    await press('Afwijzen')
+    await page.get('textarea').setValue('Te duur')
+    await press('Offerte afwijzen')
+    expect(sent).toEqual([{ answer: 'afgewezen', name: 'Jan Tuin', terms: false, signature: null, options: [], reason: 'Te duur', version: 'v1' }])
+    page.unmount()
+  })
+
   it('says at the button what is still missing, and takes the colours of the kind of quote (TAK-0431)', async () => {
     const button = agree()
     await button?.trigger('click')
@@ -101,6 +155,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve(version === 1 ? structuredClone(quote) : { ...structuredClone(quote), version: 'v2', title: 'Beregening met pomp' }),
       preview: () => Promise.resolve(preview(24200)),
       respond: () => Promise.reject(new ApiError('HTTP 409', 409, 'Gewijzigd.', 'changed')),
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => Promise.reject(new Error('not expected')),
     }
@@ -126,6 +181,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve({ ...structuredClone(quote), terms_file: { name: 'Voorwaarden.pdf' } }),
       preview: () => Promise.resolve(preview(12100)),
       respond: () => Promise.reject(new Error('not expected')),
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => { asked += 1; return Promise.reject(new ApiError('HTTP 404', 404, 'Niet gevonden.')) },
     }

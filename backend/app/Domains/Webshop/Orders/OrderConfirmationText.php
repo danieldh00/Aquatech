@@ -85,7 +85,7 @@ final class OrderConfirmationText
      *
      * @param  array{amount_cents: int, transfer: string, page: string|null}  $prepay
      */
-    private static function howToPay(array $prepay): string
+    public static function howToPay(array $prepay): string
     {
         $ways = $prepay['transfer'] === '' ? [] : [$prepay['transfer']];
         if ($prepay['page'] !== null) {

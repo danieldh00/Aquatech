@@ -24,7 +24,7 @@ final class QuoteFlow
         Quote::ACCEPTED => [],
     ];
 
-    public function __construct(private readonly QuoteBook $book, private readonly AuditLog $audit) {}
+    public function __construct(private readonly QuoteBook $book, private readonly AuditLog $audit, private readonly QuoteSettings $settings, private readonly QuoteDecisionNotifier $notifier) {}
 
     /**
      * Staff sets the status. Accepted by staff records an acceptance of its own (via `medewerker`) and locks the quote.
@@ -222,6 +222,71 @@ final class QuoteFlow
         }
         $quote->forceFill(['deleted_at' => CarbonImmutable::now(), 'share_hash' => null, 'share_token_sealed' => null])->save();
         $this->audit->record('offerte_verwijderd', $actor->id, ['quote' => $quote->id, 'number' => $quote->number]);
+    }
+
+    /** Brings a deleted quote back as it was. Its public link was withdrawn for good, so the customer needs a new one. */
+    public function restore(Quote $quote, User $actor): void
+    {
+        $quote->forceFill(['deleted_at' => null])->save();
+        $this->audit->record('offerte_teruggehaald', $actor->id, ['quote' => $quote->id, 'number' => $quote->number]);
+    }
+
+    /**
+     * Makes a concept or sent quote valid for the usual number of days from today; a later date stays. False when the
+     * quote was answered already.
+     */
+    public function extend(Quote $quote, User $actor): bool
+    {
+        $until = CarbonImmutable::now('Europe/Amsterdam')->startOfDay()->addDays($this->settings->get()['valid_days'])->toDateString();
+
+        return DB::transaction(function () use ($quote, $actor, $until): bool {
+            $locked = $this->book->lock($quote->id);
+            if ($locked->acceptance !== null || ! in_array($locked->status, [Quote::DRAFT, Quote::SENT], true)) {
+                return false;
+            }
+            if ($locked->valid_until->toDateString() < $until) {
+                $before = $locked->valid_until->toDateString();
+                $locked->forceFill(['valid_until' => $until])->save();
+                $this->audit->record('offerte_verlengd', $actor->id, ['quote' => $locked->id, 'number' => $locked->number, 'before' => $before, 'after' => $until]);
+            }
+
+            return true;
+        });
+    }
+
+    /** No reminder for this quote, or the usual ones again. */
+    public function muteFollowUp(Quote $quote, bool $off, User $actor): void
+    {
+        $quote->forceFill(['followup_off' => $off])->save();
+        $this->audit->record($off ? 'offerte_herinnering_uit' : 'offerte_herinnering_aan', $actor->id, ['quote' => $quote->id, 'number' => $quote->number]);
+    }
+
+    /**
+     * The customer asks for a new quote on the expired page. Asking twice changes nothing and sends no second mail.
+     *
+     * @throws QuoteRefused
+     */
+    public function requestRenewal(Quote $quote): Quote
+    {
+        $asked = DB::transaction(function () use ($quote): bool {
+            $locked = $this->book->lock($quote->id);
+            if (! $locked->canRequestRenewal()) {
+                throw QuoteRefused::text('not_open');
+            }
+            if ($locked->renewalRequested()) {
+                return false;
+            }
+            $locked->forceFill(['renewal_requested_at' => CarbonImmutable::now()])->save();
+            $this->audit->record('offerte_nieuwe_gevraagd', null, ['quote' => $locked->id, 'number' => $locked->number]);
+
+            return true;
+        });
+        if ($asked) {
+            // The request is stored and on the dashboard: a mail that cannot be queued is no error for the customer.
+            rescue(fn () => $this->notifier->renewalRequested($quote->id));
+        }
+
+        return $this->book->fresh($quote->id);
     }
 
     /** Remembers that the quote was mailed; a concept becomes sent. */

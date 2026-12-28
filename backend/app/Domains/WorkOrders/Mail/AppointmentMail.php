@@ -3,6 +3,8 @@
 namespace App\Domains\WorkOrders\Mail;
 
 use App\Domains\Mail\ForSalesKind;
+use App\Domains\Mail\KnowsWhenQueued;
+use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -10,6 +12,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Throwable;
 
 /**
  * The appointment to the customer (ADR 0081): the text of the planner and a button to the appointment link. Queued
@@ -17,7 +20,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class AppointmentMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use ForSalesKind, Queueable;
+    use ForSalesKind, KnowsWhenQueued, Queueable;
 
     public int $tries = 5;
 
@@ -33,8 +36,25 @@ final class AppointmentMail extends Mailable implements ShouldBeEncrypted, Shoul
         public readonly string $buttonLabel,
         public readonly string $url,
         public readonly string $replyToAddress,
+        public readonly ?string $workOrderId = null,
+        public readonly ?int $sentBefore = null,
+        public readonly ?string $sentToBefore = null,
     ) {
+        $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
+    }
+
+    /** The queue gave up: the work order goes back to the mail before this one, if any, and says so (Melding: TAK-0540). */
+    public function failed(?Throwable $error): void
+    {
+        // Null on a job that was queued before these fields existed.
+        $workOrder = ($this->workOrderId ?? null) === null ? null : WorkOrder::query()->select(['id', 'sent_at', 'sent_to'])->find($this->workOrderId);
+        if ($workOrder !== null && ! $this->mailedAgainSince($workOrder->sent_at)) {
+            WorkOrder::query()->whereKey($workOrder->id)->update([
+                'sent_at' => self::moment($this->sentBefore ?? null), 'sent_to' => $this->sentToBefore ?? $workOrder->sent_to,
+                'mail_error' => 'De mail met de afspraak kon niet worden verstuurd.',
+            ]);
+        }
     }
 
     public function envelope(): Envelope

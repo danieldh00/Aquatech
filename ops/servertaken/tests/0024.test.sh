@@ -9,7 +9,11 @@ export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf 200 ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *Health.Status*) printf healthy ;; *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
+printf '#!/usr/bin/env bash\necho "setpriv $*" >>"$FAKE_CALLS"\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
+# CI is not root, so without the owner.
+printf '#!/usr/bin/env bash\nargs=()\nwhile [ $# -gt 0 ]; do case "$1" in -o | -g) shift 2 ;; *) args+=("$1"); shift ;; esac; done\nexec /usr/bin/install "${args[@]}"\n' >"$WORK/bin/install"
 chmod +x "$WORK"/bin/*
 export PATH="$WORK/bin:$PATH"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
@@ -110,7 +114,91 @@ rm -r "$SHOP_DIR/site/wp-content"
 sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"
 FAKE_HTTP=503 run --installeren || fail "a shop in maintenance mode"
 refused 'onderhoudsmodus'
+if FAKE_HTTP=503 FAKE_LOGIN=503 run --installeren; then fail "503 on every page is no maintenance mode"; fi
+refused 'antwoordt niet goed'
 echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
+size() { # <MB in the server> <memory/with swap/workers>
+  printf 'MemTotal: %s kB\nMemAvailable: 99999999 kB\n' "$(($1 * 1024))" >"$WORK/meminfo"
+  MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
+  grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
+}
+size 3862 1400/1656/6
+grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
+[ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
+size 7900 2600/2856/12
+printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
+if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
+refused 'nodig is 3000 MB'
+grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
+echo "ok - memory and workers follow the size of the server"
+# New settings on a shop with visitors: the old container goes only after the new one answers, and stays when it does not.
+# shellcheck disable=SC1090 # the functions alone, from the task itself
+(
+  source <(echo 'log() { :; }'; sed -n '/^replace() {/,/^}/p' "$TASK")
+  dc() { case "$*" in 'ps -q wordpress' | 'ps -aq wordpress') cat "$WORK/running" ;; *scale*) grep -q '^other rm -f wordpress' "$FAKE_CALLS" || fail "stopped containers go first"; echo "start $*" >>"$FAKE_CALLS"; echo new >>"$WORK/running" ;; *) echo "other $*" >>"$FAKE_CALLS" ;; esac; }
+  docker() { echo "$*" >>"$FAKE_CALLS"; [ "$1" != exec ] || [ "$ANSWERS" = 1 ]; }
+  for ANSWERS in 1 0; do
+    echo old >"$WORK/running"; : >"$FAKE_CALLS"
+    REPLACE_TRIES=2 replace wordpress check >/dev/null && ok=1 || ok=0
+    [ "$ok" = "$ANSWERS" ] || fail "result of the replacement ($ANSWERS)"
+    grep -q 'start .*--no-recreate --scale wordpress=2 wordpress' "$FAKE_CALLS" || fail "starts next to the old one"
+    if [ "$ANSWERS" = 1 ]; then expected='exec new check|stop -t 60 old|rm old'; else expected='exec new check|exec new check|logs --tail 20 new|stop -t 60 new|rm -f new'; fi
+    [ "$(tail -n +3 "$FAKE_CALLS" | paste -sd'|')" = "$expected" ] || fail "order of the replacement: $(cat "$FAKE_CALLS")"
+  done
+  : >"$WORK/running"; : >"$FAKE_CALLS"; replace wordpress check
+  grep -q 'other up .*--force-recreate wordpress' "$FAKE_CALLS" || fail "a stopped shop starts with the new settings"
+) || exit 1
+# WordPress that does not work with the new settings never gets a visitor.
+mkdir -p "$SHOP_DIR/site"
+sed -i 's/^case "\$\*" in/case "$*" in "exec wpshop-proef "*) exit "${FAKE_TRIAL:-0}" ;;/' "$WORK/bin/docker"
+sed -i 's/^case "\$\*" in/case "$*" in *" run --rm --no-deps wpshop-edge -t") exit "${FAKE_NGINX:-0}" ;; *" ps -q wordpress") echo "${FAKE_RUNNING:-}" ;;/' "$WORK/bin/docker"
+echo '# works' >>"$SHOP_DIR/stack/compose.yaml"; before="$(stat -c %i "$SHOP_DIR/stack/wordpress/php.ini")"
+if FAKE_RUNNING=old FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work"; fi
+refused 'draait door op de oude'
+if grep -qE 'up .* wordpress$' "$FAKE_CALLS"; then fail "a broken WordPress was started for visitors"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ "$(stat -c %i "$SHOP_DIR/stack/wordpress/php.ini")" = "$before" ] || fail "the files that work come back, and a running container never sees other ones"
+[ ! -e "$SHOP_DIR/stack.werkend" ] || fail "nothing is left behind after a failure"
+# A mistake in the configuration of nginx shows before anything is replaced.
+if FAKE_RUNNING=old FAKE_NGINX=1 run --installeren; then fail "a mistake in the configuration of nginx"; fi
+refused 'nginx start niet.*draait door op de oude'
+if grep -qE 'wpshop-proef| up ' "$FAKE_CALLS"; then fail "something was started before the configuration of nginx was checked"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "the files that work come back after a mistake in nginx"
+# After --stoppen there is no old shop that keeps running: it is started on the old files.
+if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work on a stopped shop"; fi
+refused 'de shop is gestart op de oude'
+grep -qE ' up -d$' "$FAKE_CALLS" || fail "the stopped shop starts again"
+if FAKE_TRIAL=1 FAKE_HTTP=500 REPLACE_TRIES=1 run --installeren; then fail "a stopped shop that does not start"; fi
+refused 'de shop antwoordt niet; kijk'
+# WordPress and nginx each start, but a visit through both fails: the files are not accepted yet.
+if FAKE_HTTP=502 run --installeren; then fail "a shop that does not answer with the new settings"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "files are only accepted after a visit through the whole shop"
+# With a running shop the new nginx has to show a page of WordPress before it gets visitors.
+if FAKE_RUNNING=old FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "nginx that does not find WordPress"; fi
+refused 'nginx start niet.*draait door op de oude'
+# A run that was killed halfway: its files were never accepted, so the ones before them stay the files that work.
+mv "$SHOP_DIR/stack" "$SHOP_DIR/stack.werkend"; mkdir "$SHOP_DIR/stack"; echo '# half' >"$SHOP_DIR/stack/compose.yaml"
+if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work after a killed run"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "a killed run threw away the files that work"
+# Ctrl-C or a lost connection during the trial.
+sed -i 's/"exec wpshop-proef "\*) /&[ -z "${FAKE_KILL:-}" ] || kill -"$FAKE_KILL" "$PPID"; /' "$WORK/bin/docker"
+for signal in HUP TERM; do
+  if FAKE_KILL="$signal" FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "a run that was cut off ($signal)"; fi
+  grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ ! -e "$SHOP_DIR/stack.werkend" ] || fail "a run that was cut off puts the files back ($signal)"
+  [ "$(tail -n 1 "$FAKE_CALLS")" = 'docker rm -f wpshop-proef' ] || fail "the trial container stays behind ($signal)"
+done
+mkdir "$SHOP_DIR/stack.vorig"
+run --installeren || fail "a good run afterwards"
+if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
+echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
+# WordPress can write in its own folder, so nothing there is made or changed as root.
+mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
+run --installeren || fail "folder for the plugin"
+grep -q 'setpriv --reuid=33 .*mkdir' "$FAKE_CALLS" && [ -d "$SHOP_DIR/site/wp-content/mu-plugins" ] || fail "the folder for the plugin is made as the user of WordPress"
+rmdir "$SHOP_DIR/site/wp-content/mu-plugins"; ln -s "$WORK/geheim" "$SHOP_DIR/site/wp-content/mu-plugins"
+run --installeren || fail "a symlink in place of the folder"
+[ "$(stat -c %a "$WORK/geheim")" = 700 ] || fail "a symlink of WordPress changed a folder outside the shop"
+rm -r "$SHOP_DIR/site/wp-content"
+echo "ok - does nothing as root in the folder of WordPress"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"

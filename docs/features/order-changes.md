@@ -8,3 +8,5 @@ Same rules as the checkout (Melding: TAK-0529, `Orders/OrderChangeTerms.php`), f
 - Quantity fields read "1.250" as 1250. An empty, zero or unreadable quantity blocks saving with a message at the field.
 
 Drop the rest (Melding: TAK-0529): a partly shipped order can be closed without shipping the rest: button "Rest laten vervallen" (`POST /api/webshop/orders/{order}/drop-rest`, right `verkooporders.volledig`; a paid order also needs `verkooporders.terugbetalen`). The reservation is released; what was paid is credited and paid back through Mollie, and the answer names what must be paid back by hand.
+
+Prices before saving (Melding: TAK-0544): while staff fill in the change, the screen shows the price per changed or added line and "Totaal was x, wordt y" (`POST /api/webshop/orders/{order}/changes/preview`). `OrderChangePreview` runs the real editor in a transaction and rolls it back, so the preview and the saved result can never differ. A refusal is shown before saving too.

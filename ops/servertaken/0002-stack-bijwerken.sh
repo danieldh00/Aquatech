@@ -207,9 +207,35 @@ fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
 log "nieuw: ${new_app##*@} / ${new_web##*@}"
 
+# The background work stops first, while the site stays up: a running job may take two minutes to finish, and `up` would
+# keep the shop closed for that time (Melding: TAK-0539). Everything after this line starts them again with `up`.
+compose stop queue scheduler >/dev/null 2>&1 || log "LET OP: wachtrij en planner stopten niet vooraf"
+
+# How long visitors saw nothing: Docker's own events, from the first stop of the app or the web server until the last of
+# them is healthy again. Written for Beheer > Systeem > Updates; never fatal.
+events="$(mktemp)"
+timeout 1800 docker events --filter "label=com.docker.compose.project=$STACK" --filter event=die --filter event=health_status \
+  --format '{{.Time}} {{index .Actor.Attributes "com.docker.compose.service"}} {{.Action}}' >"$events" 2>/dev/null 9>&- &
+events_pid=$!
+write_downtime() {
+  local seconds tmp dir="$STACK_DIR/update/status"
+  kill "$events_pid" 2>/dev/null || true
+  seconds="$(awk '$2 != "app" && $2 != "web" { next }
+    $3 == "die" && !from { from = $1 }
+    from && /health_status: healthy$/ { to = $1 }
+    END { if (from && to >= from) print to - from }' "$events" 2>/dev/null)"
+  rm -f "$events"
+  [[ "$seconds" =~ ^[0-9]+$ ]] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  log "de site was $seconds seconden niet bereikbaar"
+  tmp="$(mktemp "$dir/.stilstand.XXXXXX")"
+  printf '{"seconds":%s,"at":"%s"}\n' "$seconds" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$tmp"
+  chmod 644 "$tmp"; mv -f "$tmp" "$dir/stilstand.json"
+}
+
 # `up` runs the one-off `migrate` service first; the other services only start when it succeeded.
 if compose up -d --remove-orphans --wait --wait-timeout 240; then
   log "bijgewerkt en gezond"
+  write_downtime || true
   rm -f "$STACK_DIR/images.failed.env" "$BUSY_MARK"
   if [ -d "$STACK_DIR/update/status" ]; then
     write_update_status "$(image_build "$new_app")" "$(image_build "$new_app")" "$IMAGE_CHANNEL" || true
@@ -234,6 +260,7 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   exit 0
 fi
 
+kill "$events_pid" 2>/dev/null || true; rm -f "$events"
 log "start mislukt; terug naar vorige images"
 printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
 # The cause of a failed start, kept in a file before anything is stopped (0003 shows it in the old app, so nobody

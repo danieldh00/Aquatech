@@ -13,7 +13,7 @@ import { record } from './record'
 
 export const INVOICE_STATUSES = ['concept', 'definitief', 'betaald'] as const
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number]
-export type StatusFilter = InvoiceStatus | 'open' | 'te_laat' | ''
+export type StatusFilter = InvoiceStatus | 'open' | 'te_laat' | 'niet_verstuurd' | ''
 
 export const VAT_RATES = [21, 9, 0] as const
 export const REVENUE_GROUPS = ['producten', 'arbeid', 'overig'] as const
@@ -45,6 +45,8 @@ const summarySchema = z.object({
   paid_at: z.nullable(z.string()),
   credited_at: z.nullable(z.string()),
   sent_at: z.nullable(z.string()),
+  /** Given to the customer on paper: counts as received, so reminders go out (Melding: TAK-0540). */
+  handed_over_at: z.nullable(z.string()),
   exported_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
 })
@@ -52,6 +54,8 @@ export type InvoiceSummary = z.infer<typeof summarySchema>
 
 /** A row of the overview: the summary plus what the overview columns show (send error, latest reminder, Visma). */
 const listRowSchema = z.extend(summarySchema, {
+  /** What is still to pay; 0 for a draft, a paid invoice and a credit note. */
+  open_cents: z.int(),
   send_error: z.nullable(z.string()),
   reminder: z.nullable(z.object({ title: z.string(), sent_at: z.string() })),
   visma: z.nullable(z.object({ number: z.nullable(z.string()), synced: z.boolean(), error: z.nullable(z.string()) })),
@@ -111,6 +115,7 @@ export const invoiceSchema = z.extend(summarySchema, {
   paid_via: z.nullable(z.string()),
   sent_to: z.nullable(z.string()),
   send_error: z.nullable(z.string()),
+  no_reminder_until: z.nullable(z.string()),
   credit_of_number: z.nullable(z.string()),
   credits: z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string() })),
   lines: z.array(lineSchema),
@@ -332,6 +337,11 @@ export function creditInvoice(id: string, client: ApiClient = api): Promise<Invo
   return client.request(`${one(id)}/credit`, { method: 'POST', schema: invoiceSchema })
 }
 
+/** When the customer may be reminded: the invoice was given on paper, or no reminder before a day (null = no pause). */
+export function saveFollowUp(id: string, changes: { handed_over?: boolean; no_reminder_until?: string | null }, client: ApiClient = api): Promise<Invoice> {
+  return client.request(`${one(id)}/follow-up`, { method: 'PUT', body: changes, schema: invoiceSchema })
+}
+
 export function setInvoicePaid(id: string, paid: boolean, date: string | null, confirmOnline = false, client: ApiClient = api): Promise<Invoice> {
   return client.request(`${one(id)}/paid`, { method: 'POST', body: { paid, date, confirm_online: confirmOnline }, schema: invoiceSchema })
 }
@@ -421,6 +431,7 @@ export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'concept', label: 'Concepten' },
   { value: 'open', label: 'Openstaand' },
   { value: 'te_laat', label: 'Over de vervaldatum' },
+  { value: 'niet_verstuurd', label: 'Nog niet verstuurd' },
   { value: 'betaald', label: 'Betaald' },
 ]
 

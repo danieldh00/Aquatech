@@ -1001,6 +1001,7 @@ function invoice(status: 'concept' | 'definitief') {
     paid_at: null,
     credited_at: null,
     sent_at: null,
+    handed_over_at: null,
     exported_at: null,
     created_at: '2026-12-01T09:00:00Z',
     payment_days: 14,
@@ -1021,6 +1022,7 @@ function invoice(status: 'concept' | 'definitief') {
     paid_via: null,
     sent_to: null,
     send_error: null,
+    no_reminder_until: null,
     credit_of_number: null,
     credits: [],
     online_payments: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000a0201', status: 'open', amount_cents: 65340, method: null, created_at: '2026-12-02T09:00:00Z', paid_at: null }],
@@ -1041,8 +1043,8 @@ async function mockInvoices(page: Page): Promise<void> {
       route.fulfill({
         json: {
           data: [
-            { ...final, send_error: null, reminder: { title: 'Betalingsherinnering', sent_at: '2026-12-22T08:00:00Z' }, visma: { number: '1042', synced: true, error: null } },
-            { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002', send_error: null, reminder: null, visma: null },
+            { ...final, open_cents: 65340, send_error: null, reminder: { title: 'Betalingsherinnering', sent_at: '2026-12-22T08:00:00Z' }, visma: { number: '1042', synced: true, error: null } },
+            { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002', open_cents: 0, send_error: null, reminder: null, visma: null },
           ],
           total: 2,
           page: 1,
@@ -1220,19 +1222,15 @@ async function mockQuotes(page: Page): Promise<void> {
     route.fulfill({ json: (route.request().postDataJSON() as { kind?: string }).kind === 'installatie' ? {
       subtotal_cents: 51900, discount_total_cents: 0, excl_cents: 51900, vat_cents: 10899, total_cents: 62799, vat: [{ rate: 21, excl_cents: 51900, vat_cents: 10899 }], sections: [], deposit_amount_cents: 0,
       lines: [{ amount_cents: 44000, calc: postCalc }, { amount_cents: 44000, calc: combinationCalc }], installation: { result: installationResult }, instalments: paymentPlan.rows.map((row) => ({ amount_cents: row.amount_cents })),
-    } : { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
+    } : { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }],
+      margin: {
+        lines: [{ counted: true, margin: { cost_cents: 12000, margin_cents: 6000, margin_bp: 3333, low: false } }, { counted: true, margin: null }],
+        unknown: ['Arbeid'], revenue_cents: 18000, cost_cents: 12000, margin_cents: 6000, margin_bp: 3333, min_margin_bp: 2000, low: false, known_lines: 1,
+      } } }),
   )
   await page.route('**/api/quotes/templates', (route) =>
     route.fulfill({
       json: { templates: [{ id: 'sjabloon-1', name: 'Gazonberegening', intro: 'Intro', terms: 'Voorwaarden', lines: [{ code: null, description: 'Gazonsproeier', quantity: '4', unit: 'st', unit_price_cents: 1250, vat_rate: 21, section: 'materiaal', optional: false }] }] },
-    }),
-  )
-  await page.route('**/api/quotes/margin', (route) =>
-    route.fulfill({
-      json: {
-        lines: [{ counted: true, margin: { cost_cents: 12000, margin_cents: 6000, margin_bp: 3333, low: false } }, { counted: true, margin: null }],
-        unknown: ['Arbeid'], revenue_cents: 18000, cost_cents: 12000, margin_cents: 6000, margin_bp: 3333, min_margin_bp: 2000, low: false, known_lines: 1,
-      },
     }),
   )
   await page.route('**/api/quotes/terms-files', (route) =>

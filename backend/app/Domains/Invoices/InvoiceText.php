@@ -17,6 +17,7 @@ final class InvoiceText
         'no_lines' => 'Een factuur zonder regels kan niet definitief worden.',
         'mail_not_configured' => 'Er is geen mailserver ingesteld (Beheer > Koppelingen > Microsoft 365).',
         'draft_first' => 'Maak de factuur eerst definitief.',
+        'nothing_to_remind' => 'Voor deze factuur gaan geen herinneringen uit: hij is al betaald of het is een creditfactuur.',
         'final_delete' => 'Een definitieve factuur kan niet weg (bewaarplicht); maak een creditfactuur.',
         'draft_credit' => 'Een concept kun je gewoon aanpassen of verwijderen.',
         'credit_credit' => 'Een creditfactuur kun je niet crediteren.',

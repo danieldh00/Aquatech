@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { deleteOrderDraft, fetchOrderDrafts, type OrderDraftSummary } from '@/api/manualOrders'
@@ -55,11 +55,16 @@ const search = ref('')
 const status = ref<OrderStatus | ''>('')
 const source = ref<OrderSource | ''>('')
 const salesKind = ref<QuoteKind | ''>('')
+const payment = ref<'waiting' | ''>('')
+const from = ref('')
+const to = ref('')
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
 
 const statusOptions = [{ value: '', label: 'Alle statussen' }, ...ORDER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }))]
 const sourceOptions = [{ value: '', label: 'Alle bronnen' }, ...ORDER_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))]
+
+const paymentOptions = [{ value: '', label: 'Alle betalingen' }, { value: 'waiting', label: 'Wacht op betaling' }]
 
 const columns = [
   { key: 'number', label: 'Nummer' },
@@ -75,6 +80,12 @@ const columns = [
 const counts = ref<Record<string, number>>({})
 const exporting = useSubmit()
 const router = useRouter()
+const route = useRoute()
+
+/** Everything the list is filtered on; the Excel export follows the same. */
+const filters = computed(() => ({
+  search: search.value, status: status.value, source: source.value, salesKind: salesKind.value, waiting: payment.value === 'waiting', from: from.value, to: to.value,
+}))
 const drafts = ref<OrderDraftSummary[]>([])
 
 /** Loads the saved order concepts; a failure only hides the list, the orders stay usable. */
@@ -98,14 +109,16 @@ const countsLine = computed(() => ORDER_STATUSES.map((value) => `${STATUS_LABELS
 /** The orders of the current search and status as an Excel file. */
 async function exportOrders(): Promise<void> {
   await exporting.run(async () => {
-    const file = await downloadOrdersExcel({ search: search.value, status: status.value, source: source.value, salesKind: salesKind.value })
+    const file = await downloadOrdersExcel(filters.value)
     saveFile(file.blob, file.filename)
   })
 }
 
-/** An online order that is not paid yet says so next to the status, like the old list. */
-function waitsForPayment(order: OrderSummary): boolean {
-  return order.payment_method === 'online' && order.status === 'nieuw' && order.pay_status !== null && order.pay_status !== 'betaald'
+/** An order that waits for its payment says so next to the status, and since when: "Vooraf betalen: Open, 3 dagen". */
+function waitText(order: OrderSummary): string {
+  const days = order.waiting_days ?? null
+  if (days === null) return ''
+  return `${paymentLabel(order)}, ${days === 0 ? 'vandaag besteld' : days === 1 ? '1 dag' : `${String(days)} dagen`}`
 }
 
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer search.
@@ -115,7 +128,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchOrders({ search: search.value, status: status.value, source: source.value, salesKind: salesKind.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchOrders({ ...filters.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
@@ -138,7 +151,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, source, salesKind], () => {
+watch([status, source, salesKind, payment, from, to], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -146,8 +159,17 @@ watch([page, pageSize], () => {
   void load()
 })
 
+/** The dashboard opens the list on what waits for its payment. */
+function applyPaymentQuery(): void {
+  payment.value = route.query.betaling === 'wacht' ? 'waiting' : ''
+}
+watch(() => route.query.betaling, applyPaymentQuery)
+
 onMounted(async () => {
   void loadDrafts()
+  applyPaymentQuery()
+  // The filter that was just set loads the list itself.
+  if (payment.value !== '') return
   const current = ++requestNumber
   try {
     const firstPage = await ordersPreload.take()
@@ -219,6 +241,29 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       aria-label="Soort"
       :options="KIND_FILTERS"
     />
+    <UiSelect
+      id="wo-payment"
+      v-model="payment"
+      class="auto"
+      aria-label="Betaling"
+      :options="paymentOptions"
+    />
+    <label for="wo-from">Van
+      <UiInput
+        id="wo-from"
+        v-model="from"
+        class="auto"
+        type="date"
+      />
+    </label>
+    <label for="wo-to">Tot en met
+      <UiInput
+        id="wo-to"
+        v-model="to"
+        class="auto"
+        type="date"
+      />
+    </label>
     <UiInput
       id="wo-search"
       v-model="search"
@@ -305,9 +350,9 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
           {{ STATUS_LABELS[row.status] }}
         </UiPill>
         <span
-          v-if="waitsForPayment(row)"
-          class="wo-note"
-        > {{ paymentLabel(row) }}</span>
+          v-if="waitText(row)"
+          class="wo-sub wo-wait"
+        >{{ waitText(row) }}</span>
       </template>
     </UiTable>
     <UiPager
