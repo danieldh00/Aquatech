@@ -34,7 +34,7 @@ final class ImportCustomersController
 
         $counts = $plan->counts();
         if ($counts[CustomerImportPlan::WRONG] > 0 && ! $request->skippingErrors()) {
-            return new JsonResponse(['message' => KlantenText::get('import_has_errors'), ...$plan->preview()], 409);
+            return new JsonResponse(['message' => KlantenText::get('import_has_errors'), 'code' => 'has_errors', ...$plan->preview()], 409);
         }
 
         $done = $import->apply($plan);

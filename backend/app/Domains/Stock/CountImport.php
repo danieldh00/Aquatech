@@ -15,9 +15,9 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-import-type ArticleBrief from ArticleDirectory
  *
- * @phpstan-type ImportRow array{code: string, counted: string, cost_price: string, date: string, note: string}
+ * @phpstan-type ImportRow array{code: string, counted: string, expected?: string, cost_price: string, date: string, note: string}
  * @phpstan-type PlanLine array{quantity: int|null, unit_cost_cents: int|null, date: string}
- * @phpstan-type Result array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: ArticleBrief|null, lines: list<PlanLine>, note: string}
+ * @phpstan-type Result array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: ArticleBrief|null, lines: list<PlanLine>, note: string, expected: int|null}
  */
 final class CountImport
 {
@@ -56,7 +56,7 @@ final class CountImport
             }
             // Group on the article, not on the typed code: a code and an old number of the same article are one article.
             $key = isset($found[$code]) ? 'article:'.$found[$code]['id'] : 'code:'.$code;
-            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $found[$code] ?? null, 'lines' => [], 'note' => ''];
+            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $found[$code] ?? null, 'lines' => [], 'note' => '', 'expected' => null];
             $group = &$groups[$key];
             $quantity = null;
             $counted = trim($row['counted']);
@@ -89,6 +89,7 @@ final class CountImport
             if ($group['note'] === '' && trim($row['note']) !== '') {
                 $group['note'] = mb_substr(trim($row['note']), 0, 200);
             }
+            $group['expected'] ??= self::quantity(trim($row['expected'] ?? ''));
             unset($group);
         }
 
@@ -216,6 +217,10 @@ final class CountImport
                     $group['warnings'][] = StockText::get('import_date_single');
                 }
                 $changed = $changed || $difference !== 0;
+            }
+            if ($group['expected'] !== null && $group['expected'] !== $onHand && ($difference !== 0 || count($counted) > 1)) {
+                // Booked since the list was made: a count from before that booking would undo it (Melding: TAK-0522).
+                $group['warnings'][] = StockText::get('import_stock_moved', ['then' => Quantity::format($group['expected']), 'now' => Quantity::format($onHand)]);
             }
             array_unshift($changes, ['label' => 'Voorraad', 'from' => Quantity::format($onHand), 'to' => Quantity::format($total).' (verschil '.($difference > 0 ? '+' : '').Quantity::format($difference).')']);
         } else {

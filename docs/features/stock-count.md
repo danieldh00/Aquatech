@@ -18,3 +18,5 @@ Freezing (TAK-0389): a new count locks the stock of its articles, so a booking a
 Goods off the shelf (TAK-0520, ADR 0180): material of a job without a final nacalculatie and goods of an order in picking are not booked off yet, so the count treats them as present (column "Uit schap", with the work order or order). Where: backend/app/Domains/StockCounts/OffShelf.php, WorkOrders/WorkOrderGoods.php, Orderpick/PickedGoods.php. The counter stays blind.
 
 Closing window (TAK-0538): shows how many uncounted lines have stock, their value and the ten largest, computed with the same rule as "Tellen als 0" (`StockCounts::writeOffAsZero`, field `write_off` of GET /api/stock-counts/{count}). Without `gegevens.inkoopprijzen` no value, ordered by quantity.
+
+Excel count import (TAK-0522): the check names the heading it does not know, and warns when stock moved after the sheet was made.

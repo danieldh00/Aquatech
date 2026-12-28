@@ -161,4 +161,21 @@ final class PriceFactorTest extends TestCase
         // An unknown id (or one of another organisation) changes nothing.
         $this->postJson('/api/articles/price-proposals/accept', ['ids' => ['0193a1c2-7d4e-7f00-8a00-000000000001']])->assertOk()->assertJsonPath('changed', 0);
     }
+
+    public function test_settings_that_changed_after_the_page_loaded_are_not_overwritten(): void
+    {
+        // Melding: TAK-0525 (D-185).
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->category('Beregening', 'Sproeiers');
+        $second = $this->category('Vijver', 'Pompen');
+        $version = $this->getJson('/api/articles/price-settings')->assertOk()->json('version');
+
+        $saved = $this->putJson('/api/articles/price-settings', $this->settings(['version' => $version, 'categories' => [['id' => $first->id, 'factor' => 1.8]]]))->assertOk();
+        $this->assertNotSame($version, $saved->json('version'));
+        $mine = ['categories' => [['id' => $second->id, 'factor' => 1.6]]];
+        $this->putJson('/api/articles/price-settings', $this->settings(['version' => $version, ...$mine]))->assertStatus(409)->assertJsonPath('code', 'changed');
+        $this->assertSame('1.8000', $first->refresh()->price_factor);
+        $this->putJson('/api/articles/price-settings', $this->settings(['version' => $saved->json('version'), ...$mine]))->assertOk();
+        $this->assertNull($first->refresh()->price_factor);
+    }
 }

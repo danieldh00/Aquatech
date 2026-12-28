@@ -163,14 +163,14 @@ final class ArticleFields
     /** True when another article or any packaging already has this EAN. */
     public static function eanTaken(string $ean, ?string $articleId, ?string $ownArticleForPackagings = null): bool
     {
-        $article = Article::query()->where('ean', $ean);
+        $article = Article::query()->whereIn('ean', Ean::forms($ean));
         if ($articleId !== null) {
             $article->whereKeyNot($articleId);
         }
         if ($article->exists()) {
             return true;
         }
-        $packaging = ArticlePackaging::query()->where('ean', $ean);
+        $packaging = ArticlePackaging::query()->whereIn('ean', Ean::forms($ean));
         if ($ownArticleForPackagings !== null) {
             $packaging->where('article_id', '!=', $ownArticleForPackagings);
         }
@@ -237,7 +237,6 @@ final class ArticleFields
             'description' => $request->string('description')->trim()->toString(),
             'notes' => $request->string('notes')->trim()->toString(),
             'category_id' => $request->filled('category_id') ? $request->string('category_id')->toString() : null,
-            'options' => $isGroup ? (self::options($request) ?? []) : [],
             'vat_rate' => $request->integer('vat_rate'),
             'revenue_group' => $revenueGroup === '' ? 'producten' : $revenueGroup,
             'cost_price_cents' => $optional('cost_price_cents'),
@@ -248,8 +247,15 @@ final class ArticleFields
             'weight_grams' => $optional('weight_grams'),
             'unit_content' => $decimal('unit_content'),
             'stock_managed' => $request->has('stock_managed') ? $request->boolean('stock_managed') : true,
-            'specifications' => $specifications,
         ];
+        // The article form has no field for these, so only when the caller sends them: a page that was left open must not put
+        // back old ones (Melding: TAK-0525). A new article starts with what is sent, or empty.
+        if ($articleId === null || $request->exists('options')) {
+            $values['options'] = $isGroup ? (self::options($request) ?? []) : [];
+        }
+        if ($articleId === null || $request->exists('specifications')) {
+            $values['specifications'] = $specifications;
+        }
         // How the stock shows in the shop (Melding: TAK-0011): only changed when the caller sends the field.
         if ($request->exists('stock_display')) {
             $display = $request->string('stock_display')->toString();

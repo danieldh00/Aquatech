@@ -150,4 +150,29 @@ final class CustomerPriceAgreementsApiTest extends TestCase
         $this->assertContract('customer-price-agreements-no-amounts', $this->getJson($url.'/price-agreements')->assertJsonMissingPath('agreements.0.net_price_cents'));
         $this->assertContract('customer-price-check-no-amounts', $this->postJson($url.'/price-check', ['codes' => ['WC-5915']])->assertJsonMissingPath('lines.0.price_cents'));
     }
+
+    public function test_the_price_check_counts_the_inbound_transport_as_cost(): void
+    {
+        // Melding: TAK-0525 (D-031).
+        $this->shopArticle('TANK-1', 2000, ['category_id' => $this->category('Tanks')->id, 'cost_price_cents' => 1000, 'transport_cost_cents' => 300]);
+        $customer = $this->customer('zakelijk');
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/customers/{$customer->id}/price-agreements", ['price_group_id' => null, 'agreements' => [['article_code' => 'TANK-1', 'kind' => 'netto', 'net_price_cents' => 1200]]])->assertOk();
+
+        $this->postJson("/api/customers/{$customer->id}/price-check", ['codes' => ['TANK-1']])->assertOk()
+            ->assertJsonPath('lines.0.price_cents', 1200)->assertJsonPath('lines.0.cost_cents', 1300)
+            ->assertJsonPath('lines.0.margin_bp', -833)->assertJsonPath('lines.0.below_cost', true);
+    }
+
+    public function test_an_article_with_small_letters_in_its_code_can_have_an_agreement(): void
+    {
+        // Melding: TAK-0525 (D-107).
+        $this->shopArticle('Slang-16', 1000, ['category_id' => $this->category('Slangen')->id]);
+        $customer = $this->customer('zakelijk');
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->putJson("/api/customers/{$customer->id}/price-agreements", ['price_group_id' => null, 'agreements' => [['article_code' => 'Slang-16', 'kind' => 'netto', 'net_price_cents' => 900]]])
+            ->assertOk()->assertJsonPath('agreements.0.article_code', 'Slang-16');
+        $this->postJson("/api/customers/{$customer->id}/price-check", ['codes' => ['slang-16']])->assertOk()->assertJsonPath('missing', [])->assertJsonPath('lines.0.price_cents', 900);
+    }
 }

@@ -146,4 +146,36 @@ final class PriceListTest extends TestCase
         $this->assertSame('bosta.xlsx', SupplierPriceList::query()->value('file_name'));
         $this->assertSame(950, Article::query()->findOrFail($article)->cost_price_cents);
     }
+
+    public function test_a_price_as_text_with_a_thousands_point_is_refused_and_a_real_number_is_not(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        foreach (['A-1', 'A-2', 'A-3', 'A-4'] as $code) {
+            $this->link($this->article($code, ['cost_price_cents' => 120000]), [[$bosta, 120000]]);
+        }
+        $bytes = (new XlsxWriter)->build([['name' => 'Lijst', 'header' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', '€ 1.250'], ['A-2', 1.125], ['A-3', '0.125'], ['A-4', '1250']]]]);
+
+        $this->post("/api/purchasing/price-lists/{$bosta->id}/preview", ['file' => UploadedFile::fake()->createWithContent('lijst.xlsx', $bytes)], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('results.0.status', 'fout')->assertJsonPath('results.0.problems.0', 'De prijs "€ 1.250" kan twee dingen betekenen. Schrijf 1250,00 als je een duizendtal bedoelt, of gebruik een komma voor de centen.')
+            ->assertJsonPath('results.1.new_cost_price_cents', 113)
+            ->assertJsonPath('results.2.new_cost_price_cents', 13)
+            ->assertJsonPath('results.3.new_cost_price_cents', 125000);
+
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", ['headers' => ['Artikelcode', 'Brutoprijs'], 'rows' => [['A-1', '1.250'], ['A-2', 1.125]]])->assertOk()
+            ->assertJsonPath('results.0.status', 'fout')->assertJsonPath('results.1.status', 'wijzigt');
+    }
+
+    public function test_a_list_of_up_to_five_thousand_rows_is_read(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $file = static fn (int $rows): UploadedFile => UploadedFile::fake()->createWithContent('lijst.xlsx', (new XlsxWriter)->build([[
+            'name' => 'Lijst', 'header' => ['Artikelnummer', 'Inkoopprijs'], 'rows' => array_map(static fn (int $row): array => ['X-'.$row, 1.5], range(1, $rows)),
+        ]]));
+
+        $this->post("/api/purchasing/price-lists/{$bosta->id}/preview", ['file' => $file(1500)], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('counts.onbekend', 1500);
+        $this->post("/api/purchasing/price-lists/{$bosta->id}/preview", ['file' => $file(5001)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonPath('errors.file.0', 'Hoogstens 5000 regels per keer; splits het bestand.');
+    }
 }

@@ -12,6 +12,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { keepTyped } from '@/utils/keep-typed'
 
 import PriceGroupDialog from './prijsafspraken/PriceGroupDialog.vue'
 import PriceMatrix, { type MatrixCategory } from './prijsafspraken/PriceMatrix.vue'
@@ -24,6 +25,9 @@ import PriceMatrix, { type MatrixCategory } from './prijsafspraken/PriceMatrix.v
 const groups = ref<PriceGroup[]>([])
 const categories = ref<MatrixCategory[]>([])
 const cells = ref<Record<string, string>>({})
+/** The cells and the version as the server sent them last. */
+let loadedCells: Record<string, string> = {}
+let version: string | undefined
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const formError = ref<string | null>(null)
@@ -34,16 +38,20 @@ const dialogOpen = ref(false)
 const dialogMode = ref<'new' | 'rename' | 'remove'>('new')
 const dialogGroup = ref<PriceGroup | null>(null)
 
-/** Takes over the server state; typed but unsaved cells of groups that still exist stay. */
-function fill(overview: PriceAgreementsOverview, keepTyped = false): void {
+/** Takes over the server state; with `keep` the typed but unsaved cells of groups that still exist stay. */
+function fill(overview: PriceAgreementsOverview, keep = false): void {
   groups.value = overview.groups
   const next: Record<string, string> = {}
   for (const rule of overview.rules) next[`${rule.price_group_id}|${rule.category_id}`] = formatAdjustment(rule.adjustment_bp)
-  if (keepTyped) {
+  if (keep) {
     const known = new Set(overview.groups.map((group) => group.id))
-    for (const [key, text] of Object.entries(cells.value)) if (known.has(key.split('|')[0] ?? '')) next[key] = text
+    const merged = keepTyped(cells.value, loadedCells, next)
+    cells.value = Object.fromEntries(Object.entries(merged).filter(([key]) => known.has(key.split('|')[0] ?? '')))
+  } else {
+    cells.value = { ...next }
   }
-  cells.value = next
+  loadedCells = next
+  version = overview.version
 }
 
 onMounted(async () => {
@@ -75,7 +83,13 @@ async function submit(): Promise<void> {
     rules.push({ price_group_id: groupId, category_id: categoryId, adjustment_bp: value })
   }
   const ok = await saving.run(async () => {
-    fill(await savePriceGroupRules(rules))
+    try {
+      fill(await savePriceGroupRules(rules, version))
+    } catch (error) {
+      // Somebody else saved meanwhile: show their values too, so the next save holds both.
+      if (error instanceof ApiError && error.code === 'changed') fill(await fetchPriceAgreements(), true)
+      throw error
+    }
   })
   if (ok) notice.value = 'De prijsafspraken zijn opgeslagen.'
 }

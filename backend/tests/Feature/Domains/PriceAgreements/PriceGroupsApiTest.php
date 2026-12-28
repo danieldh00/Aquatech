@@ -151,4 +151,24 @@ final class PriceGroupsApiTest extends TestCase
         $this->deleteJson('/api/price-agreements/groups/'.$this->group('Basis')->id, ['move_to' => $small->id])->assertOk();
         $this->assertTrue($mark($byHand));
     }
+
+    public function test_a_matrix_that_changed_after_the_page_loaded_is_not_overwritten(): void
+    {
+        // Melding: TAK-0525 (D-037).
+        $category = $this->category('Beregening');
+        $basis = $this->group('Basis');
+        $medium = $this->group('Installateur M');
+        $this->admin();
+        $rule = static fn (PriceGroup $group, int $bp): array => ['price_group_id' => $group->id, 'category_id' => $category->id, 'adjustment_bp' => $bp];
+        $version = $this->getJson('/api/price-agreements')->assertOk()->json('version');
+
+        $saved = $this->putJson('/api/price-agreements/rules', ['version' => $version, 'rules' => [$rule($medium, -2500)]])->assertOk();
+        $this->putJson('/api/price-agreements/rules', ['version' => $version, 'rules' => [$rule($basis, -500)]])->assertStatus(409)->assertJsonPath('code', 'changed');
+        $this->assertSame([-2500], PriceGroupRule::query()->pluck('adjustment_bp')->all());
+
+        // The same matrix keeps its version, whoever saved it.
+        $again = $this->putJson('/api/price-agreements/rules', ['version' => $saved->json('version'), 'rules' => [$rule($medium, -2500)]])->assertOk();
+        $this->assertSame($saved->json('version'), $again->json('version'));
+        $this->putJson('/api/price-agreements/rules', ['version' => $again->json('version'), 'rules' => [$rule($medium, -2500), $rule($basis, -500)]])->assertOk()->assertJsonCount(2, 'rules');
+    }
 }

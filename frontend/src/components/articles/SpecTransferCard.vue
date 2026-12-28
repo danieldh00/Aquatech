@@ -12,6 +12,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { useImportFile } from '@/composables/useImportFile'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -25,7 +26,7 @@ const categoryId = ref('')
 const brandId = ref('')
 const supplierId = ref('')
 const onlyEmpty = ref(false)
-const file = ref<File | null>(null)
+const { file, checked, pick: pickFile, readForCheck } = useImportFile()
 const preview = ref<SpecImportPreview | null>(null)
 const doneText = ref<string | null>(null)
 const error = ref<string | null>(null)
@@ -83,7 +84,7 @@ function download(): Promise<void> {
 }
 
 function pick(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  pickFile(event)
   preview.value = null
   doneText.value = null
   error.value = null
@@ -94,12 +95,13 @@ function check(): Promise<void> | undefined {
   if (chosen === null) return undefined
   return run(async () => {
     doneText.value = null
-    preview.value = await previewSpecImport(chosen)
+    preview.value = null
+    preview.value = await previewSpecImport(await readForCheck(chosen))
   })
 }
 
 function apply(): Promise<void> | undefined {
-  const chosen = file.value
+  const chosen = checked.value
   if (chosen === null) return undefined
   return run(async () => {
     const result = await applySpecImport(chosen)
@@ -190,6 +192,7 @@ function apply(): Promise<void> | undefined {
         type="file"
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         :aria-describedby="describedBy"
+        :disabled="busy"
         @change="pick"
       >
     </UiField>

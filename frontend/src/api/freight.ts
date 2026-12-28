@@ -18,7 +18,8 @@ export type FreightSettings = z.infer<typeof freightSettingsSchema>
 
 export interface FreightSettingsInput {
   default_pct: string
-  units: { label: string; ldm: string }[]
+  /** `key` is what the freight rules point at; a new unit has none and gets one from the server. */
+  units: { key?: string; label: string; ldm: string }[]
 }
 
 export const FREIGHT_SOURCES: Record<string, string> = {

@@ -10,6 +10,7 @@ use App\Domains\PriceAgreements\CustomerPriceAgreement;
 use App\Domains\PriceAgreements\PriceAgreementText;
 use App\Domains\PriceAgreements\PriceGroup;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -21,7 +22,7 @@ use Illuminate\Validation\Validator;
  */
 final class UpdateCustomerPriceAgreementsRequest extends FormRequest
 {
-    /** @var array<string, string> article id by code, filled by after() */
+    /** @var array<string, string> article id by code in capitals, filled by after() */
     private array $articleIds = [];
 
     /**
@@ -85,8 +86,8 @@ final class UpdateCustomerPriceAgreementsRequest extends FormRequest
         $codes = array_values(array_filter(array_column($lines, 'article_code'), fn ($code): bool => is_string($code) && $code !== ''));
         $this->articleIds = [];
         if ($codes !== []) {
-            foreach (Article::query()->select(['id', 'code'])->whereIn('code', $codes)->where('is_group', false)->get() as $article) {
-                $this->articleIds[$article->code] = $article->id;
+            foreach (Article::query()->select(['id', 'code'])->whereIn(DB::raw('upper(code)'), $codes)->where('is_group', false)->get() as $article) {
+                $this->articleIds[mb_strtoupper($article->code)] = $article->id;
             }
         }
         $categories = app(ArticleDirectory::class)->categories();
