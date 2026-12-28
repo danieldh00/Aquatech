@@ -94,7 +94,10 @@ final class CartPageModel
             'scripts' => ['subItems' => false, 'productCards' => false, 'extra' => $empty ? '' : 'winkelwagen.js'],
         ];
         if ($empty) {
-            return self::finished([...$base, 'page' => ['kind' => 'cart', 'empty' => true, 'plan' => $fromPlan, 'continuePath' => $extras['continuePath']]]);
+            // Nothing could be added (Melding: TAK-0533): the empty cart says which articles.
+            $notices = array_key_exists('opnieuw', $query) || array_key_exists('zonder', $query) ? ['notices' => self::notices($query, [], [])] : [];
+
+            return self::finished([...$base, 'page' => ['kind' => 'cart', 'empty' => true, 'plan' => $fromPlan, 'continuePath' => $extras['continuePath'], ...$notices]]);
         }
         $showExcl = $shop['exclVat'];
         $hint = $lines === [] ? null : self::shippingHint($priced, $shipping);

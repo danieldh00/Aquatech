@@ -87,6 +87,15 @@ describe('Cart page behaviour', () => {
     expect(await renderToString(createSSRApp(CartPage, { model }))).toContain('Niet toegevoegd, want nu niet te bestellen: SPR-1, SPR-2.')
   })
 
+  it('also names it in an empty cart (TAK-0533)', async () => {
+    const model = modelOf(scenarios['one consumer cart'] as CartScenario)
+    const notices = { ...(model.page.notices as NonNullable<typeof model.page.notices>), reordered: { added: 0, notOrderable: ['SPR-1'] }, leftOut: ['SPR-2'] }
+    const html = await renderToString(createSSRApp(CartPage, { model: { ...model, page: { kind: 'cart', empty: true, plan: null, continuePath: '', notices } } }))
+    expect(html).toContain('Er kon niets uit je eerdere bestelling in de winkelwagen. Niet meer te bestellen: SPR-1.')
+    expect(html).toContain('Niet toegevoegd, want nu niet te bestellen: SPR-2.')
+    expect(html).toContain('Je winkelwagen is leeg.')
+  })
+
   it('loads the menu script for every menu with groups, for the keyboard (TAK-0533)', () => {
     const model = modelOf(scenarios['one consumer cart'] as CartScenario)
     const headWith = (groups: CartPageModel['layout']['groups']): string => cartPageHead({ ...model, layout: { ...model.layout, groups } }).head
