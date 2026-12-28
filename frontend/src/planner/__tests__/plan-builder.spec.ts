@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { install as installBom } from '../kern/bom.js'
 import { install as installCatalog } from '../kern/catalog.js'
 import { install as installGeometry } from '../kern/geometry.js'
@@ -8,6 +8,10 @@ import { install as installSimulation } from '../kern/simulation.js'
 import { install as installSprinklerLib } from '../kern/sprinklerlib.js'
 import backendCodes from '../../../../backend/resources/planner/codes.json'
 import { buildPlan, loadLab, quoteLinesFromPlan, summarizePlan, workOrderZones } from '../kern/plan-builder.js'
+
+// These tests build whole designs: thousands of trial layouts, pure calculation of 0.2 to 0.7 s each. A busy CI runner needs up to
+// nine times as long, over the standard limit of 5 s. The limit is only there to stop a test that hangs.
+vi.setConfig({ testTimeout: 30_000 })
 
 const garden = {
   naam: 'Test',
