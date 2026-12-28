@@ -151,12 +151,45 @@ echo "ok - memory and workers follow the size of the server"
 # WordPress that does not work with the new settings never gets a visitor.
 mkdir -p "$SHOP_DIR/site"
 sed -i 's/^case "\$\*" in/case "$*" in "exec wpshop-proef "*) exit "${FAKE_TRIAL:-0}" ;;/' "$WORK/bin/docker"
+sed -i 's/^case "\$\*" in/case "$*" in *" run --rm --no-deps wpshop-edge -t") exit "${FAKE_NGINX:-0}" ;; *" ps -q wordpress") echo "${FAKE_RUNNING:-}" ;;/' "$WORK/bin/docker"
 echo '# works' >>"$SHOP_DIR/stack/compose.yaml"; before="$(stat -c %i "$SHOP_DIR/stack/wordpress/php.ini")"
-if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work"; fi
+if FAKE_RUNNING=old FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work"; fi
 refused 'draait door op de oude'
 if grep -qE 'up .* wordpress$' "$FAKE_CALLS"; then fail "a broken WordPress was started for visitors"; fi
 grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ "$(stat -c %i "$SHOP_DIR/stack/wordpress/php.ini")" = "$before" ] || fail "the files that work come back, and a running container never sees other ones"
-echo "ok - replaces a container only after the new one answers"
+[ ! -e "$SHOP_DIR/stack.werkend" ] || fail "nothing is left behind after a failure"
+# A mistake in the configuration of nginx shows before anything is replaced.
+if FAKE_RUNNING=old FAKE_NGINX=1 run --installeren; then fail "a mistake in the configuration of nginx"; fi
+refused 'nginx start niet.*draait door op de oude'
+if grep -qE 'wpshop-proef| up ' "$FAKE_CALLS"; then fail "something was started before the configuration of nginx was checked"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "the files that work come back after a mistake in nginx"
+# After --stoppen there is no old shop that keeps running: it is started on the old files.
+if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work on a stopped shop"; fi
+refused 'de shop is gestart op de oude'
+grep -qE ' up -d$' "$FAKE_CALLS" || fail "the stopped shop starts again"
+if FAKE_TRIAL=1 FAKE_HTTP=500 REPLACE_TRIES=1 run --installeren; then fail "a stopped shop that does not start"; fi
+refused 'de shop antwoordt niet; kijk'
+# WordPress and nginx each start, but a visit through both fails: the files are not accepted yet.
+if FAKE_HTTP=502 run --installeren; then fail "a shop that does not answer with the new settings"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "files are only accepted after a visit through the whole shop"
+# With a running shop the new nginx has to show a page of WordPress before it gets visitors.
+if FAKE_RUNNING=old FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "nginx that does not find WordPress"; fi
+refused 'nginx start niet.*draait door op de oude'
+# A run that was killed halfway: its files were never accepted, so the ones before them stay the files that work.
+mv "$SHOP_DIR/stack" "$SHOP_DIR/stack.werkend"; mkdir "$SHOP_DIR/stack"; echo '# half' >"$SHOP_DIR/stack/compose.yaml"
+if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work after a killed run"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "a killed run threw away the files that work"
+# Ctrl-C or a lost connection during the trial.
+sed -i 's/"exec wpshop-proef "\*) /&[ -z "${FAKE_KILL:-}" ] || kill -"$FAKE_KILL" "$PPID"; /' "$WORK/bin/docker"
+for signal in HUP TERM; do
+  if FAKE_KILL="$signal" FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "a run that was cut off ($signal)"; fi
+  grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ ! -e "$SHOP_DIR/stack.werkend" ] || fail "a run that was cut off puts the files back ($signal)"
+  [ "$(tail -n 1 "$FAKE_CALLS")" = 'docker rm -f wpshop-proef' ] || fail "the trial container stays behind ($signal)"
+done
+mkdir "$SHOP_DIR/stack.vorig"
+run --installeren || fail "a good run afterwards"
+if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
+echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
 # WordPress can write in its own folder, so nothing there is made or changed as root.
 mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
 run --installeren || fail "folder for the plugin"

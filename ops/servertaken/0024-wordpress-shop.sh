@@ -100,6 +100,13 @@ require_memory() {
 }
 
 STACK_REPLACED=0
+# stack.werkend exists only while new files are not accepted yet. It holds the last files that worked, also after a run that was cut off.
+accept_files() { rm -rf "$SHOP_DIR/stack.werkend"; STACK_REPLACED=0; }
+restore_files() {
+  [ "$STACK_REPLACED" = 1 ] || return 0
+  STACK_REPLACED=0
+  rm -rf "$SHOP_DIR/stack"; mv "$SHOP_DIR/stack.werkend" "$SHOP_DIR/stack"
+}
 # The compose files and this script get their own copy, so moving the checkout of the hub never touches the shop.
 sync_files() {
   local source_dir="$HERE/../wpshop"
@@ -109,8 +116,10 @@ sync_files() {
     rm -rf "$SHOP_DIR/stack.nieuw"; install -d -m 0755 "$SHOP_DIR/stack.nieuw" "$SHOP_DIR/bin"
     cp -R "$source_dir/." "$SHOP_DIR/stack.nieuw/"
     chmod -R u=rwX,go=rX "$SHOP_DIR/stack.nieuw"
-    if [ -d "$SHOP_DIR/stack" ]; then rm -rf "$SHOP_DIR/stack.vorig"; mv "$SHOP_DIR/stack" "$SHOP_DIR/stack.vorig"; STACK_REPLACED=1; fi
+    if [ -d "$SHOP_DIR/stack.werkend" ]; then STACK_REPLACED=1; rm -rf "$SHOP_DIR/stack"
+    elif [ -d "$SHOP_DIR/stack" ]; then mv "$SHOP_DIR/stack" "$SHOP_DIR/stack.werkend"; STACK_REPLACED=1; fi
     mv "$SHOP_DIR/stack.nieuw" "$SHOP_DIR/stack"
+    rm -rf "$SHOP_DIR/stack.vorig" # left behind by the previous version of this task
     install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
     install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
   fi
@@ -223,33 +232,55 @@ replace() { # <service> <command in the new container that succeeds when it is r
   if [ -n "$new" ]; then docker logs --tail 20 "$new" 2>&1 | cut -c1-300 || true; docker stop -t 60 "$new" >/dev/null || true; docker rm -f "$new" >/dev/null; fi
   return 1
 }
-# The same container outside the network name `wordpress`, so without visitors: Docker sends them to a new container from its first second.
-try_wordpress() { # <command that succeeds when it is ready>
-  local _ ok=1
+# The same container outside the network name of the service, so without visitors: Docker sends them to a new container from its first second.
+TRYING=0
+try_service() { # <service> <command that succeeds when it is ready>
+  local service="$1" _ ok=1; shift
+  TRYING=1
   docker rm -f wpshop-proef >/dev/null 2>&1 || true
-  dc run -d --no-deps --name wpshop-proef wordpress >/dev/null || return 1
+  dc run -d --no-deps --name wpshop-proef "$service" >/dev/null || return 1
   for _ in $(seq 1 "${REPLACE_TRIES:-30}"); do
     if docker exec wpshop-proef "$@" >/dev/null 2>&1; then ok=0; break; fi
     sleep 2
   done
   [ "$ok" = 0 ] || docker logs --tail 20 wpshop-proef 2>&1 | cut -c1-300 || true
-  docker rm -f wpshop-proef >/dev/null
+  docker rm -f wpshop-proef >/dev/null; TRYING=0
   return "$ok"
 }
-keep_old() { # <what does not start>: also after a restart of the server the shop runs on the files that worked
-  if [ "$STACK_REPLACED" = 1 ]; then rm -rf "$SHOP_DIR/stack"; mv "$SHOP_DIR/stack.vorig" "$SHOP_DIR/stack"; fi
-  die "$1 start niet met de nieuwe instellingen; de shop draait door op de oude"
+keep_old() { # <what does not start> <do the old containers still run>: also after a restart of the server the shop runs on the files that worked
+  local had_files="$STACK_REPLACED"
+  restore_files
+  if [ "$2" = 1 ]; then die "$1 start niet met de nieuwe instellingen; de shop draait door op de oude"; fi
+  # No old containers are left (after --stoppen, for example), so the shop has to be started on the old files. Compose does not see
+  # a change inside a file, hence --force-recreate.
+  if [ "$had_files" = 1 ] && dc up -d --force-recreate wordpress wpshop-edge && dc up -d && shop_answers; then
+    check_closed
+    die "$1 start niet met de nieuwe instellingen; de shop is gestart op de oude"
+  fi
+  die "$1 start niet met de nieuwe instellingen en de shop antwoordt niet; kijk met --diagnose"
 }
 apply_settings() {
-  local host answers; host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
+  local host answers running=0; host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
+  if [ -n "$(dc ps -q wordpress)" ]; then running=1; fi
+  # Before anything is replaced: a mistake in the configuration of nginx. With a running shop also a real page through the new
+  # nginx, because -t does not notice a wrong address of WordPress. A test copy answers 401.
+  dc run --rm --no-deps wpshop-edge -t || keep_old nginx "$running"
+  if [ "$running" = 1 ]; then
+    # shellcheck disable=SC2016 # expanded in the container
+    try_service wpshop-edge sh -c 'curl -s -m 60 -o /dev/null -w "%{http_code}" -b controle=1 -H "Host: $0" -H "X-Forwarded-Proto: https" http://127.0.0.1:8080/wp-login.php | grep -qE "^(200|30.|401)$"' "${host%%/*}" \
+      || keep_old nginx "$running"
+  fi
   # A database cannot run twice on the same files, so its own settings only change after --stoppen.
   dc up -d --no-recreate db; wait_db
   # The login page also answers in maintenance mode.
   # shellcheck disable=SC2016 # expanded in the container
   answers=(sh -c 'for p in / /wp-login.php; do curl -sSf -m 60 -o /dev/null -H "Host: $0" -H "X-Forwarded-Proto: https" "http://127.0.0.1$p" && exit 0; done; exit 1' "${host%%/*}")
-  { try_wordpress "${answers[@]}" && replace wordpress "${answers[@]}"; } \
-    || keep_old WordPress
-  replace wpshop-edge wget -qO /dev/null http://127.0.0.1:8080/edge-healthz || keep_old nginx
+  { try_service wordpress "${answers[@]}" && replace wordpress "${answers[@]}"; } \
+    || keep_old WordPress "$running"
+  replace wpshop-edge wget -qO /dev/null http://127.0.0.1:8080/edge-healthz || keep_old nginx "$running"
+  # The first visit through all the new containers. The old ones are gone, so the old files get new containers.
+  shop_answers || keep_old "De shop" 0
+  accept_files
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi
@@ -275,10 +306,12 @@ activate() { # <database> <image> <mode> <url>
     rm -rf "$SHOP_DIR/site"; mv "$SHOP_DIR/vorig" "$SHOP_DIR/site"
     mv -f "$SHOP_DIR/.env.vorig" "$ENV_FILE"
     rm -rf "$SHOP_DIR/cache"; page_cache
+    restore_files
     dc up -d --force-recreate wordpress wpshop-edge
     db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
     die "de nieuwe shop start niet goed; de vorige shop draait weer"
   fi
+  accept_files
   check_closed
   rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/.env.vorig"
   if [ -n "$old_db" ] && [ "$old_db" != "$1" ]; then db_sql -e "DROP DATABASE IF EXISTS \`$old_db\`"; fi
@@ -550,7 +583,8 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
-  if [ -d "$SHOP_DIR/site" ]; then apply_settings; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed; tunnel_connected
+  [ -d "$SHOP_DIR/site" ] || accept_files
+  if [ -d "$SHOP_DIR/site" ]; then apply_settings; check_closed; tunnel_connected
   elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }
@@ -570,7 +604,8 @@ diagnose() {
 if [ "$MODE_ARG" = --diagnose ]; then need_install; diagnose; exit 0; fi
 [ "$MODE_ARG" = --installeren ] || need_install
 install -d -m 0755 "$SHOP_DIR"
-trap undo_restore EXIT
+# Also when the run is cut off (Ctrl-C, a lost connection): first the files, then the shop that starts on them.
+trap '[ "$TRYING" = 0 ] || docker rm -f wpshop-proef >/dev/null 2>&1 || true; restore_files; undo_restore' EXIT
 exec 9>"$SHOP_DIR/.lock"
 flock -n 9 || die "er loopt al een taak voor de shop; probeer het zo opnieuw"
 case "$MODE_ARG" in
