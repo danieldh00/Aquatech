@@ -182,7 +182,7 @@ describe('Retouren', () => {
   })
 
   it('shows the message of a refused decision', async () => {
-    stubApi({
+    const requests = stubApi({
       [`GET /api/webshop/returns/${RETURN_ID}`]: [200, detail('aangevraagd')],
       [`POST /api/webshop/returns/${RETURN_ID}/decision`]: [422, { message: 'Geef een toelichting voor de klant.', code: 'note_required' }],
     })
@@ -190,6 +190,7 @@ describe('Retouren', () => {
     await flushPromises()
     await button(wrapper, 'Afwijzen').trigger('click')
     await flushPromises()
+    expect(requests.find((request) => request.key.startsWith('POST'))?.body).toMatchObject({ approve: false })
     expect(wrapper.text()).toContain('Geef een toelichting voor de klant.')
   })
 

@@ -90,8 +90,11 @@ describe('PlannenView', () => {
     expect(document.body.textContent).toContain('Bijgewerkt')
     await button(wrapper, 'Goedkeuren').trigger('click')
     await flushPromises()
-    expect(calls).toContain(`POST /api/plans/${planId}/review`)
+    expect(calls.sent(`POST /api/plans/${planId}/review`)).toEqual({ action: 'approve', revision: 3 })
     expect(document.body.textContent).toContain('is goedgekeurd')
+    await button(wrapper, 'Goedkeuring intrekken').trigger('click')
+    await flushPromises()
+    expect(calls.sent(`POST /api/plans/${planId}/review`)).toEqual({ action: 'reopen', revision: 3 })
   })
 
   it('does not show the history of a plan that was closed again (TAK-0384)', async () => {

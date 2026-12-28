@@ -69,18 +69,19 @@ describe('KoppelenView', () => {
     })
     await button(wrapper, 'Toestaan').trigger('click')
     await flushPromises()
-    expect(calls).toContain(`POST /api/ai-connector/requests/${REQUEST}`)
+    expect(calls.sent(`POST /api/ai-connector/requests/${REQUEST}`)).toEqual({ decision: 'allow' })
     expect(leaveApp).toHaveBeenCalledWith(target)
     expect(button(wrapper, 'Weigeren').attributes('disabled')).toBeDefined()
   })
 
   it('tells an expired request and stays in the app', async () => {
-    const { wrapper } = await mountAt(`?aanvraag=${REQUEST}`, {
+    const { wrapper, calls } = await mountAt(`?aanvraag=${REQUEST}`, {
       [`GET /api/ai-connector/requests/${REQUEST}`]: [200, consent],
       [`POST /api/ai-connector/requests/${REQUEST}`]: [404, { message: 'weg' }],
     })
     await button(wrapper, 'Weigeren').trigger('click')
     await flushPromises()
+    expect(calls.sent(`POST /api/ai-connector/requests/${REQUEST}`)).toEqual({ decision: 'deny' })
     expect(wrapper.text()).toContain('verlopen of al afgehandeld')
     expect(leaveApp).not.toHaveBeenCalled()
   })

@@ -118,6 +118,7 @@ describe('VoorraadBoekenView', () => {
 
     expect(wrapper.get('[data-test="book-value"]').text()).toContain('56,00')
     expect(calls.filter((call) => call === 'POST /api/stock/bulk-book')).toHaveLength(1)
+    expect(calls.sent('POST /api/stock/bulk-book')).toEqual({ kind: 'ontvangst', note: '', rows: [{ code: '14-1', quantity: '50', cost_price: '1.12' }] })
   })
 
   it('downloads the Excel of the listed articles', async () => {
@@ -184,6 +185,25 @@ describe('VoorraadBoekenView', () => {
     expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(true)
     return wrapper
   }
+
+  it.each([
+    ['telling', '', { note: '' }],
+    ['afboeken', 'breuk/verlies', { reason: 'breuk/verlies' }],
+  ])('sends the chosen kind "%s" with the lines (TAK-0547)', async (kind, reason, extra) => {
+    rememberBookSelection(ids)
+    const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/book-lines': [200, { data: lines }], 'POST /api/stock/bulk-book': [200, preview] })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="book-kind"]').setValue(kind)
+    if (reason !== '') {
+      const field = wrapper.findAll('label').find((label) => label.text() === 'Reden')?.attributes('for') ?? ''
+      await wrapper.get(`[id="${field}"]`).setValue(reason)
+    }
+    await wrapper.get('[data-test="qty-14-1"]').setValue('10')
+    await wrapper.get('[data-test="book-check"]').trigger('click')
+    await flushPromises()
+    expect(calls.sent('POST /api/stock/bulk-book')).toMatchObject({ kind, rows: [{ code: '14-1', quantity: '10' }], ...extra })
+  })
 
   it('drops the check when the kind, a quantity or a price changes after it', async () => {
     const wrapper = await filled()

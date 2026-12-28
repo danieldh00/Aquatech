@@ -173,8 +173,9 @@ describe('Facturen', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === 'Definitief maken')?.trigger('click')
     await flushPromises()
-    expect(calls).toContain(`PUT /api/invoices/${ID}`)
-    expect(calls).toContain(`POST /api/invoices/${ID}/finalize`)
+    // First saved with the change, then made final.
+    expect(calls.sent(`PUT /api/invoices/${ID}`)).toMatchObject({ lines: [{ description: 'Sproeier groot' }] })
+    expect(calls.indexOf(`POST /api/invoices/${ID}/finalize`)).toBeGreaterThan(calls.indexOf(`PUT /api/invoices/${ID}`))
     expect(wrapper.text()).toContain('Factuur F2026-0001 is definitief.')
   })
 
@@ -232,6 +233,15 @@ describe('Facturen', () => {
     await press(choice)
     expect(bodies[0]).toMatchObject({ invoice_date: invoiceDay, due_date: due })
     expect(calls).toContain(`POST /api/invoices/${ID}/finalize`)
+  })
+
+  it('does not make an invoice final when saving it is refused (TAK-0547)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T10:00:00Z') })
+    const { wrapper, calls, press } = await openDraft({ [`PUT /api/invoices/${ID}`]: [422, { message: 'x', errors: { invoice_date: ['Kies een datum.'] } }], [`POST /api/invoices/${ID}/finalize`]: [200, final] })
+    await press('Definitief maken')
+    expect(calls).toContain(`PUT /api/invoices/${ID}`)
+    expect(calls).not.toContain(`POST /api/invoices/${ID}/finalize`)
+    expect(wrapper.text()).toContain('Kies een datum.')
   })
 
   it('keeps the phone number of the customer when saving', async () => {

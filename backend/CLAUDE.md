@@ -45,6 +45,7 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`.
   With multiple users preload the role (`with('role')`). 2FA is required with `beheer`, `instellingen.*` or `systeem.*`.
   Another domain looks up a role via `Team\RoleLookup`, not via the model.
 - Tests: `User::factory()->admin()` (admin with 2FA), `->withRole('<key>')`, `->disabled()`, `->invited()`.
+- Online payments in tests: `FakePayments::use()` (`tests/Support`), never an own stand-in for the payment provider.
 - Mail goes via the mailer `graph` and always via the queue (ADR 0019). Check: `php artisan mail:test`.
 - PHPStan level max and Pint must be clean; coverage at least 80%.
 - Core files (`bootstrap/app.php`, `routes/api.php`, `config/*`, `app/Providers/*`, migrations) are changed by one thread at a time: check that no other open
