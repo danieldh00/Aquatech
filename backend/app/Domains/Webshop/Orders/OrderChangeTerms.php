@@ -21,7 +21,7 @@ use App\Support\Money;
  * @phpstan-import-type PricedLine from ShopPricer
  *
  * @phpstan-type ChangeLine array{article_id: string|null, code: string, base_code: string, name: string, qty: int, stock_per: int, vat_rate: int, line_excl_cents: int, line_incl_cents: int}
- * @phpstan-type Delivery array{possible: bool, excl_cents: int|null}
+ * @phpstan-type Delivery array{possible: bool, excl_cents: int|null, vat_cents: int}
  */
 final class OrderChangeTerms
 {
@@ -102,7 +102,7 @@ final class OrderChangeTerms
     }
 
     /**
-     * Whether these lines can be delivered with the method of the order, and what that costs excl. VAT. A method without
+     * Whether these lines can be delivered with the method of the order, and what that costs excl. VAT, with its VAT. A method without
      * a rate for these lines (switched off meanwhile, another country) gives no amount.
      *
      * @param  list<ChangeLine>  $lines
@@ -113,7 +113,7 @@ final class OrderChangeTerms
     {
         $lines = array_values(array_filter($lines, static fn (array $line): bool => $line['article_id'] !== null));
         if ($order->shipping_method === 'ophalen' || $lines === []) {
-            return ['possible' => true, 'excl_cents' => null];
+            return self::noAmount(true);
         }
         $country = $order->address['country'] ?? CartShipping::COUNTRY;
         $terms = $this->delivery->forArticles(array_values(array_unique(array_map(static fn (array $line): string => (string) $line['article_id'], $lines))));
@@ -141,10 +141,10 @@ final class OrderChangeTerms
         $totals = ManualOrders::totals($amounts, $order->prices_excl, 0, false);
         $class = $this->classes->quote($forClass, CartShipping::typeOf($buyer), $totals['excl_cents'], $country, $order->address['postcode'] ?? null);
         if (isset($blocked[$order->shipping_method]) || ($class['active'] && ! $class['delivery_possible'])) {
-            return ['possible' => false, 'excl_cents' => null];
+            return self::noAmount(false);
         }
         if ($class['active']) {
-            return ['possible' => true, 'excl_cents' => $class['total_excl_cents']];
+            return ['possible' => true, 'excl_cents' => $class['total_excl_cents'], 'vat_cents' => Money::vatOf($class['total_excl_cents'], ShippingQuote::VAT_RATE)];
         }
         $quote = ShippingQuote::quote([
             'lines' => $cart, 'missing' => [], 'ok' => true, 'prices_excl' => $order->prices_excl, 'total' => $totals['incl_cents'] / 100,
@@ -152,12 +152,21 @@ final class OrderChangeTerms
         ], $this->shipping->config(), $country);
         foreach ($quote['options'] as $option) {
             if ($option['method'] === $order->shipping_method) {
-                return $option['available']
-                    ? ['possible' => true, 'excl_cents' => (int) round(ShippingQuote::round2($option['price'] / (1 + ShippingQuote::VAT_RATE / 100)) * 100)]
-                    : ['possible' => false, 'excl_cents' => null];
+                if (! $option['available']) {
+                    return self::noAmount(false);
+                }
+                $excl = ShippingQuote::exclCents($option['price']);
+
+                return ['possible' => true, 'excl_cents' => $excl, 'vat_cents' => $order->prices_excl ? Money::vatOf($excl, ShippingQuote::VAT_RATE) : (int) round($option['price'] * 100) - $excl];
             }
         }
 
-        return ['possible' => true, 'excl_cents' => null];
+        return self::noAmount(true);
+    }
+
+    /** @return Delivery */
+    private static function noAmount(bool $possible): array
+    {
+        return ['possible' => $possible, 'excl_cents' => null, 'vat_cents' => 0];
     }
 }

@@ -85,7 +85,7 @@ final class OrderRemainder
             }
             $totals = ManualOrders::totals(array_map(static fn (WebOrderLine $line): array => [
                 'vat_rate' => $line->vat_rate, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents,
-            ], $kept), $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted);
+            ], $kept), $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted, $order->shipping_vat_cents);
             $order->forceFill([
                 'excl_cents' => $totals['excl_cents'], 'vat_cents' => $totals['vat_cents'], 'total_incl_cents' => $totals['incl_cents'], 'shipping_vat_cents' => $totals['shipping_vat_cents'],
                 'status' => $open ? WebOrder::NEW : WebOrder::SHIPPED,

@@ -13,3 +13,5 @@ Address (Melding: TAK-0425): the form starts with the address of the customer ca
 Result of the VAT check (Melding: TAK-0437): while a number is filled in, the room for the longest text of `afrekenen.js` is reserved (`[data-vat-check-status]` in `winkel.css`), so the tick below it does not move. A longer text goes in both places; `frontend/e2e/checkout-vat-check.spec.ts` guards it.
 One order for a double click (TAK-0533): the order buttons go off once the form is on its way, and a repeated post of the same order leads to the order that exists (`OrderPlacer::isReplayOf`).
 Totals (TAK-0546): the checkout and the order use the same calculation (`ManualOrders::totals`), so they show the same cent amount and the same VAT.
+
+Shipping price (Melding: TAK-0567): a private customer pays the price incl. VAT of Beheer > Webshop > Verzenden to the cent. The order keeps `shipping_excl_cents` and the VAT inside the price (`shipping_vat_cents`); never work that VAT out again from the amount excl. VAT (€ 10,00 would become € 9,99), use the stored one.

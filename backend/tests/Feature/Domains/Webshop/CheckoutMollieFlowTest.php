@@ -2,13 +2,24 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Articles\Article;
+use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\Visma\VismaPayload;
+use App\Domains\Invoices\WebOrderInvoicer;
+use App\Domains\Invoices\WebReturnCreditor;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\SettingsPayments;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\Returns\Returns;
+use App\Domains\Webshop\Returns\WebReturn;
+use App\Domains\Webshop\Returns\WebReturnLine;
+use App\Domains\Webshop\ShippingClasses\ShippingClass;
+use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\StockAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -18,6 +29,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
@@ -176,5 +188,66 @@ final class CheckoutMollieFlowTest extends TestCase
         $this->assertTrue($back['thanks']);
         Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'https://api.mollie.com/')
             && $request->hasHeader('Authorization', 'Bearer test_'.str_repeat('a', 30)));
+    }
+
+    /** @return array<string, array{0: int, 1: string, 2: string, 3?: int}> the price of the settings in cents, on the cart page and the total with one article of 12.10, and the rate of a shipping class */
+    public static function shippingPrices(): array
+    {
+        return [
+            '10.00 (8.26 + 21% is 9.99)' => [1000, '10', '22.1'],
+            '14.95 (12.36 + 21% is 14.96)' => [1495, '14.95', '27.05'],
+            'a shipping class of 5.50 excl. VAT' => [666, '6.66', '18.76', 550],
+        ];
+    }
+
+    #[DataProvider('shippingPrices')]
+    public function test_a_shipping_price_incl_vat_is_charged_as_entered_up_to_the_credit_note(int $cents, string $inCart, string $total, ?int $classRate = null): void
+    {
+        if ($classRate !== null) {
+            $class = new ShippingClass;
+            $class->forceFill(['name' => 'Doos', 'sort' => 0, 'rate_cents' => $classRate, 'pickup_only' => false, 'island_rule' => 'normaal'])->save();
+            Article::query()->where('code', self::CODE)->sole()->forceFill(['shipping_class_id' => $class->id])->save();
+        }
+        $config = ShippingSettings::defaults();
+        $config['carriers']['dpd']['zones'][0]['tiers'] = [['up_to_grams' => 23000, 'price_cents' => $cents]];
+        app(ShippingSettings::class)->save($config);
+        $cart = self::cart(1);
+        $all = 1210 + $cents;
+
+        $this->assertEquals((float) $inCart, data_get(self::page($this->send('GET', '/winkelwagen/', [$cart])->assertOk()), 'shipping.price'));
+        $checkout = self::page($this->send('GET', '/afrekenen/?gast=1', [$cart])->assertOk());
+        $this->assertSame($total, $checkout['expectedTotal']);
+        $placed = $this->send('POST', '/afrekenen/', [$cart], http_build_query([
+            'guest' => 'ja', 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'phone' => '', 'street' => 'Hoofdstraat 1', 'postcode' => '8071ab',
+            'city' => 'Ergens', 'country' => 'NL', 'deliveryForm' => '1', 'deliverySame' => 'ja', 'shippingMethod' => 'dpd', 'paymentMethod' => 'online',
+            'terms' => 'ja', 'termsVersion' => $checkout['termsVersion'], 'expectedTotal' => $checkout['expectedTotal'], 'orderKey' => (string) Str::uuid(),
+            'opened' => (string) ((int) floor(microtime(true) * 1000) - 5000),
+        ]))->assertStatus(303);
+        $order = WebOrder::query()->sole();
+        $this->assertSame([$cents, $all, $all], [$order->shipping_excl_cents + $order->shipping_vat_cents, $order->excl_cents + $order->vat_cents, $order->total_incl_cents]);
+
+        // The payment at Mollie.
+        $guest = 'aquatech_shopgast='.Str::match('/aquatech_shopgast=([^;]+);/', implode("\n", $placed->headers->all('set-cookie')));
+        $this->send('GET', "/bestelling/{$order->id}/betalen/", [$guest])->assertStatus(302);
+        $this->assertSame(['currency' => 'EUR', 'value' => number_format($all / 100, 2, '.', '')], $this->created['amount'] ?? null);
+        $this->mollieStatus = 'paid';
+        $this->post('/api/public/webshop/payments/'.$order->id, ['id' => self::PAYMENT_ID])->assertOk();
+
+        // The invoice, and the same amounts in Visma.
+        app(WebOrderInvoicer::class)->invoice($order->id);
+        $invoice = Invoice::query()->with('lines')->where('web_order_id', $order->id)->sole();
+        $this->assertSame([$all, $all, $cents], [$invoice->total_cents, $invoice->excl_cents + $invoice->vat_cents, $invoice->lines->last()?->unit_price_cents]);
+        $visma = VismaPayload::invoice($invoice, 'klant', ['producten:21' => 'a', 'overig:21' => 'b'], [], null)['body'] ?? [];
+        $this->assertTrue($visma['IncludesVat'] ?? null);
+        $this->assertEquals($cents / 100, data_get($visma, 'Rows.2.UnitPrice'));
+
+        // Everything back: exactly what was paid, the shipping included.
+        $order->forceFill(['status' => WebOrder::SHIPPED])->save();
+        $return = new WebReturn;
+        $return->forceFill(['web_order_id' => $order->id, 'number' => 'R2026-0001', 'status' => WebReturn::APPROVED, 'reason' => 'niet_nodig'])->save();
+        (new WebReturnLine)->forceFill(['web_return_id' => $return->id, 'web_order_line_id' => WebOrderLine::query()->sole()->id, 'requested_qty' => 1, 'qty' => 1])->save();
+        $this->assertSame($all, app(Returns::class)->suggestedRefund($return, $order->refresh()));
+        $return->forceFill(['status' => WebReturn::COMPLETED])->save();
+        $this->assertSame(-$all, app(WebReturnCreditor::class)->credit($return->id)?->total_cents);
     }
 }
