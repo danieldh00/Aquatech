@@ -67,6 +67,7 @@ async function confirm(): Promise<void> {
           v-model="reason"
           :described-by="describedBy"
           :maxlength="500"
+          :rows="3"
         />
       </UiField>
     </template>
