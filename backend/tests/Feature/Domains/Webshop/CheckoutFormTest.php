@@ -12,8 +12,6 @@ use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\ShippingSettings;
@@ -29,6 +27,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\FakePayments;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
@@ -50,23 +49,7 @@ final class CheckoutFormTest extends TestCase
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
-        $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
-        {
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                return new ProviderPayment('tr_1', 'open', $order->total_incl_cents, 'https://www.mollie.com/checkout/1', $order->id);
-            }
-
-            public function fetch(string $providerId): ?ProviderPayment
-            {
-                return null;
-            }
-        });
+        FakePayments::use();
         config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         $this->fakePdok();

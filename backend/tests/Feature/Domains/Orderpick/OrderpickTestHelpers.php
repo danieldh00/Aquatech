@@ -2,11 +2,8 @@
 
 namespace Tests\Feature\Domains\Orderpick;
 
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\ProviderPayment;
-use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
-use LogicException;
+use Tests\Support\FakePayments;
 use Tests\Support\ShopCustomerSession;
 
 /**
@@ -17,23 +14,7 @@ trait OrderpickTestHelpers
     /** Online orders can be placed; no payment is started in these tests. */
     private function withOnlinePayment(): void
     {
-        $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
-        {
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                throw new LogicException('No payment is started in these tests.');
-            }
-
-            public function fetch(string $providerId): ?ProviderPayment
-            {
-                return null;
-            }
-        });
+        FakePayments::use();
     }
 
     /**
