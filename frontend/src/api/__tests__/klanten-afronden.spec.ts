@@ -84,7 +84,7 @@ describe('klanten api: bulk, address, import and privacy', () => {
 
   it('reads the erase preview and erases with name and password', async () => {
     const client = fakeApi({
-      [`GET /api/customers/${customerPrivate.id}/anonymize-preview`]: [200, { anonymized: false, blockers: ['Open factuur'] }],
+      [`GET /api/customers/${customerPrivate.id}/anonymize-preview`]: [200, { anonymized: false, blockers: ['Open factuur'], warnings: [] }],
       [`POST /api/customers/${customerPrivate.id}/anonymize`]: [200, card(customerPrivate)],
     })
     expect((await fetchAnonymizePreview(customerPrivate.id, client)).blockers).toEqual(['Open factuur'])

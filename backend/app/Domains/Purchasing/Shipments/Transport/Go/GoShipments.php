@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Shipments\Transport\Go;
 
+use App\Domains\Logboek\AppLog;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Purchasing\Shipments\Transport\Units\CarrierLimits;
 use App\Domains\Purchasing\Shipments\Transport\Units\ShipmentUnits;
@@ -159,7 +160,7 @@ final class GoShipments
             try {
                 $parked = Storage::disk('local')->put(self::parkPath($order), Crypt::encryptString((string) json_encode($booking))) !== false;
             } catch (Throwable $error) {
-                Log::error('GO! registration could not be parked', ['number' => $order->number, 'error' => $error->getMessage()]);
+                Log::error('GO! registration could not be parked', ['number' => $order->number, 'error' => AppLog::describe($error)]);
             }
             $this->store($order, $booking, $parked);
         });
@@ -193,7 +194,7 @@ final class GoShipments
         try {
             retry(2, static fn () => $order->forceFill($values)->save(), 200);
         } catch (Throwable $error) {
-            Log::error('GO! registration could not be stored', ['number' => $order->number, 'reference' => $booking['reference'], 'error' => $error->getMessage()]);
+            Log::error('GO! registration could not be stored', ['number' => $order->number, 'reference' => $booking['reference'], 'error' => AppLog::describe($error)]);
             throw new GoError($parked
                 ? 'GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Probeer het zo opnieuw: de aanmelding wordt dan afgerond zonder GO! opnieuw te belasten.'
                 : 'GO! heeft de zending aangemeld (vrachtbrief '.$booking['reference'].'), maar opslaan is mislukt. Meld niet opnieuw aan: noteer de vrachtbrief en neem contact op met de beheerder.', 500, 'go_not_stored');
@@ -202,7 +203,7 @@ final class GoShipments
             Storage::disk('local')->delete(self::parkPath($order));
         } catch (Throwable $error) {
             // Harmless: the booking is stored, so the next attempt is refused before the parked copy is read.
-            Log::warning('GO! parked booking could not be removed', ['number' => $order->number, 'error' => $error->getMessage()]);
+            Log::warning('GO! parked booking could not be removed', ['number' => $order->number, 'error' => AppLog::describe($error)]);
         }
     }
 

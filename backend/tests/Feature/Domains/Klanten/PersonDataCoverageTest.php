@@ -82,7 +82,7 @@ final class PersonDataCoverageTest extends TestCase
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook, "sheet {$sheet} missing");
         }
         // The person's data of the other domains is in the file (shared strings or inline).
-        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1', 'Aanleg '.self::NAME, 'Besproken met '.self::NAME, 'Sleutel ligt bij '.self::NAME, 'Smal pad langs '.self::STREET, 'Klep voor '.self::NAME, 'Pomp voor '.self::NAME] as $value) {
+        foreach (['WEB-PRIVE-1', 'OFF-PRIVE-1', 'WO-PRIVE-1', 'MLD-PRIVE-1', 'Tekening via website', 'Notitie-PRIVE-1', 'Aanleg '.self::NAME, 'Besproken met '.self::NAME, 'Sleutel ligt bij '.self::NAME, 'Smal pad langs '.self::STREET, 'Klep voor '.self::NAME, 'Pomp voor '.self::NAME, 'WINT-PRIVE-1', 'NL-PRIVE-1', 'RETB-PRIVE-1', 'FREF-PRIVE-1', 'MINT-PRIVE-1', 'TERM-PRIVE-1', 'PLAN-OFFERTE-1'] as $value) {
             $this->assertTrue(str_contains($strings, $value) || str_contains($sheets, $value), "{$value} missing in the export");
         }
     }
@@ -129,6 +129,10 @@ final class PersonDataCoverageTest extends TestCase
         $this->assertSame(self::NAME, DB::table('invoices')->where('status', 'definitief')->value('customer_name'));
         $this->assertSame(0, DB::table('work_order_photos')->count());
         $this->assertSame(0, DB::table('plan_drawing_contacts')->count());
+        $this->assertSame(0, DB::table('plans')->whereNotNull('background')->count());
+        $this->assertSame(0, DB::table('plan_recognitions')->whereNotNull('corpus_image')->count());
+        $this->assertSame(0, DB::table('web_orders')->whereNotNull('vat_number')->count());
+        $this->assertSame(0, DB::table('shipment_transport_orders')->whereNotNull('carrier_label')->count());
         // The timeline and the delivery report keep what is not about the person.
         $this->assertSame(1, DB::table('plan_history')->where('action', 'bijgewerkt')->whereNull('snapshot')->count());
         $this->assertSame('2026-12-01', DB::table('work_orders')->value('data->report->completed_on'));
@@ -139,6 +143,38 @@ final class PersonDataCoverageTest extends TestCase
         $this->assertSame('Pomp', DB::table('quotes')->value('installation->unplaced->0->description'));
         $this->assertSame(0, DB::table('web_order_slips')->count());
         $this->assertSame(0, DB::table('shop_project_lists')->count());
+    }
+
+    public function test_a_plan_that_is_also_behind_the_quote_of_another_customer_stays(): void
+    {
+        [$customer] = $this->customerEverywhere();
+        $other = new Customer;
+        $other->forceFill(['name' => 'Andere Klant'])->save();
+        $planId = DB::table('quotes')->value('plan_id');
+        $this->assertIsString($planId);
+        DB::table('plans')->where('id', $planId)->update(['customer_name' => 'Andere Klant', 'title' => 'Tuin andere klant']);
+        DB::table('quotes')->insert(['id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'number' => 'OFF-ANDER-1', 'customer_id' => $other->id, 'customer' => '{}',
+            'customer_name' => 'Andere Klant', 'quote_date' => now(), 'valid_until' => now(), 'vat_breakdown' => '[]', 'status' => 'concept', 'plan_id' => $planId]);
+
+        app(PersonDataService::class)->anonymize($customer);
+
+        $this->assertSame('Tuin andere klant', DB::table('plans')->where('id', $planId)->value('title'));
+    }
+
+    public function test_an_open_invoice_warns_before_erasing_and_its_reminders_go_on(): void
+    {
+        [$customer] = $this->customerEverywhere();
+        DB::table('invoices')->where('status', 'definitief')->update(['total_cents' => 12100]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson("/api/customers/{$customer->id}/anonymize-preview")->assertOk()
+            ->assertJsonPath('blockers', [])->assertJsonPath('warnings', ['Factuur F2026-0001: nog € 121,00 open.']);
+
+        app(PersonDataService::class)->anonymize($customer);
+        $this->assertFalse($customer->refresh()->reminders_off);
+
+        DB::table('invoices')->where('status', 'definitief')->update(['status' => 'betaald', 'paid_at' => now()]);
+        $this->getJson("/api/customers/{$customer->id}/anonymize-preview")->assertOk()->assertJsonPath('warnings', []);
     }
 
     /**
@@ -182,13 +218,21 @@ final class PersonDataCoverageTest extends TestCase
         $article = $row(['code' => 'PRIVE-ART', 'name' => 'Sproeier']);
         DB::table('articles')->insert($article);
 
+        // Made by the staff and only linked through the quote (Melding: TAK-0531).
+        $quotePlan = $row(['title' => 'PLAN-OFFERTE-1 '.self::NAME, 'customer_id' => null, 'owner_id' => null, 'customer_name' => self::NAME, 'address' => self::STREET.' 7',
+            'data' => json_encode(['meta' => ['customer' => self::NAME]]), 'background' => 'data:image/png;base64,AAAA']);
+        DB::table('plans')->insert($quotePlan);
+        DB::table('plan_recognitions')->insert($row(['plan_id' => $quotePlan['id'], 'source' => 'plan', 'image_hash' => str_repeat('b', 64), 'model' => 'm', 'version' => '1',
+            'corpus_image' => 'x', 'corpus_width' => 1, 'corpus_height' => 1, 'corpus_final' => json_encode(['meta' => ['customer' => self::NAME]]), 'created_at' => $now]));
+
         $quote = $row(['number' => 'OFF-PRIVE-1', 'customer_id' => $customer->id, 'customer' => $snapshot, 'customer_name' => self::NAME,
             'delivery_address' => self::STREET.' 9', 'quote_date' => $now, 'valid_until' => $now, 'vat_breakdown' => '[]', 'sent_to' => self::EMAIL,
             'status' => 'akkoord', 'acceptance' => json_encode(['answer' => 'akkoord', 'name' => self::NAME, 'ip' => '192.0.2.1', 'at' => $now->toIso8601String()])]);
-        $quote += ['title' => 'Tuin '.self::NAME, 'plan_title' => 'Tuin '.self::NAME, 'reference' => self::NAME, 'intro' => 'Beste '.self::NAME,
+        $quote += ['plan_id' => $quotePlan['id'], 'title' => 'Tuin '.self::NAME, 'plan_title' => 'Tuin '.self::NAME, 'reference' => self::NAME, 'intro' => 'Beste '.self::NAME,
             'internal_note' => 'Bel '.self::PHONE, 'discount_note' => 'Afgesproken met '.self::NAME];
         $quote['installation'] = json_encode(['hourly_rate_cents' => 5500, 'unplaced' => [['key' => 'u1', 'description' => 'Pomp', 'note' => 'Pomp voor '.self::NAME]]]);
         DB::table('quotes')->insert($quote);
+        DB::table('quote_instalments')->insert($row(['quote_id' => $quote['id'], 'position' => 1, 'pct_bp' => 10000, 'moment' => 'akkoord', 'moment_name' => 'Akkoord', 'description' => 'TERM-PRIVE-1 '.self::NAME, 'events' => '[]']));
         DB::table('quote_lines')->insert($row(['quote_id' => $quote['id'], 'line_key' => 'r1', 'position' => 1, 'quantity_hundredths' => 100, 'unit_price_cents' => 0, 'amount_cents' => 0, 'vat_rate' => 21, 'description' => 'Sproeier', 'note' => 'Langs '.self::STREET]));
         DB::table('quote_lines')->insert($row(['quote_id' => $quote['id'], 'line_key' => 'r2', 'position' => 2, 'quantity_hundredths' => 100, 'unit_price_cents' => 0, 'amount_cents' => 0, 'vat_rate' => 21, 'section' => 'arbeid', 'description' => 'Leiding',
             'installation' => json_encode(['post' => ['kind' => 'materiaal_werk', 'situation' => 'anders', 'situation_text' => 'Sleutel ligt bij '.self::NAME, 'reason' => 'Smal pad langs '.self::STREET, 'parts' => [['key' => 'd1', 'description' => 'Klep', 'note' => 'Klep voor '.self::NAME]]], 'calc' => ['labour_cents' => 5500]])]));
@@ -205,7 +249,7 @@ final class PersonDataCoverageTest extends TestCase
         DB::table('work_order_photos')->insert($row(['work_order_id' => $workOrder['id'], 'kind' => 'voor', 'caption' => 'Tuin '.self::NAME, 'mime' => 'image/jpeg',
             'width' => 1, 'height' => 1, 'size_bytes' => 1, 'image' => 'x', 'thumb' => 'x']));
 
-        $request = $row(['number' => 'MLD-PRIVE-1', 'customer_id' => $customer->id, 'customer_name' => self::NAME, 'subject' => 'Lek bij '.self::STREET,
+        $request = $row(['number' => 'MLD-PRIVE-1', 'customer_id' => $customer->id, 'customer_name' => self::NAME, 'subject' => 'Lek bij '.self::STREET, 'note' => 'MINT-PRIVE-1 '.self::NAME,
             'description' => 'Bel '.self::PHONE, 'address' => self::STREET.' 7', 'phone' => self::PHONE, 'email' => self::EMAIL, 'status' => $open ? 'nieuw' : 'afgehandeld']);
         DB::table('service_requests')->insert($request);
         DB::table('customer_notes')->insert($row(['customer_id' => $customer->id, 'kind' => 'gesprek', 'body' => 'Notitie-PRIVE-1: bel '.self::NAME.' op '.self::PHONE, 'status' => 'nieuw', 'created_at' => $now, 'updated_at' => $now]));
@@ -223,14 +267,21 @@ final class PersonDataCoverageTest extends TestCase
         $order = $row(['number' => 'WEB-PRIVE-1', 'customer_id' => $customer->id, 'customer_group' => 'particulier', 'payment_method' => 'online', 'name' => self::NAME,
             'email' => self::EMAIL, 'phone' => self::PHONE, 'address' => $address, 'billing_address' => $address, 'shipping_method' => 'dpd', 'prices_excl' => false,
             'excl_cents' => 1000, 'vat_cents' => 210, 'total_incl_cents' => 1210, 'note' => 'Bel '.self::PHONE, 'dropshipping' => true, 'dropship_proof_email' => self::EMAIL,
-            'status' => $open ? 'nieuw' : 'verzonden']);
+            'internal_note' => 'WINT-PRIVE-1 '.self::NAME, 'vat_number' => 'NL-PRIVE-1', 'status' => $open ? 'nieuw' : 'verzonden']);
         DB::table('web_orders')->insert($order);
+        DB::table('web_order_changes')->insert($row(['web_order_id' => $order['id'], 'actor_kind' => 'klant', 'actor_name' => self::NAME, 'summary' => '[]', 'total_before_cents' => 1210, 'total_after_cents' => 1210]));
+        $supplier = $row(['name' => 'Leverancier']);
+        DB::table('suppliers')->insert($supplier);
+        DB::table('purchase_orders')->insert($row(['number' => 'IO-PRIVE-1', 'supplier_id' => $supplier['id'], 'web_order_id' => $order['id'], 'delivery_kind' => 'klant',
+            'delivery_to' => json_encode(['name' => self::NAME, 'street' => self::STREET.' 7', 'postcode' => '8071 AA', 'city' => 'Nunspeet', 'country' => 'NL']), 'notes' => 'Bel '.self::PHONE]));
         DB::table('web_order_slips')->insert($row(['web_order_id' => $order['id'], 'name' => 'pakbon.pdf', 'pages' => 1, 'size' => 1, 'content_hash' => str_repeat('a', 64), 'data' => 'x']));
         DB::table('web_order_shipments')->insert($row(['web_order_id' => $order['id'], 'number' => 1, 'carrier' => 'dpd', 'label_pdf' => 'label '.self::STREET]));
-        DB::table('web_returns')->insert($row(['web_order_id' => $order['id'], 'number' => 'RET-PRIVE-1', 'status' => 'afgerond', 'reason' => 'kapot', 'note' => 'Bel '.self::PHONE]));
+        DB::table('web_returns')->insert($row(['web_order_id' => $order['id'], 'number' => 'RET-PRIVE-1', 'status' => 'afgerond', 'reason' => 'kapot', 'note' => 'Bel '.self::PHONE, 'decision_note' => 'RETB-PRIVE-1 '.self::NAME]));
         $shipment = $row(['web_order_id' => $order['id'], 'number' => 'LEV-PRIVE-1', 'status' => 'afgeleverd', 'transport_mode' => 'eigen', 'delivery_address' => self::STREET.' 7',
             'contact_name' => self::NAME, 'contact_phone' => self::PHONE]);
         DB::table('sales_shipments')->insert($shipment);
+        DB::table('shipment_transport_orders')->insert($row(['sales_shipment_id' => $shipment['id'], 'supplier_id' => $supplier['id'], 'number' => 'TR-PRIVE-1', 'status' => 'verstuurd', 'amount_cents' => 0,
+            'delivery_to' => self::NAME."\n".self::STREET.' 7', 'notes' => 'Bel '.self::PHONE, 'carrier_label' => 'label '.self::STREET]));
         DB::table('sales_shipment_mails')->insert($row(['sales_shipment_id' => $shipment['id'], 'moment' => 'gepland', 'sent_to' => self::EMAIL]));
         DB::table('shop_project_lists')->insert($row(['customer_id' => $customer->id, 'name' => 'Tuin '.self::NAME]));
         DB::table('order_drafts')->insert($row(['customer_id' => $customer->id, 'source' => 'telefoon', 'data' => json_encode(['name' => self::NAME])]));
@@ -244,7 +295,8 @@ final class PersonDataCoverageTest extends TestCase
         $reminder = $row(['invoice_id' => $final['id'], 'step_key' => 'herinnering', 'status' => 'verstuurd', 'sent_at' => $now, 'sent_to' => self::EMAIL]);
         DB::table('invoice_reminders')->insert($reminder);
         DB::table('invoices')->insert($row(['status' => 'concept', 'customer_id' => $customer->id, 'invoice_date' => $now, 'due_date' => $now,
-            'customer' => $snapshot, 'customer_name' => self::NAME, 'vat_breakdown' => '[]', 'sent_to' => self::EMAIL]));
+            'customer' => $snapshot, 'customer_name' => self::NAME, 'vat_breakdown' => '[]', 'sent_to' => self::EMAIL,
+            'reference' => 'FREF-PRIVE-1 '.self::NAME, 'intro' => 'Beste '.self::NAME, 'notes' => 'Werk aan de '.self::STREET, 'discount_note' => 'Afgesproken met '.self::NAME]));
 
         return [$customer->fresh() ?? $customer, self::strings([$final['id'], $reminder['id'], $debtor['id']])];
     }

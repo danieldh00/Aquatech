@@ -87,6 +87,12 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.ready
 }
 
+/** The subscription on this phone now, also asked from /app/: `ready` never answers there, the worker belongs to /pwa/. */
+async function currentSubscription(): Promise<PushSubscription | null> {
+  const worker = await navigator.serviceWorker.getRegistration('/pwa/')
+  return worker === undefined ? null : worker.pushManager.getSubscription()
+}
+
 /**
  * Makes sure this phone is subscribed with the server's current key and known to the server. Asks the permission
  * when it was not asked yet (call it from a tap: the browser only asks after a user action).
@@ -113,7 +119,7 @@ export async function enablePush(publicKey: string): Promise<boolean> {
 /** Stops notifications on this phone: the subscription goes and the server forgets the phone. */
 export async function disablePush(): Promise<void> {
   if (!('serviceWorker' in navigator)) return
-  const subscription = await (await registration()).pushManager.getSubscription()
+  const subscription = await currentSubscription()
   if (subscription === null) return
   await forgetPhone(subscription.endpoint).catch(() => undefined)
   await subscription.unsubscribe()
@@ -142,7 +148,7 @@ function resumes(userId: string): boolean {
 /** Whether this phone has a subscription now. */
 export async function phoneSubscribed(): Promise<boolean> {
   if (pushSupport() !== 'ok' || pushPermission() !== 'granted') return false
-  return (await (await registration()).pushManager.getSubscription()) !== null
+  return (await currentSubscription()) !== null
 }
 
 /**

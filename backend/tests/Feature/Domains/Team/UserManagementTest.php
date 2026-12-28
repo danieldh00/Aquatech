@@ -182,6 +182,8 @@ final class UserManagementTest extends TestCase
         $admin = User::factory()->admin()->create();
         // A disabled beheerder does not count as a second one.
         User::factory()->admin()->disabled()->create();
+        // Neither does one who never accepted the invitation.
+        User::factory()->admin()->create(['must_change_password' => true]);
 
         $this->actingAs($admin)->putJson("/api/team/users/{$admin->id}", ['name' => $admin->name, 'role' => 'installateur'])
             ->assertUnprocessable()

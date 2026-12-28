@@ -35,6 +35,10 @@ final class UpdateCustomerController
             AdminOnly::orForbidden($request);
             $fields['customer_group'] = $decision === 'approve' ? Customer::BUSINESS : Customer::PRIVATE;
         }
+        if ($wasRequested && $decision === null && $fields['customer_group'] === Customer::PRIVATE) {
+            // The form does not show or send these for a private customer; they belong to the open request (Melding: TAK-0531).
+            $fields = [...$fields, 'company_name' => $customer->company_name, 'kvk_number' => $customer->kvk_number, 'vat_number' => $customer->vat_number];
+        }
         $pricing = [
             'customer_group' => $fields['customer_group'],
             'wholesale' => $request->wholesale(),

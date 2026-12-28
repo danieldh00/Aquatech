@@ -40,6 +40,7 @@ use App\Domains\Webshop\Storefront\Routes\ShopLookupController;
 use App\Domains\Webshop\Storefront\Routes\ShopSeoController;
 use App\Domains\Webshop\Storefront\Routes\ShopUtilityController;
 use App\Domains\Webshop\Storefront\SearchPageController;
+use App\Domains\Webshop\Storefront\SeasonUnsubscribePageController;
 use App\Domains\Webshop\Storefront\ShopFallbackController;
 use App\Domains\Webshop\Storefront\WholesalePageController;
 use Illuminate\Support\Facades\Route;
@@ -123,6 +124,9 @@ Route::get('/account/profiel', [ProfilePageController::class, 'show']);
 Route::post('/account/profiel', [ProfilePageController::class, 'submit']);
 Route::get('/account/profiel/e-mail', [EmailChangePageController::class, 'show']);
 Route::post('/account/profiel/e-mail', [EmailChangePageController::class, 'confirm']);
+// The unsubscribe link in a seizoensherinnering (Melding: TAK-0531): works without login.
+Route::get('/account/seizoensherinneringen', [SeasonUnsubscribePageController::class, 'show']);
+Route::post('/account/seizoensherinneringen', [SeasonUnsubscribePageController::class, 'stop']);
 
 // The account pages (Melding: TAK-0168): log in, register, password, e-mail, Mijn account with its project lists and
 // quotes, and Mijn bestellingen, with their test addresses. An unknown identifier gets the shop's 404 page.

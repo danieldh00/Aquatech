@@ -449,6 +449,12 @@ export type AccountPageContent =
       link: LinkField[]
     }
   | {
+      /** Stop the seizoensherinneringen with the link from the mail (TAK-0531). */
+      kind: 'season-unsubscribe'
+      state: 'confirm' | 'invalid' | 'done' | 'limit'
+      link: LinkField[]
+    }
+  | {
       kind: 'orders'
       backorders: { orderId: string; orderNumber: string; name: string; code: string; qty: string; expected: string }[]
       rows: { id: string; number: string; date: string; status: string; total: string }[]

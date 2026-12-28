@@ -8,7 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * What stops a customer from being erased now (open orders and the like). Reads only. Administrators only.
+ * What stops a customer from being erased now (open orders and the like), and what to know before doing it (open invoices). Reads only. Administrators only.
  */
 final class AnonymizePreviewController
 {
@@ -19,6 +19,7 @@ final class AnonymizePreviewController
         return (new JsonResponse([
             'anonymized' => $customer->isAnonymized(),
             'blockers' => $personData->blockers($customer),
+            'warnings' => $personData->warnings($customer),
         ]))->header('Cache-Control', 'no-store');
     }
 }

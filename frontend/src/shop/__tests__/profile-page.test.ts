@@ -69,4 +69,14 @@ describe('Mijn profiel', () => {
     expect(invalid).not.toContain('<form method="post" action="./"')
     expect(invalid).toContain('Deze link werkt niet meer.')
   })
+
+  it('the page to stop the seizoensherinneringen asks first, then says it is done', async () => {
+    const link = [{ name: 'id', value: 'u1' }, { name: 'sig', value: 'ab' }]
+    const confirm = await render(modelWith({ kind: 'season-unsubscribe', state: 'confirm', link }))
+    expect(confirm).toContain('<form method="post" action="./" class="account-form">')
+    expect(confirm).toContain('name="sig" value="ab"')
+    const done = await render(modelWith({ kind: 'season-unsubscribe', state: 'done', link: [] }))
+    expect(done).toContain('Je bent afgemeld.')
+    expect(done).not.toContain('<form method="post" action="./"')
+  })
 })

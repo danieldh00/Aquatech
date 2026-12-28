@@ -62,6 +62,19 @@ final class CustomerCardTest extends TestCase
         $this->assertNull($rejected->fresh()?->business_requested_at);
     }
 
+    public function test_saving_a_customer_keeps_the_company_data_of_an_open_request(): void
+    {
+        $asked = ['company_name' => 'Tuin BV', 'kvk_number' => '12345678', 'vat_number' => 'NL001234567B01'];
+        $customer = $this->customer(['business_requested_at' => now(), ...$asked]);
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->putJson('/api/customers/'.$customer->id, $this->input(['phone' => '0612345678']))->assertOk()->assertJsonPath('customer.business_requested', true);
+
+        $customer->refresh();
+        $this->assertSame('0612345678', $customer->phone);
+        $this->assertSame($asked, $customer->only(array_keys($asked)));
+    }
+
     public function test_the_answer_to_a_business_request_mails_the_customer_once(): void
     {
         Mail::fake();

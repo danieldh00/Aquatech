@@ -23,7 +23,7 @@ test('Mijn profiel: the notice about a first own password stays clear of the car
 
 test('Klant: the form that erases the personal data has room between its parts', async ({ page }) => {
   await mockApi(page)
-  await page.route((url) => url.pathname.endsWith('/anonymize-preview'), (route) => route.fulfill({ json: { anonymized: false, blockers: [] } }))
+  await page.route((url) => url.pathname.endsWith('/anonymize-preview'), (route) => route.fulfill({ json: { anonymized: false, blockers: [], warnings: ['Factuur 2026-0001: nog € 121,00 open.', 'Factuur 2026-0002: nog € 60,50 open.'] } }))
   await page.goto('./klanten')
   await page.locator('.ui-table a').first().click()
   await page.getByRole('button', { name: 'Persoonsgegevens wissen' }).click()

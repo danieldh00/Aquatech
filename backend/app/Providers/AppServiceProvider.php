@@ -12,6 +12,7 @@ use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Mail\MailerSwitch;
+use App\Domains\Planner\Drawing\GuestDrawingData;
 use App\Domains\Planner\PlanPersonData;
 use App\Domains\Quotes\QuotePersonData;
 use App\Domains\ServiceRequests\ServiceRequestPersonData;
@@ -63,7 +64,7 @@ class AppServiceProvider extends ServiceProvider
         // Guests without a customer card are found by e-mail address (Melding: TAK-0334).
         // In this order: invoices are also found through their work order and work orders through their order, by the e-mail
         // address that the next one erases.
-        $this->app->tag([GuestInvoiceData::class, GuestWorkOrderData::class, GuestOrderData::class], GuestDataSource::TAG);
+        $this->app->tag([GuestInvoiceData::class, GuestWorkOrderData::class, GuestOrderData::class, GuestDrawingData::class], GuestDataSource::TAG);
     }
 
     public function boot(): void

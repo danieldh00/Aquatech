@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * A seizoensherinnering to a customer (ADR 0102), with a button to Mijn portaal when the app has a public address.
+ * A seizoensherinnering to a customer (ADR 0102), with a button to the contact page and a link to
+ * unsubscribe when the webshop has a public address.
  * Queued; when the queue gives up, the claim is taken back, so the next hourly round tries again within the window.
  * Encrypted on the queue: the text carries customer data.
  */
@@ -33,6 +34,7 @@ final class SeasonReminderMail extends Mailable implements ShouldBeEncrypted, Sh
         public readonly string $mailSubject,
         public readonly string $text,
         public readonly ?string $buttonUrl,
+        public readonly ?string $unsubscribeUrl,
         public readonly ?string $replyAddress,
     ) {
         $this->afterCommit();
@@ -51,6 +53,9 @@ final class SeasonReminderMail extends Mailable implements ShouldBeEncrypted, Sh
         }
         if ($this->buttonUrl !== null) {
             $html .= '<p><a href="'.e($this->buttonUrl).'">Afspraak aanvragen</a></p>';
+        }
+        if ($this->unsubscribeUrl !== null) {
+            $html .= '<p><small>Wilt u deze herinneringen niet meer ontvangen? <a href="'.e($this->unsubscribeUrl).'">Meld u af</a>.</small></p>';
         }
 
         return new Content(htmlString: $html);

@@ -47,3 +47,4 @@ Safer restores (Melding: TAK-0386):
 - The restore card keeps following after a failed check, as the app is down for a while during a restore.
 Choosing a backup (Melding: TAK-0527): both dialogs name the chosen backup, and it stays in the list when older ones are hidden again.
 After a rebuild, rename the old `wal` and `base` folders on Google Drive before WAL archiving starts again (docs/noodherstel-nieuwe-stack.md, step 7; Melding: TAK-0527).
+Single records (Melding: TAK-0531): a customer erased under the AVG, and the quotes and work orders of that customer, cannot be found or restored. A record in the bin counts as gone and comes back. An accepted quote in the bin only leaves the bin (`undelete`); one that was removed for good comes back with its acceptance (`never_new`), so it stays locked.

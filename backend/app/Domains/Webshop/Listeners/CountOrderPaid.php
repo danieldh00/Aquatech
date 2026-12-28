@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Listeners;
 
+use App\Domains\Logboek\AppLog;
 use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\WebOrderPaid;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +20,7 @@ final class CountOrderPaid
         try {
             $this->funnel->count('paid');
         } catch (Throwable $error) {
-            Log::warning('Funnel step not counted', ['step' => 'paid', 'error' => $error->getMessage()]);
+            Log::warning('Funnel step not counted', ['step' => 'paid', 'error' => AppLog::describe($error)]);
         }
     }
 }

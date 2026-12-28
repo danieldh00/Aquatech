@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Forms;
 
+use App\Domains\Logboek\AppLog;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Orders\OrderInvoices;
 use App\Domains\Webshop\Orders\OrderPayments;
@@ -105,7 +106,7 @@ final class OrderPaymentFormController
             };
         } catch (Throwable $error) {
             // The API answered 500 here, which the storefront showed as "payment page not reachable".
-            Log::error('Webshop payment start failed', ['order' => $order->number, 'error' => $error->getMessage()]);
+            Log::error('Webshop payment start failed', ['order' => $order->number, 'error' => AppLog::describe($error)]);
 
             return ['status' => 502];
         }
