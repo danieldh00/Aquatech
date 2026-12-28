@@ -119,6 +119,18 @@ final class StockOnDateTest extends TestCase
         }
     }
 
+    public function test_a_search_counts_and_values_only_the_articles_found_as_the_excel_file_does(): void
+    {
+        $this->book($this->article('SLANG-1', 100)->id, 3, StockMovement::RECEIPT, 100);
+        $this->book($this->article('POMP-1', 5000)->id, 2, StockMovement::RECEIPT, 5000);
+        $today = now()->format('Y-m-d');
+
+        $this->getJson("/api/stock?date={$today}")->assertOk()->assertJsonPath('total', 2)->assertJsonPath('kpis.value_cents', 10300);
+        $this->getJson("/api/stock?date={$today}&q=slang")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('kpis.value_cents', 300);
+        $rows = (new XlsxReader)->read((string) $this->get("/api/stock/export?date={$today}&q=slang")->assertOk()->getContent())['rows'];
+        $this->assertEquals(['Totaal', 3], [$rows[1]['cells'][0], $rows[1]['cells'][4]]);
+    }
+
     public function test_the_date_is_checked_and_the_value_needs_its_right(): void
     {
         $this->book($this->article('KB-1')->id, 2, StockMovement::RECEIPT, 200);

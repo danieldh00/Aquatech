@@ -179,6 +179,44 @@ final class WaitingOrdersTest extends TestCase
         $this->assertSame([], $this->arrives([$part->id => '5']));
     }
 
+    public function test_the_number_of_queries_does_not_grow_with_the_orders(): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $count = function (int $orders) use ($article): int {
+            $ids = [];
+            for ($i = 0; $i < $orders; $i++) {
+                $ids[] = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+            }
+            $this->receive($article, (string) ($orders * 2));
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $this->assertSame($ids, array_column(app(WaitingOrders::class)->serve([$article->id => (string) ($orders * 2)]), 'id'));
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $this->assertSame($count(1), $count(4));
+    }
+
+    public function test_the_orders_are_locked_in_one_order_whatever_the_goods_were_bought_for(): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $older = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $newer = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $this->receive($article, '1');
+        DB::enableQueryLog();
+        foreach ([$older, $newer] as $first) {
+            app(WaitingOrders::class)->serve([$article->id => '1'], $first);
+        }
+        $locks = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool => str_ends_with($query, 'for update')));
+
+        $this->assertCount(2, $locks);
+        foreach ($locks as $lock) {
+            $this->assertStringEndsWith('order by "created_at" asc, "number" asc for update', $lock);
+        }
+    }
+
     public function test_a_problem_with_the_turns_never_makes_the_receipt_fail(): void
     {
         $article = $this->shopArticle('SPR-1', 1000);

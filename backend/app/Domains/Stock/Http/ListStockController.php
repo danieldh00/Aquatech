@@ -76,6 +76,11 @@ final class ListStockController
             $data[] = StockData::then($article, $quantities[$article['id']] ?? 0, $values[$article['id']] ?? null);
         }
 
+        // With a search the value is of the articles found, as in the Excel file and as the number of articles next to it.
+        if ($request->search() !== '') {
+            $values = array_intersect_key($values, array_flip($articles->stockIds($request->search(), $onDate->withStock($until), true)));
+        }
+
         return new JsonResponse(['data' => $data, 'total' => $page['total'], 'page' => $request->pageNumber(), 'per_page' => $request->perPage(), 'date' => $day->format('Y-m-d'), 'kpis' => StockOnDate::total($values)]);
     }
 }

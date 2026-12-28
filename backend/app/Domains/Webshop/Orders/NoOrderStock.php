@@ -16,9 +16,9 @@ final class NoOrderStock implements OrderStock
         return [];
     }
 
-    public function topUp(WebOrder $order, array $open, ?array $articleIds): bool
+    public function topUp(array $open, array $released, array $articleIds): array
     {
-        return false;
+        return [];
     }
 
     public function completedBy(array $open, array $served, array $received): array

@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Received goods go to the orders that wait for them before the shop can sell them (Melding: TAK-0543): the oldest order
- * that can be picked first, after the order the goods were bought for. An order on account whose hold ran out while it waited takes its turn too, and its hold
- * starts again.
+ * that can be picked first, after the order the goods were bought for. An order on account whose hold ran out while it
+ * waited takes its turn too, and its hold starts again.
  */
 final class WaitingOrderTurns implements WaitingOrders
 {
@@ -34,8 +34,11 @@ final class WaitingOrderTurns implements WaitingOrders
         }
 
         return DB::transaction(function () use ($articleIds, $wantedIds, $received, $firstOrderId): array {
+            // Who has a turn, then the locks in one fixed order: two receipts at once never wait for each other.
+            $turns = $this->query($wantedIds)->when($firstOrderId, static fn (Builder $query, string $id): Builder => $query->orderByRaw('id = ? desc', [$id]))->orderBy('created_at')->orderBy('number')->limit(self::LIMIT)->pluck('id');
             // The orders first, then the stock: the same order as a shipment and a payment.
-            $orders = $this->query($wantedIds)->when($firstOrderId, static fn (Builder $query, string $id): Builder => $query->orderByRaw('id = ? desc', [$id]))->orderBy('created_at')->orderBy('number')->limit(self::LIMIT)->lockForUpdate()->get();
+            $orders = $this->query($wantedIds)->whereIn('id', $turns)->orderBy('created_at')->orderBy('number')->lockForUpdate()->get()
+                ->sortByDesc(static fn (WebOrder $order): bool => $order->id === $firstOrderId);
             $this->stock->lock();
             $lines = WebOrderLine::query()->select(['id', 'web_order_id', 'article_id', 'qty', 'stock_per'])->whereIn('web_order_id', $orders->pluck('id'))->whereNotNull('article_id')->get();
             $shipped = Shipments::shippedPerLine(array_values($lines->map(static fn (WebOrderLine $line): string => $line->id)->all()));
@@ -47,28 +50,24 @@ final class WaitingOrderTurns implements WaitingOrders
                     $open[$line->web_order_id][$articleId] = ($open[$line->web_order_id][$articleId] ?? 0) + $left;
                 }
             }
-            $numbers = [];
             $inTurn = [];
-            $served = [];
             foreach ($orders as $order) {
                 $wanted = $open[$order->id] ?? [];
-                if (array_intersect_key($wanted, array_flip($wantedIds)) === []) {
-                    continue;
-                }
-                $numbers[$order->id] = $order->number;
-                $inTurn[$order->id] = $wanted;
-                if (! $this->stock->topUp($order, $wanted, $order->reservation_released_at === null ? $articleIds : null)) {
-                    continue;
-                }
-                $served[] = $order->id;
-                if ($order->reserved_until !== null) {
-                    // The goods are here now: the customer keeps them as long as with a new order.
-                    $order->forceFill(['reserved_until' => $this->holds->accountHoldUntil(), 'reservation_released_at' => null])->save();
+                if (array_intersect_key($wanted, array_flip($wantedIds)) !== []) {
+                    $inTurn[$order->id] = $wanted;
                 }
             }
+            if ($inTurn === []) {
+                return [];
+            }
+            $released = array_values($orders->whereNotNull('reservation_released_at')->map(static fn (WebOrder $order): string => $order->id)->all());
+            $served = $this->stock->topUp($inTurn, $released, $articleIds);
+            // The goods are here now: the customer keeps them as long as with a new order.
+            WebOrder::query()->whereIn('id', $served)->whereNotNull('reserved_until')->update(['reserved_until' => $this->holds->accountHoldUntil(), 'reservation_released_at' => null]);
+            $byId = $orders->keyBy('id');
             $ready = [];
             foreach ($this->stock->completedBy($inTurn, $served, $received) as $orderId) {
-                $ready[] = ['id' => $orderId, 'number' => $numbers[$orderId]];
+                $ready[] = ['id' => $orderId, 'number' => (string) $byId->get($orderId)?->number];
             }
 
             return $ready;

@@ -70,34 +70,51 @@ final class StockOrderStock implements OrderStock
         return $short;
     }
 
-    public function topUp(WebOrder $order, array $open, ?array $articleIds): bool
+    public function topUp(array $open, array $released, array $articleIds): array
     {
-        $wanted = array_diff_key($open, array_flip($this->ledger->untracked(array_keys($open))));
-        $composed = $this->compositions->stockPartsOf(array_keys($wanted));
-        $wanted = $articleIds === null ? $wanted : array_diff_key(array_intersect_key($wanted, array_flip($articleIds)), $composed);
-        if ($wanted === []) {
-            return false;
-        }
-        $held = $this->reservations->totalsFor(Reservations::WEB_ORDER, $order->id, array_keys($wanted));
-        $free = $this->stock->free(array_keys($wanted));
+        $all = array_values(array_unique(array_merge(...array_values(array_map(array_keys(...), $open)))));
+        $tracked = array_diff_key(array_flip($all), array_flip($this->ledger->untracked($all)));
+        $composed = $this->compositions->stockPartsOf(array_keys($tracked));
+        $free = $this->stock->free(array_values(array_unique([...array_keys($tracked), ...array_column(array_merge(...array_values($composed)), 'article_id')])));
+        $held = $this->reservations->perOwner(Reservations::WEB_ORDER, array_keys($open));
+        $released = array_flip($released);
+        $received = array_flip($articleIds);
         $more = [];
-        $plain = array_diff_key($wanted, $composed);
-        foreach ($plain as $articleId => $pieces) {
-            $given = min($pieces - intdiv($held[$articleId] ?? 0, Quantity::SCALE), intdiv(max(0, $free[$articleId] ?? 0), Quantity::SCALE));
-            if ($given > 0) {
-                $more[$articleId] = $given * Quantity::SCALE;
+        foreach ($open as $orderId => $articles) {
+            $wanted = array_intersect_key($articles, $tracked);
+            $plain = array_diff_key(isset($released[$orderId]) ? $wanted : array_intersect_key($wanted, $received), $composed);
+            $gets = [];
+            foreach ($plain as $articleId => $pieces) {
+                $given = min($pieces - intdiv($held[$orderId][$articleId] ?? 0, Quantity::SCALE), intdiv(max(0, $free[$articleId] ?? 0), Quantity::SCALE));
+                if ($given > 0) {
+                    $gets[$articleId] = $given * Quantity::SCALE;
+                    $free[$articleId] = ($free[$articleId] ?? 0) - $gets[$articleId];
+                }
+            }
+            // An order that holds nothing any more asks for its composed products again, in full (as in reserveAvailable).
+            if (isset($released[$orderId]) && ($gets !== [] || $plain === [])) {
+                foreach (array_intersect_key($wanted, $composed) as $articleId => $pieces) {
+                    $asks = $pieces * Quantity::SCALE - ($held[$orderId][$articleId] ?? 0);
+                    if ($asks <= 0) {
+                        continue;
+                    }
+                    $gets[$articleId] = $asks;
+                    // What is not assembled holds its parts, so the next order cannot have those (ComponentDemand).
+                    $before = $free[$articleId] ?? 0;
+                    $free[$articleId] = $before - $asks;
+                    $toMake = max(0, -$free[$articleId]) - max(0, -$before);
+                    foreach ($composed[$articleId] as $part) {
+                        $free[$part['article_id']] = ($free[$part['article_id']] ?? 0) - intdiv($toMake * $part['quantity'], Quantity::SCALE);
+                    }
+                }
+            }
+            if ($gets !== []) {
+                $more[$orderId] = $gets;
             }
         }
-        if ($more === [] && $plain !== []) {
-            return false;
-        }
-        // An order that holds nothing any more asks for its composed products again, in full (as in reserveAvailable).
-        foreach (array_intersect_key($wanted, $composed) as $articleId => $pieces) {
-            $more[$articleId] = $pieces * Quantity::SCALE - ($held[$articleId] ?? 0);
-        }
-        $this->reservations->add(Reservations::WEB_ORDER, $order->id, $more);
+        $this->reservations->add(Reservations::WEB_ORDER, $more);
 
-        return true;
+        return array_keys($more);
     }
 
     public function completedBy(array $open, array $served, array $received): array
