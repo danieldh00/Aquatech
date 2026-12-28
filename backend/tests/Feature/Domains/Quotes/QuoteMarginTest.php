@@ -45,39 +45,44 @@ final class QuoteMarginTest extends TestCase
         $this->assertSame([0, null, 0], [$none['revenue_cents'], $none['margin_bp'], $none['known_lines']]);
     }
 
-    public function test_the_route_returns_the_margin_for_the_draft(): void
+    public function test_the_preview_carries_the_margin_of_the_draft(): void
     {
         $this->article('SP-01', 400);
         (new Settings)->set('quoting', ['hourly_cost_cents' => 3000, 'min_margin_bp' => 6000]);
         $this->actingAs(User::factory()->admin()->create());
 
-        $response = $this->postJson('/api/quotes/margin', $this->draft())->assertOk()->assertHeader('Cache-Control', 'no-store, private');
-        $response->assertJsonPath('lines.0.margin.cost_cents', 800)
-            ->assertJsonPath('lines.0.margin.margin_cents', 1200)
-            ->assertJsonPath('lines.1.margin.cost_cents', 4500)
-            ->assertJsonPath('lines.2.margin', null)
-            ->assertJsonPath('revenue_cents', 2000 + 7500)
-            ->assertJsonPath('cost_cents', 5300)
-            ->assertJsonPath('min_margin_bp', 6000)
-            ->assertJsonPath('low', true)
-            ->assertJsonPath('unknown.0', 'Zonder prijs');
+        $response = $this->postJson('/api/quotes/preview', $this->draft())->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $response->assertJsonPath('subtotal_cents', 10000)
+            ->assertJsonPath('margin.lines.0.margin.cost_cents', 800)
+            ->assertJsonPath('margin.lines.0.margin.margin_cents', 1200)
+            ->assertJsonPath('margin.lines.1.margin.cost_cents', 4500)
+            ->assertJsonPath('margin.lines.2.margin', null)
+            ->assertJsonPath('margin.revenue_cents', 2000 + 7500)
+            ->assertJsonPath('margin.cost_cents', 5300)
+            ->assertJsonPath('margin.min_margin_bp', 6000)
+            ->assertJsonPath('margin.low', true)
+            ->assertJsonPath('margin.unknown.0', 'Zonder prijs');
         $this->assertStringNotContainsString('cost_price', (string) $response->getContent());
     }
 
-    public function test_it_needs_sign_in_nacalculatie_and_the_module(): void
+    public function test_the_preview_has_no_margin_without_the_right_or_the_module(): void
     {
-        $this->postJson('/api/quotes/margin', $this->draft())->assertUnauthorized();
+        $this->article('SP-01', 400);
+        $this->postJson('/api/quotes/preview', $this->draft())->assertUnauthorized();
 
         $this->actingAs(User::factory()->withRole('picker')->create());
-        $this->postJson('/api/quotes/margin', $this->draft())->assertForbidden();
+        $this->postJson('/api/quotes/preview', $this->draft())->assertForbidden();
 
-        $this->actingAs(User::factory()->withRights('offertes.bewerken')->create());
-        $this->postJson('/api/quotes/margin', $this->draft())->assertForbidden();
+        // Not a zero or an empty block: nothing at all that tells there is a margin (ADR 0168).
+        $this->actingAs(User::factory()->withRights('offertes.bewerken', 'gegevens.projectbedragen')->create());
+        $content = (string) $this->postJson('/api/quotes/preview', $this->draft())->assertOk()->assertJsonPath('subtotal_cents', 10000)->getContent();
+        $this->assertStringNotContainsString('margin', $content);
+        $this->assertStringNotContainsString('cost_cents', $content);
 
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/quotes/margin', ['lines' => 'geen'])->assertUnprocessable();
+        $this->postJson('/api/quotes/preview', ['lines' => 'geen'])->assertUnprocessable();
         $this->putJson('/api/admin/modules', ['flags' => ['nacalculatie' => false]])->assertOk();
-        $this->postJson('/api/quotes/margin', $this->draft())->assertStatus(409)->assertJsonPath('code', 'module_off');
+        $this->postJson('/api/quotes/preview', $this->draft())->assertOk()->assertJsonMissingPath('margin');
     }
 
     public function test_a_quote_never_carries_the_margin_or_cost_prices(): void

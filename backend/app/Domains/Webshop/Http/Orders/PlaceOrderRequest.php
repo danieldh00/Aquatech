@@ -75,7 +75,7 @@ final class PlaceOrderRequest extends FormRequest
     /**
      * @return array<string, list<mixed>>
      */
-    private static function addressRules(string $field, bool $required): array
+    public static function addressRules(string $field, bool $required): array
     {
         return [
             $field => $required ? ['required', 'array:name,company,street,house_number,postcode,city,country'] : ['sometimes', 'nullable', 'array:name,company,street,house_number,postcode,city,country'],

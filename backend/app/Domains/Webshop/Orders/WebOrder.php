@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * A webshop order (ADR 0046). Placed by the shop through the webshop API; prices, VAT and totals are computed here.
@@ -165,6 +166,33 @@ final class WebOrder extends Model
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * Narrows a query on `web_orders` to the orders that are paid in advance and wait for that payment (Melding: TAK-0544).
+     * Only status Nieuw: an order that went via a work order is invoiced there and never gets paid itself.
+     *
+     * @template TQuery of Builder<WebOrder>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function awaitingPayment(Builder|QueryBuilder $query): Builder|QueryBuilder
+    {
+        $query->where('payment_method', self::ONLINE)->where('status', self::NEW)
+            ->whereRaw('pay_status is distinct from ?', [self::PAY_PAID]);
+
+        return $query;
+    }
+
+    /** For how many local days the order waits for its payment, or null when it waits for none. */
+    public function waitingDays(): ?int
+    {
+        if ($this->payment_method !== self::ONLINE || $this->status !== self::NEW || $this->pay_status === self::PAY_PAID || $this->created_at === null) {
+            return null;
+        }
+
+        return (int) $this->created_at->setTimezone('Europe/Amsterdam')->startOfDay()->diffInDays(now('Europe/Amsterdam')->startOfDay());
     }
 
     /**

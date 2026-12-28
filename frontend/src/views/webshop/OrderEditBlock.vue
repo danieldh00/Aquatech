@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
+import { ApiError } from '@/api/errors'
 import { searchEntryArticles, type EntryArticle } from '@/api/manualOrders'
-import { changeOrder, setCustomerEdit, type OrderChange, type OrderDetail } from '@/api/webshop'
+import { changeOrder, previewOrderChange, setCustomerEdit, type ChangePreview, type OrderChange, type OrderDetail } from '@/api/webshop'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -96,6 +97,51 @@ function addedError(line: { qty: string }): string | undefined {
 
 const wrongQuantity = computed(() => order.value.lines.some((line) => lineError(line) !== undefined) || added.value.some((line) => addedError(line) !== undefined))
 
+// What the changes do to the prices and the total, asked from the server while the form is filled in (Melding: TAK-0544).
+const preview = ref<ChangePreview | null>(null)
+const previewError = ref<string | null>(null)
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewRequest = 0
+
+watch(() => (wrongQuantity.value || changes.value.length === 0 ? '' : JSON.stringify(changes.value)), (wanted) => {
+  clearTimeout(previewTimer)
+  const mine = ++previewRequest
+  preview.value = null
+  previewError.value = null
+  if (wanted === '') return
+  previewTimer = setTimeout(() => {
+    previewOrderChange(order.value.id, changes.value).then((found) => {
+      if (mine === previewRequest) preview.value = found
+    }, (error: unknown) => {
+      if (mine === previewRequest) previewError.value = error instanceof ApiError ? error.userMessage : 'De nieuwe prijzen konden niet worden opgehaald.'
+    })
+  }, 350)
+})
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  clearTimeout(previewTimer)
+})
+
+type PreviewLine = ChangePreview['lines'][number]
+
+/** "3 × € 4,00 = € 12,00", in the prices the order shows. */
+function priceText(line: PreviewLine | undefined): string {
+  if (line === undefined || preview.value === null) return ''
+  const [unit, total] = preview.value.prices_excl ? [line.unit_excl_cents, line.line_excl_cents] : [line.unit_incl_cents, line.line_incl_cents]
+  return `${String(line.qty)} × ${formatCents(unit)} = ${formatCents(total)} ${preview.value.prices_excl ? 'excl.' : 'incl.'} btw`
+}
+
+/** The new price of a line whose quantity changes. */
+function changedPrice(line: { id?: string | undefined; qty: number }): string {
+  const found = preview.value?.lines.find((candidate) => candidate.id === line.id)
+  return found === undefined || found.qty === line.qty ? '' : priceText(found)
+}
+
+/** The price of an added article; the new lines of the answer are in the order of the form. */
+function addedPrice(index: number): string {
+  return priceText(preview.value?.lines.filter((line) => line.new)[index])
+}
+
 function reset(): void {
   quantities.value = {}
   removed.value = new Set()
@@ -123,6 +169,7 @@ function summaryText(item: SummaryItem): string {
   if (item.op === 'shipping') return `verzendkosten ${formatCents(item.from_cents)} naar ${formatCents(item.to_cents)}`
   if (item.op === 'shipping_kept') return `let op: de verzendkosten blijven ${formatCents(item.from_cents)}, volgens de tarieven is het nu ${formatCents(item.to_cents)}`
   if (item.op === 'undeliverable') return 'let op: deze artikelen kunnen niet worden bezorgd met de gekozen verzendmethode'
+  if (item.op === 'details') return `gewijzigd: ${item.name}`
   const label = OP_LABELS[item.op] ?? item.op
   const amount = item.op === 'qty' ? `${String(item.from ?? '')} naar ${String(item.qty)}` : String(item.qty)
   return `${item.code} ${item.name}: ${label} (${amount})`
@@ -143,7 +190,7 @@ function momentOf(iso: string): string {
         {{ edit.paid === true ? 'De bestelling is betaald: je kunt alleen artikelen toevoegen. Het verschil gaat op een bijfactuur met onze bankgegevens.' : edit.full ? 'Je kunt artikelen toevoegen, aantallen wijzigen en regels verwijderen zolang het picken niet is begonnen.' : 'Het picken is begonnen: je kunt alleen nog artikelen toevoegen.' }}
         De voorraadreservering en de totalen worden bijgewerkt.
         <template v-if="edit.full && order.source === 'webshop'">
-          Een ander aantal kan een andere staffelprijs en andere verzendkosten geven; je ziet het na het opslaan bij Wijzigingen.
+          Een ander aantal kan een andere staffelprijs en andere verzendkosten geven.
         </template>
       </p>
       <ul class="oe-lines">
@@ -179,6 +226,12 @@ function momentOf(iso: string): string {
             >
               {{ lineError(line) }}
             </p>
+            <p
+              v-else-if="changedPrice(line)"
+              class="oe-price"
+            >
+              {{ changedPrice(line) }}
+            </p>
           </template>
           <span v-else>{{ line.qty }} {{ line.unit }}</span>
         </li>
@@ -208,6 +261,12 @@ function momentOf(iso: string): string {
           >
             {{ addedError(line) }}
           </p>
+          <p
+            v-else-if="addedPrice(index)"
+            class="oe-price"
+          >
+            {{ addedPrice(index) }}
+          </p>
         </li>
       </ul>
       <UiField
@@ -236,6 +295,19 @@ function momentOf(iso: string): string {
           </UiButton>
         </li>
       </ul>
+      <UiAlert
+        v-if="previewError && !saving.error.value"
+        tone="warning"
+      >
+        {{ previewError }}
+      </UiAlert>
+      <p
+        v-if="preview"
+        class="oe-total"
+        role="status"
+      >
+        Totaal was {{ formatCents(preview.total_before_cents) }}, wordt <strong>{{ formatCents(preview.total_after_cents) }}</strong> incl. btw en verzendkosten.
+      </p>
       <UiAlert
         v-if="saving.error.value"
         tone="error"
@@ -283,7 +355,9 @@ function momentOf(iso: string): string {
           <strong>{{ momentOf(change.at) }}</strong>
           {{ change.by === 'klant' ? 'door klant' : `door ${change.name}` }}:
           {{ change.summary.map(summaryText).join('; ') }}
-          ({{ formatCents(change.total_before_cents) }} naar {{ formatCents(change.total_after_cents) }})
+          <template v-if="change.total_before_cents !== change.total_after_cents">
+            ({{ formatCents(change.total_before_cents) }} naar {{ formatCents(change.total_after_cents) }})
+          </template>
         </li>
       </ul>
     </template>
@@ -329,6 +403,17 @@ function momentOf(iso: string): string {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--color-danger);
+}
+
+.oe-price {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.oe-total {
+  margin: var(--space-3) 0 0;
 }
 
 .oe-struck {

@@ -562,8 +562,7 @@ describe('Offertes', () => {
       [`GET /api/quotes/${ID}`]: [200, full],
       'GET /api/quotes/templates': [200, { templates: [template] }],
       'PUT /api/quotes/templates': [200, { templates: [template] }],
-      'POST /api/quotes/preview': [200, preview],
-      'POST /api/quotes/margin': [200, { lines: [{ counted: true, margin: null }], unknown: ['Sproeier'], revenue_cents: 0, cost_cents: 0, margin_cents: 0, margin_bp: null, min_margin_bp: 0, low: false, known_lines: 0 }],
+      'POST /api/quotes/preview': [200, { ...preview, margin: { lines: [{ counted: true, margin: null }], unknown: ['Sproeier'], revenue_cents: 0, cost_cents: 0, margin_cents: 0, margin_bp: null, min_margin_bp: 0, low: false, known_lines: 0 } }],
     })
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
     await flushPromises()
@@ -580,7 +579,8 @@ describe('Offertes', () => {
     expect(calls).toContain('PUT /api/quotes/templates')
     await vi.advanceTimersByTimeAsync(500)
     await flushPromises()
-    expect(calls).toContain('POST /api/quotes/margin')
+    // One request for the totals and the margin together (Melding: TAK-0541).
+    expect(calls.some((call) => call.endsWith('/margin'))).toBe(false)
     expect(wrapper.text()).toContain('geen kostprijs')
     expect(wrapper.text()).toContain('Alleen intern')
   })

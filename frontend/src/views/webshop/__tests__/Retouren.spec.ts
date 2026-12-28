@@ -248,7 +248,7 @@ describe('Retouren', () => {
     expect(wrapper.text()).toContain('Nog niets terugbetaald.')
 
     await button(wrapper, 'Terugbetalen').trigger('click')
-    const inputs = wrapper.findAll('dialog input')
+    const inputs = wrapper.findAll('dialog[open] input')
     await inputs[0]?.setValue('5,00')
     await inputs[1]?.setValue('Coulance')
     await button(wrapper, 'Terugbetalen', true).trigger('click')

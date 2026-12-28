@@ -5,6 +5,7 @@ use App\Domains\Quotes\Http\ArticleFactsController;
 use App\Domains\Quotes\Http\CopyQuoteController;
 use App\Domains\Quotes\Http\DeleteQuoteController;
 use App\Domains\Quotes\Http\DocumentChainController;
+use App\Domains\Quotes\Http\ExtendQuotesController;
 use App\Domains\Quotes\Http\InstallationChoicesController;
 use App\Domains\Quotes\Http\InstallationTemplatesController;
 use App\Domains\Quotes\Http\InstalmentsController;
@@ -16,14 +17,16 @@ use App\Domains\Quotes\Http\PublicQuoteController;
 use App\Domains\Quotes\Http\QuoteFollowUpController;
 use App\Domains\Quotes\Http\QuoteLookupController;
 use App\Domains\Quotes\Http\QuoteMailDraftController;
-use App\Domains\Quotes\Http\QuoteMarginController;
 use App\Domains\Quotes\Http\QuoteOrderController;
 use App\Domains\Quotes\Http\QuotePdfController;
 use App\Domains\Quotes\Http\QuotePlanUpdateController;
+use App\Domains\Quotes\Http\QuotePricesController;
+use App\Domains\Quotes\Http\QuoteReminderController;
 use App\Domains\Quotes\Http\QuoteSettingsController;
 use App\Domains\Quotes\Http\QuoteStatusController;
 use App\Domains\Quotes\Http\QuoteTemplatesController;
 use App\Domains\Quotes\Http\QuoteTermsFilesController;
+use App\Domains\Quotes\Http\RestoreQuoteController;
 use App\Domains\Quotes\Http\SaveInstallTimeController;
 use App\Domains\Quotes\Http\SendQuoteController;
 use App\Domains\Quotes\Http\ShareQuoteController;
@@ -43,6 +46,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::get('/', ListQuotesController::class)->name('quotes.index');
     Route::post('/', StoreQuoteController::class)->name('quotes.store');
     Route::post('/preview', PreviewQuoteController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.preview');
+    Route::post('/extend', ExtendQuotesController::class)->name('quotes.extend');
     Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
     Route::put('/settings', [QuoteSettingsController::class, 'update'])->withoutMiddleware('right:offertes')->middleware(['right:offertes.inzien', 'right:instellingen.bewerken'])->name('quotes.settings.update');
@@ -70,6 +74,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::put('/{quote}', UpdateQuoteController::class)->whereUuid('quote')->name('quotes.update');
     Route::delete('/{quote}', DeleteQuoteController::class)->whereUuid('quote')->middleware('right:offertes.volledig')->name('quotes.destroy');
     Route::post('/{quote}/status', QuoteStatusController::class)->whereUuid('quote')->name('quotes.status');
+    Route::put('/{quote}/follow-up', QuoteReminderController::class)->whereUuid('quote')->name('quotes.reminder');
+    Route::get('/{quote}/prices', [QuotePricesController::class, 'show'])->whereUuid('quote')->name('quotes.prices');
+    Route::post('/{quote}/prices', [QuotePricesController::class, 'store'])->whereUuid('quote')->name('quotes.prices.store');
+    Route::post('/{quoteId}/restore', RestoreQuoteController::class)->whereUuid('quoteId')->middleware('right:offertes.volledig')->name('quotes.restore');
     Route::post('/{quote}/copy', CopyQuoteController::class)->whereUuid('quote')->name('quotes.copy');
     Route::post('/{quote}/archive', ArchiveQuoteController::class)->whereUuid('quote')->name('quotes.archive');
     Route::get('/{quote}/pdf', QuotePdfController::class)->whereUuid('quote')->middleware(['right:gegevens.projectbedragen', 'right:gegevens.klantcontact'])->name('quotes.pdf');
@@ -92,11 +100,6 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,offerte-opvolging', 'right:ins
     Route::put('/', [QuoteFollowUpController::class, 'update'])->name('quotes.follow-up.update');
 });
 
-// The margin of the editor (ADR 0112): internal, so it needs `nacalculatie` as well and the module Nacalculatie.
-Route::middleware(['auth:sanctum', 'throttle:120,1,offertes-marge', 'right:offertes', 'right:gegevens.marges', 'module:offertes', 'module:nacalculatie'])->prefix('quotes')->group(function (): void {
-    Route::post('/margin', QuoteMarginController::class)->withoutMiddleware('right:offertes')->middleware('right:offertes.inzien')->name('quotes.margin');
-});
-
 // Mail to a customer: a tight limit of its own, so the company address cannot be used to flood a mailbox.
 Route::middleware(['auth:sanctum', 'throttle:10,1,offertes-mail', 'right:offertes', 'module:offertes'])->prefix('quotes')->group(function (): void {
     Route::post('/{quote}/send', SendQuoteController::class)->whereUuid('quote')->middleware('right:offertes.versturen')->name('quotes.send');
@@ -114,6 +117,10 @@ Route::middleware(['throttle:60,1,offerte-openbaar', 'module:offertes'])->prefix
 });
 Route::middleware(['throttle:10,1,offerte-reactie', 'module:offertes'])->prefix('public/quote')->group(function (): void {
     Route::post('/respond', [PublicQuoteController::class, 'respond'])->name('public-quote.respond');
+});
+// Asking for a new quote mails the company, so its limit is the tightest.
+Route::middleware(['throttle:5,1,offerte-nieuwe', 'module:offertes'])->prefix('public/quote')->group(function (): void {
+    Route::post('/renewal', [PublicQuoteController::class, 'renewal'])->name('public-quote.renewal');
 });
 
 // The chain quote -> orders -> work orders / invoices / shipments (TAK-0144); every part is filtered on its own right.

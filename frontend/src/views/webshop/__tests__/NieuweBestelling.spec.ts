@@ -7,8 +7,9 @@ import type { ClassQuote } from '@/api/shippingClasses'
 
 import NieuweBestellingView from '../NieuweBestellingView.vue'
 
-const manual = vi.hoisted(() => ({ priceEntry: vi.fn(), confirmEntry: vi.fn(), fetchOrderDraft: vi.fn(), parseEntryForm: vi.fn(), saveOrderDraft: vi.fn(), searchEntryCustomers: vi.fn() }))
+const manual = vi.hoisted(() => ({ fetchReorder: vi.fn(), priceEntry: vi.fn(), confirmEntry: vi.fn(), fetchOrderDraft: vi.fn(), parseEntryForm: vi.fn(), saveOrderDraft: vi.fn(), searchEntryCustomers: vi.fn() }))
 const push = vi.hoisted(() => vi.fn())
+const query = vi.hoisted((): { current: Record<string, string> } => ({ current: { concept: 'draft' } }))
 /** The guard of the screen, as the router calls it on leaving. */
 const leave = vi.hoisted(() => ({ guard: null as null | (() => boolean | Promise<boolean>) }))
 const calculateClassShipping = vi.hoisted(() => vi.fn())
@@ -17,7 +18,7 @@ vi.mock('@/api/manualOrders', async (importOriginal) => ({ ...(await importOrigi
 vi.mock('@/api/shippingClasses', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/shippingClasses')>()), calculateClassShipping }))
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
-  useRoute: () => ({ query: { concept: 'draft' } }),
+  useRoute: () => ({ query: query.current }),
   useRouter: () => ({
     push,
     beforeEach: (guard: () => boolean | Promise<boolean>) => { leave.guard = guard; return () => {} },
@@ -61,6 +62,7 @@ async function open(): Promise<VueWrapper> {
 describe('NieuweBestellingView', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    query.current = { concept: 'draft' }
     manual.fetchOrderDraft.mockReset().mockResolvedValue({ id: 'draft', data: {} })
     manual.parseEntryForm.mockReset().mockReturnValue(structuredClone(form))
     manual.priceEntry.mockReset().mockImplementation((input: { shipping_excl_cents: number }) => Promise.resolve(priced(input)))
@@ -68,6 +70,26 @@ describe('NieuweBestellingView', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('fills in the form from an earlier order, without what can no longer be ordered (Melding: TAK-0544)', async () => {
+    query.current = { van: 'earlier' }
+    calculateClassShipping.mockResolvedValue(quote)
+    manual.fetchReorder.mockResolvedValue({
+      number: 'VO-2026-0007', customer: form.customer, shipping_method: 'dpd', address: { name: 'Tuin BV', company: null, street: 'Werfweg', house_number: '9', postcode: '3845LA', city: 'Harderwijk', country: 'NL' },
+      lines: [{ code: 'KOP-25', name: 'Koppeling', qty: 5 }, { name: 'Zaagwerk', qty: 1, unit_excl_cents: 1500, vat_rate: 21 }],
+      gone: [{ code: 'PIJP-32', name: 'Pijp', qty: 4 }],
+    })
+    const wrapper = await open()
+    expect(manual.fetchReorder).toHaveBeenCalledWith('earlier')
+    expect(wrapper.text()).toContain('Overgenomen van bestelling VO-2026-0007')
+    expect(wrapper.text()).toContain('4 × PIJP-32 Pijp')
+    // The article is asked without a price: the customer pays today's.
+    expect(manual.priceEntry).toHaveBeenLastCalledWith(expect.objectContaining({
+      customer_id: 'c1', shipping_method: 'dpd',
+      lines: [{ code: 'KOP-25', qty: 5, unit_excl_cents: null }, { name: 'Zaagwerk', qty: 1, unit_excl_cents: 1500, vat_rate: 21 }],
+    }))
+    expect(wrapper.findAll('input').map((input) => input.element.value)).toContain('Werfweg')
   })
 
   it('confirms only once the shipping cost is in the price on the screen', async () => {

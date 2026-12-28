@@ -136,7 +136,7 @@ final class DrawingSubmissionTest extends TestCase
 
     public function test_refuses_a_drawing_over_two_megabytes(): void
     {
-        // The test client copies a body of 2 MB a few times; phpunit.xml gives the run 1G for that (never lower it
+        // The test client copies a body of 2 MB a few times; phpunit.xml gives the run 2G for that (never lower it
         // here: the coverage report of the whole suite is written at the end of the same process).
         $this->switchOn();
         $huge = ['areas' => [self::LAWN], 'background' => str_repeat('A', SubmitDrawingController::MAX_CHARS + 10)];

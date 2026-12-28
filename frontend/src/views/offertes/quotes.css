@@ -36,6 +36,29 @@
   overflow-wrap: anywhere;
 }
 
+/* A message with its button next to it; under it on a narrow screen. */
+.qt-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.qt-notice > span {
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Stays in sight while the user scrolls through a long list of lines. */
+.qt-undo {
+  position: sticky;
+  bottom: 16px;
+  z-index: 1;
+  margin-top: 16px;
+}
+
 .qt-check input {
   flex-shrink: 0;
 }

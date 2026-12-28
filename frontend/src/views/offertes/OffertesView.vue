@@ -6,11 +6,13 @@ import { ApiError } from '@/api/errors'
 import { fetchPlans, type PlanRow } from '@/api/plans'
 import {
   createQuoteFromPlan,
+  extendQuotes,
   fetchMailDraft,
   fetchQuotes,
   PER_PAGE,
   quoteDate,
   quotesPreload,
+  restoreQuote,
   sendQuote,
   setQuoteStatus,
   SOURCE_FILTERS,
@@ -18,7 +20,7 @@ import {
   statusTone,
   type ArchiveMode,
   type QuoteStats,
-  type QuoteStatus,
+  type QuoteStatusFilter,
   type QuoteSummary,
 } from '@/api/quotes'
 import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
@@ -54,10 +56,11 @@ const SEARCH_DELAY_MS = 300
 /** How many quotes may be mailed in one go (the same limit as the mail throttle of the server). */
 const MAX_BULK_MAIL = 10
 
-const ARCHIVE_OPTIONS: { value: ArchiveMode; label: string }[] = [
+const archiveOptions: { value: ArchiveMode; label: string }[] = [
   { value: 'verberg', label: 'Archief verbergen' },
   { value: 'toon', label: 'Archief ook tonen' },
   { value: 'alleen', label: 'Alleen archief' },
+  ...(can('offertes.volledig') ? [{ value: 'verwijderd' as const, label: 'Verwijderd' }] : []),
 ]
 
 const router = useRouter()
@@ -70,7 +73,7 @@ const total = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
-const status = ref<QuoteStatus | ''>('')
+const status = ref<QuoteStatusFilter>('')
 const source = ref<'webshop' | ''>('')
 const kind = ref<QuoteKind | ''>('')
 const archive = ref<ArchiveMode>('verberg')
@@ -90,8 +93,11 @@ const plansError = ref<string | null>(null)
 const plansLoading = ref(false)
 const planSearch = ref('')
 
+/** The list shows deleted quotes: those can only be brought back. */
+const showsDeleted = computed(() => archive.value === 'verwijderd')
+
 const columns = computed(() => [
-  { key: 'select', label: '' },
+  ...(showsDeleted.value ? [] : [{ key: 'select', label: '' }]),
   { key: 'number', label: 'Nummer', sortable: true },
   { key: 'title', label: 'Omschrijving', sortable: true },
   ...(allUsers.value ? [{ key: 'owner', label: 'Gebruiker' }] : []),
@@ -101,6 +107,7 @@ const columns = computed(() => [
   { key: 'incl', label: 'Incl. btw', align: 'right' as const, sortable: true },
   { key: 'valid', label: 'Geldig tot', sortable: true },
   { key: 'updated', label: 'Laatst gewijzigd', sortable: true },
+  ...(showsDeleted.value ? [{ key: 'restore', label: '' }] : []),
 ])
 
 /** The chosen sort of the table; the server sorts, so a new choice reloads from page 1. */
@@ -192,12 +199,24 @@ watch(page, () => {
   void load()
 })
 
+/** A link of the dashboard opens the list on a filter (`?status=`), over all users as the task counts them. */
+function applyStatusQuery(): boolean {
+  const wanted = STATUS_FILTERS.find((option) => option.value !== '' && option.value === route.query.status)
+  if (wanted === undefined || (wanted.value === status.value && allUsers.value === seesAll)) return false
+  status.value = wanted.value
+  allUsers.value = seesAll
+  return true
+}
+
+watch(() => route.query.status, applyStatusQuery)
+
 onMounted(async () => {
   const planId = route.query.plan
   if (typeof planId === 'string' && planId !== '') {
     await startFromPlan(planId)
     return
   }
+  if (applyStatusQuery()) return
   const current = ++requestNumber
   try {
     const firstPage = await quotesPreload.take()
@@ -296,6 +315,34 @@ async function mailSelected(): Promise<void> {
   }
   bulkBusy.value = false
   bulkResult.value = `${String(done)} ${done === 1 ? 'offerte' : 'offertes'} verstuurd${skipped.length > 0 ? `; overgeslagen: ${skipped.join('; ')}` : ''}`
+  await load()
+}
+
+/** Makes every open selected quote valid for the usual number of days from today. */
+async function extendSelected(): Promise<void> {
+  bulkBusy.value = true
+  bulkResult.value = null
+  try {
+    const { extended, skipped } = await extendQuotes(closable.value.map((quote) => quote.id))
+    bulkResult.value = `${String(extended)} ${extended === 1 ? 'offerte' : 'offertes'} verlengd${skipped.length > 0 ? `; al beantwoord en overgeslagen: ${skipped.join(', ')}` : ''}`
+  } catch (error) {
+    bulkResult.value = `Verlengen is niet gelukt: ${error instanceof ApiError ? error.userMessage : 'onbekende fout'}`
+  }
+  bulkBusy.value = false
+  await load()
+}
+
+/** Brings a deleted quote back. */
+async function restore(quote: QuoteSummary): Promise<void> {
+  bulkBusy.value = true
+  bulkResult.value = null
+  try {
+    await restoreQuote(quote.id)
+    bulkResult.value = `Offerte ${quote.number} is teruggehaald. De oude link naar de klant werkt niet meer; maak zo nodig een nieuwe.`
+  } catch (error) {
+    bulkResult.value = `Terughalen van ${quote.number} is niet gelukt: ${error instanceof ApiError ? error.userMessage : 'onbekende fout'}`
+  }
+  bulkBusy.value = false
   await load()
 }
 
@@ -407,7 +454,7 @@ async function closeSelected(): Promise<void> {
       v-model="archive"
       class="auto"
       aria-label="Archief"
-      :options="ARCHIVE_OPTIONS"
+      :options="archiveOptions"
     />
   </div>
 
@@ -425,6 +472,15 @@ async function closeSelected(): Promise<void> {
       @click="mailOpen = true"
     >
       {{ mailable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(mailable.length)})` }}
+    </UiButton>
+    <UiButton
+      v-if="can('offertes.bewerken')"
+      class="small"
+      :disabled="closable.length === 0"
+      :busy="bulkBusy"
+      @click="extendSelected"
+    >
+      Geldigheid verlengen ({{ closable.length }})
     </UiButton>
     <UiButton
       v-if="can('offertes.bewerken')"
@@ -464,9 +520,9 @@ async function closeSelected(): Promise<void> {
       :columns="columns"
       :rows="quotes"
       :row-key="(quote) => quote.id"
-      :row-to="(quote) => ({ name: 'quote', params: { id: quote.id } })"
+      :row-to="showsDeleted ? undefined : (quote) => ({ name: 'quote', params: { id: quote.id } })"
       caption="Offertes"
-      :empty="loading ? 'Offertes laden…' : 'Nog geen offertes. Kies Nieuwe offerte uit plan om de stuklijst van een beregeningsplan over te nemen.'"
+      :empty="loading ? 'Offertes laden…' : showsDeleted ? 'Geen verwijderde offertes.' : status ? 'Geen offertes met deze status.' : 'Nog geen offertes. Kies Nieuwe offerte uit plan om de stuklijst van een beregeningsplan over te nemen.'"
     >
       <template #head-select>
         <input
@@ -486,8 +542,23 @@ async function closeSelected(): Promise<void> {
           @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
         >
       </template>
+      <template #cell-restore="{ row }">
+        <UiButton
+          v-if="row.deleted_at"
+          class="small"
+          :busy="bulkBusy"
+          :aria-label="`Offerte ${row.number} terughalen`"
+          @click="restore(row)"
+        >
+          Terughalen
+        </UiButton>
+      </template>
       <template #cell-number="{ row }">
+        <template v-if="row.deleted_at">
+          {{ row.number }}
+        </template>
         <RouterLink
+          v-else
           class="sl-name"
           :to="{ name: 'quote', params: { id: row.id } }"
         >

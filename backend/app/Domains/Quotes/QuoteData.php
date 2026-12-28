@@ -50,6 +50,7 @@ final class QuoteData
             'viewed_at' => $quote->viewed_at?->toIso8601ZuluString(),
             'responded_at' => $quote->responded_at?->toIso8601ZuluString(),
             'archived_at' => $quote->archived_at?->toIso8601ZuluString(),
+            'deleted_at' => $quote->deleted_at?->toIso8601ZuluString(),
             'invoiced' => $invoiced,
             'created_at' => $quote->created_at?->toIso8601ZuluString(),
             'updated_at' => $quote->updated_at?->toIso8601ZuluString(),
@@ -112,6 +113,7 @@ final class QuoteData
                 'view_count' => $quote->view_count,
             ],
             'sent_to' => $quote->sent_to,
+            'renewal_requested_at' => $quote->renewalRequested() ? $quote->renewal_requested_at?->toIso8601ZuluString() : null,
             'send_error' => $quote->send_error,
             'acceptance' => $acceptance === null ? null : [
                 'answer' => is_string($acceptance['answer'] ?? null) ? $acceptance['answer'] : '',
@@ -180,6 +182,8 @@ final class QuoteData
             'payment_days' => $quote->payment_days,
             'version' => QuoteBook::version($quote),
             'can_respond' => $quote->status === Quote::SENT && $acceptance === null && ! $quote->isExpired(),
+            'can_request_renewal' => $quote->canRequestRenewal() && ! $quote->renewalRequested(),
+            'renewal_requested' => $quote->renewalRequested(),
             'acceptance' => $acceptance === null ? null : [
                 'answer' => is_string($acceptance['answer'] ?? null) ? $acceptance['answer'] : '',
                 'name' => is_string($acceptance['name'] ?? null) ? $acceptance['name'] : '',

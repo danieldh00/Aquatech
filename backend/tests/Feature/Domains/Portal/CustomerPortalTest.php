@@ -198,6 +198,22 @@ final class CustomerPortalTest extends TestCase
         $this->assertSame($user->id, $evidence['user_id']);
     }
 
+    public function test_a_new_quote_is_asked_for_an_own_expired_quote_only(): void
+    {
+        [$user, $customer] = $this->customerAccount();
+        [, $other] = $this->customerAccount('Ander');
+        $this->postJson('/api/portal/quotes/'.Str::uuid().'/renewal')->assertUnauthorized();
+        $this->actingAs($this->admin);
+        $own = $this->quote($customer, 'verzonden');
+        $foreign = $this->quote($other, 'verzonden');
+
+        $this->actingAs($user)->postJson('/api/portal/quotes/'.$own.'/renewal')->assertConflict();
+        DB::table('quotes')->update(['valid_until' => now()->subDays(3)->toDateString()]);
+        $this->postJson('/api/portal/quotes/'.$own.'/renewal')->assertOk()->assertJsonPath('renewal_requested', true)->assertJsonPath('can_request_renewal', false);
+        $this->postJson('/api/portal/quotes/'.$foreign.'/renewal')->assertNotFound();
+        $this->assertNull(DB::table('quotes')->where('id', $foreign)->value('renewal_requested_at'));
+    }
+
     public function test_the_terms_of_a_quote_only_for_own_quotes(): void
     {
         [$user, $customer] = $this->customerAccount();

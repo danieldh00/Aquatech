@@ -554,8 +554,8 @@ final class InstallationQuoteTest extends TestCase
             ['kind' => 'kosten', 'description' => 'Frees', 'quantity' => '1', 'unit_price_cents' => 5000],
         ]])], ['travel' => ['mode' => 'niet', 'km_hundredths' => 10000, 'minutes_hundredths' => 6000]]);
         // Post 400,00 + 240,00 + 50,00; travel 1 day: 50,00 + 1 h x 40,00.
-        $this->postJson('/api/quotes/margin', $draft)->assertOk()->assertJsonPath('lines.0.margin.cost_cents', 69000)
-            ->assertJsonPath('travel_cost_cents', 9000)->assertJsonPath('cost_cents', 78000)->assertJsonPath('margin_cents', 112000 - 78000);
+        $this->postJson('/api/quotes/preview', $draft)->assertOk()->assertJsonPath('margin.lines.0.margin.cost_cents', 69000)
+            ->assertJsonPath('margin.travel_cost_cents', 9000)->assertJsonPath('margin.cost_cents', 78000)->assertJsonPath('margin.margin_cents', 112000 - 78000);
     }
 
     public function test_contract_of_an_installation_quote_for_its_screen(): void

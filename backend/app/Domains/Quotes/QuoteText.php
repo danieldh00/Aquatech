@@ -16,6 +16,7 @@ final class QuoteText
         'too_large' => 'De uren of het bedrag van :what zijn te groot. Controleer de aantallen, tijden en prijzen.',
         'plan_not_visible' => 'Dit plan bestaat niet of is niet zichtbaar voor u.',
         'trade_articles_only' => 'Regel :line past niet op een offerte Handel: die heeft alleen artikelen. Kies een artikel of zet de soort offerte op Installatie.',
+        'prices_concept_only' => 'Prijzen bijwerken kan alleen op een concept. Zet de offerte eerst terug naar concept.',
         'no_plan' => 'Deze offerte hangt niet aan een plan.',
         'plan_gone' => 'Het plan van deze offerte bestaat niet meer of is niet zichtbaar voor u.',
         'unknown_customer' => 'Deze klant bestaat niet (meer).',

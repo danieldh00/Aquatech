@@ -166,7 +166,7 @@ const { isInstallation, result: installationResult } = installation
     v-model:open="deleteOpen"
     title="Offerte verwijderen?"
   >
-    <p>De offerte verdwijnt. Dit kan niet ongedaan worden gemaakt.</p>
+    <p>De offerte verdwijnt uit de lijst en de link van de klant werkt niet meer. Terughalen kan via het filter "Verwijderd" in de lijst.</p>
     <UiField
       v-if="quote?.status === 'akkoord'"
       v-slot="{ id, describedBy }"
