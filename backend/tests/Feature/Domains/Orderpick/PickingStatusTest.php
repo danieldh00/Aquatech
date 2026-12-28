@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\RecordsApiContract;
 use Tests\TestCase;
 
 /**
@@ -19,7 +20,7 @@ use Tests\TestCase;
  */
 final class PickingStatusTest extends TestCase
 {
-    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
+    use OrderpickTestHelpers, RecordsApiContract, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     protected function setUp(): void
     {
@@ -120,6 +121,8 @@ final class PickingStatusTest extends TestCase
         $this->travel(1)->minutes();
         $this->postJson('/api/orderpick/orders/'.$id.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
         $this->getJson('/api/orderpick/orders/'.$id)->assertJsonPath('order.picking.status', 'none');
+        $this->getJson('/api/orderpick/orders')->assertJsonPath('data.0.picking', 'none')->assertJsonPath('data.0.picking_by', null);
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/finish')->assertStatus(409)->assertJsonPath('code', 'picking_not_started');
 
         $this->travel(1)->weeks();
         $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertOk()->assertJsonPath('picking.status', 'in_picking');
@@ -153,6 +156,17 @@ final class PickingStatusTest extends TestCase
         $this->assertSame(0, DB::table('web_order_shipments')->count());
         $this->postJson('/api/orderpick/orders/'.$id.'/pick', [...$body, 'take_over' => 'misschien'])->assertUnprocessable()->assertJsonValidationErrors('take_over');
         $this->postJson('/api/orderpick/orders/'.$id.'/pick', [...$body, 'take_over' => true])->assertCreated();
+    }
+
+    public function test_contract_of_the_list_and_the_order(): void
+    {
+        $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 4]], ['allow_partial' => true]);
+        $this->actingAs(User::factory()->withRole('picker')->create(['name' => 'Picker']));
+        $this->postJson('/api/orderpick/orders/'.$id.'/pick', ['lines' => [['line_id' => $this->lineId($id, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+        $this->travel(1)->minutes();
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertOk();
+        $this->assertContract('orderpick-list', $this->getJson('/api/orderpick/orders'));
+        $this->assertContract('orderpick-order', $this->getJson('/api/orderpick/orders/'.$id));
     }
 
     public function test_the_office_and_an_order_that_is_picked_need_no_confirmation(): void

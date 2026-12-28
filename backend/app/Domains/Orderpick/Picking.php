@@ -43,6 +43,7 @@ final class Picking
         $counts = Shipments::countPerOrder(array_map(static fn (PickOrder $order): string => $order->id, $orders));
         $stock = $this->stock->snapshot(self::articleIds($orders));
         $pickers = self::pickerNames($orders);
+        $shipments = Shipments::perOrder(array_map(static fn (PickOrder $order): string => $order->id, $orders));
 
         $data = [];
         foreach ($orders as $order) {
@@ -57,6 +58,8 @@ final class Picking
                 // Lines without a stock article are always deliverable; they only make an order "ready" when it has no stock line at all.
                 $ready += $order->lines[$index]->articleId === null && $stockOrder ? 0 : $progress['ready'];
             }
+            $lastShipment = array_last($shipments[$order->id] ?? []);
+            $picking = self::statusName($order, $order->pickingStartedAt !== null && $lastShipment !== null && $lastShipment['at']->greaterThanOrEqualTo($order->pickingStartedAt));
             $data[] = [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -69,8 +72,8 @@ final class Picking
                 'waiting_for_stock' => $ready === 0,
                 'had_shipments' => ($counts[$order->id] ?? 0) > 0,
                 'slip_printed_at' => $order->slipPrintedAt?->toIso8601String(),
-                'picking' => self::statusOf($order)['status'],
-                'picking_by' => $order->pickedAt === null ? ($pickers[$order->pickingStartedBy ?? ''] ?? null) : null,
+                'picking' => $picking,
+                'picking_by' => $picking === 'in_picking' ? ($pickers[$order->pickingStartedBy ?? ''] ?? null) : null,
                 'dropshipping' => $order->dropshipping,
             ];
         }
@@ -329,6 +332,7 @@ final class Picking
 
                 return $order;
             }
+            $this->go->settle($order);
             $this->orders->setPicking($order->id, now()->toImmutable(), $actor->id, null);
             $this->audit->record('orderpick.picking_started', $actor->id, ['order' => $order->number]);
 
@@ -374,7 +378,7 @@ final class Picking
     {
         DB::transaction(function () use ($id, $actor): void {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
-            if ($order->pickingStartedAt === null) {
+            if ($order->pickingStartedAt === null || ($order->pickable && self::roundShipped($order))) {
                 throw new ShipmentRefused(409, 'picking_not_started');
             }
             self::requireOwner($order, $actor);
@@ -434,7 +438,17 @@ final class Picking
      */
     private static function roundShipped(PickOrder $order): bool
     {
-        return $order->pickingStartedAt !== null && Shipments::lastShippedAt($order->id)?->greaterThanOrEqualTo($order->pickingStartedAt) === true;
+        return Shipments::roundShipped($order->id, $order->pickingStartedAt);
+    }
+
+    /** The rest of an order whose round was shipped is not being picked yet. */
+    private static function statusName(PickOrder $order, bool $roundShipped): string
+    {
+        return match (true) {
+            $order->pickable && $roundShipped => 'none',
+            $order->pickedAt !== null => 'picked',
+            default => $order->pickingStartedAt !== null ? 'in_picking' : 'none',
+        };
     }
 
     /**
@@ -459,8 +473,13 @@ final class Picking
      */
     private static function statusOf(PickOrder $order): array
     {
+        $status = self::statusName($order, self::roundShipped($order));
+        if ($status === 'none') {
+            return ['status' => $status, 'started_at' => null, 'started_by' => null, 'started_by_name' => null, 'picked_at' => null];
+        }
+
         return [
-            'status' => $order->pickedAt !== null ? 'picked' : ($order->pickingStartedAt !== null ? 'in_picking' : 'none'),
+            'status' => $status,
             'started_at' => $order->pickingStartedAt?->toIso8601String(),
             'started_by' => $order->pickingStartedBy,
             'started_by_name' => self::pickerNames([$order])[$order->pickingStartedBy ?? ''] ?? null,
@@ -576,6 +595,9 @@ final class Picking
                 throw new ShipmentRefused(409, 'partial_not_allowed');
             }
             $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
+            if ($count > 0) {
+                $this->go->settle($order, $trackingCode);
+            }
             $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId, $trackingCode);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
@@ -585,9 +607,7 @@ final class Picking
                 }
             }
             if ($order->pickingStartedAt !== null) {
-                $complete
-                    ? $this->orders->setPicking($order->id, $order->pickingStartedAt, $order->pickingStartedBy, $order->pickedAt ?? now()->toImmutable())
-                    : $this->orders->setPicking($order->id, null, null, null);
+                $this->orders->setPicking($order->id, $order->pickingStartedAt, $order->pickingStartedBy, $complete ? ($order->pickedAt ?? now()->toImmutable()) : null);
             }
 
             return ['replay' => false, 'shipment' => $shipment, 'shipment_number' => $count + 1, 'complete' => $complete, 'number' => $order->number, 'order_id' => $order->id, 'pieces' => array_sum($wanted)];

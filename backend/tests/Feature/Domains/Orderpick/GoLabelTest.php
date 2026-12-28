@@ -236,6 +236,25 @@ final class GoLabelTest extends TestCase
         $this->assertSame(2, SalesShipment::query()->where('web_order_id', $id)->count());
     }
 
+    /** The office registers the first delivery on the pc after it left; the second one still gets its own label. */
+    public function test_a_waybill_registered_on_the_pc_after_the_shipment_left_belongs_to_that_shipment(): void
+    {
+        $this->configureGo();
+        $id = $this->placeOrder([['code' => 'KOP-25', 'qty' => 4]], ['allow_partial' => true]);
+        $lines = [['line_id' => $this->lineId($id, 'KOP-25'), 'qty' => 2]];
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$id.'/pick', ['lines' => $lines, 'shipment_count' => 0])->assertCreated();
+        $this->postJson('/api/orderpick/orders/'.$id.'/go/prepare', ['lines' => $lines])->assertOk();
+        $this->travel(1)->minutes();
+        TransportOrder::query()->update(['carrier_reference' => '111111111111', 'carrier_registered_at' => now()]);
+        $this->travel(1)->weeks();
+
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/start')->assertOk();
+        $this->postJson('/api/orderpick/orders/'.$id.'/picking/finish')->assertOk();
+        $this->getJson('/api/orderpick/orders/'.$id)->assertJsonPath('order.go.registered', false)->assertJsonPath('order.go.shipment', null)
+            ->assertJsonPath('order.shipments.0.tracking_code', '111111111111');
+    }
+
     public function test_the_label_can_still_be_made_after_order_gepickt(): void
     {
         $this->configureGo();

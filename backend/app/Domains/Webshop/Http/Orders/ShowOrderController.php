@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Orderpick\Shipments;
 use App\Domains\Webshop\Orders\OrderAmountDue;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderEditor;
@@ -68,12 +69,14 @@ final class ShowOrderController
             ->where('web_orders.tenant_id', $tenant)->where('web_orders.id', $found->id)->whereNotNull('web_orders.terms_accepted_at')
             ->first(['web_orders.terms_accepted_at as accepted_at', 'shop_terms_versions.number']);
         $pickerId = $editing?->picking_started_by;
+        // After a partial shipment the rest is not being picked yet (Melding: TAK-0530).
+        $rest = $editing?->status === WebOrder::NEW && Shipments::roundShipped($found->id, $editing->picking_started_at);
         $pickerName = $pickerId === null ? null : User::query()->whereKey($pickerId)->value('name');
 
         return new JsonResponse([
             // Picking status for the pill on the order screen (TAK-0042).
             'picking' => [
-                'status' => $editing?->picked_at !== null ? 'picked' : ($editing?->picking_started_at !== null ? 'in_picking' : 'none'),
+                'status' => $rest ? 'none' : ($editing?->picked_at !== null ? 'picked' : ($editing?->picking_started_at !== null ? 'in_picking' : 'none')),
                 'started_at' => $editing?->picking_started_at?->toIso8601String(),
                 'started_by' => is_string($pickerName) ? $pickerName : null,
                 'picked_at' => $editing?->picked_at?->toIso8601String(),

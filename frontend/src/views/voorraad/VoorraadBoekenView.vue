@@ -23,6 +23,7 @@ import {
 } from '@/api/stockBooking'
 import type { CountImportPreview, CountImportStatus } from '@/api/stockCountImport'
 import CategoryPick from '@/components/stock/CategoryPick.vue'
+import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -32,6 +33,8 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can } from '@/session'
 import { createAttempt } from '@/utils/attempt'
 import { formatCents } from '@/utils/money'
@@ -44,7 +47,8 @@ import { saveFile } from '@/utils/save-file'
  * of one or more categories, a supplier or the articles ticked in the article list. Empty Aantal skips a line.
  * "Controleren" shows what will be booked (nothing is written); "Boeken" books one movement per article. The same
  * list is an Excel file (download, fill in, read in again) that can also update manufacturer code, minimum and
- * maximum stock and the order unit.
+ * maximum stock and the order unit. Another choice of articles keeps what is typed for articles that stay in the list, and
+ * asks before typed articles leave it (Melding: TAK-0530).
  */
 
 const kind = ref<BookKind>('ontvangst')
@@ -100,6 +104,10 @@ const groups = computed(() => {
 const filled = computed(() => lines.value.filter((line) => (quantities.value[line.article_id] ?? '').trim() !== ''))
 const filledTotal = computed(() => filled.value.reduce((sum, line) => sum + toNumber(quantities.value[line.article_id] ?? ''), 0))
 
+// Typed quantities are not saved anywhere: leaving the screen asks first.
+const guard = provideUnsavedGuard()
+useDirtyBlock('Ingevulde aantallen', () => filled.value.map((line) => [line.article_id, quantities.value[line.article_id]])).markClean()
+
 function toNumber(text: string): number {
   return Number(readNumber(text) ?? 0)
 }
@@ -140,27 +148,77 @@ async function run(action: () => Promise<void>): Promise<void> {
 }
 
 let loadNumber = 0
+/** The choice the list on the screen belongs to. */
+let shown: BookFilter = { categories: [], supplier: '', articles: [] }
 
+/** Puts back the choice of the list on the screen; nothing is loaded again. */
+function restoreFilter(): void {
+  categoryIds.value = [...shown.categories]
+  supplier.value = shown.supplier
+  selectedArticles.value = [...shown.articles]
+}
+
+function sameFilter(left: BookFilter, right: BookFilter): boolean {
+  return JSON.stringify([left.categories, left.supplier, left.articles]) === JSON.stringify([right.categories, right.supplier, right.articles])
+}
+
+/** Whether the list may change: asks when articles with a typed quantity would leave it. */
+async function mayReplace(result: BookLine[]): Promise<boolean> {
+  const staying = new Set(result.map((line) => line.article_id))
+  const lost = filled.value.filter((line) => !staying.has(line.article_id)).length
+  if (lost === 0) return true
+  return askConfirm({
+    title: 'Ingevulde aantallen weghalen?',
+    text: `Bij ${String(lost)} ${lost === 1 ? 'artikel dat' : 'artikelen die'} uit de lijst ${lost === 1 ? 'gaat' : 'gaan'} heb je al een aantal ingevuld. Boek eerst, of haal ze weg.`,
+    confirm: 'Weghalen',
+    cancel: 'Lijst laten staan',
+  })
+}
+
+function priceText(line: BookLine): string {
+  return line.cost_price_cents === null ? '' : centsText(line.cost_price_cents)
+}
+
+/** Shows other articles; what is typed for articles that were in the list already stays. */
+function replaceLines(result: BookLine[]): void {
+  const typedPrices = Object.fromEntries(lines.value.flatMap((line) => {
+    const typed = prices.value[line.article_id]
+    return typed === undefined || typed === priceText(line) ? [] : [[line.article_id, typed]]
+  }))
+  const typed = quantities.value
+  lines.value = result
+  quantities.value = Object.fromEntries(result.flatMap((line) => (typed[line.article_id] === undefined ? [] : [[line.article_id, typed[line.article_id] ?? '']])))
+  prices.value = Object.fromEntries(result.map((line) => [line.article_id, typedPrices[line.article_id] ?? priceText(line)]))
+}
+
+/** Loads the articles of the choice. */
 async function load(): Promise<void> {
   const current = ++loadNumber
+  const wanted = filter.value
   checked.value = null
   done.value = null
-  if (!hasFilter.value) {
-    lines.value = []
-    return
-  }
-  loading.value = true
   error.value = null
+  loading.value = true
   try {
-    const result = await fetchBookLines(filter.value)
+    const result = hasFilter.value ? await fetchBookLines(wanted) : []
     if (current !== loadNumber) return
-    lines.value = result
-    quantities.value = {}
-    prices.value = Object.fromEntries(result.map((line) => [line.article_id, line.cost_price_cents === null ? '' : centsText(line.cost_price_cents)]))
+    const go = await mayReplace(result)
+    if (current !== loadNumber) return
+    if (!go) {
+      restoreFilter()
+      return
+    }
+    replaceLines(result)
+    shown = wanted
   } catch (caught) {
-    if (current === loadNumber) {
+    if (current !== loadNumber) return
+    error.value = errorText(caught)
+    // With typed quantities the old list stays, with its own choice; an empty list would throw them away.
+    if (filled.value.length > 0) {
+      restoreFilter()
+    } else {
       lines.value = []
-      error.value = errorText(caught)
+      shown = wanted
     }
   } finally {
     if (current === loadNumber) loading.value = false
@@ -177,6 +235,13 @@ function centsText(cents: number): string {
 }
 
 watch([categoryIds, supplier], () => {
+  // The choice was put back to the one of the list on the screen.
+  if (sameFilter(filter.value, shown)) {
+    // An answer for the choice in between is not wanted any more.
+    loadNumber += 1
+    loading.value = false
+    return
+  }
   selectedArticles.value = []
   void load()
 })
@@ -244,6 +309,8 @@ async function book(): Promise<void> {
     }
     attempt.done()
     clearFile()
+    quantities.value = {}
+    prices.value = {}
     await load()
     done.value = result
   })
@@ -287,6 +354,11 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
 </script>
 
 <template>
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
   <UiPageHeader
     title="Voorraad boeken (meerdere artikelen)"
     :subtitle="kinds.length > 1 ? 'Boek een ontvangst, afboeking of telling voor veel artikelen tegelijk.' : 'Boek een ontvangst voor veel artikelen tegelijk.'"
@@ -431,7 +503,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         Kies een categorie of leverancier om de artikelen te tonen.
       </p>
       <p
-        v-else-if="loading"
+        v-else-if="loading && filled.length === 0"
         class="sub"
       >
         Artikelen laden…
@@ -580,6 +652,15 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
           Inkoopprijs staat voorgevuld met de huidige prijs; een andere prijs wordt de nieuwe inkoopprijs van het artikel.
           Transport en kostprijs zijn alleen ter info.
         </template>
+      </p>
+
+      <p
+        v-if="kind === 'telling'"
+        class="sub"
+        data-test="book-count-note"
+      >
+        De telling geldt op het moment van boeken: boek dus meteen na het tellen. Tel alleen wat er ligt. Wat al uit het schap is
+        voor een werkorder maar nog niet is afgeboekt, telt de app erbij; dat zie je bij de controle.
       </p>
 
       <div class="foot">

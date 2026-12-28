@@ -170,7 +170,11 @@ watch(() => queueState.tick, () => { void load(true) })
               </span>
               <span>
                 <UiPill
-                  v-if="order.waiting_for_stock"
+                  v-if="order.picking === 'in_picking'"
+                  tone="warning"
+                >In picking{{ order.picking_by ? ` (${order.picking_by})` : '' }}</UiPill>
+                <UiPill
+                  v-else-if="order.waiting_for_stock"
                   tone="warning"
                 >Wacht op voorraad</UiPill>
                 <UiPill

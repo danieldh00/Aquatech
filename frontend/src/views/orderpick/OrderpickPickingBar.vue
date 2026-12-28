@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { setPickingStatus, type PickingStatus } from '@/api/orderpick'
+import { pickedByColleague, setPickingStatus, type PickingStatus } from '@/api/orderpick'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+
+import { userId } from './useOrderpickQueue'
 
 /**
  * The picking status of an order (TAK-0042): "Picken starten" locks the order for edits, "Picken annuleren" unlocks
@@ -15,6 +17,8 @@ const props = defineProps<{ orderId: string; status: PickingStatus | undefined; 
 const emit = defineEmits<{ changed: [status: PickingStatus] }>()
 
 const busy = ref(false)
+/** A colleague is picking this order: say who, so nobody walks the same round twice. */
+const colleague = computed(() => pickedByColleague(props.status, userId()))
 const error = ref<string | null>(null)
 
 async function run(action: 'start' | 'cancel' | 'finish'): Promise<void> {
@@ -38,8 +42,14 @@ async function run(action: 'start' | 'cancel' | 'finish'): Promise<void> {
     >
       {{ error }}
     </UiAlert>
+    <UiAlert
+      v-if="colleague"
+      tone="warning"
+    >
+      In picking door {{ colleague }}. Overleg eerst: anders pakken jullie dezelfde spullen.
+    </UiAlert>
     <p
-      v-if="status?.status === 'in_picking'"
+      v-else-if="status?.status === 'in_picking'"
       class="op-picking-state"
     >
       In picking: de bestelling is vergrendeld voor wijzigingen.

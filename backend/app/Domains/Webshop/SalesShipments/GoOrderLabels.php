@@ -132,6 +132,18 @@ final class GoOrderLabels implements GoLabels
         return $this->view($transport, $delivery);
     }
 
+    public function settle(PickOrder $order, ?string $nextTrackingCode = null): void
+    {
+        $delivery = self::delivery($order);
+        if (($delivery['shipped']['tracking_code'] ?? null) !== '') {
+            return;
+        }
+        $reference = $this->existing($order->id, $delivery)->carrier_reference ?? '';
+        if ($reference !== '' && $reference !== $nextTrackingCode) {
+            Shipments::fillTracking($delivery['shipped']['id'], $reference);
+        }
+    }
+
     public function label(PickOrder $order): ?string
     {
         $transport = $this->existing($order->id, self::delivery($order));

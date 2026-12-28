@@ -29,6 +29,7 @@ import { inPwa } from '@/pwa/in-pwa'
 
 import OrderpickHead from './OrderpickHead.vue'
 import { can } from '@/session'
+import { inputToInt, readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 import './orderpick.css'
 import { shortDay } from '@/utils/day'
 
@@ -61,6 +62,10 @@ const location = computed<string | null>(() => (typeof route.query.locatie === '
 const current = computed<CountLine | null>(() => lines.value.find((line) => line.id === currentId.value) ?? null)
 const progress = computed(() => summarize(lines.value))
 const entered = computed(() => totalOf(loose.value, (current.value?.packagings ?? []).map((pack, index) => ({ factor: pack.factor, count: packs.value[index] ?? '' }))))
+
+/** The message at a field with text that is not a number; packagings are whole numbers. */
+const looseError = computed(() => (readNumber(loose.value) === undefined ? UNREADABLE_NUMBER : undefined))
+const packErrors = computed(() => packs.value.map((text) => (inputToInt(text) === undefined ? 'Vul een heel aantal in.' : undefined)))
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -107,18 +112,23 @@ function withQueued(found: CountLine[], countId: string): CountLine[] {
   return found.map((line) => (waiting.has(line.id) ? { ...line, status: 'geteld', counted_qty: waiting.get(line.id) ?? null } : line))
 }
 
-async function loadLocation(place: string): Promise<void> {
+/** Only the answer for the screen that is open now counts: a slow answer for another location is thrown away. */
+let lastShow = 0
+
+async function loadLocation(place: string, turn: number): Promise<void> {
   const found = count.value
-  if (found === null) return
+  if (found === null || turn !== lastShow) return
   loading.value = true
   try {
     const fetched = await fetchBlindLines(found.id, place)
     if (userId() !== '') rememberCountLines(userId(), found.id, place, fetched)
+    if (turn !== lastShow) return
     lines.value = withQueued(fetched, found.id)
     currentId.value = nextOpenLine(lines.value)?.id ?? null
     resetEntry()
     loadError.value = null
   } catch (error) {
+    if (turn !== lastShow) return
     const cached = userId() === '' ? null : cachedCountLines(userId(), found.id, place)
     if (isOffline(error) && cached !== null) {
       lines.value = withQueued(cached.value, found.id)
@@ -131,7 +141,7 @@ async function loadLocation(place: string): Promise<void> {
       if (error instanceof ApiError && (error.status === 404 || error.code === 'closed')) await loadCount()
     }
   } finally {
-    loading.value = false
+    if (turn === lastShow) loading.value = false
   }
   await nextTick()
   focusScan()
@@ -163,6 +173,7 @@ async function refreshAfterSending(): Promise<void> {
 }
 
 async function show(): Promise<void> {
+  const turn = ++lastShow
   feedback.value = null
   saveError.value = null
   if (location.value === null) {
@@ -170,7 +181,7 @@ async function show(): Promise<void> {
     return
   }
   if (count.value === null) await loadCount()
-  await loadLocation(location.value)
+  await loadLocation(location.value, turn)
 }
 
 watch(() => route.query.locatie, () => { void show() })
@@ -226,10 +237,20 @@ function submitScan(): void {
 
 const camera = useBarcodeCamera(handleScan)
 
+/** After saving: on to the next article, unless the counter chose another one meanwhile and is typing there. */
+function moveOn(savedId: string): void {
+  if (currentId.value !== savedId) return
+  currentId.value = nextOpenLine(lines.value, savedId)?.id ?? null
+  resetEntry()
+  feedback.value = null
+  void nextTick(focusScan)
+}
+
 async function save(fixed: number | null): Promise<void> {
   const line = current.value
   const found = count.value
   if (line === null || found === null || saving.value) return
+  if (fixed === null && (looseError.value !== undefined || packErrors.value.some((error) => error !== undefined))) return
   const quantity = fixed ?? (line.packagings !== undefined && line.packagings.length > 0 ? entered.value : parseQuantity(loose.value))
   if (quantity === null) {
     saveError.value = 'Vul het getelde aantal in (0 of meer).'
@@ -245,9 +266,7 @@ async function save(fixed: number | null): Promise<void> {
     pendingKeys.delete(key)
     lines.value = lines.value.map((entry) => (entry.id === line.id ? { ...saved, packagings: entry.packagings } : entry))
     signalScan(true)
-    currentId.value = nextOpenLine(lines.value, line.id)?.id ?? null
-    resetEntry()
-    feedback.value = null
+    moveOn(line.id)
   } catch (error) {
     if (isOffline(error) && userId() !== '') {
       // No connection: the count waits in the queue (with its own key) and the line counts as counted for now.
@@ -255,17 +274,14 @@ async function save(fixed: number | null): Promise<void> {
       refreshQueue()
       pendingKeys.delete(key)
       lines.value = lines.value.map((entry) => (entry.id === line.id ? { ...entry, status: 'geteld', counted_qty: String(quantity) } : entry))
-      currentId.value = nextOpenLine(lines.value, line.id)?.id ?? null
-      resetEntry()
+      moveOn(line.id)
     } else {
-      saveError.value = errorText(error)
+      saveError.value = currentId.value === line.id ? errorText(error) : `${line.name} is niet opgeslagen: ${errorText(error)}`
       if (error instanceof ApiError && (error.status === 404 || error.code === 'closed')) await loadCount()
     }
   } finally {
     saving.value = false
   }
-  await nextTick()
-  focusScan()
 }
 
 function lineRight(line: CountLine): string {
@@ -435,21 +451,23 @@ onBeforeUnmount(() => { camera.stop() })
             <UiField
               v-for="(pack, index) in current.packagings ?? []"
               :key="pack.name"
-              v-slot="{ id, describedBy }"
+              v-slot="{ id, describedBy, invalid }"
               :label="`${pack.name} (${String(pack.factor)} ${current.unit})`"
+              :error="packErrors[index]"
             >
               <UiInput
                 :id="id"
                 class="op-qty"
                 :model-value="packs[index] ?? ''"
                 :described-by="describedBy"
-                type="number"
+                :invalid="invalid"
                 inputmode="numeric"
                 @update:model-value="packs[index] = $event"
               />
             </UiField>
             <UiField
-              v-slot="{ id, describedBy }"
+              v-slot="{ id, describedBy, invalid }"
+              :error="looseError"
               :label="(current.packagings ?? []).length > 0 ? 'Losse stuks' : `Aantal${current.unit ? ` (${current.unit})` : ''}`"
             >
               <UiInput
@@ -457,7 +475,7 @@ onBeforeUnmount(() => { camera.stop() })
                 v-model="loose"
                 class="op-qty"
                 :described-by="describedBy"
-                type="number"
+                :invalid="invalid"
                 inputmode="decimal"
                 @keydown.enter.prevent="save(null)"
               />

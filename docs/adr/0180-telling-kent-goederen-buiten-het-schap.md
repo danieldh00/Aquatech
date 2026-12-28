@@ -28,5 +28,7 @@ them off again. A closed year count cannot be done again for the same year.
 - Material that is taken but registered only after closing is still booked off twice; the closing dialog says to register first.
 - A work order that is set back from Gereed between counting and closing, with only a plan, no longer counts: count the article again.
 - An order that is picked without "Picken starten", or whose shipment still waits on an offline device, is not known to the server.
-- A count by hand outside this screen ("Voorraad boeken" with kind Telling, a correction on the article, the Excel count import) still sets the
-  stock to the given quantity.
+- The same rule holds for a count outside the count screen: "Voorraad boeken" and "Mutatie boeken" with kind Telling, the Excel count import and
+  "Voorraad klopte niet" of a picker (Melding: TAK-0548). There is no frozen list there, so such a count applies at the moment of booking.
+- A line that was counted and afterwards set to a counted quantity in one of those ways books nothing at closing (Melding: TAK-0530). An ordinary
+  correction stays a movement.

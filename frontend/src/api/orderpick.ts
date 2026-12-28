@@ -22,6 +22,9 @@ const listItemSchema = z.object({
   had_shipments: z.boolean(),
   slip_printed_at: z.nullable(z.string()),
   dropshipping: z.boolean(),
+  /** The picking status, and who is picking (Melding: TAK-0530); older cached answers have none. */
+  picking: z.optional(z.enum(['none', 'in_picking', 'picked'])),
+  picking_by: z.optional(z.nullable(z.string())),
 })
 export type PickListItem = z.infer<typeof listItemSchema>
 
@@ -62,6 +65,7 @@ const pickingSchema = z.object({
   status: z.enum(['none', 'in_picking', 'picked']),
   started_at: z.nullable(z.string()),
   started_by: z.nullable(z.string()),
+  started_by_name: z.optional(z.nullable(z.string())),
   picked_at: z.nullable(z.string()),
 })
 /** The picking status of an order: not started, in picking (the order is locked for edits) or picked. */
@@ -83,6 +87,8 @@ export type GoUnit = z.infer<typeof unitSchema>
 const goSchema = z.object({
   available: z.boolean(),
   registered: z.optional(z.boolean()),
+  /** Number of the shipment the label is for once that has left; null while the pieces are still being picked. */
+  shipment: z.optional(z.nullable(z.int())),
   reference: z.optional(z.string()),
   has_label: z.optional(z.boolean()),
   tracking_url: z.optional(z.nullable(z.string())),
@@ -111,6 +117,8 @@ const orderSchema = z.object({
   go: z.optional(goSchema),
   /** The picking status (TAK-0042); older cached answers have none. */
   picking: z.optional(pickingSchema),
+  /** An additional invoice is still open, so the order cannot be shipped yet (older answers have none). */
+  supplement_unpaid: z.optional(z.boolean()),
   /** What stayed behind at earlier picks, and why (older answers have none). */
   backorder_log: z.optional(
     z.array(
@@ -151,6 +159,13 @@ export interface BackorderChoice {
   actual_stock?: number
 }
 
+/** Name of a colleague who is picking the order now, or null when nobody else is. */
+export function pickedByColleague(picking: PickingStatus | undefined, userId: string): string | null {
+  if (picking?.status !== 'in_picking' || picking.started_by === null || picking.started_by === userId) return null
+  return picking.started_by_name ?? 'een collega'
+}
+
+/** Ships the pieces; `takeOver` confirms that the order of a colleague who is picking it is finished anyway. */
 export function pickOrder(
   id: string,
   lines: { line_id: string; qty: number }[],
@@ -159,10 +174,11 @@ export function pickOrder(
   clientId?: string,
   client: ApiClient = api,
   trackingCode = '',
+  takeOver = false,
 ): Promise<PickResult> {
   return client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/pick`, {
     method: 'POST',
-    body: { lines, shipment_count: shipmentCount, ...(backorder.length > 0 ? { backorder } : {}), ...(clientId === undefined ? {} : { client_id: clientId }), ...(trackingCode === '' ? {} : { tracking_code: trackingCode }) },
+    body: { lines, shipment_count: shipmentCount, ...(backorder.length > 0 ? { backorder } : {}), ...(clientId === undefined ? {} : { client_id: clientId }), ...(trackingCode === '' ? {} : { tracking_code: trackingCode }), ...(takeOver ? { take_over: true } : {}) },
     schema: pickResultSchema,
   })
 }
@@ -218,9 +234,12 @@ export function downloadPrePickSlips(ids: string[], client: ApiClient = api): Pr
   return client.download('/api/orderpick/packing-slips', undefined, 'POST', undefined, { ids })
 }
 
-/** The DPD label: made the first time (a paid parcel), printed again from storage afterwards. */
-export function downloadLabel(orderId: string, shipmentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
-  return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/label`, undefined, 'POST')
+/**
+ * The DPD label: made the first time (a paid parcel), printed again from storage afterwards. After a lost answer the server
+ * asks first (409 `label_pending`); `confirmPending` says that DPD was checked and has no parcel.
+ */
+export function downloadLabel(orderId: string, shipmentId: string, confirmPending = false, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/label`, undefined, 'POST', undefined, confirmPending ? { confirm_pending: true } : undefined)
 }
 
 /** First data of the Orderpick screen. */

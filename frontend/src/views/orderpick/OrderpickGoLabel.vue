@@ -18,7 +18,14 @@ import { complete, draftOf, unitOf, type UnitDraft } from './go-units-core'
  * and the step can be repeated or finished from the order on the pc.
  */
 
-const props = defineProps<{ orderId: string; go: GoState; picked: { line_id: string; qty: number }[]; ready: boolean }>()
+const props = defineProps<{
+  orderId: string
+  go: GoState
+  picked: { line_id: string; qty: number }[]
+  ready: boolean
+  /** The shipment has left already ("Order gepickt" is done): the waybill goes to it by itself. */
+  shipped?: boolean
+}>()
 const emit = defineEmits<{ registered: [reference: string] }>()
 
 const state = ref<GoState>(props.go)
@@ -28,6 +35,8 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const askOversize = ref(false)
 const askPending = ref(false)
+/** What the picker confirmed: GO! can ask both questions one after the other for the same registration. */
+const confirmed = ref({ oversize: false, pending: false })
 const label = ref<{ url: string; filename: string } | null>(null)
 
 function show(proposal: GoState): void {
@@ -51,7 +60,7 @@ async function make(): Promise<void> {
       return
     }
     show(proposal)
-    if ((proposal.missing ?? []).length === 0 && (proposal.warnings ?? []).length === 0 && complete(units.value)) await register(false, false)
+    if ((proposal.missing ?? []).length === 0 && (proposal.warnings ?? []).length === 0 && complete(units.value)) await register()
   } catch (failure) {
     error.value = failure instanceof ApiError ? failure.userMessage : 'Onbekende fout'
   } finally {
@@ -59,13 +68,15 @@ async function make(): Promise<void> {
   }
 }
 
-async function register(oversize: boolean, pending: boolean): Promise<void> {
+/** Registers the colli; without `confirm` it is a new attempt, for which earlier confirmations do not count. */
+async function register(confirm?: 'oversize' | 'pending'): Promise<void> {
+  confirmed.value = confirm === undefined ? { oversize: false, pending: false } : { ...confirmed.value, [confirm]: true }
   busy.value = true
   error.value = null
   askOversize.value = false
   askPending.value = false
   try {
-    state.value = await registerGoLabel(props.orderId, currentUnits(), { oversize, pending })
+    state.value = await registerGoLabel(props.orderId, currentUnits(), confirmed.value)
     emit('registered', state.value.reference ?? '')
   } catch (failure) {
     if (failure instanceof ApiError && failure.code === 'go_oversize') askOversize.value = true
@@ -133,7 +144,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <p class="op-sub">
-        Klaar? Kies "Order gepickt": de vrachtbrief gaat als volgcode mee met de zending.
+        {{ shipped ? 'De vrachtbrief is de volgcode van de zending.' : 'Klaar? Kies "Order gepickt": de vrachtbrief gaat als volgcode mee met de zending.' }}
       </p>
     </template>
 
@@ -238,7 +249,7 @@ onBeforeUnmount(() => {
           v-else-if="!askOversize && !askPending"
           variant="primary"
           :busy="busy"
-          @click="register(false, false)"
+          @click="register()"
         >
           Aanmelden bij GO!
         </UiButton>
@@ -246,7 +257,7 @@ onBeforeUnmount(() => {
           v-if="askOversize"
           variant="danger"
           :busy="busy"
-          @click="register(true, false)"
+          @click="register('oversize')"
         >
           Toch aanmelden (te groot)
         </UiButton>
@@ -254,7 +265,7 @@ onBeforeUnmount(() => {
           v-if="askPending"
           variant="danger"
           :busy="busy"
-          @click="register(false, true)"
+          @click="register('pending')"
         >
           Opnieuw aanmelden (eerst bij GO! controleren)
         </UiButton>

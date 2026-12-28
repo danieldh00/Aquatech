@@ -9,6 +9,7 @@ use App\Domains\StockCounts\StockCountLine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
@@ -287,6 +288,24 @@ final class OffShelfTest extends TestCase
         $count = $this->startCount();
         $this->later();
         $this->counted($count, '4')->assertJsonPath('off_shelf_qty', '3')->assertJsonPath('difference', '-1');
+    }
+
+    /** A device without reception sends its count after the first part of the order was shipped. */
+    public function test_a_count_sent_after_a_part_was_shipped_still_knows_who_had_the_goods(): void
+    {
+        $order = $this->placeOrder([['code' => 'KOP-25', 'qty' => 5]]);
+        $count = $this->startCount();
+        $this->postJson("/api/orderpick/orders/{$order}/picking/start")->assertOk();
+        $this->later();
+        $countedAt = now()->toIso8601String();
+        $this->later();
+        $this->ship($order, 4);
+        $this->getJson("/api/webshop/orders/{$order}")->assertOk()->assertJsonPath('picking.status', 'none');
+        $this->later();
+        $line = StockCountLine::query()->where('count_id', $count)->where('code', 'KOP-25')->firstOrFail()->id;
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '6', 'client_id' => (string) Str::uuid7(), 'counted_at' => $countedAt])->assertOk()->assertJsonPath('difference', '0');
+        $this->close($count);
+        $this->assertSame(6.0, $this->onHand());
     }
 
     public function test_an_uncounted_line_counted_as_zero_keeps_what_is_with_a_job(): void

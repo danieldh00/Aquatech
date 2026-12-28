@@ -67,6 +67,15 @@ final class Shipments
     }
 
     /**
+     * Whether the picking round that started then has been shipped: what is left of the order is a new round. The start stays on
+     * the order after a partial shipment, because a stock count sent afterwards still needs it (PickedGoods).
+     */
+    public static function roundShipped(string $orderId, ?CarbonImmutable $startedAt): bool
+    {
+        return $startedAt !== null && self::lastShippedAt($orderId)?->greaterThanOrEqualTo($startedAt) === true;
+    }
+
+    /**
      * The shipments of each order, oldest first, with the pieces per order line.
      *
      * @param  list<string>  $orderIds

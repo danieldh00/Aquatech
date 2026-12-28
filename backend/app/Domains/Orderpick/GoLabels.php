@@ -43,6 +43,12 @@ interface GoLabels
      */
     public function register(PickOrder $order, array $units, bool $confirmOversize, bool $confirmPending, string $actorId): array;
 
+    /**
+     * Before a next delivery begins: a waybill that was registered after the last shipment left (also from the pc) is written on
+     * that shipment, so it is never taken for the next one. Not when the next shipment carries that waybill itself.
+     */
+    public function settle(PickOrder $order, ?string $nextTrackingCode = null): void;
+
     /** The stored label PDF, or null when there is none (yet). */
     public function label(PickOrder $order): ?string;
 }

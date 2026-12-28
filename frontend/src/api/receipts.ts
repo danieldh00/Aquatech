@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 
+import { ApiError } from './errors'
 import { api, type ApiClient } from './http'
 
 /**
@@ -94,6 +95,14 @@ export async function lookupDirectArticle(code: string, client: ApiClient = api)
     schema: z.object({ article: z.nullable(directArticleSchema) }),
   })
   return result.article
+}
+
+const bookedEarlierSchema = z.object({ number: z.string(), lines: z.array(z.object({ article_id: z.guid(), quantity: z.string() })) })
+
+/** What an earlier attempt with the same key booked, from the refusal `already_booked`; null for another error. */
+export function bookedEarlier(error: unknown): z.infer<typeof bookedEarlierSchema> | null {
+  if (!(error instanceof ApiError) || error.code !== 'already_booked') return null
+  return bookedEarlierSchema.safeParse(error.details).data ?? null
 }
 
 export function createDirectReceipt(

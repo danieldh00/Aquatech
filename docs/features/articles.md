@@ -33,3 +33,4 @@ Unsaved changes (TAK-0053): `useUnsavedChanges` (`provideUnsavedGuard` per scree
 - EAN search (TAK-0525): a code of 12 digits (UPC) and the same code with a leading 0 find each other, in the list, in the pickers, at a receipt and in the check on a double EAN (`Ean::forms`). Article codes are matched without regard to capitals in quotes from a plan and in price agreements.
 - Supplier filter (TAK-0525): the filter also finds the group of a sub-article that has the supplier. "Kies alle artikelen binnen dit filter, subartikelen los" then selects the matching sub-articles themselves.
 - Copying a sub-article (TAK-0525) also leaves out the transport cost and an ignored price proposal.
+The supplier filter alone lists matching sub-articles loose; they appear under their group only together with a search (`grouped` is only sent with a search).
