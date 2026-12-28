@@ -31,7 +31,7 @@ final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQue
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
-    public function __construct(public readonly string $invoiceId, public readonly string $mailSubject, public readonly string $text, public readonly ?int $sentBefore = null)
+    public function __construct(public readonly string $invoiceId, public readonly string $mailSubject, public readonly string $text, public readonly ?int $sentBefore = null, public readonly ?string $sentToBefore = null)
     {
         $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
@@ -68,9 +68,9 @@ final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQue
      */
     public function failed(?Throwable $error): void
     {
-        $invoice = Invoice::query()->select(['id', 'sent_at'])->find($this->invoiceId);
+        $invoice = Invoice::query()->select(['id', 'sent_at', 'sent_to'])->find($this->invoiceId);
         if ($invoice !== null && ! $this->mailedAgainSince($invoice->sent_at)) {
-            Invoice::query()->whereKey($invoice->id)->update(['sent_at' => self::moment($this->sentBefore ?? null), 'send_error' => 'De mail kon niet worden verstuurd. Controleer het adres en verstuur de factuur opnieuw.']);
+            Invoice::query()->whereKey($invoice->id)->update(['sent_at' => self::moment($this->sentBefore ?? null), 'sent_to' => $this->sentToBefore ?? $invoice->sent_to, 'send_error' => 'De mail kon niet worden verstuurd. Controleer het adres en verstuur de factuur opnieuw.']);
         }
     }
 }

@@ -62,8 +62,9 @@ final class FailedDocumentMailTest extends TestCase
         // Mailed before: that delivery stays on the invoice.
         $before = now()->subMonths(3)->startOfSecond();
         $invoice->forceFill(['sent_at' => now()])->save();
-        (new InvoiceMail($invoice->id, 'Factuur', 'Tekst', $before->getTimestamp()))->failed(null);
+        (new InvoiceMail($invoice->id, 'Factuur', 'Tekst', $before->getTimestamp(), 'eerder@example.nl'))->failed(null);
         $this->assertTrue($invoice->refresh()->sent_at?->equalTo($before));
+        $this->assertSame('eerder@example.nl', $invoice->sent_to, 'the address of that delivery');
     }
 
     public function test_a_purchase_order_and_a_tracking_code_count_as_not_mailed(): void

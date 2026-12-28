@@ -4,6 +4,7 @@ namespace App\Domains\Planner;
 
 use App\Domains\Klanten\Customer;
 use App\Models\User;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,6 +16,8 @@ use Illuminate\Support\Str;
  */
 final class PlanStore
 {
+    public function __construct(private readonly Tenancy $tenancy) {}
+
     /** Changes by the same user within this many minutes are one step in the timeline. */
     private const int MERGE_MINUTES = 30;
 
@@ -233,7 +236,7 @@ final class PlanStore
     private function inUse(string $id): bool
     {
         foreach (['quotes', 'work_orders'] as $table) {
-            if (DB::table($table)->where('plan_id', $id)->whereNull('deleted_at')->exists()) {
+            if (DB::table($table)->where('tenant_id', $this->tenancy->id())->where('plan_id', $id)->whereNull('deleted_at')->exists()) {
                 return true;
             }
         }
