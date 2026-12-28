@@ -138,7 +138,8 @@ final class Wpshop_Page_Cache {
 		// phpcs:ignore WordPress.Security.NonceVerification -- only read to recognise the heartbeat.
 		$heartbeat = isset( $_REQUEST['action'] ) && 'heartbeat' === $_REQUEST['action'];
 		$method    = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
-		return 'GET' !== $method && ! $heartbeat && function_exists( 'current_user_can' ) && current_user_can( 'edit_posts' );
+		// A plugin can save an option while it is loaded, and WordPress only knows the visitor after that.
+		return 'GET' !== $method && ! $heartbeat && function_exists( 'wp_get_current_user' ) && current_user_can( 'edit_posts' );
 	}
 
 	/** At the end of every request: clear what changed, and what was still waiting. */
@@ -162,7 +163,8 @@ final class Wpshop_Page_Cache {
 		$clear = false;
 		if ( $this->all ) {
 			$wait = $state['last'] + ( $this->person ? self::PERSON : self::MANY );
-			if ( $wait <= $now ) {
+			// An earlier change whose moment has come is not put off by this one.
+			if ( $wait <= $now || ( $state['twice'] && $state['due'] <= $now ) ) {
 				$clear = true;
 				$again = $now + self::AGAIN;
 			} else {

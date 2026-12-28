@@ -16,7 +16,7 @@ function get_permalink($id) { return 'https://shop.example' . $GLOBALS['posts'][
 function wp_get_post_parent_id($id) { return 1; }
 function wp_parse_url($url, $part) { return parse_url($url, $part); }
 function is_post_type_viewable($type) { return in_array($type, ['product', 'page', 'post'], true); }
-function current_user_can($right) { return $GLOBALS['user']; }
+function current_user_can($right) { wp_get_current_user(); return $GLOBALS['user']; }
 $wpdb = new class { public $postmeta = 'm'; function get_var($sql) { return $GLOBALS['prices']; } };
 require getenv('PLUGIN');
 
@@ -45,6 +45,10 @@ function quiet() { global $t, $cache; foreach ([3000, 3000, 3000] as $wait) { $t
 $without = fn(...$gone) => array_values(array_diff($paths, $gone));
 fill(); $t = 1000000;
 
+// While WordPress still loads the plugins: a fatal error here takes down the whole shop.
+$_SERVER['REQUEST_METHOD'] = 'POST'; fire('updated_option', 'iets'); unset($_SERVER['REQUEST_METHOD']);
+eval('function wp_get_current_user() {}');
+
 check('a visit without a change', $t, 'all');
 fire('updated_post_meta', 1, 1, '_stock'); check('a stock count: only that product', $t + 1, $without('/product/slang/'));
 check('nothing in between', $t + 60, 'all');
@@ -71,7 +75,9 @@ fire('updated_option', 'plugin_setting'); check('a setting saved by a person', $
 $post = fn(array $change) => (object) array_merge(array_fill_keys(Wpshop_Page_Cache::POST_PARTS, ''), ['post_status' => 'publish'], $change);
 fire('post_updated', 1, $post(['post_title' => 'b']), $post([])); check('the next change within 30 seconds waits', $t + 5, 'all');
 check('and comes after 30 seconds', $t + 31, []);
-$_REQUEST['action'] = 'heartbeat'; fire('updated_option', 'plugin_setting'); check('the heartbeat of an open tab', $t + 100, 'all');
+quiet(); fire('updated_option', 'a'); $cache->finish($t); fill(); fire('updated_option', 'b'); $cache->finish($t + 5);
+$user = false; fire('updated_post_meta', 1, 1, '_price'); check('a person does not wait for a stock sync', $t + 31, []);
+$user = true; quiet(); $_REQUEST['action'] = 'heartbeat'; fire('updated_option', 'plugin_setting'); check('the heartbeat of an open tab', $t + 100, 'all');
 $_REQUEST = []; $user = false; quiet();
 fire('post_updated', 1, $post([]), $post([])); fire('set_object_terms', 1, [], [4, 5], 'product_cat', false, ['5', '4']); check('saved without a change', $t + 1, 'all');
 fire('transition_post_status', 'trash', 'publish', (object) ['ID' => 1]); check('a product that is removed', $t + 2, []);

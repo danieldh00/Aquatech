@@ -46,7 +46,7 @@ case "$MODE_ARG $EXTRA" in
   *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --diagnose of --stoppen" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
-require_cmd docker openssl flock tar gzip
+require_cmd docker openssl flock tar gzip setpriv
 
 # ---------- helpers ----------
 # Official WordPress images (Apache + PHP) per PHP version; a version in between or newer gets the nearest one that exists.
@@ -116,7 +116,11 @@ sync_files() {
 # The folder of the page cache, and in the shop the one where Docker mounts wpshop-paginacache.php. 33 = www-data in both containers.
 page_cache() {
   install -d -m 0700 -o 33 -g 33 "$SHOP_DIR/cache"
-  if [ -d "$SHOP_DIR/site/wp-content" ]; then install -d -m 0755 -o 33 -g 33 "$SHOP_DIR/site/wp-content/mu-plugins"; fi
+  # WordPress can write in site/, so never as root in there: a symlink would lead to any folder of the server.
+  local plugins="$SHOP_DIR/site/wp-content/mu-plugins"
+  if [ -d "$SHOP_DIR/site/wp-content" ] && [ ! -e "$plugins" ] && [ ! -L "$plugins" ]; then
+    setpriv --reuid=33 --regid=33 --clear-groups mkdir -m 0755 "$plugins" || log "LET OP: de map mu-plugins is niet aangemaakt; de paginacache leegt zich dan niet vanzelf"
+  fi
 }
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
