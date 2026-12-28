@@ -7,7 +7,8 @@
 **Choices**
 - D-122: the alias `throttle` points to `OwnThrottle`; a limit without a name counts per route, so no routes file changed.
 - D-095 is a runbook step: the app cannot know that a server was rebuilt, and guessing could throw away good WAL.
-- D-012: `?tekenen` opens the public planner for everybody; a signed-in colleague is sent on to the normal planner.
+- D-012: the planner link of the webshop opens `?tekenen` for everybody, as the webshop has its own session. The drawing of a colleague comes along once he signs in to the app.
+- D-046: with own articles of which the planner knows none, the design is still made and every part is reported as missing.
 - D-121: the run time uses the total flow over the area the heads serve, not the average of the heads.
 - D-271: the rules reject instead of drop, so tools in the CI machine fall back to IPv4 at once.
 

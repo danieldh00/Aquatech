@@ -30,8 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
 final class ShopAccountFormController
 {
     /**
-     * The planner for a visitor or customer: drawing without signing in to the app, which is for colleagues only. A
-     * colleague who is signed in there goes on to the normal planner by himself (_loadRights in the planner screen).
+     * The planner for a visitor or customer: drawing without signing in to the app, which is for colleagues only.
+     * The drawing of a colleague comes along once he signs in to the app (_adoptAnonymousDraft in the planner screen).
      */
     public const string PLANNER = '../app/beregening/?tekenen';
 

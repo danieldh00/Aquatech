@@ -6,7 +6,7 @@ titel: Betere planner, veiligere back-ups en snellere updates
 - [plannen.inzien, beheer] Het automatische ontwerp zet geen sproeiers meer in een huis, terras of border binnen het gazon, en smalle hoeken krijgen altijd water of een melding.
 - [plannen.inzien, beheer] De planner blijft een artikel herkennen nadat de code is gewijzigd, en zegt het als een eigen artikel ontbreekt.
 - [plannen.inzien, beheer] Een ondergrond verwijderen kun je ongedaan maken, en een tekening gaat niet meer verloren bij snel weggaan of inloggen.
-- [plannen.inzien, beheer] Een plan dat bij een offerte of werkorder hoort, kun je niet meer per ongeluk verwijderen.
+- [plannen.inzien, beheer] Verwijder je een plan dat bij een werkorder hoort, dan houdt de monteur de tekening en de zones. Definitief wissen kan dan niet.
 - Komt een mail van een offerte, factuur, inkooporder of transportopdracht niet aan bij de mailserver, dan zie je dat op het document.
 - [beheer] Bewaking waarschuwt als de back-uptaak stilstaat, als een hersteltest mislukt en een maand voordat het geheim van Microsoft 365 verloopt.
 - [beheer] Bij het terugzetten staat in het venster welke back-up je terugzet.
