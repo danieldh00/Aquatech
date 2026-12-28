@@ -46,7 +46,7 @@ case "$MODE_ARG $EXTRA" in
   *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --diagnose of --stoppen" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
-require_cmd docker openssl flock tar gzip
+require_cmd docker openssl flock tar gzip setpriv
 
 # ---------- helpers ----------
 # Official WordPress images (Apache + PHP) per PHP version; a version in between or newer gets the nearest one that exists.
@@ -113,7 +113,15 @@ sync_files() {
   [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
 }
 
-page_cache() { install -d -m 0700 -o 101 -g 101 "$SHOP_DIR/cache"; } # 101 = nginx in the container
+# The folder of the page cache, and in the shop the one where Docker mounts wpshop-paginacache.php. 33 = www-data in both containers.
+page_cache() {
+  install -d -m 0700 -o 33 -g 33 "$SHOP_DIR/cache"
+  # WordPress can write in site/, so never as root in there: a symlink would lead to any folder of the server.
+  local plugins="$SHOP_DIR/site/wp-content/mu-plugins"
+  if [ -d "$SHOP_DIR/site/wp-content" ] && [ ! -e "$plugins" ] && [ ! -L "$plugins" ]; then
+    setpriv --reuid=33 --regid=33 --clear-groups mkdir -m 0755 "$plugins" || log "LET OP: de map mu-plugins is niet aangemaakt; de paginacache leegt zich dan niet vanzelf"
+  fi
+}
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
 
@@ -193,10 +201,10 @@ activate() { # <database> <image> <mode> <url>
   RESTORING=0
   old_db="$(env_get DB_NAME "$ENV_FILE")"
   dc stop wordpress wpshop-edge >/dev/null 2>&1 || true
-  rm -rf "$SHOP_DIR/cache"; page_cache
-  rm -rf "$SHOP_DIR/vorig"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
+  rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/cache"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
   if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
+  page_cache
   set_env DB_NAME "$1"; set_env WP_IMAGE "$2"; set_env MODE "$3"; set_env SITE_URL "$4"
   if ! { dc up -d --force-recreate wordpress wpshop-edge && dc up -d && shop_answers; }; then
     # The PHP and Apache errors, not the visits.
