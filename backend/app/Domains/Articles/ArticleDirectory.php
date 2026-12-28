@@ -649,6 +649,16 @@ final class ArticleDirectory
     }
 
     /**
+     * Ids of the articles that match a search in a stock list (code, name, EAN, old number), archived ones included, as a subquery.
+     *
+     * @return Builder<Article>
+     */
+    public function stockSearch(string $search): Builder
+    {
+        return $this->stockArticles($search, null, true)->select('id');
+    }
+
+    /**
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder|null  $onlyIds
      * @return Builder<Article>
      */

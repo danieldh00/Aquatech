@@ -159,6 +159,14 @@ export function fetchCountLines(id: string, query: LineQuery = {}, client: ApiCl
   return client.request(countLinesPath(id, query), { schema: linePageSchema })
 }
 
+const locationSchema = z.object({ location: z.string(), articles: z.int().check(z.nonnegative()) })
+export type CountLocation = z.infer<typeof locationSchema>
+
+/** The locations a new count can be limited to, in walking order, with their number of articles ('' = without a location). */
+export async function fetchCountLocations(client: ApiClient = api): Promise<CountLocation[]> {
+  return (await client.request('/api/stock-counts/locations', { schema: z.object({ data: z.array(locationSchema) }) })).data
+}
+
 export function startCount(input: StartCountInput, client: ApiClient = api): Promise<StockCount> {
   return client.request('/api/stock-counts', { method: 'POST', body: input, schema: countSchema })
 }

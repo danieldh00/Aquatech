@@ -110,7 +110,7 @@ final class ExportStockController
         return $this->file($writer, SensitiveData::sheets([['name' => 'Voorraad '.$day->format('d-m-Y'), 'header' => self::DATE_HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Waarde']], $request->user()), $day->format('Y-m-d'));
     }
 
-    /** @param  list<array{name: string, header: list<string>, rows: list<list<mixed>>}>  $sheets */
+    /** @param  list<array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}>  $sheets */
     private function file(XlsxWriter $writer, array $sheets, string $date): Response
     {
         return new Response($writer->build($sheets), 200, [

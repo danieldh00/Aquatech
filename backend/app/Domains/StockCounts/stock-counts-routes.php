@@ -9,6 +9,7 @@ use App\Domains\StockCounts\Http\CountReportController;
 use App\Domains\StockCounts\Http\CountReportXlsxController;
 use App\Domains\StockCounts\Http\CountStatementPdfController;
 use App\Domains\StockCounts\Http\ListCountLinesController;
+use App\Domains\StockCounts\Http\ListCountLocationsController;
 use App\Domains\StockCounts\Http\ListCountsController;
 use App\Domains\StockCounts\Http\OpenCountController;
 use App\Domains\StockCounts\Http\RecordCountController;
@@ -29,6 +30,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:magazij
 
 Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:voorraad'])->prefix('stock-counts')->group(function (): void {
     Route::get('/', ListCountsController::class)->name('stock-counts.index');
+    Route::get('/locations', ListCountLocationsController::class)->name('stock-counts.locations');
     Route::post('/', StartCountController::class)->name('stock-counts.store');
     Route::get('/{count}', ShowCountController::class)->whereUuid('count')->name('stock-counts.show');
     Route::get('/{count}/lines', ListCountLinesController::class)->whereUuid('count')->name('stock-counts.lines');

@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\StockCounts;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Category;
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Stock\WarehouseLocation;
 use App\Domains\StockCounts\StockCount;
 use App\Domains\StockCounts\StockCountLine;
 use App\Models\User;
@@ -351,5 +352,36 @@ final class StockCountsTest extends TestCase
             ->assertOk()->assertJsonPath('counted_qty', '9')->assertJsonPath('status', StockCountLine::RECOUNT);
 
         $this->assertSame(2, DB::table('stock_count_entries')->where('count_id', $count)->count());
+    }
+
+    public function test_locations_are_chosen_from_a_list_and_a_wrong_one_is_never_left_out_silently(): void
+    {
+        $this->getJson('/api/stock-counts/locations')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
+        $this->getJson('/api/stock-counts/locations')->assertForbidden();
+
+        $this->actingAs(User::factory()->staff()->create());
+        $codes = ['A.1' => 'B-02', 'A.2' => 'A-01', 'A.3' => 'a-01', 'A.4' => '', 'A.5' => null];
+        foreach ($codes as $code => $location) {
+            $article = $this->article($code);
+            if ($location !== null) {
+                $this->putJson("/api/stock/articles/{$article->id}/settings", ['min_qty' => '0', 'location' => $location])->assertOk();
+            }
+        }
+        // Walking order first: B-02 comes before A-01.
+        foreach (['B-02', 'A-01'] as $position => $code) {
+            (new WarehouseLocation)->forceFill(['code' => $code, 'position' => $position])->save();
+        }
+        $this->getJson('/api/stock-counts/locations')->assertOk()
+            ->assertExactJson(['data' => [['location' => 'B-02', 'articles' => 1], ['location' => 'A-01', 'articles' => 2], ['location' => '', 'articles' => 2]]]);
+
+        $input = ['kind' => 'tussentijds', 'reference_date' => now()->timezone('Europe/Amsterdam')->format('Y-m-d')];
+        $this->postJson('/api/stock-counts', [...$input, 'locations' => ['A-01', 'C-99']])->assertConflict()->assertJsonPath('code', 'unknown_locations')
+            ->assertJsonPath('message', 'Op deze locaties ligt geen artikel om te tellen: C-99. Kies de locaties opnieuw.');
+        $this->assertSame(0, StockCount::query()->count());
+
+        $this->postJson('/api/stock-counts', [...$input, 'locations' => ['A-01', '']])->assertCreated();
+        $this->assertSame(['A.2', 'A.3', 'A.4', 'A.5'], StockCountLine::query()->orderBy('code')->pluck('code')->all());
+        $this->assertSame(['A-01', ''], StockCount::query()->firstOrFail()->locations);
     }
 }

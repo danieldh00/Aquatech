@@ -55,7 +55,7 @@ describe('stock client', () => {
     expect((await bookMovement(id, { kind: 'ontvangst', quantity: '12', note: null, unit_cost_cents: 120 }, api)).balance).toBe('12')
     expect((await updateStockSettings(id, { min_qty: '15', reorder_qty: null, location: 'A-01' }, api)).location).toBe('A-01')
     expect((await fetchMovements({}, api)).total).toBe(1)
-    expect((await fetchReservations(1, api)).total).toBe(0)
+    expect((await fetchReservations(1, '', api)).total).toBe(0)
   })
 })
 

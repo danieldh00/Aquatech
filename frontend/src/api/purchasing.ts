@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { readyOrdersSchema } from './receipts'
 import { record } from './record'
 import { sensitiveNullable, sensitiveNumber, sensitiveText } from './sensitive'
 
@@ -121,6 +122,8 @@ export const orderSchema = z.extend(orderSummarySchema, {
     sources: z.array(z.string()),
     invoices: z.array(z.string()),
   }))),
+  /** Only in the answer to a receipt: orders that are complete now. */
+  ready_orders: z.optional(readyOrdersSchema),
 })
 export type Order = z.infer<typeof orderSchema>
 

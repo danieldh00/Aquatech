@@ -8,6 +8,7 @@ use App\Domains\Webshop\Orders\OrderReservations;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -110,7 +111,7 @@ final class WaitingOrdersTest extends TestCase
     {
         $part = $this->shopArticle('PIJP', 300);
         $set = $this->shopArticle('SET', 1000);
-        DB::table('article_components')->insert(['id' => (string) str()->uuid7(), 'tenant_id' => $set->tenant_id, 'article_id' => $set->id, 'component_id' => $part->id, 'quantity' => 2, 'sort' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('article_components')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $set->tenant_id, 'article_id' => $set->id, 'component_id' => $part->id, 'quantity' => 2, 'sort' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $order = $this->salesOrder([['code' => 'SET', 'qty' => 2]]);
 
         $this->assertSame([], $this->arrives([$part->id => '3']));

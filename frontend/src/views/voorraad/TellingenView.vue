@@ -4,8 +4,9 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import { fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError } from '@/api/errors'
-import { countsPreload, fetchCounts, startCount, type CountListItem, type StartCountInput } from '@/api/stock-counts'
+import { countsPreload, fetchCountLocations, fetchCounts, startCount, type CountListItem, type CountLocation, type StartCountInput } from '@/api/stock-counts'
 import CategoryPick from '@/components/stock/CategoryPick.vue'
+import LocationPick from '@/components/stock/LocationPick.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -106,14 +107,14 @@ const dialogOpen = ref(false)
 interface CountForm {
   kind: StartCountInput['kind']
   date: string
-  locations: string
+  locations: string[]
   categories: string[]
   supplier: string
   threshold: string
   pct: string
   note: string
 }
-const form = ref<CountForm>({ kind: 'tussentijds', date: today(), locations: '', categories: [], supplier: '', threshold: '50,00', pct: '10', note: '' })
+const form = ref<CountForm>({ kind: 'tussentijds', date: today(), locations: [], categories: [], supplier: '', threshold: '50,00', pct: '10', note: '' })
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
 
@@ -137,9 +138,24 @@ async function loadCatalogue(): Promise<void> {
   }
 }
 
+// The locations with their number of articles, fresh every time: goods move.
+const locations = ref<CountLocation[] | null>(null)
+const locationsError = ref<string | null>(null)
+
+async function loadLocations(): Promise<void> {
+  locationsError.value = null
+  try {
+    locations.value = await fetchCountLocations()
+  } catch (error) {
+    locations.value = null
+    locationsError.value = `De locaties konden niet worden geladen: ${errorText(error)}`
+  }
+}
+
 function openNew(): void {
   void loadCatalogue()
-  form.value = { kind: 'tussentijds', date: today(), locations: '', categories: [], supplier: '', threshold: '50,00', pct: '10', note: '' }
+  void loadLocations()
+  form.value = { kind: 'tussentijds', date: today(), locations: [], categories: [], supplier: '', threshold: '50,00', pct: '10', note: '' }
   saving.error.value = null
   saving.fieldErrors.value = {}
   localErrors.value = {}
@@ -157,7 +173,7 @@ async function submit(): Promise<void> {
   const input: StartCountInput = {
     kind: form.value.kind,
     reference_date: form.value.date,
-    locations: form.value.kind === 'jaar' ? [] : form.value.locations.split(',').map((location) => location.trim()).filter((location) => location !== ''),
+    locations: form.value.kind === 'jaar' ? [] : form.value.locations,
     categories: form.value.kind === 'jaar' ? [] : form.value.categories,
     supplier: form.value.kind === 'jaar' || form.value.supplier === '' ? undefined : form.value.supplier,
     threshold_cents: threshold ?? 0,
@@ -278,22 +294,13 @@ async function submit(): Promise<void> {
             :invalid="invalid"
           />
         </UiField>
-        <UiField
+        <LocationPick
           v-if="form.kind === 'tussentijds'"
-          v-slot="{ id, describedBy, invalid }"
+          v-model="form.locations"
           class="full"
-          label="Locaties"
-          hint="Gescheiden door komma's. Leeg = alle locaties."
-          :error="errorOf('locations')"
-        >
-          <UiInput
-            :id="id"
-            v-model="form.locations"
-            :described-by="describedBy"
-            :invalid="invalid"
-            autocomplete="off"
-          />
-        </UiField>
+          :locations="locations"
+          :error="locationsError ?? errorOf('locations')"
+        />
         <UiField
           v-if="form.kind === 'tussentijds'"
           v-slot="{ id, describedBy }"

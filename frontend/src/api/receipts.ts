@@ -41,12 +41,17 @@ export type ReceiptOrder = z.infer<typeof orderSchema>
 const lookupSchema = z.object({ kind: z.enum(['order', 'article', 'none']), orders: z.array(summarySchema) })
 export type ReceiptLookup = z.infer<typeof lookupSchema>
 
+/** An order that a receipt just made complete, ready to pick (Melding: TAK-0543). */
+export const readyOrdersSchema = z.array(z.object({ id: z.guid(), number: z.string() }))
+export type ReadyOrder = z.infer<typeof readyOrdersSchema>[number]
+
 const resultSchema = z.object({
   number: z.string(),
   status: z.string(),
   complete: z.boolean(),
   pieces: z.string(),
   lines: z.array(z.object({ line_id: z.guid(), quantity: z.string() })),
+  ready_orders: z.optional(readyOrdersSchema),
 })
 export type ReceiptResult = z.infer<typeof resultSchema>
 
@@ -109,11 +114,11 @@ export function createDirectReceipt(
   body: { supplier_id: string; supplier_reference: string; lines: { article_id: string; quantity: string }[] },
   idempotencyKey: string,
   client: ApiClient = api,
-): Promise<{ number: string; pieces: string; lines: number }> {
+): Promise<{ number: string; pieces: string; lines: number; ready_orders?: ReadyOrder[] | undefined }> {
   return client.request('/api/orderpick/receipts/direct', {
     method: 'POST',
     body,
     headers: { 'Idempotency-Key': idempotencyKey },
-    schema: z.object({ number: z.string(), pieces: z.string(), lines: z.int() }),
+    schema: z.object({ number: z.string(), pieces: z.string(), lines: z.int(), ready_orders: z.optional(readyOrdersSchema) }),
   })
 }

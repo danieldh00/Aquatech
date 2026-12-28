@@ -11,6 +11,7 @@ use App\Support\Spreadsheet\XlsxReader;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -39,6 +40,7 @@ final class StockOnDateTest extends TestCase
         $lines = [];
         foreach ((array) $answer->json('data') as $line) {
             $this->assertIsArray($line);
+            $this->assertIsString($line['code']);
             if ($line['on_hand'] !== '0') {
                 $lines[$line['code']] = [$line['on_hand'], $line['value_cents'], $line['value_complete']];
             }
@@ -78,7 +80,7 @@ final class StockOnDateTest extends TestCase
         $two = $this->article('B-2', null);
         $old = $this->article('C-3', 80);
         // Stock without a layer, as an import leaves it: the first booking makes the layer.
-        DB::table('stock_levels')->insert(['id' => (string) str()->uuid7(), 'tenant_id' => $old->tenant_id, 'article_id' => $old->id, 'on_hand' => 7, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('stock_levels')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $old->tenant_id, 'article_id' => $old->id, 'on_hand' => 7, 'created_at' => now(), 'updated_at' => now()]);
         $this->book($old->id, 1, StockMovement::RECEIPT, 90);
         $layers = app(CostLayers::class);
         $days = [
