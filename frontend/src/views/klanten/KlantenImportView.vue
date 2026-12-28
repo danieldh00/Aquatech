@@ -64,6 +64,7 @@ async function run(action: () => Promise<void>): Promise<void> {
 
 function pick(event: Event): void {
   pickFile(event)
+  skipErrors.value = false
   preview.value = null
   done.value = null
   error.value = null
