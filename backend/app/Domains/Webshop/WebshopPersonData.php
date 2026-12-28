@@ -16,6 +16,7 @@ use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderSlip;
 use App\Domains\Webshop\ProjectLists\ProjectList;
+use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\SalesShipments\SalesShipmentMailLog;
@@ -37,7 +38,7 @@ final class WebshopPersonData implements PersonDataSource
 
     public function tables(): array
     {
-        return ['web_orders', 'web_order_slips', 'web_order_shipments', 'web_returns', 'web_order_changes', 'purchase_orders', 'shipment_transport_orders', 'sales_shipments', 'sales_shipment_mails', 'shop_project_lists', 'order_drafts', 'shop_stock_alerts'];
+        return ['web_orders', 'web_order_slips', 'web_order_shipments', 'web_returns', 'web_order_changes', 'web_order_refunds', 'purchase_orders', 'shipment_transport_orders', 'sales_shipments', 'sales_shipment_mails', 'shop_project_lists', 'order_drafts', 'shop_stock_alerts'];
     }
 
     public function sheets(Customer $customer): array
@@ -140,6 +141,7 @@ final class WebshopPersonData implements PersonDataSource
             'web_order_slips' => PersonScrub::count(WebOrderSlip::query()->whereIn('web_order_id', $orderIds)->delete()),
             'web_order_labels' => Shipment::query()->whereIn('web_order_id', $orderIds)->whereNotNull('label_pdf')->update(['label_pdf' => null]),
             'web_returns' => WebReturn::query()->whereIn('web_order_id', $orderIds)->update(['note' => '', 'decision_note' => '', 'updated_at' => now()]),
+            'web_order_refunds' => WebOrderRefund::query()->whereIn('web_order_id', $orderIds)->where('note', '!=', '')->update(['note' => '', 'updated_at' => now()]),
             // Who of the staff changed an order stays; the customer's own name goes.
             'web_order_changes' => DB::table('web_order_changes')->where('tenant_id', app(Tenancy::class)->id())->whereIn('web_order_id', $orderIds->toBase())
                 ->where('actor_kind', OrderEditor::CUSTOMER)->update(['actor_name' => CustomerRecordSource::ANONYMOUS_NAME, 'updated_at' => now()]),
@@ -147,7 +149,7 @@ final class WebshopPersonData implements PersonDataSource
             'purchase_orders' => PurchaseOrder::query()->whereIn('web_order_id', $orderIds)->whereNotNull('delivery_to')->where('delivery_kind', '!=', PurchaseOrder::TO_WAREHOUSE)
                 ->update(['delivery_to' => null, 'notes' => '', 'updated_at' => now()]),
             'shipment_transport_orders' => TransportOrder::query()->whereIn('sales_shipment_id', $shipments()->select('id'))
-                ->update(['delivery_to' => '', 'notes' => '', 'carrier_label' => null, 'updated_at' => now()]),
+                ->update(['delivery_to' => '', 'delivery_times' => '', 'notes' => '', 'carrier_label' => null, 'carrier_status_text' => '', 'updated_at' => now()]),
             'sales_shipment_mails' => SalesShipmentMailLog::query()->whereIn('sales_shipment_id', $shipments()->select('id'))->update(['sent_to' => '']),
             'sales_shipments' => $shipments()->update([
                 'delivery_address' => '', 'contact_name' => '', 'contact_phone' => '', 'delivery_times' => '', 'notes' => '', 'updated_at' => now(),

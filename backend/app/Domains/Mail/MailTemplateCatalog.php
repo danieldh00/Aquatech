@@ -108,6 +108,7 @@ final class MailTemplateCatalog
         'confirmation_received' => ['Webshop: bestelling', 'Betaling ontvangen (vooraf betaald)'],
         'reminder_open' => ['Webshop: bestelling', 'Betalingsherinnering (nog niet betaald)'],
         'reminder_failed' => ['Webshop: bestelling', 'Betalingsherinnering (betaling mislukt)'],
+        'reminder_prepaid' => ['Webshop: bestelling', 'Betalingsherinnering (vooraf betalen, na een week)'],
         OrderCancelledText::CANCELLED => ['Webshop: bestelling', 'Bestelling geannuleerd'],
         OrderCancelledText::LAPSED => ['Webshop: bestelling', 'Bestelling vervallen (niet betaald)'],
         'shipment_verzonden_volgcode' => ['Webshop: verzending', 'Verzonden met volgcode'],
@@ -131,7 +132,7 @@ final class MailTemplateCatalog
     /** The fields that must stay in the text, or the mail is useless. */
     private const array REQUIRED = [
         'account_verify' => ['link'], 'account_reset' => ['link'], 'account_invite' => ['link'], 'account_email_change' => ['link'],
-        'reminder_open' => ['link'], 'reminder_failed' => ['link'], OrderCancelledText::LAPSED => ['link'], 'quote_followup' => ['link'],
+        'reminder_open' => ['link'], 'reminder_failed' => ['link'], 'reminder_prepaid' => ['betaalwijze'], OrderCancelledText::LAPSED => ['link'], 'quote_followup' => ['link'],
     ];
 
     /**
@@ -153,6 +154,7 @@ final class MailTemplateCatalog
         $defaults['confirmation_received'] = ['subject' => OrderConfirmationText::SUBJECT, 'body' => OrderConfirmationText::BODY_RECEIVED];
         $defaults['reminder_open'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_OPEN];
         $defaults['reminder_failed'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_FAILED];
+        $defaults['reminder_prepaid'] = ['subject' => OrderPaymentReminderText::SUBJECT, 'body' => OrderPaymentReminderText::BODY_PREPAID];
         foreach (OrderCancelledText::TEXTS as $kind => $text) {
             $defaults[$kind] = $text;
         }

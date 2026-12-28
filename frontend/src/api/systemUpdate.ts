@@ -48,6 +48,8 @@ const viewSchema = z.object({
   auto: z.optional(z.boolean()),
   window: z.optional(windowSchema),
   checking: z.optional(z.boolean()),
+  /** How long the site was away at the last update, measured by the server. */
+  downtime: z.optional(z.nullable(z.object({ seconds: z.int(), at: z.string() }))),
   /** The numbered server tasks of a stand-alone server (the VPS); null next to a Proxmox host. */
   host_tasks: z.optional(z.nullable(z.array(z.object({ id: z.string(), title: z.string(), done_at: z.nullable(z.string()) })))),
 })

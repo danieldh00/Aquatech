@@ -69,9 +69,10 @@ describe('LeveranciersView', () => {
     await flushPromises()
     const form = wrapper.get('#supplier-form')
     expect(form.findAll('input').map((input) => (input.element as HTMLInputElement).value)).toContain('150,00')
+    await form.findAll('input').find((input) => (input.element as HTMLInputElement).value === '150,00')?.setValue('1.250,50')
     await form.trigger('submit')
     await flushPromises()
-    expect(calls).toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(calls.sent(`PUT /api/suppliers/${supplierId}`)).toMatchObject({ min_order_amount_cents: 125050, franco_amount_cents: null, payment_days: 30 })
     expect(wrapper.text()).toContain('De gegevens van Groothandel Noord zijn opgeslagen.')
   })
 

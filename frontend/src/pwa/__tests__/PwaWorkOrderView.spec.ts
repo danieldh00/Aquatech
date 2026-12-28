@@ -1,11 +1,13 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { signIn } from '@/__tests__/fake-api'
 import { noConnection, serve } from '@/__tests__/json-server'
 import { WORK_ORDER_ID as ID, workOrderDetail } from '@/__tests__/work-order-fixtures'
 
+import { pwaActions } from '../in-pwa'
 import { pwaRoutes } from '../router'
 import PwaWorkOrderView from '../views/PwaWorkOrderView.vue'
 
@@ -14,10 +16,19 @@ vi.mock('@/utils/resize-image', () => ({ THUMB_SIDE: 320, resizedImage: (file: B
 /** Booking on a weak connection: nothing twice and nothing typed lost (Melding: TAK-0393). */
 const one = `/api/workorders/${ID}`
 
+/** jsdom cannot draw: a button stands in for the pad, and its picture is a fixed one. */
+const SignaturePad = defineComponent({
+  emits: ['change'],
+  setup(_props, { emit, expose }) {
+    expose({ toBlob: () => Promise.resolve(new Blob(['handtekening'], { type: 'image/png' })), clear: () => undefined })
+    return () => h('button', { 'data-test': 'sign', onClick: () => { emit('change', false) } })
+  },
+})
+
 async function mountView(): Promise<VueWrapper> {
   const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
   await router.push('/')
-  const wrapper = mount(PwaWorkOrderView, { props: { id: ID }, attachTo: document.body, global: { plugins: [router] } })
+  const wrapper = mount(PwaWorkOrderView, { props: { id: ID }, attachTo: document.body, global: { plugins: [router], stubs: { PwaSignaturePad: SignaturePad } } })
   await flushPromises()
   return wrapper
 }
@@ -44,6 +55,7 @@ describe('werkbon in the mobile app', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
+    pwaActions.value = []
   })
 
   it('goes to the error at the top of the screen when booking fails', async () => {
@@ -152,9 +164,42 @@ describe('werkbon in the mobile app', () => {
     await kind.setValue('reistijd')
     await start?.setValue('07:00')
     await end?.setValue('08:00')
+    await form.findAll('input').find((input) => input.attributes('inputmode') === 'numeric')?.setValue('15')
     await form.trigger('submit')
     await flushPromises()
-    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ kind: 'reistijd', start_time: '07:00' })
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ kind: 'reistijd', start_time: '07:00', end_time: '08:00', break_minutes: 15 })
     expect(kind.element.value).toBe('werk')
+  })
+
+  it('closes a signed work order, and a retry sends the signature only once (TAK-0547)', async () => {
+    const closed = { ...workOrderDetail(), status: 'gereed' }
+    const photo = { id: '0193a1c2-7d4e-7f00-8a00-0000000b0301', work_order_id: ID, kind: 'oplevering', caption: '', customer_visible: true, width: null, height: null, taken_at: null, created_at: null }
+    const calls = serve({ ...base, [`POST ${one}/photos`]: () => photo, [`PUT ${one}`]: lostOnce(closed) })
+    const wrapper = await mountView()
+    const close = async (): Promise<void> => {
+      pwaActions.value.find((action) => action.label === 'Afmelden')?.run?.()
+      await flushPromises()
+    }
+    await wrapper.get('[data-test="sign"]').trigger('click')
+    await close()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Vul de naam in van wie tekent.')
+    expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0)
+
+    const name = wrapper.findAll('label').find((label) => label.text().startsWith('Naam'))?.attributes('for') ?? ''
+    await wrapper.get(`[id="${name}"]`).setValue('Jan Tuin')
+    await wrapper.get('textarea').setValue('Kraan vervangen')
+    await close()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    await close()
+    expect(wrapper.text()).toContain('Werkbon afgemeld.')
+
+    const uploads = calls.filter((call) => call.path === `${one}/photos` && call.method === 'POST')
+    expect(uploads).toHaveLength(1)
+    const sent = uploads[0]?.body as FormData
+    expect(sent.get('kind')).toBe('oplevering')
+    expect(sent.get('caption')).toBe('Handtekening voor akkoord: Jan Tuin')
+    const puts = calls.filter((call) => call.method === 'PUT').map((call) => call.body)
+    expect(puts).toHaveLength(2)
+    expect(puts[1]).toMatchObject({ status: 'gereed', revision: 3, data: { report: { notes: 'Kraan vervangen', signed_by: 'Jan Tuin' } } })
   })
 })

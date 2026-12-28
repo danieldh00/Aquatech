@@ -1,17 +1,27 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { invoiceDate, momentDate, statusTone, type Invoice } from '@/api/invoices'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { can } from '@/session'
 import { formatCents } from '@/utils/money'
 
 /** The read-only body of a final invoice: status, customer, payment and lines. */
-defineProps<{ invoice: Invoice }>()
+const props = defineProps<{ invoice: Invoice; busy?: boolean }>()
+const emit = defineEmits<{ followUp: [changes: { handed_over?: boolean; no_reminder_until?: string | null }] }>()
 const paidDate = defineModel<string>('paidDate', { required: true })
+
+/** The date is saved with its own button: a half-typed date must not start or end a pause. */
+const pausedUntil = ref('')
+watch(() => props.invoice.no_reminder_until, (day) => {
+  pausedUntil.value = day ?? ''
+}, { immediate: true })
 
 const lineColumns = [
   { key: 'code', label: 'Code' },
@@ -75,6 +85,46 @@ const lineColumns = [
             :described-by="describedBy"
           />
         </UiField>
+        <template v-if="can('facturen.bewerken')">
+          <label class="iv-check">
+            <input
+              type="checkbox"
+              name="handed_over"
+              :checked="invoice.handed_over_at !== null"
+              :disabled="busy"
+              @change="emit('followUp', { handed_over: ($event.target as HTMLInputElement).checked })"
+            >
+            Op papier aan de klant gegeven
+          </label>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Geen herinnering tot"
+            hint="Afspraak met de klant? Tot deze datum gaat er geen herinnering uit. Leeg = gewoon herinneren."
+          >
+            <div class="iv-actions">
+              <UiInput
+                :id="id"
+                v-model="pausedUntil"
+                class="auto"
+                type="date"
+                :described-by="describedBy"
+              />
+              <UiButton
+                :busy="busy"
+                :disabled="pausedUntil === (invoice.no_reminder_until ?? '')"
+                @click="emit('followUp', { no_reminder_until: pausedUntil === '' ? null : pausedUntil })"
+              >
+                Vastleggen
+              </UiButton>
+            </div>
+          </UiField>
+        </template>
+        <p
+          v-if="invoice.sent_at === null && invoice.handed_over_at === null"
+          class="iv-sub"
+        >
+          Nog niet verstuurd: de klant krijgt geen herinneringen.
+        </p>
       </template>
       <template v-else>
         <p class="iv-sub">

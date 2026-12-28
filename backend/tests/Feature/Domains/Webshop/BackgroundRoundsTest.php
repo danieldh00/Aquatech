@@ -2,13 +2,12 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\OrderPaymentReminderMail;
 use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\OrderReservations;
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\ShipmentMail;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
@@ -23,6 +22,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\FakePayments;
 use Tests\TestCase;
 
 /**
@@ -34,38 +34,12 @@ final class BackgroundRoundsTest extends TestCase
     use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     /** Provider status of every payment in these tests. */
-    private string $providerStatus = 'open';
+    private FakePayments $payments;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $test = $this;
-        $this->app->instance(PaymentGateway::class, new class($test) implements PaymentGateway
-        {
-            public function __construct(private readonly BackgroundRoundsTest $test) {}
-
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                throw new \LogicException('Not used.');
-            }
-
-            public function fetch(string $providerId): ProviderPayment
-            {
-                $payment = WebOrderPayment::query()->where('provider_id', $providerId)->sole();
-
-                return new ProviderPayment($providerId, $this->test->providerStatus(), $payment->amount_cents, null, $payment->web_order_id);
-            }
-        });
-    }
-
-    public function providerStatus(): string
-    {
-        return $this->providerStatus;
+        $this->payments = FakePayments::use();
     }
 
     private int $guests = 0;
@@ -122,7 +96,7 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertSame(WebOrder::NEW, WebOrder::query()->whereKey($young)->value('status'));
         $this->assertTrue(DB::table('audit_log')->where('event', 'webshop.order_lapsed')->exists());
 
-        $this->providerStatus = 'expired';
+        $this->payments->status = 'expired';
         $this->assertSame(1, app(UnpaidOrders::class)->expire());
         $this->assertSame(WebOrder::CANCELLED, WebOrder::query()->whereKey($running)->value('status'));
         $this->assertFalse(StockReservation::query()->where('web_order_id', $running)->exists());
@@ -136,7 +110,7 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertIsInt($total);
         $payment = new WebOrderPayment;
         $payment->forceFill(['web_order_id' => $order, 'provider_id' => 'tr_paid1234', 'status' => 'open', 'amount_cents' => $total])->save();
-        $this->providerStatus = 'paid';
+        $this->payments->status = 'paid';
 
         $this->travel(25)->hours();
         $this->assertSame(0, app(UnpaidOrders::class)->expire());
@@ -220,6 +194,31 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertSame(0, app(OrderPaymentReminders::class)->send());
         Mail::assertQueued(OrderPaymentReminderMail::class, 1);
         $this->assertNotNull(WebOrder::query()->findOrFail($order)->payment_reminder_sent_at);
+    }
+
+    public function test_a_prepaid_sales_order_gets_one_reminder_after_a_week_with_the_bank_details(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => 'NL00BANK0123456789']);
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+        $old = $this->onlineOrder();
+        DB::table('web_orders')->whereIn('id', [$order, $old])->update(['source' => 'telefoon']);
+        DB::table('web_orders')->where('id', $old)->update(['created_at' => now()->subDays(40)]);
+
+        $this->travel(6)->days();
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        $this->travel(25)->hours();
+        $this->assertSame(1, app(OrderPaymentReminders::class)->send());
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        $number = WebOrder::query()->findOrFail($order)->number;
+        Mail::assertQueued(OrderPaymentReminderMail::class, static function (OrderPaymentReminderMail $mail) use ($number): bool {
+            $text = implode("\n", $mail->paragraphs);
+
+            return $mail->number === $number && str_contains($text, 'NL00BANK0123456789') && str_contains($text, 'onder vermelding van '.$number) && ! str_contains($text, 'vervalt');
+        });
+        $this->assertNull(WebOrder::query()->findOrFail($old)->payment_reminder_sent_at, 'an order of weeks ago is for the office');
     }
 
     public function test_no_reminder_when_switched_off_or_when_the_order_is_paid(): void

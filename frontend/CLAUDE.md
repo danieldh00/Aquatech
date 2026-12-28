@@ -66,6 +66,9 @@ measurement per PR.
 | Unit (Vitest) | `src/**/__tests__/` | `npm test` |
 | E2e, layout, axe (Playwright) | `e2e/` | `npm run test:e2e` |
 
+- A test that saves something also checks what was sent, not only that a request was made (Melding: TAK-0547):
+  `stubFetch(...)` returns the calls, and `calls.sent('PUT /api/...')` gives the body of the last one (JSON or form).
+  Fill in a value that differs from the default, so a mix-up of cents, minutes or yes/no turns the test red.
 - Playwright runs against the production build (`vite preview`) at 1440 and 375 px. The API is mocked per test
   (`e2e/support/api-mock.ts`, visitor `owner`, `guest` or `owner-without-2fa`); no
   backend is needed.

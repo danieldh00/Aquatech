@@ -2,8 +2,10 @@
 
 namespace App\Domains\Invoices;
 
+use Carbon\CarbonImmutable;
+
 /**
- * Read-only view on the invoices of quotes, for the domain Quotes (ADR 0070): which invoices hang on a quote, and which
+ * View on the invoices of quotes, for the domain Quotes (ADR 0070): which invoices hang on a quote, and which
  * quotes of a list have one. Plain arrays, so the domain Quotes never holds an invoice model.
  *
  * @phpstan-type QuoteInvoice array{id: string, number: string|null, status: string, kind: string, total_cents: int, deposit: bool, instalment: bool, credited: bool, lines: list<array{vat_rate: int, amount_cents: int}>}
@@ -35,6 +37,17 @@ final class QuoteInvoices
         }
 
         return $out;
+    }
+
+    /**
+     * These invoices left as an attachment of another mail: from now on the customer has them, like an invoice that was
+     * mailed by itself (Melding: TAK-0540). An earlier mail of its own stays.
+     *
+     * @param  list<string>  $invoiceIds
+     */
+    public function markMailed(array $invoiceIds, string $to): void
+    {
+        Invoice::query()->whereIn('id', $invoiceIds)->whereNull('sent_at')->update(['sent_at' => CarbonImmutable::now(), 'sent_to' => $to, 'send_error' => null]);
     }
 
     /**

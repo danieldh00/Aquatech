@@ -2,6 +2,7 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Invoices\Invoice;
 use App\Domains\Quotes\QuoteStates;
 use App\Domains\Settings\Modules;
 use App\Domains\Stock\StockDirectory;
@@ -14,7 +15,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, accepted quotes nothing was done with, customers who ask for a new quote, new webshop orders, refunds that did not go through or need a credit note, unsent deposit invoices,
+ * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, accepted quotes nothing was done with, customers who ask for a new quote, new webshop orders, refunds that did not go through or need a credit note, unsent invoices,
  * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the module of its own screen and
  * the right to carry it out (not only to look); only tasks with at least one open point are returned, with at most five lines each.
  */
@@ -110,11 +111,10 @@ final class OpenTasks
                 ->orWhere(fn (Builder $final): Builder => $final->where('source', '!=', 'meerwerk')->whereIn('quote_id', $this->base('quote_instalments')->select('quote_id'))));
             $tasks[] = $this->task('termijn-controleren', 'Termijnfacturen controleren en versturen', $query, '/facturen', ['id', 'customer_name', 'reference'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'reference').' · '.Cells::text($row, 'customer_name'), 'meta' => 'Staat klaar als concept', 'route' => '/facturen/'.Cells::text($row, 'id')]);
-            // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
-            $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'definitief')->whereNotNull('deposit')
-                ->whereNull('sent_at')->whereNull('paid_at')->whereNull('credited_at');
-            $tasks[] = $this->task('aanbetaling-versturen', 'Aanbetalingsfacturen versturen', $query, '/facturen', ['id', 'number', 'customer_name', 'send_error'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => Cells::text($row, 'send_error') !== '' ? Cells::text($row, 'send_error') : 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
+            // Final invoices the customer does not have yet, deposit invoices included. One whose mail failed is a task of its own (FailedMails).
+            $query = Invoice::undelivered($this->base('invoices'))->whereNull('archived_at')->whereNull('send_error');
+            $tasks[] = $this->task('facturen-versturen', 'Facturen versturen', $query, '/facturen?status=niet_verstuurd', ['id', 'number', 'customer_name'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('inkoop.bewerken') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');

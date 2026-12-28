@@ -60,8 +60,11 @@ describe('orderpick offline', () => {
   it('sends oldest first and drops what was sent', async () => {
     enqueueWork(user, count('k-1'))
     enqueueWork(user, pick('k-2'))
-    const send = { pick: vi.fn().mockResolvedValue({}), count: vi.fn().mockResolvedValue({}) }
-    expect(await flushWork(user, send)).toEqual({ sent: 2, failed: 0, offline: false })
+    enqueueWork(user, count('k-3', 'line-2'))
+    const order: string[] = []
+    const keep = (work: QueuedWork) => { order.push(work.clientId); return Promise.resolve({}) }
+    expect(await flushWork(user, { pick: keep, count: keep })).toEqual({ sent: 3, failed: 0, offline: false })
+    expect(order).toEqual(['k-1', 'k-2', 'k-3'])
     expect(queuedWork(user)).toHaveLength(0)
   })
 

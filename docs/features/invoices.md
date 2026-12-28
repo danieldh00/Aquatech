@@ -18,3 +18,9 @@ ADR: 0050, 0052
 - A draft carries `version` (`InvoiceBook::version`). A save with an older version gives 409 `changed_elsewhere`; the screen offers "Opnieuw laden". So Meerwerk that was added while the draft was open is not lost.
 - "Definitief maken" asks what to do when the invoice date is not today: today (the payment term counts from now) or keep it. The phone number of the customer survives saving.
 - A price correction on a credit note books no stock. An article at the invoiced price is never credited for more pieces than were invoiced, also under another description. A settled deposit can never be credited for more than is left of it.
+## Paid on time (Melding: TAK-0540)
+- Reminders only go out for an invoice the customer has: mailed (`sent_at`) or given on paper (`handed_over_at`, checkbox "Op papier aan de klant gegeven"). `Invoice::undelivered()` is the one definition; the list filter "Nog niet verstuurd" (`status=niet_verstuurd`, also in the address of the screen) uses it.
+- An invoice that was mailed or handed over late gets its first reminder at the earliest three days later.
+- "Geen herinnering tot" (`no_reminder_until`, at most a year ahead) moves the start of the reminders of one invoice. Both go through `PUT /api/invoices/{id}/follow-up` (right `facturen.bewerken`, audit `factuur_opvolging`).
+- "Betaald op …" in the selection bar marks every selected open invoice as paid on one date, one request per invoice, and reports what was skipped.
+- A deposit invoice that goes along with an order confirmation counts as mailed once that mail is sent.

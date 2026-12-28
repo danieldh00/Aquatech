@@ -85,6 +85,14 @@ describe('KlantView', () => {
     expect(wrapper.text()).not.toContain('De klant vroeg een zakelijk account aan.')
   })
 
+  it('sends a rejection as a rejection (TAK-0547)', async () => {
+    const asked = { ...noLogin, business_requested: true, company_name: 'Tuin BV', kvk_number: '12345678' }
+    const { wrapper, fetchSpy } = await mountWith({ [`GET ${base()}`]: [200, card(asked)], [`PUT ${base()}`]: [200, card({ ...asked, business_requested: false })] })
+    await button(wrapper, 'Afwijzen').trigger('click')
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toMatchObject({ business_decision: 'reject' })
+  })
+
   it('invites a customer and shows the answer of the server', async () => {
     const { wrapper, calls } = await mountWith({
       [`GET ${base()}`]: [200, card(noLogin)],

@@ -210,6 +210,14 @@ final class BackupHost
         ];
     }
 
+    /** The fingerprint of the master key on the server (12 hex characters, servertaak 0009), or '' when it is not reported. */
+    public function masterKeyFingerprint(): string
+    {
+        $fingerprint = ($this->read($this->status(), 'back-ups.json') ?? [])['master_key'] ?? '';
+
+        return is_string($fingerprint) && preg_match('/^[0-9a-f]{12}$/', $fingerprint) === 1 ? $fingerprint : '';
+    }
+
     /**
      * The WAL archive of a stack with its own database (wal.json of servertaak 0021, ADR 0165), or null on a host
      * without it (apps01: `sharedServerArchive`).

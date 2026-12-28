@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\Pdf\InvoicePdf;
+use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Mail\ForSalesKind;
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
@@ -14,6 +15,8 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\SentMessage;
+use Throwable;
 
 /**
  * Confirmation of a webshop order (ADR 0048) with the text of the old shop (OrderConfirmationText): the lines, totals,
@@ -48,6 +51,26 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
         public readonly array $depositInvoiceIds = [],
     ) {
         $this->afterCommit();
+    }
+
+    /**
+     * The confirmation really left: an earlier failure is settled, and the customer has the attached deposit invoices.
+     */
+    public function send($mailer): ?SentMessage
+    {
+        $sent = parent::send($mailer);
+        WebOrder::query()->where('number', $this->number)->whereNotNull('mail_error')->update(['mail_error' => null]);
+        if ($this->depositInvoiceIds !== []) {
+            app(QuoteInvoices::class)->markMailed($this->depositInvoiceIds, implode(', ', array_filter(array_column($this->to, 'address'), is_string(...))));
+        }
+
+        return $sent;
+    }
+
+    /** The queue gave up: the order says so, for the open tasks (Melding: TAK-0540). */
+    public function failed(?Throwable $error): void
+    {
+        WebOrder::query()->where('number', $this->number)->update(['mail_error' => 'De orderbevestiging kon niet worden verstuurd.']);
     }
 
     public function envelope(): Envelope

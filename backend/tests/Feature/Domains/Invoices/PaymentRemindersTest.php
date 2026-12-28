@@ -169,6 +169,71 @@ final class PaymentRemindersTest extends TestCase
             && str_contains($mail->text, 'You can also pay this invoice online right away: https://aquatech.test/api/public/invoices/'));
     }
 
+    public function test_an_invoice_that_never_reached_the_customer_is_not_reminded(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        Invoice::query()->whereKey($id)->update(['sent_at' => null]);
+        $day = CarbonImmutable::parse('2026-05-25');
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($day));
+        $this->getJson('/api/invoices?status=niet_verstuurd')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.open_cents', 12100);
+
+        // Given on paper: it counts as received, and the reminder follows by mail.
+        $this->travelTo($day);
+        $this->putJson("/api/invoices/{$id}/follow-up", ['handed_over' => true])->assertOk()->assertJsonPath('handed_over_at', '2026-05-25T00:00:00Z');
+        $this->getJson('/api/invoices?status=niet_verstuurd')->assertOk()->assertJsonPath('total', 0);
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($day->addDays(2)), 'not right after it was handed over');
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round($day->addDays(3)));
+
+        $this->putJson("/api/invoices/{$id}/follow-up", ['handed_over' => false])->assertOk()->assertJsonPath('handed_over_at', null);
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($day->addDays(20)));
+    }
+
+    public function test_an_invoice_mailed_after_its_due_date_is_not_reminded_the_same_day(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        Invoice::query()->whereKey($id)->update(['sent_at' => '2026-05-25 08:00:00+00']);
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-25')));
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-27')));
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-29')));
+    }
+
+    public function test_a_paused_invoice_waits_and_counts_from_the_agreed_day(): void
+    {
+        $paused = $this->finalInvoice('2026-05-01');
+        $this->travelTo('2026-05-10 09:00:00');
+        $this->putJson("/api/invoices/{$paused}/follow-up", ['no_reminder_until' => '2026-06-10'])->assertOk()->assertJsonPath('no_reminder_until', '2026-06-10')->assertJsonPath('handed_over_at', null);
+        $other = $this->finalInvoice('2026-05-01');
+
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-22')), 'only the other invoice');
+        $this->assertSame([$other], InvoiceReminder::query()->pluck('invoice_id')->all());
+        Invoice::query()->whereKey($other)->update(['status' => Invoice::PAID]);
+
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-06-16')));
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-06-17')));
+        $this->assertSame('herinnering', InvoiceReminder::query()->where('invoice_id', $paused)->value('step_key'), 'not straight to the dunning letter');
+
+        $this->putJson("/api/invoices/{$paused}/follow-up", ['no_reminder_until' => null])->assertOk()->assertJsonPath('no_reminder_until', null);
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-06-25')));
+    }
+
+    public function test_the_follow_up_checks_rights_input_and_state(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        $url = "/api/invoices/{$id}/follow-up";
+        $this->putJson($url, [])->assertUnprocessable()->assertJsonValidationErrors('handed_over');
+        $this->putJson($url, ['no_reminder_until' => '31-12-2026'])->assertUnprocessable()->assertJsonValidationErrors('no_reminder_until');
+        $this->putJson($url, ['no_reminder_until' => now()->addYears(2)->toDateString()])->assertUnprocessable()->assertJsonValidationErrors('no_reminder_until');
+        $this->putJson('/api/invoices/0193a1c2-7d4e-7f00-8a00-000000000000/follow-up', ['handed_over' => true])->assertNotFound();
+
+        $this->postJson("/api/invoices/{$id}/paid", ['paid' => true])->assertOk();
+        $this->putJson($url, ['handed_over' => true])->assertConflict()->assertJsonPath('code', 'nothing_to_remind');
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->putJson($url, ['handed_over' => true])->assertForbidden();
+        $this->app->make('auth')->forgetGuards();
+        $this->putJson($url, ['handed_over' => true])->assertUnauthorized();
+    }
+
     /**
      * @return array{sent: int, skipped: int}
      */
@@ -194,6 +259,8 @@ final class PaymentRemindersTest extends TestCase
         ])->assertCreated()->json('id');
         $this->assertIsString($id);
         $this->postJson('/api/invoices/'.$id.'/finalize')->assertOk();
+        // The customer has it: without that no invoice is reminded (Melding: TAK-0540).
+        Invoice::query()->whereKey($id)->update(['sent_at' => $date.' 10:00:00+00']);
 
         return $id;
     }

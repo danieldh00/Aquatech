@@ -16,6 +16,8 @@
 #              --instellen <https://host>  the production address; then paste the token from Beheer > Systeem >
 #                                          Back-ups > Hersteltest (Ctrl-D)
 #              --sleutel-zetten            paste the master key from the vault (Ctrl-D); the same key as on the VPS
+#              --app-sleutel-zetten        paste the app_key from the vault (Ctrl-D): the dump test then also proves that this
+#                                          copy opens the encrypted settings (Melding: TAK-0539)
 #              --installeren               weekly timer hub-hersteltest-proxmox.timer (Sunday 05:30) and one run
 #              --nu                        one run now (both tests)
 #              --diagnose                  read only: settings present, timer, last log lines
@@ -27,7 +29,7 @@
 # Duur:      minutes (download + restore + migrate; the replay depends on the WAL of the week).
 # Idempotent: yes; every run starts from scratch and cleans up.
 # Terugdraaien: `systemctl disable --now hub-hersteltest-proxmox.timer`, remove its units and /etc/aquatech-hersteltest
-#            (holds the token and the master key) and /var/lib/aquatech-hersteltest.
+#            (holds the token, the master key and the app key) and /var/lib/aquatech-hersteltest.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
@@ -45,13 +47,14 @@ API_WAIT_MAX_SEC="${API_WAIT_MAX_SEC:-90}"
 REPLAY_WAIT_SEC="${REPLAY_WAIT_SEC:-1800}"
 CURL_MAX_SEC="${CURL_MAX_SEC:-3600}"
 MODE="${1:-}"
-[[ "$MODE" =~ ^(--instellen|--sleutel-zetten|--installeren|--nu|--diagnose)$ ]] || die "geef --instellen <url>, --sleutel-zetten, --installeren, --nu of --diagnose"
+[[ "$MODE" =~ ^(--instellen|--sleutel-zetten|--app-sleutel-zetten|--installeren|--nu|--diagnose)$ ]] || die "geef --instellen <url>, --sleutel-zetten, --app-sleutel-zetten, --installeren, --nu of --diagnose"
 [ "$(id -u)" = 0 ] || die "draai als root"
 [ ! -d /opt/aquatech-hub ] || die "dit lijkt een productieserver; deze taak hoort op de Proxmox-VM"
 
 # back-up-lib.sh for decrypt_file, check_mac, json_text, write_status; its stack paths point at the work directory.
 STACK=hersteltest STACK_DIR="$WORK_ROOT"
 KEY_FILE="$CONFIG_DIR/master-key"
+APP_KEY_FILE="$CONFIG_DIR/app-key"
 source "$HERE/back-up-lib.sh"
 PG_IMAGE="${PG_IMAGE:-$(grep -o 'image: [^ ]*postgres:17[^ ]*' "$HERE/../compose.db.yaml" 2>/dev/null | head -n1 | cut -d' ' -f2)}"
 
@@ -188,8 +191,25 @@ verified() { # <file>
   [ "$rc" = 0 ]
 }
 
+# Opens the known value in the restored database (KeyProof in the app) with the app key from the vault, in the image that
+# just ran the migrations. Sets KEY_PROOF: open, dicht (another key), ontbreekt (a backup or version without the value) or
+# geen-sleutel (none set here). The key goes in through a file, never on a command line.
+key_proof() { # <work>
+  KEY_PROOF=geen-sleutel
+  [ -s "$APP_KEY_FILE" ] || return 0
+  ( umask 077; printf 'APP_KEY=%s\n' "$(tr -d '[:space:]' <"$APP_KEY_FILE")" >"$1/sleutel.env" )
+  KEY_PROOF="$(timeout -k 30 120 docker run --rm --init --name "$MIGRATE" --network "$NETWORK" --memory 512m --read-only --tmpfs /tmp \
+    --tmpfs /var/www/html/bootstrap/cache:uid=82,gid=82 --tmpfs /var/www/html/storage:uid=82,gid=82 --cap-drop ALL \
+    --security-opt no-new-privileges:true --env-file "$1/sleutel.env" -e APP_ENV=production -e LOG_CHANNEL=stderr -e DB_CONNECTION=pgsql \
+    -e DB_HOST=db -e DB_PORT=5432 -e DB_DATABASE=aquatech -e DB_SCHEMA=hub -e DB_SSLMODE=disable -e DB_USERNAME=app_migrate \
+    -e DB_PASSWORD=wegwerp -e CACHE_STORE=array -e QUEUE_CONNECTION=sync \
+    "$RUN_IMAGE" php artisan back-ups:sleutelproef --controleren 2>/dev/null | tr -d '\r' | grep -xE 'open|dicht|ontbreekt' | tail -n1)" || true
+  rm -f "$1/sleutel.env"
+  KEY_PROOF="${KEY_PROOF:-ontbreekt}"
+}
+
 dump_test() {
-  local work rc=0 output
+  local work rc=0 output note=""
   work="$(mktemp -d "$WORK_ROOT/dump-XXXXXX")"
   begin_run dump
   step_begin ophalen
@@ -251,17 +271,27 @@ SQL
   fi
   step_done migreren true; check "Migraties van de productieversie" true
   check "Tabellen aanwezig ($TABLES_BACKUP)" "$( (( TABLES_BACKUP > 0 )) && echo true || echo false)"
+  key_proof "$work"
   cleanup_containers; rm -rf "$work"
   if (( TABLES_BACKUP == 0 )); then finish_run mislukt "De teruggezette dump heeft geen tabellen."; return 1; fi
+  case "$KEY_PROOF" in
+    open) check "Versleutelde instellingen te openen met de app-sleutel uit de kluis" true ;;
+    dicht)
+      check "Versleutelde instellingen te openen met de app-sleutel uit de kluis" false
+      finish_run mislukt "De dump is teruggezet, maar de app-sleutel uit de kluis (vingerafdruk $(app_key_fingerprint "$APP_KEY_FILE")) opent de versleutelde instellingen niet. Vergelijk hem met de vingerafdruk in Beheer > Systeem > Back-ups."
+      return 1 ;;
+    geen-sleutel) note=" De app-sleutel is niet getest: zet hem met 0022 --app-sleutel-zetten." ;;
+    *) note=" De app-sleutel is niet getest: deze back-up heeft nog geen proefwaarde." ;;
+  esac
   if (( TABLES_BACKUP != TABLES_PROD || MIGRATIONS_BACKUP != MIGRATIONS_PROD )); then
-    finish_run waarschuwing "Teruggezet en gemigreerd, maar anders dan productie: $TABLES_BACKUP/$TABLES_PROD tabellen, $MIGRATIONS_BACKUP/$MIGRATIONS_PROD migraties (een release na de dump verklaart dat)."
+    finish_run waarschuwing "Teruggezet en gemigreerd, maar anders dan productie: $TABLES_BACKUP/$TABLES_PROD tabellen, $MIGRATIONS_BACKUP/$MIGRATIONS_PROD migraties (een release na de dump verklaart dat).$note"
     return 0
   fi
-  finish_run geslaagd "Dump $BACKUP_NAME teruggezet en gemigreerd: $TABLES_BACKUP tabellen, $MIGRATIONS_BACKUP migraties, gelijk aan productie."
+  finish_run geslaagd "Dump $BACKUP_NAME teruggezet en gemigreerd: $TABLES_BACKUP tabellen, $MIGRATIONS_BACKUP migraties, gelijk aan productie.$note"
 }
 
 replay_test() {
-  local work rc=0 name last="" count=0 deadline recovering
+  local work rc=0 name last="" count=0
   work="$(mktemp -d "$WORK_ROOT/replay-XXXXXX")"
   begin_run keten
   step_begin ophalen
@@ -299,33 +329,23 @@ replay_test() {
   fi
   step_done controleren true; check "HMAC en ontsleutelen" true
   step_begin terugspelen
-  # Recovery from the archive: every WAL file in /wal, to the end, then promote. No archiving in the copy.
+  # The same replay as the emergency restore (0009 --noodherstel-wal), from back-up-lib.sh.
   : >"$work/pgdata/recovery.signal"
-  printf "\nrestore_command = 'cp /wal/%%f %%p'\nrecovery_target_action = 'promote'\narchive_mode = off\nsummarize_wal = off\n" >>"$work/pgdata/postgresql.auto.conf"
+  printf '\n%s\n' "$WAL_REPLAY_SETTINGS" >>"$work/pgdata/postgresql.auto.conf"
   docker network create --internal "$NETWORK" >/dev/null 2>&1 || rc=1
   docker run --rm --network none -v "$work/pgdata:/d" -v "$work/wal:/w" "$PG_IMAGE" sh -c 'chown -R postgres:postgres /d /w && chmod 700 /d' >/dev/null 2>&1 || rc=1
   [ "$rc" = 0 ] && docker run -d --name "$DB" --network "$NETWORK" --memory 768m -v "$work/pgdata:/var/lib/postgresql/data" \
     -v "$work/wal:/wal:ro" "$PG_IMAGE" postgres -c shared_buffers=64MB >/dev/null 2>&1 || rc=1
-  recovering=t
-  if [ "$rc" = 0 ]; then
-    deadline=$(( $(date +%s) + REPLAY_WAIT_SEC ))
-    while (( $(date +%s) <= deadline )); do
-      recovering="$(docker exec "$DB" psql -U postgres -X -A -t -c 'SELECT pg_is_in_recovery()' 2>/dev/null | head -n1)"
-      [ "$recovering" = f ] && break
-      docker inspect -f '{{.State.Running}}' "$DB" 2>/dev/null | grep -q true || break
-      sleep "${READY_POLL_SEC:-2}"
-    done
-  fi
-  if [ "$recovering" != f ]; then
+  REPLAY_ERROR=""
+  if [ "$rc" != 0 ] || ! wait_wal_replay "$DB" "$REPLAY_WAIT_SEC"; then
     step_done terugspelen false; check "Terugspelen afgerond" false
-    finish_run mislukt "PostgreSQL rondde het terugspelen niet af: $(docker logs "$DB" 2>&1 | grep -E 'FATAL|PANIC|ERROR' | tail -n1 | head -c 200)"
+    finish_run mislukt "PostgreSQL rondde het terugspelen niet af: ${REPLAY_ERROR:-de container startte niet}"
     cleanup_containers; rm -rf "$work"; return 1
   fi
   step_done terugspelen true; check "Terugspelen afgerond" true
   if [ -n "$last" ] && [[ "$last" =~ ^wal-[0-9A-F]{24}\.gz\.enc$ ]]; then
     last="${last#wal-}"; last="${last%.gz.enc}"
-    # `grep -c` reads the log to the end; with `grep -q` docker can get SIGPIPE, which pipefail reports as "not found".
-    if docker logs "$DB" 2>&1 | grep -c "restored log file \"$last\"" >/dev/null; then check "Laatste WAL-bestand teruggespeeld" true; else check "Laatste WAL-bestand teruggespeeld" false; rc=1; fi
+    if wal_replayed "$DB" "$last"; then check "Laatste WAL-bestand teruggespeeld" true; else check "Laatste WAL-bestand teruggespeeld" false; rc=1; fi
   fi
   count_backup
   check "Tabellen aanwezig ($TABLES_BACKUP)" "$( (( TABLES_BACKUP > 0 )) && echo true || echo false)"
@@ -360,12 +380,17 @@ case "$MODE" in
     ;;
   --sleutel-zetten)
     read_secret "$KEY_FILE" 32 "de hoofdsleutel uit de wachtwoordkluis"
-    log "hoofdsleutel opgeslagen (vingerafdruk $(sha256sum "$KEY_FILE" | cut -c1-12)); dezelfde als op de VPS (0021 --diagnose)"
+    log "hoofdsleutel opgeslagen (vingerafdruk $(key_fingerprint)); dezelfde als op de VPS (0021 --diagnose)"
+    ;;
+  --app-sleutel-zetten)
+    read_secret "$APP_KEY_FILE" 40 "de app-sleutel (app_key) uit de wachtwoordkluis"
+    log "app-sleutel opgeslagen (vingerafdruk $(app_key_fingerprint "$APP_KEY_FILE")); vergelijk hem met Beheer > Systeem > Back-ups"
     ;;
   --diagnose)
     echo "  adres: $(head -n1 "$CONFIG_DIR/url" 2>/dev/null || echo ONTBREEKT)"
     echo "  token: $([ -s "$CONFIG_DIR/token" ] && echo aanwezig || echo ONTBREEKT)"
-    echo "  hoofdsleutel: $([ -s "$KEY_FILE" ] && echo "aanwezig ($(sha256sum "$KEY_FILE" | cut -c1-12))" || echo ONTBREEKT)"
+    echo "  hoofdsleutel: $([ -s "$KEY_FILE" ] && echo "aanwezig ($(key_fingerprint))" || echo ONTBREEKT)"
+    echo "  app-sleutel: $([ -s "$APP_KEY_FILE" ] && echo "aanwezig ($(app_key_fingerprint "$APP_KEY_FILE"))" || echo "ONTBREEKT (--app-sleutel-zetten; zonder wordt hij niet getest)")"
     echo "  timer: $(systemctl is-active hub-hersteltest-proxmox.timer 2>/dev/null || true)"
     echo "  images: postgres $PG_IMAGE, app ${APP_IMAGE:-$APP_IMAGE_REPO (versie van productie, anders master)}"
     echo "  cosign: $(command -v cosign >/dev/null 2>&1 && echo aanwezig || echo "ONTBREEKT (--installeren zet het neer)")"

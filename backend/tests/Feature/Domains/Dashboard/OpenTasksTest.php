@@ -55,27 +55,29 @@ final class OpenTasksTest extends TestCase
         $this->getJson('/api/tasks')->assertOk()->assertJsonPath('tasks.0.items.0.meta', fn (mixed $meta): bool => is_string($meta) && str_starts_with($meta, '23 dec 2026 · € '));
     }
 
-    public function test_an_unsent_deposit_invoice_is_a_task_until_it_is_sent(): void
+    public function test_an_unsent_invoice_is_a_task_until_the_customer_has_it(): void
     {
-        // Melding: TAK-0129. The old dashboard showed "Aanbetalingsfacturen versturen".
+        // Melding: TAK-0129 (deposit invoices) and TAK-0540 (every invoice).
         $this->actingAs(User::factory()->admin()->create());
         app(Modules::class)->update(['facturen' => true]);
         $tenantId = app(Tenancy::class)->id();
-        $unsent = $this->depositInvoice($tenantId, 'F2026-0001', ['send_error' => 'Geen e-mailadres']);
+        $unsent = $this->depositInvoice($tenantId, 'F2026-0001', []);
         $this->depositInvoice($tenantId, 'F2026-0002', ['sent_at' => now()]);
-        $this->depositInvoice($tenantId, 'F2026-0003', ['paid_at' => now()]);
+        $this->depositInvoice($tenantId, 'F2026-0003', ['paid_at' => now(), 'status' => 'betaald']);
         $this->depositInvoice($tenantId, 'F2026-0004', ['deposit' => null]);
+        $this->depositInvoice($tenantId, 'F2026-0005', ['handed_over_at' => now()]);
+        $this->depositInvoice($tenantId, 'F2026-0006', ['send_error' => 'Geen e-mailadres']);
         $other = (string) Str::uuid();
         DB::table('tenants')->insert(['id' => $other, 'name' => 'Andere', 'created_at' => now(), 'updated_at' => now()]);
         $this->depositInvoice($other, 'F2026-0001', []);
 
-        $response = $this->getJson('/api/tasks')->assertOk()->assertJsonPath('tasks.0.key', 'aanbetaling-versturen')
-            ->assertJsonPath('tasks.0.title', 'Aanbetalingsfacturen versturen')->assertJsonPath('tasks.0.count', 1)
-            ->assertJsonPath('tasks.0.items.0.label', 'F2026-0001 · Jan Tuin')->assertJsonPath('tasks.0.items.0.meta', 'Geen e-mailadres');
-        $this->assertSame('/facturen/'.$unsent, $response->json('tasks.0.items.0.route'));
+        $response = $this->getJson('/api/tasks')->assertOk()->assertJsonPath('tasks.0.key', 'mail-factuur')->assertJsonPath('tasks.0.count', 1)
+            ->assertJsonPath('tasks.1.key', 'facturen-versturen')->assertJsonPath('tasks.1.title', 'Facturen versturen')->assertJsonPath('tasks.1.count', 2)
+            ->assertJsonPath('tasks.1.route', '/facturen?status=niet_verstuurd')->assertJsonPath('tasks.1.items.0.meta', 'Nog niet naar de klant gestuurd');
+        $this->assertContains('/facturen/'.$unsent, (array) $response->json('tasks.1.items.*.route'));
 
         $this->actingAs(User::factory()->withRole('installateur')->create());
-        $this->assertNotContains('aanbetaling-versturen', $this->taskKeys());
+        $this->assertNotContains('facturen-versturen', $this->taskKeys());
     }
 
     /** @param  array<string, mixed>  $extra */
@@ -84,7 +86,7 @@ final class OpenTasksTest extends TestCase
         $id = (string) Str::uuid();
         DB::table('invoices')->insert([
             'id' => $id, 'tenant_id' => $tenantId, 'number' => $number, 'status' => 'definitief', 'kind' => 'factuur',
-            'invoice_date' => now()->toDateString(), 'due_date' => now()->addDays(14)->toDateString(), 'customer' => '{}', 'customer_name' => 'Jan Tuin',
+            'invoice_date' => now()->toDateString(), 'due_date' => now()->addDays(14)->toDateString(), 'customer' => '{}', 'customer_name' => 'Jan Tuin', 'total_cents' => 12100,
             'vat_breakdown' => '[]', 'deposit' => '{"quote_number":"O2026-0001"}', 'finalized_at' => now(), 'created_at' => now(), 'updated_at' => now(), ...$extra,
         ]);
 

@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -36,6 +36,7 @@ const final = {
   paid_at: null,
   credited_at: null,
   sent_at: null,
+  handed_over_at: null,
   exported_at: null,
   created_at: '2026-12-01T09:00:00Z',
   payment_days: 14,
@@ -59,6 +60,7 @@ const final = {
   paid_via: null,
   sent_to: null,
   send_error: null,
+  no_reminder_until: null,
   credit_of_number: null,
   credits: [],
   lines: [
@@ -68,7 +70,7 @@ const final = {
     },
   ],
 }
-const listRow = { ...final, reminder: null, visma: null }
+const listRow = { ...final, open_cents: 12100, reminder: null, visma: null }
 const stats = { open_cents: 12100, open_count: 1, overdue_cents: 0, overdue_count: 0, month_excl_cents: 10000, draft_count: 0 }
 const draft = { ...final, number: null, status: 'concept', status_label: 'Concept' }
 const preview = { subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, vat: final.vat }
@@ -92,6 +94,8 @@ async function router(path: string): Promise<Router> {
 }
 
 describe('Facturen', () => {
+  // A view left open sends its delayed preview into the next test.
+  enableAutoUnmount(afterEach)
   let restoreDialog: () => void
 
   beforeEach(async () => {
@@ -171,8 +175,9 @@ describe('Facturen', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === 'Definitief maken')?.trigger('click')
     await flushPromises()
-    expect(calls).toContain(`PUT /api/invoices/${ID}`)
-    expect(calls).toContain(`POST /api/invoices/${ID}/finalize`)
+    // First saved with the change, then made final.
+    expect(calls.sent(`PUT /api/invoices/${ID}`)).toMatchObject({ lines: [{ description: 'Sproeier groot' }] })
+    expect(calls.indexOf(`POST /api/invoices/${ID}/finalize`)).toBeGreaterThan(calls.indexOf(`PUT /api/invoices/${ID}`))
     expect(wrapper.text()).toContain('Factuur F2026-0001 is definitief.')
   })
 
@@ -230,6 +235,15 @@ describe('Facturen', () => {
     await press(choice)
     expect(bodies[0]).toMatchObject({ invoice_date: invoiceDay, due_date: due })
     expect(calls).toContain(`POST /api/invoices/${ID}/finalize`)
+  })
+
+  it('does not make an invoice final when saving it is refused (TAK-0547)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T10:00:00Z') })
+    const { wrapper, calls, press } = await openDraft({ [`PUT /api/invoices/${ID}`]: [422, { message: 'x', errors: { invoice_date: ['Kies een datum.'] } }], [`POST /api/invoices/${ID}/finalize`]: [200, final] })
+    await press('Definitief maken')
+    expect(calls).toContain(`PUT /api/invoices/${ID}`)
+    expect(calls).not.toContain(`POST /api/invoices/${ID}/finalize`)
+    expect(wrapper.text()).toContain('Kies een datum.')
   })
 
   it('keeps the phone number of the customer when saving', async () => {
@@ -469,6 +483,71 @@ describe('Facturen', () => {
       expect(wrapper.text().includes('Versturen per e-mail')).toBe(shown)
       wrapper.unmount()
     }
+  })
+
+  it('opens with the filter of the address, for the task of unsent invoices', async () => {
+    const calls = stubFetch({ [`GET ${invoicesPath({ status: 'niet_verstuurd' })}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }] })
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen?status=niet_verstuurd')] } })
+    await flushPromises()
+    expect(calls.filter((call) => call.startsWith('GET'))).toEqual([`GET ${invoicesPath({ status: 'niet_verstuurd' })}`])
+    expect(wrapper.get('select').element.value).toBe('niet_verstuurd')
+  })
+
+  it('takes over the filter of the address when the list is already open', async () => {
+    const calls = stubFetch({
+      [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }],
+      [`GET ${invoicesPath({ status: 'niet_verstuurd' })}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }],
+    })
+    const routes = await router('/facturen')
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [routes] } })
+    await flushPromises()
+    await routes.push('/facturen?status=niet_verstuurd')
+    await flushPromises()
+    expect(calls).toContain(`GET ${invoicesPath({ status: 'niet_verstuurd' })}`)
+    expect(wrapper.get('select').element.value).toBe('niet_verstuurd')
+  })
+
+  it('marks the open invoices of the selection as paid on one date and reports what was skipped', async () => {
+    const second = '0193a1c2-7d4e-7f00-8a00-0000000a0002'
+    const credit = '0193a1c2-7d4e-7f00-8a00-0000000a0003'
+    const rows = [listRow, { ...listRow, id: second, number: 'F2026-0002', open_cents: 5000, handed_over_at: '2026-12-02T09:00:00Z' }, { ...listRow, id: credit, number: 'C2026-0001', kind: 'credit', open_cents: 0 }]
+    const calls = stubFetch({
+      [`GET ${invoicesPath()}`]: [200, { data: rows, total: 3, page: 1, per_page: 50, open_cents: 17100, stats }],
+      [`POST /api/invoices/${ID}/paid`]: [200, final],
+      [`POST /api/invoices/${second}/paid`]: [409, { message: 'Deze factuur is al betaald.' }],
+    })
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen')] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Op papier')
+    await wrapper.get('thead input[type="checkbox"]').setValue(true)
+    // The invoice on paper is not offered for the bulk mail.
+    expect(wrapper.text()).toContain('Versturen per e-mail (2)')
+    await wrapper.findAll('button').find((button) => button.text() === 'Betaald op … (2)')?.trigger('click')
+    const dialog = wrapper.get('dialog[aria-label="Facturen op betaald zetten"]')
+    expect(dialog.text()).toContain('171,00')
+    expect(dialog.text()).toContain('worden overgeslagen')
+    await dialog.findAll('button').find((button) => button.text() === 'Op betaald zetten')?.trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call.startsWith('POST'))).toEqual([`POST /api/invoices/${ID}/paid`, `POST /api/invoices/${second}/paid`])
+    expect(wrapper.text()).toContain('1 factuur op betaald gezet; overgeslagen: F2026-0002:')
+  })
+
+  it('records that an invoice was given on paper and pauses its reminders', async () => {
+    const calls = stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, final],
+      [`PUT /api/invoices/${ID}/follow-up`]: [200, { ...final, handed_over_at: '2026-12-02T09:00:00Z', no_reminder_until: '2027-01-15' }],
+    })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('de klant krijgt geen herinneringen')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Vastleggen')
+    expect(save?.attributes('disabled')).toBeDefined()
+    await wrapper.get('input[name="handed_over"]').setValue(true)
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/invoices/${ID}/follow-up`)
+    expect(wrapper.text()).toContain('Vastgelegd.')
+    expect(wrapper.text()).not.toContain('de klant krijgt geen herinneringen')
+    expect(wrapper.findAll<HTMLInputElement>('input[type="date"]').map((input) => input.element.value)).toContain('2027-01-15')
   })
 
   it('marks only the invoices of the downloaded file as exported', async () => {

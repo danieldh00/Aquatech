@@ -50,6 +50,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $viewed_at
  * @property CarbonImmutable|null $sent_at
  * @property string|null $sent_to
+ * @property string|null $mail_error why the last appointment mail never left
  * @property list<array<array-key, mixed>> $appointment
  * @property CarbonImmutable|null $completed_at
  * @property CarbonImmutable|null $archived_at

@@ -8,8 +8,6 @@ use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
@@ -28,6 +26,7 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\FakePayments;
 use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
@@ -44,33 +43,14 @@ final class ShopOrderNativePageTest extends TestCase
     private const string CODE = 'SPR-1';
 
     /** How often the fake payment provider was asked. */
-    private static int $fetches = 0;
+    private FakePayments $payments;
 
     protected function setUp(): void
     {
         parent::setUp();
-        self::$fetches = 0;
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
-        $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
-        {
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                return new ProviderPayment('tr_1', 'open', $order->total_incl_cents, 'https://www.mollie.com/checkout/1', $order->id);
-            }
-
-            public function fetch(string $providerId): ?ProviderPayment
-            {
-                ShopOrderNativePageTest::countFetch();
-
-                return null;
-            }
-        });
+        $this->payments = FakePayments::use();
         config(['inertia.ssr.url' => 'http://ssr.test:13714', 'inertia.ssr.ensure_bundle_exists' => false, 'inertia.ssr.enabled' => true]);
         Mail::fake();
         $this->fakePdok();
@@ -277,12 +257,6 @@ final class ShopOrderNativePageTest extends TestCase
         $this->assertNull($page['accountOffer']);
     }
 
-    /** Counts one lookup at the fake payment provider. */
-    public static function countFetch(): void
-    {
-        self::$fetches++;
-    }
-
     public function test_reloading_an_open_online_order_asks_the_provider_at_most_once_in_a_few_seconds(): void
     {
         [$id, $token] = $this->guestOrder();
@@ -293,10 +267,10 @@ final class ShopOrderNativePageTest extends TestCase
 
         $this->send('GET', "/bestelling/{$id}/", $cookie)->assertOk();
         $this->send('GET', "/bestelling/{$id}/", $cookie)->assertOk();
-        $this->assertSame(1, self::$fetches);
+        $this->assertSame(1, $this->payments->asked);
 
         $this->travel(6)->seconds();
         $this->send('GET', "/bestelling/{$id}/", $cookie)->assertOk();
-        $this->assertSame(2, self::$fetches);
+        $this->assertSame(2, $this->payments->asked);
     }
 }

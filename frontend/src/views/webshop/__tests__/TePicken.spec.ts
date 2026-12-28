@@ -44,6 +44,7 @@ describe('Te picken packing slips', () => {
   it('selects the ready orders, makes one PDF and marks them printed', async () => {
     const calls = stubFetch({
       'GET /api/orderpick/orders': [200, { data: [item(READY, 'WEB-1'), item(WAITING, 'WEB-2', { waiting_for_stock: true, ready_pieces: 0 }), item(DROPSHIP, 'WEB-3', { dropshipping: true })], truncated: false }],
+      'POST /api/orderpick/packing-slips': [200, 'PDF'],
     })
     const wrapper = mount(TePickenView, { attachTo: document.body, global: { plugins: [await router()] } })
     await flushPromises()
@@ -55,5 +56,12 @@ describe('Te picken packing slips', () => {
     expect((boxes[0]?.element as HTMLInputElement).checked).toBe(true)
     expect(wrapper.text()).toContain('Afdrukken (1)')
     expect(calls).not.toContain('POST /api/orderpick/packing-slips')
+    expect(wrapper.text()).not.toContain('Pakbon afgedrukt')
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Afdrukken (1)')?.trigger('click')
+    await flushPromises()
+    expect(calls.sent('POST /api/orderpick/packing-slips')).toEqual({ ids: [READY] })
+    expect(wrapper.get('a[download]').text()).toBe('Pakbonnen openen')
+    expect(wrapper.findAll('tbody tr').map((row) => row.text().includes('Pakbon afgedrukt'))).toEqual([true, false, false])
   })
 })

@@ -4,9 +4,11 @@ namespace App\Domains\Invoices;
 
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * An invoice or credit note (ADR 0050). A draft can be changed and deleted; a final invoice has its number and never
@@ -61,6 +63,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $sent_at
  * @property string|null $sent_to
  * @property string|null $send_error
+ * @property CarbonImmutable|null $handed_over_at given to the customer on paper, so it counts as received without a mail
+ * @property CarbonImmutable|null $no_reminder_until no payment reminder before this day; the days of the steps count from it
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -94,13 +98,13 @@ final class Invoice extends Model
         'customer', 'customer_name', 'intro', 'notes', 'prices_incl', 'vat_reverse_charge', 'discount_type', 'discount_bp',
         'discount_cents', 'discount_note', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'deposit', 'stock_booked', 'paid_via', 'finalized_at', 'paid_at', 'credited_at', 'exported_at', 'sent_at',
-        'sent_to', 'send_error', 'created_by', 'created_at', 'updated_at',
+        'sent_to', 'send_error', 'handed_over_at', 'no_reminder_until', 'created_by', 'created_at', 'updated_at',
     ];
 
     /** The columns of the invoice list. */
     public const array LIST_COLUMNS = [
         'id', 'number', 'status', 'kind', 'credit_of_id', 'customer_id', 'debtor_id', 'source', 'invoice_date', 'due_date', 'customer_name',
-        'reference', 'excl_cents', 'vat_cents', 'total_cents', 'paid_at', 'credited_at', 'sent_at', 'exported_at', 'send_error', 'created_at',
+        'reference', 'excl_cents', 'vat_cents', 'total_cents', 'paid_at', 'credited_at', 'sent_at', 'exported_at', 'send_error', 'handed_over_at', 'created_at',
     ];
 
     /**
@@ -159,6 +163,8 @@ final class Invoice extends Model
             'credited_at' => 'immutable_datetime',
             'exported_at' => 'immutable_datetime',
             'sent_at' => 'immutable_datetime',
+            'handed_over_at' => 'immutable_datetime',
+            'no_reminder_until' => 'immutable_date',
             'archived_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
@@ -177,6 +183,27 @@ final class Invoice extends Model
     public function vatRateOf(InvoiceLine $line): int
     {
         return $this->vat_reverse_charge ? 0 : $line->vat_rate;
+    }
+
+    /**
+     * Whether the customer has the invoice: mailed, handed over on paper, or taken over from the former bookkeeping.
+     */
+    public const string DELIVERED = "(invoices.sent_at IS NOT NULL OR invoices.handed_over_at IS NOT NULL OR invoices.source = 'import')";
+
+    /**
+     * Final invoices with an amount to pay that never reached the customer (Melding: TAK-0540): the filter "Nog niet
+     * verstuurd" and the open task.
+     *
+     * @template TQuery of Builder<self>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function undelivered(Builder|QueryBuilder $query): Builder|QueryBuilder
+    {
+        $query->where('status', self::FINAL)->where('kind', self::INVOICE)->whereNull('credited_at')->whereRaw(OpenAmount::SQL.' > 0')->whereRaw('NOT '.self::DELIVERED);
+
+        return $query;
     }
 
     public function isDraft(): bool
