@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { h } from 'vue'
 
 import UiDialog from '../UiDialog.vue'
 
@@ -45,6 +46,20 @@ describe('UiDialog', () => {
     expect(wrapper.get('dialog').attributes('aria-label')).toBe('Weet je het zeker?')
     expect(wrapper.text()).toContain('Tekst')
     expect(wrapper.get('.ui-dialog__actions button').text()).toBe('Ja')
+  })
+
+  it('opens after its new content is there, so the focus never lands on a button that goes away', async () => {
+    const seen: string[] = []
+    showModal.mockImplementation(() => seen.push(document.querySelector('.ui-dialog__actions')?.textContent ?? ''))
+const Question = (props: { open: boolean }) => h(UiDialog, { title: 'Prijzen', open: props.open }, {
+      default: () => 'Tekst',
+      actions: () => [props.open ? null : h('button', 'Annuleren'), h('button', 'Nee')],
+    })
+    Question.props = { open: Boolean }
+    const wrapper = mount(Question, { attachTo: document.body, props: { open: false } })
+    await wrapper.setProps({ open: true })
+    expect(seen).toEqual(['Nee'])
+    wrapper.unmount()
   })
 
   it('opens modally when open is true on mount and when it becomes true', async () => {

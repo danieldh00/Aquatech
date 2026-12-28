@@ -17,4 +17,5 @@ Melding: TAK-0523 en TAK-0524 (auditbevindingen).
 - Visma: van sandbox naar productie vergeet de nummers van de sandbox; terug naar sandbox kan niet meer zodra er iets in de echte administratie staat, zodat facturen nooit dubbel gaan.
 - Offertes: eerst opslaan bij verlaten, `draft_version` op opslaan, antwoorden van een andere offerte worden genegeerd, prijsvraag bij een andere klant, kopie zonder oude termijndatum, opties uit een sjabloon staan uit, reiskosten als eigen regel als er alleen opties zijn, verzendkosten blijven volgen.
 - Openbare offerte: nieuwe versie op dezelfde pagina, duidelijke tekst zonder geldige link.
+- Openbare offerte op de telefoon: kolom Totaal blijft zichtbaar bij een regelkorting. Toetsenbordfocus blijft in een vraagvenster dat net opent.
 - Filter Handel/Installatie op facturen gebruikt weer de index onder row-level security.

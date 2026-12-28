@@ -23,7 +23,8 @@ function onCancel(event: Event): void {
 }
 
 onMounted(sync)
-watch(open, sync)
+// After the render: a button that goes with the new content would otherwise take the focus along.
+watch(open, sync, { flush: 'post' })
 </script>
 
 <template>
