@@ -32,6 +32,9 @@ async function expectTidy(page: Page): Promise<void> {
 
 /** Taps the corners of an area, as fractions of the drawing below the bar with the drawing buttons. */
 async function tapCorners(page: Page): Promise<void> {
+  // Choosing a tool folds the panel away; the drawing grows a frame later. Measured before that, the corners land on the legend.
+  await expect(page.locator('#drawbar')).toBeVisible()
+  await expect.poll(() => page.locator('#canvas').evaluate((canvas) => Math.abs(canvas.clientHeight - (canvas.parentElement?.clientHeight ?? 0)) <= 1)).toBe(true)
   const box = await page.locator('#canvas').boundingBox()
   if (!box) throw new Error('No drawing.')
   for (const [x, y] of [[0.2, 0.3], [0.8, 0.3], [0.8, 0.7], [0.2, 0.7]] as const) await page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y)
