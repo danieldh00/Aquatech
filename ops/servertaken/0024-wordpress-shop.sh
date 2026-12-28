@@ -99,13 +99,18 @@ require_memory() {
   [ "$free" -ge "$MIN_MEM_MB" ] || die "maar $free MB geheugen vrij, nodig is $MIN_MEM_MB MB: de shop zou de Hub in de weg zitten. Neem eerst een grotere VPS"
 }
 
+STACK_REPLACED=0
 # The compose files and this script get their own copy, so moving the checkout of the hub never touches the shop.
 sync_files() {
   local source_dir="$HERE/../wpshop"
   if [ -d "$source_dir" ]; then
-    install -d -m 0755 "$SHOP_DIR/stack" "$SHOP_DIR/bin"
-    cp -R "$source_dir/." "$SHOP_DIR/stack/"
-    chmod -R u=rwX,go=rX "$SHOP_DIR/stack"
+    # A new folder in place of the old one: running containers keep the files they started with. Copying over them would change
+    # the shop at that moment, before anything is checked.
+    rm -rf "$SHOP_DIR/stack.nieuw"; install -d -m 0755 "$SHOP_DIR/stack.nieuw" "$SHOP_DIR/bin"
+    cp -R "$source_dir/." "$SHOP_DIR/stack.nieuw/"
+    chmod -R u=rwX,go=rX "$SHOP_DIR/stack.nieuw"
+    if [ -d "$SHOP_DIR/stack" ]; then rm -rf "$SHOP_DIR/stack.vorig"; mv "$SHOP_DIR/stack" "$SHOP_DIR/stack.vorig"; STACK_REPLACED=1; fi
+    mv "$SHOP_DIR/stack.nieuw" "$SHOP_DIR/stack"
     install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
     install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
   fi
@@ -201,8 +206,10 @@ replace() { # <service> <command in the new container that succeeds when it is r
   local service="$1" old new _; shift
   old="$(dc ps -q "$service")"
   if [ -z "$old" ]; then dc up -d --no-deps --force-recreate "$service"; return 0; fi
+  # A stopped container of an earlier run would be started again with its old settings.
+  dc rm -f "$service" >/dev/null 2>&1
   dc up -d --no-deps --no-recreate --scale "$service=$(($(wc -w <<<"$old") + 1))" "$service"
-  new="$(dc ps -q "$service" | grep -vxF -- "$old" | head -n 1 || true)"
+  new="$(dc ps -aq "$service" | grep -vxF -- "$old" | head -n 1 || true)"
   for _ in $(seq 1 "${REPLACE_TRIES:-30}"); do
     # shellcheck disable=SC2086 # a list of container ids
     if [ -n "$new" ] && docker exec "$new" "$@" >/dev/null 2>&1; then
@@ -213,18 +220,36 @@ replace() { # <service> <command in the new container that succeeds when it is r
     fi
     sleep 2
   done
-  if [ -n "$new" ]; then docker logs --tail 20 "$new" 2>&1 | cut -c1-300 || true; docker rm -f "$new" >/dev/null; fi
+  if [ -n "$new" ]; then docker logs --tail 20 "$new" 2>&1 | cut -c1-300 || true; docker stop -t 60 "$new" >/dev/null || true; docker rm -f "$new" >/dev/null; fi
   return 1
 }
+# The same container outside the network name `wordpress`, so without visitors: Docker sends them to a new container from its first second.
+try_wordpress() { # <command that succeeds when it is ready>
+  local _ ok=1
+  docker rm -f wpshop-proef >/dev/null 2>&1 || true
+  dc run -d --no-deps --name wpshop-proef wordpress >/dev/null || return 1
+  for _ in $(seq 1 "${REPLACE_TRIES:-30}"); do
+    if docker exec wpshop-proef "$@" >/dev/null 2>&1; then ok=0; break; fi
+    sleep 2
+  done
+  [ "$ok" = 0 ] || docker logs --tail 20 wpshop-proef 2>&1 | cut -c1-300 || true
+  docker rm -f wpshop-proef >/dev/null
+  return "$ok"
+}
+keep_old() { # <what does not start>: also after a restart of the server the shop runs on the files that worked
+  if [ "$STACK_REPLACED" = 1 ]; then rm -rf "$SHOP_DIR/stack"; mv "$SHOP_DIR/stack.vorig" "$SHOP_DIR/stack"; fi
+  die "$1 start niet met de nieuwe instellingen; de shop draait door op de oude"
+}
 apply_settings() {
-  local host; host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
+  local host answers; host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
   # A database cannot run twice on the same files, so its own settings only change after --stoppen.
   dc up -d --no-recreate db; wait_db
   # The login page also answers in maintenance mode.
   # shellcheck disable=SC2016 # expanded in the container
-  replace wordpress sh -c 'for p in / /wp-login.php; do curl -sSf -m 60 -o /dev/null -H "Host: $0" -H "X-Forwarded-Proto: https" "http://127.0.0.1$p" && exit 0; done; exit 1' "${host%%/*}" \
-    || die "WordPress start niet met de nieuwe instellingen; de shop draait door op de oude"
-  replace wpshop-edge wget -qO /dev/null http://127.0.0.1:8080/edge-healthz || die "nginx start niet met de nieuwe instellingen; de shop draait door op de oude"
+  answers=(sh -c 'for p in / /wp-login.php; do curl -sSf -m 60 -o /dev/null -H "Host: $0" -H "X-Forwarded-Proto: https" "http://127.0.0.1$p" && exit 0; done; exit 1' "${host%%/*}")
+  { try_wordpress "${answers[@]}" && replace wordpress "${answers[@]}"; } \
+    || keep_old WordPress
+  replace wpshop-edge wget -qO /dev/null http://127.0.0.1:8080/edge-healthz || keep_old nginx
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi

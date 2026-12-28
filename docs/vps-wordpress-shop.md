@@ -48,8 +48,8 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
 - Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`; a backup of the live shop comes back as the live shop, after typing `live`.
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
-- **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays, and visitors notice nothing: a new container
-  starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
+- **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays, and visitors notice nothing: WordPress is first
+  tried in a container without visitors (`wpshop-proef`), then a new container starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
   The names then get another number (`wpshop-wordpress-2`). Settings of the database itself only change after `--stoppen`, at a quiet moment.
   Never from an older version: that puts the old settings back.
 
@@ -86,6 +86,6 @@ archive and a shop that does not start (the previous one came back). Also a serv
 upload and download through nginx (then 32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Live since the same day. Not tested: a real payment.
 Memory: 8 visitors at once with requests of about 120 MB gave 5 errors 502 in 32 requests with the first limit (640 MB, 6 workers), and none in 140 requests
 (up to 25 at once) with the present sizes.
-Replacing the containers from the version that was live, with a visit and a form about every half second: 125 requests, no error, longest 1.3 seconds. Not tested: replacing the tunnel with a real token.
+Replacing the containers from the version that was live, with a visit and a form about every half second: 125 requests, no error, longest 1.3 seconds. With a mistake in a file of the stack and then the right one: 156 requests, no error. Not tested: replacing the tunnel with a real token.
 Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same time (guest with a cart, two guests without, administrator) saw nothing of each other. Emptying: a changed
 price, stock count, sold-out product, removed product, saved setting and a price changed with SQL showed at the next visit.
