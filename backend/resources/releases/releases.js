@@ -13,6 +13,53 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.115.0',
+      date: '2026-12-28',
+      title: 'Inkoopprijzen kloppen en de webshop is sneller en vollediger',
+      items: [
+        { text: 'De prijs van een leverancier bij het artikel volgt nu wat je bij ontvangst of factuur echt betaalde. Een regel zonder prijs verandert niets.', for: ['inkoop.inzien'] },
+        { text: 'Levert een leverancier rechtstreeks bij de klant, dan rond je de inkooporder af met "Geleverd bij klant". De voorraad verandert dan niet.', for: ['inkoop.inzien'] },
+        { text: 'Kies je op een inkooporder een andere leverancier, dan krijgen de regels zijn prijzen en artikelnummers. Wat je zelf typte, blijft staan.', for: ['inkoop.inzien'] },
+        { text: 'Leest AquaTech een document dat in verpakkingen telt, dan rekent het aantal en prijs om naar stuks.', for: ['inkoop.inzien'] },
+        { text: 'De verwachte aankomst van een schip telt alleen nog mee als het schip echt naar de loshaven vaart.', for: ['inkoop.inzien'] },
+        { text: 'Zoeken in de webshop telt alle treffers mee in de filters en heeft pagina\'s. De groothandellijst zoekt en bladert ook door duizenden artikelen.', for: ['webshop.inzien'] },
+        { text: 'Verandert de naam of de code van een artikel, dan stuurt het oude adres in de webshop door naar het nieuwe.', for: ['webshop.inzien'] },
+        { text: 'Een concept in de pagina-editor bewaart ook blokken en vragen die nog niet af zijn. "Vorige versie terugzetten" vraagt eerst om een bevestiging.', for: ['webshop.inzien'] },
+        { text: 'Wijzigt een klant zijn e-mailadres, naam of telefoonnummer in Mijn profiel, dan verandert de klantkaart mee.', for: ['klanten.inzien'] },
+        { text: 'De webshop werkt beter op de telefoon en met het toetsenbord: tabellen noemen hun kolommen, en het menu opent en sluit met Enter en Escape.' },
+      ],
+    },
+    {
+      version: '1.114.9',
+      date: '2026-12-28',
+      title: 'Klantgegevens, privacy en toegang nagelopen',
+      items: [
+        { text: 'Klant wissen ruimt nu ook vrije teksten op in betaalmomenten, meldingen, gewijzigde bestellingen, inkooporders, transportopdrachten en conceptfacturen, en vindt het beregeningsplan achter een offerte of werkorder. Staat er nog een factuur open, dan zie je dat vooraf.', for: ['klanten.inzien'] },
+        { text: 'Sla je een klant op die een zakelijk account heeft aangevraagd, dan blijven de bedrijfsnaam en nummers van de aanvraag staan.', for: ['klanten.bewerken'] },
+        { text: 'Een factuur zonder klantkaart en zonder e-mailadres komt niet meer terecht bij een debiteur die toevallig dezelfde naam heeft.', for: ['facturen.inzien'] },
+        { text: 'Een tekening die iemand zonder account instuurt, valt nu ook onder Gastgegevens en onder de bewaartermijn.', for: ['beheer'] },
+        { text: 'Losse records terugzetten: iets uit de prullenbak komt weer terug, een geaccepteerde offerte houdt haar akkoord, en een gewiste klant komt nooit meer terug.', for: ['beheer'] },
+        { text: 'De mail met een seizoensherinnering heeft een werkende knop naar de contactpagina en een link om de mails te stoppen.', for: ['beheer'] },
+        { text: 'Een beheerder die de uitnodiging nog niet heeft gebruikt, telt niet mee als tweede beheerder.', for: ['beheer'] },
+        { text: 'Overal uitloggen stopt nu ook de meldingen van de mobiele app op je andere telefoons. Uitloggen via het menu stopt ze op deze telefoon.' },
+        { text: 'Na vijf foute inlogcodes achter elkaar moet je even wachten en krijg je een mail.' },
+        { text: 'Een AI-app die dezelfde offerte of werkorder kort na elkaar nog eens wil maken, vraagt eerst of dat klopt. Het koppelscherm zegt nu ook dat een app direct kan boeken.' },
+      ],
+    },
+    {
+      version: '1.114.8',
+      date: '2026-12-28',
+      title: 'Orderpicken en voorraad tellen betrouwbaarder',
+      items: [
+        { text: 'Tel je via Voorraad boeken, Mutatie boeken of Excel, dan telt AquaTech nu ook mee wat al uit het schap is voor een werkorder of een order in picking. Dat materiaal wordt later niet nog een keer afgeboekt.', for: ['voorraad.inzien'] },
+        { text: 'Voorraad boeken bewaart je ingevulde aantallen als je een categorie of leverancier erbij kiest, en vraagt iets voordat ingevulde aantallen verdwijnen.', for: ['voorraad.inzien'] },
+        { text: 'In Orderpick zie je welke collega een bestelling aan het picken is. Overnemen kan, na een vraag.', for: ['magazijn.inzien'] },
+        { text: 'Je voortgang bij het picken blijft een dag bewaard, ook als de pagina opnieuw laadt. De camera werkt nu ook op een iPhone bij het picken.', for: ['magazijn.inzien'] },
+        { text: 'Bij Ontvangen en Tellen typ je aantallen zoals overal: 1.250 is duizend tweehonderdvijftig en 1,5 is anderhalf.', for: ['magazijn.inzien'] },
+        { text: 'Een GO!-label maak je nu ook nog na Order gepickt, en elke deellevering krijgt haar eigen label.', for: ['magazijn.inzien'] },
+      ],
+    },
+    {
       version: '1.114.7',
       date: '2026-12-28',
       title: 'Nacalculatie en bestellingen betrouwbaarder',
