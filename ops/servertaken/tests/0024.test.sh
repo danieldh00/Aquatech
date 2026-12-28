@@ -58,10 +58,27 @@ refused 'installer.php ontbreekt'
 : >"$WORK/home/x/wpshop/installer.php"
 if MIN_MEM_MB=99999999 run --terugzetten; then fail "too little memory"; fi
 refused 'zou de Hub in de weg zitten'
+# A download with a BOM in front and as many characters missing at the end is repaired; a whole file stays the same.
+# shellcheck disable=SC1090 # the function alone, from the task itself
+source <(echo 'log() { :; }'; sed -n '/^repair_installer() {/,/^}/p' "$TASK")
+printf '<?php\n/* x */\necho 1;\n/* DUPLICATOR_INSTALLER_EOF */' >"$WORK/whole.php"
+for front in '' '\xEF\xBB\xBF' '\n\n'; do
+  # shellcheck disable=SC2059 # escapes on purpose
+  { printf "$front"; cat "$WORK/whole.php"; } | head -c "$(stat -c %s "$WORK/whole.php")" >"$WORK/half.php"
+  repair_installer "$WORK/half.php"
+  cmp -s "$WORK/half.php" "$WORK/whole.php" || fail "installer repaired ($front)"
+done
+printf '<?php\necho 1;\nif (' >"$WORK/half.php"; cp "$WORK/half.php" "$WORK/same.php"; repair_installer "$WORK/half.php"
+cmp -s "$WORK/half.php" "$WORK/same.php" || fail "a file cut off in the code is not touched"
+echo "ok - repairs an installer with characters in front and a cut off end"
 mkdir "$SHOP_DIR/back-ups/20260101T000000Z"
 printf 'MODE=live\nSITE_URL=https://shop.example\n' >"$SHOP_DIR/back-ups/20260101T000000Z/instellingen"
 if run --back-up-terugzetten 20260101T000000Z; then fail "live backup without confirmation"; fi
 refused 'ECHTE shop.*Typ live'
+# The other way round: a test copy over the live shop.
+sed -i 's/^MODE=.*/MODE=test/' "$SHOP_DIR/back-ups/20260101T000000Z/instellingen"; sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"; mkdir "$SHOP_DIR/site"
+if run --back-up-terugzetten 20260101T000000Z; then fail "test copy over the live shop without confirmation"; fi
+refused 'neemt hem offline.*Typ vervangen'
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 python3 - "$SHOP" <<'PY' || fail "compose rules"

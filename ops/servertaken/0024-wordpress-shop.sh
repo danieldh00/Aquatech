@@ -234,6 +234,8 @@ restore_backup() { # <stamp>
   # The backup decides whether this becomes a closed test copy or the open shop, whatever runs now.
   if [ "$(env_get MODE "$dir/instellingen")" = live ]; then
     confirm "Deze back-up is van de ECHTE shop op $(env_get SITE_URL "$dir/instellingen"): na het terugzetten is die open voor bezoekers, met echte mail en betalingen. Wijzigingen en bestellingen van na $1 verdwijnen uit de shop." live
+  elif [ "$(env_get MODE "$ENV_FILE")" = live ] && [ -d "$SHOP_DIR/site" ]; then
+    confirm "Hier draait de ECHTE shop. De testkopie van $1 vervangt hem en neemt hem offline." vervangen
   else
     confirm "De shop wordt vervangen door de testkopie van $1; wijzigingen en bestellingen van daarna verdwijnen uit de shop." ja
   fi
@@ -257,6 +259,21 @@ find_archive() { # newest archive in the upload folders, else the one of the las
   { find $HOME_DIRS -maxdepth 1 -type f \( -name '*_archive.zip' -o -name '*_archive.daf' \) -printf '%T@ %p\n' 2>/dev/null || true; } | sort -rn | head -n1 | cut -d' ' -f2-
 }
 
+# Some shops print a few characters (a BOM of a theme or plugin) in front of every download through WordPress. The file then
+# starts with them and misses as many at the end, where only the end marker of Duplicator stands. Anything worse stays as it is.
+repair_installer() { # <file>
+  local start
+  start="$(LC_ALL=C grep -abo -m1 '<?php' "$1" | head -n1 | cut -d: -f1 || true)"
+  if [ "${start:-0}" -gt 0 ] && [ "$start" -lt 100 ]; then
+    tail -c "+$((start + 1))" "$1" >"$1.heel"; cat "$1.heel" >"$1"; rm -f "$1.heel"
+    log "installer.php: $start tekens vóór het begin verwijderd"
+  fi
+  if [[ "$(tail -n 1 "$1" | tr -d '\0')" =~ ^/\*[\ A-Z_]*\*?$ ]]; then
+    sed -i '$s|.*|/* DUPLICATOR_INSTALLER_EOF */|' "$1"
+    log "installer.php: het afgekapte einde hersteld"
+  fi
+}
+
 restore_archive() { # [--live]
   local archive installer base dir work raw info php image url mode=test size
   if [ "${1:-}" = --live ]; then mode=live; fi
@@ -276,6 +293,7 @@ restore_archive() { # [--live]
 
   RESTORING=1; work="$SHOP_DIR/nieuw"; rm -rf "$work"; install -d -m 0755 -o 33 -g 33 "$work"
   install -m 0644 -o 33 -g 33 "$installer" "$work/installer.php"
+  repair_installer "$work/installer.php"
   dc up -d db; wait_db
   # The installer in a container that only reaches the database. The archive is read as www-data, so the folder is opened by the mount.
   chmod a+r "$archive"
@@ -292,7 +310,7 @@ restore_archive() { # [--live]
   info="$(docker run --rm -i --network none "$(php_image 8.3)" php -r '$b = json_decode(stream_get_contents(STDIN), true)["backup"] ?? null;
     if (!$b) exit(1);
     foreach (["php", "url", "database", "wordpress", "site", "database only", "no database"] as $k) echo str_replace(" ", "_", $k), "=", preg_replace("/[^\w.:\/ -]/", "", is_bool($b[$k]) ? ($b[$k] ? "ja" : "nee") : (string) $b[$k]), "\n";' <<<"$raw")" \
-    || { tail -n 5 <<<"$raw" | cut -c1-300 >&2; die "installer.php kan deze back-up niet lezen. Hoort hij bij dit archief, is de back-up zonder wachtwoord gemaakt en is Duplicator 5.2.0 of nieuwer?"; }
+    || { tail -n 5 <<<"$raw" | cut -c1-300 >&2; die "installer.php kan deze back-up niet lezen. Is hij volledig gedownload, hoort hij bij dit archief, is de back-up zonder wachtwoord gemaakt en is Duplicator 5.2.0 of nieuwer?"; }
   printf '%s\n' "$info" | sed 's/^/    /'
   get() { sed -n "s/^$1=//p" <<<"$info"; }
   [ "$(get site)" = 'single site' ] || die "dit is een WordPress-netwerk (multisite); dat ondersteunt deze taak niet"
