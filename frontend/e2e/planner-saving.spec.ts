@@ -519,3 +519,16 @@ test('says so when the planner cannot start', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('De planner kan nu niet starten.')
   await expect(page.getByRole('button', { name: 'Opnieuw proberen' })).toBeVisible()
 })
+
+test('two parts that are the same own article go to the cart as one line', async ({ page }) => {
+  await plannerWith(page, {})
+  const fields = await page.evaluate(() => {
+    const { App } = window as unknown as { App: { _cartForm: (rows: object[], options: { anonymous: boolean }) => string } }
+    const form = document.createElement('div')
+    form.innerHTML = App._cartForm([
+      { code: 'PE-25', ownCode: 'BUIS', qty: 10, unit: 'm' }, { code: 'PE-32', ownCode: 'BUIS', qty: 5, unit: 'm' }, { code: 'KOP', ownCode: 'BUIS', qty: 2, unit: 'st' },
+    ], { anonymous: true })
+    return [...form.querySelectorAll('input')].map((input) => `${input.name}=${input.value}`)
+  })
+  expect(fields).toEqual(['q:BUIS=15', 'u:BUIS=m', 'q:KOP=2', 'u:KOP=st'])
+})

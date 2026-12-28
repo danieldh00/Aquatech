@@ -2373,7 +2373,16 @@ export function install(window) {
     _cartForm(rows, { anonymous = false } = {}) {
       if (!anonymous && (!this.shop || !this.shop.ordering)) return '';
       if (!rows.length) return '';
-      const fields = rows.map((row) => `<input type="hidden" name="q:${escapeHtml(row.ownCode)}" value="${escapeHtml(String(row.qty))}"><input type="hidden" name="u:${escapeHtml(row.ownCode)}" value="${escapeHtml(row.unit || '')}">`).join('');
+      // One article can stand for two parts: one field per article, because the shop skips a field that comes twice. In
+      // another unit it cannot be added up; that line goes under the planner code, so the shop reports what it leaves out.
+      const lines = new Map();
+      for (const row of rows) {
+        const unit = row.unit || '';
+        const known = lines.get(row.ownCode);
+        if (known && known.unit === unit) known.qty += row.qty;
+        else lines.set(known ? row.code : row.ownCode, { qty: row.qty, unit });
+      }
+      const fields = [...lines].map(([code, line]) => `<input type="hidden" name="q:${escapeHtml(code)}" value="${escapeHtml(String(line.qty))}"><input type="hidden" name="u:${escapeHtml(code)}" value="${escapeHtml(line.unit)}">`).join('');
       return `<form class="to-cart" method="post" action="../../winkelwagen/planner/">${fields}
         <button type="submit" class="btn primary">${anonymous ? 'Materiaal bestellen' : 'Alles in winkelwagen'}</button>
         <p class="hint small">${anonymous ? 'Het materiaal gaat in je winkelwagen. Je bestelt als gast of met een account en laat het bezorgen.' : 'Zet het materiaal uit deze stuklijst in je winkelwagen in de webshop. Prijzen en voorraad zie je daar.'}</p>
