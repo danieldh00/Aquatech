@@ -188,7 +188,7 @@ final class WebReturnCreditor
             }
         }
         if ($rest !== []) {
-            Log::warning('Niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['for' => $why, 'codes' => array_values(array_unique($rest))]);
+            Log::warning('Creditnota: niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['for' => $why, 'codes' => array_values(array_unique($rest))]);
         }
 
         return $credits;
