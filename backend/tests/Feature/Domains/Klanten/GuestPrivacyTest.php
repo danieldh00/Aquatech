@@ -56,7 +56,8 @@ final class GuestPrivacyTest extends TestCase
         foreach (app(PersonDataService::class)->guestSheets(self::EMAIL) as $sheet) {
             $sheets[$sheet->name] = array_map(static fn (array $row): string => implode('|', array_map(static fn (mixed $cell): string => (string) $cell, $row)), $sheet->rows);
         }
-        $this->assertStringContainsString('WEB-GAST-1', $sheets['Gastbestellingen'][0]);
+        // Two orders without an order date have no fixed order.
+        $this->assertStringContainsString('WEB-GAST-1', implode("\n", $sheets['Gastbestellingen']));
         $this->assertStringContainsString('LEV-GAST-1', $sheets['Gastleveringen'][0]);
         $this->assertCount(2, $sheets['Gastfacturen']);
         $this->assertCount(1, $sheets['Gastvoorraadmeldingen']);
