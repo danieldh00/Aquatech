@@ -288,6 +288,8 @@ table.list.missing td { color: var(--danger); }
   .topbar .btn.icon { min-width: 40px; min-height: 40px; }
   /* De menuknop van de zijbalk staat hier naast de knoppen van 40 px: even hoog, zodat de kopbalk op één lijn staat. */
   .topbar .at-nav-toggle { min-height: 40px; padding: 0 10px; }
+  /* The menu has the way to the webshop; here it would push the menu button off the screen. */
+  body.has-nav .topbar .home-link.shop-link:not([hidden]) { display: none; }
   .step { min-height: 40px; }
   .step-nav .btn { min-height: 40px; }
   .tlbl { display: none; }

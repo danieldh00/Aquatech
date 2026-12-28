@@ -166,6 +166,10 @@ test.describe('on a phone', () => {
     await page.evaluate(() => { localStorage.setItem('aquatech-legenda-open', '1') })
     await page.reload()
     await expect(page.locator('.guest-planner')).toHaveCount(0)
+    // With the webshop on, the menu button is still in view.
+    await page.evaluate(() => { for (const link of document.querySelectorAll<HTMLElement>('[data-shop-link]')) link.hidden = false })
+    const menu = await page.locator('#btn-menu').boundingBox()
+    expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(375)
     await page.locator('#steps .step').nth(1).tap()
     await page.locator('[data-tool="polygon"][data-type="lawn"]').tap()
     await expect(page.locator('#plan-legend')).not.toHaveAttribute('open')
