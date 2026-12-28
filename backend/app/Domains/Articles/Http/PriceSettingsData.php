@@ -29,7 +29,7 @@ final class PriceSettingsData
             $directions[] = ['value' => $value, 'label' => $label];
         }
 
-        return [
+        $data = [
             'default_factor' => $settings->default_factor,
             'rounding_mode' => $settings->rounding_mode,
             'rounding_direction' => $settings->rounding_direction,
@@ -41,6 +41,12 @@ final class PriceSettingsData
                 static fn (array $supplier): array => ['id' => $supplier['id'], 'factor' => $supplier['price_factor']],
                 array_filter($suppliers->choices(), static fn (array $supplier): bool => $supplier['price_factor'] !== null),
             )),
+        ];
+
+        return [
+            ...$data,
+            // A mark of everything the screen saves: another value means that somebody changed it (Melding: TAK-0525).
+            'version' => hash('sha256', (string) json_encode([$data['default_factor'], $data['rounding_mode'], $data['rounding_direction'], $data['categories'], $data['suppliers']])),
             'factor_articles' => Article::query()->where('price_mode', Article::PRICE_FACTOR)->where('is_group', false)->whereNull('archived_at')->count(),
             'repriced' => $repriced,
         ];

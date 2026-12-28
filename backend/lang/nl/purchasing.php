@@ -63,6 +63,7 @@ return [
         'conflicting_keys' => 'Het artikelnummer, de EAN en de artikelcode wijzen naar verschillende artikelen.',
         'bad_gross' => 'Brutoprijs is geen geldig bedrag.',
         'bad_net' => 'Inkoopprijs is geen geldig bedrag.',
+        'ambiguous_price' => 'De prijs ":value" kan twee dingen betekenen. Schrijf :whole,00 als je een duizendtal bedoelt, of gebruik een komma voor de centen.',
         'zero_price' => 'Een prijs van 0 of lager wordt niet overgenomen.',
         'no_price' => 'Prijs ontbreekt: vul de brutoprijs of de inkoopprijs in.',
         'bad_order_qty' => 'Bestelhoeveelheid is een heel getal groter dan 0.',

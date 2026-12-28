@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
+import type { Article } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import { SHIPPING_SHAPES, fetchArticleShipping, updateArticleShipping, type ArticleShipping, type ShippingSpec, type ShippingUnit } from '@/api/articleShipping'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -12,7 +13,10 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { keepTyped } from '@/utils/keep-typed'
 import { inputToScaled } from '@/utils/number-input'
+
+import { allMessages } from './submit-errors'
 
 /**
  * Card "Verzendgegevens" of an article (Melding: TAK-0035): per unit (the base unit and each packaging) a shape with
@@ -21,7 +25,9 @@ import { inputToScaled } from '@/utils/number-input'
  * its article group (sub-article) or factor x the base weight (packaging).
  */
 
-const props = defineProps<{ articleId: string }>()
+const props = defineProps<{ article: Pick<Article, 'id' | 'unit' | 'weight_grams' | 'packagings'> }>()
+/** The weight of the base unit is the weight of the article itself, so the page has to know the new one. */
+const emit = defineEmits<{ saved: [weightGrams: number | null] }>()
 
 interface UnitRow {
   unit: ShippingUnit
@@ -54,10 +60,12 @@ function kg(value: number | null): string {
   return value === null ? '' : String(value / 1000).replace('.', ',')
 }
 
-/** Fills the form from what the server sent. */
-function fill(shipping: ArticleShipping): void {
-  loaded.value = shipping
-  rows.value = shipping.units.map((unit) => ({
+/** The rows as the server sent them last: what differs from these was typed. */
+let loadedRows: UnitRow[] = []
+
+/** The units as they show in the form. */
+function rowsOf(shipping: ArticleShipping): UnitRow[] {
+  return shipping.units.map((unit) => ({
     unit,
     shape: unit.own?.shape ?? NONE,
     length: cm(unit.own?.length_mm ?? null),
@@ -65,20 +73,47 @@ function fill(shipping: ArticleShipping): void {
     height: cm(unit.own?.height_mm ?? null),
     outer: cm(unit.own?.outer_diameter_mm ?? null),
     inner: cm(unit.own?.inner_diameter_mm ?? null),
-    weight: kg(unit.own?.weight_grams ?? null),
+    // Without own data yet the base unit already has the weight of the article: choosing a shape must not empty it.
+    weight: kg(unit.own === null && unit.packaging_code === null ? props.article.weight_grams : (unit.own?.weight_grams ?? null)),
   }))
-  block.markClean()
 }
 
+/** Fills the form from what the server sent; with `keep` every field that was typed stays (Melding: TAK-0525). */
+function fill(shipping: ArticleShipping, keep = false): void {
+  const typed = rows.value
+  const before = loadedRows
+  loaded.value = shipping
+  loadedRows = rowsOf(shipping)
+  rows.value = rowsOf(shipping)
+  block.markClean()
+  if (!keep) return
+  rows.value = rowsOf(shipping).map((fresh) => {
+    const sameUnit = (row: UnitRow): boolean => row.unit.packaging_code === fresh.unit.packaging_code
+    const mine = typed.find(sameUnit)
+    const old = before.find(sameUnit)
+    return mine === undefined || old === undefined ? fresh : { ...keepTyped(mine, old, fresh), unit: fresh.unit }
+  })
+}
+
+/** Everything of the article these units depend on: another card can change it. */
+const basis = computed(() => JSON.stringify([props.article.id, props.article.unit, props.article.weight_grams, props.article.packagings.map((packaging) => [packaging.code, packaging.name, packaging.factor])]))
+/** The article the rows belong to. */
+let shownId: string | null = null
+
 watch(
-  () => props.articleId,
-  async (id) => {
+  basis,
+  async (current) => {
+    const id = props.article.id
     loadError.value = null
-    notice.value = null
+    if (id !== shownId) notice.value = null
     try {
-      fill(await fetchArticleShipping(id))
+      const shipping = await fetchArticleShipping(id)
+      // Meanwhile another article may be open, or this one changed again.
+      if (basis.value !== current) return
+      fill(shipping, id === shownId && block.dirty.value)
+      shownId = id
     } catch (error) {
-      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+      if (basis.value === current) loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
     }
   },
   { immediate: true },
@@ -100,6 +135,7 @@ async function save(): Promise<void> {
   notice.value = null
   localError.value = null
   const units: ShippingSpec[] = []
+  const codes: (string | null)[] = []
   for (const row of rows.value) {
     if (row.shape === NONE) continue
     const values = {
@@ -115,15 +151,30 @@ async function save(): Promise<void> {
       return
     }
     units.push({ packaging_code: row.unit.packaging_code, shape: row.shape as ShippingSpec['shape'], ...values } as ShippingSpec)
+    codes.push(row.unit.packaging_code)
   }
+  sent.value = codes
   const result: { saved: ArticleShipping | null } = { saved: null }
   const ok = await saving.run(async () => {
-    result.saved = await updateArticleShipping(props.articleId, units)
+    result.saved = await updateArticleShipping(props.article.id, units)
   })
   if (!ok || result.saved === null) return
   fill(result.saved)
   notice.value = 'De verzendgegevens zijn opgeslagen.'
+  if (codes.includes(null)) emit('saved', result.saved.units.find((unit) => unit.packaging_code === null)?.own?.weight_grams ?? null)
 }
+
+/** The packaging codes of the last save in the order they were sent; a unit without own data is left out there. */
+const sent = ref<(string | null)[]>([])
+
+/** The message at one field of a unit: the server names the unit by its place in what was sent. */
+function unitError(row: UnitRow, field: string): string | undefined {
+  const index = sent.value.indexOf(row.unit.packaging_code)
+  return index < 0 ? undefined : saving.fieldError(`units.${String(index)}.${field}`)
+}
+
+/** The messages for the alert: those at a field stand there too, so nothing is ever refused in silence. */
+const messages = computed(() => (localError.value === null ? allMessages(saving.error.value, saving.fieldErrors.value) : [localError.value]))
 </script>
 
 <template>
@@ -148,10 +199,11 @@ async function save(): Promise<void> {
         {{ notice }}
       </UiAlert>
       <UiAlert
-        v-if="localError ?? (saving.error.value && Object.keys(saving.fieldErrors.value).length === 0 ? saving.error.value : null)"
+        v-for="message in messages"
+        :key="message"
         tone="error"
       >
-        {{ localError ?? saving.error.value }}
+        {{ message }}
       </UiAlert>
       <p class="muted">
         Maten en gewicht per eenheid, voor het voorstel en de controle van zendingen. Een rol meet je met buiten- en
@@ -162,7 +214,7 @@ async function save(): Promise<void> {
       </p>
 
       <div
-        v-for="(row, index) in rows"
+        v-for="row in rows"
         :key="row.unit.packaging_code ?? 'basis'"
         class="unit"
       >
@@ -174,7 +226,7 @@ async function save(): Promise<void> {
             v-slot="{ id, describedBy, invalid }"
             label="Vorm"
             :hint="row.shape === NONE ? fallbackText(row.unit) : undefined"
-            :error="saving.fieldError(`units.${index}.shape`)"
+            :error="unitError(row, 'shape')"
           >
             <UiSelect
               :id="id"
@@ -188,6 +240,7 @@ async function save(): Promise<void> {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Buitendiameter (cm)"
+              :error="unitError(row, 'outer_diameter_mm')"
             >
               <UiInput
                 :id="id"
@@ -202,6 +255,7 @@ async function save(): Promise<void> {
               v-slot="{ id, describedBy, invalid }"
               label="Binnendiameter (cm)"
               hint="Leeg: massieve rol."
+              :error="unitError(row, 'inner_diameter_mm')"
             >
               <UiInput
                 :id="id"
@@ -217,6 +271,7 @@ async function save(): Promise<void> {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Lengte (cm)"
+              :error="unitError(row, 'length_mm')"
             >
               <UiInput
                 :id="id"
@@ -230,6 +285,7 @@ async function save(): Promise<void> {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Breedte (cm)"
+              :error="unitError(row, 'width_mm')"
             >
               <UiInput
                 :id="id"
@@ -245,6 +301,7 @@ async function save(): Promise<void> {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Hoogte (cm)"
+              :error="unitError(row, 'height_mm')"
             >
               <UiInput
                 :id="id"
@@ -258,7 +315,7 @@ async function save(): Promise<void> {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Gewicht (kg)"
-              :error="saving.fieldError(`units.${index}.weight_grams`)"
+              :error="unitError(row, 'weight_grams')"
             >
               <UiInput
                 :id="id"

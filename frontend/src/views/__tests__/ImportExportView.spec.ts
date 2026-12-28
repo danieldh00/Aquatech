@@ -75,4 +75,56 @@ describe('ImportExportView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Dit is geen Excel-bestand.')
   })
+
+  function choose(wrapper: VueWrapper, file: File) {
+    const input = wrapper.get<HTMLInputElement>('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    return input.trigger('change')
+  }
+
+  it('saves the file that was checked and starts a new file without skipping errors', async () => {
+    const sent: string[] = []
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal('fetch', async (_url: string, init: { body: FormData }) => {
+      sent.push(await (init.body.get('file') as File).text())
+      if (init.body.get('apply') === null) return new Promise<Response>((resolve) => (answer = resolve))
+      return new Response(JSON.stringify({ created: 1, updated: 0, skipped: 1, unchanged: 0, failed: [] }), { status: 200 })
+    })
+    const wrapper = mount(ImportExportView, { attachTo: document.body })
+    const input = wrapper.get<HTMLInputElement>('input[type="file"]')
+    await choose(wrapper, new File(['eerste'], 'a.xlsx'))
+    await button(wrapper, 'Controleren').trigger('click')
+    expect(input.element.disabled).toBe(true)
+    // Another file that slips in while the check runs is not the one that is saved.
+    Object.defineProperty(input.element, 'files', { value: [new File(['tweede'], 'b.xlsx')], configurable: true })
+    await vi.waitFor(() => { expect(sent).toHaveLength(1) })
+    answer(new Response(JSON.stringify(preview), { status: 200 }))
+    await vi.waitFor(() => { expect(wrapper.text()).toContain('1 artikelen opslaan') })
+    await wrapper.get('.check input').setValue(true)
+    await button(wrapper, '1 artikelen opslaan').trigger('click')
+    await vi.waitFor(() => { expect(wrapper.text()).toContain('1 nieuw, 0 bijgewerkt') })
+    expect(sent).toEqual(['eerste', 'eerste'])
+
+    await choose(wrapper, new File(['derde'], 'c.xlsx'))
+    await button(wrapper, 'Controleren').trigger('click')
+    await vi.waitFor(() => { expect(sent).toHaveLength(3) })
+    answer(new Response(JSON.stringify(preview), { status: 200 }))
+    await vi.waitFor(() => { expect(wrapper.text()).toContain('1 artikelen opslaan') })
+    expect(button(wrapper, '1 artikelen opslaan').attributes('disabled')).toBeDefined()
+  })
+
+  it('asks to choose a file again when it changed on disk', async () => {
+    const calls = stubFetch({ 'POST /api/articles/import': [200, preview] })
+    const wrapper = mount(ImportExportView, { attachTo: document.body })
+    const changed = new File(['x'], 'artikelen.xlsx')
+    changed.arrayBuffer = () => Promise.reject(new DOMException('changed', 'NotReadableError'))
+    await choose(wrapper, changed)
+    await button(wrapper, 'Controleren').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Het bestand is gewijzigd nadat je het koos. Kies het opnieuw.')
+    expect(wrapper.text()).not.toContain('niet bereikbaar')
+    expect(calls).not.toContain('POST /api/articles/import')
+    expect(button(wrapper, 'Controleren').attributes('disabled')).toBeDefined()
+  })
 })

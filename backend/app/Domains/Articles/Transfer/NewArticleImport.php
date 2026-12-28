@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Brand;
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Http\ArticleFields;
@@ -55,6 +56,7 @@ final class NewArticleImport
         private readonly XlsxWriter $writer,
         private readonly PriceFactors $factors,
         private readonly PurchasePrices $purchasePrices,
+        private readonly ArticleCostChanges $costChanges,
     ) {}
 
     /**
@@ -208,7 +210,9 @@ final class NewArticleImport
     private function write(array $row, string $actorId): void
     {
         if ($row['existing'] !== null) {
-            $this->purchasePrices->recordCostPrice($row['existing']->id, $row['costCents'], $actorId, 'import');
+            if ($this->purchasePrices->recordCostPrice($row['existing']->id, $row['costCents'], $actorId, 'import')) {
+                $this->costChanges->cancel([$row['existing']->id]);
+            }
 
             return;
         }

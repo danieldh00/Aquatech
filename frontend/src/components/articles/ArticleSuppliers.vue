@@ -13,6 +13,7 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, inputToCents } from '@/utils/money'
+import { keepTyped, keepTypedRows } from '@/utils/keep-typed'
 import { inputToInt } from '@/utils/number-input'
 
 import SupplierQuickAdd from './SupplierQuickAdd.vue'
@@ -37,7 +38,7 @@ interface Row {
 }
 
 interface PackRow {
-  /** Stable key for the list: rows can be removed while typing. */
+  /** Stable key for the list: rows can be removed while typing. A stored one has the same key after every load. */
   key: string
   name: string
   qty: string
@@ -66,11 +67,12 @@ const columns = [
 /** Id of the article the rows belong to; a different article always replaces unsaved edits. */
 let lastId: string | null = null
 
-watch(() => props.article, (article) => {
-  if (article.id === lastId && block.dirty.value && !savedHere) return
-  lastId = article.id
-  savedHere = false
-  rows.value = article.suppliers.map((link) => ({
+/** The rows as the server sent them last: what differs from these was typed. */
+let loadedRows: Row[] = []
+
+/** The supplier rows of an article as they show in the card. */
+function rowsOf(article: Article): Row[] {
+  return article.suppliers.map((link) => ({
     supplierId: link.supplier_id,
     name: link.supplier_name,
     sku: link.supplier_sku ?? '',
@@ -80,9 +82,27 @@ watch(() => props.article, (article) => {
     preferred: link.preferred,
     productName: link.supplier_product_name,
     note: link.supplier_note,
-    packs: link.packs.map((pack) => ({ key: crypto.randomUUID(), name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
+    packs: link.packs.map((pack, index) => ({ key: link.packs.findIndex((other) => other.name === pack.name && other.qty === pack.qty) === index ? `${pack.name}|${String(pack.qty)}` : crypto.randomUUID(), name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
   }))
+}
+
+/** One row with what was typed kept; its purchase packagings are merged one by one. */
+function mergeRow(typed: Row, before: Row, fresh: Row): Row {
+  return { ...keepTyped(typed, before, fresh), packs: keepTypedRows(typed.packs, before.packs, fresh.packs, (pack) => pack.key) }
+}
+
+// Another block can change these rows on the server too (a new purchase price in the price history): with unsaved input
+// only the typed fields stay, otherwise the next save would write the old price back (Melding: TAK-0525).
+watch(() => props.article, (article) => {
+  const keep = article.id === lastId && block.dirty.value && !savedHere
+  const typed = rows.value
+  const before = loadedRows
+  lastId = article.id
+  savedHere = false
+  loadedRows = rowsOf(article)
+  rows.value = rowsOf(article)
   block.markClean()
+  if (keep) rows.value = keepTypedRows(typed, before, rowsOf(article), (row) => row.supplierId, mergeRow)
 }, { immediate: true })
 
 const NEW_SUPPLIER = '__new__'

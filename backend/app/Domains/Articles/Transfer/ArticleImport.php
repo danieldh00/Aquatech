@@ -4,7 +4,9 @@ namespace App\Domains\Articles\Transfer;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCode;
+use App\Domains\Articles\ArticleCostHistory;
 use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\CodeRegistry;
 use App\Domains\Articles\Http\ArticleFields;
@@ -52,6 +54,7 @@ final class ArticleImport
         private readonly XlsxReader $reader,
         private readonly XlsxWriter $writer,
         private readonly PriceFactors $prices,
+        private readonly ArticleCostChanges $costChanges,
     ) {}
 
     /**
@@ -169,12 +172,18 @@ final class ArticleImport
         $request = FormRequest::create('/', 'POST', $row['input']);
         $article = $row['existing'] ?? new Article;
         $isGroup = (bool) $article->is_group;
+        $oldCost = $article->cost_price_cents;
         // With the id, so a composed product keeps its price from the parts and its fixed amount (Melding: TAK-0385).
         $article->fill(ArticleFields::values($request, $isGroup, $row['existing']?->id));
         if ($row['existing'] === null) {
             $article->forceFill(['code' => $row['code'], 'is_group' => false, 'sub_values' => []]);
         }
         $article->save();
+        if ($article->cost_price_cents !== $oldCost) {
+            ArticleCostHistory::note($article->id, $oldCost, $article->cost_price_cents, 'import', $actorId);
+            // The price of the file replaces one that was planned for later, like a bulk change does.
+            $this->costChanges->cancel([$article->id]);
+        }
 
         $ids = [$article->id];
         if ($isGroup) {

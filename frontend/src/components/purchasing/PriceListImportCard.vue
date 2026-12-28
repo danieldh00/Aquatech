@@ -16,6 +16,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { useImportFile } from '@/composables/useImportFile'
 import { formatCents } from '@/utils/money'
 import { useSupplierOptions } from '@/views/inkoop/supplier-options'
 
@@ -34,7 +35,7 @@ type Row = PriceListPreview['results'][number]
 
 const { options: suppliers, load: loadSuppliers } = useSupplierOptions()
 const supplierId = ref('')
-const file = ref<File | null>(null)
+const { file, checked, pick: pickFile, readForCheck } = useImportFile()
 const preview = ref<PriceListPreview | null>(null)
 const done = ref<PriceListApplyResult | null>(null)
 const error = ref<string | null>(null)
@@ -111,7 +112,7 @@ function reset(): void {
 }
 
 function pick(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  pickFile(event)
   reset()
 }
 
@@ -120,14 +121,15 @@ function check(): Promise<void> | undefined {
   if (chosen === null || supplierId.value === '') return undefined
   return run(async () => {
     done.value = null
-    preview.value = await previewPriceListFile(supplierId.value, chosen, effectiveOn.value)
+    preview.value = null
+    preview.value = await previewPriceListFile(supplierId.value, await readForCheck(chosen), effectiveOn.value)
     unknownChoice.value = {}
     archive.value = []
   })
 }
 
 function apply(): Promise<void> | undefined {
-  const chosen = file.value
+  const chosen = checked.value
   if (chosen === null || supplierId.value === '') return undefined
   return run(async () => {
     const links = chosenUnknown.value.filter(([, choice]) => choice !== 'nieuw').map(([line, articleId]) => ({ line: Number(line), articleId }))
@@ -219,6 +221,7 @@ function formatDay(day: string): string {
           type="file"
           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           :aria-describedby="describedBy"
+          :disabled="busy"
           @change="pick"
         >
       </UiField>

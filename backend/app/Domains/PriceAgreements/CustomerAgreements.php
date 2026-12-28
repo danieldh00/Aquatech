@@ -98,10 +98,11 @@ final class CustomerAgreements
     }
 
     /**
-     * The articles the price rules need, by id: own category or that of the article group, prices and cost price.
+     * The articles the price rules need, by id: own category or that of the article group, prices and Kostprijs
+     * (purchase plus inbound transport).
      *
      * @param  list<string>  $ids
-     * @return array<string, array{id: string, code: string, name: string, category_id: string|null, sale_price_cents: int, business_price_cents: int|null, cost_price_cents: int|null, no_customer_discount: bool}>
+     * @return array<string, array{id: string, code: string, name: string, category_id: string|null, sale_price_cents: int, business_price_cents: int|null, landed_cost_cents: int|null, no_customer_discount: bool}>
      */
     public function articles(array $ids): array
     {
@@ -109,7 +110,7 @@ final class CustomerAgreements
             return [];
         }
         $rows = Article::query()
-            ->select(['id', 'code', 'name', 'category_id', 'group_id', 'sale_price_cents', 'business_price_cents', 'cost_price_cents', 'no_customer_discount'])
+            ->select(['id', 'code', 'name', 'category_id', 'group_id', 'sale_price_cents', 'business_price_cents', 'cost_price_cents', 'transport_cost_cents', 'no_customer_discount'])
             ->whereIn('id', $ids)->get();
         $groupIds = array_values(array_unique(array_filter($rows->pluck('group_id')->all(), 'is_string')));
         $groupCategory = $groupIds === [] ? [] : Article::query()->whereIn('id', $groupIds)->pluck('category_id', 'id')->all();
@@ -124,7 +125,7 @@ final class CustomerAgreements
                 'category_id' => is_string($category) ? $category : null,
                 'sale_price_cents' => (int) $row->sale_price_cents,
                 'business_price_cents' => $row->business_price_cents,
-                'cost_price_cents' => $row->cost_price_cents,
+                'landed_cost_cents' => Article::landedCost($row->cost_price_cents, $row->transport_cost_cents),
                 'no_customer_discount' => $row->no_customer_discount,
             ];
         }

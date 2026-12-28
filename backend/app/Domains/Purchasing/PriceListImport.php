@@ -52,7 +52,7 @@ final class PriceListImport
      * Checks a price list without writing anything: per row nieuw, wijzigt, ongewijzigd, onbekend or fout.
      *
      * @param  list<string>  $headers
-     * @param  list<array{line: int, cells: list<string|int|float|null>}>  $rows  `line` = row number in the file
+     * @param  list<array{line: int, cells: list<string|int|float|null>, numbers: list<int>}>  $rows  `line` = row number in the file
      * @param  array<string, string>|null  $mapping  field to header; null = remembered or recognised
      * @return array{mapping: array<string, string>, discount_pct: string, effective_on: string, deferred: bool, results: list<array<string, mixed>>, counts: array<string, int>, vanished: list<array<string, mixed>>}
      */
@@ -75,7 +75,7 @@ final class PriceListImport
      * supplier. Each row in its own transaction; a refused row is reported, the rest goes on.
      *
      * @param  list<string>  $headers
-     * @param  list<array{line: int, cells: list<string|int|float|null>}>  $rows  `line` = row number in the file
+     * @param  list<array{line: int, cells: list<string|int|float|null>, numbers: list<int>}>  $rows  `line` = row number in the file
      * @param  array<string, string>|null  $mapping
      * @param  array{exclude?: list<int>, overwrite?: list<int>, links?: array<int, string>, creates?: list<int>, archive?: list<string>}  $choices
      * @return array{changed: int, added: int, unchanged: int, skipped: int, scheduled: int, linked: int, created: int, archived: int, effective_on: string, failed: list<array{line: int, message: string}>}
@@ -326,7 +326,7 @@ final class PriceListImport
 
     /**
      * @param  list<string>  $headers
-     * @param  list<array{line: int, cells: list<string|int|float|null>}>  $rows  `line` = row number in the file
+     * @param  list<array{line: int, cells: list<string|int|float|null>, numbers: list<int>}>  $rows  `line` = row number in the file
      * @param  array<string, string>|null  $mapping
      * @return array{mapping: array<string, string>, discount_pct: string, effective_on: string, deferred: bool, results: list<array<string, mixed>>, counts: array<string, int>, vanished: list<array{article_id: string, code: string, name: string, supplier_sku: string, other_suppliers: int, can_archive: bool}>}
      */
@@ -428,7 +428,8 @@ final class PriceListImport
 
             $rowDiscount = isset($found[0]) ? $this->discountFor($articles[$found[0]], $rules, $parents) : null;
             $rowBasisPoints = $rowDiscount['basis_points'] ?? $discountBasisPoints;
-            $numbers = PriceListColumns::numbers($cell('gross_price'), $cell('cost_price'), $cell('order_qty'), $cell('lead_days'), $rowBasisPoints);
+            $typed = fn (string $field): bool => isset($columns[$field]) && ! in_array($columns[$field], $row['numbers'], true);
+            $numbers = PriceListColumns::numbers($cell('gross_price'), $cell('cost_price'), $cell('order_qty'), $cell('lead_days'), $rowBasisPoints, $typed('gross_price'), $typed('cost_price'));
             if ($numbers['problems'] !== []) {
                 $results[] = [...$result, 'problems' => $numbers['problems']];
 

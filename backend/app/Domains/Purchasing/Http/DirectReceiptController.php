@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Ean;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
@@ -40,7 +41,7 @@ final class DirectReceiptController
         $code = mb_strtoupper(mb_substr(trim((string) preg_replace('/[\x00-\x1f\x7f]/', '', $request->string('code')->toString())), 0, 80));
         $article = $code === '' ? null : Article::query()->select(['id', 'code', 'name', 'unit'])
             ->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at')
-            ->where(fn ($match) => $match->where('ean', $code)->orWhereRaw('upper(code) = ?', [$code]))
+            ->where(fn ($match) => $match->whereIn('ean', Ean::forms($code))->orWhereRaw('upper(code) = ?', [$code]))
             ->orderBy('code')->first();
         if ($article === null) {
             return new JsonResponse(['article' => null], 200, ['Cache-Control' => 'no-store']);

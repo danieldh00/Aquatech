@@ -59,7 +59,7 @@ final class QuoteFromPlan
         }
         $byCode = [];
         foreach ($codes === [] ? [] : $this->articles->orderable(codes: array_values(array_unique($codes))) as $article) {
-            $byCode[$article['code']] = $article;
+            $byCode[mb_strtoupper($article['code'])] = $article;
         }
 
         $lines = [];
@@ -74,7 +74,7 @@ final class QuoteFromPlan
                 continue;
             }
             $code = is_string($line['code'] ?? null) ? mb_substr($line['code'], 0, 40) : '';
-            $article = $section === 'materiaal' ? ($byCode[$code] ?? null) : null;
+            $article = $section === 'materiaal' ? ($byCode[mb_strtoupper($code)] ?? null) : null;
             $price = match (true) {
                 $article !== null => $article['sale_price_cents'],
                 $section === 'arbeid' => $settings['hourly_rate_cents'],
@@ -118,9 +118,16 @@ final class QuoteFromPlan
                 $amounts[$row['code']] = ($amounts[$row['code']] ?? 0) + (is_numeric($row['qty'] ?? null) ? (int) round((float) $row['qty'] * 100) : 0);
             }
         }
-        $ids = [];
+        $byCode = [];
         foreach ($codes === [] ? [] : $this->articles->orderable(codes: array_values(array_unique($codes))) as $article) {
-            $ids[$article['code']] = $article['id'];
+            $byCode[mb_strtoupper($article['code'])] = $article['id'];
+        }
+        // Keyed by the code as the plan writes it; the article itself may use other capitals.
+        $ids = [];
+        foreach ($codes as $code) {
+            if (isset($byCode[mb_strtoupper($code)])) {
+                $ids[$code] = $byCode[mb_strtoupper($code)];
+            }
         }
         $facts = $this->facts->of(array_values($ids), $customerId, true);
 

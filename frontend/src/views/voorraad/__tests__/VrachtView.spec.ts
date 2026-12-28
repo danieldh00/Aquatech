@@ -97,4 +97,19 @@ describe('VrachtView', () => {
     expect(wrapper.text()).toContain('Opslaan kan alleen met het recht Beheer.')
     expect(field(wrapper, 'Standaardpercentage').attributes('disabled')).toBeDefined()
   })
+
+  it('sends the key of every unit back, so the freight rules keep finding it (Melding: TAK-0525)', async () => {
+    const settings = { default_pct: '3', units: [{ key: 'container-40ft', label: '40ft container', ldm: '12' }] }
+    const { wrapper } = await mountWith({ 'GET /api/stock/freight/settings': [200, settings], 'PUT /api/stock/freight/settings': [200, settings] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await field(wrapper, 'Standaardpercentage').setValue('4')
+    await wrapper.findAll('button').find((button) => button.text() === '+ Eenheid')?.trigger('click')
+    const added = wrapper.findAll('.unit-row')[1]?.findAll('input')
+    await added?.[0]?.setValue('Rolcontainer')
+    await added?.[1]?.setValue('0,8')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const put = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toEqual({ default_pct: '4', units: [{ key: 'container-40ft', label: '40ft container', ldm: '12' }, { label: 'Rolcontainer', ldm: '0.8' }] })
+  })
 })

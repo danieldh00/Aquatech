@@ -21,6 +21,7 @@ final class CountSheet
     private const array HEADINGS = [
         'artikelcode' => 'code', 'code' => 'code',
         'geteldaantal' => 'counted', 'geteld' => 'counted',
+        'voorraadnu' => 'expected', 'opvoorraad' => 'expected',
         'inkoopprijs' => 'cost_price', 'inkoopprijspereenheid' => 'cost_price', 'inkoopprijspereenheidexclbtw' => 'cost_price',
         'inkoopdatum' => 'date',
         'opmerkingtelling' => 'note', 'opmerking' => 'note',
@@ -54,7 +55,7 @@ final class CountSheet
         $rows = [];
         foreach ($table['rows'] as $row) {
             $cell = static fn (string $field): string => isset($columns[$field]) ? trim($row['cells'][$columns[$field]] ?? '') : '';
-            $rows[] = ['code' => $cell('code'), 'counted' => self::plain($cell('counted')), 'cost_price' => self::plain($cell('cost_price')), 'date' => self::dateText($cell('date')), 'note' => $cell('note')];
+            $rows[] = ['code' => $cell('code'), 'counted' => self::plain($cell('counted')), 'expected' => $cell('expected'), 'cost_price' => self::plain($cell('cost_price')), 'date' => self::dateText($cell('date')), 'note' => $cell('note')];
         }
 
         return $rows;
@@ -70,7 +71,7 @@ final class CountSheet
         return CarbonImmutable::parse('1899-12-30')->addDays((int) $match[1])->toDateString();
     }
 
-    /** A number Excel stored with float noise ("1.1200000000000001") is rounded to four decimals; other text stays. */
+    /** The outcome of a formula ("3.33333333333333") is rounded to the four decimals a count keeps; other text stays. */
     public static function plain(string $text): string
     {
         if (preg_match('/^-?\d+\.\d{5,}$/', $text) !== 1) {

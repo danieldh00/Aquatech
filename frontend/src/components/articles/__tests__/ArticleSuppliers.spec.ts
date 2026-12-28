@@ -238,4 +238,23 @@ describe('ArticleSuppliers', () => {
       expect(wrapper.find('input[aria-label="Inkoopprijs Rain Bird"]').exists()).toBe(true)
     })
   })
+
+  it('takes a new price over from another card while something else is typed (Melding: TAK-0525)', async () => {
+    const pack = (cost: number) => ({ name: 'Doos', qty: 10, supplier_sku: '', cost_price_cents: cost })
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter', { packs: [pack(10000)] })])
+    await wrapper.get('input[aria-label="Artikelnummer leverancier Hunter"]').setValue('H-9')
+    await wrapper.setProps({ article: article({ suppliers: [link(ids.supplierA, 'Hunter', { cost_price_cents: 1500, packs: [pack(12000)] })] }) as unknown as Article })
+    const requests = recordFetch(200, article())
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const body = requests[0]?.body as { suppliers: { supplier_sku: string; cost_price_cents: number; packs: { cost_price_cents: number }[] }[] }
+    expect(body.suppliers[0]).toMatchObject({ supplier_sku: 'H-9', cost_price_cents: 1500, packs: [{ cost_price_cents: 12000 }] })
+  })
+
+  it('keeps a typed price when the article changes', async () => {
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
+    await wrapper.get('input[aria-label="Inkoopprijs Hunter"]').setValue('13,00')
+    await wrapper.setProps({ article: article({ suppliers: [link(ids.supplierA, 'Hunter', { cost_price_cents: 1500 })] }) as unknown as Article })
+    expect((wrapper.get('input[aria-label="Inkoopprijs Hunter"]').element as HTMLInputElement).value).toBe('13,00')
+  })
 })

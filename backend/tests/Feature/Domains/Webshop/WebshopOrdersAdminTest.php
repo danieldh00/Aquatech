@@ -13,6 +13,7 @@ use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\WebshopOn;
 use Tests\Support\ShopCustomerSession;
 use Tests\TestCase;
@@ -125,5 +126,20 @@ final class WebshopOrdersAdminTest extends TestCase
         $this->assertSame(ExportOrdersController::ORDER_HEADER, $table['headers']);
         $this->assertCount(1, $table['rows']);
         $this->assertSame('Piet Gras', $table['rows'][0]['cells'][3]);
+    }
+
+    public function test_export_says_when_there_are_more_orders_than_fit(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $id = $this->placeOrder();
+        $columns = array_values(array_diff(Schema::getColumnListing('web_orders'), ['id', 'number', 'created_at']));
+        $list = implode(', ', array_map(static fn (string $column): string => '"'.$column.'"', $columns));
+        DB::statement("INSERT INTO web_orders (id, number, created_at, {$list}) SELECT gen_random_uuid(), 'OUD-' || copy, created_at - interval '1 day', {$list} FROM web_orders, generate_series(1, ?) AS copy WHERE id = ?", [ExportOrdersController::LIMIT, $id]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $rows = (new XlsxReader)->read((string) $this->get('/api/webshop/orders.xlsx')->assertOk()->getContent(), 6000)['rows'];
+
+        $this->assertCount(ExportOrdersController::LIMIT + 1, $rows);
+        $this->assertStringStartsWith('Let op: alleen de nieuwste 5000 bestellingen', $rows[ExportOrdersController::LIMIT]['cells'][0]);
     }
 }
