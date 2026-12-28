@@ -29,7 +29,7 @@ lost. `output_buffering` in `ops/wpshop/wordpress/php.ini` catches this, as norm
 Before the day: mail works. `--diagnose` tells whether the mail server of WP Mail SMTP can be reached from the VPS. Some providers block port 25, 465 and
 587: have them opened, or use a mail service on another port (SMTP2GO: 2525) or a mailer that uses HTTPS. Never the mail server of the old host.
 
-1. Old shop in maintenance mode, then a **fresh** backup: orders after it are lost otherwise. Upload it to `~/wpshop`.
+1. Old shop in maintenance mode, wait until WooCommerce > Status > Scheduled actions has no overdue pending actions, then a **fresh** backup: orders after it are lost otherwise. Upload it to `~/wpshop`.
 2. Right after the backup, switch off in the old shop what writes to other systems (stock sync, shipping labels, feeds): two shops must never do that at once.
    In this order these plugins are on in the new shop.
 3. `aquatech-servertaken taak 0024 --terugzetten --live`, confirm with `live`. Without a new upload it takes the archive of the last restore.
@@ -48,9 +48,20 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
 - Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`; a backup of the live shop comes back as the live shop, after typing `live`.
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
+- **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays; visitors get an error for up to a minute.
+  Never from an older version: that puts the old settings back.
+
+**Error 502 now and then:** the WordPress container is out of memory, so the kernel stops an Apache worker in the middle of a request. `--diagnose` shows the
+memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' wpshop-wordpress-1` says `true`. The script sets the limit to the size of the server
+(at the top of 0024): 1400 MB and 6 workers on 4 GB, 2600 MB and 12 workers from 8 GB. A request of the real shop takes about 120 MB.
+
+**Caching:** a cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
+`Cf-Cache-Status: BYPASS`; that says nothing about visitors. The cache statistics of the zone do.
 
 ## Tested (2026-12-28, sandbox)
 A WooCommerce shop with a payment plugin, backed up with Duplicator 5.3.1: `.daf` from MariaDB as a test copy and `.zip` from MySQL 8 with `--live`. Checked:
 admin login and product list in a browser, addresses inside serialized data, no way out, password, backup and restore, a damaged
 archive and a shop that does not start (the previous one came back). Also a server without the PHP image, a 60 MB
-upload and download through nginx (32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Not tested: going live.
+upload and download through nginx (32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Live since the same day. Not tested: a real payment.
+Memory: 8 visitors at once with requests of about 120 MB gave 5 errors 502 in 32 requests with the first limit (640 MB, 6 workers), and none in 140 requests
+(up to 25 at once) with the present sizes.

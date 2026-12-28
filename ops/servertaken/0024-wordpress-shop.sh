@@ -6,6 +6,7 @@
 #            database come from the backup itself.
 # Gebruik:   sudo ops/servertaken/0024-wordpress-shop.sh <option>        (or: aquatech-servertaken taak 0024 <option>)
 #              --installeren      folders, passwords, tunnel token and the nightly backup; starts the shop again after --stoppen
+#                                 and applies new settings (restart of about a minute, the data stays)
 #              --terugzetten      newest Duplicator backup from the folder `wpshop` in a home directory -> test copy: password
 #                                 in front, not indexed, no way out to the internet (no mail, payments or webhooks)
 #              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
@@ -14,7 +15,7 @@
 #              --tunnel-token     (re)place the token of the tunnel
 #              --diagnose         containers, address, memory, backups, plugins that need attention; changes nothing
 #              --stoppen          stops the containers; the data stays
-# Vereist:   root, Docker with compose (0015), 1.2 GB free memory, disk: 8 GB + 4x the archive. The archive (.zip or .daf) and
+# Vereist:   root, Docker with compose (0015), 1.8 GB free memory, disk: 8 GB + 4x the archive. The archive (.zip or .daf) and
 #            its installer.php from Duplicator 5.2.0 or newer (older installers have no command line).
 #            Asks on the terminal; without one: WPSHOP_URL=https://<host>, TUNNEL_TOKEN_FILE=<file>, YES=1.
 # Duur:      a few minutes, depending on the size of the shop.
@@ -30,9 +31,13 @@ source "$HERE/lib.sh"
 SHOP_DIR="${SHOP_DIR:-/opt/aquatech-wpshop}"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
-MIN_MEM_MB="${MIN_MEM_MB:-1200}"
+MIN_MEM_MB="${MIN_MEM_MB:-1800}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
+# Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
+if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=12; else WP_MEM_MB=1400 WP_WORKERS=6; fi
+WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
+export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
@@ -398,7 +403,7 @@ mail_reachable() {
     $o = WPMailSMTP\Options::init(); fwrite(STDERR, "\nMAILER " . ($o->get("mail", "mailer") ?: "mail") . " " . $o->get("smtp", "host") . " " . $o->get("smtp", "port") . "\n");' 2>&1 >/dev/null | sed -n 's/^MAILER //p') || true
   case "${mailer:-}" in
     '') log "LET OP: de instellingen van WP Mail SMTP zijn niet te lezen; verstuur zelf een testmail" ;;
-    uit) log "LET OP: de plugin WP Mail SMTP staat uit, dus de shop kan geen mail versturen" ;;
+    uit) log "LET OP: de plugin WP Mail SMTP staat uit; zonder een andere mailplugin kan de shop geen mail versturen" ;;
     mail) log "LET OP: WP Mail SMTP staat op de standaardmailer van PHP en die werkt hier niet; kies een andere mailer vóór de shop live gaat" ;;
     smtp)
       if ! [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$port" =~ ^[0-9]+$ ]]; then log "LET OP: in WP Mail SMTP ontbreekt de mailserver of de poort"

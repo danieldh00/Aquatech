@@ -54,16 +54,18 @@ services:
     user: '33:33'
     read_only: true
     tmpfs: ['/tmp', '/var/run/apache2:uid=33,gid=33']
-    environment: { TZ: Europe/Amsterdam }
+    environment: { TZ: Europe/Amsterdam, WP_WORKERS: '${WP_WORKERS:-6}' }
     volumes:
       - ${SHOP_DIR:?SHOP_DIR ontbreekt}/site:/var/www/html
       - ./wordpress/apache.conf:/etc/apache2/conf-enabled/zz-wpshop.conf:ro
       - ./wordpress/mpm.conf:/etc/apache2/mods-enabled/mpm_prefork.conf:ro
       - ./wordpress/php.ini:/usr/local/etc/php/conf.d/zz-wpshop.ini:ro
     networks: [data, front]
-    mem_limit: 640m
-    memswap_limit: 768m
-    cpus: 1.0
+    # 0024 sets these to the size of the server. Too little memory shows as error 502: the kernel stops workers during a request.
+    mem_limit: ${WP_MEM_MB:-1400}m
+    memswap_limit: ${WP_MEMSWAP_MB:-1656}m
+    # All cores, but the Hub (1024) goes first when both want them.
+    cpu_shares: 512
     depends_on:
       db: { condition: service_healthy }
 
