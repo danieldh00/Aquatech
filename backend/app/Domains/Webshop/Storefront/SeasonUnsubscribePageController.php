@@ -56,7 +56,7 @@ final class SeasonUnsubscribePageController
     private function page(Request $request, string $state, ?array $link, int $status = 200): Response
     {
         $fields = $link === null ? [] : [['name' => 'id', 'value' => $link['id']], ['name' => 'sig', 'value' => $link['sig']]];
-        $response = ProfilePageController::draw($request, '../../', 'Afmelden voor seizoensherinneringen', 'Stop de seizoensherinneringen van', ['kind' => 'season-unsubscribe', 'state' => $state, 'link' => $fields], $status);
+        $response = ProfilePageController::draw($request, '../../', 'Afmelden voor seizoensmails', 'Stop de seizoensherinneringen van', ['kind' => 'season-unsubscribe', 'state' => $state, 'link' => $fields], $status);
         // The link fields stay out of the Referer of every link and resource on the page.
         $response->headers->set('Referrer-Policy', 'no-referrer');
 

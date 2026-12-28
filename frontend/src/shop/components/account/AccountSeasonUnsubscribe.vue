@@ -10,7 +10,7 @@ const { root } = useShop()
 </script>
 
 <template>
-  <section class="account-card"><h1>Afmelden voor seizoensherinneringen</h1>
+  <section class="account-card"><h1>Afmelden voor seizoensmails</h1>
     <form v-if="page.state === 'confirm'" method="post" action="./" class="account-form">
       <LinkFields :link="page.link" />
       <p>Wil je geen mail meer krijgen over het opstarten en winterklaar maken van je beregening?</p>
