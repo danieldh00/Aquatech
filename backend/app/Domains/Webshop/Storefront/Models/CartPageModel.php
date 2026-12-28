@@ -95,9 +95,10 @@ final class CartPageModel
         ];
         if ($empty) {
             // Nothing could be added (Melding: TAK-0533): the empty cart says which articles.
-            $notices = array_key_exists('opnieuw', $query) || array_key_exists('zonder', $query) ? ['notices' => self::notices($query, [], [])] : [];
+            $notices = self::notices($query, [], []);
+            $named = data_get($notices, 'reordered.notOrderable', []) !== [] || ($notices['leftOut'] ?? []) !== [];
 
-            return self::finished([...$base, 'page' => ['kind' => 'cart', 'empty' => true, 'plan' => $fromPlan, 'continuePath' => $extras['continuePath'], ...$notices]]);
+            return self::finished([...$base, 'page' => ['kind' => 'cart', 'empty' => true, 'plan' => $fromPlan, 'continuePath' => $extras['continuePath'], ...($named ? ['notices' => $notices] : [])]]);
         }
         $showExcl = $shop['exclVat'];
         $hint = $lines === [] ? null : self::shippingHint($priced, $shipping);
