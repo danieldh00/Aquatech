@@ -143,3 +143,67 @@ describe('winkel.css', () => {
     expect(asset('winkel.css')).not.toMatch(/(^|, )\.nav-group:focus-within > \.nav-drop/m)
   })
 })
+
+describe('in-winkelwagen.js', () => {
+  const page = (): void => {
+    run('in-winkelwagen.js', `<a class="shop-action cart" aria-label="Winkelwagen, 1 artikel"><b>1</b></a><form class="card-order" action="http://localhost/winkelwagen/" method="post"><input type="hidden" name="action" value="add"><input type="hidden" name="code" value="PE.25"><input name="qty" value="2"><button type="submit">In winkelwagen</button></form>`)
+  }
+  const form = (): HTMLFormElement => document.querySelector('form') as HTMLFormElement
+  const click = (): boolean => form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  const answer = (body: string, type: string, status = 200): Response => new Response(body, { status, headers: { 'Content-Type': type } })
+  // Every run adds a listener to the document: keep only the one of this test.
+  const added: [string, EventListener][] = []
+  beforeEach(() => {
+    const add = vi.spyOn(document, 'addEventListener').mockImplementation(function (this: Document, type: string, listener: unknown) {
+      added.push([type, listener as EventListener])
+      EventTarget.prototype.addEventListener.call(document, type, listener as EventListener)
+    })
+    page()
+    // A browser gives the hidden field "action" for form.action; jsdom does not.
+    Object.defineProperty(form(), 'action', { value: form().querySelector('[name="action"]') })
+    add.mockRestore()
+    return () => {
+      added.splice(0).forEach(([type, listener]) => { document.removeEventListener(type, listener) })
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stays on the page, raises the number in the header and says so with a link to the cart', async () => {
+    const send = vi.fn(() => Promise.resolve(answer('{"count":3}', 'application/json')))
+    vi.stubGlobal('fetch', send)
+    expect(click()).toBe(false)
+    // A double click adds nothing extra.
+    click()
+    const message = document.querySelector('[role="status"]') as HTMLElement
+    await vi.waitFor(() => { expect(message.textContent).toBe('Toegevoegd. Bekijk winkelwagen') })
+    expect(send).toHaveBeenCalledTimes(1)
+    const [address, options] = send.mock.calls[0] as unknown as [string, RequestInit]
+    expect(address).toBe('http://localhost/winkelwagen/')
+    expect(String(options.body as URLSearchParams)).toBe('action=add&code=PE.25&qty=2')
+    const link = message.querySelector('a') as HTMLElement
+    expect(link.getAttribute('href')).toBe('http://localhost/winkelwagen/')
+    // The second click of a double click that lands on the link opens nothing.
+    const early = new MouseEvent('click', { bubbles: true, cancelable: true })
+    link.dispatchEvent(early)
+    expect(early.defaultPrevented).toBe(true)
+    expect(document.querySelector('.cart b')?.textContent).toBe('3')
+    expect(document.querySelector('.cart')?.getAttribute('aria-label')).toBe('Winkelwagen, 3 artikelen')
+
+    // Again: one line, not two.
+    click()
+    await vi.waitFor(() => { expect(message.textContent).toBe('Toegevoegd. Bekijk winkelwagen') })
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+
+  it.each([
+    ['a full cart (the page with the reason)', () => Promise.resolve(answer('<html></html>', 'text/html'))],
+    ['a refusal', () => Promise.resolve(answer('{}', 'application/json', 429))],
+    ['no connection', () => Promise.reject(new Error('offline'))],
+  ])('sends the form the ordinary way at %s', async (_name, response) => {
+    vi.stubGlobal('fetch', vi.fn(response))
+    const submit = vi.spyOn(form(), 'submit').mockImplementation(() => undefined)
+    click()
+    await vi.waitFor(() => { expect(submit).toHaveBeenCalledTimes(1) })
+    expect(document.querySelector('.cart b')?.textContent).toBe('1')
+  })
+})

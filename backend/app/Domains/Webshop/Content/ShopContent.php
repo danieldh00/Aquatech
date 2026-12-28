@@ -43,12 +43,20 @@ final class ShopContent
      */
     public function items(): array
     {
-        $items = [];
-        foreach (ShopContentItem::query()->orderBy('key')->get(ShopContentItem::COLUMNS) as $item) {
-            $items[$item->key] = $item;
-        }
+        return self::read(ShopContentItem::COLUMNS);
+    }
 
-        return $items;
+    /**
+     * What changes with every write of the content: the number of parts and when the last one was saved. Null within two
+     * seconds of a save, because `updated_at` counts whole seconds and a second save would give the same version.
+     */
+    public function version(): ?string
+    {
+        $row = ShopContentItem::query()->toBase()->selectRaw('count(*) as parts, extract(epoch from max(updated_at))::bigint as saved')->first();
+        $parts = is_numeric($row?->parts) ? (int) $row->parts : 0;
+        $saved = is_numeric($row?->saved) ? (int) $row->saved : 0;
+
+        return $saved > now()->getTimestamp() - 2 ? null : $parts.'-'.$saved;
     }
 
     /**
@@ -236,7 +244,7 @@ final class ShopContent
         $home = null;
         $menu = null;
         $pages = [];
-        foreach ($this->items() as $key => $item) {
+        foreach (self::read($preview ? ['key', 'draft', 'published'] : ['key', 'published']) as $key => $item) {
             $data = $preview ? ($item->draft ?? $item->published) : $item->published;
             if ($data === null) {
                 continue;
@@ -308,6 +316,22 @@ final class ShopContent
         $item->published_by = $userId;
         $item->updated_by = $userId;
         $item->save();
+    }
+
+    /**
+     * Every part with only these columns, by key.
+     *
+     * @param  list<string>  $columns
+     * @return array<string, ShopContentItem>
+     */
+    private static function read(array $columns): array
+    {
+        $items = [];
+        foreach (ShopContentItem::query()->orderBy('key')->get($columns) as $item) {
+            $items[$item->key] = $item;
+        }
+
+        return $items;
     }
 
     /** The part, locked for this transaction, after the organisation lock that every write of the content takes. */

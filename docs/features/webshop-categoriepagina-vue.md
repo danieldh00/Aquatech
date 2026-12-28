@@ -6,3 +6,4 @@ Page data, access rules, notices and redirects are built in Laravel (`Storefront
 
 ## Schakelaar en snelheid
 Page data, access rules, notices and redirects are built in Laravel (`Storefront/Models/`, Melding: TAK-0183) and every form POST is handled by Laravel (`Storefront/Forms/`, TAK-0181/0184); the old Node storefront and the fallback to it are gone (TAK-0201).
+Offer on a card (TAK-0546): a card shows the old price, "Aanbieding -10%" and the last day (`PromoNote.vue`, `promoText()` in `format.ts`), and follows the chosen sub-article; with a packaging chosen the line is hidden.

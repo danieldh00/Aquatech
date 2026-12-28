@@ -13,6 +13,7 @@ export function productPageHead(model: ProductPageModel, rootPrefix = ''): { hea
   return renderHead(model.head, model.layout, `${rootPrefix}${model.root}`, {
     subItemScript: Boolean(model.chosen) || model.packagings.length > 0,
     productCards: cards > 0,
+    cartForm: true,
     canonical: true,
   })
 }

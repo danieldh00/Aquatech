@@ -7,6 +7,8 @@ use App\Domains\Webshop\Content\ContentRefused;
 use App\Domains\Webshop\Content\ContentSanitizer;
 use App\Domains\Webshop\Content\HomeBlocks;
 use App\Domains\Webshop\Content\ShopContent;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The published shop content as the shop pages read it (Melding: TAK-0183): the blocks of the header and footer, the
@@ -23,16 +25,34 @@ use App\Domains\Webshop\Content\ShopContent;
  */
 final class ShopPublicContent
 {
-    public function __construct(private readonly ShopContent $content) {}
+    /** How long (seconds) the cleaned content is kept; a change in Beheer or a new build replaces it at once. */
+    private const int CACHE_SECONDS = 86400;
+
+    public function __construct(private readonly ShopContent $content, private readonly Tenancy $tenancy) {}
 
     /**
-     * The published content.
+     * The published content. Cleaning every page costs much more than reading it, so the result is kept in the file cache until
+     * the content or the build changes (Melding: TAK-0546).
      *
      * @return Content
      */
     public function published(): array
     {
-        return self::from($this->content->forShop());
+        $saved = $this->content->version();
+        if ($saved === null) {
+            return self::from($this->content->forShop());
+        }
+        $version = $saved.'-'.ShopModelSource::assetVersion();
+        $key = 'shop-content:'.$this->tenancy->id();
+        $cached = Cache::store('file')->get($key);
+        if (is_array($cached) && ($cached['version'] ?? null) === $version && is_array($cached['content'] ?? null)) {
+            /** @var Content */
+            return $cached['content'];
+        }
+        $content = self::from($this->content->forShop());
+        Cache::store('file')->put($key, ['version' => $version, 'content' => $content], self::CACHE_SECONDS);
+
+        return $content;
     }
 
     /**

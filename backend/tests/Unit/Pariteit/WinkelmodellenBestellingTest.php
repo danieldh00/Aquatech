@@ -4,6 +4,7 @@ namespace Tests\Unit\Pariteit;
 
 use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutView;
+use App\Domains\Webshop\Checkout\ShippingQuote;
 use App\Domains\Webshop\Storefront\Models\OrderPageModel;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use App\Domains\Webshop\Storefront\Models\ShopQuery;
@@ -100,7 +101,7 @@ final class WinkelmodellenBestellingTest extends TestCase
     /**
      * Compares one model with the expected one, key by key, and the order of the keys.
      *
-     * @param  array<string, mixed>  $model
+     * @param  array<mixed>  $model
      * @param  array<string, mixed>  $decoded
      */
     private function assertModel(object $expected, array $decoded, array $model, string $label): void
@@ -116,7 +117,13 @@ final class WinkelmodellenBestellingTest extends TestCase
         $this->assertCount(200, $this->golden['checkoutCases']);
         $cases = $this->expected->checkoutCases;
         $this->assertIsArray($cases);
+        $compared = 0;
         foreach ($this->golden['checkoutCases'] as $index => $case) {
+            if (self::hasUnchargeableShipping($case['model'])) {
+                // The old shop showed a cent more or less here than the order charged (Melding: TAK-0546).
+                continue;
+            }
+            $compared++;
             $input = $this->inputOf($case);
             $body = $case['body'];
             /** @var list<array<string, mixed>> $bodyLines */
@@ -148,6 +155,43 @@ final class WinkelmodellenBestellingTest extends TestCase
             $this->assertInstanceOf(\stdClass::class, $cases[$index]->model);
             $this->assertModel($cases[$index]->model, $case['model'], $model, "checkout case {$index} {$case['kind']}");
         }
+        $this->assertGreaterThan(100, $compared);
+    }
+
+    /**
+     * Leaves the VAT rows of an order page out of the comparison: the table, the subtotal and the tax of the measurement.
+     */
+    private static function withoutVatRows(mixed $model): mixed
+    {
+        if (data_get($model, 'page.totals') !== null) {
+            data_set($model, 'page.totals.subtotal', '');
+            data_set($model, 'page.totals.byRate', []);
+        }
+        $events = data_get($model, 'head.events');
+        if (is_string($events)) {
+            data_set($model, 'head.events', preg_replace('/"tax":[-\d.]+/', '"tax":0', $events));
+        }
+
+        return $model;
+    }
+
+    /**
+     * Whether a private customer sees a shipping price that has no amount excl. VAT in whole cents.
+     *
+     * @param  array<string, mixed>  $model
+     */
+    private static function hasUnchargeableShipping(array $model): bool
+    {
+        $options = data_get($model, 'page.business') === false ? data_get($model, 'page.shipping.options') : null;
+        foreach (is_array($options) ? $options : [] as $option) {
+            $text = data_get($option, 'price');
+            $cents = is_string($text) ? (int) preg_replace('/\D/', '', $text) : 0;
+            if (ShippingQuote::charged($cents) !== $cents) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function test_the_order_page_models_match_the_old_shop(): void
@@ -178,7 +222,13 @@ final class WinkelmodellenBestellingTest extends TestCase
                 // Deliberately different: the old shop left the name of the shipping row empty (Melding: TAK-0392).
                 $shipping->caption = (data_get($case, 'order.shipping_method') === 'ophalen' ? 'Ophalen' : 'Verzending').$shipping->caption;
             }
-            $this->assertModel($cases[$index]->model, $case['model'], $model, "order case {$index} {$case['kind']} ?".($case['query'] ?? ''));
+            // The VAT rows come from the calculation of the order itself (ManualOrders::vatRowsOf, OrderTotalsTest); the random
+            // amounts of these cases do not add up to an order (Melding: TAK-0546).
+            $expected = self::withoutVatRows($cases[$index]->model);
+            $this->assertInstanceOf(\stdClass::class, $expected);
+            $model = self::withoutVatRows($model);
+            $this->assertIsArray($model);
+            $this->assertModel($expected, $case['model'], $model, "order case {$index} {$case['kind']} ?".($case['query'] ?? ''));
         }
     }
 }

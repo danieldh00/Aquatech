@@ -9,6 +9,8 @@ export interface Promo {
   regularExcl: number
   saveIncl: number
   saveExcl: number
+  /** The last day of the offer (YYYY-MM-DD); absent without an end date. */
+  until?: string
 }
 
 /** A catalog product or subartikel with the fields a page or a product card reads. */

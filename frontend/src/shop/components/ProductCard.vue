@@ -5,7 +5,7 @@ import OrderForm from './OrderForm.vue'
 import VatLabel from './VatLabel.vue'
 import type { CardItem, ShopItem } from '../model'
 import { useShop } from '../context'
-import { formatPrice, productImageSrc, shownPrice } from '../format'
+import { formatPrice, productImageSrc, promoText, shownPrice } from '../format'
 
 const props = defineProps<{ product: CardItem }>()
 const { layout, root } = useShop()
@@ -17,6 +17,10 @@ const href = hrefOf(subItems.length ? selected : (props.product.variantCode ? pr
 const businessExcl = layout.shop.business && layout.shop.exclVat
 // The Verpakking choice (list pages only; an article with subartikelen has none).
 const stockOf = (item: ShopItem): { text: string; state: string } => item.stockLabel ?? { text: item.inStock ? 'Op voorraad' : 'Niet op voorraad', state: item.inStock ? 'in' : 'out' }
+// The aanbieding of the shown article; subartikelen.js switches it with the choice, so the line is there when any choice has one.
+const promoOf = (item: ShopItem): { old: string; badge: string } | null => promoText(layout.shop, item.promo)
+const promo = promoOf(selected)
+const hasPromo = promo !== null || subItems.some((subItem) => promoOf(subItem) !== null)
 const packagings = subItems.length ? [] : (props.product.packagings ?? [])
 </script>
 
@@ -25,7 +29,7 @@ const packagings = subItems.length ? [] : (props.product.packagings ?? [])
     <a class="product-image" :href="href" data-sub-item-link tabindex="-1" aria-hidden="true"><img v-if="product.image" :src="productImageSrc(root, product.image, true)" alt="" loading="lazy"><span v-else class="no-image" aria-hidden="true"></span></a>
     <a class="product-name" :href="href" data-sub-item-link :title="product.name">{{ product.name }}</a>
     <template v-if="subItems.length"><form class="sub-item-pick" method="get" :action="`${root}product/${slug}/`">
-      <label>{{ product.attributeName }}<select name="v" data-sub-item-select><option v-for="subItem in subItems" :key="subItem.code" :value="subItem.code" :data-code="subItem.code" :data-meta="subItem.meta ?? ''" :data-price="formatPrice(shownPrice(layout.shop, subItem))" :data-price-incl="businessExcl ? formatPrice(subItem.priceBusinessIncl) : undefined" :data-stock="subItem.inStock ? 'in' : 'out'" :data-stock-label="stockOf(subItem).text" :data-stock-state="stockOf(subItem).state" :data-value="String(shownPrice(layout.shop, subItem))" :data-label="subItem.label ?? ''" :data-href="hrefOf(subItem)" :selected="subItem === selected">{{ subItem.label }}</option></select></label>
+      <label>{{ product.attributeName }}<select name="v" data-sub-item-select><option v-for="subItem in subItems" :key="subItem.code" :value="subItem.code" :data-code="subItem.code" :data-meta="subItem.meta ?? ''" :data-price="formatPrice(shownPrice(layout.shop, subItem))" :data-price-incl="businessExcl ? formatPrice(subItem.priceBusinessIncl) : undefined" :data-stock="subItem.inStock ? 'in' : 'out'" :data-stock-label="stockOf(subItem).text" :data-stock-state="stockOf(subItem).state" :data-promo-old="promoOf(subItem)?.old" :data-promo-badge="promoOf(subItem)?.badge" :data-value="String(shownPrice(layout.shop, subItem))" :data-label="subItem.label ?? ''" :data-href="hrefOf(subItem)" :selected="subItem === selected">{{ subItem.label }}</option></select></label>
       <span class="sub-item-count">{{ subItems.length }} subartikelen</span>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>
@@ -38,6 +42,7 @@ const packagings = subItems.length ? [] : (props.product.packagings ?? [])
     <p :class="`stock ${stockOf(selected).state}`" data-sub-item-stock>{{ stockOf(selected).text }}</p>
     <div class="product-foot">
       <p class="product-price"><strong data-sub-item-price data-pack-price>{{ formatPrice(shownPrice(layout.shop, selected)) }}</strong> <small><VatLabel :item="selected" /></small></p>
+      <p v-if="hasPromo" class="product-promo" data-promo :hidden="promo === null"><s class="price-old" data-promo-old>{{ promo?.old }}</s>{{ ' ' }}<span class="badge-promo" data-promo-badge>{{ promo?.badge }}</span></p>
       <p v-if="packagings.length" class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>
       <OrderForm :code="selected.code" :in-stock="selected.inStock" form-class="card-order" :item="product.analyticsItem" />
     </div>

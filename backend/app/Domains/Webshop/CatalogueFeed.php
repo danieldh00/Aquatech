@@ -8,7 +8,10 @@ use App\Domains\Articles\RelatedForShop;
 use App\Domains\Articles\Specifications\SpecShopFeed;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Money;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The whole webshop catalogue for the server-rendered shop (ADR 0015, ADR 0045): every published article with its
@@ -20,6 +23,9 @@ use App\Support\Money;
  */
 final class CatalogueFeed
 {
+    /** "Best verkocht" looks this many days back. */
+    private const int SALES_DAYS = 180;
+
     public function __construct(
         private readonly ArticleDirectory $articles,
         private readonly ShopPricer $pricer,
@@ -33,6 +39,7 @@ final class CatalogueFeed
         private readonly PaymentOptions $paymentOptions,
         private readonly PaymentGateway $payments,
         private readonly SpecShopFeed $specs,
+        private readonly Tenancy $tenancy,
     ) {}
 
     /**
@@ -40,7 +47,7 @@ final class CatalogueFeed
      * whether search engines may index the shop, and whether online payment works (switched on in Beheer, a Mollie key and
      * a web address): without it the shop offers only "op rekening" and no ordering as a guest (TAK-0120).
      *
-     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}, payments: array{online: bool}, specs: array{attributes: list<array<string, mixed>>, filters: object}}
+     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}, payments: array{online: bool}, specs: array{attributes: list<array<string, mixed>>, filters: object}, sales: array<string, int>}
      */
     public function build(?string $today = null): array
     {
@@ -167,7 +174,31 @@ final class CatalogueFeed
             'seo' => ['indexing' => $this->seo->indexing()],
             'payments' => ['online' => $this->paymentOptions->onlineOn() && $this->payments->available()],
             'specs' => ['attributes' => $specs['attributes'], 'filters' => (object) $specs['filters']],
+            'sales' => $this->sales(),
         ];
+    }
+
+    /**
+     * In how many orders of the last months each article was, for "Best verkocht" on the start page (Melding: TAK-0546). Orders
+     * and not pieces: else one roll of hose sold by the metre beats every pump.
+     *
+     * @return array<string, int> By article id.
+     */
+    private function sales(): array
+    {
+        $sales = [];
+        $rows = DB::table('web_order_lines as line')->join('web_orders as orders', 'orders.id', '=', 'line.web_order_id')
+            ->where('line.tenant_id', $this->tenancy->id())->where('orders.tenant_id', $this->tenancy->id())
+            ->where('orders.status', '<>', WebOrder::CANCELLED)->where('orders.created_at', '>=', now()->subDays(self::SALES_DAYS))
+            ->whereNotNull('line.article_id')->groupBy('line.article_id')
+            ->selectRaw('line.article_id as article, count(distinct line.web_order_id) as orders')->get();
+        foreach ($rows as $row) {
+            if (is_string($row->article) && is_numeric($row->orders)) {
+                $sales[$row->article] = (int) $row->orders;
+            }
+        }
+
+        return $sales;
     }
 
     /**

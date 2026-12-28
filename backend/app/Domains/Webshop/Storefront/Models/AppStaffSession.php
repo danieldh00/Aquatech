@@ -71,12 +71,12 @@ final class AppStaffSession
         return $user instanceof User ? $user : null;
     }
 
-    /** Whether the browser is signed in to the app with a staff account (not a customer). */
-    public function isStaff(Request $request): bool
+    /** The staff account (not a customer) this browser is signed in to the app with, or null. */
+    public function staffUser(Request $request): ?User
     {
         $user = $this->user($request);
 
-        return $user !== null && $this->isStaffUser($user);
+        return $user !== null && $this->isStaffUser($user) ? $user : null;
     }
 
     /**

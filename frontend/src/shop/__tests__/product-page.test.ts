@@ -36,3 +36,10 @@ describe('product page in Vue equals the old page', () => {
     expect(normalizeDocument(await newPage(scenario))).toBe(normalizeDocument(oldPage(scenario)))
   })
 })
+
+describe('product page for staff', () => {
+  it('opens the article in the app (TAK-0546)', async () => {
+    const html = await newPage(scenarios['consumer, everything on (analytics, indexing, related, details, captcha, staff)'] as fixtures.Scenario)
+    expect(html).toMatch(/href="\.\.\/\.\.\/app\/artikelen\/artikel\/[^"/?]+"[^>]*>Bewerken in beheer</)
+  })
+})

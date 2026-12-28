@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\Storefront\Models\AppStaffSession;
+use App\Domains\Webshop\Storefront\Models\ShopPageState;
 use App\Models\User;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Encryption\Encrypter;
@@ -49,10 +50,25 @@ final class AppStaffSessionTest extends TestCase
         $staff = User::factory()->withRole('installateur')->create();
         $reader = app(AppStaffSession::class);
 
-        $this->assertTrue($reader->isStaff($this->requestWithSession($staff)));
+        $this->assertNotNull($reader->staffUser($this->requestWithSession($staff)));
         // The same reader (a long-running worker keeps it) with a valid session without login.
         $this->assertNull($reader->user($this->requestWithSession(null)));
-        $this->assertFalse($reader->isStaff($this->requestWithSession(null)));
+        $this->assertNull($reader->staffUser($this->requestWithSession(null)));
+    }
+
+    /** Melding: TAK-0546. */
+    public function test_only_staff_who_may_open_an_article_get_the_button_on_the_product_page(): void
+    {
+        $flags = fn (?User $user): array => array_intersect_key(app(ShopPageState::class)->flags($this->requestWithSession($user)), ['staff' => true, 'canStock' => true]);
+        $staff = User::factory()->withRole('installateur')->create();
+        $this->assertTrue($staff->hasRight('artikelen.inzien'));
+
+        $this->assertSame(['staff' => true, 'canStock' => true], $flags($staff));
+        $without = User::factory()->withRole('installateur')->create();
+        $without->forceFill(['right_changes' => ['added' => [], 'removed' => array_values(array_filter($without->rights(), static fn (string $right): bool => str_starts_with($right, 'artikelen')))]])->save();
+        $this->assertSame(['staff' => true, 'canStock' => false], $flags($without));
+        $this->assertSame(['staff' => false, 'canStock' => false], $flags(User::factory()->withRole('klant')->create()));
+        $this->assertSame(['staff' => false, 'canStock' => false], $flags(null));
     }
 
     public function test_a_customer_login_or_a_missing_xsrf_cookie_is_not_staff(): void
@@ -60,11 +76,11 @@ final class AppStaffSessionTest extends TestCase
         $customer = User::factory()->withRole('klant')->create();
         $reader = app(AppStaffSession::class);
 
-        $this->assertFalse($reader->isStaff($this->requestWithSession($customer)));
+        $this->assertNull($reader->staffUser($this->requestWithSession($customer)));
         $request = $this->requestWithSession(User::factory()->withRole('installateur')->create());
         $request->headers->set('Cookie', (string) preg_replace('/XSRF-TOKEN=x; /', '', (string) $request->headers->get('Cookie')));
         $request->cookies->remove('XSRF-TOKEN');
-        $this->assertFalse($reader->isStaff($request));
+        $this->assertNull($reader->staffUser($request));
     }
 
     public function test_beheer_without_confirmed_2fa_or_a_disabled_account_is_not_staff(): void
@@ -72,8 +88,8 @@ final class AppStaffSessionTest extends TestCase
         // Melding: TAK-0310. The app only lets such a beheerder set up 2FA, so the shop does not treat them as staff.
         $reader = app(AppStaffSession::class);
 
-        $this->assertFalse($reader->isStaff($this->requestWithSession(User::factory()->withRole('beheerder')->create())));
-        $this->assertFalse($reader->isStaff($this->requestWithSession(User::factory()->admin()->disabled()->create())));
-        $this->assertTrue($reader->isStaff($this->requestWithSession(User::factory()->admin()->create())));
+        $this->assertNull($reader->staffUser($this->requestWithSession(User::factory()->withRole('beheerder')->create())));
+        $this->assertNull($reader->staffUser($this->requestWithSession(User::factory()->admin()->disabled()->create())));
+        $this->assertNotNull($reader->staffUser($this->requestWithSession(User::factory()->admin()->create())));
     }
 }

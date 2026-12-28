@@ -29,7 +29,7 @@ const fields = [
   <ShopLayout>
     <nav class="crumbs" aria-label="Kruimelpad"><a :href="root">Shop</a> › <span>Contact</span></nav>
     <h1>Contact</h1><p class="contact-lead">Kies hoe je ons wilt bereiken. Voor de meeste vragen staat het antwoord al bij de veelgestelde vragen.</p><div class="contact-tiles"><div v-if="page.phone" class="contact-tile"><b>Bellen</b><a :href="page.phone.link">{{ page.phone.text }}</a></div><div v-if="page.email" class="contact-tile"><b>Mailen</b><p>Antwoord binnen één werkdag</p><a :href="`mailto:${page.email}`">{{ page.email }}</a></div><div class="contact-tile"><b>Veelgestelde vragen</b><p>Bezorgen, retour, betalen</p><a :href="`${root}pagina/${page.faqSlug}/`">Bekijk de antwoorden ›</a></div></div>
-    <section class="account-card contact-card"><h2>Stuur ons een bericht</h2>
+    <section id="bericht" class="account-card contact-card"><h2>Stuur ons een bericht</h2>
       <p v-if="page.sent" class="form-info" role="status">Bedankt voor je bericht. We reageren binnen één werkdag.</p>
       <template v-else-if="page.formOn">
         <p v-if="page.error" class="form-error" role="alert">{{ page.error }}</p>

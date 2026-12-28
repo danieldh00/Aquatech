@@ -67,7 +67,9 @@ final class ShopCartFormController
     private const BOT = '/bot|crawl|spider|slurp|preview|monitor|uptime|curl|wget|python|headless|lighthouse|facebookexternalhit/i';
 
     /**
-     * POST /winkelwagen/: one cart action, then back to the cart (with ?vol=1 when a full cart refused it).
+     * POST /winkelwagen/: one cart action, then back to the cart (with ?vol=1 when a full cart refused it). The script that
+     * keeps the visitor on the page (in-winkelwagen.js, Melding: TAK-0546) asks JSON and gets the new number of articles; a
+     * refused action redirects there too, so the script sends the form the ordinary way and the cart tells what is wrong.
      */
     public function cart(Request $request): Response
     {
@@ -82,7 +84,9 @@ final class ShopCartFormController
         if (! $rejected && self::field($fields, 'action') === 'add') {
             self::track($request, 'cart_add');
         }
-        $response = ProfilePageController::relative($rejected ? './?vol=1' : './', 303);
+        $response = ! $rejected && $request->wantsJson()
+            ? response()->json(['count' => array_sum(array_column($after, 'qty'))])->header('Cache-Control', 'no-store')
+            : ProfilePageController::relative($rejected ? './?vol=1' : './', 303);
         $response->headers->set('Set-Cookie', ShopCart::header($request, $after), false);
 
         return $response;

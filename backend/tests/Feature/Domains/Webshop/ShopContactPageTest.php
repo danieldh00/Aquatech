@@ -90,6 +90,16 @@ final class ShopContactPageTest extends TestCase
         $this->assertSame([], data_get($model, 'layout.groups'), 'no articles, so no main categories in the menu');
     }
 
+    /** The link "Vraag over deze bestelling" on the order page (Melding: TAK-0546). */
+    public function test_a_question_about_an_order_starts_with_the_subject_and_the_number(): void
+    {
+        $this->fakeSsr();
+
+        $this->getRaw('/contact/?bestelnummer=WEB-2026-0042')->assertOk();
+
+        $this->assertSame(['subject' => 'bestelling', 'orderNumber' => 'WEB-2026-0042'], (array) data_get(self::drawnModel(), 'page.values'));
+    }
+
     public function test_the_test_address_builds_the_model_here_with_one_step_up(): void
     {
         $this->fakeSsr();

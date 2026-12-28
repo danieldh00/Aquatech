@@ -35,7 +35,8 @@ export function normalizeDocument(html: string): string {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   // btw-wissel.js exists only in the new shop (price switch without reload); the old page has no such script.
   // menu.js was only there for a menu with a third level; now it also serves the keyboard (Melding: TAK-0533).
-  parsed.querySelectorAll('script[src*="btw-wissel.js"], script[src*="menu.js"]').forEach((script) => {
+  // in-winkelwagen.js keeps the visitor on the page after "In winkelwagen" (Melding: TAK-0546).
+  parsed.querySelectorAll('script[src*="btw-wissel.js"], script[src*="menu.js"], script[src*="in-winkelwagen.js"]').forEach((script) => {
     script.remove()
   })
   // Also new here: the skip link to the content and the column names in the cells of a table on a phone (Melding: TAK-0533).
@@ -52,6 +53,24 @@ export function normalizeDocument(html: string): string {
   // The address of the small picture of an article was /klein (Melding: TAK-0533).
   parsed.querySelectorAll('img[src$="/miniatuur"]').forEach((image) => {
     image.setAttribute('src', (image.getAttribute('src') ?? '').replace(/miniatuur$/, 'klein'))
+  })
+  // Also new (Melding: TAK-0546): the link to the contact form on an order, and the address of an article in the app.
+  parsed.querySelectorAll('.order-question').forEach((link) => {
+    const space = link.previousSibling
+    if (space?.nodeType === Node.TEXT_NODE && !space.nodeValue?.trim()) space.remove()
+    link.remove()
+  })
+  parsed.querySelector('.contact-card')?.removeAttribute('id')
+  parsed.querySelectorAll('.product-edit a').forEach((link) => {
+    link.setAttribute('href', (link.getAttribute('href') ?? '').replace('artikelen/artikel/', 'artikelen/?id='))
+  })
+  // The offer on a product card is new (Melding: TAK-0546); product-card.test.ts checks it.
+  parsed.querySelectorAll('.product-card .product-promo').forEach((promo) => {
+    promo.remove()
+  })
+  parsed.querySelectorAll('option[data-promo-badge]').forEach((option) => {
+    option.removeAttribute('data-promo-old')
+    option.removeAttribute('data-promo-badge')
   })
   return linesOf(parsed.documentElement, 0).join('\n')
 }

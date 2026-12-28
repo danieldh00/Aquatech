@@ -12,3 +12,4 @@ Terms (Melding: TAK-0372): one required tick for the terms, shipping and returns
 Address (Melding: TAK-0425): the form starts with the address of the customer card when that is a complete Dutch address, and the cart is priced for it.
 Result of the VAT check (Melding: TAK-0437): while a number is filled in, the room for the longest text of `afrekenen.js` is reserved (`[data-vat-check-status]` in `winkel.css`), so the tick below it does not move. A longer text goes in both places; `frontend/e2e/checkout-vat-check.spec.ts` guards it.
 One order for a double click (TAK-0533): the order buttons go off once the form is on its way, and a repeated post of the same order leads to the order that exists (`OrderPlacer::isReplayOf`).
+Totals (TAK-0546): the checkout and the order use the same calculation (`ManualOrders::totals`), so they show the same cent amount and the same VAT.

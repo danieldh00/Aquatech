@@ -56,9 +56,6 @@ final class OrderPageModel
     /** The return reasons the customer can choose (REASONS in web-returns.js). */
     private const array RETURN_REASONS = ['niet_nodig' => 'Niet meer nodig', 'verkeerd' => 'Verkeerd besteld', 'defect' => 'Defect of beschadigd', 'anders' => 'Anders'];
 
-    /** The VAT rate of shipping (Shipping.SHIPPING_VAT_RATE). */
-    private const int SHIPPING_VAT_RATE = 21;
-
     /**
      * The checkout form (checkoutModel): the visitor's details, the addresses, the note, dropshipping and the terms, with
      * the money of CheckoutView over it; on a form shown again the filled-in values and the error.
