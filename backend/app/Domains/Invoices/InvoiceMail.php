@@ -4,6 +4,7 @@ namespace App\Domains\Invoices;
 
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Mail\ForSalesKind;
+use App\Domains\Mail\KnowsWhenQueued;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -11,6 +12,8 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * An invoice by e-mail with the PDF attached. Queued (ADR 0019); the PDF is drawn when the mail is sent, so the queue
@@ -19,7 +22,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use ForSalesKind, Queueable;
+    use ForSalesKind, KnowsWhenQueued, Queueable;
 
     public int $tries = 5;
 
@@ -31,6 +34,7 @@ final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQue
 
     public function __construct(public readonly string $invoiceId, public readonly string $mailSubject, public readonly string $text)
     {
+        $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
     }
 
@@ -57,5 +61,14 @@ final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQue
         $invoice = app(InvoiceBook::class)->fresh($this->invoiceId);
 
         return [Attachment::fromData(fn (): string => app(InvoicePdf::class)->render($invoice), InvoicePdf::fileName($invoice))->withMime('application/pdf')];
+    }
+
+    /** The queue gave up: the invoice is not sent and says why. */
+    public function failed(?Throwable $error): void
+    {
+        $invoice = Invoice::query()->select(['id', 'sent_at', 'sent_to'])->find($this->invoiceId);
+        if ($invoice !== null && ! $this->mailedAgainSince($invoice->sent_at)) {
+            Invoice::query()->whereKey($invoice->id)->update(['sent_at' => null, 'send_error' => 'De mail naar '.Str::limit((string) $invoice->sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de factuur opnieuw.']);
+        }
     }
 }

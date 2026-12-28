@@ -85,7 +85,7 @@ final class TransportOrderMailer
             Mail::to($recipients)->queue(new TransportOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText !== '' ? $mailText : $draft['text']));
             $locked->forceFill([
                 'status' => $locked->status === TransportOrder::CONCEPT ? TransportOrder::SENT : $locked->status,
-                'mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId,
+                'mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId, 'mail_error' => null,
             ])->save();
             $this->audit->record('purchasing.transport_order_sent', $actorId, ['number' => $locked->number, 'recipients' => count($recipients)]);
 

@@ -24,6 +24,11 @@ for file in ("compose.db.yaml", "compose.naast-oud.yaml"):
 grace = re.search(r"^    stop_grace_period: (\d+)s$", block("compose.yaml", "queue"), re.M)
 if not grace or int(grace.group(1)) < 60:
     sys.exit("compose.yaml: queue needs stop_grace_period of at least 60s")
+# The image stops with SIGQUIT and entrypoint.sh traps TERM: without this every update waits the whole grace period.
+if not re.search(r"^    stop_signal: SIGTERM$", block("compose.yaml", "queue"), re.M):
+    sys.exit("compose.yaml: queue needs stop_signal SIGTERM")
+if not re.search(r"^    init: true$", block("compose.yaml", "ssr"), re.M):
+    sys.exit("compose.yaml: ssr needs init: true (node as PID 1 ignores the stop signal)")
 PY
 echo "ok - the scheduler reads the host status and the queue may finish its job"
 

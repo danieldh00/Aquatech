@@ -52,6 +52,22 @@ describe('MicrosoftMailView', () => {
     expect(wrapper.text()).toContain('Testmail in de wachtrij gezet')
   })
 
+  it('shows until when the secret works, warns in the last month and asks for an unknown date', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-28T10:00:00Z'), toFake: ['Date'] })
+    const text = async (until: string | null) => {
+      const { wrapper } = await mountWith({
+        'GET /api/admin/settings': [200, { data: { ...settingsMap, mailGraphSecretUntil: { type: 'text', value: until ?? '', default: '', set: until !== null, hint: null, min: null, max: 10, options: [] } } }],
+        'GET /api/admin/mail': [200, { source: 'settings', secret_until: until, delivery: 'graph', import: null }],
+      })
+      expect(wrapper.get('input[type="date"]').element).toHaveProperty('value', until ?? '')
+      return wrapper.text()
+    }
+    expect(await text('2027-12-12')).toContain('Het clientgeheim is geldig tot 12 december 2027.')
+    expect(await text('2027-12-12')).not.toContain('op tijd opnieuw in')
+    expect(await text('2027-01-10')).toContain('op tijd opnieuw in')
+    expect(await text(null)).toContain('is niet bekend')
+  })
+
   it('warns when the server only logs mail', async () => {
     const { wrapper } = await mountWith({
       'GET /api/admin/settings': [200, { data: settingsMap }],

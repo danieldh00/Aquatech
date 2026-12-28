@@ -2,6 +2,7 @@
 
 namespace App\Domains\Planner;
 
+use App\Domains\Archive\ArchiveKind;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -178,36 +179,64 @@ final class PlanStore
     /**
      * Approves a plan ('approve') or takes the approval back ('reopen').
      *
+     * @param  int|null  $revision  the revision the reviewer saw; null = do not check
      * @return array<string, mixed>|null
+     *
+     * @throws PlanChangedException when the plan has another revision by now
      */
-    public function review(User $user, string $id, bool $approve): ?array
+    public function review(User $user, string $id, bool $approve, ?int $revision): ?array
     {
         $plan = $this->find($user, $id);
         if ($plan === null) {
             return null;
         }
-        DB::transaction(function () use ($plan, $user, $approve): void {
+        $plan = DB::transaction(function () use ($plan, $user, $approve, $revision): Plan {
+            // A colleague can save at the same moment: what is approved is what the reviewer saw.
+            $plan = Plan::query()->select(Plan::COLUMNS)->whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            if ($revision !== null && $revision !== $plan->revision) {
+                throw new PlanChangedException;
+            }
             $plan->review_status = $approve ? Plan::APPROVED : Plan::CONCEPT;
             $plan->reviewed_by = $approve ? $user->id : null;
             $plan->reviewed_at = $approve ? now()->toImmutable() : null;
             $plan->save();
             $this->record($plan, $user->id, $approve ? 'goedgekeurd' : 'heropend', $plan->data);
+
+            return $plan;
         });
 
         return PlanView::review($plan);
     }
 
     /**
-     * Removes a plan for good, also when it was deleted, and empties its timeline (AVG). Null when nothing was found.
+     * Removes a plan for good, also when it was deleted, and empties its timeline (AVG). Null when nothing was found, false
+     * when a quote or work order still uses the plan (the same rule as the archive): it would lose its zones and drawing.
      *
-     * @return array{plan: bool, history: int}|null
+     * @return array{plan: bool, history: int}|false|null
      */
-    public function purge(string $id): ?array
+    public function purge(string $id): array|false|null
     {
         if (! Str::isUuid($id)) {
             return null;
         }
 
+        return DB::transaction(function () use ($id): array|false|null {
+            $exists = Plan::query()->whereKey($id)->lockForUpdate()->exists();
+            if ($exists && ! ArchiveKind::unreferenced(Plan::query()->whereKey($id), ArchiveKind::PLANS)->exists()) {
+                return false;
+            }
+
+            return $this->erase($id);
+        });
+    }
+
+    /**
+     * The purge itself, without the check on use: for the clean-up of drawings nobody handled, which has its own rule.
+     *
+     * @return array{plan: bool, history: int}|null
+     */
+    public function erase(string $id): ?array
+    {
         return DB::transaction(function () use ($id): ?array {
             $cleared = PlanHistory::query()->where('plan_id', $id)
                 ->update(['snapshot' => null, 'title' => 'Gewist plan', 'summary' => '{}']);

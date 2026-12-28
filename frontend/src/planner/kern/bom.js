@@ -35,7 +35,7 @@ export function install(window) {
         missing.set(code, missingRow);
         return;
       }
-      const row = items.get(code) || { code, name: article.name, unit: article.unit, price: article.price, sku: article.sku || '', url: article.url || '', shop: Boolean(article.shop), qty: 0, notes: new Set() };
+      const row = items.get(code) || { code, name: article.name, unit: article.unit, price: article.price, sku: article.sku || '', url: article.url || '', shop: Boolean(article.shop), indicative: !article.shop && !article.ownPrice, articleId: article.articleId || null, ownCode: article.ownCode || code, qty: 0, notes: new Set() };
       row.qty += qty;
       if (note) row.notes.add(note);
       items.set(code, row);
@@ -214,7 +214,9 @@ export function install(window) {
         const area = zoneResult.members.reduce((sum, member) => sum + (member.drip ? member.drip.areaM2 : 0), 0);
         precipitation = area > 0 ? lph / area : Catalog.drip.lphPerM / Catalog.drip.rowSpacingBed;
       } else {
-        precipitation = Catalog.groups[zoneResult.zone.group].pr;
+        // water of the zone over the surface its heads serve, so a nozzle chosen by hand counts
+        const surface = zoneResult.members.reduce((sum, member) => sum + (member.q > 0 ? member.q / Catalog.headPr(member.ref) : 0), 0);
+        precipitation = surface > 0 ? zoneResult.q / surface : Catalog.groups[zoneResult.zone.group].pr;
       }
       const minutesWeek = (mmWeek / precipitation) * 60;
       return { zone: zoneResult.zone, pr: precipitation, minutesWeek, minutesSession: minutesWeek / sessions, sessions };
@@ -261,7 +263,7 @@ export function install(window) {
     const info = workbook.addWorksheet('Project');
     info.columns = [{ width: 32 }, { width: 50 }];
     const levelInfo = Catalog.levels[state.settings.level] || Catalog.levels.expert;
-    const totalArea = state.areas.filter((area) => area.type === 'lawn').reduce((sum, area) => sum + Geo.area(area.pts), 0);
+    const totalArea = state.areas.filter((area) => area.type === 'lawn').reduce((sum, area) => sum + Geo.netArea(area, state.areas), 0);
     const meta = state.meta || {};
     /**
      * Een veld uit het project altijd als tekst: een object (bijv. { formula })

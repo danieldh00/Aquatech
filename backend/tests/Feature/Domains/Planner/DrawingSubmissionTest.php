@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Planner;
 
+use App\Domains\Articles\Article;
 use App\Domains\Planner\Drawing\DrawingContact;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Planner\Drawing\DrawingSubmittedMail;
@@ -11,6 +12,7 @@ use App\Domains\Planner\PlanHistory;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -93,6 +95,19 @@ final class DrawingSubmissionTest extends TestCase
         $this->getJson('/api/public/planner-catalog')->assertOk()->assertJson(['ordering' => false]);
         app(Modules::class)->update(['webshop' => true, 'webshop-bestellen' => true]);
         $this->getJson('/api/public/planner-catalog')->assertOk()->assertJson(['ordering' => true]);
+    }
+
+    public function test_planner_catalog_for_visitors_has_only_published_articles_the_planner_knows(): void
+    {
+        $this->switchOn();
+        foreach (['PE-25' => true, 'PE-32' => false, 'KOP-123' => true] as $code => $published) {
+            $article = new Article;
+            $article->forceFill(['code' => $code, 'name' => 'Artikel '.$code, 'unit' => 'st', 'vat_rate' => 21, 'sale_price_cents' => 100])->save();
+            ShopArticleTerms::query()->forceCreate(['article_id' => $article->id, 'published' => $published]);
+        }
+
+        $this->getJson('/api/public/planner-catalog')->assertOk()->assertJsonPath('assortment', ['PE-25'])
+            ->assertJsonPath('articles', ['PE-25' => ['code' => 'PE-25', 'name' => 'Artikel PE-25', 'price' => 1, 'vatRate' => 21, 'inStock' => false]]);
     }
 
     public function test_honeypot_gets_a_success_without_storing(): void

@@ -9,6 +9,7 @@ use App\Domains\Quotes\Installation\InstallationInput;
 use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Modules;
 use App\Domains\Team\Role;
+use App\Domains\WorkOrders\PlanSource;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -205,6 +206,50 @@ final class QuoteFromPlanTest extends TestCase
         $this->assertIsArray($drawing);
         $this->assertNotEmpty($drawing['heads'] ?? null);
         $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated()->assertJsonPath('drawing', $drawing);
+    }
+
+    public function test_a_plan_in_use_by_a_quote_is_not_purged_and_a_deleted_one_still_serves_the_work_order(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $this->actingAs($admin);
+        $id = $this->idOf($this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated(), 'id');
+
+        $this->deleteJson("/api/plans/{$planId}")->assertOk();
+        $source = app(PlanSource::class);
+        $this->assertNotNull($source->drawing($planId));
+        $this->assertNotEmpty($source->zones($planId)['zones'] ?? null);
+
+        $this->deleteJson("/api/plans/{$planId}/purge")->assertConflict()->assertJsonPath('code', 'plan_in_use');
+        $this->assertSame($planId, Quote::query()->findOrFail($id)->plan_id);
+        Quote::query()->whereKey($id)->update(['plan_id' => null]);
+        $this->deleteJson("/api/plans/{$planId}/purge")->assertOk()->assertJsonPath('plan', true);
+    }
+
+    public function test_an_article_with_another_code_stays_linked_and_a_built_in_price_is_marked(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $planId = $this->planWithOwnArticles($admin);
+        Plan::query()->whereKey($planId)->update(['review_status' => Plan::APPROVED]);
+        $pipe = Article::query()->where('code', 'PE-25')->sole();
+        $pipe->aliases()->create(['alias' => 'PE-25', 'kind' => 'oud']);
+        $pipe->forceFill(['code' => 'BUIS-25-PN6'])->save();
+        Cache::flush();
+        $this->actingAs($admin);
+
+        $quote = Quote::query()->findOrFail($this->idOf($this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated(), 'id'));
+        $part = collect(InstallationInput::block($quote->installation ?? [])['unplaced'])->firstWhere('article_id', $pipe->id);
+        $this->assertNotNull($part);
+        $this->assertSame(['BUIS-25-PN6', 'artikel:PE-25', 1000], [$part['code'], $part['plan_key'], $part['unit_price_cents']]);
+
+        // Without any article the planner has only its own list, and the quote says that those prices are a guess.
+        Article::query()->update(['archived_at' => now()]);
+        Cache::flush();
+        $quote = Quote::query()->findOrFail($this->idOf($this->postJson('/api/quotes/from-plan', ['plan_id' => $planId])->assertCreated(), 'id'));
+        $material = collect(InstallationInput::block($quote->installation ?? [])['unplaced'])->where('kind', 'artikel');
+        $this->assertNotEmpty($material);
+        $this->assertTrue($material->every(static fn (array $part): bool => str_ends_with($part['description'], '(indicatieve prijs)')));
     }
 
     public function test_the_planner_button_needs_the_rights_and_a_visible_plan(): void

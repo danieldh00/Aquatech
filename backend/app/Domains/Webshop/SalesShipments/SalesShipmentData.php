@@ -43,7 +43,7 @@ final class SalesShipmentData
                 'service' => $order->service, 'amount_cents' => $order->amount_cents, 'invoiced_cents' => $order->invoiced_cents,
                 'pickup_location' => $order->pickup_location, 'pickup_times' => $order->pickup_times,
                 'delivery_to' => $order->delivery_to, 'delivery_times' => $order->delivery_times, 'notes' => $order->notes,
-                'mail_sent_at' => $order->mail_sent_at?->toIso8601String(), 'mail_sent_to' => $order->mail_sent_to,
+                'mail_sent_at' => $order->mail_sent_at?->toIso8601String(), 'mail_sent_to' => $order->mail_sent_to, 'mail_error' => $order->mail_error,
                 'carrier_booked' => $order->bookedAtCarrier(),
                 'carrier_cancellable' => $order->cancellableAtCarrier(),
             ])->all(),

@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 /**
  * What Werkorders reads from the planner (ADR 0075, 0080): the zone layout and nozzle settings of a stored plan, from the
  * same core as the planner screen. A work order shows the plan of its quote, whoever drew it, so this is not limited to
- * the plans of one user; the organisation is the only boundary.
+ * the plans of one user; the organisation is the only boundary. A deleted plan is gone from the lists, not from the work order.
  */
 final class PlanWorkOrderSource implements PlanSource
 {
@@ -19,7 +19,7 @@ final class PlanWorkOrderSource implements PlanSource
         if (! Str::isUuid($planId)) {
             return null;
         }
-        $plan = Plan::query()->select(Plan::COLUMNS)->whereKey($planId)->whereNull('deleted_at')->first();
+        $plan = Plan::query()->select(Plan::COLUMNS)->whereKey($planId)->first();
         if ($plan === null) {
             return null;
         }
@@ -37,7 +37,7 @@ final class PlanWorkOrderSource implements PlanSource
 
     public function drawing(string $planId): ?array
     {
-        $plan = Str::isUuid($planId) ? Plan::query()->select(Plan::COLUMNS)->whereKey($planId)->whereNull('deleted_at')->first() : null;
+        $plan = Str::isUuid($planId) ? Plan::query()->select(Plan::COLUMNS)->whereKey($planId)->first() : null;
 
         return $plan === null ? null : PlanDrawing::of($plan->data);
     }

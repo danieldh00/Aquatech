@@ -421,7 +421,9 @@ wal_restore() { # <directory>
     wal_rollback "PostgreSQL rondde het terugspelen niet af: $(docker logs "$temp" 2>&1 | grep -E 'FATAL|PANIC|ERROR' | tail -n1 | tr -cd '[:print:]' | head -c 200)."
   fi
   # The row was checked before the volume changed; a last segment that was still not replayed is a failure, not a success.
-  docker logs "$temp" 2>&1 | grep -q "restored log file \"$last\"" \
+  # `grep -c` reads the log to the end; `grep -q` stops at the first hit, docker then gets SIGPIPE and pipefail turns a
+  # good restore into a failure.
+  docker logs "$temp" 2>&1 | grep -c "restored log file \"$last\"" >/dev/null \
     || { step_done terugzetten false; wal_rollback "PostgreSQL speelde het laatste WAL-bestand $last niet terug."; }
   # The base backup carries the role passwords of the old server; this stack's secrets are the ones the app uses.
   docker exec -i "$temp" psql -U postgres -X -q -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' \

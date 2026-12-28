@@ -18,3 +18,5 @@ Host status (Melding: TAK-0386): the checks run in the `scheduler` container, wh
 Check `wal-archief` on the shared database server (apps01, no `wal.json`): reads `wal-archive.json` and `pitr-test.json`, handed on every 15 minutes by servertaak 0009 `--timer`. Archiving off or failing, a status older than 60 minutes, no base backup for 36 hours or a failed trial restore = fout; no trial for 9 days = waarschuwing.
 
 History: `next` is an opaque cursor (moment and id), so incidents of the same second are not skipped at a page border.
+Backups (Melding: TAK-0527): `hersteltest` judges the last run of every kind (dump, chain, base + WAL), so a failed dump test is not hidden by the test after it. `fysieke-back-up` is an error when servertaak 0009 has not reported for 60 minutes and a warning when the last full backup is older than 8 days; disk figures of a silent task are not used. `wal-archief` warns when the newest base backup is older than 9 days.
+Check `mail` warns from 30 days before the Microsoft 365 secret ends (Melding: TAK-0527).

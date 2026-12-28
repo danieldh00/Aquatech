@@ -37,13 +37,7 @@ export function loadLab({ catalog = null, library = null } = {}) {
   const lab = {};
   for (const install of INSTALLERS) install(lab);
   if (library) lab.Catalog.setLibrary(library);
-  const assortment = catalog && Array.isArray(catalog.assortment) && catalog.assortment.length ? catalog.assortment : null;
-  lab.Catalog.setAssortment(assortment);
-  lab.Catalog.libraryArticles();
-  for (const [code, product] of Object.entries((catalog && catalog.articles) || {})) {
-    if (!lab.Catalog.articles[code]) continue;
-    lab.Catalog.articles[code] = { ...lab.Catalog.articles[code], name: product.name || lab.Catalog.articles[code].name, price: product.price, sku: product.sku, url: product.url, inStock: product.inStock, shop: true };
-  }
+  lab.Catalog.useOwn(catalog);
   return lab;
 }
 
@@ -132,7 +126,7 @@ export function buildPlan(input, tenantData = {}) {
   const lawns = clean.areas.filter((area) => area.type === 'lawn');
   if (lawns.length > LIMITS.lawns) return { problems: [`Hoogstens ${LIMITS.lawns} gazons per plan.`] };
   const lab = loadLab(tenantData);
-  const { Geo, Catalog, Planner, Hydraulics, BOM, Concept } = lab;
+  const { Geo, Catalog, Planner, Hydraulics, BOM, Concept, Simulation } = lab;
   const state = {
     version: 1,
     meta: { name: cleanText(input.naam, 120) || 'Beregeningsplan', customer: cleanText(input.klantNaam, 120), address: cleanText(input.adres, 200) },
@@ -151,15 +145,16 @@ export function buildPlan(input, tenantData = {}) {
   const lawnAreas = state.areas.filter((area) => area.type === 'lawn');
   state.elements = plain(Concept.defaultElements(state.areas, clean.elements));
   const placedTypes = [];
-  const around = {
+  const surroundings = {
     dry: state.areas.filter((area) => area.type === 'dry').map((area) => area.pts),
     wet: state.areas.filter((area) => area.type === 'wet').map((area) => area.pts),
   };
   for (const area of lawnAreas) {
     let heads;
+    const around = { ...surroundings, holes: Geo.holesOf(area, state.areas) };
     if (clean.settings.sprinklerType === 'auto') {
       const types = ['rotator', 'spray', 'rotor'].filter((typeKey) => Catalog.typeAvailable(typeKey));
-      const result = Planner.bestPlace(area.pts, { types, bodies: Object.fromEntries(types.map((typeKey) => [typeKey, null])), pressure: clean.settings.pressure, ...around });
+      const result = Planner.bestPlace(area.pts, { types, bodies: Object.fromEntries(types.map((typeKey) => [typeKey, null])), pressure: clean.settings.pressure, fits: (candidate) => Hydraulics.fits(state, candidate), ...around });
       heads = result.heads;
       if (result.type) placedTypes.push({ area: area.name, type: result.type });
     } else {
@@ -178,7 +173,7 @@ export function buildPlan(input, tenantData = {}) {
     Hydraulics.calculate(state);
     rows = plain(BOM.build(state));
     rowsMissing = plain(BOM.build(state).missing || []);
-    for (const warning of state.calc.warnings || []) warnings.push(warning);
+    warnings.push(...(state.calc.warnings || []), ...Simulation.coverageWarnings(state));
   } else {
     warnings.push('Er zijn geen gazons of druppelvlakken om te beregenen: er zijn geen sproeiers of materialen berekend.');
   }
@@ -190,7 +185,7 @@ export function buildPlan(input, tenantData = {}) {
   for (const sprinkler of cleanState.sprinklers) typeCounts[sprinkler.type] = (typeCounts[sprinkler.type] || 0) + 1;
   const bomRows = rows.map((row) => ({ code: row.code, naam: row.name, aantal: row.qty, eenheid: row.unit, prijsExclBtw: round2(row.price), totaalExclBtw: round2(row.qty * row.price) }));
   const report = {
-    vlakken: cleanState.areas.map((area) => ({ naam: area.name, soort: area.type, oppervlakM2: round1(Geo.area(area.pts)), methode: ['bed', 'hedge', 'planter'].includes(area.type) ? Hydraulics.methodOf(state, area) : null })),
+    vlakken: cleanState.areas.map((area) => ({ naam: area.name, soort: area.type, oppervlakM2: round1(Geo.netArea(area, state.areas)), methode: ['bed', 'hedge', 'planter'].includes(area.type) ? Hydraulics.methodOf(state, area) : null })),
     sproeiers: { totaal: cleanState.sprinklers.length, perType: typeCounts, perGazon: placedTypes },
     zones: (state.calc ? state.calc.zones : []).map((zone) => ({ naam: zone.zone.name, debietLiterPerUur: Math.round(zone.q), ok: Boolean(zone.ok) })),
     stuklijst: bomRows,
@@ -213,7 +208,7 @@ export function buildPlan(input, tenantData = {}) {
  */
 export function summarizePlan(planData, tenantData = {}) {
   const lab = loadLab(tenantData);
-  const { Geo, Hydraulics, BOM } = lab;
+  const { Geo, Hydraulics, BOM, Simulation } = lab;
   const state = plain(planData);
   for (const key of ['areas', 'elements', 'sprinklers', 'zones']) if (!Array.isArray(state[key])) state[key] = [];
   const storedAreas = state.areas.length;
@@ -227,14 +222,14 @@ export function summarizePlan(planData, tenantData = {}) {
     if (!state.zones.length) Hydraulics.autoZones(state);
     Hydraulics.calculate(state);
     rows = plain(BOM.build(state));
-    warnings.push(...(state.calc.warnings || []));
+    warnings.push(...(state.calc.warnings || []), ...Simulation.coverageWarnings(state));
   }
   const typeCounts = {};
   for (const sprinkler of state.sprinklers) typeCounts[sprinkler.type] = (typeCounts[sprinkler.type] || 0) + 1;
   const bomRows = rows.map((row) => ({ code: row.code, naam: row.name, aantal: row.qty, eenheid: row.unit, prijsExclBtw: round2(row.price), totaalExclBtw: round2(row.qty * row.price) }));
   return plain({
     naam: cleanText(state.meta && state.meta.name, 120),
-    vlakken: state.areas.map((area) => ({ naam: cleanText(area.name, 60), soort: area.type, oppervlakM2: round1(Geo.area(area.pts)) })),
+    vlakken: state.areas.map((area) => ({ naam: cleanText(area.name, 60), soort: area.type, oppervlakM2: round1(Geo.netArea(area, state.areas)) })),
     sproeiers: { totaal: state.sprinklers.length, perType: typeCounts },
     zones: (state.calc ? state.calc.zones : []).map((zone) => ({ naam: zone.zone.name, debietLiterPerUur: Math.round(zone.q), ok: Boolean(zone.ok) })),
     stuklijst: bomRows, totaalMateriaalExclBtw: round2(bomRows.reduce((sum, row) => sum + row.totaalExclBtw, 0)), aandachtspunten: warnings,
@@ -318,7 +313,7 @@ export function workOrderZones(planData, tenantData = {}) {
   }
   const level = Catalog.levels && Catalog.levels[state.settings.level];
   const design = {
-    lawn_m2: round2(state.areas.filter((shape) => shape.type === 'lawn').reduce((sum, shape) => sum + Geo.area(shape.pts), 0)),
+    lawn_m2: round2(state.areas.filter((shape) => shape.type === 'lawn').reduce((sum, shape) => sum + Geo.netArea(shape, state.areas), 0)),
     sprinklers: state.sprinklers.length,
     zones: zones.length,
     pressure_bar: round2(state.settings.pressure),

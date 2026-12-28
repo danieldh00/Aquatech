@@ -2,14 +2,13 @@
 export function install(window) {
   const SEEN_KEY = 'aquatech_planner_rondleiding_gezien';
   const STEPS = [
-    { title: 'Welkom bij de beregeningsplanner', text: 'Ontwerp je tuinberegening in zes stappen. Je hebt hiervoor geen account nodig: je tekening blijft in deze browser tot jij hem indient of bewaart.' },
+    { title: 'Welkom bij de beregeningsplanner', text: 'Ontwerp je tuinberegening in zes stappen. Je hebt hiervoor geen account nodig: je tekening blijft in deze browser tot jij hem indient.' },
     { title: '1. Project & ondergrond', text: 'Laad een foto, plattegrond of schets van je tuin en klik op Plan laden en concept maken. De planner herkent gazon, borders en bebouwing. Liever zelf beginnen? Dan stel je de schaal zelf in.' },
     { title: '2. Gebieden tekenen', text: 'Teken gazon, beplanting, hagen en plekken die droog moeten blijven. Met de toverstaf klik je in een vlak op je plan en wordt de rand automatisch gevolgd.' },
     { title: '3. Sproeiers en leidingen', text: 'Laat de sproeiers automatisch plaatsen en controleer ze op de kaart. De planner deelt de zones in en rekent leidingen, druk en debiet voor je uit.' },
     { title: '4. Stuklijst en bestellen', text: 'Onder Stuklijst & export zie je een prijsindicatie. Met Materiaal bestellen gaat de hele lijst in één keer naar je winkelwagen.' },
-    { title: '5. Indienen of bewaren', text: 'Dien je tekening in en een installateur controleert hem en stuurt een offerte. Wil je hem bewaren? Maak een account met Bewaren: je ontwerp gaat dan mee.' }
+    { title: '5. Indienen', text: 'Dien je tekening in en een installateur controleert hem en stuurt een offerte.' }
   ];
-  const STEP_SAVE_ONLY = { title: '5. Bewaren', text: 'Wil je je ontwerp bewaren? Maak een account met Bewaren: je ontwerp gaat dan mee.' };
   let steps = STEPS;
   let index = 0;
   let card = null;
@@ -57,12 +56,12 @@ export function install(window) {
 
   /**
    * Opent de rondleiding bij de eerste kaart.
-   * @param {{canSubmit?: boolean}} [options] canSubmit false = de laatste kaart noemt alleen Bewaren
+   * @param {{canSubmit?: boolean}} [options] canSubmit false = zonder de kaart over indienen
    */
   function open(options) {
     if (card) return;
     index = 0;
-    steps = options && options.canSubmit === false ? STEPS.slice(0, -1).concat([STEP_SAVE_ONLY]) : STEPS;
+    steps = options && options.canSubmit === false ? STEPS.slice(0, -1) : STEPS;
     card = document.createElement('div');
     card.className = 'help open tour';
     card.setAttribute('role', 'dialog');

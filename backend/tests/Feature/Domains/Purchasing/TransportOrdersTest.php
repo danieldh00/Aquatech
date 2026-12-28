@@ -134,6 +134,18 @@ final class TransportOrdersTest extends TestCase
         $this->getJson("/api/purchasing/transport-orders/{$id}/mail")->assertOk()->assertJsonPath('subject', fn ($subject) => is_string($subject) && str_starts_with($subject, 'Gewijzigde transportopdracht'));
         $this->postJson("/api/purchasing/transport-orders/{$id}/send", ['resend' => true])->assertOk();
         Mail::assertQueued(TransportOrderMail::class, 2);
+        // The queue gives up on a mail (Melding: TAK-0527): the first one no longer counts, there is a newer one; the last one does.
+        $this->travel(5)->minutes();
+        /** @var array{TransportOrderMail, TransportOrderMail} $mails */
+        $mails = Mail::queued(TransportOrderMail::class)->values()->all();
+        [$first, $last] = $mails;
+        $first->queuedAt -= 3600;
+        $first->failed(null);
+        $this->getJson("/api/purchasing/shipments/{$shipment}")->assertOk()->assertJsonPath('transport_orders.0.mail_error', null);
+        $last->failed(null);
+        $this->getJson("/api/purchasing/shipments/{$shipment}")->assertOk()->assertJsonPath('transport_orders.0.mail_sent_at', null)
+            ->assertJsonPath('transport_orders.0.mail_error', fn ($error) => is_string($error) && str_contains($error, 'planning@westland.test'));
+        $this->postJson("/api/purchasing/transport-orders/{$id}/send")->assertOk()->assertJsonPath('transport_orders.0.mail_error', null);
 
         $this->putJson("/api/purchasing/transport-orders/{$id}", ['status' => 'geannuleerd'])->assertOk();
         $this->postJson("/api/purchasing/transport-orders/{$id}/send", ['resend' => true])->assertStatus(409)->assertJsonPath('code', 'not_sendable');

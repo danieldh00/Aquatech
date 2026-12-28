@@ -19,6 +19,8 @@ final class ShowMailStatusController
 
         return new JsonResponse([
             'source' => $account->source(),
+            // The day the client secret ends (yyyy-mm-dd), null when unknown (Melding: TAK-0527).
+            'secret_until' => $account->secretUntil()?->toDateString(),
             // Where mail really goes: `graph`, `log` (nothing is sent) or `other` (another mailer, such as smtp).
             'delivery' => $this->delivery($account),
             // The automatic take-over from the old app at the first start, if it ran: when, and what it found.

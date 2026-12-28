@@ -304,4 +304,14 @@ grep -q "$NEW2" "$STACK_DIR/images.env" || fail "rollback finished"
 [ ! -e "$STACK_DIR/.update-bezig" ] || fail "marker removed after the rollback"
 grep -q -- '-k 30 \|--init --name hub-proefmigratie-app-' "$FAKE_STATE/runs" || fail "dry run can be stopped (init and a name)"
 pass "an update that was cut off is finished by the next run"
+# Cut off while a new version started, then a newer version comes: the rollback goes to the last version that really ran
+# (Melding: TAK-0527), not to the one that was cut off.
+rm -f "$STACK_DIR/images.failed.env"
+env_of() { printf 'APP_IMAGE=ghcr.io/x/app@sha256:%s\nWEB_IMAGE=ghcr.io/x/web@sha256:%s\n' "$1" "$1"; }
+env_of "$NEW1" >"$STACK_DIR/images.prev.env"; env_of "$NEW2" >"$STACK_DIR/images.env"; env_of "$NEW2" >"$STACK_DIR/.update-bezig"
+printf '%064d' 7 >"$FAKE_STATE/digest"; touch "$FAKE_STATE/fail"
+if run; then fail "the newer version fails"; fi
+grep -q "$NEW1" "$STACK_DIR/images.env" || fail "rolled back to the version that ran, not to the cut-off one"
+rm "$FAKE_STATE/fail" "$STACK_DIR/images.failed.env"
+pass "after a cut-off update the last good version is kept"
 echo "all 0002 tests passed"

@@ -45,3 +45,5 @@ Safer restores (Melding: TAK-0386):
 - `pitr-restore.sh` refuses a WAL archive with a missing or damaged file (`WAL_GAP=toestaan` restores up to it) and the weekly trial fails when the last file was not replayed. On apps01 servertaak 0010 keeps one base backup, so point-in-time recovery goes back to last night at most.
 - The Drive copy looks at what is really in the folder, not at what the app remembers, so a new folder or account fills up again. A folder that is too large to list stops the round with a message.
 - The restore card keeps following after a failed check, as the app is down for a while during a restore.
+Choosing a backup (Melding: TAK-0527): both dialogs name the chosen backup, and it stays in the list when older ones are hidden again.
+After a rebuild, rename the old `wal` and `base` folders on Google Drive before WAL archiving starts again (docs/noodherstel-nieuwe-stack.md, step 7; Melding: TAK-0527).

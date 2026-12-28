@@ -4,3 +4,5 @@ One screen, Installatie > Plannen: with `plannen.alle` it shows the plans of eve
 Where: frontend/src/views/planner/PlannenView.vue, frontend/src/views/AanvragenView.vue, backend/app/Domains/Planner/Http/
 ADR: 0076
 A customer account also sees the plans of its customer card (`customer_id`, as the old app's plans were taken over), in the list and when opening, saving, offering for review or deleting (TAK-0121).
+Reviewing sends the revision the reviewer saw; a plan changed since then answers 409 `plan_changed` and the screen reloads (Melding: TAK-0526).
+A plan that a quote past concept or a work order uses cannot be deleted or erased: the answer names what uses it. The nightly cleanup of old drawings has its own rule (drawing-submit.md).

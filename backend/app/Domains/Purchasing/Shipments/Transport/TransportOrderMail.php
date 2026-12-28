@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Shipments\Transport;
 
+use App\Domains\Mail\KnowsWhenQueued;
 use App\Domains\Purchasing\Shipments\ShipmentDocument;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -11,6 +12,8 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * A transport order to the carrier with the PDF attached (Melding: TAK-0088). Queued (ADR 0019); the PDF is drawn when
@@ -18,7 +21,7 @@ use Illuminate\Support\Facades\Crypt;
  */
 final class TransportOrderMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use KnowsWhenQueued, Queueable;
 
     public int $tries = 5;
 
@@ -30,6 +33,7 @@ final class TransportOrderMail extends Mailable implements ShouldBeEncrypted, Sh
 
     public function __construct(public readonly string $orderId, public readonly string $mailSubject, public readonly string $text)
     {
+        $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
     }
 
@@ -62,5 +66,14 @@ final class TransportOrderMail extends Mailable implements ShouldBeEncrypted, Sh
         }
 
         return $attachments;
+    }
+
+    /** The queue gave up: the order counts as not mailed again and says why. */
+    public function failed(?Throwable $error): void
+    {
+        $order = TransportOrder::query()->select(['id', 'mail_sent_at', 'mail_sent_to'])->find($this->orderId);
+        if ($order !== null && ! $this->mailedAgainSince($order->mail_sent_at)) {
+            TransportOrder::query()->whereKey($order->id)->update(['mail_sent_at' => null, 'mail_error' => 'De mail naar '.Str::limit((string) $order->mail_sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de opdracht opnieuw.']);
+        }
     }
 }

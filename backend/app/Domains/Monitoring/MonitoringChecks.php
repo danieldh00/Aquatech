@@ -14,6 +14,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Stock\Quantity;
 use App\Domains\SystemUpdate\SystemUpdate;
 use App\Domains\WorkOrders\DoubleBookedStock;
+use App\Support\LocalDay;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -31,6 +32,7 @@ use Throwable;
  * `message`. Costly external checks (mail token, Mollie key) run at most once an hour per configuration.
  *
  * @phpstan-import-type MonitoringConfig from MonitoringSettings
+ * @phpstan-import-type RestoreRun from RestoreTest
  *
  * @phpstan-type Result array{ok: bool, skip?: bool, severity?: string, message?: string, info?: string}
  * @phpstan-type Check array{key: string, title: string, interval: int, run: Closure(MonitoringConfig): Result}
@@ -54,6 +56,18 @@ final class MonitoringChecks
 
     /** Warn this far above the update limit, so there is time to free space (Melding: TAK-0186). */
     private const int UPDATE_WARNING_MB = 12288;
+
+    /** servertaak 0009 runs every quarter of an hour; its status older than this means it stopped (Melding: TAK-0527). */
+    private const int BACKUP_TASK_MAX_MINUTES = 60;
+
+    /** The full backup is weekly, plus a day. */
+    private const int FULL_BACKUP_MAX_DAYS = 8;
+
+    /** The base backup next to the WAL archive is the weekly full backup. */
+    private const int WAL_BASE_MAX_DAYS = 9;
+
+    /** From this many days before the end of the Microsoft 365 secret Bewaking warns. */
+    private const int SECRET_WARNING_DAYS = 30;
 
     /** servertaak 0021 runs every five minutes; its status older than this means it stopped. */
     private const int WAL_TASK_MAX_MINUTES = 30;
@@ -85,6 +99,7 @@ final class MonitoringChecks
         private readonly GraphTokenProvider $graph,
         private readonly Tenancy $tenancy,
         private readonly SystemUpdate $systemUpdate,
+        private readonly RestoreTest $restoreTests,
     ) {}
 
     /**
@@ -191,14 +206,15 @@ final class MonitoringChecks
     /**
      * The host disk as servertaak 0009 measured it (back-ups.json `space`): below the update limit is an error, below
      * the early-warning line or too small for the next full backup a warning. Null when the host does not report it
-     * or all is well. Always names the expected size of the next backup, so the admin knows how much room to make.
+     * (or no longer: an old measurement says nothing, `fysieke-back-up` reports that) or all is well. Always names the expected size of the next backup, so the admin knows how much room to make.
      *
      * @return array{0: string, 1: string}|null
      */
     private function hostDisk(): ?array
     {
-        $space = $this->backupHost->backups()['space'];
-        if ($space === null) {
+        $backups = $this->backupHost->backups();
+        $space = $backups['space'];
+        if ($space === null || self::olderThanMinutes($backups['checked_at'], self::BACKUP_TASK_MAX_MINUTES)) {
             return null;
         }
         $freePct = $space['free_mb'] / $space['total_mb'] * 100;
@@ -223,21 +239,33 @@ final class MonitoringChecks
 
     /**
      * The last run of the backup schedule (servertaak 0009): failed is an error, skipped for lack of disk space a
-     * warning. A server without the schedule has nothing to check.
+     * warning. The task itself having stopped is an error too, and a full backup that is overdue a warning: the last good
+     * run would otherwise keep this green for good. A server without the schedule has nothing to check.
      *
      * @return Result
      */
     private function physicalBackup(): array
     {
-        $last = $this->backupHost->backups()['last'];
+        $backups = $this->backupHost->backups();
+        $last = $backups['last'];
         if ($last === null) {
             return self::skip();
         }
+        if (self::olderThanMinutes($backups['checked_at'], self::BACKUP_TASK_MAX_MINUTES)) {
+            return self::problem('fout', 'Servertaak 0009 (back-ups beheren) heeft al meer dan '.self::BACKUP_TASK_MAX_MINUTES.' minuten niet gedraaid: er worden geen back-ups meer gemaakt en Terugzetten werkt niet. Zie servertaak 0009 --diagnose.');
+        }
+        $full = '';
+        foreach ($backups['chains'] as $chain) {
+            foreach ($chain['backups'] as $backup) {
+                $full = $backup['kind'] === 'volledig' ? max($full, $backup['made_at']) : $full;
+            }
+        }
+        $overdue = $full !== '' && CarbonImmutable::parse($full)->lessThan(CarbonImmutable::now()->subDays(self::FULL_BACKUP_MAX_DAYS));
 
         return match ($last['state']) {
             'mislukt' => self::problem('fout', 'De laatste back-up is mislukt: '.$last['message']),
             'overgeslagen' => self::problem('waarschuwing', $last['message'] !== '' ? $last['message'] : 'De laatste back-up is overgeslagen.'),
-            default => self::ok(),
+            default => $overdue ? self::problem('waarschuwing', 'De nieuwste volledige back-up is ouder dan '.self::FULL_BACKUP_MAX_DAYS.' dagen, terwijl er elke week een hoort te komen.') : self::ok(),
         };
     }
 
@@ -271,6 +299,10 @@ final class MonitoringChecks
         }
         if ($wal['not_on_drive_oldest_minutes'] > self::WAL_NOT_ON_DRIVE_MINUTES) {
             return self::problem('waarschuwing', "{$wal['not_on_drive']} WAL- of basisback-upbestanden staan na {$wal['not_on_drive_oldest_minutes']} minuten nog niet op Google Drive. Controleer de Drive-kopie; de server houdt ze tot ze er staan.");
+        }
+        $base = preg_match('/^base-(\d{8})-/', $wal['newest_base'], $match) === 1 ? CarbonImmutable::createFromFormat('!Ymd', $match[1]) : null;
+        if ($base !== null && $base->lessThan(CarbonImmutable::now()->subDays(self::WAL_BASE_MAX_DAYS))) {
+            return self::problem('waarschuwing', 'De nieuwste basisback-up bij het WAL-archief is ouder dan '.self::WAL_BASE_MAX_DAYS.' dagen: herstel tot op de minuut duurt dan steeds langer. Controleer het back-upschema (servertaak 0009).');
         }
 
         return self::ok();
@@ -356,32 +388,45 @@ final class MonitoringChecks
     }
 
     /**
-     * The weekly restore test of the newest dump (servertaak 0007): a failed or overdue run is reported; a server
-     * where the task never ran has nothing to check yet.
+     * The weekly restore tests (servertaak 0007, or 0022 on the Proxmox: the dump and the base backup with WAL): every
+     * current run counts and the worst is reported. A server where the task never ran has nothing to check yet.
      *
      * @return Result
      */
     private function restoreTest(): array
     {
-        $restore = $this->backups->summary()['restore_test'];
-        if ($restore['state'] === '') {
+        $results = array_map($this->restoreRun(...), $this->restoreTests->current());
+        if ($results === []) {
             return self::skip();
         }
-        if ($restore['state'] === 'mislukt') {
-            return self::problem('fout', 'De hersteltest van de back-up is mislukt: '.$restore['message']);
+        $problems = array_filter($results, static fn (array $result): bool => ! $result['ok']);
+        usort($problems, static fn (array $left, array $right): int => ($right['severity'] ?? '') === 'fout' ? (($left['severity'] ?? '') === 'fout' ? 0 : 1) : 0);
+
+        return $problems[0] ?? self::ok();
+    }
+
+    /**
+     * @param  RestoreRun  $run
+     * @return Result
+     */
+    private function restoreRun(array $run): array
+    {
+        $what = ['dump' => 'De hersteltest van de nachtelijke back-up', 'keten' => 'De hersteltest van de volledige back-up met de wijzigingen daarna'][$run['kind']] ?? 'De hersteltest van de back-up';
+        if ($run['state'] === 'mislukt') {
+            return self::problem('fout', "{$what} is mislukt: ".$run['message']);
         }
-        if ($restore['state'] === 'overgeslagen') {
-            return self::problem('waarschuwing', 'De hersteltest is overgeslagen: '.$restore['message']);
+        if ($run['state'] === 'overgeslagen') {
+            return self::problem('waarschuwing', "{$what} is overgeslagen: ".$run['message']);
         }
-        if ($restore['state'] === 'waarschuwing') {
-            return self::problem('waarschuwing', 'De hersteltest van de back-up gaf een waarschuwing: '.$restore['message']);
+        if ($run['state'] === 'waarschuwing') {
+            return self::problem('waarschuwing', "{$what} gaf een waarschuwing: ".$run['message']);
         }
-        if ($restore['state'] === 'bezig' && $restore['started_at'] !== '' && CarbonImmutable::parse($restore['started_at'])->diffInHours(CarbonImmutable::now(), true) > RestoreTest::MAX_RUNNING_HOURS) {
-            return self::problem('waarschuwing', 'De hersteltest staat al meer dan '.RestoreTest::MAX_RUNNING_HOURS.' uur op "bezig": de server is vermoedelijk gestopt tijdens de test (servertaak 0007).');
+        if ($run['state'] === 'bezig' && $run['started_at'] !== '' && CarbonImmutable::parse($run['started_at'])->diffInHours(CarbonImmutable::now(), true) > RestoreTest::MAX_RUNNING_HOURS) {
+            return self::problem('waarschuwing', "{$what} staat al meer dan ".RestoreTest::MAX_RUNNING_HOURS.' uur op "bezig": de server is vermoedelijk gestopt tijdens de test (servertaak 0007).');
         }
-        $last = $restore['at'] !== '' ? $restore['at'] : $restore['started_at'];
+        $last = $run['finished_at'] !== '' ? $run['finished_at'] : $run['started_at'];
         if ($last !== '' && CarbonImmutable::parse($last)->diffInDays(CarbonImmutable::now(), true) > RestoreTest::MAX_AGE_DAYS) {
-            return self::problem('waarschuwing', 'De back-up is al meer dan '.RestoreTest::MAX_AGE_DAYS.' dagen niet op herstelbaarheid getest (servertaak 0007).');
+            return self::problem('waarschuwing', "{$what} heeft al meer dan ".RestoreTest::MAX_AGE_DAYS.' dagen niet gedraaid (servertaak 0007, of 0022 op de Proxmox).');
         }
 
         return self::ok();
@@ -469,7 +514,7 @@ final class MonitoringChecks
             return self::problem('waarschuwing', 'Er is geen mail ingesteld (Beheer > Koppelingen > Microsoft 365): mails en meldingen per mail komen niet aan.');
         }
 
-        return $this->cached('mail', $credentials->fingerprint(), function () use ($credentials): array {
+        $token = $this->cached('mail', $credentials->fingerprint(), function () use ($credentials): array {
             try {
                 $this->graph->forget();
                 $this->graph->token($credentials);
@@ -479,6 +524,12 @@ final class MonitoringChecks
 
             return self::ok();
         });
+        $until = $this->mail->secretUntil();
+        if (! $token['ok'] || $until === null || $until->greaterThan(CarbonImmutable::now()->addDays(self::SECRET_WARNING_DAYS))) {
+            return $token;
+        }
+
+        return self::problem('waarschuwing', 'Het clientgeheim van Microsoft 365 verloopt op '.LocalDay::label($until->toIso8601String()).': daarna gaat er geen mail meer uit, ook geen melding van Bewaking. Richt de koppeling opnieuw in (Beheer > Koppelingen > Microsoft 365).');
     }
 
     /**
@@ -742,5 +793,11 @@ final class MonitoringChecks
     private static function problem(string $severity, string $message): array
     {
         return ['ok' => false, 'severity' => $severity, 'message' => $message];
+    }
+
+    /** Whether a moment of the host is missing or older than so many minutes. */
+    private static function olderThanMinutes(string $moment, int $minutes): bool
+    {
+        return $moment === '' || CarbonImmutable::parse($moment)->lessThan(CarbonImmutable::now()->subMinutes($minutes));
     }
 }

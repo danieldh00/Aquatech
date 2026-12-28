@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Mail\ForSalesKind;
+use App\Domains\Mail\KnowsWhenQueued;
 use App\Domains\Quotes\Pdf\QuotePdf;
 use App\Domains\Quotes\Terms\QuoteTermsFiles;
 use Illuminate\Bus\Queueable;
@@ -12,6 +13,8 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * A quote by e-mail with the link to the online quote in the text and the PDF and the general terms of its kind attached. Queued (ADR 0019); the PDF is
@@ -20,7 +23,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class QuoteMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use ForSalesKind, Queueable;
+    use ForSalesKind, KnowsWhenQueued, Queueable;
 
     public int $tries = 5;
 
@@ -32,6 +35,7 @@ final class QuoteMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 
     public function __construct(public readonly string $quoteId, public readonly string $mailSubject, public readonly string $text)
     {
+        $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
     }
 
@@ -64,5 +68,14 @@ final class QuoteMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
         }
 
         return $attachments;
+    }
+
+    /** The queue gave up: the quote says so, so nobody waits for an answer to a quote the customer never got. */
+    public function failed(?Throwable $error): void
+    {
+        $quote = Quote::query()->select(['id', 'sent_at', 'sent_to'])->find($this->quoteId);
+        if ($quote !== null && ! $this->mailedAgainSince($quote->sent_at)) {
+            Quote::query()->whereKey($quote->id)->update(['send_error' => 'De mail naar '.Str::limit((string) $quote->sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de offerte opnieuw.']);
+        }
     }
 }

@@ -133,3 +133,15 @@ rm -f "$STACK_DIR/update/status/run.json"
 run --timer || fail "timer without update"
 [ ! -e "$STACK_DIR/update/status/run.json" ] || fail "no run.json without update"
 pass "timer without update"
+
+# An update that was cut off leaves the marker of 0002: the timer repairs it, also without a new version, with automatic
+# updates off and outside the window (Melding: TAK-0527).
+echo '{"auto":false,"windowEnabled":true,"windowStart":"00:00","windowEnd":"00:01"}' >"$STACK_DIR/update/request/policy.json"
+: >"$FAKE_STATE/calls"; touch "$STACK_DIR/.update-bezig"
+run --timer || fail "timer after a cut-off update"
+grep -qx 'hub-prod *' "$FAKE_STATE/calls" || fail "0002 runs to repair the stack"
+rm "$STACK_DIR/.update-bezig"; : >"$FAKE_STATE/calls"
+run --timer || fail "timer after the repair"
+grep -qx 'hub-prod *' "$FAKE_STATE/calls" && fail "nothing to repair, nothing runs"
+echo '{"auto":true,"windowEnabled":false}' >"$STACK_DIR/update/request/policy.json"
+pass "timer repairs a cut-off update"

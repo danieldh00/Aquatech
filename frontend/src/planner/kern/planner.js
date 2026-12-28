@@ -22,7 +22,10 @@ export function install(window) {
   const MIN_EDGE = 0.6; // m; kortere randjes van de vorm worden weggewerkt
   const SNAP = 0.5; // rasterpunten binnen deze fractie van de afstand tot de rand komen óp de rand
   const MAX_GRID_CELLS = 250000; // meetraster per vlak: hoogstens zoveel cellen (geheugen, rekentijd)
-  const PRESSURE_MARGIN = 0.2; // bar; nodig aan de kraan bovenop de kopdruk (leidingverlies, ventielen)
+  // bar; always lost before the first head (filter, main valve, zone valve), so a type that needs more never works
+  const PRESSURE_MARGIN = Catalog.hydraulics.headerLossBar + Catalog.hydraulics.valveLossBar;
+  const HOLE_EDGE = 0.15; // m; a head this close to the edge of an inner area stands at its edge, not in it
+  const NO_WATER_COST = 1e6; // a layout that gives the area no water at all always loses
 
   /**
    * Weging van de kosten van een indeling. Een kop telt zwaar (huis, nozzle, aansluiting en
@@ -67,6 +70,13 @@ export function install(window) {
   }
 
   /**
+   * Smallest spray angle a head of this type can be set to.
+   * @param {string} type Sproeiertype.
+   * @returns {number} The angle in degrees.
+   */
+  const minArc = (type) => Catalog.sprinklerTypes[type].arcMin || 10;
+
+  /**
    * Maakt een kop met een sector (passend gemaakt op de nozzle als die er is).
    * @param {string} type Sproeiertype.
    * @param {{x: number, y: number}} point Plek van de kop.
@@ -85,7 +95,7 @@ export function install(window) {
       y: point.y,
       r: round1(radius),
       start: Math.round(Geo.normDeg(start)),
-      arc: Math.round(clamp(arc, 10, 360)),
+      arc: Math.round(clamp(arc, minArc(type), 360)),
       zone: null,
     };
     return Catalog.fitRotator ? Catalog.fitRotator(sprinkler) : sprinkler;
@@ -222,9 +232,10 @@ export function install(window) {
    * @param {string} pattern 'square' of 'triangle'.
    * @param {number} [spacingAcross] Afstand dwars op de hoofdrichting.
    * @param {string|null} [body] Gekozen behuizing.
+   * @param {Array} [holes] Inner areas that get heads along their edge.
    * @returns {object[]} Sproeiers, met `key` (rastermaat) en `spacing` (worp) als eigenschap.
    */
-  function layout(shape, type, spacing, angle, pattern, spacingAcross = spacing, body = null) {
+  function layout(shape, type, spacing, angle, pattern, spacingAcross = spacing, body = null, holes = []) {
     const typeInfo = Catalog.sprinklerTypes[type];
     const radians = Geo.rad(angle);
     const along = { x: Math.cos(radians), y: Math.sin(radians) };
@@ -310,8 +321,10 @@ export function install(window) {
     for (const head of boundary) if (head.arc > 180 - CORNER_DEVIATION && head.arc < 180 + CORNER_DEVIATION) head.arc = 180;
 
     const heads = boundary.map((head) => makeRadial(type, head.p, head.r || radius, head.start, head.arc, body));
+    const around = holes.flatMap((hole) => ringHeads(ringOfHole(hole), type, radius, body)).filter((head) => Geo.pointInPolygon(head, shape) && !near(boundary, head, 0.45 * minGap));
+    heads.push(...around);
     for (const head of inner) {
-      if (near(boundary, head.p, 0.45 * minGap)) continue;
+      if (near(boundary, head.p, 0.45 * minGap) || around.some((other) => Geo.dist(other, head.p) < 0.45 * minGap)) continue;
       // binnenkop dicht bij de rand: worpwijdte inkorten (stelschroef) om overspray te beperken
       const innerRadius = head.d < radius ? clamp(head.d, Math.max(typeInfo.rMin, 0.55 * radius), radius) : radius;
       heads.push(makeRadial(type, head.p, innerRadius, 0, 360, body));
@@ -320,6 +333,13 @@ export function install(window) {
     heads.spacing = radius;
     return heads;
   }
+
+  /**
+   * Edge of an inner area, walked such that the lawn lies on the same side as with the outer edge.
+   * @param {Array<{x: number, y: number}>} hole Corner points of the inner area.
+   * @returns {Array<{x: number, y: number}>} The edge.
+   */
+  const ringOfHole = (hole) => Geo.orientCW(hole).reverse();
 
   /**
    * Indeling vanaf de rand, zoals een hovenier het doet: koppen op de hoeken, daartussen langs
@@ -331,11 +351,51 @@ export function install(window) {
    * @param {number} angle Richting van het raster binnenin, in graden.
    * @param {string} pattern 'square' of 'triangle'.
    * @param {string|null} [body] Gekozen behuizing.
+   * @param {Array} [holes] Inner areas that get heads along their edge.
    * @returns {object[]} Sproeiers, met `key` en `spacing` als eigenschap.
    */
-  function layoutPerimeter(shape, type, spacing, angle, pattern, body = null) {
+  function layoutPerimeter(shape, type, spacing, angle, pattern, body = null, holes = []) {
     const typeInfo = Catalog.sprinklerTypes[type];
     const radius = clamp(spacing, typeInfo.rMin, typeInfo.rMax);
+    const heads = ringHeads(shape, type, radius, body);
+    for (const hole of holes) {
+      heads.push(...ringHeads(ringOfHole(hole), type, radius, body).filter((head) => Geo.pointInPolygon(head, shape) && !heads.some((other) => Geo.dist(other, head) < 0.45 * radius)));
+    }
+    // binnenin: raster in de hoofdrichting
+    const radians = Geo.rad(angle);
+    const along = { x: Math.cos(radians), y: Math.sin(radians) }, across = { x: -along.y, y: along.x };
+    const alongPos = shape.map((point) => Geo.dot(point, along)), acrossPos = shape.map((point) => Geo.dot(point, across));
+    const alongMin = Math.min(...alongPos), alongMax = Math.max(...alongPos);
+    const acrossMin = Math.min(...acrossPos), acrossMax = Math.max(...acrossPos);
+    const triangle = pattern === 'triangle';
+    const columns = Math.max(1, Math.round((alongMax - alongMin) / radius)), columnStep = (alongMax - alongMin) / columns;
+    const rowStep = triangle ? radius * Math.sqrt(3) / 2 : radius;
+    const rows = Math.max(1, Math.round((acrossMax - acrossMin) / rowStep)), rowGap = (acrossMax - acrossMin) / rows;
+    for (let j = 1; j < rows; j++) {
+      const shift = triangle && j % 2 ? columnStep / 2 : 0;
+      for (let i = shift ? 0 : 1; i < columns; i++) {
+        const point = Geo.add(Geo.mul(along, alongMin + i * columnStep + shift), Geo.mul(across, acrossMin + j * rowGap));
+        if (!Geo.pointInPolygon(point, shape)) continue;
+        const toEdge = Geo.closestOnPolygon(point, shape).d;
+        if (toEdge < 0.6 * radius || heads.some((head) => Geo.dist(head, point) < 0.6 * radius)) continue;
+        heads.push(makeRadial(type, point, radius, 0, 360, body));
+      }
+    }
+    heads.key = `rand-${round1(radius)}-${pattern}-${Math.round(angle)}`;
+    heads.spacing = radius;
+    return heads;
+  }
+
+  /**
+   * Heads on the corners of an edge and at equal distances in between.
+   * @param {Array<{x: number, y: number}>} shape The edge, with the area on the same side as a clockwise outline.
+   * @param {string} type Sproeiertype.
+   * @param {number} radius Distance between the heads and their reach, in metres.
+   * @param {string|null} body Gekozen behuizing.
+   * @returns {object[]} The heads.
+   */
+  function ringHeads(shape, type, radius, body) {
+    const typeInfo = Catalog.sprinklerTypes[type];
     const count = shape.length;
     const vertices = cornersOf(shape);
     const heads = [];
@@ -366,28 +426,6 @@ export function install(window) {
         heads.push(makeRadial(type, point, radius, Geo.angleOf(Geo.sub(segmentEnd, segmentStart)), 180, body));
       }
     }
-    // binnenin: raster in de hoofdrichting
-    const radians = Geo.rad(angle);
-    const along = { x: Math.cos(radians), y: Math.sin(radians) }, across = { x: -along.y, y: along.x };
-    const alongPos = shape.map((point) => Geo.dot(point, along)), acrossPos = shape.map((point) => Geo.dot(point, across));
-    const alongMin = Math.min(...alongPos), alongMax = Math.max(...alongPos);
-    const acrossMin = Math.min(...acrossPos), acrossMax = Math.max(...acrossPos);
-    const triangle = pattern === 'triangle';
-    const columns = Math.max(1, Math.round((alongMax - alongMin) / radius)), columnStep = (alongMax - alongMin) / columns;
-    const rowStep = triangle ? radius * Math.sqrt(3) / 2 : radius;
-    const rows = Math.max(1, Math.round((acrossMax - acrossMin) / rowStep)), rowGap = (acrossMax - acrossMin) / rows;
-    for (let j = 1; j < rows; j++) {
-      const shift = triangle && j % 2 ? columnStep / 2 : 0;
-      for (let i = shift ? 0 : 1; i < columns; i++) {
-        const point = Geo.add(Geo.mul(along, alongMin + i * columnStep + shift), Geo.mul(across, acrossMin + j * rowGap));
-        if (!Geo.pointInPolygon(point, shape)) continue;
-        const toEdge = Geo.closestOnPolygon(point, shape).d;
-        if (toEdge < 0.6 * radius || heads.some((head) => Geo.dist(head, point) < 0.6 * radius)) continue;
-        heads.push(makeRadial(type, point, radius, 0, 360, body));
-      }
-    }
-    heads.key = `rand-${round1(radius)}-${pattern}-${Math.round(angle)}`;
-    heads.spacing = radius;
     return heads;
   }
 
@@ -443,15 +481,18 @@ export function install(window) {
    * vergelijken zijn).
    * @param {Array<{x: number, y: number}>} points Omtrek van het vlak (met de klok mee).
    * @param {number} reach Breedte van de band buiten het vlak (grootste worp).
-   * @param {{dry?: Array, wet?: Array}|null} [surroundings] Vlakken rondom: water op wat droog
-   *   moet blijven (huis, terras) telt zwaarder, op wat nat mag worden lichter.
+   * @param {{dry?: Array, wet?: Array, holes?: Array}|null} [surroundings] Vlakken rondom: water op wat droog
+   *   moet blijven (huis, terras) telt zwaarder, op wat nat mag worden lichter. `holes`: vlakken óp dit
+   *   vlak (Geo.holesOf), die horen er niet bij en krijgen geen kop.
    * @returns {object} Het meetraster: punten binnen (`inside`) en buiten (`outside`) met
-   *   gewicht, rasterindex `cellIdx`, de rand zonder kartels (`edge`) en de hoeken daarvan.
+   *   gewicht, rasterindex `cellIdx`, de randen (`rings`: buitenom zonder kartels en die van de
+   *   vlakken erop) en de hoeken daarvan.
    */
   function evaluator(points, reach, surroundings = null) {
     const dryPolygons = ((surroundings && surroundings.dry) || []).filter((polygon) => polygon && polygon.length >= 3);
     const wetPolygons = ((surroundings && surroundings.wet) || []).filter((polygon) => polygon && polygon.length >= 3);
-    const area = Geo.area(points);
+    const holes = ((surroundings && surroundings.holes) || []).filter((polygon) => polygon && polygon.length >= 3);
+    const area = Geo.areaWithout(points, holes);
     const bounds = Geo.bbox(points);
     // Vaste grens op het aantal rastercellen (geheugen en rekentijd): bij een
     // heel groot of lang uitgerekt vlak worden de cellen groter.
@@ -466,7 +507,7 @@ export function install(window) {
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const point = { x: x0 + i * cell, y: y0 + j * cell };
-        if (Geo.pointInPolygon(point, points)) { cellIdx[j * nx + i] = inside.length; inside.push(point); }
+        if (Geo.pointInPolygon(point, points) && !Geo.inAny(point, holes)) { cellIdx[j * nx + i] = inside.length; inside.push(point); }
         // buiten het vlak: alles in de band telt (verder dan de worp komt geen kop)
         else {
           cellIdx[j * nx + i] = -2 - outside.length;
@@ -480,7 +521,25 @@ export function install(window) {
     // rand voor verschuiven langs de rand: zonder kartels (rekent veel sneller)
     const simple = Geo.orientCW(Geo.simplifyClosed(points, 0.1));
     const edge = simple.length >= 3 ? simple : points;
-    return { pts: points, edge, corners: cornersOf(edge), area, cell, inside, outside, outWeight: Float64Array.from(outWeight), x0, y0, nx, ny, cellIdx };
+    const rings = [edge, ...holes.map(ringOfHole)];
+    return { pts: points, holes, rings, corners: rings.flatMap(cornersOf), area, cell, inside, outside, outWeight: Float64Array.from(outWeight), x0, y0, nx, ny, cellIdx };
+  }
+
+  /**
+   * Nearest place on an edge of the area (outside or around an inner area), with the direction in which a half circle
+   * there covers the area.
+   * @param {object} grid Meetraster (evaluator).
+   * @param {{x: number, y: number}} point The point.
+   * @param {Array} [ring] Only this edge.
+   * @returns {{d: number, pt: object, start: number, ring: Array}} Distance, place, direction and edge.
+   */
+  function nearestEdge(grid, point, ring = null) {
+    let best = null;
+    for (const candidate of ring ? [ring] : grid.rings) {
+      const closest = Geo.closestOnPolygon(point, candidate);
+      if (!best || closest.d < best.d) best = { d: closest.d, pt: closest.pt, start: Math.round(Geo.normDeg(Geo.angleOf(Geo.sub(candidate[(closest.edge + 1) % candidate.length], candidate[closest.edge])))), ring: candidate };
+    }
+    return best;
   }
 
   // bijdrage per kop aan de meetpunten, onthouden zolang kop en meetpunten gelijk blijven
@@ -617,7 +676,7 @@ export function install(window) {
     const lowPct = (low / total) * 100;
     const outsideM2 = totals.wetCount * grid.cell * grid.cell;
     const outsideCost = totals.wetWeight * grid.cell * grid.cell;
-    const cost = WEIGHTS.head * count + (outsideCost / Math.max(grid.area, 1)) * WEIGHTS.outside
+    const cost = (mean > 0 ? 0 : NO_WATER_COST) + WEIGHTS.head * count + (outsideCost / Math.max(grid.area, 1)) * WEIGHTS.outside
       + Math.max(0, WEIGHTS.duTarget - du) * WEIGHTS.du + dryPct * WEIGHTS.dry + lowPct * WEIGHTS.low
       + offPct * WEIGHTS.off + highPct * WEIGHTS.offHigh;
     return { cost, outsideM2, du, dryPct, lowPct, offPct, highPct };
@@ -635,6 +694,15 @@ export function install(window) {
   }
 
   /**
+   * Whether a head may stand here: on the area or its edge, not in an inner area.
+   * @param {object} grid Meetraster (evaluator).
+   * @param {{x: number, y: number}} point The place.
+   * @returns {boolean} True when it may.
+   */
+  const standsWell = (grid, point) => !Geo.inAny(point, grid.holes, HOLE_EDGE)
+    && (!grid.holes.length || Geo.pointInPolygon(point, grid.pts) || Geo.closestOnPolygon(point, grid.pts).d < 0.5);
+
+  /**
    * Subartikelen van één kop om te proberen: worp korter/langer, sproeihoek kleiner/groter,
    * richting draaien, en met een meetraster ook verschuiven en de sector uit de echte rand.
    * @param {object} head De kop.
@@ -649,10 +717,11 @@ export function install(window) {
       if (radius !== head.r) subItems.push({ ...head, r: radius });
     }
     if (head.arc < 359.9) {
-      for (const arcStep of [-20, -10, 10, 20]) subItems.push({ ...head, arc: head.arc + arcStep });
+      const arcWith = (arcStep) => clamp(head.arc + arcStep, minArc(head.type), 360);
+      for (const arcStep of [-20, -10, 10, 20]) subItems.push({ ...head, arc: arcWith(arcStep) });
       for (const turn of [-10, -5, 5, 10]) subItems.push({ ...head, start: Math.round(Geo.normDeg(head.start + turn)) });
       // beide randen iets naar binnen (hoek kleiner, midden gelijk)
-      subItems.push({ ...head, start: Math.round(Geo.normDeg(head.start + 5)), arc: head.arc - 10 });
+      subItems.push({ ...head, start: Math.round(Geo.normDeg(head.start + 5)), arc: arcWith(-10) });
     }
     // verschuiven (alleen bij automatisch plaatsen): binnenkop een stukje, randkop langs de rand
     if (grid) {
@@ -662,28 +731,25 @@ export function install(window) {
         const vertex = grid.corners.find((corner) => Geo.dist(corner.p, head) < 0.15);
         if (vertex) {
           for (const [turn, arcStep] of [[0, 0], [0, -15], [15, -15]]) {
-            subItems.push({ ...head, start: Math.round(Geo.normDeg(vertex.start + turn)), arc: Math.round(vertex.interior + arcStep) });
+            subItems.push({ ...head, start: Math.round(Geo.normDeg(vertex.start + turn)), arc: Math.round(clamp(vertex.interior + arcStep, minArc(head.type), 360)) });
           }
         } else {
-          const closest = Geo.closestOnPolygon(head, grid.edge);
-          if (closest.d < 0.15) {
-            const edgeStart = grid.edge[closest.edge], edgeEnd = grid.edge[(closest.edge + 1) % grid.edge.length];
-            subItems.push({ ...head, start: Math.round(Geo.normDeg(Geo.angleOf(Geo.sub(edgeEnd, edgeStart)))), arc: 180 });
-          }
+          const closest = nearestEdge(grid, head);
+          if (closest.d < 0.15) subItems.push({ ...head, start: closest.start, arc: 180 });
         }
       }
       const step = Math.max(0.3, 0.1 * head.r);
       if (head.arc >= 359.9) {
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const point = { x: head.x + dx * step, y: head.y + dy * step };
-          if (Geo.pointInPolygon(point, grid.pts)) subItems.push({ ...head, x: point.x, y: point.y });
+          if (Geo.pointInPolygon(point, grid.pts) && !Geo.inAny(point, grid.holes)) subItems.push({ ...head, x: point.x, y: point.y });
         }
       } else if (Math.abs(head.arc - 180) < 1) {
         const radians = Geo.rad(head.start);
+        const ring = nearestEdge(grid, head).ring;
         for (const distance of [-2 * step, -step, step, 2 * step]) {
-          const closest = Geo.closestOnPolygon({ x: head.x + Math.cos(radians) * distance, y: head.y + Math.sin(radians) * distance }, grid.edge);
-          const edgeStart = grid.edge[closest.edge], edgeEnd = grid.edge[(closest.edge + 1) % grid.edge.length];
-          subItems.push({ ...head, x: closest.pt.x, y: closest.pt.y, start: Math.round(Geo.normDeg(Geo.angleOf(Geo.sub(edgeEnd, edgeStart)))) });
+          const closest = nearestEdge(grid, { x: head.x + Math.cos(radians) * distance, y: head.y + Math.sin(radians) * distance }, ring);
+          if (standsWell(grid, closest.pt)) subItems.push({ ...head, x: closest.pt.x, y: closest.pt.y, start: closest.start });
         }
       }
     }
@@ -758,12 +824,10 @@ export function install(window) {
       if (driest < 0) break;
       const point = grid.inside[driest];
       tried.push(point);
-      const closest = Geo.closestOnPolygon(point, grid.edge);
+      const closest = nearestEdge(grid, point);
       let candidate;
-      if (closest.d < 0.35 * spacing) {
-        const edgeStart = grid.edge[closest.edge], edgeEnd = grid.edge[(closest.edge + 1) % grid.edge.length];
-        candidate = makeRadial(type, closest.pt, spacing, Geo.angleOf(Geo.sub(edgeEnd, edgeStart)), 180, body);
-      } else candidate = makeRadial(type, point, clamp(closest.d + 0.5 * spacing, typeInfo.rMin, spacing), 0, 360, body);
+      if (closest.d < 0.35 * spacing && standsWell(grid, closest.pt)) candidate = makeRadial(type, closest.pt, spacing, closest.start, 180, body);
+      else candidate = makeRadial(type, point, clamp(closest.d + 0.5 * spacing, typeInfo.rMin, spacing), 0, 360, body);
       const list = heads.concat([candidate]);
       let result = costOf(grid, accumulate(grid, list), list.length);
       result = refine(grid, list, result, 2, new Set([candidate.id]), true);
@@ -884,17 +948,24 @@ export function install(window) {
    * @param {Array<{x: number, y: number}>} rawPoints Omtrek van het vlak.
    * @param {string} type Sproeiertype: spray, rotator of rotor (strip: strooksproeiers).
    * @param {object} [options] {r: vaste worpwijdte, body: behuizing, dry/wet: polygonen rondom
-   *   (huis/terras, mag nat)}.
+   *   (huis/terras, mag nat), holes: vlakken óp dit vlak}.
    * @returns {object[]} De sproeiers.
    */
   function autoPlace(rawPoints, type, options = {}) {
     if (!rawPoints || rawPoints.length < 3) return [];
     const points = Geo.orientCW(rawPoints);
     const typeInfo = Catalog.sprinklerTypes[type];
-    if (type === 'strip') return placeStrips(points, Geo.minWidthRect(points));
+    const holes = options.holes || [];
+    /**
+     * Strip heads, without the ones that would stand in an inner area.
+     * @param {object} rect Smallest rectangle around the area.
+     * @returns {object[]} The heads.
+     */
+    const strips = (rect) => placeStrips(points, rect).filter((head) => !Geo.inAny(head, holes, HOLE_EDGE));
+    if (type === 'strip') return strips(Geo.minWidthRect(points));
     const shape = placementShape(points);
     const rect = Geo.minWidthRect(shape);
-    if (type !== 'rotor' && rect.width < NARROW_WIDTH && !options.r) return placeStrips(points, rect);
+    if (type !== 'rotor' && rect.width < NARROW_WIDTH && !options.r) return strips(rect);
 
     const angles = [Geo.dominantAngle([shape])];
     const rectAngle = Geo.normDeg(Geo.angleOf(rect.u)) % 90;
@@ -903,6 +974,16 @@ export function install(window) {
     const grid = evaluator(points, fixed || typeInfo.rMax, options);
     const body = options.body || null;
     const candidates = [];
+    // with inner areas: once with heads along their edge and once without (a small planter needs none of its own)
+    const edgings = holes.length ? [holes, []] : [[]];
+    /**
+     * Adds a layout to compare, without the heads that would stand in an inner area.
+     * @param {object[]} heads The layout.
+     */
+    const consider = (heads) => {
+      const kept = holes.length ? Object.assign(heads.filter((head) => standsWell(grid, head)), { spacing: heads.spacing }) : heads;
+      if (kept.length) candidates.push({ heads: kept, score: score(grid, kept) });
+    };
     // per afstand de grove vorm (trapjes weg) en, als die afwijkt, ook de vorm zelf: bij een
     // terras langs het gazon kan een kop op elk trapje beter zijn dan water op het terras
     const shapeCache = new Map();
@@ -932,18 +1013,18 @@ export function install(window) {
             // rechthoekig verband mag, maar niet extreem langgerekt (dan valt er midden tussen te weinig)
             if (Math.max(spacingU, spacingV) > 2 * Math.min(spacingU, spacingV)) continue;
             for (const [subItem, form] of shapesFor(round1(Math.min(spacingU, spacingV)))) {
-              const heads = layout(form, type, spacingU, angle, pattern, spacingV, body);
+              const heads = layout(form, type, spacingU, angle, pattern, spacingV, body, edgings[0]);
               if (seen.has(subItem + heads.key)) continue;
               seen.add(subItem + heads.key);
-              candidates.push({ heads, score: score(grid, heads) });
+              consider(heads);
+              for (const edged of edgings.slice(1)) consider(layout(form, type, spacingU, angle, pattern, spacingV, body, edged));
             }
           }
         }
         // vanaf de rand, met de kleinste en de grootste afstand
         for (const spacing of new Set([Math.min(...spacingsU, ...spacingsV), Math.max(...spacingsU, ...spacingsV)])) {
           for (const [, form] of shapesFor(round1(spacing))) {
-            const heads = layoutPerimeter(form, type, spacing, angle, pattern, body);
-            if (heads.length) candidates.push({ heads, score: score(grid, heads) });
+            for (const edged of edgings) consider(layoutPerimeter(form, type, spacing, angle, pattern, body, edged));
           }
         }
       }
@@ -970,10 +1051,11 @@ export function install(window) {
    * Kiest per gazon het beste sproeiertype: elk bruikbaar type wordt geplaatst en afgesteld en
    * de indelingen worden met dezelfde maatstaf vergeleken (aantal koppen, water buiten het
    * vlak, niet-groene en droge plekken, gelijkmatigheid). Types die bij de beschikbare druk
-   * niet werken, doen niet mee (tenzij er dan niets overblijft).
+   * niet werken, doen niet mee (tenzij er dan niets overblijft), en een type waarvan de zones op
+   * druk en debiet uitkomen (`fits`) gaat voor een type dat dat niet haalt.
    * @param {Array<{x: number, y: number}>} rawPoints Omtrek van het gazon.
    * @param {object} [options] {types: kandidaten, bodies: {type: behuizing}, pressure: bar,
-   *   dry/wet: polygonen rondom}.
+   *   dry/wet: polygonen rondom, holes: vlakken óp dit vlak, fits: koppen → zijn hun zones in orde}.
    * @returns {{type: string|null, heads: object[], score: object|null, results: Array<{type: string, count: number, score: object}>}}
    *   Het gekozen type met zijn koppen, en de beoordeling per type.
    */
@@ -986,7 +1068,7 @@ export function install(window) {
     }
     const placed = types.map((type) => ({
       type,
-      heads: autoPlace(rawPoints, type, { body: (options.bodies || {})[type] || null, dry: options.dry, wet: options.wet }),
+      heads: autoPlace(rawPoints, type, { body: (options.bodies || {})[type] || null, dry: options.dry, wet: options.wet, holes: options.holes }),
     }));
     const points = Geo.orientCW(rawPoints);
     const reach = Math.max(0.5, ...placed.flatMap((option) => option.heads.map((head) => (head.type === 'strip' ? Math.hypot(head.len / 2, head.width) : head.r))));
@@ -994,7 +1076,8 @@ export function install(window) {
     let best = null;
     const results = placed.map((option) => {
       const result = score(grid, option.heads);
-      if (option.heads.length && (!best || result.cost < best.score.cost)) best = { ...option, score: result };
+      const fits = option.heads.length > 0 && result.cost < NO_WATER_COST && (!options.fits || options.fits(option.heads));
+      if (option.heads.length && (!best || (fits !== best.fits ? fits : result.cost < best.score.cost))) best = { ...option, score: result, fits };
       return { type: option.type, count: option.heads.length, score: result };
     });
     if (!best) return { type: null, heads: [], score: null, results };

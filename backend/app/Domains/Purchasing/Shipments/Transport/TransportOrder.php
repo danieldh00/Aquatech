@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $mail_sent_at
  * @property string $mail_sent_to
  * @property string|null $mail_sent_by
+ * @property string|null $mail_error
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -79,7 +80,7 @@ final class TransportOrder extends Model
     /** @var list<string> */
     protected $fillable = [
         'shipment_id', 'sales_shipment_id', 'kind', 'supplier_id', 'number', 'status', 'service', 'amount_cents', 'invoiced_cents', 'pickup_location',
-        'pickup_times', 'delivery_to', 'delivery_times', 'notes', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by', 'created_by',
+        'pickup_times', 'delivery_to', 'delivery_times', 'notes', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by', 'mail_error', 'created_by',
     ];
 
     /**

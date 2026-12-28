@@ -120,6 +120,8 @@ final class ShopAccountNativePageTest extends TestCase
         // Signed in: straight on, as the storefront redirected.
         $this->visit('/inloggen/', $login)->assertStatus(302)->assertHeader('Location', '../account/');
         $this->visit('/registreren/?volgende=afrekenen', $login)->assertStatus(302)->assertHeader('Location', '../afrekenen/');
+        // The app is for colleagues: a customer draws without signing in there (Melding: TAK-0526).
+        $this->visit('/planner/', $login)->assertStatus(302)->assertHeader('Location', '../app/beregening/?tekenen');
     }
 
     public function test_a_reset_link_that_no_longer_works_says_so_at_once_and_the_same_for_every_address(): void

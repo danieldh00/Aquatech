@@ -215,6 +215,93 @@ export function install(window) {
    */
   Geo.orientCW = (points) => (Geo.signedArea(points) < 0 ? points.slice().reverse() : points.slice());
 
+  /** An overlap smaller than this (m²) is a border drawn a little too far, not an inner area. */
+  const MIN_HOLE_M2 = 0.05;
+
+  /**
+   * Whether a point lies in one of the polygons, further from the edge than the tolerance.
+   * @param {{x: number, y: number}} point the point
+   * @param {Array<Array<{x: number, y: number}>>} polygons the polygons
+   * @param {number} [tolerance] distance to the edge that still counts as outside, in metres
+   * @returns {boolean} true when the point is inside
+   */
+  Geo.inAny = (point, polygons, tolerance = 0) => polygons.some((polygon) => Geo.pointInPolygon(point, polygon) && (!tolerance || Geo.closestOnPolygon(point, polygon).d > tolerance));
+
+  /**
+   * Area of a polygon without the parts other polygons cover. Between two breakpoints (corners and crossings of edges)
+   * the free width changes linearly, so the width halfway each strip gives the exact area.
+   * @param {Array<{x: number, y: number}>} points the polygon
+   * @param {Array<Array<{x: number, y: number}>>} holes the polygons to leave out
+   * @returns {number} the area in m²
+   */
+  Geo.areaWithout = (points, holes) => {
+    if (!holes.length) return Geo.area(points);
+    const polygons = [points, ...holes];
+    const edges = polygons.flatMap((polygon) => polygon.map((start, i) => ({ start, end: polygon[(i + 1) % polygon.length] })));
+    const breaks = new Set(polygons.flat().map((point) => point.y));
+    for (let i = 0; i < edges.length; i++) {
+      for (let j = i + 1; j < edges.length; j++) {
+        const first = edges[i], second = edges[j];
+        const along = Geo.sub(first.end, first.start), across = Geo.sub(second.end, second.start);
+        const denominator = Geo.cross(along, across);
+        if (Math.abs(denominator) < 1e-12) continue;
+        const between = Geo.sub(second.start, first.start);
+        const onFirst = Geo.cross(between, across) / denominator, onSecond = Geo.cross(between, along) / denominator;
+        if (onFirst > 0 && onFirst < 1 && onSecond > 0 && onSecond < 1) breaks.add(first.start.y + along.y * onFirst);
+      }
+    }
+    const levels = [...breaks].sort((left, right) => left - right);
+    let total = 0;
+    for (let i = 1; i < levels.length; i++) {
+      const height = levels[i] - levels[i - 1];
+      if (height < 1e-9) continue;
+      const y = (levels[i] + levels[i - 1]) / 2;
+      const crossings = [];
+      polygons.forEach((polygon, index) => polygon.forEach((start, corner) => {
+        const end = polygon[(corner + 1) % polygon.length];
+        if ((start.y > y) !== (end.y > y)) crossings.push({ x: start.x + ((end.x - start.x) * (y - start.y)) / (end.y - start.y), index });
+      }));
+      crossings.sort((left, right) => left.x - right.x);
+      const inside = polygons.map(() => false);
+      let width = 0;
+      crossings.forEach((crossing, at) => {
+        if (at && inside[0] && !inside.includes(true, 1)) width += crossing.x - crossings[at - 1].x;
+        inside[crossing.index] = !inside[crossing.index];
+      });
+      total += width * height;
+    }
+    return total;
+  };
+
+  /**
+   * Inner areas of an area: what lies on it and is not part of it (house, terrace, border or pond drawn on the lawn).
+   * An area the other one lies in completely is what is around it, not an inner area.
+   * @param {{type: string, pts: Array<{x: number, y: number}>}} area the area
+   * @param {object[]} areas all areas of the plan
+   * @returns {Array<Array<{x: number, y: number}>>} the corner points per inner area
+   */
+  Geo.holesOf = (area, areas) => {
+    if (area.pts.length < 3) return [];
+    const bounds = Geo.bbox(area.pts), size = Geo.area(area.pts);
+    return areas.filter((other) => {
+      if (other === area || other.type === 'lawn' || !other.pts || other.pts.length < 3) return false;
+      // planting next to planting: only what is really no planting is left out
+      if (area.type !== 'lawn' && other.type !== 'dry' && other.type !== 'wet') return false;
+      const box = Geo.bbox(other.pts);
+      if (box.minX >= bounds.maxX || box.maxX <= bounds.minX || box.minY >= bounds.maxY || box.maxY <= bounds.minY) return false;
+      if (area.pts.every((point) => Geo.pointInPolygon(point, other.pts) || Geo.closestOnPolygon(point, other.pts).d < 0.05)) return false;
+      return size - Geo.areaWithout(area.pts, [other.pts]) > MIN_HOLE_M2;
+    }).map((other) => other.pts);
+  };
+
+  /**
+   * Area of a lawn without its inner areas; of another kind of area simply its area.
+   * @param {{type: string, pts: Array<{x: number, y: number}>}} area the area
+   * @param {object[]} areas all areas of the plan
+   * @returns {number} the area in m²
+   */
+  Geo.netArea = (area, areas) => (area.type === 'lawn' ? Geo.areaWithout(area.pts, Geo.holesOf(area, areas)) : Geo.area(area.pts));
+
   /**
    * Convex omhulsel (monotone-ketenalgoritme).
    * @param {Array<{x: number, y: number}>} points de punten

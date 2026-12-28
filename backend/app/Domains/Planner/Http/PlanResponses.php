@@ -20,4 +20,16 @@ final class PlanResponses
     {
         return new JsonResponse(['message' => 'Dit plan is intussen ergens anders gewijzigd.', 'code' => 'plan_changed'], 409);
     }
+
+    /** The plan changed after the reviewer opened it: nobody checked what is stored now. */
+    public static function changedDuringReview(): JsonResponse
+    {
+        return new JsonResponse(['message' => 'Dit plan is intussen gewijzigd, bekijk het opnieuw.', 'code' => 'plan_changed'], 409);
+    }
+
+    /** A quote or work order needs the zones and the drawing of this plan. */
+    public static function inUse(): JsonResponse
+    {
+        return new JsonResponse(['message' => 'Dit plan is niet gewist: er hangt nog een offerte of werkorder aan.', 'code' => 'plan_in_use'], 409);
+    }
 }

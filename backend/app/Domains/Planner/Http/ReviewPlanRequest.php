@@ -15,6 +15,17 @@ final class ReviewPlanRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ['action' => ['required', Rule::in(['approve', 'reopen'])]];
+        return [
+            'action' => ['required', Rule::in(['approve', 'reopen'])],
+            'revision' => ['required_if:action,approve', 'nullable', 'integer', 'min:0'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['revision.required_if' => 'Laad de pagina opnieuw en bekijk het plan nog een keer.'];
     }
 }
