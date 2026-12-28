@@ -384,6 +384,25 @@ JSON
   if [ "$mode" = test ]; then log "inloggen op de testkopie: gebruiker test, wachtwoord $(cat "$SHOP_DIR/secrets/toegang"); daarna je gewone WordPress-account"; fi
 }
 
+# Many VPS providers block outgoing mail ports. Tested from outside the shop's networks, so it also works for a test copy.
+mail_reachable() {
+  local mailer host port
+  [ -d "$SHOP_DIR/site/wp-content/plugins/wp-mail-smtp" ] || return 0
+  # shellcheck disable=SC2016 # PHP code
+  read -r mailer host port < <(dc exec -T wordpress php -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php";
+    $o = get_option("wp_mail_smtp"); fwrite(STDERR, "\nMAILER " . ($o["mail"]["mailer"] ?? "mail") . " " . ($o["smtp"]["host"] ?? "") . " " . ($o["smtp"]["port"] ?? "") . "\n");' 2>&1 >/dev/null | sed -n 's/^MAILER //p') || true
+  case "${mailer:-}" in
+    '') log "LET OP: de instellingen van WP Mail SMTP zijn niet te lezen; verstuur zelf een testmail" ;;
+    mail) log "LET OP: WP Mail SMTP staat op de standaardmailer van PHP en die werkt hier niet; kies een andere mailer vóór de shop live gaat" ;;
+    smtp)
+      if ! [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$port" =~ ^[0-9]+$ ]]; then log "LET OP: in WP Mail SMTP ontbreekt de mailserver of de poort"
+      elif docker run --rm "$(env_get WP_IMAGE "$ENV_FILE")" php -r 'exit(@fsockopen($argv[1], (int) $argv[2], $n, $e, 8) ? 0 : 1);' "$host" "$port" >/dev/null 2>&1; then
+        log "de mailserver $host:$port is bereikbaar; of het wachtwoord klopt, blijkt pas uit een testmail"
+      else log "LET OP: de mailserver $host:$port is vanaf deze server niet bereikbaar, dus de shop kan geen mail versturen. Regel dat vóór de DNS omgaat (docs/vps-wordpress-shop.md)"; fi ;;
+    *) log "WP Mail SMTP verstuurt via $mailer (over HTTPS); controleer het met een testmail" ;;
+  esac
+}
+
 # Things that work on the old server and not here by themselves.
 attention() {
   local plugins="$SHOP_DIR/site/wp-content/plugins" hits
@@ -396,6 +415,7 @@ attention() {
   if [ -z "$(find "$plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -iE 'smtp|mailer|mailgun|sendgrid|postmark|brevo|microsoft|office365' || true)" ]; then
     log "LET OP: geen mailplugin gevonden. De container kan zelf geen mail versturen; regel dat vóór de shop live gaat"
   fi
+  mail_reachable
   # Text before the first header breaks redirects, cookies and downloads. PHP knows which line printed it.
   hits="$(dc exec -T wordpress php -d output_buffering=0 -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php"; if (headers_sent($file, $line)) fwrite(STDERR, "TEKST-VOORAF $file:$line\n");' 2>&1 >/dev/null | sed -n 's#^TEKST-VOORAF /var/www/html/##p' || true)"
   [ -z "$hits" ] || log "LET OP: dit bestand stuurt al tekst mee vóór de pagina begint (vaak een lege regel vóór <?php of na ?>): $hits"
