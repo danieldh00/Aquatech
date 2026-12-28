@@ -482,6 +482,8 @@ export function useInstallation(host: Host) {
           if (fact !== undefined) item.price = centsToInput(fact.unit_price_cents)
         }
       }
+      // Another customer on the same kind of quote: only the prices follow.
+      if (target === form.kind) return
       await swapTexts(form.kind, target)
       if (target === 'handel') {
         lines.value = lines.value.filter(fitsTrade)
@@ -512,10 +514,18 @@ export function useInstallation(host: Host) {
     kindTarget.value = null
   }
 
-  /** An empty quote takes the default kind of the customer that is picked. */
+  /**
+   * An empty quote takes the default kind of the customer that is picked. Otherwise the calculated prices are those of the
+   * customer before (price agreements, discounts), so the same question as for another kind follows.
+   */
   function followCustomer(kind: QuoteKind | undefined): void {
-    if (kind === undefined || kind === form.kind || filledLines.value.length > 0 || work.unplaced.length > 0) return
-    chooseKind(kind)
+    if (filledLines.value.length > 0 || work.unplaced.length > 0) {
+      if (pricedByServer(form.kind).length === 0) return
+      kindTarget.value = form.kind
+      kindStep.value = 'prices'
+    } else if (kind !== undefined && kind !== form.kind) {
+      chooseKind(kind)
+    }
   }
 
   /** "Wat de klant ziet": the quote with post names and amounts only. */

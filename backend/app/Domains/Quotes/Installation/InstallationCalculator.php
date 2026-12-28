@@ -96,14 +96,16 @@ final class InstallationCalculator
         $plan = static fn (int $people, ?int $days, ?int $vans, ?int $work = null): array => TravelCosts::plan($work ?? $expected, $people, $days, $vans, $workMinutes, $settings['installers_per_van'], $km, $minutes, $kmRate, $hourRate);
         $planned = $plan($installers, $travel['days'], $travel['vans']);
         $amount = $travel['mode'] === 'niet' ? 0 : $planned['total_cents'];
-        if ($travel['mode'] === 'verdelen' && $amount > 0) {
+        // With only options there is no line to spread over: the travel becomes its own line, or nobody would pay it.
+        $spreads = $travel['mode'] === 'verdelen' && array_any($lines, TravelCosts::carries(...));
+        if ($spreads && $amount > 0) {
             $spread = TravelCosts::spread($lines, $amount, $discountType, $discountBp, $discountCents);
             foreach ($lines as $index => $line) {
                 $lines[$index]['base_unit_price_cents'] = $line['unit_price_cents'];
                 $lines[$index]['unit_price_cents'] = $spread[$index] ?? $line['unit_price_cents'];
             }
         }
-        if ($travel['mode'] === 'regel' && $amount > 0) {
+        if (! $spreads && $amount > 0) {
             $lines[] = self::travelLine($amount, $settings['vat_rate']);
         }
 

@@ -47,6 +47,7 @@ import { planForm, planProblem, planToSend, type PlanForm } from '@/components/p
 import { useInstallation } from './useInstallation'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 import { inputToBp, inputToHundredths, inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
@@ -140,6 +141,19 @@ export function useQuoteEditor() {
   let nextId = 1
   const reverseChargeAllowed = ref(false)
 
+  /** The draft as last loaded or saved; a different draft means unsaved changes. */
+  const savedDraft = ref('')
+  /** Somebody else changed this quote after it was opened here; only loading it again helps. */
+  const changedElsewhere = ref(false)
+
+  // This screen saves itself: leaving first sends what is still waiting, and only what cannot be saved gets the question
+  // of the guard. This guard is registered before that of provideUnsavedGuard, so it runs first.
+  const stopSavingOnLeave = router.beforeEach(async () => {
+    await settle()
+  })
+  const guard = provideUnsavedGuard()
+  useDirtyBlock('Offerte', hasUnsavedChanges).markClean()
+
   const saving = useSubmit()
   const acting = useSubmit()
   const SHIPPING_CODE = 'VERZENDKOSTEN'
@@ -170,7 +184,6 @@ export function useQuoteEditor() {
 
   /** Fills the form from a quote of the server. */
   function fill(source: Quote): void {
-    resetClassShipping()
     const draft = draftOf(source)
     const customer = draft.customer ?? {}
     form.kind = source.kind
@@ -353,11 +366,12 @@ export function useQuoteEditor() {
     form, lines, filledLines, quote, preview, locked, notice, shippingCode: SHIPPING_CODE, blankLine, change, flush })
 
   async function load(id: string): Promise<void> {
-    // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
+    // What could be saved of the quote we are leaving is saved (settle); the rest the user chose to leave behind.
     clearTimeout(autosaveTimer)
-    const leaving = quote.value
-    if (leaving !== null && leaving.id !== id && hasUnsavedChanges() && !hasUnreadable()) void updateQuote(leaving.id, draft()).catch(() => undefined)
     notice.value = null
+    saving.error.value = null
+    acting.error.value = null
+    changedElsewhere.value = false
     if (id === 'nieuw') {
       // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
       // settings) and opens it; everything after that saves itself.
@@ -376,8 +390,15 @@ export function useQuoteEditor() {
     loading.value = true
     try {
       quote.value = await fetchQuote(id, undefined, leaveSignal)
+      // The totals of the quote that was open would count as those of this one, and add its shipping costs.
+      previewNumber++
+      clearTimeout(previewTimer)
+      preview.value = null
+      margin.value = null
+      saveState.value = ''
+      resetClassShipping()
       fill(quote.value)
-      savedDraft = JSON.stringify(draft())
+      savedDraft.value = JSON.stringify(draft())
       loadError.value = null
     } catch (error) {
       quote.value = null
@@ -456,6 +477,7 @@ export function useQuoteEditor() {
       line.price = centsToInput(templateLine.unit_price_cents)
       line.vat_rate = String(templateLine.vat_rate)
       line.optional = templateLine.optional
+      line.selected = !templateLine.optional
       line.price_manual = true
       return line
     })
@@ -524,14 +546,13 @@ export function useQuoteEditor() {
   watch([form, lines, installation.work], schedulePreview, { deep: true })
 
   // Autosave like the old app: an existing, unlocked quote is saved a moment after the last change.
-  /** The draft as last loaded or saved; a different draft means unsaved changes. */
-  let savedDraft = ''
   const saveState = ref('')
   const UNREADABLE_STATE = 'Niet opgeslagen: een getal is niet te lezen'
+  const REFUSED_STATE = 'Niet opgeslagen'
   const PLAN_STATE = 'Niet opgeslagen: de betaalmomenten kloppen nog niet'
 
   function hasUnsavedChanges(): boolean {
-    return quote.value !== null && !locked.value && savedDraft !== '' && JSON.stringify(draft()) !== savedDraft
+    return quote.value !== null && !locked.value && savedDraft.value !== '' && JSON.stringify(draft()) !== savedDraft.value
   }
 
   function scheduleAutosave(): void {
@@ -539,16 +560,19 @@ export function useQuoteEditor() {
     if (!hasUnsavedChanges()) {
       // "abc" in an empty field sends the same as the empty field, so there is nothing to save; "Opgeslagen" would still be wrong.
       if (quote.value !== null && !locked.value && !planError() && hasUnreadable()) saveState.value = UNREADABLE_STATE
-      else if (saveState.value === UNREADABLE_STATE || saveState.value === PLAN_STATE) saveState.value = 'Opgeslagen'
+      else if (saveState.value === UNREADABLE_STATE || saveState.value === PLAN_STATE || saveState.value === REFUSED_STATE) saveState.value = 'Opgeslagen'
       return
     }
     saveState.value = ''
     autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
   }
 
-  /** The payment moments are not 100% together yet: nothing is saved until they are. */
+  /**
+   * The payment moments are not 100% together yet: nothing is saved until they are. A date may still be missing: a
+   * default schedule cannot hold one, and the server asks for it before the quote goes out.
+   */
   function planError(): boolean {
-    return form.payment_plan !== null && form.payment_plan.rows.length > 0 && planProblem(form.payment_plan.rows) !== null
+    return form.payment_plan !== null && form.payment_plan.rows.length > 0 && planProblem(form.payment_plan.rows, false) !== null
   }
 
   /** True when a number on the screen cannot be read; saving would then turn the price into 0 or drop the discount. A hidden field never counts. */
@@ -570,23 +594,32 @@ export function useQuoteEditor() {
     return running
   }
 
+  /** Sends what is still waiting for the autosave, as far as it can be saved. */
+  async function settle(): Promise<void> {
+    clearTimeout(autosaveTimer)
+    await running
+    // Twice, for what is typed while the first save is on its way.
+    for (let attempt = 0; attempt < 2 && hasUnsavedChanges() && !hasUnreadable(); attempt++) await autosave()
+    clearTimeout(autosaveTimer)
+  }
+
   /**
    * Saves what is not saved yet, because an action (mail, link, status, copy, invoice) works on the quote as the server
    * has it. False, with a message, when that does not work: then the action must not run.
    */
   async function flush(): Promise<boolean> {
     const id = quote.value?.id
-    clearTimeout(autosaveTimer)
-    await running
-    // Twice, for what is typed while the first save is on its way.
-    for (let attempt = 0; attempt < 2 && hasUnsavedChanges() && !hasUnreadable(); attempt++) await autosave()
-    clearTimeout(autosaveTimer)
+    await settle()
     if (quote.value?.id !== id) return false
     if (!hasUnsavedChanges()) return true
     acting.error.value = planError() ? 'Niet uitgevoerd: de betaalmomenten kloppen nog niet. Kijk wat er bij de termijnen staat en probeer het opnieuw.' : hasUnreadable()
       ? 'Niet uitgevoerd: een getal op de offerte is niet te lezen. Verbeter het en probeer het opnieuw.'
       : 'Niet uitgevoerd: de laatste wijzigingen zijn nog niet opgeslagen. Kijk wat er bij de velden staat en probeer het opnieuw.'
     return false
+  }
+
+  async function reload(): Promise<void> {
+    await load(String(route.params.id))
   }
 
   async function store(): Promise<void> {
@@ -604,14 +637,23 @@ export function useQuoteEditor() {
     const sent = JSON.stringify(draft())
     const holder: { saved: Quote | null } = { saved: null }
     const ok = await saving.run(async () => {
-      holder.saved = await updateQuote(current.id, draft())
+      try {
+        holder.saved = await updateQuote(current.id, draft(), current.draft_version)
+      } catch (error) {
+        changedElsewhere.value = error instanceof ApiError && error.code === 'changed_elsewhere'
+        throw error
+      }
     })
-    if (!ok || holder.saved === null) return
+    if (!ok || holder.saved === null) {
+      saveState.value = REFUSED_STATE
+      return
+    }
+    changedElsewhere.value = false
     // The route changed while the save was in flight: the form now shows another quote, so take nothing over.
     if (current.id !== String(route.params.id)) return
     // The form keeps what the user typed meanwhile; only the server's version and totals are taken over.
     quote.value = holder.saved
-    savedDraft = sent
+    savedDraft.value = sent
     saveState.value = 'Opgeslagen'
     scheduleAutosave()
   }
@@ -622,9 +664,7 @@ export function useQuoteEditor() {
   let articleTimer: ReturnType<typeof setTimeout> | undefined
   onBeforeUnmount(() => {
     clearTimeout(autosaveTimer)
-    const current = quote.value
-    // Changes still waiting for the autosave are sent before the screen goes away.
-    if (current !== null && hasUnsavedChanges() && !hasUnreadable()) void updateQuote(current.id, draft()).catch(() => undefined)
+    stopSavingOnLeave()
     installation.stopTravel()
     clearTimeout(previewTimer)
     clearTimeout(customerTimer)
@@ -754,6 +794,7 @@ export function useQuoteEditor() {
   })
 
   function pickCustomer(hit: CustomerHit): void {
+    const changed = form.customer_id !== hit.id
     customerSearch.value = ''
     customerResults.value = []
     form.customer_id = hit.id
@@ -767,7 +808,7 @@ export function useQuoteEditor() {
     form.language = hit.language === 'en' ? 'en' : 'nl'
     reverseChargeAllowed.value = hit.vat_valid
     if (!hit.vat_valid) form.vat_reverse_charge = false
-    installation.followCustomer(hit.quote_kind)
+    if (changed) installation.followCustomer(hit.quote_kind)
   }
 
   // New customer from the quote, like the old app: made in the customer list and picked at once.
@@ -806,6 +847,7 @@ export function useQuoteEditor() {
       vat_number: '', payment_days: '', language: 'nl', vat_reverse_charge: false,
     })
     reverseChargeAllowed.value = false
+    installation.followCustomer(undefined)
   }
 
   function clearCustomer(): void {
@@ -885,6 +927,13 @@ export function useQuoteEditor() {
     return index < 0 ? undefined : saving.fieldError(`lines.${String(index)}.${field}`)
   }
 
+  /** Whether another quote was opened while an action on this one ran: then its answer must not touch the screen. */
+  function left(current: Quote): boolean {
+    if (current.id === String(route.params.id)) return false
+    acting.error.value = null
+    return true
+  }
+
   /** Runs a server action that returns the changed quote and shows it; unsaved changes are saved first. */
   async function change(action: (current: Quote) => Promise<Quote>, message: string): Promise<boolean> {
     if (!(await flush())) return false
@@ -895,6 +944,7 @@ export function useQuoteEditor() {
     const ok = await acting.run(async () => {
       holder.next = await action(current)
     })
+    if (left(current)) return false
     if (ok && holder.next !== null) {
       const typed = JSON.stringify(draft()) !== before
       quote.value = holder.next
@@ -903,7 +953,7 @@ export function useQuoteEditor() {
         scheduleAutosave()
       } else {
         fill(holder.next)
-        savedDraft = JSON.stringify(draft())
+        savedDraft.value = JSON.stringify(draft())
       }
       notice.value = message
     }
@@ -918,6 +968,7 @@ export function useQuoteEditor() {
       const file = await downloadQuotePdf(current.id)
       saveFile(file.blob, file.filename)
     })
+    left(current)
   }
 
   async function makeLink(): Promise<void> {
@@ -943,7 +994,7 @@ export function useQuoteEditor() {
     const ok = await acting.run(async () => {
       holder.made = await copyQuote(current.id)
     })
-    if (ok && holder.made !== null) await router.push({ name: 'quote', params: { id: holder.made.id } })
+    if (!left(current) && ok && holder.made !== null) await router.push({ name: 'quote', params: { id: holder.made.id } })
   }
 
   /** Excel of the quote as the server calculated it. */
@@ -1010,8 +1061,10 @@ export function useQuoteEditor() {
     const current = quote.value
     if (current === null) return
     const ok = await acting.run(() => deleteQuote(current.id, current.status === 'akkoord' ? deleteConfirm.value : undefined))
-    if (ok) {
+    if (ok && !left(current)) {
       deleteOpen.value = false
+      // Nothing to save any more on the way out.
+      savedDraft.value = ''
       await router.push({ name: 'quotes' })
     }
   }
@@ -1027,7 +1080,7 @@ export function useQuoteEditor() {
     const ok = await acting.run(async () => {
       holder.id = (deposit ? await makeDepositInvoice(current.id) : await makeInvoice(current.id)).invoice_id
     })
-    if (ok && holder.id !== null) await router.push({ name: 'invoice', params: { id: holder.id } })
+    if (!left(current) && ok && holder.id !== null) await router.push({ name: 'invoice', params: { id: holder.id } })
   }
 
   // Mail
@@ -1044,7 +1097,7 @@ export function useQuoteEditor() {
       mail.subject = prefill.subject
       mail.text = prefill.text
     })
-    if (ok) mailOpen.value = true
+    if (!left(current) && ok) mailOpen.value = true
   }
 
   async function send(): Promise<void> {
@@ -1107,6 +1160,9 @@ export function useQuoteEditor() {
     removeTemplate,
     schedulePreview,
     saveState,
+    guard,
+    changedElsewhere,
+    reload,
     hasUnsavedChanges,
     scheduleAutosave,
     hasUnreadable,

@@ -18,8 +18,12 @@ final class DocumentKind
     private const array SQL = [
         'web_orders' => "coalesce((select q.kind from quotes q where q.tenant_id = web_orders.tenant_id and q.id = web_orders.quote_id), 'handel')",
         'work_orders' => "coalesce((select q.kind from quotes q where q.tenant_id = work_orders.tenant_id and q.id = work_orders.quote_id), 'installatie')",
-        'invoices' => "case when invoices.work_order_id is not null then 'installatie' else coalesce((select q.kind from quotes q where q.tenant_id = invoices.tenant_id and q.id = "
-            ."coalesce(invoices.quote_id, (select o.quote_id from web_orders o where o.tenant_id = invoices.tenant_id and o.id = invoices.web_order_id))), 'handel') end",
+        // Two lookups that each compare with a plain column: with a subquery as the id, row-level security keeps PostgreSQL off
+        // the index and it reads all quotes for every invoice.
+        'invoices' => "case when invoices.work_order_id is not null then 'installatie' else coalesce("
+            .'(select q.kind from quotes q where q.tenant_id = invoices.tenant_id and q.id = invoices.quote_id), '
+            .'(select q.kind from web_orders o join quotes q on q.tenant_id = o.tenant_id and q.id = o.quote_id where invoices.quote_id is null and o.tenant_id = invoices.tenant_id and o.id = invoices.web_order_id), '
+            ."'handel') end",
     ];
 
     /**

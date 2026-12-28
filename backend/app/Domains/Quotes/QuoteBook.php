@@ -87,18 +87,22 @@ final class QuoteBook
     }
 
     /**
-     * Replaces the content of a quote that is not locked.
+     * Replaces the content of a quote that is not locked. With the version of what the screen loaded, content that changed
+     * since is never overwritten: the screen saves the whole quote, so the work of a colleague would be gone.
      *
      * @param  Draft  $draft
      *
      * @throws QuoteRefused
      */
-    public function update(Quote $quote, array $draft): Quote
+    public function update(Quote $quote, array $draft, ?string $version = null): Quote
     {
-        return DB::transaction(function () use ($quote, $draft): Quote {
+        return DB::transaction(function () use ($quote, $draft, $version): Quote {
             $locked = $this->lock($quote->id);
             if ($locked->isLocked()) {
                 throw QuoteRefused::text('locked');
+            }
+            if ($version !== null && $version !== $this->draftVersion($this->fresh($locked->id))) {
+                throw QuoteRefused::text('changed_elsewhere');
             }
             $withPlan = array_key_exists('payment_plan', $draft);
             if (! $withPlan && QuoteInstalment::query()->where('quote_id', $locked->id)->exists()) {
@@ -125,8 +129,21 @@ final class QuoteBook
         $draft = $this->draftOf($source);
         unset($draft['quote_date'], $draft['valid_until']);
         $draft['title'] = $source->title;
+        // The date of the source would ask its instalment right after the acceptance; sending asks for a new one.
+        foreach ($draft['payment_plan']['rows'] ?? [] as $index => $row) {
+            $draft['payment_plan']['rows'][$index] = [...$row, 'due_on' => null];
+        }
 
         return $this->create($draft, $ownerId, $source->id);
+    }
+
+    /**
+     * A fingerprint of everything the screen edits, internal notes and payment moments too; `version` is what the
+     * customer sees. Keyed, so an amount that is hidden from the viewer cannot be guessed from it.
+     */
+    public function draftVersion(Quote $quote): string
+    {
+        return hash_hmac('sha256', 'quote-version:'.json_encode($this->draftOf($quote)), config()->string('app.key'));
     }
 
     /**

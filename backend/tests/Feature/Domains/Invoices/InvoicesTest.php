@@ -5,7 +5,6 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLifecycle;
-use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
@@ -266,6 +265,85 @@ final class InvoicesTest extends TestCase
         $this->getJson('/api/invoices/'.$id)->assertJsonPath('credits.0.status', 'definitief');
         $this->assertNotNull(Invoice::query()->findOrFail($id)->credited_at);
         $this->postJson('/api/invoices/'.$id.'/credit')->assertStatus(409);
+    }
+
+    public function test_a_price_correction_and_a_goodwill_amount_can_be_credited(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10');
+        $goods = ['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity' => '1', 'unit_price_cents' => 10000, 'vat_rate' => 21];
+        $id = $this->finalOf(['lines' => [$goods]]);
+
+        foreach ([[...$goods, 'quantity' => '-1', 'unit_price_cents' => 2000], ['description' => 'Tegemoetkoming', 'quantity' => '-1', 'unit_price_cents' => 2000, 'vat_rate' => 21]] as $line) {
+            $credit = $this->id($this->postJson('/api/invoices/'.$id.'/credit')->assertCreated());
+            $this->putJson('/api/invoices/'.$credit, [...$this->draft(), 'lines' => [$line]])->assertOk();
+            $this->postJson('/api/invoices/'.$credit.'/finalize')->assertOk()->assertJsonPath('total_cents', -2420);
+        }
+        // The customer keeps the coupling: a lower price brings nothing back on the shelf.
+        $this->assertSame(9 * Quantity::SCALE, $this->onHand($article->id));
+
+        // The total stays the limit, and so does the number of pieces.
+        $credit = $this->id($this->postJson('/api/invoices/'.$id.'/credit')->assertCreated());
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertConflict()->assertJsonPath('code', 'credit_too_much');
+        $cheap = $this->finalOf(['lines' => [['description' => 'Sproeier', 'quantity' => '1', 'unit_price_cents' => 1000, 'vat_rate' => 21], ['description' => 'Pomp', 'quantity' => '1', 'unit_price_cents' => 90000, 'vat_rate' => 21]]]);
+        $credit = $this->id($this->postJson('/api/invoices/'.$cheap.'/credit')->assertCreated());
+        $this->putJson('/api/invoices/'.$credit, [...$this->draft(), 'lines' => [['description' => 'Sproeier', 'quantity' => '-2', 'unit_price_cents' => 1000, 'vat_rate' => 21]]])->assertOk();
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertConflict()->assertJsonPath('code', 'credit_qty_too_much');
+    }
+
+    public function test_a_credit_line_with_another_description_never_brings_back_more_than_was_sold(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10');
+        $goods = ['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity' => '10', 'unit_price_cents' => 100, 'vat_rate' => 21];
+        $id = $this->finalOf(['lines' => [$goods, ['description' => 'Montage', 'quantity' => '1', 'unit_price_cents' => 9000, 'vat_rate' => 21]]]);
+        $credit = $this->id($this->postJson('/api/invoices/'.$id.'/credit')->assertCreated());
+        $other = [...$goods, 'description' => 'Koppeling retour'];
+
+        $this->putJson('/api/invoices/'.$credit, [...$this->draft(), 'lines' => [[...$other, 'quantity' => '-50']]])->assertOk();
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertConflict()->assertJsonPath('code', 'credit_qty_too_much');
+        $this->assertSame(0, $this->onHand($article->id));
+
+        $this->putJson('/api/invoices/'.$credit, [...$this->draft(), 'lines' => [[...$other, 'quantity' => '-10']]])->assertOk();
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertOk();
+        $this->assertSame(10 * Quantity::SCALE, $this->onHand($article->id));
+    }
+
+    public function test_a_credit_note_follows_its_reverse_charge_invoice_whatever_the_customer_card_says_now(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Tuin GmbH', 'vat_number' => 'DE123456789', 'vat_status' => 'geldig'])->save();
+        $draft = [...$this->draft(), 'customer_id' => $customer->id, 'vat_reverse_charge' => true];
+        $ids = [$this->finalOf($draft), $this->finalOf($draft), $this->finalOf($draft)];
+
+        foreach ([['vat_status' => 'onbereikbaar'], ['vat_number' => 'DE999999999', 'vat_status' => 'geldig'], ['anonymized_at' => now()]] as $index => $change) {
+            $customer->forceFill($change)->save();
+            $credit = $this->postJson('/api/invoices/'.$ids[$index].'/credit')->assertCreated()
+                ->assertJsonPath('vat_reverse_charge', true)->assertJsonPath('customer.vat_number', 'DE123456789')->assertJsonPath('total_cents', -10000);
+            // Saving the draft in the screen keeps it that way.
+            $this->putJson('/api/invoices/'.$this->id($credit), [...$draft, 'lines' => [['description' => 'Sproeier', 'quantity' => '-1', 'unit_price_cents' => 10000, 'vat_rate' => 0]]])
+                ->assertOk()->assertJsonPath('customer.vat_number', 'DE123456789')->assertJsonPath('vat_cents', 0);
+            $this->postJson('/api/invoices/'.$this->id($credit).'/finalize')->assertOk();
+        }
+    }
+
+    public function test_a_draft_that_changed_meanwhile_is_not_overwritten(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/invoices', $this->draft())->assertCreated());
+        $loaded = $this->getJson('/api/invoices/'.$id)->assertOk()->json('version');
+        $this->assertIsString($loaded);
+        // Meerwerk approved by a colleague comes on the same draft.
+        app(InvoiceBook::class)->addLines(Invoice::query()->findOrFail($id), [['description' => 'Extra sleuf', 'quantity_hundredths' => 100, 'unit_price_cents' => 5000, 'vat_rate' => 21]]);
+
+        $this->putJson('/api/invoices/'.$id, [...$this->draft(), 'version' => $loaded])->assertConflict()->assertJsonPath('code', 'changed_elsewhere');
+        $now = $this->getJson('/api/invoices/'.$id)->assertOk()->assertJsonCount(2, 'lines')->json('version');
+        $saved = $this->putJson('/api/invoices/'.$id, [...$this->draft(), 'reference' => 'Tuin', 'version' => $now])->assertOk()->json('version');
+        // The answer of a save has the version for the next one.
+        $this->putJson('/api/invoices/'.$id, [...$this->draft(), 'version' => $saved])->assertOk();
     }
 
     public function test_saving_a_draft_keeps_the_settled_deposit_outside_the_discount(): void
@@ -540,7 +618,7 @@ final class InvoicesTest extends TestCase
     private function creditLine(string $invoiceId, string $description): Invoice
     {
         $lifecycle = app(InvoiceLifecycle::class);
-        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($invoiceId), static fn (InvoiceLine $line, int $left): int => $line->description === $description ? $left : 0, [], 'Test', null);
+        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($invoiceId), static fn (array $open): array => array_map(static fn (array $entry): int => $entry['line']->description === $description ? $entry['left'] : 0, $open), [], 'Test', null);
         $this->assertNotNull($credit);
 
         return $lifecycle->finalize($credit, null);

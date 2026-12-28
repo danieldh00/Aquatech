@@ -89,6 +89,8 @@ const vatRowSchema = z.object({ rate: z.int(), excl_cents: z.int(), vat_cents: z
 const breakdownRowSchema = z.object({ group: z.string(), rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })
 
 export const invoiceSchema = z.extend(summarySchema, {
+  /** Fingerprint of a draft as it was read; goes back with a save, so another person's changes are not overwritten. */
+  version: z.optional(z.nullable(z.string())),
   payment_days: z.nullable(z.int()),
   language: z.string(),
   customer: customerSchema,
@@ -292,8 +294,9 @@ export function createInvoice(draft: Draft, client: ApiClient = api): Promise<In
   return client.request(base, { method: 'POST', body: draft, schema: invoiceSchema })
 }
 
-export function updateInvoice(id: string, draft: Draft, client: ApiClient = api): Promise<Invoice> {
-  return client.request(one(id), { method: 'PUT', body: draft, schema: invoiceSchema })
+/** Saves a draft; a draft that somebody else changed after `version` was read gives a 409 `changed_elsewhere`. */
+export function updateInvoice(id: string, draft: Draft, version: string | null = null, client: ApiClient = api): Promise<Invoice> {
+  return client.request(one(id), { method: 'PUT', body: { ...draft, version }, schema: invoiceSchema })
 }
 
 export function deleteInvoice(id: string, client: ApiClient = api): Promise<void> {

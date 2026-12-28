@@ -95,6 +95,31 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
     expect(page.style.getPropertyValue('--at-teal')).toBe('#654321')
   })
 
+  it('shows the new version in place when the quote changed, and keeps the choices of the customer', async () => {
+    let version = 1
+    const source: QuoteSource = {
+      load: () => Promise.resolve(version === 1 ? structuredClone(quote) : { ...structuredClone(quote), version: 'v2', title: 'Beregening met pomp' }),
+      preview: () => Promise.resolve(preview(24200)),
+      respond: () => Promise.reject(new ApiError('HTTP 409', 409, 'Gewijzigd.', 'changed')),
+      pdf: () => Promise.reject(new Error('not expected')),
+      terms: () => Promise.reject(new Error('not expected')),
+    }
+    const page = mount(OpenbareOfferteView, { props: { source } })
+    await flushPromises()
+    await page.findAll('.qt-doc-option input')[0]?.setValue(true)
+    await flushPromises()
+    version = 2
+    await page.findAll('button').find((button) => button.text() === 'Afwijzen')?.trigger('click')
+    await page.findAll('button').find((button) => button.text() === 'Offerte afwijzen')?.trigger('click')
+    await flushPromises()
+    expect(page.text()).toContain('Beregening met pomp')
+    expect(page.text()).toContain('Hierboven staat nu de nieuwe versie.')
+    expect(page.text()).not.toContain('erlaad')
+    expect(page.findAll<HTMLInputElement>('.qt-doc-option input').map((box) => box.element.checked)).toEqual([true, false])
+    expect(page.text()).toContain('242,00')
+    page.unmount()
+  })
+
   it('shows the general terms as a link next to the acceptance (TAK-0400)', async () => {
     let asked = 0
     const source: QuoteSource = {

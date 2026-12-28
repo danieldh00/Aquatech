@@ -192,41 +192,6 @@ describe('Offertes', () => {
     expect(bodies).toHaveLength(sent)
   })
 
-  it('does not take over a late autosave answer after the route moved to another quote', async () => {
-    vi.useFakeTimers()
-    const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
-    const otherQuote = { ...full, id: other, number: 'O2026-0002', title: 'Andere' }
-    const calls = stubFetch({
-      [`GET /api/quotes/${ID}`]: [200, full],
-      [`GET /api/quotes/${other}`]: [200, otherQuote],
-      'POST /api/quotes/preview': [200, preview],
-      [`PUT /api/quotes/${ID}`]: [200, full],
-      [`PUT /api/quotes/${other}`]: [200, otherQuote],
-    })
-    const inner = globalThis.fetch
-    let release: () => void = () => undefined
-    const held = new Promise<void>((resolve) => { release = resolve })
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      if ((init?.method ?? 'GET') === 'PUT' && (input instanceof Request ? input.url : String(input)).includes(ID)) await held
-      return inner(input, init)
-    })
-    const instance = await router(`/offertes/${ID}`)
-    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
-    await flushPromises()
-    const description = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Sproeier')
-    await description?.setValue('Sproeier groot')
-    await vi.advanceTimersByTimeAsync(2000)
-    await instance.push(`/offertes/${other}`)
-    await flushPromises()
-    release()
-    await flushPromises()
-    expect(calls).toContain(`PUT /api/quotes/${ID}`)
-    await vi.advanceTimersByTimeAsync(3000)
-    await flushPromises()
-    expect(wrapper.text()).toContain('Offerte O2026-0002')
-    expect(calls).not.toContain(`PUT /api/quotes/${other}`)
-  })
-
   it('saves again once the deposit with an unreadable number is switched off', async () => {
     vi.useFakeTimers()
     const calls = stubFetch({
@@ -344,14 +309,15 @@ describe('Offertes', () => {
       if (init?.method === 'PUT' && typeof init.body === 'string') saved.push(JSON.parse(init.body) as (typeof saved)[number])
       return inner(input, init)
     })
-    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    const instance = await router(`/offertes/${ID}`)
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
     await flushPromises()
     const press = async (text: string) => {
       await wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click')
       await flushPromises()
     }
     const input = (value: string) => wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === value)
-    return { wrapper, calls, saved, press, input }
+    return { wrapper, calls, saved, press, input, instance }
   }
 
   it('saves first what was just typed, and only then runs an action on the quote', async () => {
@@ -434,6 +400,155 @@ describe('Offertes', () => {
     expect(saved[saved.length - 1]).toMatchObject({
       customer: { name: 'Piet Nieuw', contact: null, vat_number: null }, payment_days: null, language: 'nl', vat_reverse_charge: false,
     })
+  })
+
+  const OTHER = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
+  const other = { ...full, id: OTHER, number: 'O2026-0002', title: 'Andere' }
+  const put = `PUT /api/quotes/${ID}`
+  const shippingClass = {
+    active: true, class: { id: ID, name: 'Pakket' }, rate_cents: 995, free_from_cents: null, free: false, remaining_cents: null, shipping_excl_cents: 995, island: null,
+    island_surcharge_cents: 0, total_excl_cents: 995, delivery_possible: true, blocked_reason: null, blocked_articles: [],
+  }
+  const plan = (percentage: number, moment = 'datum') => ({
+    schedule: 'Eigen', method: 'overschrijving', can_change: true,
+    rows: [{ id: ID, pct_bp: percentage, moment, moment_name: 'Op datum', due_on: null, description: null, events: [], amount_cents: 12100, status: 'wacht', status_label: 'Wacht', invoices: [], can_request: false }],
+  })
+  /** What the browser asks when the tab closes. */
+  const closingAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+
+  it('saves what was just typed before another screen opens, without a question', async () => {
+    const { calls, saved, input, instance, wrapper } = await openQuote(full, { [`GET /api/quotes/${OTHER}`]: [200, other] })
+    expect(closingAsks()).toBe(false)
+    await input('Beregening')?.setValue('Achtertuin')
+    expect(closingAsks()).toBe(true)
+    await instance.push(`/offertes/${OTHER}`)
+    await flushPromises()
+    expect(saved.map((sent) => sent.title)).toEqual(['Achtertuin'])
+    expect(calls.indexOf(put)).toBeLessThan(calls.indexOf(`GET /api/quotes/${OTHER}`))
+    expect(wrapper.text()).toContain('Offerte O2026-0002')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(calls).not.toContain(`PUT /api/quotes/${OTHER}`)
+  })
+
+  it.each([
+    ['the server refuses it', full, 422],
+    ['the instalments are not 100% together', { ...full, payment_plan: plan(9000) }, 200],
+  ])('asks before leaving a quote that cannot be saved because %s', async (_reason, source, status) => {
+    const { wrapper, input, instance, press } = await openQuote(source, { [put]: status === 200 ? [200, source] : [status, { message: 'x', errors: { title: ['Te lang.'] } }] })
+    await input('Beregening')?.setValue('Achtertuin')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.find('.qt-saved').text()).toContain('Niet opgeslagen')
+    expect(closingAsks()).toBe(true)
+    const leaving = instance.push('/offertes')
+    await flushPromises()
+    expect(instance.currentRoute.value.name).toBe('quote')
+    await press('Blijven')
+    await leaving
+    expect(input('Achtertuin')).toBeDefined()
+    void instance.push('/offertes')
+    await flushPromises()
+    await press('Verlaten zonder opslaan')
+    expect(instance.currentRoute.value.name).toBe('quotes')
+  })
+
+  it('saves a draft with an instalment on a date that is not chosen yet', async () => {
+    const { calls, input } = await openQuote({ ...full, payment_plan: plan(10000) })
+    await input('Beregening')?.setValue('Achtertuin')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(calls).toContain(put)
+  })
+
+  it('sends the version back and offers to load a quote again that somebody else changed', async () => {
+    const { wrapper, calls, saved, input, press } = await openQuote({ ...full, draft_version: 'v1' }, { [put]: [409, { message: 'Deze offerte is intussen gewijzigd.', code: 'changed_elsewhere' }] })
+    await input('Beregening')?.setValue('Achtertuin')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(saved[0]).toMatchObject({ draft_version: 'v1' })
+    expect(wrapper.text()).toContain('Deze offerte is intussen gewijzigd.')
+    await press('Opnieuw laden')
+    expect(calls.filter((call) => call === `GET /api/quotes/${ID}`)).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('intussen gewijzigd')
+    expect(input('Beregening')).toBeDefined()
+  })
+
+  it('adds no shipping costs to a quote that is opened from another one', async () => {
+    const goods = { ...full.lines[0], code: 'RB1804', quantity: '1' }
+    const { calls, instance } = await openQuote({ ...full, lines: [goods] }, {
+      [`GET /api/quotes/${OTHER}`]: [200, { ...other, lines: [{ ...goods, code: 'RB3504' }] }], 'POST /api/quotes/shipping-class': [200, { shipping_class: shippingClass }],
+    })
+    const usual = globalThis.fetch
+    vi.stubGlobal('fetch', (target: RequestInfo | URL, init?: RequestInit) => (target === '/api/quotes/preview' && typeof init?.body === 'string' && init.body.includes('Andere')
+      ? Promise.resolve(new Response(JSON.stringify({ ...preview, excl_cents: 25000 }), { status: 200 }))
+      : usual(target, init)))
+    await vi.advanceTimersByTimeAsync(2500)
+    await instance.push(`/offertes/${OTHER}`)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
+  })
+
+  it('lets the shipping costs follow the lines after the link was made', async () => {
+    const goods = { ...full.lines[0], code: 'RB1804', quantity: '1' }
+    const shipping = { ...full.lines[0], id: 'l2', key: 'k2', section: 'overig', code: 'VERZENDKOSTEN', description: 'Verzendkosten', quantity: '1', unit_price_cents: 995 }
+    const source = { ...full, lines: [goods, shipping] }
+    const answers: Parameters<typeof stubFetch>[0] = { [`POST /api/quotes/${ID}/share`]: [200, source], 'POST /api/quotes/shipping-class': [200, { shipping_class: shippingClass }] }
+    const { saved, wrapper, press } = await openQuote(source, answers)
+    await vi.advanceTimersByTimeAsync(2500)
+    await press('Link maken')
+    const quick = globalThis.fetch
+    vi.stubGlobal('fetch', (target: RequestInfo | URL, init?: RequestInit) => (typeof target === 'string' && target.endsWith('/shipping-class')
+      ? Promise.resolve(new Response(JSON.stringify({ shipping_class: { ...shippingClass, total_excl_cents: 4500 } }), { status: 200 }))
+      : quick(target, init)))
+    await wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === '1')?.setValue('40')
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(saved[saved.length - 1]?.lines[1]).toMatchObject({ code: 'VERZENDKOSTEN', unit_price_cents: 4500 })
+  })
+
+  it('keeps the answer of an action away from the quote that was opened meanwhile', async () => {
+    const { wrapper, calls, instance, press, input } = await openQuote(full, {
+      [`GET /api/quotes/${OTHER}`]: [200, other], [`PUT /api/quotes/${OTHER}`]: [200, other], [`POST /api/quotes/${ID}/share`]: [200, full],
+    })
+    const quick = globalThis.fetch
+    vi.stubGlobal('fetch', async (target: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof target === 'string' && target.endsWith('/share')) await new Promise((resolve) => { setTimeout(resolve, 4000) })
+      return quick(target, init)
+    })
+    await press('Link maken')
+    await instance.push(`/offertes/${OTHER}`)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(wrapper.text()).toContain('Offerte O2026-0002')
+    await input('Andere')?.setValue('Andere tuin')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([`PUT /api/quotes/${OTHER}`])
+  })
+
+  it('asks for new prices when another customer is chosen, and leaves a typed price alone', async () => {
+    const article = '0193a1c2-7d4e-7f00-8a00-0000000d0001'
+    const hit = { id: '0193a1c2-7d4e-7f00-8a00-0000000c0002', name: 'Groen BV', company_name: null, contact: null, email: null, phone: null, address: null, payment_days: null, language: 'nl', vat_number: null, vat_valid: false, quote_kind: 'handel' }
+    const priced = { ...full.lines[0], article_id: article, code: 'RB1804', unit_price_cents: 7000, price_manual: false }
+    const { wrapper, saved, press } = await openQuote({ ...full, lines: [priced, { ...priced, id: 'l2', key: 'k2', unit_price_cents: 5000, price_manual: true }] }, {
+      'GET /api/quotes/customers?q=groen': [200, { data: [hit] }],
+      'POST /api/quotes/article-facts': [200, { data: [{ id: article, code: 'RB1804', name: 'Sproeier', unit: 'st', unit_price_cents: 6300, vat_rate: 21, minutes_hundredths: null, category: null }] }],
+    })
+    await wrapper.get('input[placeholder="Naam, e-mail of plaats"]').setValue('groen')
+    await vi.advanceTimersByTimeAsync(400)
+    await wrapper.findAll('button').find((button) => button.text().includes('Groen BV'))?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De artikelprijzen kunnen per klant verschillen.')
+    await press('Ja')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(saved[saved.length - 1]).toMatchObject({ customer_id: hit.id, kind: 'handel', lines: [{ unit_price_cents: 6300 }, { unit_price_cents: 5000 }] })
+  })
+
+  it('leaves an option of a template switched off', async () => {
+    const template = {
+      id: 'sjabloon-1', name: 'Gazon', intro: '', terms: '',
+      lines: [{ code: 'GR1', description: 'Gazonsproeier', quantity: '1', unit: 'st', unit_price_cents: 1250, vat_rate: 21, section: 'materiaal', optional: true }],
+    }
+    const { wrapper, saved, press } = await openQuote(full, { 'GET /api/quotes/templates': [200, { templates: [template] }] })
+    await wrapper.findAll('select').find((select) => select.text().includes('Gazon'))?.setValue('sjabloon-1')
+    await press('Toepassen')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(saved[saved.length - 1]?.lines[1]).toMatchObject({ code: 'GR1', optional: true, selected: false })
   })
 
   it('applies and saves a template', async () => {
@@ -641,7 +756,7 @@ describe('OpenbareOfferteView', () => {
   it('shows an error without a token', async () => {
     const wrapper = mount(OpenbareOfferteView, { attachTo: document.body })
     await flushPromises()
-    expect(wrapper.text()).toContain('niet volledig')
+    expect(wrapper.text()).toContain('Open de offerte opnieuw met de link in de e-mail.')
   })
 })
 

@@ -57,7 +57,7 @@ final class InstalmentTexts
     /**
      * The mail of an invoice that asks an instalment; null for any other invoice, so that one keeps the text of Facturen.
      *
-     * @param  array<string, string>  $values  InvoiceSender::values(), with the amount to ask in `bedrag`
+     * @param  array<string, string>  $values  InvoiceSender::values(), with the amount that is still to pay in `bedrag`
      * @return array{subject: string, text: string}|null
      */
     public function mail(string $key, Invoice $invoice, int $cents, array $values): ?array
@@ -81,7 +81,7 @@ final class InstalmentTexts
         $filled = [
             'klant' => $values['klant'], 'nummer' => $quote->number, 'factuur' => $values['nummer'], 'bedrag' => $values['bedrag'], 'vervaldatum' => $values['vervaldatum'],
             'termijn' => ($language === 'en' ? "instalment {$row->position} of {$count}" : "termijn {$row->position} van {$count}").($row->description === null ? '' : ' ('.$row->description.')'),
-            'betaalwijze' => $this->payment($quote, $kind, $language, $cents, $values, $invoice->quote_id !== null && $cents === $invoice->total_cents), 'bedrijf' => $values['bedrijf'],
+            'betaalwijze' => $this->payment($quote, $kind, $language, $cents, $values, $invoice->quote_id !== null), 'bedrijf' => $values['bedrijf'],
         ];
 
         return ['subject' => MailTemplate::subject($text['subject'], $filled), 'text' => implode("\n\n", MailTemplate::paragraphs($text['body'], $filled))];
@@ -92,7 +92,7 @@ final class InstalmentTexts
      *
      * @param  'nl'|'en'  $language
      * @param  array<string, string>  $values
-     * @param  bool  $qr  the PDF of this invoice has a QR code (InvoicePdf::epcQr) and it asks this same amount
+     * @param  bool  $qr  the PDF of this invoice has a QR code (InvoicePdf::epcQr)
      */
     private function payment(Quote $quote, string $kind, string $language, int $cents, array $values, bool $qr): string
     {

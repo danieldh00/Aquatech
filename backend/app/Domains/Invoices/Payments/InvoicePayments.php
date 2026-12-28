@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLifecycle;
+use App\Domains\Invoices\OpenAmount;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\PaymentProviderError;
@@ -68,7 +69,7 @@ final class InvoicePayments
     /** What is still to pay: the total minus the final credit notes. */
     public function outstanding(Invoice $invoice): int
     {
-        return max(0, $invoice->total_cents - $this->lifecycle->creditedSoFar($invoice->id));
+        return OpenAmount::of($invoice);
     }
 
     /**

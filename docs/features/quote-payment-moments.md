@@ -12,3 +12,4 @@ ADR: 0176. Melding: TAK-0402
 - Quotes with the old single deposit keep it until someone chooses a schedule.
 
 A copy of a quote keeps its payment moments, also an own moment that was removed from the settings since (Melding: TAK-0447).
+A copy drops the date of an instalment "Op datum": sending asks for a new one. A draft without that date saves normally; only sending, sharing and accepting need it (Melding: TAK-0524).

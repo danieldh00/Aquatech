@@ -4,6 +4,7 @@ namespace App\Domains\Invoices\Http\Payments;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\OpenAmount;
 use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Orders\PaymentProviderError;
@@ -24,22 +25,27 @@ final class PortalInvoicesController
     {
         $customerId = $this->customer($request);
         $online = $this->payments->enabled();
-        $rows = Invoice::query()->select(Invoice::COLUMNS)->where('customer_id', $customerId)->where('kind', Invoice::INVOICE)
+        $rows = Invoice::query()->select(Invoice::COLUMNS)->selectRaw(OpenAmount::SQL.' as open_cents')->where('customer_id', $customerId)->where('kind', Invoice::INVOICE)
             ->whereIn('status', [Invoice::FINAL, Invoice::PAID])->orderByDesc('invoice_date')->orderByDesc('number')->limit(200)->get();
 
-        $invoices = $rows->map(fn (Invoice $invoice): array => [
-            'id' => $invoice->id,
-            'number' => $invoice->number,
-            'invoice_date' => $invoice->invoice_date->toDateString(),
-            'due_date' => $invoice->due_date->toDateString(),
-            'total_cents' => $invoice->total_cents,
-            'outstanding_cents' => InvoicePayments::payable($invoice) ? $this->payments->outstanding($invoice) : 0,
-            'status' => $invoice->status,
-            'overdue' => $invoice->status === Invoice::FINAL && $invoice->credited_at === null && $invoice->due_date->endOfDay()->isPast(),
-            'paid_at' => $invoice->paid_at?->toIso8601ZuluString(),
-            'credited' => $invoice->credited_at !== null,
-            'payable' => $online && InvoicePayments::payable($invoice),
-        ])->values()->all();
+        $invoices = $rows->map(static function (Invoice $invoice) use ($online): array {
+            $open = $invoice->getAttribute('open_cents');
+            $open = InvoicePayments::payable($invoice) && is_numeric($open) ? max(0, (int) $open) : 0;
+
+            return [
+                'id' => $invoice->id,
+                'number' => $invoice->number,
+                'invoice_date' => $invoice->invoice_date->toDateString(),
+                'due_date' => $invoice->due_date->toDateString(),
+                'total_cents' => $invoice->total_cents,
+                'outstanding_cents' => $open,
+                'status' => $invoice->status,
+                'overdue' => $invoice->status === Invoice::FINAL && $invoice->credited_at === null && $invoice->due_date->endOfDay()->isPast(),
+                'paid_at' => $invoice->paid_at?->toIso8601ZuluString(),
+                'credited' => $invoice->credited_at !== null,
+                'payable' => $online && $open > 0,
+            ];
+        })->values()->all();
 
         return new JsonResponse(['invoices' => $invoices, 'online' => $online], 200, ['Cache-Control' => 'no-store']);
     }

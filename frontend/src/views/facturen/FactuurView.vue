@@ -14,6 +14,7 @@ import {
   fetchInvoice,
   fetchMailDraft,
   finalizeInvoice,
+  invoiceDate,
   previewInvoice,
   saveFile,
   sendInvoice,
@@ -79,6 +80,7 @@ const form: InvoiceForm = reactive({
   contact: '',
   address: '',
   email: '',
+  phone: '',
   vat_number: '',
   invoice_date: today(),
   due_date: '',
@@ -120,6 +122,7 @@ function fill(source: Invoice): void {
   form.contact = draft.customer.contact ?? ''
   form.address = draft.customer.address ?? ''
   form.email = draft.customer.email ?? ''
+  form.phone = draft.customer.phone ?? ''
   form.vat_number = draft.customer.vat_number ?? ''
   form.invoice_date = draft.invoice_date ?? today()
   form.due_date = draft.due_date ?? ''
@@ -190,7 +193,7 @@ function draft(): Draft {
     payment_days: inputToInt(form.payment_days) ?? null,
     language: form.language === 'en' ? 'en' : 'nl',
     reference: form.reference || null,
-    customer: { name: form.name, contact: form.contact || null, address: form.address || null, email: form.email || null, vat_number: form.vat_number || null },
+    customer: { name: form.name, contact: form.contact || null, address: form.address || null, email: form.email || null, phone: form.phone || null, vat_number: form.vat_number || null },
     intro: form.intro || null,
     notes: form.notes || null,
     prices_incl: form.prices_incl,
@@ -289,6 +292,7 @@ async function pickCustomer(customer: Customer): Promise<void> {
     form.contact = profile.customer.contact ?? ''
     form.address = profile.customer.address ?? ''
     form.email = profile.customer.email ?? ''
+    form.phone = profile.customer.phone ?? ''
     form.vat_number = profile.customer.vat_number ?? ''
     setPaymentDays(profile.payment_days === null ? '' : String(profile.payment_days))
     form.language = profile.language === 'en' ? 'en' : 'nl'
@@ -315,13 +319,28 @@ function lineFieldError(field: string): string | undefined {
   return sent < 0 ? undefined : saving.fieldError(`lines.${String(sent)}.${String(place[2])}`)
 }
 
+/** Somebody else changed this draft after it was opened here; only opening it again helps. */
+const changedElsewhere = ref(false)
+
+async function reload(): Promise<void> {
+  saving.error.value = null
+  changedElsewhere.value = false
+  await load(String(route.params.id))
+}
+
 async function save(): Promise<Invoice | null> {
   sentKeys = []
+  changedElsewhere.value = false
   if (saving.refuse(unreadable.value)) return null
   sentKeys = lines.value.filter(filled).map((line) => line.key)
   const holder: { saved: Invoice | null } = { saved: null }
   const ok = await saving.run(async () => {
-    holder.saved = isNew.value ? await createInvoice(draft()) : await updateInvoice(String(route.params.id), draft())
+    try {
+      holder.saved = isNew.value ? await createInvoice(draft()) : await updateInvoice(String(route.params.id), draft(), invoice.value?.version)
+    } catch (error) {
+      changedElsewhere.value = error instanceof ApiError && error.code === 'changed_elsewhere'
+      throw error
+    }
   })
   const result = holder.saved
   if (!ok || result === null) return null
@@ -331,6 +350,20 @@ async function save(): Promise<Invoice | null> {
   else fill(result)
   notice.value = 'Opgeslagen.'
   return result
+}
+
+/** Asks first when the draft has another date than today: numbers and dates of final invoices belong in the same order. */
+const confirmDate = ref(false)
+
+async function askFinalize(): Promise<void> {
+  if (form.invoice_date !== today()) confirmDate.value = true
+  else await finalize()
+}
+
+async function finalizeWith(date: string): Promise<void> {
+  confirmDate.value = false
+  if (date !== form.invoice_date) setInvoiceDate(date)
+  await finalize()
 }
 
 async function finalize(): Promise<void> {
@@ -454,7 +487,7 @@ async function send(): Promise<void> {
           v-if="can('facturen.bewerken')"
           variant="primary"
           :busy="saving.busy.value || acting.busy.value"
-          @click="finalize"
+          @click="askFinalize"
         >
           Definitief maken
         </UiButton>
@@ -516,6 +549,12 @@ async function send(): Promise<void> {
       tone="error"
     >
       {{ saving.error.value }}
+      <UiButton
+        v-if="changedElsewhere"
+        @click="reload"
+      >
+        Opnieuw laden
+      </UiButton>
     </UiAlert>
     <UiAlert
       v-if="acting.error.value"
@@ -700,6 +739,30 @@ async function send(): Promise<void> {
         @click="remove"
       >
         Weggooien
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="confirmDate"
+    title="Factuurdatum op vandaag zetten?"
+  >
+    <p>De factuurdatum van dit concept is {{ form.invoice_date === '' ? 'leeg' : invoiceDate(form.invoice_date) }}. Met de datum van vandaag telt de betaaltermijn vanaf nu.</p>
+    <template #actions>
+      <UiButton @click="confirmDate = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        v-if="form.invoice_date !== ''"
+        @click="finalizeWith(form.invoice_date)"
+      >
+        Datum houden
+      </UiButton>
+      <UiButton
+        variant="primary"
+        @click="finalizeWith(today())"
+      >
+        Op vandaag zetten
       </UiButton>
     </template>
   </UiDialog>

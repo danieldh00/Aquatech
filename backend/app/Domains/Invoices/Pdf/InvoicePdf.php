@@ -6,6 +6,7 @@ use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
+use App\Domains\Invoices\OpenAmount;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Quotes\DocumentKind;
 use App\Domains\Quotes\Quote;
@@ -184,14 +185,14 @@ final class InvoicePdf
 
     /**
      * The EPC-QR under the payment text of an additional invoice (paid by transfer, TAK-0041) and of the invoices of a quote
-     * with payment moments (TAK-0402): scan and pay without typing the IBAN. Skipped when the company has no valid IBAN.
+     * with payment moments (TAK-0402): scan and pay what is still open without typing the IBAN. Skipped when the company has no valid IBAN.
      */
     private function epcQr(Invoice $invoice): void
     {
         if (($invoice->web_order_change_id === null && ! self::hasPlan($invoice)) || $invoice->status === Invoice::PAID || $invoice->isCredit()) {
             return;
         }
-        $payload = EpcQr::payload($this->payee, $this->company['iban'], $this->company['bic'], $invoice->total_cents, $invoice->number ?? '');
+        $payload = EpcQr::payload($this->payee, $this->company['iban'], $this->company['bic'], OpenAmount::of($invoice), $invoice->number ?? '');
         if ($payload === null) {
             return;
         }

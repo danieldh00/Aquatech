@@ -2,6 +2,7 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Invoices\OpenAmount;
 use App\Domains\Quotes\DocumentKind;
 use App\Domains\Webshop\Report\SalesReport;
 use App\Domains\WorkOrders\WorkOrder;
@@ -84,7 +85,7 @@ final class KpiValues
     private function openInvoices(): array
     {
         $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->where('status', 'definitief')
-            ->selectRaw("coalesce(sum(total_cents), 0) as amount, count(*) filter (where kind = 'factuur' and credited_at is null) as count")->first();
+            ->selectRaw('coalesce(sum('.OpenAmount::SQL.'), 0) as amount, count(*) filter (where '.OpenAmount::SQL.' <> 0) as count')->first();
 
         return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => self::count($row?->count).' open '.self::plural($row?->count, 'factuur', 'facturen').' (incl. btw)'];
     }
@@ -92,8 +93,8 @@ final class KpiValues
     /** @return array{value: int, unit: string, detail: string} */
     private function overdueInvoices(string $today): array
     {
-        $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->where('status', 'definitief')->where('kind', 'factuur')->whereNull('credited_at')->where('due_date', '<', $today)
-            ->selectRaw('coalesce(sum(total_cents), 0) as amount, count(*) as count')->first();
+        $row = DB::table('invoices')->where('tenant_id', $this->tenancy->id())->where('status', 'definitief')->where('due_date', '<', $today)
+            ->selectRaw('coalesce(sum('.OpenAmount::SQL.'), 0) as amount, count(*) filter (where '.OpenAmount::SQL.' <> 0) as count')->first();
 
         return ['value' => self::count($row?->count), 'unit' => 'count', 'detail' => self::euros($row?->amount).' voorbij de vervaldatum'];
     }

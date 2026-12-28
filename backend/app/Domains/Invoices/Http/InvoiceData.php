@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceLine;
 use App\Domains\Invoices\InvoiceMath;
 
@@ -52,6 +53,7 @@ final class InvoiceData
     {
         return [
             ...self::summary($invoice),
+            'version' => InvoiceBook::version($invoice),
             'payment_days' => $invoice->payment_days,
             'language' => $invoice->language,
             'customer' => $invoice->customer,

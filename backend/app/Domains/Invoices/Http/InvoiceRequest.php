@@ -24,6 +24,8 @@ class InvoiceRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // The version of the draft the screen loaded (InvoiceBook::version).
+            'version' => ['nullable', 'string', 'max:64'],
             'customer_id' => ['nullable', 'uuid'],
             'invoice_date' => ['nullable', 'date_format:Y-m-d'],
             'due_date' => ['nullable', 'date_format:Y-m-d'],
@@ -71,6 +73,11 @@ class InvoiceRequest extends FormRequest
             'lines' => 'regels', 'lines.*.code' => 'artikelcode', 'lines.*.description' => 'omschrijving', 'lines.*.quantity' => 'aantal',
             'lines.*.unit' => 'eenheid', 'lines.*.unit_price_cents' => 'prijs', 'lines.*.vat_rate' => 'btw-tarief', 'lines.*.revenue_group' => 'omzetgroep',
         ];
+    }
+
+    public function version(): ?string
+    {
+        return self::text($this->validated('version'));
     }
 
     /**

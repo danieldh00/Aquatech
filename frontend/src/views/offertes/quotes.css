@@ -486,8 +486,9 @@
     grid-template-columns: 1fr;
   }
 
-  .qt-doc-table th:nth-child(n + 3):nth-child(-n + 5),
-  .qt-doc-table td:nth-child(n + 3):nth-child(-n + 5) {
+  /* Leaves the description, the quantity and the total, with and without the columns of a line discount. */
+  .qt-doc-table th:nth-child(n + 3):not(:last-child),
+  .qt-doc-table td:nth-child(n + 3):not(:last-child) {
     display: none;
   }
 }

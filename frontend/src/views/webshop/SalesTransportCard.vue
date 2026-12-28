@@ -193,7 +193,7 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             </UiPill>
             <span>{{ order.supplier_name }}</span>
             <span v-if="order.service">{{ order.service }}</span>
-            <span>{{ order.amount_cents > 0 ? formatCents(order.amount_cents) : 'Nog geen prijs' }}</span>
+            <span>{{ order.amount_cents === 0 ? 'Nog geen prijs' : formatCents(order.amount_cents) }}</span>
             <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
           </div>
           <div

@@ -258,6 +258,25 @@ final class QuotesTest extends TestCase
         $this->postJson('/api/quotes', $this->draft())->assertJsonPath('number', 'OF-'.$year.'-0003');
     }
 
+    public function test_a_quote_that_changed_meanwhile_is_not_overwritten(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $opened = $this->postJson('/api/quotes', $this->draft())->assertCreated();
+        $url = '/api/quotes/'.$this->id($opened);
+        $draft = [...$this->draft(), 'draft_version' => $opened->json('draft_version')];
+
+        // A status or a link is no change of the content; a note of a colleague is.
+        $this->postJson($url.'/share')->assertOk()->assertJsonPath('draft_version', $opened->json('draft_version'));
+        $saved = $this->putJson($url, [...$draft, 'internal_note' => 'Van een collega'])->assertOk();
+        $this->assertNotSame($opened->json('draft_version'), $saved->json('draft_version'));
+        $this->putJson($url, [...$draft, 'title' => 'Oud scherm'])->assertConflict()->assertJsonPath('code', 'changed_elsewhere');
+        $this->getJson($url)->assertJsonPath('internal_note', 'Van een collega');
+
+        $this->putJson($url, [...$draft, 'title' => 'Nieuw', 'draft_version' => $saved->json('draft_version')])->assertOk()->assertJsonPath('title', 'Nieuw');
+        // A caller without a version (the AI connector) saves as before.
+        $this->putJson($url, $this->draft())->assertOk();
+    }
+
     public function test_accepted_quote_is_locked_and_needs_confirmation_to_delete(): void
     {
         Event::fake([QuoteAccepted::class]);
