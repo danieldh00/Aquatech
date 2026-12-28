@@ -12,14 +12,19 @@ import {
   photoUrl,
   postSummary,
   PHOTO_KINDS,
+  removeHours,
+  removeMaterial,
   updateWorkOrder,
   uploadPhoto,
   type HourKind,
   type PhotoKind,
   type PlannedMaterial,
   type WorkOrder,
+  type WorkOrderHour,
+  type WorkOrderMaterial,
   type WorkOrderPhoto,
 } from '@/api/workorders'
+import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -31,6 +36,10 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { hoursLabel, jobTime, preparedLine } from '@/views/werkorders/job-time'
 import WorkOrderExtrasCard from '@/views/werkorders/WorkOrderExtrasCard.vue'
+import DraftNotice from '@/offline/DraftNotice.vue'
+import { keepBooking, pending, sendPending, userId } from '@/offline/pending'
+import { useDraft } from '@/offline/useDraft'
+import { cachedWorkOrder, isOffline, rememberWorkOrder } from '@/offline/werkorders-offline'
 import { can, moduleOn } from '@/session'
 import { formatQuantity } from '@/utils/quantity'
 import { resizedImage, THUMB_SIDE } from '@/utils/resize-image'
@@ -64,24 +73,46 @@ const keys = attemptKeys()
 
 /** The report as the server had it: what the user typed since stays when the work order is read again. */
 const loadedReport = ref({ notes: '', signedBy: '' })
+/** The moment of the copy on the screen, when the work order could not be fetched. */
+const offlineSince = ref<string | null>(null)
 
 async function load(): Promise<void> {
   const id = props.id
   try {
     const [found, list] = await Promise.all([fetchWorkOrder(id), fetchPhotos(id).catch(() => null)])
+    if (userId() !== '') rememberWorkOrder(userId(), found)
     // Another work order was opened meanwhile: this answer is stale.
     if (id !== props.id) return
-    order.value = found
+    // The same work order was saved meanwhile (afgemeld): this older version must not come back over it.
+    if (order.value !== null && found.revision < order.value.revision) return
+    offlineSince.value = null
     photos.value = list?.data ?? []
-    const fresh = { notes: found.data.report.notes, signedBy: found.data.report.signed_by }
-    if (report.value.notes === loadedReport.value.notes) report.value.notes = fresh.notes
-    if (report.value.signedBy === loadedReport.value.signedBy) report.value.signedBy = fresh.signedBy
-    loadedReport.value = fresh
-    failure.value = ''
+    show(found)
   } catch (error) {
     if (id !== props.id) return
+    if (isOffline(error)) {
+      // Without a connection what is on the screen stays; a work order opened just now shows its last copy (ADR 0082).
+      const copy = userId() === '' ? null : cachedWorkOrder(userId(), id)
+      if (order.value === null && copy !== null) {
+        offlineSince.value = copy.at
+        show(copy.value)
+      }
+      if (order.value !== null) return
+    }
     failure.value = error instanceof ApiError ? error.userMessage : 'De werkbon kon niet worden geladen.'
   }
+}
+
+/** Puts the work order on the screen; the first time with the report that was still being typed. */
+function show(found: WorkOrder): void {
+  const first = order.value === null
+  order.value = found
+  const fresh = { notes: found.data.report.notes, signedBy: found.data.report.signed_by }
+  if (report.value.notes === loadedReport.value.notes) report.value.notes = fresh.notes
+  if (report.value.signedBy === loadedReport.value.signedBy) report.value.signedBy = fresh.signedBy
+  loadedReport.value = fresh
+  failure.value = ''
+  if (first && !closed.value) draft.open(`werkbon:${found.id}`)
 }
 
 /** The error text of a failed save, shown at the top of the screen: goes there, or a button lower down seems to do nothing. */
@@ -127,6 +158,14 @@ async function toggleStep(stepId: string): Promise<void> {
   savingStep.value = false
 }
 
+/** Said after a booking that waits on this phone; the list at the top of the screen shows it until it is sent. */
+const KEPT = 'Bewaard op je telefoon. Het wordt vanzelf geboekt zodra er weer verbinding is.'
+
+// A booking that waited was sent: show it in the list.
+watch(() => pending.bookings.filter((booking) => booking.workOrderId === props.id).length, (now, before) => {
+  if (now < before && order.value !== null) void load()
+})
+
 // Hours of today (or another day).
 /** The empty booking of hours on this day. */
 function emptyHours(date: string): { date: string; start: string; end: string; pause: string; kind: HourKind } {
@@ -149,9 +188,43 @@ async function bookHours(): Promise<void> {
     notice.value = 'Uren geboekt.'
     await load()
   } catch (error) {
-    fail(error, 'De uren konden niet worden geboekt.')
+    if (order.value !== null && keepBooking(error, { kind: 'hours', clientId: keys.of(attempt), workOrderId: order.value.id, workOrderNumber: order.value.number, input: booking })) {
+      keys.done(attempt)
+      hours.value = emptyHours(hours.value.date)
+      failure.value = ''
+      notice.value = KEPT
+    } else fail(error, 'De uren konden niet worden geboekt.')
   }
   savingHours.value = false
+}
+
+/** The planned times of this work order; on one of its own days that day stays, else it becomes the first planned day. */
+function asPlanned(): void {
+  const current = order.value
+  if (current?.planned_date == null || current.start_time === null || current.end_time === null) return
+  const date = current.work_days.includes(hours.value.date) ? hours.value.date : current.planned_date
+  hours.value = { ...hours.value, date, start: current.start_time, end: current.end_time }
+}
+
+const removing = ref(false)
+/** A line the user booked himself and that may still change. */
+function removable(line: WorkOrderHour | WorkOrderMaterial): boolean {
+  return !closed.value && line.editable && line.user_id !== null && line.user_id === userId()
+}
+
+/** Takes back a line the user booked himself, after a question. */
+async function takeBack(what: string, remove: (id: string) => Promise<void>): Promise<void> {
+  const id = props.id
+  if (!await askConfirm({ title: 'Boeking weghalen', text: `${what} weghalen van deze werkbon?`, confirm: 'Weghalen', danger: true })) return
+  removing.value = true
+  try {
+    await remove(id)
+    if (id === props.id) notice.value = `${what} weggehaald.`
+    await load()
+  } catch (error) {
+    if (id === props.id) fail(error, 'Weghalen is niet gelukt.')
+  }
+  removing.value = false
 }
 
 /** "7:30 uur". */
@@ -177,7 +250,12 @@ async function useMaterial(line: { article_id?: string | null; code?: string; de
     notice.value = `${line.description} geboekt.`
     await load()
   } catch (error) {
-    fail(error, 'Het materiaal kon niet worden geboekt.')
+    booked = order.value !== null && keepBooking(error, { kind: 'material', clientId: keys.of(attempt), workOrderId: order.value.id, workOrderNumber: order.value.number, input: booking })
+    if (booked) {
+      keys.done(attempt)
+      failure.value = ''
+      notice.value = KEPT
+    } else fail(error, 'Het materiaal kon niet worden geboekt.')
   }
   savingMaterial.value = false
   return booked
@@ -219,6 +297,16 @@ async function addPhoto(event: Event): Promise<void> {
 
 // Report, signature and closing.
 const report = ref({ notes: '', signedBy: '' })
+/** What is typed for closing is back after the app was closed (Melding: TAK-0542); a drawn signature is not kept. */
+const draft = useDraft({
+  read: () => (order.value === null || closed.value || JSON.stringify(report.value) === JSON.stringify(loadedReport.value) ? null : { ...report.value }),
+  restore: (value) => { report.value = value },
+})
+function clearReport(): void {
+  report.value = { ...loadedReport.value }
+  draft.clear()
+}
+
 const signature = ref<{ toBlob(): Promise<Blob | null>; clear(): void } | null>(null)
 const signed = ref(false)
 const closing = ref(false)
@@ -248,6 +336,13 @@ async function close(): Promise<void> {
   if (closing.value) return
   closing.value = true
   try {
+    // A closed work order takes no bookings any more: what still waits on this phone goes first.
+    await sendPending()
+    if (pending.bookings.some((booking) => booking.workOrderId === current.id && booking.error === undefined)) {
+      fail(null, 'Er wachten nog boekingen van deze werkbon op verbinding. Meld de werkbon af zodra die zijn verstuurd.')
+      closing.value = false
+      return
+    }
     const drawn = signatureSent.value ? null : await signature.value?.toBlob()
     if (drawn) {
       // The signature is kept as a delivery photo the customer also sees in the hand-over file.
@@ -264,6 +359,7 @@ async function close(): Promise<void> {
     // Another work order was opened meanwhile: do not show this answer on its screen.
     if (current.id === props.id) {
       order.value = updated
+      draft.clear()
       photos.value = (await fetchPhotos(current.id)).data
       failure.value = ''
       notice.value = 'Werkbon afgemeld.'
@@ -296,7 +392,9 @@ onMounted(() => {
 
 // The router reuses this view when only the id changes: start fresh for the other work order.
 watch(() => props.id, () => {
+  draft.close()
   order.value = null
+  offlineSince.value = null
   photos.value = []
   report.value = { notes: '', signedBy: '' }
   loadedReport.value = { notes: '', signedBy: '' }
@@ -332,6 +430,17 @@ watch(() => props.id, () => {
       >
         {{ notice }}
       </UiAlert>
+      <UiAlert
+        v-if="offlineSince !== null"
+        tone="info"
+      >
+        Geen verbinding: je ziet de laatst opgehaalde versie. Uren en materiaal boeken kan wel.
+      </UiAlert>
+      <DraftNotice
+        v-if="!closed"
+        :at="draft.restoredAt.value"
+        @clear="clearReport"
+      />
       <p
         v-if="order === null && !failure"
         aria-busy="true"
@@ -504,6 +613,15 @@ watch(() => props.id, () => {
               >
                 <span>{{ line.user_name }} · {{ dayLabel(line.work_date) }}<template v-if="line.kind !== 'werk'"> · {{ KIND_LABELS[line.kind as HourKind] ?? line.kind }}</template></span>
                 <strong>{{ minutesLabel(line.minutes) }}</strong>
+                <UiButton
+                  v-if="removable(line)"
+                  variant="ghost"
+                  :disabled="removing"
+                  :aria-label="`Uren ${dayLabel(line.work_date)} weghalen`"
+                  @click="takeBack(`${minutesLabel(line.minutes)} op ${dayLabel(line.work_date)}`, (id) => removeHours(id, line.id))"
+                >
+                  Weghalen
+                </UiButton>
               </li>
             </ul>
             <form
@@ -531,6 +649,12 @@ watch(() => props.id, () => {
                   :options="hourKinds"
                 />
               </UiField>
+              <UiButton
+                v-if="order.planned_date && order.start_time && order.end_time"
+                @click="asPlanned"
+              >
+                Volgens planning ({{ order.start_time }}–{{ order.end_time }})
+              </UiButton>
               <div class="pwa-row2">
                 <UiField
                   v-slot="field"
@@ -587,6 +711,15 @@ watch(() => props.id, () => {
               >
                 <span>{{ line.description }}</span>
                 <strong>{{ formatQuantity(String(line.quantity_hundredths / 100)) }} {{ line.unit }}</strong>
+                <UiButton
+                  v-if="removable(line)"
+                  variant="ghost"
+                  :disabled="removing"
+                  :aria-label="`${line.description} weghalen`"
+                  @click="takeBack(line.description, (id) => removeMaterial(id, line.id))"
+                >
+                  Weghalen
+                </UiButton>
               </li>
             </ul>
             <template v-if="!closed">
@@ -801,8 +934,19 @@ watch(() => props.id, () => {
 .pwa-lines li {
   display: flex;
   gap: 12px;
+  align-items: center;
   justify-content: space-between;
   overflow-wrap: anywhere;
+}
+
+.pwa-lines li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pwa-lines li > :not(span) {
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .pwa-chips {

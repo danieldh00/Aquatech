@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { fetchReceipt, receiveReceipt, type ReceiptLine, type ReceiptOrder, type ReceiptResult } from '@/api/receipts'
 import { can, session } from '@/session'
+import ReadyOrders from '@/components/stock/ReadyOrders.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -320,6 +321,7 @@ onBeforeUnmount(() => { camera.stop() })
           <UiAlert tone="success">
             {{ result.pieces }} stuks ingeboekt in de voorraad{{ result.complete ? ': de inkooporder is volledig ontvangen.' : '. De rest van de order staat nog open.' }}
           </UiAlert>
+          <ReadyOrders :orders="result.ready_orders" />
           <div class="op-links">
             <RouterLink
               class="op-link"

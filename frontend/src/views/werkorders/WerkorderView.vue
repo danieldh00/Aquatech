@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, provide, ref } from 'vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -51,7 +50,7 @@ const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNaca
 const guard = provideUnsavedGuard()
 const editor = useWorkOrderEditor(guard.dirtyLabels)
 provide(WORK_ORDER_EDITOR, editor)
-const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, extrasWaiting, form, headColumns, invoicing, isChangedPart, isNew, isWrongPart, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openParts, openPlanner, planWarnings, printWorkOrder, queued, reZones, reloads, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, exportExcel, extrasChanged, extrasVersion, extrasWaiting, form, headColumns, invoicing, isChangedPart, isNew, isWrongPart, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openParts, openPlanner, planWarnings, printWorkOrder, reZones, reloads, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
 
 /** Where a new work order comes from; only an empty one has a form to fill in. */
 const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quotes' : can('verkooporders.inzien') ? 'orders' : 'empty')
@@ -222,32 +221,6 @@ const invoiceSummary = computed(() => ((workOrder.value?.invoices ?? []).map((in
     >
       Geen verbinding: je ziet de versie van {{ offlineText }}. Uren en materiaal boeken kan wel; ze gaan mee zodra er weer verbinding is.
     </UiAlert>
-
-    <UiCard
-      v-if="queued.length > 0"
-      title="Wacht op verbinding"
-    >
-      <ul class="wo-steps">
-        <li
-          v-for="item in queued"
-          :key="item.clientId"
-          class="wo-queued"
-        >
-          <span>{{ describe(item) }}</span>
-          <span
-            v-if="item.error"
-            class="wo-error"
-          >Niet geboekt: {{ item.error }}</span>
-          <UiButton
-            v-if="item.error"
-            variant="secondary"
-            @click="discard(item.clientId)"
-          >
-            Weggooien
-          </UiButton>
-        </li>
-      </ul>
-    </UiCard>
 
     <p v-if="loading">
       Werkorder laden…

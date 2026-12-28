@@ -291,7 +291,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
 <template>
   <UiPageHeader
     :title="count ? `Telling ${count.number}` : 'Telling'"
-    :subtitle="count ? `Peildatum ${shortDay(count.reference_date)}${count.locations.length > 0 ? ` · ${count.locations.join(', ')}` : ''}` : undefined"
+    :subtitle="count ? `Peildatum ${shortDay(count.reference_date)}${count.locations.length > 0 ? ` · ${count.locations.map((item) => item === '' ? 'zonder locatie' : item).join(', ')}` : ''}` : undefined"
   >
     <template #actions>
       <RouterLink :to="{ name: 'stock-counts' }">

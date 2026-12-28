@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -37,9 +38,12 @@ import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quanti
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { can } from '@/session'
 
+import StockThen from './StockThen.vue'
+
 /**
  * Artikelen > Voorraad: stock per article with location and minimum, the KPI's (in stock, below minimum, shortage,
  * value at purchase price) and per article the settings, a booking by hand (receipt, correction, count) and the log.
+ * With "Stand op" it shows the stock and its value at the end of an earlier day (Melding: TAK-0543).
  */
 
 const SEARCH_DELAY_MS = 300
@@ -55,6 +59,10 @@ const search = ref('')
 /** The dashboard task links here with ?show=...: take over a known filter. */
 const requestedShow = ['met-voorraad', 'onder-minimum', 'zonder-leverancier', 'tekort', 'alle'].find((value) => value === new URLSearchParams(window.location.search).get('show'))
 const show = ref<StockShow>((requestedShow as StockShow | undefined) ?? 'actief')
+/** An earlier day; empty or today = the stock of now. */
+const date = ref('')
+const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' })
+const earlier = computed(() => date.value !== '' && date.value !== today)
 const page = ref(1)
 const pageSize = ref(STOCK_PER_PAGE)
 
@@ -121,7 +129,7 @@ async function load(): Promise<void> {
 /** Excel of the list with the current search and "Toon" choice, like the export of the old screen. */
 async function exportExcel(): Promise<void> {
   try {
-    const result = await downloadStock({ search: search.value, show: show.value })
+    const result = await downloadStock(earlier.value ? { search: search.value, date: date.value } : { search: search.value, show: show.value })
     saveFile(result.blob, result.filename)
   } catch (error) {
     loadError.value = errorText(error)
@@ -291,7 +299,7 @@ function dateTime(value: string): string {
     </UiAlert>
 
     <UiStats
-      v-if="kpis.length > 0"
+      v-if="kpis.length > 0 && !earlier"
       :items="kpis"
     />
 
@@ -306,6 +314,7 @@ function dateTime(value: string): string {
         autocomplete="off"
       />
       <UiSelect
+        v-if="!earlier"
         id="v-show"
         class="auto"
         aria-label="Toon"
@@ -313,12 +322,35 @@ function dateTime(value: string): string {
         :options="showOptions"
         @update:model-value="show = $event as StockShow"
       />
+      <span class="on-date">
+        <label for="v-date">Stand op</label>
+        <UiInput
+          id="v-date"
+          v-model="date"
+          class="auto"
+          type="date"
+          :max="today"
+        />
+      </span>
+      <UiButton
+        v-if="earlier"
+        variant="ghost"
+        @click="date = ''"
+      >
+        Stand van nu
+      </UiButton>
       <UiButton @click="exportExcel">
         Exporteer naar Excel
       </UiButton>
     </div>
 
+      <StockThen
+        v-if="earlier"
+        :date="date"
+        :search="search"
+      />
       <div
+        v-else
         class="list"
         :aria-busy="loading ? 'true' : 'false'"
       >
@@ -573,6 +605,12 @@ function dateTime(value: string): string {
             → {{ formatQuantity(movement.balance) }}<span v-if="movement.note"> · {{ movement.note }}</span>
           </li>
         </ul>
+        <RouterLink
+          v-if="detail.movements.length > 0"
+          :to="{ name: 'stock-movements', query: { artikel: detail.article_id } }"
+        >
+          Alle mutaties van dit artikel
+        </RouterLink>
       </section>
     </div>
     <template #actions>
@@ -584,6 +622,12 @@ function dateTime(value: string): string {
 </template>
 
 <style scoped>
+.on-date {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .stack {
   display: grid;
   gap: 16px;

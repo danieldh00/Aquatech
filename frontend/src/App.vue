@@ -7,6 +7,8 @@ import { LazyAppHeader } from './components/LazyAppHeader'
 const route = useRoute()
 /** Beheer screens sit next to the menu column of Beheer; the column loads only when one is opened. */
 const BeheerLayout = defineAsyncComponent(() => import('./components/BeheerLayout.vue'))
+/** What waits for a connection (Melding: TAK-0542). */
+const PendingHost = defineAsyncComponent(() => import('./offline/PendingHost.vue'))
 const inBeheer = computed(() => route.path.startsWith('/beheer/') && route.meta.public !== true)
 </script>
 
@@ -14,6 +16,7 @@ const inBeheer = computed(() => route.path.startsWith('/beheer/') && route.meta.
   <LazyAppHeader />
   <main class="app-main">
     <div class="app-content">
+      <PendingHost />
       <BeheerLayout v-if="inBeheer">
         <RouterView />
       </BeheerLayout>

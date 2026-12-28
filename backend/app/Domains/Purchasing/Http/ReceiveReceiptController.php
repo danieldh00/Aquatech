@@ -7,6 +7,7 @@ use App\Domains\Purchasing\GoodsReceipts;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
+use App\Domains\Purchasing\ReceiptTurns;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
@@ -16,7 +17,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ReceiveReceiptController
 {
-    public function __invoke(ReceiveRequest $request, PurchaseOrder $order, PurchaseOrders $orders, GoodsReceipts $receipts, AuditLog $audit): JsonResponse
+    public function __invoke(ReceiveRequest $request, PurchaseOrder $order, PurchaseOrders $orders, GoodsReceipts $receipts, ReceiptTurns $turns, AuditLog $audit): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -34,6 +35,7 @@ final class ReceiveReceiptController
             'status' => $order->status,
             'complete' => $order->status === PurchaseOrder::RECEIVED,
             'pieces' => Quantity::format($pieces),
+            'ready_orders' => $turns->after($order, $entries),
             'lines' => array_map(static fn (array $entry): array => ['line_id' => $entry['line_id'], 'quantity' => $entry['quantity']], $entries),
         ], 200, ['Cache-Control' => 'no-store']);
     }

@@ -2,7 +2,9 @@
 
 namespace App\Domains\Stock;
 
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Reservations of stock (ADR 0030). A work order or web order holds per article what it still needs; available =
@@ -14,6 +16,8 @@ final class Reservations
     public const string WORK_ORDER = 'work_order_id';
 
     public const string WEB_ORDER = 'web_order_id';
+
+    public function __construct(private readonly Tenancy $tenancy) {}
 
     /**
      * Replaces what an owner reserves.
@@ -32,6 +36,34 @@ final class Reservations
                 StockReservation::query()->create(['article_id' => $articleId, $ownerColumn => $ownerId, 'quantity' => Quantity::forDatabase($quantity)]);
             }
         });
+    }
+
+    /**
+     * Adds to what owners reserve, in a fixed number of queries. A reservation that exists keeps its place in the line
+     * (ComponentDemand).
+     *
+     * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn
+     * @param  array<string, array<string, int>>  $quantities  owner id => article id => ten-thousandths, more than 0
+     */
+    public function add(string $ownerColumn, array $quantities): void
+    {
+        $existing = [];
+        foreach ($quantities === [] ? [] : StockReservation::query()->whereIn($ownerColumn, array_keys($quantities))->get(['id', $ownerColumn, 'article_id', 'quantity']) as $reservation) {
+            $existing[(string) $reservation->{$ownerColumn}][$reservation->article_id] = $reservation;
+        }
+        $rows = [];
+        foreach ($quantities as $ownerId => $articles) {
+            foreach ($articles as $articleId => $quantity) {
+                $reservation = $existing[$ownerId][$articleId] ?? null;
+                $rows[] = [
+                    'id' => $reservation->id ?? (string) Str::uuid7(), 'tenant_id' => $this->tenancy->id(), $ownerColumn => $ownerId, 'article_id' => $articleId,
+                    'quantity' => Quantity::forDatabase($quantity + ($reservation === null ? 0 : Quantity::parse($reservation->quantity))),
+                ];
+            }
+        }
+        foreach (array_chunk($rows, 1000) as $chunk) {
+            StockReservation::query()->upsert($chunk, ['id'], ['quantity']);
+        }
     }
 
     /**

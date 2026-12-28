@@ -33,10 +33,11 @@ async function mountView(): Promise<VueWrapper> {
   return wrapper
 }
 
-/** The first attempt loses its answer, the next ones succeed. */
-function lostOnce(answer: unknown): () => unknown {
+/** The first attempt fails on the server, the next ones succeed. Without a connection a booking waits: PwaOffline.spec.ts. */
+const failed = (): Response => new Response('{}', { status: 500 })
+function failedOnce(answer: unknown): () => unknown {
   let attempts = 0
-  return () => (++attempts === 1 ? noConnection() : answer)
+  return () => (++attempts === 1 ? failed() : answer)
 }
 
 function formOf(wrapper: VueWrapper, button: string) {
@@ -54,12 +55,13 @@ describe('werkbon in the mobile app', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    localStorage.clear()
     document.body.innerHTML = ''
     pwaActions.value = []
   })
 
   it('goes to the error at the top of the screen when booking fails', async () => {
-    serve({ ...base, [`POST ${one}/hours`]: noConnection })
+    serve({ ...base, [`POST ${one}/hours`]: failed })
     const wrapper = await mountView()
     const main = document.createElement('main')
     main.className = 'app-main'
@@ -97,7 +99,7 @@ describe('werkbon in the mobile app', () => {
   })
 
   it('keeps the typed report when hours are booked, and sends a retry with the same key', async () => {
-    const calls = serve({ ...base, [`POST ${one}/hours`]: lostOnce(workOrderDetail().hours[0]) })
+    const calls = serve({ ...base, [`POST ${one}/hours`]: failedOnce(workOrderDetail().hours[0]) })
     const wrapper = await mountView()
     await wrapper.get('textarea').setValue('Kraan vervangen')
     const form = formOf(wrapper, 'Uren boeken')
@@ -123,7 +125,7 @@ describe('werkbon in the mobile app', () => {
   })
 
   it('keeps free material in the form when booking fails', async () => {
-    const calls = serve({ ...base, [`POST ${one}/materials`]: lostOnce(material) })
+    const calls = serve({ ...base, [`POST ${one}/materials`]: failedOnce(material) })
     const wrapper = await mountView()
     const form = formOf(wrapper, 'Ander materiaal')
     const description = form.get<HTMLInputElement>('input[placeholder="Omschrijving"]')
@@ -174,7 +176,7 @@ describe('werkbon in the mobile app', () => {
   it('closes a signed work order, and a retry sends the signature only once (TAK-0547)', async () => {
     const closed = { ...workOrderDetail(), status: 'gereed' }
     const photo = { id: '0193a1c2-7d4e-7f00-8a00-0000000b0301', work_order_id: ID, kind: 'oplevering', caption: '', customer_visible: true, width: null, height: null, taken_at: null, created_at: null }
-    const calls = serve({ ...base, [`POST ${one}/photos`]: () => photo, [`PUT ${one}`]: lostOnce(closed) })
+    const calls = serve({ ...base, [`POST ${one}/photos`]: () => photo, [`PUT ${one}`]: failedOnce(closed) })
     const wrapper = await mountView()
     const close = async (): Promise<void> => {
       pwaActions.value.find((action) => action.label === 'Afmelden')?.run?.()

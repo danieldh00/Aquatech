@@ -9,6 +9,7 @@ use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockException;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockMovement;
+use App\Domains\Stock\WarehouseLocations;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,7 +36,7 @@ final class StockCounts
 {
     public const int MAX_LINES = 20000;
 
-    public const int MAX_LOCATIONS = 50;
+    public const int MAX_LOCATIONS = 200;
 
     /** How many uncounted lines the closing window names. */
     private const int LARGEST = 10;
@@ -51,12 +52,58 @@ final class StockCounts
         private readonly StockDirectory $stock,
         private readonly CostLayers $layers,
         private readonly OffShelf $offShelf,
+        private readonly WarehouseLocations $warehouse,
     ) {}
+
+    /**
+     * The counts behind the sources of stock movements (Melding: TAK-0543).
+     *
+     * @param  list<string>  $numbers
+     * @return array<string, string> id by number
+     */
+    public function idsByNumber(array $numbers): array
+    {
+        $ids = [];
+        foreach ($numbers === [] ? [] : StockCount::query()->select(['id', 'number'])->whereIn('number', $numbers)->get() as $count) {
+            $ids[$count->number] = $count->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The locations a count can be limited to, with the number of articles that would be on its list, in walking order and
+     * then by code; '' = articles without a location (last).
+     *
+     * @return list<array{location: string, articles: int}>
+     */
+    public function locations(): array
+    {
+        $articles = $this->articles->countable($this->stock->notZero());
+        $snapshot = $this->ledger->snapshot(array_column($articles, 'id'));
+        $rows = [];
+        foreach ($articles as $article) {
+            $location = $snapshot[$article['id']]['location'] ?? '';
+            $key = self::locationKey($location);
+            $rows[$key] ??= ['location' => trim($location), 'articles' => 0];
+            $rows[$key]['articles']++;
+        }
+        $route = $this->warehouse->routeOrder();
+        uksort($rows, static fn (string|int $left, string|int $right): int => [$left === '', $route[$left] ?? PHP_INT_MAX] <=> [$right === '', $route[$right] ?? PHP_INT_MAX] ?: strnatcmp((string) $left, (string) $right));
+
+        return array_values($rows);
+    }
+
+    /** Capitals and spaces around it do not make another location, as in the list of locations. */
+    private static function locationKey(string $location): string
+    {
+        return mb_strtolower(trim($location));
+    }
 
     /**
      * Starts a count: freezes the list with the expected quantities and the price per unit.
      *
-     * @param  list<string>  $locations  empty = all (an interim count may choose locations)
+     * @param  list<string>  $locations  empty = all, '' = articles without a location (an interim count may choose locations)
      * @param  list<string>  $categoryIds  empty = all; else only articles of these categories and below (an interim count)
      *
      * @throws CountConflict
@@ -82,7 +129,18 @@ final class StockCounts
             $this->ledger->lockArticles(array_map(static fn (array $article): string => $article['id'], $articles));
             $snapshot = $this->ledger->snapshot(array_map(static fn (array $article): string => $article['id'], $articles));
             if ($locations !== []) {
-                $articles = array_values(array_filter($articles, static fn (array $article): bool => in_array($snapshot[$article['id']]['location'] ?? '', $locations, true)));
+                $perLocation = [];
+                foreach ($articles as $article) {
+                    $perLocation[self::locationKey($snapshot[$article['id']]['location'] ?? '')][] = $article;
+                }
+                $chosen = array_values(array_unique(array_map(self::locationKey(...), $locations)));
+                $unknown = array_filter($locations, static fn (string $location): bool => ! isset($perLocation[self::locationKey($location)]));
+                if ($unknown !== []) {
+                    // Never left out silently: whoever counts would miss it (Melding: TAK-0543).
+                    throw new CountConflict(CountText::get('unknown_locations', ['locations' => implode(', ', array_map(static fn (string $location): string => $location === '' ? CountText::get('no_location') : $location, $unknown))]), 'unknown_locations');
+                }
+                $articles = array_merge(...array_map(static fn (string|int $key): array => $perLocation[$key], $chosen));
+                usort($articles, static fn (array $left, array $right): int => strcmp($left['code'], $right['code']));
             }
             if ($categoryIds !== [] || $supplierId !== null) {
                 $allowed = array_flip($this->articles->idsOf($categoryIds, $supplierId));

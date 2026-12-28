@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Stock\ComponentDemand;
 use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\ReservationOwners;
 use App\Domains\Stock\ShelfGoods;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLayer;
@@ -14,6 +15,7 @@ use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockReservation;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * The stock of one article: stock line, open FIFO layers, the last movements, the reservations and what is off the shelf but
@@ -24,7 +26,7 @@ final class ShowStockArticleController
 {
     private const int MOVEMENTS = 25;
 
-    public function __invoke(string $article, ArticleDirectory $articles, StockLedger $ledger, CostLayers $layers, StockDirectory $stock, ComponentDemand $demand, ShelfGoods $shelfGoods): JsonResponse
+    public function __invoke(Request $request, string $article, ArticleDirectory $articles, StockLedger $ledger, CostLayers $layers, StockDirectory $stock, ComponentDemand $demand, ShelfGoods $shelfGoods, ReservationOwners $owners): JsonResponse
     {
         $found = StockArticle::findOrFail($articles, $article);
         $level = StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'reorder_qty', 'location'])->where('article_id', $found['id'])->first();
@@ -50,14 +52,17 @@ final class ShowStockArticleController
             ->where('article_id', $found['id'])->orderByDesc('created_at')->orderByDesc('id')->limit(self::MOVEMENTS)->get() as $movement) {
             $movements[] = StockData::movement($movement);
         }
-        $reservations = [];
-        foreach (StockReservation::query()->select(['id', 'article_id', 'work_order_id', 'web_order_id', 'quantity', 'updated_at'])->where('article_id', $found['id'])->orderBy('created_at')->get() as $reservation) {
-            $reservations[] = ReservationData::of($reservation);
-        }
         $holding = $demand->ofPart($found['id']);
         $composed = $articles->byIds(array_values(array_unique(array_column($holding, 'composed_id'))));
+        $own = StockReservation::query()->select(['id', 'article_id', 'work_order_id', 'web_order_id', 'quantity', 'updated_at'])->where('article_id', $found['id'])->orderBy('created_at')->get();
+        $holders = $owners->of([...array_column($holding, 'work_order_id'), ...$own->map(static fn (StockReservation $reservation): ?string => $reservation->work_order_id)->all()],
+            [...array_column($holding, 'web_order_id'), ...$own->map(static fn (StockReservation $reservation): ?string => $reservation->web_order_id)->all()], $request->user());
+        $reservations = [];
+        foreach ($own as $reservation) {
+            $reservations[] = ReservationData::of($reservation, null, $holders[$reservation->work_order_id ?? (string) $reservation->web_order_id] ?? null);
+        }
         foreach ($holding as $held) {
-            $reservations[] = ReservationData::ofPart($held, $composed[$held['composed_id']]['code'] ?? '');
+            $reservations[] = ReservationData::ofPart($held, $composed[$held['composed_id']]['code'] ?? '', null, $holders[$held['work_order_id'] ?? (string) $held['web_order_id']] ?? null);
         }
         $assembly = $stock->assembly($found['id']);
 

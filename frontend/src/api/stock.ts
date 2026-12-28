@@ -56,6 +56,35 @@ const stockPageSchema = z.object({
 })
 export type StockPage = z.infer<typeof stockPageSchema>
 
+/** An article with its stock at the end of a chosen day (Melding: TAK-0543). */
+const stockThenSchema = z.object({
+  article_id: z.guid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  archived: z.boolean(),
+  on_hand: quantitySchema,
+  value_cents: sensitiveNumber(),
+  value_complete: z.boolean(),
+})
+export type StockThen = z.infer<typeof stockThenSchema>
+
+const stockThenPageSchema = z.object({
+  date: z.string(),
+  data: z.array(stockThenSchema),
+  total: z.int().check(z.nonnegative()),
+  kpis: z.object({ value_cents: sensitiveNumber(), unknown_quantity: quantitySchema, unknown_articles: z.int().check(z.nonnegative()) }),
+})
+export type StockThenPage = z.infer<typeof stockThenPageSchema>
+
+/** What a movement comes from, to link to (Melding: TAK-0543). An invoice has no number here. */
+const documentSchema = z.object({
+  type: z.enum(['purchase_order', 'order', 'work_order', 'stock_count', 'return', 'invoice']),
+  id: z.guid(),
+  number: z.nullable(z.string()),
+})
+export type MovementDocument = z.infer<typeof documentSchema>
+
 export const movementSchema = z.object({
   id: z.guid(),
   article_id: z.guid(),
@@ -66,6 +95,7 @@ export const movementSchema = z.object({
   quantity: quantitySchema,
   balance: quantitySchema,
   source: z.string(),
+  document: z.optional(z.nullable(documentSchema)),
   note: z.nullable(z.string()),
   user_name: z.nullable(z.string()),
   created_at: z.string(),
@@ -73,6 +103,8 @@ export const movementSchema = z.object({
 export type Movement = z.infer<typeof movementSchema>
 
 const movementPageSchema = z.object({
+  /** The article the list is filtered on. */
+  article: z.optional(z.nullable(z.object({ id: z.guid(), code: z.string(), name: z.string() }))),
   data: z.array(movementSchema),
   total: z.int().check(z.nonnegative()),
   page: z.int().check(z.positive()),
@@ -88,6 +120,9 @@ export const reservationSchema = z.object({
   unit: z.nullable(z.string()),
   owner: z.string(),
   owner_id: z.nullable(z.guid()),
+  /** Number of the work order or order, and its customer (null without the right to read it). */
+  owner_number: z.optional(z.nullable(z.string())),
+  customer: z.optional(z.nullable(z.string())),
   quantity: quantitySchema,
   /** Code of the composed product this part is held for (Melding: TAK-0373). */
   part_of: z.optional(z.nullable(z.string())),
@@ -156,12 +191,15 @@ export interface StockQuery {
   show?: StockShow
   page?: number
   perPage?: number
+  /** The stock at the end of this day (YYYY-MM-DD) instead of now; `show` then does not count. */
+  date?: string
 }
 
 export function stockPath(query: StockQuery = {}): string {
   const params = new URLSearchParams()
   if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
   if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
+  if (query.date !== undefined && query.date !== '') params.set('date', query.date)
   if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
   params.set('per_page', String(query.perPage ?? STOCK_PER_PAGE))
   return `/api/stock?${params.toString()}`
@@ -172,6 +210,7 @@ export function downloadStock(query: StockQuery = {}, client: ApiClient = api): 
   const params = new URLSearchParams()
   if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
   if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
+  if (query.date !== undefined && query.date !== '') params.set('date', query.date)
   const text = params.toString()
   return client.download(text === '' ? '/api/stock/export' : `/api/stock/export?${text}`)
 }
@@ -213,8 +252,9 @@ export function downloadMovements(query: MovementQuery = {}, client: ApiClient =
   return client.download(movementsExportPath(query))
 }
 
-export function reservationsPath(page = 1, perPage = STOCK_PER_PAGE): string {
+export function reservationsPath(page = 1, search = '', perPage = STOCK_PER_PAGE): string {
   const params = new URLSearchParams()
+  if (search.trim() !== '') params.set('q', search.trim())
   if (page > 1) params.set('page', String(page))
   params.set('per_page', String(perPage))
   return `/api/stock/reservations?${params.toString()}`
@@ -237,6 +277,10 @@ export interface StockSettingsInput {
 
 export function fetchStock(query: StockQuery = {}, client: ApiClient = api): Promise<StockPage> {
   return client.request(stockPath(query), { schema: stockPageSchema })
+}
+
+export function fetchStockOnDate(query: StockQuery & { date: string }, client: ApiClient = api): Promise<StockThenPage> {
+  return client.request(stockPath(query), { schema: stockThenPageSchema })
 }
 
 export function fetchStockArticle(id: string, client: ApiClient = api): Promise<StockArticle> {
@@ -268,8 +312,8 @@ export function fetchMovements(query: MovementQuery = {}, client: ApiClient = ap
   return client.request(movementsPath(query), { schema: movementPageSchema })
 }
 
-export function fetchReservations(page = 1, client: ApiClient = api): Promise<ReservationPage> {
-  return client.request(reservationsPath(page), { schema: reservationPageSchema })
+export function fetchReservations(page = 1, search = '', client: ApiClient = api): Promise<ReservationPage> {
+  return client.request(reservationsPath(page, search), { schema: reservationPageSchema })
 }
 
 /** First data of the Voorraad screen: the first page with the KPI's. */

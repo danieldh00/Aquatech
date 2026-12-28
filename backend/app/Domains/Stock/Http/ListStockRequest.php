@@ -2,11 +2,13 @@
 
 namespace App\Domains\Stock\Http;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
  * Query of the stock list: search text (code, name, EAN, old number), the "Toon" choice and the page.
+ * With a date the list is the stock at the end of that day (Melding: TAK-0543) and "Toon" does not count.
  */
 final class ListStockRequest extends FormRequest
 {
@@ -30,6 +32,7 @@ final class ListStockRequest extends FormRequest
         return [
             'q' => ['nullable', 'string', 'max:100'],
             'show' => ['nullable', 'string', Rule::in([self::ACTIVE, self::IN_STOCK, self::BELOW_MINIMUM, self::NO_SUPPLIER, self::SHORTAGE, self::ALL])],
+            'date' => ['nullable', 'date_format:Y-m-d', 'after:1999-12-31', 'before_or_equal:'.now()->timezone('Europe/Amsterdam')->format('Y-m-d')],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
@@ -45,6 +48,13 @@ final class ListStockRequest extends FormRequest
         $show = $this->string('show')->toString();
 
         return $show === '' ? self::ACTIVE : $show;
+    }
+
+    public function day(): ?CarbonImmutable
+    {
+        $date = $this->string('date')->toString();
+
+        return $date === '' ? null : CarbonImmutable::parse($date);
     }
 
     public function pageNumber(): int

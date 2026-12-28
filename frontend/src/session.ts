@@ -70,7 +70,7 @@ function endSession(): void {
 /**
  * Removes the offline copies of work orders (ADR 0082) on sign-out, so the next person on this device does not see
  * them. Inline instead of importing the offline module, to keep it out of the main bundle; the prefix is
- * `OFFLINE_PREFIX` in offline/werkorders-offline.ts.
+ * `OFFLINE_PREFIX` in offline/queue.ts.
  */
 function clearOfflineCopies(): void {
   try {

@@ -8,13 +8,16 @@ use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockOnDate;
 use App\Domains\Team\SensitiveData;
 use App\Support\Spreadsheet\XlsxWriter;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
 
 /**
  * GET /api/stock/export?q=&show=: the stock list as Excel with the same filters as the screen, all matching rows (not
  * one page), at most MAX_ROWS. The old application had this list with quantities, reserved, minimum and value.
+ * With `date` it is the stock and its value at the end of that day (Melding: TAK-0543), for the year figures.
  */
 final class ExportStockController
 {
@@ -22,11 +25,16 @@ final class ExportStockController
 
     private const int CHUNK = 500;
 
+    private const array DATE_HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Op voorraad', 'Waarde', 'Zonder prijs', 'Gearchiveerd'];
+
     /** @var list<string> */
     public const array HEADER = ['Artikelcode', 'Omschrijving', 'Eenheid', 'Locatie', 'Op voorraad', 'Gereserveerd', 'Beschikbaar', 'Minimum', 'Bestellen tot', 'Bijbestellen', 'Waarde', 'Gearchiveerd', 'Geteld aantal'];
 
-    public function __invoke(ListStockRequest $request, ArticleDirectory $articles, StockDirectory $stock, StockLedger $ledger, CostLayers $layers, XlsxWriter $writer): Response
+    public function __invoke(ListStockRequest $request, ArticleDirectory $articles, StockDirectory $stock, StockLedger $ledger, CostLayers $layers, XlsxWriter $writer, StockOnDate $onDate): Response
     {
+        if ($request->day() !== null) {
+            return $this->atEndOf($request->day(), $request, $articles, $onDate, $writer);
+        }
         $onlyIds = match ($request->show()) {
             ListStockRequest::IN_STOCK => $stock->withStock(),
             ListStockRequest::BELOW_MINIMUM => $stock->belowMinimum(),
@@ -71,9 +79,43 @@ final class ExportStockController
             $rows[] = ['Let op: alleen de eerste '.self::MAX_ROWS.' artikelen staan in dit bestand. Filter op een kleinere selectie.', ...array_fill(0, count(self::HEADER) - 1, null)];
         }
 
-        return new Response($writer->build(SensitiveData::sheets([['name' => 'Voorraad', 'header' => self::HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Waarde']], $request->user())), 200, [
+        return $this->file($writer, SensitiveData::sheets([['name' => 'Voorraad', 'header' => self::HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Waarde']], $request->user()), now()->timezone('Europe/Amsterdam')->format('Y-m-d'));
+    }
+
+    private function atEndOf(CarbonImmutable $day, ListStockRequest $request, ArticleDirectory $articles, StockOnDate $onDate, XlsxWriter $writer): Response
+    {
+        $until = StockOnDate::endOf($day);
+        $values = $onDate->values($until);
+        $rows = [];
+        $sum = 0;
+        for ($page = 1; ; $page++) {
+            $result = $articles->stockPage($request->search(), $onDate->withStock($until), true, $page, self::CHUNK);
+            $quantities = $onDate->quantities(array_column($result['data'], 'id'), $until);
+            foreach ($result['data'] as $article) {
+                $value = $values[$article['id']] ?? ['value_cents' => 0, 'unknown' => 0];
+                $sum += $value['value_cents'];
+                $rows[] = [
+                    $article['code'], $article['name'], $article['unit'], ($quantities[$article['id']] ?? 0) / Quantity::SCALE,
+                    $value['value_cents'] / 100, $value['unknown'] === 0 ? '' : $value['unknown'] / Quantity::SCALE, $article['archived'] ? 'ja' : '',
+                ];
+            }
+            if ($page * self::CHUNK >= $result['total'] || count($rows) >= self::MAX_ROWS) {
+                break;
+            }
+        }
+        $rows[] = count($rows) < $result['total']
+            ? ['Let op: alleen de eerste '.count($rows).' artikelen staan in dit bestand. Zoek op een kleinere selectie.', null, null, null, null, null, null]
+            : ['Totaal', null, null, null, $sum / 100, null, null];
+
+        return $this->file($writer, SensitiveData::sheets([['name' => 'Voorraad '.$day->format('d-m-Y'), 'header' => self::DATE_HEADER, 'rows' => $rows]], [SensitiveData::PURCHASE => ['Waarde']], $request->user()), $day->format('Y-m-d'));
+    }
+
+    /** @param  list<array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}>  $sheets */
+    private function file(XlsxWriter $writer, array $sheets, string $date): Response
+    {
+        return new Response($writer->build($sheets), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="voorraad-'.now()->timezone('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
+            'Content-Disposition' => 'attachment; filename="voorraad-'.$date.'.xlsx"',
             'Cache-Control' => 'no-store',
         ]);
     }

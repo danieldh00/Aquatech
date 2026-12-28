@@ -39,6 +39,22 @@ final class Returns
     ) {}
 
     /**
+     * The returns behind the sources of stock movements (Melding: TAK-0543).
+     *
+     * @param  list<string>  $numbers
+     * @return array<string, string> id by number
+     */
+    public function idsByNumber(array $numbers): array
+    {
+        $ids = [];
+        foreach ($numbers === [] ? [] : WebReturn::query()->select(['id', 'number'])->whereIn('number', $numbers)->get() as $return) {
+            $ids[$return->number] = $return->id;
+        }
+
+        return $ids;
+    }
+
+    /**
      * Whether the buyer of this order may ask a return in the shop: never for a business order, also not when a private
      * account ordered with "Ik bestel zakelijk, zonder bedenktijd" (Melding: TAK-0370).
      */

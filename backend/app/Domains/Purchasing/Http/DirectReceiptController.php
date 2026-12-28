@@ -7,6 +7,7 @@ use App\Domains\Articles\Ean;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
+use App\Domains\Purchasing\ReceiptTurns;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class DirectReceiptController
 {
+    public function __construct(private readonly ReceiptTurns $turns) {}
+
     /** The active suppliers, by name (id and name only). */
     public function suppliers(): JsonResponse
     {
@@ -124,6 +127,6 @@ final class DirectReceiptController
         }
         $audit->record('orderpick.goods_received', $actor->id, ['order' => $order->number, 'direct' => true, 'lines' => count($lines), 'pieces' => Quantity::format($pieces)]);
 
-        return new JsonResponse(['number' => $order->number, 'pieces' => Quantity::format($pieces), 'lines' => count($lines)], 201, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['number' => $order->number, 'pieces' => Quantity::format($pieces), 'lines' => count($lines), 'ready_orders' => $this->turns->after($order)], 201, ['Cache-Control' => 'no-store']);
     }
 }

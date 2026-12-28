@@ -6,6 +6,7 @@ import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { owner, signIn } from '@/__tests__/fake-api'
 import { noConnection, serve } from '@/__tests__/json-server'
 import { WORK_ORDER_ID as ID, workOrderDetail } from '@/__tests__/work-order-fixtures'
+import { refreshPending, sendPending } from '@/offline/pending'
 import { enqueueBooking } from '@/offline/werkorders-offline'
 
 import WerkorderView from '../WerkorderView.vue'
@@ -185,7 +186,8 @@ describe('typed input on a work order', () => {
     const wrapper = await mountView()
     await instructions(wrapper).setValue('Nog niet opgeslagen')
     enqueueBooking(owner.id, { kind: 'hours', clientId: crypto.randomUUID(), workOrderId: ID, workOrderNumber: 'WO-2026-0001', input: { work_date: '2026-12-14', minutes: 60, kind: 'werk' }, queuedAt: '2026-12-14T09:00:00Z' })
-    window.dispatchEvent(new Event('online'))
+    refreshPending()
+    await sendPending()
     await flushPromises()
     expect(instructions(wrapper).element.value).toBe('Nog niet opgeslagen')
   })

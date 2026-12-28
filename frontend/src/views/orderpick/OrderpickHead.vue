@@ -2,9 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import { RouterLink } from 'vue-router'
 
-import OrderpickQueue from './OrderpickQueue.vue'
-
-/** Head of an orderpick detail screen as in the old app: a "← Terug" button, the number or place as title, a muted note; below it the work that waits for a connection. */
+/** Head of an orderpick detail screen as in the old app: a "← Terug" button, the number or place as title, a muted note. */
 defineProps<{ title: string; backTo: RouteLocationRaw; backLabel?: string; note?: string }>()
 </script>
 
@@ -22,5 +20,4 @@ defineProps<{ title: string; backTo: RouteLocationRaw; backLabel?: string; note?
       class="op-sub"
     >{{ note }}</span>
   </div>
-  <OrderpickQueue />
 </template>

@@ -165,7 +165,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(20, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
+        $this->assertSame(21, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -227,7 +227,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 20);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 21);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)

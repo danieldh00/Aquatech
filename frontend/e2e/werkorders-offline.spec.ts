@@ -27,13 +27,14 @@ test('an hours booking without connection waits and is sent with the same client
   await page.goto(`./werkorders/${id}`)
   await openPart(page, 'Uren en materiaalverbruik')
   await page.getByLabel('Of aantal uren').fill('2')
+  // Really without a connection: the code of the waiting list must be there already.
+  await context.setOffline(true)
   await page.getByRole('button', { name: 'Uren boeken' }).click()
   await expect(page.getByText('Wacht op verbinding')).toBeVisible()
   const queued = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('aquatech_wachtrij_werkorders:'))?.[1] ?? '[]')
   const clientId = (JSON.parse(queued) as { clientId: string }[])[0]?.clientId
 
   online = true
-  await context.setOffline(true)
   await context.setOffline(false)
   await expect.poll(() => sent).toEqual([clientId])
   await expect(page.getByText('Wacht op verbinding')).toBeHidden()
