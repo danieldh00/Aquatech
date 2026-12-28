@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.114.4
+
+Stock count (Melding: TAK-0538): `GET /api/stock-counts/{count}` returns `write_off` (uncounted lines with stock, value, ten largest), computed with the same rule as closing with
+`open: nul`. The closing window shows it and reloads the count when it opens. Without the right on purchase prices there is no value and the order is by quantity.
+
 ## 1.114.3
 
 Excel import and export (Melding: TAK-0522): `XlsxReader` reads numbers in 15 significant digits and texts up to 32,767 characters; count import checks headings and

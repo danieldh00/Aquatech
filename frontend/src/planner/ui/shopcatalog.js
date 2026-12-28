@@ -5,7 +5,7 @@
  * berekening; naam, prijs, sku en link komen uit de webshop. Gebruikt door
  * de planner en de offertes. Heeft de organisatie een eigen assortiment
  * (voorraadartikelen of gekoppelde producten), dan gebruikt de planner alleen
- * die artikelen (Catalog.setAssortment). Zonder server (file://) of zonder
+ * die artikelen (Catalog.useOwn). Zonder server (file://) of zonder
  * koppeling en artikelen blijft de standaardcatalogus staan.
  *
  * Tegelijk komt de sproeierbibliotheek van de organisatie binnen
@@ -31,16 +31,10 @@ export function install(window) {
       this.info = info && info.syncedAt ? info : null;
       // Eigen assortiment (voorraadartikelen en gekoppelde webshopproducten):
       // de planner gebruikt dan alleen die artikelen.
-      this.assortment = info && Array.isArray(info.assortment) && info.assortment.length ? info.assortment : null;
       this.unknownCodes = (info && info.unknownCodes) || 0;
-      if (Catalog.setAssortment) Catalog.setAssortment(this.assortment);
       for (const [code, article] of Object.entries(base)) Catalog.articles[code] = { ...article };
-      if (Catalog.libraryArticles) Catalog.libraryArticles();
       // Ook zonder webshop: verkoopprijzen uit voorraadbeheer.
-      for (const [code, product] of Object.entries((info && info.articles) || {})) {
-        if (!Catalog.articles[code]) continue;
-        Catalog.articles[code] = { ...Catalog.articles[code], name: product.name || Catalog.articles[code].name, price: product.price, vatRate: product.vatRate, sku: product.sku, url: product.url, inStock: product.inStock, shop: true };
-      }
+      this.assortment = Catalog.useOwn(info);
     },
 
     /**

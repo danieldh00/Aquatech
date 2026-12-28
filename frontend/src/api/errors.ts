@@ -59,6 +59,8 @@ export class ApiError extends Error {
     readonly userMessage: string,
     /** Fixed code of a refusal (HTTP 409 or a 422 without field errors), such as `count_open`, or `password_change_required` (403); null otherwise. */
     readonly code: string | null = null,
+    /** After how many seconds the server wants to be asked again (header Retry-After of a 429); null without. */
+    readonly retryAfter: number | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -118,7 +120,7 @@ function debugLineOf(body: unknown): string | null {
 }
 
 /** Builds the right error for a non-2xx response. `body` is the parsed JSON, or undefined. */
-export function errorFromResponse(path: string, status: number, body: unknown): ApiError {
+export function errorFromResponse(path: string, status: number, body: unknown, retryAfter: number | null = null): ApiError {
   if (status === 422) {
     const fieldErrors = fieldErrorsOf(body)
     if (fieldErrors !== null) {
@@ -142,5 +144,5 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
   const general = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'
   const debugLine = debugLineOf(body)
   const userMessage = debugLine === null ? general : `${general} Details: ${debugLine}`
-  return new ApiError(`Request to ${path} failed with HTTP ${String(status)}`, status, userMessage)
+  return new ApiError(`Request to ${path} failed with HTTP ${String(status)}`, status, userMessage, null, retryAfter)
 }

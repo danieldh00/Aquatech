@@ -71,7 +71,7 @@ final class PlannerSignupController
         if ($outcome['pending'] ?? false) {
             return ProfilePageController::draw($request, '../', 'Bevestig je e-mailadres', 'Bevestig je e-mailadres bij', ['kind' => 'check-mail', 'email' => (string) $outcome['user']->email, 'home' => '../']);
         }
-        $response = ProfilePageController::relative('../app/beregening/', 303);
+        $response = ProfilePageController::relative(ShopAccountFormController::PLANNER, 303);
         $session = $outcome['session'] ?? null;
         if (is_string($session) && $session !== '') {
             $response->headers->set('Set-Cookie', self::sessionCookie($request, $session), false);

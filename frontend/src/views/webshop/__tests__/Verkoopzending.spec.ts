@@ -67,6 +67,19 @@ describe('Verkoopzending', () => {
     expect(text).toContain('Status: Onderweg')
   })
 
+  it('says that the mail to the carrier failed (Melding: TAK-0527)', async () => {
+    const error = 'De mail naar a@b.nl is niet verstuurd.'
+    stubFetch({
+      [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, { ...detail, transport_orders: [{ ...quoteRequest, mail_sent_at: null, mail_error: error }] }],
+      'GET /api/suppliers?status=actief&per_page=200': [200, carriers],
+    })
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}?soort=verkoop`)
+    const wrapper = mount(VerkoopzendingView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain(error)
+  })
+
   it('shows a dash, not "Nog geen prijs", for a freight price the user may not see', async () => {
     stubFetch({
       [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, { ...detail, transport_orders: [{ ...quoteRequest, amount_cents: undefined }] }],

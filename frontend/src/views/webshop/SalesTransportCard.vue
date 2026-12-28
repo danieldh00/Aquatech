@@ -196,6 +196,12 @@ const deletable = (order: SalesTransportOrder): boolean => (order.status === 'co
             <span>{{ order.amount_cents === 0 ? 'Nog geen prijs' : formatCents(order.amount_cents) }}</span>
             <span v-if="order.mail_sent_at">Verstuurd naar {{ order.mail_sent_to }}</span>
           </div>
+          <UiAlert
+            v-if="order.mail_error"
+            tone="error"
+          >
+            {{ order.mail_error }}
+          </UiAlert>
           <div
             v-if="can('inkoop.inzien')"
             class="units-toggle"

@@ -10,6 +10,11 @@ export function install(window) {
   // gazon, beplanting en de ingeladen tekening goed zichtbaar blijven.
   const ZONE_COLORS = ['#d50000', '#2962ff', '#ff6d00', '#aa00ff', '#00b8d4', '#ffd600', '#e91e63', '#212121',
     '#1a237e', '#ff8a80', '#7c4dff', '#ffab00', '#880e4f', '#18ffff', '#bf360c', '#f50057'];
+  /** Heads in one zone run equally long: from this difference in precipitation on the plan says so. */
+  const MAX_RATE_SPREAD = 1.25;
+  /** A head this close to the edge (m) of a house or border stands at its edge, not in it. */
+  const EDGE_TOLERANCE = 0.15;
+
   // Vorig palet (met groen); bewaarde plannen krijgen de nieuwe kleur op dezelfde plek
   const OLD_ZONE_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324',
     '#469990', '#800000', '#808000', '#000075', '#bfef45', '#fabed4', '#dcbeff', '#aaffc3'];
@@ -365,15 +370,24 @@ export function install(window) {
         member.pressure = pressure[index + 1];
       });
       const degree = points.map((_, i) => children[i].length + (i === 0 ? 0 : 1));
-      const isOk = critical >= required && flow <= maxFlow * 1.0001;
+      const isOk = flow > 0 && critical >= required && flow <= maxFlow * 1.0001;
       const zoneResult = { zone, members: zoneMembersList, q: flow, pStart: startPressure, critical, required, ok: isOk, edges, degree, dnAt: nominalAt, points,
         overflow: flow > maxFlow * 1.0001 };
       zoneResults.push(zoneResult);
       if (zoneResult.overflow) warnings.push(`${zone.name}: debiet ${Geo.nl(flow / 1000, 2)} m³/u is hoger dan het beschikbare debiet.`);
       if (critical < required) warnings.push(`${zone.name}: druk bij de laatste sproeier ${Geo.nl(critical, 2)} bar is lager dan de vereiste ${Geo.nl(required, 1)} bar.`);
+      if (!(flow > 0)) warnings.push(`${zone.name}: er komt geen water uit de sproeiers. Controleer de sproeihoek en de worp, of kies een ander type.`);
       const groups = new Set(zoneMembersList.map((member) => member.group));
       if (groups.size > 1) warnings.push(`${zone.name}: verschillende sproeiertypes in één zone (ongelijke neerslag).`);
+      else {
+        const rates = zoneMembersList.filter((member) => member.kind === 'spr').map((member) => Catalog.headPr(member.ref)).filter((rate) => rate > 0);
+        const lowest = Math.min(...rates), highest = Math.max(...rates);
+        if (rates.length > 1 && highest > lowest * MAX_RATE_SPREAD) warnings.push(`${zone.name}: de koppen geven ongelijk veel water (${Geo.nl(lowest, 0)} tot ${Geo.nl(highest, 0)} mm/u). Kies per sproeihoek een passende nozzle.`);
+      }
     }
+
+    const misplaced = state.sprinklers.filter((sprinkler) => standsInside(sprinkler, state.areas)).length;
+    if (misplaced) warnings.push(`${misplaced === 1 ? '1 sproeier staat' : `${misplaced} sproeiers staan`} in een vlak dat geen gazon is (huis, terras of beplanting). Verplaats ze of plaats de sproeiers opnieuw.`);
 
     // Waterpunten op de hoofdleiding
     const outlets = state.elements.filter((element) => element.kind === 'outlet');
@@ -387,5 +401,30 @@ export function install(window) {
     return state.calc;
   }
 
-  window.Hydraulics = { lossBar, velocity, pickPipe, dripInfo, methodOf, dripAreas, hasIrrigation, isDripMethod, autoZones, calculate, members, valveBoxPos, maxZoneLph, ZONE_COLORS, refreshZoneColors };
+  /**
+   * Whether a head stands in an area it does not belong to: a house or terrace, or something else drawn on the lawn.
+   * @param {object} sprinkler the head
+   * @param {object[]} areas the areas of the plan
+   * @returns {boolean} true when it does
+   */
+  function standsInside(sprinkler, areas) {
+    const others = areas.filter((area) => area.type === 'dry' && area.pts.length >= 3).map((area) => area.pts);
+    if (Geo.inAny(sprinkler, others, EDGE_TOLERANCE)) return true;
+    return !sprinkler.areaId && areas.some((area) => area.type === 'lawn' && area.pts.length >= 3 && Geo.pointInPolygon(sprinkler, area.pts)
+      && Geo.inAny(sprinkler, Geo.holesOf(area, areas), EDGE_TOLERANCE));
+  }
+
+  /**
+   * Whether these heads can be split into zones that are all in order for pressure and flow. The plan itself stays as it is.
+   * @param {object} state the plan state (settings and elements)
+   * @param {object[]} heads the heads of one lawn
+   * @returns {boolean} true when every zone is in order
+   */
+  function fits(state, heads) {
+    const trial = { settings: state.settings, elements: state.elements, areas: [], zones: [], sprinklers: heads.map((head) => ({ ...head })) };
+    autoZones(trial);
+    return calculate(trial).zones.every((zone) => zone.ok);
+  }
+
+  window.Hydraulics = { lossBar, velocity, pickPipe, dripInfo, methodOf, dripAreas, hasIrrigation, isDripMethod, autoZones, calculate, fits, members, valveBoxPos, maxZoneLph, ZONE_COLORS, refreshZoneColors };
 }

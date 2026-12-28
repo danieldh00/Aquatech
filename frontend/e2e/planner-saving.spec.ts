@@ -434,10 +434,102 @@ test('a failed save is shown and stops a quote on the older drawing', async ({ p
   expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
 })
 
+/** Melding: TAK-0526. */
+const background = { dataUrl: PIXEL, width: 1, height: 1, x: 2, y: 3, scale: 0.5, opacity: 0.6 }
+
+test('removing the background asks first, and undo puts it back', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
+  await open(page, planA)
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.showStep(0) })
+  await page.locator('#bg-del').click()
+  await press(page, 'Annuleren')
+  expect((await state(page)).background).toMatchObject({ scale: 0.5 })
+  await page.locator('#bg-del').click()
+  await press(page, 'Verwijderen')
+  await expect.poll(async () => (await state(page)).background).toBeNull()
+  await sync(page)
+  expect(server.plans[planA]?.data.background).toBeNull()
+
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
+  expect((await state(page)).background).toMatchObject({ dataUrl: PIXEL, x: 2, y: 3, scale: 0.5 })
+  await sync(page)
+  expect(server.plans[planA]?.data.background).toMatchObject({ dataUrl: PIXEL })
+})
+
+test('another file as background asks first, and undo and redo switch between the two', async ({ page }) => {
+  await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background } } })
+  await open(page, planA)
+  await page.evaluate(() => { (window as unknown as { PlanImport: { load: unknown } }).PlanImport.load = () => Promise.resolve({ pages: 1, analyze: null, background: { dataUrl: document.createElement('canvas').toDataURL(), width: 300, height: 150 } }) })
+  const load = () => page.evaluate(() => (window as unknown as { App: { loadBackground: (file: File) => Promise<void> } }).App.loadBackground(new File([''], 'nieuw.png')))
+  const cancelled = load()
+  await press(page, 'Annuleren')
+  await cancelled
+  expect((await state(page)).background).toMatchObject({ dataUrl: PIXEL })
+  const replaced = load()
+  await press(page, 'Vervangen')
+  await replaced
+  expect((await state(page)).background).toMatchObject({ width: 300 })
+  await page.evaluate(() => { (window as unknown as PlannerWindow).App.undo() })
+  expect((await state(page)).background).toMatchObject({ dataUrl: PIXEL, x: 2, scale: 0.5 })
+  await page.evaluate(() => { (window as unknown as { App: { redo: () => void } }).App.redo() })
+  expect((await state(page)).background).toMatchObject({ width: 300 })
+})
+
+test('the last change of a plan with a large background is saved when the page closes', async ({ page }) => {
+  const large = { ...background, dataUrl: `${PIXEL}${'A'.repeat(80_000)}` }
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: { ...drawing('Plan A'), background: large } } })
+  const bodies: { data: Drawing }[] = []
+  page.on('request', (request) => { if (request.method() === 'PUT') bodies.push(request.postDataJSON() as { data: Drawing }) })
+  await open(page, planA)
+  await rename(page, 'Plan A2')
+  await page.evaluate(() => { window.dispatchEvent(new Event('beforeunload')); window.dispatchEvent(new Event('pagehide')) })
+  await expect.poll(() => server.writes).toEqual(['PUT Plan A2'])
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0]?.data).not.toHaveProperty('background')
+})
+
+test('a drawing made before signing in is kept next to the plan that was open', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  await open(page, planA)
+  await rename(page, 'Plan A2')
+  await page.evaluate((data) => { localStorage.setItem('aquatech-beregeningsplanner-v1-tekenen', JSON.stringify(data)) }, drawing('Zonder account', 'Nieuwe tuin'))
+  await page.goto('./beregening/')
+  await expect(page.locator('#steps')).not.toBeEmpty()
+  await expect.poll(async () => (await state(page)).areas).toEqual(['Nieuwe tuin'])
+  expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
+  await expect.poll(() => server.plans[created]?.data.meta.name, { timeout: 8000 }).toBe('Zonder account')
+  expect(await page.evaluate(() => localStorage.getItem('aquatech-beregeningsplanner-v1-tekenen'))).toBeNull()
+})
+
+test('a drawing made before signing in stays in the browser while the open plan cannot be saved', async ({ page }) => {
+  const server = await plannerWith(page, { [planA]: { revision: 1, data: drawing('Plan A') } })
+  await open(page, planA)
+  server.fail = 500
+  await rename(page, 'Plan A2')
+  await page.evaluate((data) => { localStorage.setItem('aquatech-beregeningsplanner-v1-tekenen', JSON.stringify(data)) }, drawing('Zonder account', 'Nieuwe tuin'))
+  await page.goto('./beregening/')
+  await expect(page.locator('#toast')).toContainText('staat nog in deze browser')
+  expect(await state(page)).toMatchObject({ id: planA, name: 'Plan A2' })
+  expect(await page.evaluate(() => localStorage.getItem('aquatech-beregeningsplanner-v1-tekenen'))).toContain('Nieuwe tuin')
+})
+
 test('says so when the planner cannot start', async ({ page }) => {
   await mockApi(page)
   await page.route('**/api/me', (route) => route.fulfill({ status: 502, body: 'Bad gateway' }))
   await page.goto('./beregening/')
   await expect(page.getByRole('alert')).toContainText('De planner kan nu niet starten.')
   await expect(page.getByRole('button', { name: 'Opnieuw proberen' })).toBeVisible()
+})
+
+test('two parts that are the same own article go to the cart as one line', async ({ page }) => {
+  await plannerWith(page, {})
+  const fields = await page.evaluate(() => {
+    const { App } = window as unknown as { App: { _cartForm: (rows: object[], options: { anonymous: boolean }) => string } }
+    const form = document.createElement('div')
+    form.innerHTML = App._cartForm([
+      { code: 'PE-25', ownCode: 'BUIS', qty: 10, unit: 'm' }, { code: 'PE-32', ownCode: 'BUIS', qty: 5, unit: 'm' }, { code: 'KOP', ownCode: 'BUIS', qty: 2, unit: 'st' },
+    ], { anonymous: true })
+    return [...form.querySelectorAll('input')].map((input) => `${input.name}=${input.value}`)
+  })
+  expect(fields).toEqual(['q:BUIS=15', 'u:BUIS=m', 'q:KOP=2', 'u:KOP=st'])
 })

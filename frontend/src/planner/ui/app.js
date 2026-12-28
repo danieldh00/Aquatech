@@ -14,6 +14,7 @@ export function install(window) {
   const PARAMS = new URLSearchParams(location.search);
   const ANON = PARAMS.has('tekenen');
   const STORAGE_KEY = `aquatech-beregeningsplanner-v1${window.AquatechEnv ? window.AquatechEnv.storageSuffix() : ''}${ANON ? '-tekenen' : ''}`;
+  const MAX_UNDO_IMAGES = 4; // backgrounds kept in memory for undo; each can be a few MB
   const ANON_STORAGE_KEY = `aquatech-beregeningsplanner-v1${window.AquatechEnv ? window.AquatechEnv.storageSuffix() : ''}-tekenen`;
   const LEGEND_KEY = 'aquatech-legenda-open';
   const REVIEW_LABEL = { concept: 'Concept', ter_controle: 'Ter controle', goedgekeurd: 'Goedgekeurd' };
@@ -177,6 +178,19 @@ export function install(window) {
     ? Object.fromEntries(Object.entries(part).sort(([left], [right]) => (left < right ? -1 : 1))) : part));
 
   /**
+   * Which own articles the planner uses, for below the parts list.
+   * @param {number} known how many the planner knows
+   * @param {number} unknown how many have a code the planner does not know
+   * @returns {string} the sentence
+   */
+  function ownArticlesText(known, unknown) {
+    if (!known) return 'Geen van je artikelen heeft een code die de planner kent. Daarom staat er niets in de stuklijst. Koppel je codes in Beheer > Sproeiers of geef een artikel de code van het ontbrekende onderdeel.';
+    const used = known === 1 ? 'De planner gebruikt alleen 1 artikel uit je eigen assortiment (Artikelen en webshop).' : `De planner gebruikt alleen de ${known} artikelen uit je eigen assortiment die hij kent (Artikelen en webshop).`;
+    if (!unknown) return used;
+    return `${used} ${unknown === 1 ? '1 artikel heeft een code die de planner niet kent en wordt' : `${unknown} artikelen hebben een code die de planner niet kent en worden`} niet gebruikt.`;
+  }
+
+  /**
    * The drawing of a plan as text, to see whether two copies are the same (without background, calculation and ids of the server).
    * @param {object} data The plan data.
    * @returns {string} The text.
@@ -213,6 +227,10 @@ export function install(window) {
     // Per plan the saves without an answer since the last one that got through: the server may have any of them, and
     // then the next save is refused (409).
     _unanswered: new WeakMap(),
+    /** Backgrounds that undo can put back, by key (see _keepImage). */
+    _images: new Map(),
+    /** Per plan state the background the server has, as text (see _backgroundText). */
+    _storedBackground: new WeakMap(),
     get _syncPending() { return this._unsaved.has(this.state); },
     step: 0,
     undoStack: [],
@@ -247,12 +265,13 @@ export function install(window) {
         });
       }
       const draft = this._pendingDraft;
-      const ready = this._loadRights().then(() => this._restoreOwnedDraft()).then(() => { this._adoptAnonymousDraft(); this._initReview(); });
+      const ready = this._loadRights().then(() => this._restoreOwnedDraft()).then(() => this._adoptAnonymousDraft()).then(() => { this._initReview(); });
       this._loadShop();
       // A draft the server does not have (completely) comes back first; the plan of the URL then asks before it takes its place.
       if (draft && (draft.unsaved !== false || !draft.serverId)) ready.catch(() => {}).then(() => this._openFromUrl());
       else this._openFromUrl();
-      window.addEventListener('beforeunload', () => this._flushSync());
+      // A phone or tablet that closes or leaves the page only gives pagehide.
+      for (const event of ['beforeunload', 'pagehide']) window.addEventListener(event, () => this._flushSync());
     },
 
     // ---------- Status & undo ----------
@@ -262,6 +281,7 @@ export function install(window) {
      */
     snapshot() {
       const { areas, elements, sprinklers, zones, settings, meta, background } = this.state;
+      if (background) this._keepImage(background);
       const placement = background && { image: this._imageKey(background), x: background.x, y: background.y, scale: background.scale };
       return JSON.stringify({ areas, elements, sprinklers, zones, settings, meta, placement });
     },
@@ -272,6 +292,16 @@ export function install(window) {
      */
     _imageKey(background) {
       return `${background.dataUrl.length}:${background.dataUrl.slice(-64)}`;
+    },
+    /**
+     * Keeps a background for undo, at most the last few: a step only holds its key and place.
+     * @param {object} background The background.
+     */
+    _keepImage(background) {
+      const key = this._imageKey(background);
+      this._images.delete(key);
+      this._images.set(key, { ...background });
+      if (this._images.size > MAX_UNDO_IMAGES) this._images.delete(this._images.keys().next().value);
     },
     /** Bewaart de huidige stand voor ongedaan maken (maximaal 80 stappen) en wist opnieuw doen. */
     checkpoint() {
@@ -287,9 +317,14 @@ export function install(window) {
       const { placement, ...drawing } = JSON.parse(json);
       Object.assign(this.state, drawing);
       const background = this.state.background;
-      // Another image was loaded in the meantime: its scale stays.
-      if (placement && background && this._imageKey(background) === placement.image) {
+      const image = background ? this._imageKey(background) : null;
+      if (placement && image === placement.image) {
         Object.assign(background, { x: placement.x, y: placement.y, scale: placement.scale });
+      } else if (!placement ? background : this._images.has(placement.image)) {
+        // The background itself was loaded, replaced or removed in this step.
+        this.state.background = placement ? { ...this._images.get(placement.image), x: placement.x, y: placement.y, scale: placement.scale } : null;
+        this._forgetRecognition();
+        this.refreshBackground();
       }
       this.editor.selection = null;
       this.commit();
@@ -298,6 +333,7 @@ export function install(window) {
     _clearHistory() {
       this.undoStack = [];
       this.redoStack = [];
+      this._images.clear();
     },
     /** Maakt de laatste wijziging ongedaan. */
     undo() {
@@ -337,7 +373,7 @@ export function install(window) {
     /** Berekent de neerslagkaart; de celgrootte volgt de oppervlakte van het gazon. */
     updateHeat() {
       const planState = this.state;
-      const lawnArea = planState.areas.filter((area) => area.type === 'lawn').reduce((sum, area) => sum + Geo.area(area.pts), 0);
+      const lawnArea = planState.areas.filter((area) => area.type === 'lawn').reduce((sum, area) => sum + Geo.netArea(area, planState.areas), 0);
       const cell = Math.max(0.15, Math.min(0.5, Math.sqrt((lawnArea * 2 + 50) / 120000)));
       const sim = planState.sprinklers.length ? Sim.simulate(planState, cell) : null;
       this.sim = sim;
@@ -424,7 +460,10 @@ export function install(window) {
       }
       this._apply(data);
       this._clearHistory();
-      if (stored) this.review = stored.review || null;
+      if (stored) {
+        this.review = stored.review || null;
+        this._storedBackground.set(this.state, this._backgroundText(sanitizePlan(stored.data).background));
+      }
       if (changed) this._unsaved.add(this.state);
       this.step = Math.min(STEPS.length - 1, draft.step || 0);
       this.editor.selection = null;
@@ -497,32 +536,44 @@ export function install(window) {
       return false;
     },
     /**
-     * Neemt het ontwerp over dat iemand zonder account in deze browser maakte (?tekenen), zodra die inlogt of registreert.
-     * Alleen in een leeg, nog niet bewaard plan; het lokale ontwerp zonder account wordt daarna gewist.
+     * Neemt het ontwerp over dat iemand zonder account in deze browser maakte (?tekenen), zodra die inlogt. Staat er al
+     * een plan open, dan wordt dat eerst bewaard en komt het ontwerp erbij als nieuw plan. Pas na het overnemen wordt
+     * het lokale ontwerp gewist, zodat een volgend account in deze browser het niet krijgt.
+     * @returns {Promise<void>} klaar na overnemen, of als er niets over te nemen is
      */
-    _adoptAnonymousDraft() {
+    async _adoptAnonymousDraft() {
       if (ANON || !this.me || !this.me.user || location.protocol === 'file:') return;
+      // The address asks for another plan: the drawing waits for the next time.
+      if (PARAMS.get('plan') || PARAMS.get('copy')) return;
       let data;
       try {
         const raw = localStorage.getItem(ANON_STORAGE_KEY);
         if (!raw) return;
         data = JSON.parse(raw);
       } catch (error) { return; }
-      // Het ontwerp zonder account wordt na de eerste login altijd gewist: een volgend account in deze browser krijgt het nooit.
-      try { localStorage.removeItem(ANON_STORAGE_KEY); } catch (error) { /* geen opslag */ }
+      const drawn = data && Array.isArray(data.areas) && data.areas.length;
       const current = this.state;
-      if (!data || current.serverId || current.areas.length || current.sprinklers.length) return;
-      if (!Array.isArray(data.areas) || !data.areas.length) return;
-      this._apply(data);
-      this.step = Math.min(STEPS.length - 1, data.step || 0);
-      this.editor.selection = null;
-      this.editor.bgImg = null;
-      this.renderSteps();
-      this.showStep(this.step);
-      this.recalc();
-      this.editor.render();
-      this._save();
-      this.refreshBackground().then(() => this.editor.fit());
+      const occupied = Boolean(current.serverId || current.areas.length || current.sprinklers.length || current.background);
+      if (drawn && occupied && !(await this._ensureSaved())) {
+        this.toast('Je tekening van voor het inloggen staat nog in deze browser. Hij opent zodra je huidige plan bewaard is en je de planner opnieuw opent.', true);
+        return;
+      }
+      if (drawn) {
+        this._apply(data);
+        this._clearHistory();
+        this.review = null;
+        this.step = Math.min(STEPS.length - 1, data.step || 0);
+        this.editor.selection = null;
+        this.editor.bgImg = null;
+        this.renderSteps();
+        this.showStep(this.step);
+        this.recalc();
+        this.editor.render();
+        this._save();
+        this.refreshBackground().then(() => this.editor.fit());
+        if (occupied) this.toast(`Je tekening van voor het inloggen is geopend als nieuw plan. "${current.meta.name}" staat in Mijn plannen.`);
+      }
+      try { localStorage.removeItem(ANON_STORAGE_KEY); } catch (error) { /* geen opslag */ }
     },
     /**
      * Neemt plangegevens over (opgeschoond, zonder berekening).
@@ -564,6 +615,16 @@ export function install(window) {
       // Without the key the server keeps the background it has (see _saveLocal: no room in the browser).
       if (backgroundLeftOut && !data.background) delete data.background;
       return data;
+    },
+    /**
+     * The background of a plan as text, without its image, to see whether the server has this one.
+     * @param {object|null} background The background.
+     * @returns {string} The text.
+     */
+    _backgroundText(background) {
+      if (!background) return '';
+      const { dataUrl, ...placed } = background;
+      return `${this._imageKey(background)}:${sortedJson(placed)}`;
     },
     /**
      * A copy of the plan as it is sent now, for `_unanswered`. The image of the background is shared, not copied.
@@ -649,6 +710,7 @@ export function install(window) {
         planState.serverId = plan.id;
         planState.serverRevision = plan.revision;
         this._unanswered.delete(planState);
+        if (!sent.backgroundLeftOut) this._storedBackground.set(planState, this._backgroundText(sent.background));
         this._syncError = null;
         if (planState === this.state) {
           if (id !== plan.id) {
@@ -783,15 +845,19 @@ export function install(window) {
     /** Bewaart een openstaande wijziging nog snel bij het sluiten van de pagina (keepalive). */
     _flushSync() {
       if (!this._syncPending || !this.state.serverId) return;
-      clearTimeout(this._syncT);
-      const body = JSON.stringify({ data: this._serverData(), revision: this.state.serverRevision || 0 });
-      // keepalive mag maar 64 kB meesturen; grotere plannen (met achtergrond)
-      // zijn bij de vorige automatische opslag al bewaard.
-      if (body.length > 60000) return;
+      const data = this._serverData();
+      // Without the key the server keeps the background it has: the drawing alone fits in a request at closing time.
+      if (data.background && this._storedBackground.get(this.state) === this._backgroundText(data.background)) delete data.background;
+      const body = JSON.stringify({ data, revision: this.state.serverRevision || 0 });
+      // keepalive takes 64 kB at most, and beforeunload and pagehide both come by: once is enough.
+      if (body.length > 60000 || this._flushed === body) return;
+      this._flushed = body;
       this._rememberUnanswered(this.state, this._sentCopy(this.state));
       try {
         fetch(`api/plans/${encodeURIComponent(this.state.serverId)}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body });
       } catch (error) { /* negeren */ }
+      // The page may stay after all (back from the cache of the browser): then the answer still has to come.
+      this._syncT = setTimeout(() => this._sync(), 4000);
     },
     /**
      * Opent een plan uit de URL: een kopie uit Beheer (?copy) of een eigen plan (?plan=).
@@ -855,6 +921,7 @@ export function install(window) {
       this._clearHistory();
       this.state.serverId = plan.id;
       this.state.serverRevision = plan.revision;
+      this._storedBackground.set(this.state, this._backgroundText(this.state.background));
       this.review = plan.review || null;
       this._renderReview();
       this._renderSaveState();
@@ -948,7 +1015,7 @@ export function install(window) {
       this.state.areas.push(area);
       this.editor.selection = { kind: 'area', id: area.id };
       this.commit();
-      this.toast(`${Catalog.areaTypes[type].label} toegevoegd (${formatNumber(Geo.area(area.pts))} m²)`);
+      this.toast(`${Catalog.areaTypes[type].label} toegevoegd (${formatNumber(Geo.netArea(area, this.state.areas))} m²)`);
     },
     /**
      * Nieuwe vorm voor een bestaand vlak ('Opnieuw tekenen'); naam, type en zone blijven.
@@ -962,7 +1029,7 @@ export function install(window) {
       area.pts = points.map((point) => ({ x: +point.x.toFixed(3), y: +point.y.toFixed(3) }));
       this.editor.selection = { kind: 'area', id };
       this.areaShapeChanged(id);
-      this.toast(`${area.name} opnieuw getekend (${formatNumber(Geo.area(area.pts))} m²)`);
+      this.toast(`${area.name} opnieuw getekend (${formatNumber(Geo.netArea(area, this.state.areas))} m²)`);
     },
     /**
      * Na een vormwijziging buiten het slepen om (punt weg, opnieuw tekenen).
@@ -1037,10 +1104,13 @@ export function install(window) {
             return { pt: points[i], start, arc: interior };
           }
         }
-        const closest = Geo.closestOnPolygon(world, points);
-        if (closest.d < tolerance) {
-          const edgeStart = points[closest.edge], edgeEnd = points[(closest.edge + 1) % points.length];
-          return { pt: closest.pt, start: Geo.angleOf(Geo.sub(edgeEnd, edgeStart)), arc: 180 };
+        // the edge of an inner area runs the other way round: the lawn is on its outside
+        for (const ring of [points, ...Geo.holesOf(area, this.state.areas).map((hole) => Geo.orientCW(hole).reverse())]) {
+          const closest = Geo.closestOnPolygon(world, ring);
+          if (closest.d < tolerance) {
+            const edgeStart = ring[closest.edge], edgeEnd = ring[(closest.edge + 1) % ring.length];
+            return { pt: closest.pt, start: Geo.angleOf(Geo.sub(edgeEnd, edgeStart)), arc: 180 };
+          }
         }
       }
       return null;
@@ -1073,7 +1143,7 @@ export function install(window) {
           ? planState.sprinklers.filter((sprinkler) => !sprinkler.areaId && (Geo.pointInPolygon(sprinkler, area.pts) || Geo.closestOnPolygon(sprinkler, area.pts).d < 0.1))
           : planState.sprinklers.filter((sprinkler) => sprinkler.areaId === area.id);
         if (!own.length || (ids && !own.some((sprinkler) => ids.includes(sprinkler.id)))) continue;
-        const result = window.Planner.tune(area.pts, own, ids, this._surroundings());
+        const result = window.Planner.tune(area.pts, own, ids, this._surroundings(area));
         for (const head of result.heads) {
           const sprinkler = planState.sprinklers.find((candidate) => candidate.id === head.id);
           if (!sprinkler || (ids && !ids.includes(sprinkler.id))) continue;
@@ -1160,7 +1230,7 @@ export function install(window) {
         planState.sprinklers = planState.sprinklers.filter((sprinkler) => sprinkler.areaId !== area.id);
         if (!want) continue;
         const bedType = Catalog.usableType(planState.settings.bedSprinklerType || 'spray', ['spray', 'rotator']);
-        const heads = window.Planner.autoPlace(area.pts, bedType, { body: this._bodyFor(`bed-${bedType}`), ...this._surroundings() });
+        const heads = window.Planner.autoPlace(area.pts, bedType, { body: this._bodyFor(`bed-${bedType}`), ...this._surroundings(area) });
         heads.forEach((head) => { head.areaId = area.id; });
         planState.sprinklers.push(...heads);
         placed += heads.length;
@@ -1190,17 +1260,19 @@ export function install(window) {
       return bodyKey && Catalog.bodies[bodyKey] && Catalog.bodiesFor(type).some((body) => body.key === bodyKey) ? bodyKey : null;
     },
     /**
-     * Vlakken rondom voor de beoordeling van overspray: droog te houden (huis, terras) en mag nat.
-     * @returns {{dry: Array, wet: Array}} hoekpunten van de droge en natte vlakken
+     * Vlakken rondom voor de beoordeling van overspray: droog te houden (huis, terras) en mag nat; en wat er in het vlak
+     * zelf ligt en er niet bij hoort.
+     * @param {object} area het vlak waarvoor geplaatst of afgesteld wordt
+     * @returns {{dry: Array, wet: Array, holes: Array}} hoekpunten van de droge en natte vlakken en van de binnenvlakken
      */
-    _surroundings() {
+    _surroundings(area) {
       /**
        * Hoekpunten van alle vlakken van een type.
        * @param {string} type vlaktype
        * @returns {Array<Array<{x: number, y: number}>>} de hoekpunten per vlak
        */
       const areasOfType = (type) => this.state.areas.filter((candidate) => candidate.type === type && candidate.pts.length >= 3).map((candidate) => candidate.pts);
-      return { dry: areasOfType('dry'), wet: areasOfType('wet') };
+      return { dry: areasOfType('dry'), wet: areasOfType('wet'), holes: Geo.holesOf(area, this.state.areas) };
     },
     /**
      * Sproeiers op gazons plaatsen. Type `auto`: per gazon het beste type (rotators, sproeiers of
@@ -1214,16 +1286,16 @@ export function install(window) {
       const planState = this.state;
       const auto = wanted === 'auto';
       const type = auto ? null : Catalog.usableType(wanted);
-      const around = this._surroundings();
       let count = 0;
       for (const area of lawns) {
+        const around = this._surroundings(area);
         // verwijder bestaande sproeiers binnen of op de rand van dit vlak
         planState.sprinklers = planState.sprinklers.filter((sprinkler) => sprinkler.areaId || !(Geo.pointInPolygon(sprinkler, area.pts) || Geo.closestOnPolygon(sprinkler, area.pts).d < 0.05));
         let heads;
         if (auto) {
           const types = ['rotator', 'spray', 'rotor'].filter((typeKey) => Catalog.typeAvailable(typeKey));
           const bodies = Object.fromEntries(types.map((typeKey) => [typeKey, this._bodyFor(typeKey)]));
-          const result = window.Planner.bestPlace(area.pts, { types, bodies, pressure: planState.settings.pressure, ...around });
+          const result = window.Planner.bestPlace(area.pts, { types, bodies, pressure: planState.settings.pressure, fits: (candidate) => Hydraulics.fits(planState, candidate), ...around });
           heads = result.heads;
           if (result.type) chosen.push({ area: area.name || 'gazon', type: result.type, label: TYPE_PLURAL[result.type] || result.type });
         } else heads = window.Planner.autoPlace(area.pts, type, { r: planState.settings.radius || null, body: this._bodyFor(type), ...around });
@@ -1311,12 +1383,38 @@ export function install(window) {
       });
     },
     /**
+     * Haalt de ondergrond weg, na een vraag.
+     * @returns {Promise<void>} klaar na verwijderen, of als de gebruiker hem houdt
+     */
+    async removeBackground() {
+      const planState = this.state;
+      if (!planState.background || !(await AquatechCommon.askConfirm({
+        title: 'Ondergrond verwijderen',
+        text: 'De ondergrond verwijderen? Je vlakken en sproeiers blijven staan. Met ↶ zet je hem terug zolang je plan open staat.',
+        confirm: 'Verwijderen',
+        danger: true,
+      })) || planState !== this.state) return;
+      this.checkpoint();
+      planState.background = null;
+      this._forgetRecognition();
+      await this.refreshBackground();
+      this.commit();
+    },
+    /**
      * Laadt een plan (JPG/PNG/PDF) als ondergrond; met `concept` meteen automatisch herkennen.
      * @param {File} file het bestand
      * @param {{concept: boolean}} options meteen een concept maken
      * @returns {Promise<void>} klaar na laden
      */
     async loadBackground(file, { concept = false } = {}) {
+      const planState = this.state;
+      if (planState.background && !(await AquatechCommon.askConfirm({
+        title: 'Ondergrond vervangen',
+        text: 'De huidige ondergrond wordt vervangen door dit plan. Met ↶ zet je hem terug zolang je plan open staat.',
+        confirm: 'Vervangen',
+        danger: true,
+      }))) return;
+      if (planState !== this.state) return;
       this.busy('Plan wordt geladen…');
       let loaded;
       try {
@@ -1327,6 +1425,7 @@ export function install(window) {
         return;
       }
       const loadedBackground = loaded.background;
+      this.checkpoint();
       // voorlopige schaal: plan ca. 30 m breed; daarna herkennen of kalibreren
       this.state.background = { dataUrl: loadedBackground.dataUrl, width: loadedBackground.width, height: loadedBackground.height, paper: loadedBackground.paper || null, x: 0, y: 0, scale: window.Concept.FALLBACK_WIDTH_M / loadedBackground.width, opacity: 0.6 };
       this._analyzeImage = loaded.analyze;
@@ -1947,8 +2046,8 @@ export function install(window) {
         $('#bg-op', panel).oninput = (event) =>{  { this.state.background.opacity = +event.target.value; this.editor.render(); }; };
         /** Bewaart de transparantie. */
         $('#bg-op', panel).onchange = () => { this._save(); };
-        /** Verwijdert de ondergrond. */
-        $('#bg-del', panel).onclick = () =>{  { this.state.background = null; this.editor.bgImg = null; this._save(); this.renderStepPanel(); this.editor.render(); }; };
+        /** Verwijdert de ondergrond, na een vraag; ongedaan maken zet hem terug. */
+        $('#bg-del', panel).onclick = () => this.removeBackground();
       }
     },
 
@@ -1961,7 +2060,7 @@ export function install(window) {
       const rows = this.state.areas.map((area) => `
         <tr data-id="${escapeHtml(area.id)}" class="${this.editor.selection && this.editor.selection.id === area.id ? 'sel' : ''}">
           <td><span class="swatch" data-bg="${Catalog.areaTypes[area.type].stroke}"></span>${escapeHtml(area.name)}</td>
-          <td class="num">${formatNumber(Geo.area(area.pts))} m²</td>
+          <td class="num">${formatNumber(Geo.netArea(area, this.state.areas))} m²</td>
         </tr>`).join('');
       const btns = Object.entries(Catalog.areaTypes).map(([typeKey, areaType]) => `
         <div class="area-tool">
@@ -2274,7 +2373,16 @@ export function install(window) {
     _cartForm(rows, { anonymous = false } = {}) {
       if (!anonymous && (!this.shop || !this.shop.ordering)) return '';
       if (!rows.length) return '';
-      const fields = rows.map((row) => `<input type="hidden" name="q:${escapeHtml(row.code)}" value="${escapeHtml(String(row.qty))}"><input type="hidden" name="u:${escapeHtml(row.code)}" value="${escapeHtml(row.unit || '')}">`).join('');
+      // One article can stand for two parts: one field per article, because the shop skips a field that comes twice. In
+      // another unit it cannot be added up; that line goes under the planner code, so the shop reports what it leaves out.
+      const lines = new Map();
+      for (const row of rows) {
+        const unit = row.unit || '';
+        const known = lines.get(row.ownCode);
+        if (known && known.unit === unit) known.qty += row.qty;
+        else lines.set(known ? row.code : row.ownCode, { qty: row.qty, unit });
+      }
+      const fields = [...lines].map(([code, line]) => `<input type="hidden" name="q:${escapeHtml(code)}" value="${escapeHtml(String(line.qty))}"><input type="hidden" name="u:${escapeHtml(code)}" value="${escapeHtml(line.unit)}">`).join('');
       return `<form class="to-cart" method="post" action="../../winkelwagen/planner/">${fields}
         <button type="submit" class="btn primary">${anonymous ? 'Materiaal bestellen' : 'Alles in winkelwagen'}</button>
         <p class="hint small">${anonymous ? 'Het materiaal gaat in je winkelwagen. Je bestelt als gast of met een account en laat het bezorgen.' : 'Zet het materiaal uit deze stuklijst in je winkelwagen in de webshop. Prijzen en voorraad zie je daar.'}</p>
@@ -2309,7 +2417,7 @@ export function install(window) {
       const info = window.ShopCatalog && window.ShopCatalog.info;
       const admin = this._can('webshop.inzien') ? ' <a href="../beheer/#webshop">Webshop koppelen</a>' : '';
       const own = window.ShopCatalog && window.ShopCatalog.assortment && (this._can('offertes.bewerken') || this._can('artikelen.bewerken'));
-      const ownText = own ? `<p class="hint small">De planner gebruikt alleen de ${window.ShopCatalog.assortment.length} artikelen uit je eigen assortiment (Artikelen en webshop).${window.ShopCatalog.unknownCodes ? ` ${window.ShopCatalog.unknownCodes} artikelen hebben een code die de planner niet kent en worden niet gebruikt.` : ''}</p>` : '';
+      const ownText = own ? `<p class="hint small">${ownArticlesText(window.ShopCatalog.assortment.length, window.ShopCatalog.unknownCodes)}</p>` : '';
       if (!info) return ownText || (this._serverAvailable() ? `<p class="hint small">Prijzen zijn indicatief.${admin}</p>` : '');
       const linked = rows.filter((row) => row.url).length;
       return `${ownText}<p class="hint small">Prijzen uit de webshop (${escapeHtml(info.shop.replace(/^https?:\/\//, ''))}), bijgewerkt ${new Date(info.syncedAt).toLocaleDateString('nl-NL')}: ${linked} van ${rows.length} regels gekoppeld.${admin.replace('Webshop koppelen', 'Koppeling beheren')}</p>`;
@@ -2404,7 +2512,7 @@ export function install(window) {
         <h3>Vlak</h3>
         <label>Naam<input data-f="name" value="${escapeHtml(area.name)}"></label>
         <label>Type<select data-f="type">${opts}</select></label>
-        <table class="kv"><tr><td>Oppervlak</td><td>${formatNumber(Geo.area(area.pts))} m²</td></tr><tr><td>Omtrek</td><td>${formatNumber(Geo.perimeter(area.pts))} m</td></tr><tr><td>Hoekpunten</td><td>${area.pts.length}</td></tr></table>
+        <table class="kv"><tr><td>Oppervlak</td><td>${formatNumber(Geo.netArea(area, this.state.areas))} m²</td></tr><tr><td>Omtrek</td><td>${formatNumber(Geo.perimeter(area.pts))} m</td></tr><tr><td>Hoekpunten</td><td>${area.pts.length}</td></tr></table>
         <div class="shape-edit">
           <p class="hint small">Vorm aanpassen: sleep een hoekpunt (□), sleep een middenstip (●) voor een extra punt, tik een hoekpunt aan en kies <b>Punt verwijderen</b>${this.editor.touch ? '' : ' (of Delete / dubbelklik)'}.</p>
           ${activeVertex ? `<button class="btn" data-act="vertexdel" ${area.pts.length <= 3 ? 'disabled' : ''}>Punt ${activeVertex.index + 1} verwijderen</button>` : ''}
@@ -2638,7 +2746,9 @@ export function install(window) {
       if (!warningsBox) return;
       const calc = this.state.calc;
       const list = (this.conceptWarnings || []).concat(calc ? calc.warnings : []);
-      if (this.sim && this.editor.layers.heatmap && this.sim.stats && this.sim.stats.dryPct > 6) list.push(`Droge plekken: ${formatNumber(this.sim.stats.dryPct)}% van het gazon krijgt te weinig water.`);
+      const uncovered = this.sim && this.editor.layers.heatmap ? Sim.coverageWarnings(this.state) : [];
+      list.push(...uncovered);
+      if (!uncovered.length && this.sim && this.editor.layers.heatmap && this.sim.stats && this.sim.stats.dryPct > 6) list.push(`Droge plekken: ${formatNumber(this.sim.stats.dryPct)}% van het gazon krijgt te weinig water.`);
       if (this.sim && this.editor.layers.heatmap && this.sim.overspray > 0.5) list.push(`Er valt water op ${formatNumber(this.sim.overspray)} m² die droog moet blijven.`);
       document.body.classList.toggle('has-warnings', list.length > 0);
       warningsBox.innerHTML = list.length ? `<h3>Aandachtspunten</h3><ul>${list.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul>` : '';

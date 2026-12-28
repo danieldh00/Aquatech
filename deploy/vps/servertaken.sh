@@ -169,6 +169,10 @@ vpstask_008_kaartdienst_toestaan() { vpstask_004_stack_starten; }
 # restarts once with the new checkout. The nightly dump and the restore already run from that checkout.
 vpstask_009_back_ups_en_bewaking_herstellen() { vpstask_004_stack_starten; }
 
+# Melding: TAK-0527: an update no longer waits two minutes for containers that do not stop, and an update that was cut off
+# keeps a working previous version. The compose file changed, so the stack restarts once with the new checkout.
+vpstask_010_updates_zonder_wachttijd() { vpstask_004_stack_starten; }
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")

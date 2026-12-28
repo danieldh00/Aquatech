@@ -156,7 +156,7 @@ final class InvoiceSender
             throw InvoiceRefused::text('mail_not_configured');
         }
         $draft = $this->draft($invoice);
-        Mail::to($to)->queue((new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text']))->forKind(DocumentKind::ofInvoice($invoice)));
+        Mail::to($to)->queue((new InvoiceMail($invoice->id, $subject ?? $draft['subject'], $text ?? $draft['text'], $invoice->sent_at?->getTimestamp(), $invoice->sent_at === null ? null : $invoice->sent_to))->forKind(DocumentKind::ofInvoice($invoice)));
         $invoice->forceFill(['sent_at' => CarbonImmutable::now(), 'sent_to' => $to, 'send_error' => null])->save();
         $this->audit->record('factuur_verstuurd', $actor?->id, ['invoice' => $invoice->id, 'number' => (string) $invoice->number]);
 

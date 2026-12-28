@@ -201,7 +201,7 @@ final class PlanApiTest extends TestCase
         $this->actingAs($installer);
         $this->getJson('/api/plans?all=1&review=ter_controle')->assertJsonCount(1, 'items');
         $this->postJson("/api/plans/{$id}/review", ['action' => 'nee'])->assertUnprocessable();
-        $this->postJson("/api/plans/{$id}/review", ['action' => 'approve'])->assertOk()
+        $this->postJson("/api/plans/{$id}/review", ['action' => 'approve', 'revision' => 1])->assertOk()
             ->assertJsonPath('review.status', 'goedgekeurd')->assertJsonPath('review.reviewedBy', 'Piet Installateur');
         // The approver may change his own approved plan without losing the approval.
         $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Bijgewerkt'])])->assertOk()->assertJsonPath('reviewStatus', 'goedgekeurd');
@@ -292,7 +292,7 @@ final class PlanApiTest extends TestCase
         $this->actingAs(User::factory()->withRights('plannen.bewerken', 'gegevens.artikelprijzen')->create());
 
         $this->getJson('/api/catalog')->assertOk()
-            ->assertJsonPath('assortment', ['PE-25'])
+            ->assertJsonPath('assortment', ['PE-25'])->assertJsonPath('unknownCodes', 0)
             ->assertJsonPath('articles.PE-25.name', 'PE-buis 25 mm')
             ->assertJsonPath('articles.PE-25.price', 1.2)
             ->assertJsonPath('articles.PE-25.vatRate', 21)
@@ -302,6 +302,39 @@ final class PlanApiTest extends TestCase
         $this->actingAs($this->drawer())->getJson('/api/catalog')->assertOk()
             ->assertJsonPath('articles.PE-25.name', 'PE-buis 25 mm')
             ->assertJsonMissingPath('articles.PE-25.price');
+    }
+
+    public function test_the_planner_catalog_knows_old_codes_lower_case_and_own_library_codes(): void
+    {
+        $converted = $this->article('BUIS-25-PN6', 'PE-buis 25 mm');
+        $converted->aliases()->create(['alias' => 'PE-25', 'kind' => 'oud']);
+        // The current code of an article wins from the old code of another one.
+        $current = $this->article('pe-32', 'PE-buis 32 mm');
+        $converted->aliases()->create(['alias' => 'PE-32', 'kind' => 'oud']);
+        $own = $this->article('Eigen-15', 'Eigen nozzle');
+        $this->article('KOP-123', 'Kan de planner niet plaatsen');
+        SprinklerEntry::query()->forceCreate(['kind' => 'nozzle', 'key' => 'eigen-15', 'data' => ['key' => 'eigen-15', 'code' => 'eigen-15']]);
+        $this->actingAs(User::factory()->withRights('plannen.bewerken')->create());
+
+        $catalog = $this->getJson('/api/catalog')->assertOk()->assertJsonPath('unknownCodes', 1)
+            ->assertJsonPath('articles.PE-25.code', 'BUIS-25-PN6')->assertJsonPath('articles.PE-25.id', $converted->id)
+            ->assertJsonPath('articles.PE-32.id', $current->id)->assertJsonPath('articles.EIGEN-15.id', $own->id)->json('assortment');
+        $this->assertEqualsCanonicalizing(['PE-25', 'PE-32', 'EIGEN-15'], $catalog);
+    }
+
+    public function test_approving_a_plan_that_changed_after_it_was_opened_is_refused(): void
+    {
+        $this->actingAs($this->drawer());
+        $id = $this->newPlan();
+        $this->putJson("/api/plans/{$id}", ['data' => $this->drawing(['name' => 'Groter']), 'revision' => 1])->assertOk();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/plans?all=1')->assertOk()->assertJsonPath('items.0.revision', 2);
+        $this->postJson("/api/plans/{$id}/review", ['action' => 'approve', 'revision' => 1])->assertConflict()
+            ->assertJsonPath('code', 'plan_changed')->assertJsonPath('message', 'Dit plan is intussen gewijzigd, bekijk het opnieuw.');
+        $this->assertSame(Plan::CONCEPT, Plan::query()->findOrFail($id)->review_status);
+        $this->postJson("/api/plans/{$id}/review", ['action' => 'approve'])->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->postJson("/api/plans/{$id}/review", ['action' => 'approve', 'revision' => 2])->assertOk()->assertJsonPath('review.status', 'goedgekeurd');
     }
 
     public function test_sprinkler_library_upload_keeps_only_own_rows_and_resets(): void
@@ -320,6 +353,14 @@ final class PlanApiTest extends TestCase
         $this->putJson('/api/sprinkler-library', ['bodies' => [], 'nozzles' => [['key' => '']]])->assertUnprocessable();
         $this->deleteJson('/api/sprinkler-library')->assertOk()->assertJsonPath('own', null);
         $this->assertSame(0, SprinklerEntry::query()->count());
+    }
+
+    private function article(string $code, string $name): Article
+    {
+        $article = new Article;
+        $article->forceFill(['code' => $code, 'name' => $name, 'unit' => 'st', 'vat_rate' => 21, 'sale_price_cents' => 100])->save();
+
+        return $article;
     }
 
     /** Saves the standard drawing as a new plan of the signed-in user and returns its id. */

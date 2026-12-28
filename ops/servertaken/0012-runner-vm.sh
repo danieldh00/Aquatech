@@ -9,7 +9,7 @@
 #                          snippets content type (and, after a yes, the cluster firewall), creates the VM, waits until the
 #                          runner service is active, then runs --opruimen and --status. Needs a terminal.
 #              --aanmaken  (default) create + start the VM; the runner registers itself on first boot
-#              --bijwerken update an EXISTING VM in place (no recreate; refuses while a job runs): rewrites both hooks and the weekly prune cron through the guest agent and first does a full clean-up (docker prune incl. volumes, tool and package caches). Only needs CIVM_VMID.
+#              --bijwerken update an EXISTING VM in place (no recreate; refuses while a job runs): adds missing IPv6 firewall rules, rewrites both hooks and the weekly prune cron through the guest agent and first does a full clean-up (docker prune incl. volumes, tool and package caches). Only needs CIVM_VMID.
 #              --disk-vergroten  grow the disk of an EXISTING VM by CIVM_DISK_GROW_GB (default 40) GiB: checks the free space of the storage first, runs qm resize and then growpart + resize2fs inside the VM. Refuses while a job runs.
 #              --opruimen  after the first boot: remove the cloud-init snippet from the host (it holds the one-hour token; the setup script on the VM deletes itself)
 #              --status    read-only: VM state and whether the runner service answers (needs the guest agent)
@@ -29,7 +29,7 @@
 # Terugdraaien: `qm stop <id> && qm destroy <id> --purge`, then remove the runner in GitHub (Settings > Actions > Runners)
 #            and unset the repository variable RUNS_ON (the workflows then use GitHub-hosted runners again).
 # Network:   the task writes a Proxmox VM firewall (<fwdir>/<vmid>.fw): inbound DROP, outbound drops 10/8, 172.16/12,
-#            192.168/16, 100.64/10 and 169.254/16 so CI code cannot reach apps01 or the Proxmox UI. DNS servers on the
+#            192.168/16, 100.64/10, 169.254/16 and all IPv6 so CI code cannot reach apps01 or the Proxmox UI. DNS servers on the
 #            LAN must be listed in CIVM_DNS (comma separated) or name resolution stops. The cluster firewall must be
 #            enabled (Datacenter > Firewall > Options); without it the task refuses (CIVM_ALLOW_NO_FIREWALL=1 overrides,
 #            only for a test). `--status` shows whether the rules are in place.
@@ -170,6 +170,13 @@ CRON_B64="$(printf '%s\n' '0 4 * * 0 root docker system prune -af --filter until
 
 vm_exists() { qm status "$VMID" >/dev/null 2>&1; }
 
+# The runner needs no IPv6: GitHub, Docker and the package mirrors answer on IPv4. All unicast IPv6 is refused (global,
+# link-local and unique local), so the LAN's own public prefix, which the provider can change, needs no setting. REJECT
+# instead of DROP: a program that tries IPv6 first then goes on with IPv4 at once instead of waiting for a time-out.
+ipv6_rules() { for net in 2000::/3 fe80::/10 fc00::/7; do printf 'OUT REJECT -dest %s\n' "$net"; done; }
+# The IPv6 rules that are missing in the firewall file of the VM.
+missing_ipv6_rules() { ipv6_rules | grep -vxFf "$FW_DIR/$VMID.fw" 2>/dev/null || true; }
+
 # Shows the VM state, thin pool usage, firewall rules and the runner service.
 do_status() {
   vm_exists || die "VM $VMID bestaat niet"
@@ -180,6 +187,7 @@ do_status() {
     lvs --noheadings -o lv_name,lv_attr,data_percent 2>/dev/null | awk '$2 ~ /^t/ {printf "thin pool %s: %s%% gebruikt\n", $1, $3}' || true
   fi
   if grep -q '^policy_in: DROP' "$FW_DIR/$VMID.fw" 2>/dev/null && grep -q 'dest 192.168.0.0/16' "$FW_DIR/$VMID.fw"; then log "firewall: regels aanwezig"; else log "WAARSCHUWING: firewall-regels ontbreken in $FW_DIR/$VMID.fw; zet RUNS_ON niet"; fi
+  if [ ! -f "$FW_DIR/$VMID.fw" ] || [ -n "$(missing_ipv6_rules)" ]; then log "WAARSCHUWING: IPv6 is niet geblokkeerd: CI-code kan het thuisnetwerk bereiken; draai --bijwerken"; else log "firewall: IPv6 geblokkeerd"; fi
   grep -q '^enable: 1' "$FW_DIR/cluster.fw" 2>/dev/null || log "WAARSCHUWING: cluster-firewall staat niet aan"
   qm guest exec "$VMID" -- systemctl is-active 'actions.runner.*' 2>/dev/null || log "runner-service niet te lezen (guest agent nog niet klaar?)"
 }
@@ -198,6 +206,13 @@ case "$MODE" in
     exit 0 ;;
   --bijwerken)
     vm_exists || die "VM $VMID bestaat niet"
+    # The IPv6 rules of a VM made before they existed; first, because they do not depend on a running job.
+    if [ -f "$FW_DIR/$VMID.fw" ] && [ -n "$(missing_ipv6_rules)" ]; then
+      # The appended lines belong to [RULES], the last section this task writes.
+      added="$(missing_ipv6_rules)"
+      printf '%s\n' "$added" >>"$FW_DIR/$VMID.fw"
+      log "firewall: IPv6 geblokkeerd"
+    fi
     log "hook en opruim-cron bijwerken in VM $VMID (guest agent)"
     update_out="$(qm guest exec "$VMID" -- bash -c "set -e; if pgrep -x Runner.Worker >/dev/null; then echo 'job actief, probeer later opnieuw'; exit 3; fi; { docker system prune -af --volumes >/dev/null 2>&1 || true; rm -rf /home/ci/.npm /home/ci/.cache /home/ci/.composer /home/ci/runner/_work/_tool; } && install -d /home/ci/hooks && echo '$HOOK_B64' | base64 -d >/home/ci/hooks/job-completed.sh && chmod 0755 /home/ci/hooks/job-completed.sh && echo '$CRON_B64' | base64 -d >/etc/cron.d/aquatech-docker-prune && (grep -q ACTIONS_RUNNER_HOOK_JOB_COMPLETED /home/ci/runner/.env || echo ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/home/ci/hooks/job-completed.sh >>/home/ci/runner/.env) && echo '$START_B64' | base64 -d >/home/ci/hooks/job-started.sh && chmod 0755 /home/ci/hooks/job-started.sh && sed -i '/^ACTIONS_RUNNER_HOOK_JOB_STARTED=/d' /home/ci/runner/.env && echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/ci/hooks/job-started.sh >>/home/ci/runner/.env && { chown -R ci:ci /home/ci/runner/_work 2>/dev/null || true; } && rm -rf /home/ci/runner/_work/Aquatech && systemctl restart 'actions.runner.*'" 2>&1)" || die "guest exec mislukt: $update_out"
     case "$update_out" in *'"exitcode" : 0'*|*'"exitcode": 0'*) log "klaar: hook (voor en na elke job) actief, werkmap opgeruimd, runner herstart, cron bijgewerkt" ;; *) die "bijwerken mislukt: $update_out" ;; esac
@@ -316,6 +331,7 @@ log "firewall voor VM $VMID schrijven"
     printf 'OUT ACCEPT -dest %s -p udp -dport 53\nOUT ACCEPT -dest %s -p tcp -dport 53\n' "$server" "$server"
   done
   for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16; do printf 'OUT DROP -dest %s\n' "$net"; done
+  ipv6_rules
 } >"$FW_DIR/$VMID.fw"
 
 log "VM $VMID aanmaken"

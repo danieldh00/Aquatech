@@ -175,10 +175,12 @@ export function createApiClient(deps: ApiClientDeps = {}) {
   }
 
   /** The error for a refused request; a refusal that is about the session is reported first. */
-  function refusal(path: string, status: number, payload: unknown): ApiError {
+  function refusal(path: string, response: Response, payload: unknown): ApiError {
+    const { status } = response
     const failure = authFailureOf(path, status, payload)
     if (failure !== null) onAuthFailure?.(failure)
-    return errorFromResponse(path, status, payload)
+    const seconds = status === 429 ? Number(response.headers.get('Retry-After')) : 0
+    return errorFromResponse(path, status, payload, seconds > 0 ? seconds : null)
   }
 
   // Concurrent requests share one in-flight cookie refresh, so Laravel does not rotate the token repeatedly.
@@ -280,7 +282,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
 
     const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
     if (!response.ok) {
-      throw refusal(path, response.status, payload)
+      throw refusal(path, response, payload)
     }
     if (options.schema === undefined) {
       return undefined
@@ -306,7 +308,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     }
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => undefined)
-      throw refusal(path, response.status, payload)
+      throw refusal(path, response, payload)
     }
     const named = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')
     return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx', headers: response.headers }

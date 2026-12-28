@@ -13,7 +13,7 @@ const historyId = '0193a1c2-7d4e-7f00-8a00-0000000000a3'
 
 const review = { status: 'ter_controle', question: 'Klopt de haag?', requestedAt: '2026-12-01T10:00:00Z', reviewedAt: null, reviewedBy: null, via: 'account' }
 const plan = {
-  id: planId, title: 'Tuin Jansen', customer: 'Jansen', address: 'Dorpsstraat 1', createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T10:00:00Z',
+  id: planId, title: 'Tuin Jansen', customer: 'Jansen', address: 'Dorpsstraat 1', createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T10:00:00Z', revision: 3,
   owner: { id: owner.id, displayName: 'Eigenaar' }, review,
   summary: { areas: 2, totalM2: 120.5, m2ByType: { lawn: 100, bed: 20.5 }, sprinklers: 8, zones: 2, elements: 1 },
   deletedAt: null, archivedAt: null, historyCount: 3,
@@ -60,6 +60,24 @@ describe('PlannenView', () => {
     await wrapper.find('input[type="search"], input').setValue('pietersen')
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
     expect(wrapper.text()).toContain('Voortuin Pietersen')
+  })
+
+  it('shows the newest version when the plan changed before the approval', async () => {
+    const routes: Routes = {
+      [`POST /api/plans/${planId}/review`]: [409, { message: 'Dit plan is intussen gewijzigd, bekijk het opnieuw.', code: 'plan_changed' }],
+      'GET /api/plans?all=1': [200, { items: [plan, other], truncated: false }],
+    }
+    const calls = stubFetch(routes)
+    const wrapper = mount(PlannenView, { attachTo: document.body })
+    await flushPromises()
+    routes['GET /api/plans?all=1'] = [200, { items: [{ ...plan, title: 'Grotere tuin', revision: 4 }, other], truncated: false }]
+    await button(wrapper, 'Tuin Jansen').trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Goedkeuren').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('bekijk het opnieuw')
+    expect(document.querySelector('dialog')?.textContent).toContain('Grotere tuin')
+    expect(calls.filter((call) => call === 'GET /api/plans?all=1')).toHaveLength(2)
   })
 
   it('shows the details with the timeline and approves a plan', async () => {

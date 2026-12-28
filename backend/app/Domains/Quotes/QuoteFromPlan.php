@@ -9,6 +9,7 @@ use App\Domains\Planner\PlannerData;
 use App\Domains\Quotes\Installation\ArticleFacts;
 use App\Domains\Quotes\Installation\InstallationInput;
 use App\Support\Money;
+use Illuminate\Support\Str;
 
 /**
  * Quote lines from a stored irrigation plan (ADR 0070), the same as QuoteCore.fromPlan in the old app: the planner core
@@ -20,6 +21,7 @@ use App\Support\Money;
  *
  * @phpstan-import-type DraftLine from QuoteBook
  * @phpstan-import-type Part from InstallationInput
+ * @phpstan-import-type OrderableArticle from ArticleDirectory
  *
  * @phpstan-type PlanLines array{lines: list<DraftLine>, summary: array<string, mixed>, warnings: list<string>}
  * @phpstan-type PlanParts array{parts: list<Part>, summary: array<string, mixed>, warnings: list<string>}
@@ -51,16 +53,7 @@ final class QuoteFromPlan
             return ['problems' => self::problems($answer['problems'])];
         }
         $raw = is_array($answer['lines'] ?? null) ? array_slice(array_values($answer['lines']), 0, self::MAX_LINES) : [];
-        $codes = [];
-        foreach ($raw as $line) {
-            if (is_array($line) && ($line['section'] ?? null) === 'materiaal' && is_string($line['code'] ?? null) && $line['code'] !== '') {
-                $codes[] = $line['code'];
-            }
-        }
-        $byCode = [];
-        foreach ($codes === [] ? [] : $this->articles->orderable(codes: array_values(array_unique($codes))) as $article) {
-            $byCode[mb_strtoupper($article['code'])] = $article;
-        }
+        $articles = $this->articlesOf(array_values(array_filter($raw, static fn (mixed $line): bool => is_array($line) && ($line['section'] ?? null) === 'materiaal')));
 
         $lines = [];
         foreach ($raw as $line) {
@@ -74,7 +67,7 @@ final class QuoteFromPlan
                 continue;
             }
             $code = is_string($line['code'] ?? null) ? mb_substr($line['code'], 0, 40) : '';
-            $article = $section === 'materiaal' ? ($byCode[mb_strtoupper($code)] ?? null) : null;
+            $article = $section === 'materiaal' ? ($articles[$code] ?? null) : null;
             $price = match (true) {
                 $article !== null => $article['sale_price_cents'],
                 $section === 'arbeid' => $settings['hourly_rate_cents'],
@@ -83,7 +76,7 @@ final class QuoteFromPlan
                 default => (int) round((is_numeric($line['price'] ?? null) ? (float) $line['price'] : 0.0) * 100),
             };
             $lines[] = [
-                'section' => $section, 'article_id' => $article['id'] ?? null, 'code' => $code === '' ? null : $code,
+                'section' => $section, 'article_id' => $article['id'] ?? null, 'code' => $article['code'] ?? ($code === '' ? null : $code),
                 'description' => $description, 'quantity_hundredths' => (int) round($quantity * 100),
                 'unit' => mb_substr(is_string($line['unit'] ?? null) ? $line['unit'] : '', 0, 20),
                 'unit_price_cents' => $price, 'vat_rate' => $article !== null ? (int) $article['vat_rate'] : $vat,
@@ -110,25 +103,14 @@ final class QuoteFromPlan
             ...(is_array($answer['lines'] ?? null) ? array_values($answer['lines']) : []),
             ...array_map(static fn (mixed $row): array => [...(is_array($row) ? $row : []), 'section' => 'missing'], is_array($answer['missing'] ?? null) ? array_values($answer['missing']) : []),
         ];
-        $codes = [];
         $amounts = [];
         foreach ($rows as $row) {
             if (is_array($row) && is_string($row['code'] ?? null) && $row['code'] !== '') {
-                $codes[] = $row['code'];
                 $amounts[$row['code']] = ($amounts[$row['code']] ?? 0) + (is_numeric($row['qty'] ?? null) ? (int) round((float) $row['qty'] * 100) : 0);
             }
         }
-        $byCode = [];
-        foreach ($codes === [] ? [] : $this->articles->orderable(codes: array_values(array_unique($codes))) as $article) {
-            $byCode[mb_strtoupper($article['code'])] = $article['id'];
-        }
-        // Keyed by the code as the plan writes it; the article itself may use other capitals.
-        $ids = [];
-        foreach ($codes as $code) {
-            if (isset($byCode[mb_strtoupper($code)])) {
-                $ids[$code] = $byCode[mb_strtoupper($code)];
-            }
-        }
+        // Keyed by the code as the plan writes it; the article itself may have another code by now.
+        $ids = array_map(static fn (array $article): string => $article['id'], $this->articlesOf($rows));
         $facts = $this->facts->of(array_values($ids), $customerId, true);
 
         $parts = [];
@@ -162,7 +144,7 @@ final class QuoteFromPlan
             }
             $fact = $facts[$ids[$code] ?? ''] ?? null;
             $parts[] = InstallationInput::part([
-                'kind' => 'artikel', 'article_id' => $fact['id'] ?? null, 'code' => $code, 'description' => $fact['name'] ?? $row['description'] ?? '', 'quantity_hundredths' => $quantity,
+                'kind' => 'artikel', 'article_id' => $fact['id'] ?? null, 'code' => $fact['code'] ?? $code, 'description' => $fact['name'] ?? $row['description'] ?? '', 'quantity_hundredths' => $quantity,
                 'unit' => $fact['unit'] ?? $row['unit'] ?? null, 'plan_key' => 'artikel:'.$code,
                 // A code of the standard catalogue without an own article: the indicative price of the planner.
                 'unit_price_cents' => $fact['unit_price_cents'] ?? (int) round((is_numeric($row['price'] ?? null) ? (float) $row['price'] : 0.0) * 100),
@@ -194,6 +176,41 @@ final class QuoteFromPlan
         }
 
         return $quantities;
+    }
+
+    /**
+     * The own articles of the rows, by the code in the plan: by the id the core gives, and by code for a row without one.
+     *
+     * @param  list<mixed>  $rows
+     * @return array<string, OrderableArticle>
+     */
+    private function articlesOf(array $rows): array
+    {
+        $ids = [];
+        $codes = [];
+        foreach ($rows as $row) {
+            $code = is_array($row) ? ($row['code'] ?? null) : null;
+            if (! is_string($code) || $code === '') {
+                continue;
+            }
+            $id = $row['articleId'] ?? null;
+            if (is_string($id) && Str::isUuid($id)) {
+                $ids[$code] = $id;
+            } else {
+                $codes[] = $code;
+            }
+        }
+        $byId = array_column($this->articles->orderable(ids: array_values(array_unique($ids))), null, 'id');
+        $byCode = [];
+        foreach ($this->articles->orderable(codes: array_values(array_unique($codes))) as $article) {
+            $byCode[mb_strtoupper($article['code'])] = $article;
+        }
+        $found = array_map(static fn (string $id): ?array => $byId[$id] ?? null, $ids);
+        foreach ($codes as $code) {
+            $found[$code] ??= $byCode[mb_strtoupper($code)] ?? null;
+        }
+
+        return array_filter($found, static fn (?array $article): bool => $article !== null);
     }
 
     /**

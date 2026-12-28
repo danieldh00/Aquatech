@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Mail;
 
+use App\Domains\Mail\KnowsWhenQueued;
 use App\Domains\Purchasing\PurchaseOrder;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -10,6 +11,8 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * A purchase order to the supplier with the PDF attached (Melding: TAK-0022, ADR 0128). Queued (ADR 0019); the PDF is
@@ -18,7 +21,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use KnowsWhenQueued, Queueable;
 
     public int $tries = 5;
 
@@ -28,8 +31,9 @@ final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, Sho
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
-    public function __construct(public readonly string $orderId, public readonly string $mailSubject, public readonly string $text)
+    public function __construct(public readonly string $orderId, public readonly string $mailSubject, public readonly string $text, public readonly ?int $sentBefore = null, public readonly ?string $sentToBefore = null)
     {
+        $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
     }
 
@@ -58,5 +62,14 @@ final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, Sho
         $pdf = app(PurchaseOrderPdf::class);
 
         return [Attachment::fromData(fn (): string => $pdf->render($order), $pdf->fileName($order))->withMime('application/pdf')];
+    }
+
+    /** The queue gave up: the order goes back to the mail before this one, if any, and says why. */
+    public function failed(?Throwable $error): void
+    {
+        $order = PurchaseOrder::query()->select(['id', 'mail_sent_at', 'mail_sent_to'])->find($this->orderId);
+        if ($order !== null && ! $this->mailedAgainSince($order->mail_sent_at)) {
+            PurchaseOrder::query()->whereKey($order->id)->update(['mail_sent_at' => self::moment($this->sentBefore ?? null), 'mail_sent_to' => $this->sentToBefore ?? $order->mail_sent_to, 'mail_error' => 'De mail naar '.Str::limit((string) $order->mail_sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de bestelling opnieuw.']);
+        }
     }
 }

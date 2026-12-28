@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Monitoring;
 
+use App\Domains\Backups\RestoreTest;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Monitoring\MonitorIncident;
@@ -285,6 +286,101 @@ final class MonitoringTest extends TestCase
         $this->assertSame(0, MonitorIncident::query()->whereIn('check_key', ['schijf', 'fysieke-back-up'])->whereNull('resolved_at')->count(), 'enough room and a good backup close both');
         array_map('unlink', glob($status.'/*') ?: []);
         rmdir($status);
+    }
+
+    public function test_a_stopped_backup_task_and_an_overdue_full_backup_are_reported(): void
+    {
+        $status = $this->statusDirectory();
+        $write = static function (string $checkedAt, string $fullAt, int $freeMb = 60000) use ($status): void {
+            file_put_contents($status.'/back-ups.json', json_encode([
+                'chains' => [['id' => '20261205-020000', 'backups' => [['id' => '20261205-020000/20261205-020000-volledig', 'made_at' => $fullAt, 'size' => 9000]]]],
+                'last' => ['state' => 'geslaagd', 'message' => 'Gemaakt.', 'kind' => 'incrementeel', 'seconds' => 3, 'at' => $checkedAt],
+                'space' => ['free_mb' => $freeMb, 'total_mb' => 100000, 'next_full_mb' => 6000, 'next_incremental_mb' => 600],
+                'summarize_wal' => true, 'checked_at' => $checkedAt,
+            ]));
+        };
+
+        // The task stopped in September; its last run was good and the disk looked full then.
+        $write('2026-09-01T09:00:00Z', '2026-09-01T01:00:00Z', 6000);
+        $incident = $this->incident('fysieke-back-up');
+        $this->assertSame('fout', $incident?->severity);
+        $this->assertStringContainsString('Servertaak 0009', $incident->message);
+        $this->assertStringNotContainsString('De server heeft 6000 MB vrij', (string) $this->incident('schijf')?->message, 'an old measurement of the disk says nothing');
+
+        $write('2026-12-12T09:50:00Z', '2026-12-01T01:00:00Z');
+        $this->assertSame('waarschuwing', $this->incident('fysieke-back-up')?->severity, 'the weekly full backup is overdue');
+
+        $write('2026-12-12T09:50:00Z', '2026-12-06T01:00:00Z');
+        $this->assertNull($this->incident('fysieke-back-up'));
+    }
+
+    public function test_an_old_base_backup_next_to_the_wal_archive_is_a_warning(): void
+    {
+        $status = $this->statusDirectory();
+        $write = static function (string $base) use ($status): void {
+            file_put_contents($status.'/wal.json', json_encode(['archive_mode' => 'on', 'newest_base' => $base, 'checked_at' => '2026-12-12T09:55:00Z', 'last_archived_at' => '2026-12-12T09:50:00Z']));
+        };
+        $write('base-20261130-020000-000000010000000000000003.tar.enc');
+        $this->assertStringContainsString('basisback-up', (string) $this->incident('wal-archief')?->message);
+        $write('base-20261206-020000-000000010000000000000009.tar.enc');
+        $this->assertNull($this->incident('wal-archief'));
+    }
+
+    public function test_a_failed_restore_test_of_the_dump_is_not_hidden_by_the_test_after_it(): void
+    {
+        $tests = app(RestoreTest::class);
+        $run = static fn (string $kind, string $state, string $at): array => ['kind' => $kind, 'state' => $state, 'started_at' => $at, 'finished_at' => $state === 'bezig' ? '' : $at, 'message' => 'De dump klopt niet met zijn .hmac.'];
+        $tests->record($run('dump', 'mislukt', '2026-12-12T04:30:00Z'));
+        $tests->record($run('keten', 'bezig', '2026-12-12T09:40:00Z'));
+        $this->assertSame('fout', $this->incident('hersteltest')?->severity);
+        $tests->record($run('keten', 'geslaagd', '2026-12-12T09:40:00Z'));
+        $incident = $this->incident('hersteltest');
+        $this->assertSame('fout', $incident?->severity);
+        $this->assertStringContainsString('nachtelijke back-up', $incident->message);
+
+        $tests->record($run('dump', 'geslaagd', '2026-12-12T09:50:00Z'));
+        $this->assertNull($this->incident('hersteltest'));
+
+        // Only one of the two still runs.
+        CarbonImmutable::setTestNow('2026-12-23 10:00:00');
+        $tests->record($run('keten', 'geslaagd', '2026-12-23T04:30:00Z'));
+        $this->assertSame('waarschuwing', $this->incident('hersteltest')?->severity);
+    }
+
+    public function test_the_end_of_the_microsoft_secret_is_announced_a_month_before(): void
+    {
+        $settings = new Settings;
+        $settings->set('mailGraphSecretUntil', '2027-02-01');
+        $this->assertNull($this->incident('mail'));
+        $settings->set('mailGraphSecretUntil', '2027-01-05');
+        $incident = $this->incident('mail');
+        $this->assertSame('waarschuwing', $incident?->severity);
+        $this->assertStringContainsString('5 jan 2027', $incident->message);
+    }
+
+    /**
+     * The open incident of a check after a new round.
+     *
+     * @phpstan-impure
+     */
+    private function incident(string $check): ?MonitorIncident
+    {
+        $this->monitor()->runRound(force: true);
+
+        return MonitorIncident::query()->where('check_key', $check)->whereNull('resolved_at')->first();
+    }
+
+    private function statusDirectory(): string
+    {
+        $status = sys_get_temp_dir().'/bewaking-status-'.bin2hex(random_bytes(4));
+        mkdir($status);
+        config(['filesystems.update_status' => $status]);
+        $this->beforeApplicationDestroyed(static function () use ($status): void {
+            array_map('unlink', glob($status.'/*') ?: []);
+            rmdir($status);
+        });
+
+        return $status;
     }
 
     public function test_a_container_restart_since_the_previous_round_is_reported_and_out_of_memory_is_an_error(): void

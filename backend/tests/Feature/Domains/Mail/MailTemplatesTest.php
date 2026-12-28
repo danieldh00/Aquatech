@@ -7,8 +7,8 @@ use App\Domains\Mail\MailTexts;
 use App\Domains\Webshop\Accounts\AccountMailText;
 use App\Domains\Webshop\Accounts\BusinessDecisionMail;
 use App\Models\User;
+use App\Support\Http\OwnThrottle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\TestCase;
 
 /** The editable mail texts: list, save, reset, preview, and that the mails use the own text. */
@@ -126,7 +126,7 @@ final class MailTemplatesTest extends TestCase
 
     public function test_every_template_previews_with_its_built_in_text_and_its_page_opens(): void
     {
-        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->withoutMiddleware(OwnThrottle::class);
         $this->actingAs(User::factory()->admin()->create());
         foreach (MailTemplateCatalog::all() as $template) {
             $answer = $this->postJson('/api/admin/mail-templates/'.$template['key'].'/preview', ['subject' => $template['subject'], 'body' => $template['body']])->assertOk();

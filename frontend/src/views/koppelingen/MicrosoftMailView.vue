@@ -36,6 +36,7 @@ const sections: SettingsSection[] = [
       { key: 'mailGraphClientId', label: 'Client-id', hint: 'Application (client) ID van de app-registratie.' },
       { key: 'mailSender', label: 'Afzender', hint: 'Het postvak waaruit de mail vertrekt, bijv. info@example.nl.' },
       { key: 'mailGraphSecret', label: 'Clientgeheim', hint: 'Wordt versleuteld bewaard. Zonder alle vier geldt de instelling van de server.' },
+      { key: 'mailGraphSecretUntil', label: 'Geheim geldig tot', date: true, hint: 'De einddatum die Microsoft Entra bij het geheim toont. Bewaking waarschuwt een maand van tevoren. Bij automatisch inrichten wordt deze ingevuld.' },
     ],
   },
 ]
@@ -66,6 +67,16 @@ const mailSourceText: Record<MailSource, string> = {
   environment: 'De mail gaat via de instelling op de server (hier is niet alles ingevuld).',
   none: 'De mail is nog niet ingesteld: er gaat geen mail uit.',
 }
+
+/** Until when the secret in use works; a warning in the last month and when the day is unknown, as mail then stops without notice. */
+const secretText = computed<{ tone: 'info' | 'warning'; text: string } | null>(() => {
+  if (mailStatus.value?.source !== 'settings') return null
+  const until = mailStatus.value.secret_until
+  if (until === null || until === undefined) return { tone: 'warning', text: 'Tot wanneer het clientgeheim geldig is, is niet bekend. Vul de einddatum hierboven in, dan waarschuwt Bewaking op tijd.' }
+  const day = new Date(`${until}T12:00:00`)
+  const text = `Het clientgeheim is geldig tot ${day.toLocaleDateString('nl-NL', { dateStyle: 'long' })}.`
+  return day.getTime() - Date.now() > 30 * 86_400_000 ? { tone: 'info', text } : { tone: 'warning', text: `${text} Richt de koppeling op tijd opnieuw in: daarna gaat er geen mail meer uit.` }
+})
 
 /** One sentence about the automatic take-over from the old app, or nothing when it did not run. */
 const importText = computed<string | null>(() => {
@@ -246,6 +257,12 @@ onBeforeUnmount(() => {
         >
           {{ importText }}
         </p>
+        <UiAlert
+          v-if="secretText"
+          :tone="secretText.tone"
+        >
+          {{ secretText.text }}
+        </UiAlert>
         <UiAlert
           v-if="mailStatus?.delivery === 'log'"
           tone="warning"

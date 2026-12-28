@@ -54,29 +54,14 @@ const clampNumber = (value, min, max, fallback = 0) => {
   return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
 };
 /**
- * Oppervlakte van een veelhoek (schoenveterformule).
- * @param {Array<{x: number, y: number}>} points De hoekpunten.
- * @returns {number} De oppervlakte (0 bij minder dan 3 punten).
- */
-function polygonArea(points) {
-  if (!Array.isArray(points) || points.length < 3) return 0;
-  let twiceArea = 0;
-  for (let i = 0; i < points.length; i++) {
-    const current = points[i], next = points[(i + 1) % points.length];
-    twiceArea += current.x * next.y - next.x * current.y;
-  }
-  return Math.abs(twiceArea) / 2;
-}
-
-/**
  * Offerteregels uit een plan (de data zoals de planner die bewaart).
  * @param {object} plan Plangegevens.
- * @param {object} lib { Catalog, Hydraulics, BOM } uit de plannerkern.
+ * @param {object} lib { Catalog, Geo, Hydraulics, BOM } uit de plannerkern.
  * @param {object} [profile] Bedrijfsprofiel in euro's: hourlyRate, markupPct, vatRate, callOutFee.
  * @returns {{lines: object[], summary: object, warnings: string[], missing: object[]}} De regels, een samenvatting van het plan, waarschuwingen en de onderdelen zonder eigen artikel.
  */
 export function fromPlan(plan, lib, profile = {}) {
-  const { Catalog, Hydraulics, BOM } = lib;
+  const { Catalog, Geo, Hydraulics, BOM } = lib;
   const planState = JSON.parse(JSON.stringify(plan || {}));
   planState.settings = { ...PLAN_DEFAULTS, ...(planState.settings || {}) };
   planState.settings.methods = { ...PLAN_DEFAULTS.methods, ...(planState.settings.methods || {}) };
@@ -108,7 +93,9 @@ export function fromPlan(plan, lib, profile = {}) {
    */
   const nextId = () => `p${++counter}`;
   const lines = rows.map((row) => ({
-    id: nextId(), section: 'materiaal', code: row.code, description: row.name, qty: row.qty, unit: row.unit,
+    id: nextId(), section: 'materiaal', code: row.code, articleId: row.articleId, ownCode: row.ownCode,
+    // a price of the built-in list is a guess, and the quote says so
+    description: row.indicative ? `${row.name} (indicatieve prijs)` : row.name, qty: row.qty, unit: row.unit,
     // Webshopprijzen zijn al verkoopprijzen: daar geen opslag op.
     price: round2(row.price * (1 + (row.shop ? 0 : markup))), vat,
   }));
@@ -162,15 +149,15 @@ export function fromPlan(plan, lib, profile = {}) {
   if (callOut > 0) lines.push({ id: nextId(), section: 'overig', code: '', description: 'Voorrijkosten', qty: 1, unit: 'post', price: callOut, vat });
 
   /**
-   * Oppervlakte van alle vlakken van een soort.
-   * @param {string} type Soort vlak, bijv. "lawn".
-   * @returns {number} De oppervlakte in m².
+   * Area of the plan in m²; what lies on a lawn does not count as lawn.
+   * @param {object[]} areas the areas to add up
+   * @returns {number} the area in m²
    */
-  const areaOfType = (type) => planState.areas.filter((area) => area.type === type).reduce((sum, area) => sum + polygonArea(area.pts), 0);
+  const surface = (areas) => round2(areas.reduce((sum, area) => sum + Geo.netArea(area, planState.areas), 0));
   const level = Catalog.levels && Catalog.levels[planState.settings.level];
   const summary = {
-    lawnM2: round2(areaOfType('lawn')),
-    totalM2: round2(planState.areas.reduce((sum, area) => sum + polygonArea(area.pts), 0)),
+    lawnM2: surface(planState.areas.filter((area) => area.type === 'lawn')),
+    totalM2: surface(planState.areas),
     sprinklers,
     zones: planState.calc ? planState.calc.zones.filter((zone) => !zone.empty).length : 0,
     level: level ? level.label : '',

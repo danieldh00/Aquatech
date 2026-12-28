@@ -71,7 +71,8 @@ all="$*"
 case "$1" in
   network|rm|cp) ;;
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1 ;;
-  logs) echo "LOG:  restored log file \"000000010000000000000004\" from archive" ;;
+  # Enough log after the hit that a reader which stops early gives docker SIGPIPE (Melding: TAK-0527).
+  logs) echo "LOG:  restored log file \"000000010000000000000004\" from archive"; seq -f 'LOG:  line %g' 20000 || exit 141 ;;
   inspect) echo true ;;
   run) case "$all" in *"artisan migrate"*) [ -z "${FAKE_MIGRATE_FAIL:-}" ] || { echo "SQLSTATE[42P01]: kapot"; exit 1; } ;; esac ;;
   exec)

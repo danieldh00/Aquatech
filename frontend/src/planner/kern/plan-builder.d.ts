@@ -22,7 +22,8 @@ export interface PlanInput {
 
 /** Assortiment, prijzen en eigen sproeiers van de organisatie. */
 export interface TenantData {
-  catalog?: { articles: Record<string, { name: string; price: number; inStock: boolean }>; assortment: string[] } | null
+  /** Keyed by the code the planner knows; `id` and `code` are of the article itself. */
+  catalog?: { articles: Record<string, { id?: string; code?: string; name: string; price: number; inStock: boolean }>; assortment: string[]; unknownCodes?: number } | null
   library?: { bodies: unknown[]; nozzles: unknown[] } | null
 }
 
@@ -70,6 +71,9 @@ export interface PlanQuoteLine {
   id: string
   section: 'materiaal' | 'arbeid' | 'overig'
   code: string
+  /** Material only: the own article and its current code. */
+  articleId?: string | null
+  ownCode?: string
   description: string
   qty: number
   unit: string

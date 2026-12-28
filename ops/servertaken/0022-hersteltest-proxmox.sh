@@ -324,7 +324,8 @@ replay_test() {
   step_done terugspelen true; check "Terugspelen afgerond" true
   if [ -n "$last" ] && [[ "$last" =~ ^wal-[0-9A-F]{24}\.gz\.enc$ ]]; then
     last="${last#wal-}"; last="${last%.gz.enc}"
-    if docker logs "$DB" 2>&1 | grep -q "restored log file \"$last\""; then check "Laatste WAL-bestand teruggespeeld" true; else check "Laatste WAL-bestand teruggespeeld" false; rc=1; fi
+    # `grep -c` reads the log to the end; with `grep -q` docker can get SIGPIPE, which pipefail reports as "not found".
+    if docker logs "$DB" 2>&1 | grep -c "restored log file \"$last\"" >/dev/null; then check "Laatste WAL-bestand teruggespeeld" true; else check "Laatste WAL-bestand teruggespeeld" false; rc=1; fi
   fi
   count_backup
   check "Tabellen aanwezig ($TABLES_BACKUP)" "$( (( TABLES_BACKUP > 0 )) && echo true || echo false)"

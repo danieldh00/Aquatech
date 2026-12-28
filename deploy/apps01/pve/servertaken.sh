@@ -323,6 +323,7 @@ HOST_TASK_IDS=(
   041-servertaken-zelfde-commit
   042-kaartdienst-toestaan
   043-back-ups-en-bewaking-herstellen
+  044-updates-zonder-wachttijd
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -682,6 +683,13 @@ hosttask_043_back_ups_en_bewaking_herstellen() {
   done
   APP_DIR="$APP_DIR" bash "$APP_DIR/wal-backup.sh" status || return 1
   OLD_APP_DIR="$APP_DIR" bash "$repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --timer
+}
+
+# Task 044 (Melding: TAK-0527): compose.yaml stops the page renderer and the queue at once at an update instead of after two
+# minutes, 0002/0006 keep a working previous version after an update that was cut off, and 0009 reads long container logs
+# right. Puts hub-prod on the fixed commit and restarts the stack once with it: the same steps as task 036.
+hosttask_044_updates_zonder_wachttijd() {
+  hosttask_036_queue_meer_geheugen
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

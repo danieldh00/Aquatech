@@ -68,7 +68,8 @@ const options = computed(() => {
     ...answer.chains.flatMap((chain) =>
       [...chain.backups].reverse().map((backup) => ({ value: `keten|${backup.id}`, label: `Schema: ${moment(backup.made_at)} (${backup.kind}, ${fileSize(backup.size)})` })),
     ),
-    ...(showAllServer.value ? answer.server : answer.server.slice(0, RECENT_SERVER)).map((backup) => ({ value: `server|${backup.name}`, label: `Nachtelijke back-up: ${moment(backup.made_at)} (${fileSize(backup.size)})` })),
+    // A chosen backup stays in the list when the older ones are hidden again: what goes back is always what the screen shows.
+    ...answer.server.filter((backup, index) => showAllServer.value || index < RECENT_SERVER || choice.value === `server|${backup.name}`).map((backup) => ({ value: `server|${backup.name}`, label: `Nachtelijke back-up: ${moment(backup.made_at)} (${fileSize(backup.size)})` })),
     ...answer.uploads.map((upload) => ({ value: `bestand|${upload.name}`, label: `Geüpload: ${upload.label || upload.name} (${fileSize(upload.size)})` })),
   ]
 })
@@ -78,6 +79,9 @@ const chosen = computed<SourceChoice | null>(() => {
   const name = rest.join('|')
   return source !== undefined && name !== '' && ['server', 'bestand', 'keten'].includes(source) ? { source: source as SourceKind, name } : null
 })
+
+/** The chosen backup as the list names it (kind, date and size), for the dialogs. */
+const chosenLabel = computed(() => options.value.find((option) => option.value === choice.value)?.label ?? chosen.value?.name ?? '')
 
 const restore = computed(() => sources.value?.restore ?? null)
 const busyHost = computed(() => sources.value?.pending != null || restore.value?.state === 'bezig' || sources.value?.drive.fetch?.state === 'bezig')
@@ -443,6 +447,9 @@ function stepKey(row: { name: string }): string {
         novalidate
         @submit.prevent="confirm"
       >
+        <p class="chosen">
+          Gekozen back-up: <strong>{{ chosenLabel }}</strong>
+        </p>
         <UiAlert
           v-if="dialog === 'volledig'"
           tone="warning"
@@ -514,6 +521,11 @@ function stepKey(row: { name: string }): string {
 <style scoped>
 .muted {
   color: var(--color-text-muted);
+}
+
+.chosen {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
 }
 
 .sub {

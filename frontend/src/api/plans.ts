@@ -46,6 +46,8 @@ export const planRowSchema = z.object({
   address: z.string(),
   createdAt: z.nullable(z.string()),
   updatedAt: z.nullable(z.string()),
+  /** Goes up with every change of the drawing. */
+  revision: z.int(),
   owner: z.nullable(z.object({ id: z.guid(), displayName: z.string() })),
   review: reviewSchema,
   summary: summarySchema,
@@ -115,9 +117,10 @@ export function fetchPlan(id: string, client: ApiClient = api): Promise<z.infer<
   return client.request(`/api/plans/${encodeURIComponent(id)}`, { schema: detailSchema })
 }
 
-export async function reviewPlan(id: string, approve: boolean, client: ApiClient = api): Promise<PlanReview> {
-  return (await client.request(`/api/plans/${encodeURIComponent(id)}/review`, {
-    method: 'POST', body: { action: approve ? 'approve' : 'reopen' }, schema: reviewAnswerSchema,
+/** Approves the plan or takes the approval back; the server refuses when the plan changed after `revision` (409 plan_changed). */
+export async function reviewPlan(plan: Pick<PlanRow, 'id' | 'revision'>, approve: boolean, client: ApiClient = api): Promise<PlanReview> {
+  return (await client.request(`/api/plans/${encodeURIComponent(plan.id)}/review`, {
+    method: 'POST', body: { action: approve ? 'approve' : 'reopen', revision: plan.revision }, schema: reviewAnswerSchema,
   })).review
 }
 

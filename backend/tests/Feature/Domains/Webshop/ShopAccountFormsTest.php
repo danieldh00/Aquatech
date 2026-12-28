@@ -139,7 +139,7 @@ final class ShopAccountFormsTest extends TestCase
         $this->signedUp();
         $response = $this->send('/inloggen/', self::form(['login' => ' jan@tuin.example ', 'password' => self::PASSWORD]))->assertStatus(303)->assertHeader('Location', '../account/');
         $this->assertMatchesRegularExpression('/^aquatech_shopsessie=sps_\w+;.*httponly; samesite=lax$/i', (string) $response->headers->get('Set-Cookie'));
-        $this->send('/inloggen/', self::form(['login' => 'jan@tuin.example', 'password' => self::PASSWORD, 'volgende' => 'planner']))->assertHeader('Location', '../app/beregening/');
+        $this->send('/inloggen/', self::form(['login' => 'jan@tuin.example', 'password' => self::PASSWORD, 'volgende' => 'planner']))->assertHeader('Location', '../app/beregening/?tekenen');
         $this->send('/inloggen/', self::form(['login' => 'jan@tuin.example', 'password' => self::PASSWORD, 'volgende' => 'afrekenen']))->assertHeader('Location', '../afrekenen/');
         $this->send('/inloggen/', self::form(['login' => 'jan@tuin.example', 'password' => self::PASSWORD, 'volgende' => 'elders']))->assertHeader('Location', '../account/');
 
