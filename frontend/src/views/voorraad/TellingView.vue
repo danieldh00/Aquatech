@@ -398,6 +398,9 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
           caption="Telregels"
           :empty="loading ? 'Regels laden…' : 'Geen regels gevonden.'"
         >
+          <template #cell-name="{ row }">
+            <span class="name">{{ row.name }}</span>
+          </template>
           <template #cell-location="{ row }">
             {{ row.location === '' ? '–' : row.location }}
           </template>
@@ -419,7 +422,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
               <span
                 v-for="goods in row.off_shelf"
                 :key="goods.id"
-                class="source"
+                class="sub"
               >{{ goods.type === 'job' ? 'Werkorder' : 'Order' }} {{ goods.number }}: {{ formatQuantity(goods.quantity) }}</span>
             </template>
             <span v-else>–</span>
@@ -610,10 +613,11 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
   color: var(--color-text-muted);
 }
 
-.source {
+/* A long description wraps, so every column fits next to the off-shelf one. */
+.name {
   display: block;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small, 0.8125rem);
+  min-width: 12rem;
+  white-space: normal;
 }
 
 .row-actions {
