@@ -11,6 +11,7 @@ use App\Domains\Backups\Jobs\FetchDriveBackupJob;
 use App\Domains\Backups\RecordRestore;
 use App\Domains\Monitoring\MonitoringChecks;
 use App\Domains\Monitoring\MonitoringSettings;
+use App\Domains\Quotes\Quote;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
@@ -717,6 +718,87 @@ final class BackupRestoreTest extends TestCase
         $this->getJson('/api/admin/backups/records/offertes/'.$quote)->assertOk()->assertJsonPath('record.children.1', ['label' => 'betaalmomenten', 'backup' => 2, 'current' => 0]);
         $this->postJson('/api/admin/backups/records/offertes/'.$quote, ['password' => 'password'])->assertOk()->assertJsonPath('created', true);
         $this->assertSame([3000, 7000], DB::table('quote_instalments')->where('quote_id', $quote)->whereNull('invoice_id')->orderBy('position')->pluck('pct_bp')->all());
+    }
+
+    public function test_an_answered_quote_in_the_bin_comes_back_as_it_was(): void
+    {
+        $quote = $this->acceptedQuote();
+        $this->openSource(['quotes', 'quote_lines', 'quote_instalments']);
+        $this->copyToSource(['quotes', 'quote_lines']);
+        DB::table('hub_herstelbron.quotes')->update(['title' => 'Oud', 'acceptance' => null]);
+        $this->actingAs(User::factory()->admin()->create());
+        $path = '/api/admin/backups/records/offertes/'.$quote;
+        // In the app: locked, as before.
+        $this->postJson($path, ['password' => 'password'])->assertStatus(409);
+
+        DB::table('quotes')->where('id', $quote)->update(['deleted_at' => now()]);
+        $this->getJson('/api/admin/backups/records/offertes?q=OF-1')->assertOk()->assertJsonPath('records.0.live', false);
+        $this->getJson($path)->assertOk()->assertJsonPath('record.live', false)->assertJsonPath('record.locked', '')
+            ->assertJsonPath('record.children', [])->assertJsonCount(1, 'record.fields')->assertJsonPath('record.fields.0.field', 'deleted_at');
+        $this->postJson($path, ['password' => 'password'])->assertOk()->assertJsonPath('created', false);
+
+        $row = DB::table('quotes')->where('id', $quote)->first();
+        $this->assertNotNull($row);
+        $this->assertNull($row->deleted_at);
+        $this->assertSame('Tuin', $row->title);
+        $this->assertStringContainsString('Jansen', (string) json_encode($row->acceptance));
+        $this->assertSame(1, DB::table('quote_lines')->where('quote_id', $quote)->count());
+    }
+
+    public function test_an_accepted_quote_removed_for_good_comes_back_with_the_acceptance_but_without_its_link(): void
+    {
+        $quote = $this->acceptedQuote();
+        $this->openSource(['quotes', 'quote_lines', 'quote_instalments']);
+        $this->copyToSource(['quotes', 'quote_lines']);
+        DB::table('quote_lines')->where('quote_id', $quote)->delete();
+        DB::table('quotes')->where('id', $quote)->delete();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/records/offertes/'.$quote, ['password' => 'password'])->assertOk()->assertJsonPath('created', true);
+        $restored = Quote::query()->findOrFail($quote);
+        $this->assertSame('Jansen', $restored->acceptance['name'] ?? null);
+        $this->assertNotNull($restored->responded_at);
+        $this->assertTrue($restored->isLocked());
+        $this->assertNull($restored->share_hash);
+    }
+
+    public function test_an_erased_customer_never_comes_back(): void
+    {
+        $base = ['tenant_id' => app(Tenancy::class)->id(), 'created_at' => now(), 'updated_at' => now()];
+        $customer = (string) Str::uuid();
+        DB::table('customers')->insert([...$base, 'id' => $customer, 'name' => 'Jansen', 'email' => 'jansen@example.test']);
+        $quote = $this->acceptedQuote($customer);
+        DB::table('quotes')->update(['acceptance' => null, 'responded_at' => null]);
+        $workOrder = (string) Str::uuid();
+        DB::table('work_orders')->insert([...$base, 'id' => $workOrder, 'number' => 'WO-1', 'title' => 'Aanleg Jansen', 'customer_id' => $customer, 'customer' => '{}', 'customer_name' => 'Jansen', 'data' => '{}']);
+        $this->openSource(['customers', 'quotes', 'quote_lines', 'quote_instalments', 'work_orders']);
+        $this->copyToSource(['customers', 'quotes', 'quote_lines', 'work_orders']);
+        DB::table('customers')->update(['name' => 'Verwijderde persoon', 'email' => null, 'anonymized_at' => now()]);
+        DB::table('quotes')->update(['customer_name' => 'Verwijderde persoon']);
+        // Removed for good since: the customer is then only known from the backup.
+        DB::table('work_orders')->delete();
+
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (['klanten' => $customer, 'offertes' => $quote, 'werkorders' => $workOrder] as $kind => $id) {
+            $this->getJson("/api/admin/backups/records/{$kind}?q=jansen")->assertOk()->assertJsonCount(0, 'records');
+            $this->getJson("/api/admin/backups/records/{$kind}/{$id}")->assertOk()->assertJsonPath('record.locked', fn (string $reason): bool => str_contains($reason, 'gewist'));
+            $this->postJson("/api/admin/backups/records/{$kind}/{$id}", ['password' => 'password'])->assertStatus(409)->assertJsonPath('code', 'locked');
+        }
+        $this->assertSame('Verwijderde persoon', DB::table('customers')->where('id', $customer)->value('name'));
+        $this->assertSame('Verwijderde persoon', DB::table('quotes')->where('id', $quote)->value('customer_name'));
+        $this->assertSame(0, DB::table('work_orders')->count());
+    }
+
+    /** An accepted quote with one line and a link; returns its id. */
+    private function acceptedQuote(?string $customer = null): string
+    {
+        $base = ['tenant_id' => app(Tenancy::class)->id(), 'created_at' => now(), 'updated_at' => now()];
+        $quote = (string) Str::uuid();
+        DB::table('quotes')->insert([...$base, 'id' => $quote, 'customer_id' => $customer, 'number' => 'OF-1', 'status' => 'akkoord', 'title' => 'Tuin', 'customer' => '{}', 'customer_name' => 'Jansen', 'vat_breakdown' => '[]',
+            'quote_date' => '2026-12-01', 'valid_until' => '2026-12-31', 'acceptance' => '{"answer":"akkoord","name":"Jansen"}', 'responded_at' => now(), 'share_hash' => str_repeat('a', 64)]);
+        DB::table('quote_lines')->insert(['tenant_id' => $base['tenant_id'], 'id' => (string) Str::uuid(), 'quote_id' => $quote, 'line_key' => 'r1', 'position' => 1, 'quantity_hundredths' => 100, 'unit_price_cents' => 100, 'amount_cents' => 100, 'vat_rate' => 21, 'description' => 'Sproeier']);
+
+        return $quote;
     }
 
     public function test_what_the_archive_removes_comes_back_or_is_a_known_exception(): void

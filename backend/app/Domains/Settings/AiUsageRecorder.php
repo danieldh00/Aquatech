@@ -2,6 +2,7 @@
 
 namespace App\Domains\Settings;
 
+use App\Domains\Logboek\AppLog;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -18,7 +19,7 @@ final class AiUsageRecorder
         try {
             $this->write($feature, $model, $usage, $userId);
         } catch (Throwable $error) {
-            Log::warning('AI-kosten niet vastgelegd', ['feature' => $feature, 'error' => $error->getMessage()]);
+            Log::warning('AI-kosten niet vastgelegd', ['feature' => $feature, 'error' => AppLog::describe($error)]);
         }
     }
 

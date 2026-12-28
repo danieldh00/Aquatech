@@ -40,7 +40,7 @@ final class ShopPageState
     private const string CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' https:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
     /** The pages a personal link from a mail opens: new password, confirm address, confirm new address (also below /test/). */
-    private const string SECRET_LINK_PAGES = '#^/+(test/+)?(wachtwoord-herstellen|e-mail-bevestigen|account/+profiel/+e-mail)/*$#i';
+    private const string SECRET_LINK_PAGES = '#^/+(test/+)?(wachtwoord-herstellen|e-mail-bevestigen|account/+profiel/+e-mail|account/+seizoensherinneringen)/*$#i';
 
     public function __construct(
         private readonly ShopProfile $profile,

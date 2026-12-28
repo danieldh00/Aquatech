@@ -16,6 +16,7 @@ final class QueuedMailEncryptionTest extends TestCase
         'News/NewsMail.php' => 'internal news to colleagues',
         'Mail/TestMail.php' => 'fixed test text to the sender',
         'Mail/RenderedMail.php' => 'layout preview with sample data to the sender',
+        'Auth/WrongCodesMail.php' => 'only the time of wrong codes on the own account',
         'Auth/SecurityChangeMail.php' => 'only the kind and time of a change to the own account',
     ];
 

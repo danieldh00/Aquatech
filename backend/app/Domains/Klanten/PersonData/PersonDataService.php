@@ -51,6 +51,23 @@ final class PersonDataService
     }
 
     /**
+     * What to know before erasing, from every source that has something to say; it does not stop the erasure.
+     *
+     * @return list<string>
+     */
+    public function warnings(Customer $customer): array
+    {
+        $warnings = [];
+        foreach ($this->sources() as $source) {
+            if ($source instanceof PersonDataWarnings) {
+                array_push($warnings, ...$source->warnings($customer));
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
      * Erases the person in one transaction: everything or nothing.
      *
      * @return array<string, int> counts per kind (`kept_...` = kept because of the retention duty)

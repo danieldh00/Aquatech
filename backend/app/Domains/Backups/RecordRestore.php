@@ -18,13 +18,16 @@ use Illuminate\Support\Facades\DB;
  * transaction: the main row and, for kinds with lines, the lines are replaced as a whole. A line table with a `parent`
  * hangs below another line table (`key` points at that one) and comes after it in the list. A column in `optional` points
  * at a table that is not restored: it comes back empty when that record no longer exists. `emptied` marks lines that also go
- * when the backup is older than their table: the record had none then, and they would change the restored row.
+ * when the backup is older than their table: the record had none then, and they would change the restored row. `never` stays as
+ * it is on a live record; `never_new` is left out of a record that no longer exists at all. A live record under `undelete` only
+ * gets out of the bin: what it holds is newer or more certain than the backup. `customer` is the column of the customer: a person
+ * erased under the AVG never comes back (Melding: TAK-0531).
  *
  * Only the kinds in ENTITIES can come back; never invoices (bookkeeping), users, passwords, 2FA or tokens. Every query
  * filters on the own organisation. Table and column names come only from the register and from the catalogue of the
  * database, never from the request.
  *
- * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, children: list<array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}>, lock: string|null, lock_message: string}
+ * @phpstan-type Entity array{label: string, table: string, search: list<string>, title: string, subtitle: string, never: list<string>, never_new: list<string>, children: list<array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}>, customer: string|null, lock: string|null, lock_message: string, undelete: string|null}
  * @phpstan-type Child array{table: string, key: string, label: string, parent?: string, optional?: array<string, string>, emptied?: bool}
  * @phpstan-type Field array{field: string, backup: string, current: string}
  */
@@ -36,6 +39,8 @@ final class RecordRestore
     /** Columns that never come back over a live record (identity, organisation, timestamps of the row itself). */
     private const array NEVER = ['id', 'tenant_id', 'created_at', 'updated_at'];
 
+    private const string ERASED = 'Deze klant is gewist op grond van de AVG. Zijn gegevens komen niet terug uit een back-up.';
+
     private const int MAX_RESULTS = 25;
 
     private const int MAX_SHOWN = 300;
@@ -44,35 +49,41 @@ final class RecordRestore
     public const array ENTITIES = [
         'klanten' => [
             'label' => 'Klant', 'table' => 'customers', 'search' => ['name', 'company_name', 'email'], 'title' => 'name', 'subtitle' => 'email',
-            'never' => ['user_id'], 'children' => [], 'lock' => null, 'lock_message' => '',
+            'never' => ['user_id'], 'never_new' => ['user_id'], 'children' => [], 'customer' => 'id', 'lock' => null, 'lock_message' => '', 'undelete' => null,
         ],
         'artikelen' => [
             'label' => 'Artikel', 'table' => 'articles', 'search' => ['code', 'name', 'ean'], 'title' => 'name', 'subtitle' => 'code',
-            'never' => [], 'children' => [
+            'never' => [], 'never_new' => [], 'children' => [
                 ['table' => 'article_aliases', 'key' => 'article_id', 'label' => 'oude nummers'],
                 ['table' => 'article_suppliers', 'key' => 'article_id', 'label' => 'leveranciers'],
                 ['table' => 'article_supplier_packs', 'key' => 'article_supplier_id', 'label' => 'inkoopverpakkingen', 'parent' => 'article_suppliers'],
                 ['table' => 'article_packagings', 'key' => 'article_id', 'label' => 'verpakkingen'],
                 ['table' => 'article_components', 'key' => 'article_id', 'label' => 'onderdelen', 'emptied' => true],
-            ], 'lock' => null, 'lock_message' => '',
+            ], 'customer' => null, 'lock' => null, 'lock_message' => '', 'undelete' => null,
         ],
         'leveranciers' => [
             'label' => 'Leverancier', 'table' => 'suppliers', 'search' => ['name', 'code', 'email'], 'title' => 'name', 'subtitle' => 'city',
-            'never' => [], 'children' => [['table' => 'supplier_contacts', 'key' => 'supplier_id', 'label' => 'contactpersonen']], 'lock' => null, 'lock_message' => '',
+            'never' => [], 'never_new' => [], 'children' => [['table' => 'supplier_contacts', 'key' => 'supplier_id', 'label' => 'contactpersonen']], 'customer' => null, 'lock' => null, 'lock_message' => '', 'undelete' => null,
         ],
         'offertes' => [
             'label' => 'Offerte', 'table' => 'quotes', 'search' => ['number', 'title', 'customer_name'], 'title' => 'number', 'subtitle' => 'customer_name',
             'never' => ['share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'acceptance', 'responded_at'],
+            // The acceptance is the proof of the agreement, so a quote that is gone comes back with it.
+            'never_new' => ['share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count'],
             'children' => [
                 ['table' => 'quote_lines', 'key' => 'quote_id', 'label' => 'regels'],
                 ['table' => 'quote_instalments', 'key' => 'quote_id', 'label' => 'betaalmomenten', 'optional' => ['invoice_id' => 'invoices']],
             ],
-            'lock' => 'acceptance IS NOT NULL', 'lock_message' => 'Deze offerte is door de klant beantwoord; het akkoord blijft vastliggen en wordt niet overschreven.',
+            'customer' => 'customer_id',
+            'lock' => 'acceptance IS NOT NULL AND deleted_at IS NULL', 'lock_message' => 'Deze offerte is door de klant beantwoord; het akkoord blijft vastliggen en wordt niet overschreven.',
+            'undelete' => 'acceptance IS NOT NULL AND deleted_at IS NOT NULL',
         ],
         'werkorders' => [
             'label' => 'Werkorder', 'table' => 'work_orders', 'search' => ['number', 'title', 'customer_name'], 'title' => 'number', 'subtitle' => 'customer_name',
             // The customer's link and answer stay as they are: a revoked link must not work again (ADR 0156).
-            'never' => ['share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment'], 'children' => [], 'lock' => null, 'lock_message' => '',
+            'never' => ['share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment'],
+            'never_new' => ['share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment'],
+            'children' => [], 'customer' => 'customer_id', 'lock' => null, 'lock_message' => '', 'undelete' => null,
         ],
     ];
 
@@ -110,11 +121,17 @@ final class RecordRestore
             }
             $where .= ' AND ('.implode(' OR ', $parts).')';
         }
+        if ($entity['customer'] !== null) {
+            $where .= ' AND NOT EXISTS (SELECT 1 FROM '.self::name($this->liveSchema()).'.customers erased
+                WHERE erased.tenant_id = source.tenant_id AND erased.id = source.'.self::name($entity['customer']).' AND erased.anonymized_at IS NOT NULL)';
+        }
+        // A record in the bin is not in the app any more either.
+        $there = $this->hasBin($entity) ? ' AND live.deleted_at IS NULL' : '';
         $title = 'source.'.self::name($entity['title']);
         $subtitle = 'source.'.self::name($entity['subtitle']);
         $rows = DB::select(
             "SELECT source.id::text AS id, COALESCE({$title}::text, '') AS title, COALESCE({$subtitle}::text, '') AS subtitle,
-                    EXISTS (SELECT 1 FROM {$live} live WHERE live.tenant_id = source.tenant_id AND live.id = source.id) AS live
+                    EXISTS (SELECT 1 FROM {$live} live WHERE live.tenant_id = source.tenant_id AND live.id = source.id{$there}) AS live
              FROM {$source} source WHERE {$where} ORDER BY {$title} LIMIT ".self::MAX_RESULTS,
             $bindings,
         );
@@ -146,8 +163,9 @@ final class RecordRestore
             return null;
         }
         $current = $this->row($this->liveSchema(), $entity['table'], $id);
+        $undelete = $this->matches($entity, $entity['undelete'], $id);
         $fields = [];
-        foreach ($this->columns($entity) as $column) {
+        foreach ($undelete ? ['deleted_at'] : $this->columns($entity, $current === null) as $column) {
             $old = self::shown($backup[$column] ?? null);
             $now = $current === null ? '' : self::shown($current[$column] ?? null);
             if ($current === null || $old !== $now) {
@@ -155,21 +173,21 @@ final class RecordRestore
             }
         }
         $children = [];
-        foreach ($this->children($entity) as $child) {
+        foreach ($undelete ? [] : $this->children($entity) as $child) {
             $children[] = ['label' => $child['label'], 'backup' => $this->childCount(self::SOURCE_SCHEMA, $entity, $child, $id), 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
         }
 
-        foreach ($this->emptied($entity) as $child) {
+        foreach ($undelete ? [] : $this->emptied($entity) as $child) {
             $children[] = ['label' => $child['label'], 'backup' => 0, 'current' => $this->childCount($this->liveSchema(), $entity, $child, $id)];
         }
 
         return [
             'id' => $id,
             'title' => self::shown($backup[$entity['title']] ?? ''),
-            'live' => $current !== null,
+            'live' => $current !== null && ($current['deleted_at'] ?? null) === null,
             'fields' => $fields,
             'children' => $children,
-            'locked' => $this->locked($entity, $id) ? $entity['lock_message'] : '',
+            'locked' => $this->refusal($entity, $id) ?? '',
         ];
     }
 
@@ -185,13 +203,14 @@ final class RecordRestore
         if ($this->row(self::SOURCE_SCHEMA, $entity['table'], $id) === null) {
             return ['error' => 'not_found', 'message' => 'Dit record staat niet in de back-up.'];
         }
-        if ($this->locked($entity, $id)) {
-            return ['error' => 'locked', 'message' => $entity['lock_message']];
+        $refusal = $this->refusal($entity, $id);
+        if ($refusal !== null) {
+            return ['error' => 'locked', 'message' => $refusal];
         }
         $tenant = $this->tenancy->id();
         $created = false;
         try {
-            $locked = DB::transaction(function () use ($kind, $entity, $live, $id, $tenant, &$created): bool {
+            $refusal = DB::transaction(function () use ($kind, $entity, $live, $id, $tenant, &$created): ?string {
                 $target = self::name($live).'.'.self::name($entity['table']);
                 $source = self::name(self::SOURCE_SCHEMA).'.'.self::name($entity['table']);
                 if ($kind === 'artikelen') {
@@ -199,9 +218,15 @@ final class RecordRestore
                     $this->compositions->lock();
                 }
                 $exists = DB::selectOne("SELECT 1 AS present FROM {$target} WHERE tenant_id = ? AND id = ? FOR UPDATE", [$tenant, $id]) !== null;
-                // The customer can answer between the check above and the row lock.
-                if ($exists && $this->locked($entity, $id)) {
-                    return true;
+                // The customer can answer, or be erased, between the check above and the row lock.
+                $refusal = $this->refusal($entity, $id, lock: true);
+                if ($refusal !== null) {
+                    return $refusal;
+                }
+                if ($exists && $this->matches($entity, $entity['undelete'], $id)) {
+                    DB::update("UPDATE {$target} SET deleted_at = NULL, updated_at = now() WHERE tenant_id = ? AND id = ?", [$tenant, $id]);
+
+                    return null;
                 }
                 $children = $this->children($entity);
                 $kept = $this->keptBelow($entity, $children, $id);
@@ -217,7 +242,7 @@ final class RecordRestore
                     $touch = in_array('updated_at', $this->tableColumns($live, $entity['table']), true) ? ', updated_at = now()' : '';
                     DB::update("UPDATE {$target} SET ({$list}) = (SELECT {$select} FROM {$source} source WHERE source.tenant_id = ? AND source.id = ?){$touch} WHERE tenant_id = ? AND id = ?", [$tenant, $id, $tenant, $id]);
                 } else {
-                    $columns = array_values(array_diff($this->shared($entity['table']), $entity['never']));
+                    $columns = array_values(array_diff($this->shared($entity['table']), $entity['never_new']));
                     $list = implode(', ', array_map(self::name(...), $columns));
                     DB::insert("INSERT INTO {$target} ({$list}) SELECT {$list} FROM {$source} WHERE tenant_id = ? AND id = ?", [$tenant, $id]);
                     $created = true;
@@ -240,7 +265,7 @@ final class RecordRestore
                     $this->checkComposition($id);
                 }
 
-                return false;
+                return null;
             });
         } catch (RecordConflict $conflict) {
             return ['error' => 'conflict', 'message' => 'Terugzetten lukte niet: '.$conflict->getMessage()];
@@ -250,8 +275,8 @@ final class RecordRestore
             return ['error' => 'conflict', 'message' => 'Terugzetten lukte niet: het record verwijst naar iets dat niet meer bestaat of botst met een ander record (bijvoorbeeld een nummer of code die nu door iets anders wordt gebruikt).'];
         }
 
-        if ($locked) {
-            return ['error' => 'locked', 'message' => $entity['lock_message']];
+        if ($refusal !== null) {
+            return ['error' => 'locked', 'message' => $refusal];
         }
 
         return ['restored' => true, 'created' => $created];
@@ -350,14 +375,14 @@ final class RecordRestore
     }
 
     /**
-     * The columns that come back over a live record: in both schemas, minus identity and the entity's protected ones.
+     * The columns that come back over a live record, or in a new one: in both schemas, minus identity and the entity's protected ones.
      *
      * @param  Entity  $entity
      * @return list<string>
      */
-    private function columns(array $entity): array
+    private function columns(array $entity, bool $new = false): array
     {
-        return array_values(array_diff($this->shared($entity['table']), self::NEVER, $entity['never']));
+        return array_values(array_diff($this->shared($entity['table']), self::NEVER, $entity[$new ? 'never_new' : 'never']));
     }
 
     /**
@@ -444,17 +469,48 @@ final class RecordRestore
     }
 
     /**
-     * Whether the live record is locked against restoring (an answered quote).
+     * Why this record may not come back, or null: its customer was erased, or the live record is locked (an answered quote).
+     * With `$lock` the row of the customer stays locked until the end of the transaction, so nobody is erased meanwhile.
      *
      * @param  Entity  $entity
      */
-    private function locked(array $entity, string $id): bool
+    private function refusal(array $entity, string $id, bool $lock = false): ?string
     {
-        if ($entity['lock'] === null) {
-            return false;
+        if ($entity['customer'] !== null) {
+            $live = self::name($this->liveSchema());
+            $table = self::name($entity['table']);
+            $column = self::name($entity['customer']);
+            $customers = self::plain(DB::select("SELECT customer.anonymized_at IS NOT NULL AS erased FROM {$live}.customers customer
+                WHERE customer.tenant_id = ? AND (customer.id IN (SELECT {$column} FROM ".self::name(self::SOURCE_SCHEMA).".{$table} WHERE tenant_id = ? AND id = ?)
+                    OR customer.id IN (SELECT {$column} FROM {$live}.{$table} WHERE tenant_id = ? AND id = ?))".($lock ? ' FOR SHARE OF customer' : ''),
+                [$this->tenancy->id(), $this->tenancy->id(), $id, $this->tenancy->id(), $id]));
+            if (in_array(true, array_column($customers, 'erased'), true)) {
+                return self::ERASED;
+            }
         }
 
-        return DB::selectOne('SELECT 1 AS present FROM '.self::name($this->liveSchema()).'.'.self::name($entity['table']).' WHERE tenant_id = ? AND id = ? AND ('.$entity['lock'].')', [$this->tenancy->id(), $id]) !== null;
+        return $this->matches($entity, $entity['lock'], $id) ? $entity['lock_message'] : null;
+    }
+
+    /**
+     * Whether the live record meets a condition of the register.
+     *
+     * @param  Entity  $entity
+     */
+    private function matches(array $entity, ?string $condition, string $id): bool
+    {
+        return $condition !== null
+            && DB::selectOne('SELECT 1 AS present FROM '.self::name($this->liveSchema()).'.'.self::name($entity['table']).' WHERE tenant_id = ? AND id = ? AND ('.$condition.')', [$this->tenancy->id(), $id]) !== null;
+    }
+
+    /**
+     * Whether deleted records of this kind stay in the table for a while.
+     *
+     * @param  Entity  $entity
+     */
+    private function hasBin(array $entity): bool
+    {
+        return in_array('deleted_at', $this->tableColumns($this->liveSchema(), $entity['table']), true);
     }
 
     private function liveSchema(): string

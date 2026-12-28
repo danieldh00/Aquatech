@@ -63,7 +63,8 @@ describe('a mobile app that stays open', () => {
       subscription.unsubscribe.mockClear()
       vi.stubGlobal('PushManager', () => undefined)
       vi.stubGlobal('Notification', { permission: 'granted' })
-      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(current), subscribe } }) } })
+      const worker = Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(current), subscribe } })
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: worker, getRegistration: () => worker } })
     })
 
     afterEach(() => { Reflect.deleteProperty(navigator, 'serviceWorker') })

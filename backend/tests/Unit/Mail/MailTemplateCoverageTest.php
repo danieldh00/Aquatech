@@ -39,6 +39,7 @@ final class MailTemplateCoverageTest extends TestCase
         'SupplierTrackingMail' => 'text built in code',
         'TestMail' => 'test mail of the mail connection',
         'TransportOrderMail' => 'text built in code (supplier order)',
+        'WrongCodesMail' => 'security notice, fixed text',
     ];
 
     public function test_every_mail_is_editable_or_an_exception(): void

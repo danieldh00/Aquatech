@@ -188,9 +188,10 @@ function onDisable(): void {
 }
 
 // Privacy (AVG): export all personal data, or erase it for good. Erasing is for administrators and asks for the exact
-// name and the password of the administrator; the server says what blocks it (for example an open invoice).
+// name and the password of the administrator; the server says what blocks it (for example an open order).
 const privacyOpen = ref(false)
 const blockers = ref<string[]>([])
+const eraseWarnings = ref<string[]>([])
 const eraseName = ref('')
 const erasePassword = ref('')
 const privacyError = ref<string | null>(null)
@@ -218,7 +219,9 @@ async function openErase(): Promise<void> {
   privacyBusy.value = true
   privacyError.value = null
   try {
-    blockers.value = (await fetchAnonymizePreview(current.id)).blockers
+    const preview = await fetchAnonymizePreview(current.id)
+    blockers.value = preview.blockers
+    eraseWarnings.value = preview.warnings
     eraseName.value = ''
     erasePassword.value = ''
     erasing.error.value = null
@@ -627,6 +630,20 @@ async function erase(): Promise<void> {
             <UiAlert tone="warning">
               Dit kan niet ongedaan worden. Naam, contactgegevens, adres en inlog worden gewist; de klant en zijn facturen
               blijven als &quot;Verwijderde persoon&quot; bestaan. Het beveiligingslogboek blijft bewaard.
+            </UiAlert>
+            <UiAlert
+              v-if="eraseWarnings.length > 0"
+              tone="warning"
+            >
+              Let op, deze klant heeft nog openstaande facturen. Ze blijven staan met naam en adres:
+              <ul>
+                <li
+                  v-for="warning in eraseWarnings"
+                  :key="warning"
+                >
+                  {{ warning }}
+                </li>
+              </ul>
             </UiAlert>
             <UiField
               v-slot="{ id, describedBy, invalid }"

@@ -306,6 +306,11 @@ final class QuoteFromPlanTest extends TestCase
         $this->assertNotEmpty($workOrder->data['steps'] ?? []);
         $this->assertNotEmpty($workOrder->data['materials'] ?? []);
         $this->assertSame([], $made->json('result.structuredContent.nietOpDeWerkorder'));
+
+        // The same call again reserves nothing twice (Melding: TAK-0531).
+        $this->callTool($token, 'plan_omzetten', ['planId' => $planId, 'naar' => 'werkorder', 'ookMetOpenPunten' => true])->assertOk()
+            ->assertJsonPath('result.structuredContent.status', 'terugvragen')->assertJsonPath('result.structuredContent.bestaandNummer', $workOrder->number);
+        $this->assertSame(1, WorkOrder::query()->count());
     }
 
     public function test_plan_omzetten_refuses_without_consent_or_with_the_module_off(): void

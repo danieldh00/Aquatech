@@ -7,6 +7,8 @@ use App\Domains\Klanten\Customer;
 use App\Domains\ServiceRequests\Season\SeasonReminderMail;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\ServiceRequests\Season\SeasonReminderSettings;
+use App\Domains\ServiceRequests\Season\SeasonUnsubscribe;
+use App\Domains\Settings\Settings;
 use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -69,6 +71,25 @@ final class SeasonRemindersTest extends TestCase
         // After the mail window nothing goes out any more.
         DB::table('season_reminders_sent')->delete();
         $this->assertSame(['sent' => 0, 'skipped' => 0], app(SeasonReminders::class)->run(CarbonImmutable::parse('2026-04-10', 'Europe/Amsterdam')));
+    }
+
+    public function test_the_mail_points_to_pages_a_customer_can_open(): void
+    {
+        Mail::fake();
+        $this->moduleOn();
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
+        [$user] = $this->customerWithWorkOrder('Jan Tuin', 'jan@example.com');
+
+        app(SeasonReminders::class)->run();
+        Mail::assertQueued(SeasonReminderMail::class, function (SeasonReminderMail $mail) use ($user): bool {
+            $html = $mail->render();
+            $this->assertStringContainsString('href="https://shop.test/contact/"', $html);
+            $this->assertStringNotContainsStringIgnoringCase('portaal', $html);
+            $this->assertStringContainsString('Meld u af', $html);
+            $this->assertSame(SeasonUnsubscribe::url('https://shop.test/', $user->id), $mail->unsubscribeUrl);
+
+            return true;
+        });
     }
 
     public function test_nothing_goes_out_with_the_module_off(): void

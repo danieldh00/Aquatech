@@ -242,7 +242,12 @@ const newsUnread = computed(() => session.user?.news_unread ?? 0)
 
 /** Only leaves the page once the server ended the session; otherwise says so (no false sense of safety). */
 async function onSignOut(): Promise<void> {
-  const ok = await run(() => signOut())
+  const user = session.user
+  const ok = await run(async () => {
+    // The mobile app on this phone may get notifications for this user: they stop too (Melding: TAK-0531).
+    if (user) await import('@/pwa/push').then(({ pausePush }) => pausePush(user.id)).catch(() => undefined)
+    await signOut()
+  })
   if (ok) await router.replace({ name: 'login' })
 }
 </script>

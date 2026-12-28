@@ -6,6 +6,7 @@ use App\Domains\Articles\Media\ImageCleaner;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
 use App\Domains\Locations\Locations;
+use App\Domains\Logboek\AppLog;
 use App\Domains\Mail\MailAccount;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
@@ -396,7 +397,7 @@ final class ServiceRequests
         try {
             Mail::to($to)->queue(new ServiceRequestMail($subject, implode("\n\n", array_values(array_filter($paragraphs, static fn (string $text): bool => trim($text) !== '')))));
         } catch (Throwable $exception) {
-            Log::warning('Mail about a melding not queued: '.$exception->getMessage());
+            Log::warning('Mail about a melding not queued: '.AppLog::describe($exception));
         }
     }
 }

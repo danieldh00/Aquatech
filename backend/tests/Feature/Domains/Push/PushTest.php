@@ -11,10 +11,12 @@ use App\Domains\Push\PushTopic;
 use App\Domains\Push\VapidKeys;
 use App\Domains\Push\WebPushCrypto;
 use App\Domains\ServiceRequests\ServiceRequestCreated;
+use App\Domains\Team\UserAccess;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -95,6 +97,26 @@ final class PushTest extends TestCase
         $this->actingAs($second);
         $this->deleteJson('/api/push/subscriptions', ['endpoint' => self::ENDPOINT])->assertNoContent();
         $this->assertDatabaseCount('push_subscriptions', 0);
+    }
+
+    public function test_ending_the_sessions_forgets_the_phones(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->withHeaders(['Referer' => 'http://localhost/', 'Origin' => 'http://localhost']);
+        $admin = User::factory()->admin()->create();
+        $user = User::factory()->admin()->create(['email' => 'monteur@example.nl']);
+        $ways = [
+            fn () => $this->actingAs($user)->postJson('/api/account/sessions/end-others')->assertOk(),
+            fn () => app(UserAccess::class)->revoke($user),
+            fn () => $this->assertSame(0, Artisan::call('auth:revoke-sessions', ['email' => 'monteur@example.nl'])),
+        ];
+        foreach ($ways as $way) {
+            foreach ([[$user, self::ENDPOINT], [$admin, self::ENDPOINT.'-ander']] as [$owner, $endpoint]) {
+                $this->actingAs($owner)->postJson('/api/push/subscriptions', self::phone($endpoint))->assertCreated();
+            }
+            $way();
+            $this->assertSame([$admin->id], PushSubscription::query()->pluck('user_id')->all());
+        }
     }
 
     public function test_the_user_switches_kinds_and_quiet_hours(): void

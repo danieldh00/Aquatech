@@ -12,11 +12,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Mockery;
 use Mockery\MockInterface;
+use PDOException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -87,6 +90,35 @@ final class LogboekTest extends TestCase
         $this->assertStringNotContainsString('insert into', $text);
         $this->assertStringStartsWith('QueryException: databasefout (SQLSTATE', $text);
         $this->assertSame('RuntimeException: boom', AppLog::describe(new RuntimeException('boom')));
+    }
+
+    public function test_the_server_log_gets_a_database_error_without_its_values(): void
+    {
+        /** @var list<string> $logged */
+        $logged = [];
+        $objects = [];
+        Log::listen(static function (MessageLogged $entry) use (&$logged, &$objects): void {
+            $objects[] = $entry->context['exception'] ?? null;
+            unset($entry->context['exception']);
+            $logged[] = $entry->message.json_encode($entry->context, JSON_THROW_ON_ERROR);
+        });
+        $query = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new PDOException('Key (email)=(jan@example.nl) already exists'));
+        $wrapped = new RuntimeException('Wrapped: '.$query->getMessage(), 0, $query);
+        $plain = new RuntimeException('boom');
+
+        foreach ([$query, $wrapped, $plain] as $error) {
+            AppLog::reportError($error);
+        }
+
+        // Only an error without the database keeps its object (with the message and the full trace).
+        $this->assertSame([null, null, $plain], $objects);
+        foreach (array_slice($logged, 0, 2) as $text) {
+            $this->assertStringContainsString('databasefout', $text);
+            $this->assertStringContainsString('LogboekTest.php:', stripslashes($text));
+            foreach (['Jan Jansen', 'jan@example.nl', 'insert into'] as $value) {
+                $this->assertStringNotContainsString($value, $text);
+            }
+        }
     }
 
     public function test_a_failed_job_with_a_database_error_leaves_its_values_out(): void

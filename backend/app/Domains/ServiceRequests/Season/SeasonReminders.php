@@ -3,10 +3,11 @@
 namespace App\Domains\ServiceRequests\Season;
 
 use App\Domains\Invoices\InvoiceSettings;
-use App\Domains\Invoices\Payments\InvoicePayments;
 use App\Domains\Klanten\Customer;
+use App\Domains\Logboek\AppLog;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\Modules;
+use App\Domains\Webshop\Orders\ShopAddress;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
@@ -21,9 +22,10 @@ use Throwable;
 
 /**
  * Seizoensherinneringen (ADR 0102): in spring (start the irrigation) and autumn (make it ready for winter) customers
- * with an installation get a mail, and Mijn portaal shows the reminder with a button to ask for maintenance (a
- * melding). Every hour the round looks whether a reminder is due; `season_reminders_sent` makes sure a customer gets it
- * once a year. A customer turns the mails off in Mijn portaal (preference `seasonReminders` of the account).
+ * with an installation get a mail with a button to the contact page of the webshop. Every hour the round looks whether a
+ * reminder is due; `season_reminders_sent` makes sure a customer gets it once a year. A customer turns the mails off with the
+ * link in the mail (SeasonUnsubscribe; preference `seasonReminders` of the account). Mijn portaal can show the reminder too,
+ * but customers have no access to it since TAK-0170, so the mail never points there (Melding: TAK-0531).
  *
  * Who gets it: a customer card with an account that is not disabled, an e-mail address and at least one work order
  * that is not cancelled, like in the old app.
@@ -36,7 +38,7 @@ final class SeasonReminders
     public function __construct(
         private readonly SeasonReminderSettings $settings,
         private readonly InvoiceSettings $invoiceSettings,
-        private readonly InvoicePayments $payments,
+        private readonly ShopAddress $shop,
         private readonly MailAccount $mail,
         private readonly Modules $modules,
         private readonly Tenancy $tenancy,
@@ -54,7 +56,7 @@ final class SeasonReminders
             return $result;
         }
         $today ??= CarbonImmutable::now('Europe/Amsterdam');
-        $origin = $this->payments->origin();
+        $shop = $this->shop->base();
         $profile = $this->invoiceSettings->profile();
         $replyTo = $profile['email'];
         $company = $profile['company_name'];
@@ -79,20 +81,21 @@ final class SeasonReminders
                 if ($claim === null) {
                     continue;
                 }
-                $button = $origin === null ? null : $origin.'/app/portaal/meldingen/nieuw?herinnering='.rawurlencode($item['key']);
+                $button = $shop === null ? null : $shop.'contact/';
+                $unsubscribe = $shop === null || $user === null ? null : SeasonUnsubscribe::url($shop, $user->id);
                 $text = implode("\n\n", array_filter([
                     $customer->name !== '' ? 'Beste '.$customer->name.',' : 'Beste klant,',
                     $item['text'],
-                    $button !== null ? 'Via de knop hieronder vraagt u in Mijn portaal direct een afspraak aan.' : 'Neem contact met ons op voor een afspraak.',
-                    'Wilt u deze herinneringen niet meer ontvangen? Zet ze uit in Mijn portaal.',
+                    $button !== null ? 'Via de knop hieronder vraagt u een afspraak aan.' : 'Neem contact met ons op voor een afspraak.',
+                    $unsubscribe === null ? 'Wilt u deze herinneringen niet meer ontvangen? Laat het ons weten door deze mail te beantwoorden.' : '',
                     $company !== '' ? "Met vriendelijke groet,\n".$company : '',
                 ]));
                 try {
-                    Mail::to($address)->queue(new SeasonReminderMail($claim, $item['title'], $text, $button, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null));
+                    Mail::to($address)->queue(new SeasonReminderMail($claim, $item['title'], $text, $button, $unsubscribe, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null));
                 } catch (Throwable $exception) {
                     // The queue is down: give the claim back, so the next round tries this customer again.
                     DB::table('season_reminders_sent')->where('id', $claim)->delete();
-                    Log::warning('Seizoensherinnering not queued: '.$exception->getMessage());
+                    Log::warning('Seizoensherinnering not queued: '.AppLog::describe($exception));
 
                     break 2;
                 }

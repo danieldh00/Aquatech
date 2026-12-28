@@ -43,6 +43,10 @@ function single(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
+/** With one of these scopes the app writes in AquaTech itself, not only concepts. */
+const DIRECT_SCOPES = ['klanten.aanmaken', 'werkregistratie.boeken']
+const writesDirectly = computed(() => request.value?.scopes.some((scope) => DIRECT_SCOPES.includes(scope.key)) ?? false)
+
 const requestId = computed(() => single(route.query.aanvraag))
 
 onMounted(async () => {
@@ -120,7 +124,13 @@ async function decide(allow: boolean): Promise<void> {
         </li>
       </ul>
       <UiAlert tone="warning">
-        Een AI kan zich vergissen. De app maakt alleen concepten; jij controleert en verstuurt zelf. Intrekken kan altijd bij AI-koppeling.
+        <template v-if="writesDirectly">
+          Een AI kan zich vergissen. Wat deze app boekt of aanmaakt, staat meteen in AquaTech, zonder dat jij het nog goedkeurt. Offertes en
+          werkorders blijven concepten. Controleer het resultaat. Intrekken kan altijd bij AI-koppeling.
+        </template>
+        <template v-else>
+          Een AI kan zich vergissen. De app maakt alleen concepten; jij controleert en verstuurt zelf. Intrekken kan altijd bij AI-koppeling.
+        </template>
       </UiAlert>
       <UiAlert
         v-if="decideError"

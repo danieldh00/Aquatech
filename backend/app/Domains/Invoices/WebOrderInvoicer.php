@@ -3,6 +3,7 @@
 namespace App\Domains\Invoices;
 
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Logboek\AppLog;
 use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -74,7 +75,7 @@ final class WebOrderInvoicer
             try {
                 $this->sender->autoSend($made, null);
             } catch (Throwable $error) {
-                Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => $error->getMessage()]);
+                Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => AppLog::describe($error)]);
             }
 
             return $made;
@@ -229,7 +230,7 @@ final class WebOrderInvoicer
         try {
             $this->sender->autoSend($made, null);
         } catch (Throwable $error) {
-            Log::warning('Bijfactuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => $error->getMessage()]);
+            Log::warning('Bijfactuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => AppLog::describe($error)]);
         }
 
         return $made;
@@ -269,7 +270,7 @@ final class WebOrderInvoicer
                 $this->sender->autoSend($final, null);
             } catch (Throwable $error) {
                 // A mail problem never blocks invoicing the next shipment; the invoice stays unsent and can be sent by hand.
-                Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => $error->getMessage()]);
+                Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => AppLog::describe($error)]);
             }
         }
         $this->checkSum($order, $shipments->count());

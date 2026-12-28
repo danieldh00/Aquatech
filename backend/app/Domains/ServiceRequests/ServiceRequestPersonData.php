@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The meldingen (service requests) of a customer under the AVG (Melding: TAK-0188): exported, and on erasure the
- * name, contact data, address, the customer's own description and the reply to it are erased and the photos are
+ * name, contact data, address, the customer's own description, the reply to it and the internal note are erased and the photos are
  * deleted. Kind, status and dates stay. A melding that still runs (new or being handled) blocks erasing.
  */
 final class ServiceRequestPersonData implements PersonDataSource
@@ -26,18 +26,18 @@ final class ServiceRequestPersonData implements PersonDataSource
     public function sheets(Customer $customer): array
     {
         $rows = [];
-        foreach ($this->query($customer)->select(['id', 'number', 'kind', 'status', 'subject', 'description', 'customer_name', 'address', 'phone', 'email', 'preferred', 'reply', 'created_at'])
+        foreach ($this->query($customer)->select(['id', 'number', 'kind', 'status', 'subject', 'description', 'customer_name', 'address', 'phone', 'email', 'preferred', 'reply', 'note', 'created_at'])
             ->orderBy('created_at')->limit(self::EXPORT_LIMIT)->get() as $request) {
             $rows[] = [
                 $request->number, ServiceRequest::KINDS[$request->kind] ?? $request->kind, ServiceRequest::STATUSES[$request->status] ?? $request->status,
                 $request->subject, $request->description, $request->customer_name, $request->address, $request->phone, $request->email,
-                $request->preferred, $request->reply, $request->created_at?->toIso8601String(),
+                $request->preferred, $request->reply, $request->note, $request->created_at?->toIso8601String(),
             ];
         }
         $photos = ServiceRequestPhoto::query()->whereIn('request_id', $this->query($customer)->select('id'))->count();
 
         return [
-            new PersonSheet('Meldingen', ['Nummer', 'Soort', 'Status', 'Onderwerp', 'Omschrijving', 'Naam', 'Adres', 'Telefoon', 'E-mailadres', 'Voorkeur', 'Antwoord', 'Gemeld op'], $rows),
+            new PersonSheet('Meldingen', ['Nummer', 'Soort', 'Status', 'Onderwerp', 'Omschrijving', 'Naam', 'Adres', 'Telefoon', 'E-mailadres', 'Voorkeur', 'Antwoord', 'Interne notitie', 'Gemeld op'], $rows),
             new PersonSheet("Foto's bij meldingen", ['Aantal foto\'s'], [[$photos]]),
         ];
     }
@@ -59,7 +59,7 @@ final class ServiceRequestPersonData implements PersonDataSource
         $photos = PersonScrub::count(ServiceRequestPhoto::query()->whereIn('request_id', $this->query($customer)->select('id'))->delete());
         $count = $this->query($customer)->update([
             'customer_name' => CustomerRecordSource::ANONYMOUS_NAME, 'subject' => 'Verwijderd', 'description' => '', 'address' => '',
-            'phone' => '', 'email' => '', 'preferred' => '', 'reply' => '', 'updated_at' => now(),
+            'phone' => '', 'email' => '', 'preferred' => '', 'reply' => '', 'note' => '', 'updated_at' => now(),
         ]);
 
         return ['service_requests' => $count, 'service_request_photos' => $photos];

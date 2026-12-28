@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
  * minute, an account (per visitor) and a visitor (over all accounts) that keep failing must wait longer each time. A
  * visitor is an IPv4 address or the /64 network of an IPv6 address, so one address range cannot change address to
  * start again. A correct sign-in clears the account's count; a failure count also lapses after an hour without failures.
+ * Wrong codes in the second step count per account over all visitors: whoever gets there knows the password (Melding: TAK-0531).
  */
 final class LoginDelay
 {
@@ -16,6 +17,9 @@ final class LoginDelay
     public const int FREE_PER_ACCOUNT = 5;
 
     public const int FREE_PER_VISITOR = 20;
+
+    /** Wrong codes per account before the delay starts; at this number the owner gets a mail. */
+    public const int FREE_CODES = 5;
 
     private const int FIRST_DELAY = 60;
 
@@ -62,11 +66,31 @@ final class LoginDelay
         Cache::forget(self::accountKey($account, self::visitor($ip)));
     }
 
-    private function hit(string $key): void
+    /** Seconds before a code may be tried again for this account, whoever tries; 0 when it may. */
+    public function codeRemaining(string $userId): int
+    {
+        return $this->remainingFor(self::codeKey($userId), self::FREE_CODES);
+    }
+
+    /** Counts a wrong code and gives the number of wrong codes in a row. */
+    public function codeFailed(string $userId): int
+    {
+        return $this->hit(self::codeKey($userId));
+    }
+
+    public function codePassed(string $userId): void
+    {
+        Cache::forget(self::codeKey($userId));
+    }
+
+    private function hit(string $key): int
     {
         /** @var array{count: int, at: int}|null $state */
         $state = Cache::get($key);
-        Cache::put($key, ['count' => ($state['count'] ?? 0) + 1, 'at' => now()->getTimestamp()], self::MEMORY_SECONDS);
+        $count = ($state['count'] ?? 0) + 1;
+        Cache::put($key, ['count' => $count, 'at' => now()->getTimestamp()], self::MEMORY_SECONDS);
+
+        return $count;
     }
 
     private function remainingFor(string $key, int $free): int
@@ -84,6 +108,11 @@ final class LoginDelay
     private static function accountKey(string $account, string $visitor): string
     {
         return 'login-delay:account:'.hash('sha256', mb_strtolower(trim($account)).'|'.$visitor);
+    }
+
+    private static function codeKey(string $userId): string
+    {
+        return 'login-delay:code:'.$userId;
     }
 
     private static function visitorKey(string $visitor): string
