@@ -137,4 +137,26 @@ final class OrderDocumentReadTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->post('/api/purchasing/orders/'.Str::uuid7().'/freight-invoice/read', ['file' => UploadedFile::fake()->createWithContent('v.pdf', "%PDF-1.4\n")], ['Accept' => 'application/json'])->assertNotFound();
     }
+
+    public function test_a_line_gives_the_packs_of_the_supplier_in_pieces_and_a_free_article_costs_nothing(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier('Bosta');
+        $article = $this->article('KOP-1');
+        $free = $this->article('GRATIS');
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [[
+            'supplier_id' => $supplier->id, 'cost_price_cents' => 120, 'order_qty' => 1, 'preferred' => true,
+            'packs' => [['name' => 'Zak', 'qty' => 10, 'supplier_sku' => 'Z-10', 'cost_price_cents' => 1100]],
+        ]]])->assertOk();
+        $this->answer = ['kind' => 'factuur', 'supplier_name' => 'Onleesbaar', 'document_number' => '1', 'document_date' => null, 'freight_amount' => null, 'lines' => [
+            ['supplier_sku' => 'KOP-1', 'ean' => null, 'description' => 'Koppeling', 'quantity' => 2, 'unit' => 'zak', 'unit_price' => 11.0, 'discount_pct' => null],
+            ['supplier_sku' => 'GRATIS', 'ean' => null, 'description' => 'Actie', 'quantity' => 1, 'unit' => 'st', 'unit_price' => 10.0, 'discount_pct' => 100],
+        ]];
+
+        $file = UploadedFile::fake()->createWithContent('factuur.pdf', "%PDF-1.4\n");
+        $this->post('/api/purchasing/documents/read', ['file' => $file, 'supplier_id' => $supplier->id], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('proposal.lines.0.quantity', '2')->assertJsonPath('proposal.lines.0.unit', 'zak')
+            ->assertJsonPath('proposal.lines.0.packs.0', ['name' => 'Zak', 'qty' => 10, 'supplier_sku' => 'Z-10', 'cost_price_cents' => 1100, 'quantity' => '20', 'unit_cost_cents' => 110])
+            ->assertJsonPath('proposal.lines.1.article_id', $free)->assertJsonPath('proposal.lines.1.unit_cost_cents', 0)->assertJsonPath('proposal.lines.1.packs', []);
+    }
 }

@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Listeners\PrepareSupplierOrders;
 use App\Domains\Purchasing\Mail\PurchaseOrderMail;
 use App\Domains\Purchasing\Mail\SupplierTrackingMail;
 use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
@@ -330,5 +331,48 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->postJson('/api/purchasing/customer-orders/generate', ['web_order_id' => $webOrderId])->assertConflict()->assertJsonPath('code', 'not_found');
         $this->getJson('/api/purchasing/customer-orders')->assertOk()->assertJsonCount(0, 'items');
         Mail::assertNothingQueued();
+    }
+
+    public function test_an_order_delivered_to_the_customer_is_finished_without_stock_or_price(): void
+    {
+        $id = (string) Str::uuid7();
+        $this->postJson("/api/purchasing/orders/{$id}/delivered")->assertUnauthorized();
+        $this->actingAs(User::factory()->create());
+        $this->postJson("/api/purchasing/orders/{$id}/delivered")->assertForbidden();
+        $this->stockUser();
+        $this->postJson("/api/purchasing/orders/{$id}/delivered")->assertNotFound();
+        $stock = $this->fakeStock();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('ATN.1', ['cost_price_cents' => 1500]);
+        $this->link($article, [[$bosta, 1500]]);
+        $this->supplierDelivers($article);
+        $webOrderId = $this->webOrder([[$article, 2]]);
+        $this->postJson('/api/purchasing/customer-orders/generate', ['web_order_id' => $webOrderId])->assertCreated();
+        $order = PurchaseOrder::query()->sole();
+        $line = PurchaseOrderLine::query()->sole();
+        $line->forceFill(['unit_cost_cents' => 1800])->save();
+
+        $this->postJson("/api/purchasing/orders/{$order->id}/delivered")->assertConflict()->assertJsonPath('code', 'status');
+        $this->postJson("/api/purchasing/orders/{$order->id}/place")->assertOk();
+        $refused = $this->postJson("/api/purchasing/orders/{$order->id}/receive", ['lines' => [['line_id' => $line->id, 'quantity' => '2', 'seen' => '0']]])->assertConflict();
+        $this->assertStringContainsString('rechtstreeks', $this->text($refused, 'message'));
+
+        $this->postJson("/api/purchasing/orders/{$order->id}/delivered")->assertOk()->assertJsonPath('status', 'ontvangen')->assertJsonPath('lines.0.open_quantity', '0');
+
+        $this->assertNotNull($order->refresh()->closed_at);
+        $this->assertSame([], $stock->receipts);
+        $this->assertSame(1500, DB::table('articles')->where('id', $article)->value('cost_price_cents'));
+        // The customer order never gets a second purchase order.
+        $this->postJson('/api/purchasing/customer-orders/generate', ['web_order_id' => $webOrderId])->assertJsonPath('created', []);
+        $this->assertSame(1, PurchaseOrder::query()->count());
+    }
+
+    public function test_an_order_for_the_warehouse_cannot_be_finished_as_delivered_to_the_customer(): void
+    {
+        $this->stockUser();
+        $this->fakeStock();
+        $order = $this->text($this->order($this->supplier(), [['article_id' => $this->article('A-1'), 'quantity' => '1']]), 'id');
+        $this->postJson("/api/purchasing/orders/{$order}/place")->assertOk();
+        $this->postJson("/api/purchasing/orders/{$order}/delivered")->assertConflict()->assertJsonPath('code', 'status');
     }
 }

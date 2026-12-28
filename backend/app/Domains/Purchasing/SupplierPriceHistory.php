@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One purchase price of an article at a supplier that took effect (TAK-0065): from a price list or typed on the
- * article. The current price lives on the supplier link; this is the trail behind it.
+ * One purchase price of an article at a supplier that took effect (TAK-0065): from a price list, typed on the
+ * article, or from a receipt or invoice. The current price lives on the supplier link; this is the trail behind it.
  *
  * @property string $id
  * @property string $article_id
@@ -29,6 +29,9 @@ final class SupplierPriceHistory extends Model
     public const string LIST = 'prijslijst';
 
     public const string MANUAL = 'handmatig';
+
+    /** From a receipt or an invoice (Melding: TAK-0532). */
+    public const string PURCHASE = 'inkoop';
 
     protected $table = 'supplier_price_history';
 

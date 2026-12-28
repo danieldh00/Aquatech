@@ -121,8 +121,7 @@ final class GoodsReceipts
      */
     public function assertReceivable(PurchaseOrder $order): void
     {
-        $atWarehouse = $order->web_order_id === null || $order->delivery_kind === PurchaseOrder::TO_WAREHOUSE;
-        if (! $atWarehouse || ! in_array($order->status, self::receivable(), true)) {
+        if (! $order->toWarehouse() || ! in_array($order->status, self::receivable(), true)) {
             throw new PurchasingConflict('not_receivable', PurchasingText::get('only_ordered_receive'));
         }
     }

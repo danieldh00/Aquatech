@@ -132,6 +132,12 @@ final class PurchaseOrder extends Model
         ];
     }
 
+    /** False for a supplier delivery straight to the customer or another address (see `scopeAtWarehouse`). */
+    public function toWarehouse(): bool
+    {
+        return $this->web_order_id === null || $this->delivery_kind === self::TO_WAREHOUSE;
+    }
+
     /**
      * @return HasMany<PurchaseOrderLine, $this>
      */

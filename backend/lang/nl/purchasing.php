@@ -15,6 +15,8 @@ return [
     'only_concept_delete' => 'Alleen een concept is weg te gooien; annuleer een bestelde order.',
     'no_lines' => 'Een order zonder regels is niet te bestellen.',
     'only_ordered_receive' => 'Alleen een bestelde order is te ontvangen.',
+    'delivered_elsewhere' => 'De leverancier levert deze order rechtstreeks af; er komt niets in de voorraad. Gebruik "Geleverd bij klant" om de order af te ronden.',
+    'only_direct_deliver' => 'Alleen een bestelde order die de leverancier rechtstreeks aflevert, is zo af te ronden.',
     'only_partly_close' => 'Alleen een deels ontvangen order is af te sluiten.',
     'only_open_cancel' => 'Alleen een concept of bestelde order is te annuleren; sluit een deels ontvangen order af.',
     'line_missing' => 'Een regel hoort niet bij deze order.',

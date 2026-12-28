@@ -11,6 +11,7 @@ import {
   createOrder,
   createReceivedOrder,
   deleteOrder,
+  deliverOrder,
   fetchOrder,
   takeHandedDocument,
   formatDate,
@@ -49,9 +50,9 @@ import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 import OrderActions from './OrderActions.vue'
 import OrderArticleAdd from './OrderArticleAdd.vue'
 import OrderDocumentFields from './OrderDocumentFields.vue'
-import { rowOf, type LineRow } from './order-lines'
+import { changeSupplier, rowOf, rowOfArticle, rowOfDocument, type LineRow } from './order-lines'
 import OrderLinesTable from './OrderLinesTable.vue'
-import { statusTone } from './order-status'
+import { statusTone, type OrderAction } from './order-status'
 import { useSupplierOptions } from './supplier-options'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
@@ -97,7 +98,7 @@ const block = useDirtyBlock('Inkooporder', () => [
   supplierId.value, expectedOn.value, reference.value, notes.value, freight.value, freightNote.value,
   lines.value.map((row) => [row.articleId, row.quantity, row.price, row.sku, row.pack, row.receiveNow]),
 ])
-const confirming = ref<'delete' | 'cancel' | 'close' | null>(null)
+const confirming = ref<OrderAction | null>(null)
 
 const { options: supplierOptions, load: loadSuppliers } = useSupplierOptions()
 
@@ -106,6 +107,12 @@ const isNew = computed(() => routeId.value === 'nieuw')
 const direct = computed(() => isNew.value && route.query.direct === '1')
 const editable = computed(() => isNew.value || order.value?.status === 'concept')
 const receiving = computed(() => order.value?.status === 'besteld' || order.value?.status === 'deels_ontvangen')
+
+/** The supplier delivers straight to the customer (or another address): finished with 'Geleverd bij klant', never received. */
+const toCustomer = computed(() => {
+  const kind = order.value?.web_order_id == null ? undefined : order.value.delivery?.kind
+  return kind !== undefined && kind !== 'magazijn'
+})
 
 const title = computed(() => {
   if (direct.value) return 'Ontvangst zonder order'
@@ -150,7 +157,7 @@ const columns = computed(() => {
           { key: 'cost_incl', label: 'Kostprijs per eenheid incl. vracht', right: 'gegevens.inkoopprijzen', align: 'right' as const },
         ]
       : []),
-    ...(receiving.value ? [{ key: 'receive', label: 'Nu ontvangen' }] : []),
+    ...(receiving.value && !toCustomer.value ? [{ key: 'receive', label: 'Nu ontvangen' }] : []),
   ]
 })
 
@@ -231,32 +238,17 @@ function isTaken(article: ArticleSummary): boolean {
 
 function addArticle(article: ArticleSummary): void {
   localError.value = null
-  lines.value.push({
-    key: `new-${article.id}`,
-    articleId: article.id,
-    code: article.code,
-    name: article.name,
-    unit: article.unit,
-    sku: '',
-    quantity: '1',
-    price: centsToInput(article.cost_price_cents),
-    line: null,
-    receiveNow: '',
-    pack: null,
-    packChoices: [],
-    packChoice: '',
-  })
+  lines.value.push(rowOfArticle(article))
   void loadPacks(lines.value[lines.value.length - 1])
 }
 
 /** Offers the purchase packs of the chosen supplier for a line added by hand; without packs nothing changes. */
 async function loadPacks(row: LineRow | undefined): Promise<void> {
-  if (row === undefined || supplierId.value === '') return
-  try {
-    row.packChoices = await fetchSupplierPacks(supplierId.value, row.articleId)
-  } catch {
-    row.packChoices = []
-  }
+  const supplier = supplierId.value
+  if (row === undefined || supplier === '') return
+  const packs = await fetchSupplierPacks(supplier, row.articleId).catch(() => [])
+  // Another supplier was chosen meanwhile: his packs are on their way.
+  if (supplierId.value === supplier) row.packChoices = packs
 }
 
 /** Fills the receipt form from a supplier PDF; the user checks everything before booking. */
@@ -272,41 +264,41 @@ async function readDocument(file: File): Promise<void> {
   documentNotice.value = null
   const result: { proposal: Awaited<ReturnType<typeof readOrderDocument>> | null } = { proposal: null }
   const ok = await reading.run(async () => {
-    result.proposal = await readOrderDocument(file)
+    result.proposal = await readOrderDocument(file, supplierId.value)
   })
   const proposal = result.proposal
   if (!ok || proposal === null) return
   pendingFile.value = file
   if (proposal.supplier_id !== null && supplierId.value === '') supplierId.value = proposal.supplier_id
   if (proposal.document_number !== '' && reference.value === '') reference.value = proposal.document_number
-  if (proposal.freight_cents !== null) freight.value = centsToInput(proposal.freight_cents)
+  if (direct.value && proposal.freight_cents !== null) freight.value = centsToInput(proposal.freight_cents)
   let added = 0
   const skipped: string[] = []
   for (const line of proposal.lines) {
-    if (line.article_id === null || line.article_code === null || lines.value.some((row) => row.articleId === line.article_id && row.pack === null)) {
+    const { article_id, article_code } = line
+    const row = article_id === null || article_code === null ? null : rowOfDocument({ ...line, article_id, article_code })
+    if (row === null || lines.value.some((other) => other.articleId === row.articleId && other.pack?.name === row.pack?.name && other.pack?.qty === row.pack?.qty)) {
       skipped.push(line.supplier_sku !== '' ? line.supplier_sku : line.description)
       continue
     }
-    lines.value.push({
-      key: `doc-${line.article_id}`,
-      articleId: line.article_id,
-      code: line.article_code,
-      name: line.article_name ?? '',
-      unit: line.article_unit ?? '',
-      sku: line.supplier_sku,
-      quantity: line.quantity ?? '1',
-      price: centsToInput(line.unit_cost_cents),
-      line: null,
-      receiveNow: '',
-      pack: null,
-      packChoices: [],
-      packChoice: '',
-    })
+    lines.value.push(row)
     added++
   }
   const suggestions = proposal.lines.filter((line) => line.match === 'suggestion').length
   documentNotice.value = `${String(added)} regels ingelezen${suggestions > 0 ? `, waarvan ${String(suggestions)} op omschrijving gekoppeld: controleer die` : ''}.`
+  if (!direct.value && proposal.freight_cents !== null && proposal.freight_cents > 0) {
+    documentNotice.value += ` Op het document staat ${formatCents(proposal.freight_cents)} vracht: vul die na de ontvangst in bij 'Vracht in de kostprijs'.`
+  }
   if (skipped.length > 0) documentNotice.value += ` Niet gekoppeld (zoek het artikel zelf): ${skipped.join(', ')}.`
+}
+
+/** Another supplier chosen on the form: his prices, numbers and packs take the place of those of the old one. */
+function onSupplier(value: string): void {
+  supplierId.value = value
+  for (const row of lines.value) {
+    changeSupplier(row, value === order.value?.supplier.id)
+    if (row.line === null && row.document === null) void loadPacks(row)
+  }
 }
 
 function removeLine(row: LineRow): void {
@@ -426,8 +418,8 @@ async function onPlace(): Promise<void> {
   if (wasNew) await openCreated(saved.id)
 }
 
-/** Deleting, cancelling and closing wait for a second click. */
-async function onConfirmed(action: 'delete' | 'cancel' | 'close'): Promise<void> {
+/** Deleting, cancelling, closing and 'Geleverd bij klant' wait for a second click. */
+async function onConfirmed(action: OrderAction): Promise<void> {
   const current = order.value
   if (current === null) return
   if (confirming.value !== action) {
@@ -444,11 +436,12 @@ async function onConfirmed(action: 'delete' | 'cancel' | 'close'): Promise<void>
   }
   const result: { changed: Order | null } = { changed: null }
   const ok = await saving.run(async () => {
-    result.changed = action === 'cancel' ? await cancelOrder(current.id) : await closeOrder(current.id)
+    result.changed = await (action === 'cancel' ? cancelOrder : action === 'close' ? closeOrder : deliverOrder)(current.id)
   })
   if (!ok || result.changed === null) return
   show(result.changed)
-  notice.value = action === 'cancel' ? `Inkooporder ${current.number} is geannuleerd.` : `Inkooporder ${current.number} is afgesloten.`
+  const outcome = action === 'cancel' ? 'geannuleerd' : action === 'close' ? 'afgesloten' : 'afgerond als geleverd bij de klant'
+  notice.value = `Inkooporder ${current.number} is ${outcome}.`
 }
 
 // Receiving: per line what came in now; `seen` is the received quantity as loaded, so nothing is booked twice.
@@ -558,10 +551,11 @@ onMounted(() => {
             >
               <UiSelect
                 :id="id"
-                v-model="supplierId"
+                :model-value="supplierId"
                 :described-by="describedBy"
                 :options="supplierChoices"
                 :disabled="!editable"
+                @update:model-value="onSupplier"
               />
             </UiField>
             <UiField
@@ -686,6 +680,7 @@ onMounted(() => {
               :direct="direct"
               :editable="editable"
               :receiving="receiving"
+              :to-customer="toCustomer"
               :confirming="confirming"
               :save-busy="saving.busy.value"
               :receive-busy="receiveBusy"
