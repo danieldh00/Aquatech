@@ -40,9 +40,10 @@ final class UpdateArticleController
             }
             $oldCost = $article->cost_price_cents;
             $article->fill(ArticleFields::values($request, $article->is_group, $article->id));
-            // A price mode or own factor chosen here, or the first price of a new article, is a direct choice: the price
-            // follows now. A changed purchase price or a group change only gives a proposal (TAK-0165).
-            $priceChosen = ! $article->is_group && ($article->isDirty(['price_mode', 'price_factor']) || $article->getOriginal('sale_price_cents') === null);
+            // A price mode or own factor chosen here, or an article that has or gets no price of its own (a new one), is a
+            // direct choice: the price follows now. The draft of a new article has a price already, but the form sends none
+            // (Melding: TAK-0525). A changed purchase price or a group change only gives a proposal (TAK-0165).
+            $priceChosen = ! $article->is_group && ($article->isDirty(['price_mode', 'price_factor']) || $article->getOriginal('sale_price_cents') === null || $article->sale_price_cents === null);
             // The parts first: the database gives a composed product the cost price of its parts, and an article that stops
             // being one keeps the cost price typed here (Melding: TAK-0373).
             $parts = CompositionInput::parts($request);

@@ -434,6 +434,12 @@ final class ArticlesTest extends TestCase
         $this->postJson("/api/articles/{$id}/archive")->assertOk();
         $this->putJson("/api/articles/{$id}", $this->articleInput(['cost_price_cents' => 1000, 'sale_price_cents' => null, 'price_mode' => 'factor', 'price_factor' => 1.5]))->assertOk();
         $this->postJson("/api/articles/{$id}/restore")->assertOk()->assertJsonPath('sale_price_cents', 1500);
+
+        // The factor chosen before the draft was made: the draft has a price, the form still sends none.
+        $factor = ['code' => 'FACTOR-2', 'price_mode' => 'factor', 'price_factor' => 1.5, 'sale_price_cents' => null];
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput([...$factor, 'cost_price_cents' => 100]))->assertCreated()->assertJsonPath('sale_price_cents', 150));
+        $this->postJson("/api/articles/{$id}/archive")->assertOk();
+        $this->putJson("/api/articles/{$id}", $this->articleInput([...$factor, 'cost_price_cents' => 1000]))->assertOk()->assertJsonPath('sale_price_cents', 1500);
     }
 
     public function test_a_upc_is_found_with_and_without_the_zero_in_front(): void
