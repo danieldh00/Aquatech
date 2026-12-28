@@ -107,6 +107,15 @@ class UserFactory extends Factory
     }
 
     /**
+     * A staff member with everything that can be given, except these rights and what needs them (Melding: TAK-0547). A test
+     * with this user finds a check that is gone; one with a beheerder, or with a role that has little, does not.
+     */
+    public function staffWithout(string ...$rights): static
+    {
+        return $this->staff()->withRightChanges([], array_values($rights));
+    }
+
+    /**
      * A beheerder who can use every route: role beheerder plus confirmed 2FA.
      */
     public function admin(): static
