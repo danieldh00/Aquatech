@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.120.0
+
+- Melding: TAK-0545. One composable `useListAddress` keeps search, filters, sort and page of every list in the address and replaces the watchers per screen. The trail in the top bar and a screen that closes itself go back to the last list with its filters (`listReturn.ts`). `UiTable` has `v-model:row-sort`; `UiPager` goes to the last page when the page asked for does not exist.
+- Sidebar search has the groups Bestellingen, Inkooporders, Zendingen and Leveranciers, each only with its right and module and within the own organisation. The customer card has the latest ten sales orders.
+
 ## 1.119.1
 
 - Melding: TAK-0567. A shipping price incl. VAT keeps its own VAT from the settings to the order (`shipping_vat_cents`) instead of 21% of the rounded amount excl. VAT. Cart, checkout, order, payment, invoice, Visma, order change, dropped rest and return all use that stored amount. Business prices (excl. VAT), shipping classes and orders placed before this version do not change.

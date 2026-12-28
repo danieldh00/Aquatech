@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.120.0',
+      date: '2026-12-28',
+      title: 'Lijsten blijven staan zoals je ze achterliet',
+      items: [
+        { text: 'Elke lijst onthoudt je zoekopdracht, filters, sortering en pagina als je teruggaat of ververst.' },
+        { text: 'Een link naar een gefilterde lijst kun je delen. Je collega ziet dezelfde lijst.' },
+        { text: 'Het zoekveld links vindt nu ook bestellingen, op nummer en naam.', for: ['verkooporders.inzien'] },
+        { text: 'De klantkaart toont de laatste tien bestellingen van de klant.', for: ['verkooporders.inzien'] },
+        { text: 'Het zoekveld links vindt nu ook inkooporders, zendingen en leveranciers. Zoeken op referentie, container of BL-nummer werkt ook.', for: ['inkoop.inzien'] },
+      ],
+    },
+    {
       version: '1.119.1',
       date: '2026-12-28',
       title: 'Verzendprijs precies zoals ingevuld',
