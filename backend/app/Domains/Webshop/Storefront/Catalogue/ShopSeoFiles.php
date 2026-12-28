@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Catalogue;
 
 use App\Domains\Webshop\Storefront\Models\JsValue;
+use App\Domains\Webshop\Storefront\Models\PlacePages;
 use App\Domains\Webshop\Storefront\Models\ShopKnowledge;
 use App\Domains\Webshop\Storefront\Models\ShopLayout;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
@@ -91,6 +92,10 @@ final class ShopSeoFiles
         foreach ([...$articles, ...$landings] as $page) {
             $entries[] = ['path' => ShopLayout::pagePath($page)];
         }
+        // Only the places that search engines may show (ADR 0178), and the overview once there is one.
+        foreach (PlacePages::listed($pages) as $index => $page) {
+            array_push($entries, ...($index === 0 ? [['path' => PlacePages::PATH]] : []), ...[['path' => ShopLayout::pagePath($page)]]);
+        }
 
         return $entries;
     }
@@ -141,6 +146,31 @@ final class ShopSeoFiles
         }
         foreach (self::maps($feed['groups'] ?? null) as $group) {
             $result[JsValue::string($group['code'] ?? null)] = $groupDescriptions[JsValue::string($group['id'] ?? null)];
+        }
+
+        return $result;
+    }
+
+    /**
+     * The brand per article code, a sub-article without one has that of its artikelgroep (Melding: TAK-0462). Codes without a
+     * brand are left out.
+     *
+     * @param  array<string, mixed>  $feed  The catalogue feed.
+     * @return array<string, string>
+     */
+    public static function brands(array $feed): array
+    {
+        $groupBrands = [];
+        $result = [];
+        foreach (self::maps($feed['groups'] ?? null) as $group) {
+            $groupBrands[JsValue::string($group['id'] ?? null)] = JsValue::trim(JsValue::text($group['brand'] ?? null));
+        }
+        foreach (self::maps($feed['articles'] ?? null) as $article) {
+            $own = JsValue::trim(JsValue::text($article['brand'] ?? null));
+            $brand = $own !== '' ? $own : ($groupBrands[JsValue::text($article['group_id'] ?? null)] ?? '');
+            if ($brand !== '') {
+                $result[JsValue::string($article['code'] ?? null)] = $brand;
+            }
         }
 
         return $result;
@@ -205,8 +235,9 @@ final class ShopSeoFiles
      * @param  array<mixed>  $site  The site content from Beheer (contact, footer).
      * @param  list<array<string, mixed>>  $groups  The main categories of the catalogue.
      * @param  list<array{slug: string, title: string, description?: string}>  $pages  The fixed pages (infoPages).
+     * @param  bool  $places  Whether there are place pages for search engines; then their overview is listed.
      */
-    public static function llmsTxt(string $baseUrl, array $site, array $groups, array $pages): string
+    public static function llmsTxt(string $baseUrl, array $site, array $groups, array $pages, bool $places = false): string
     {
         $contact = is_array($site['contact'] ?? null) ? $site['contact'] : [];
         $footer = is_array($site['footer'] ?? null) ? $site['footer'] : [];
@@ -236,6 +267,10 @@ final class ShopSeoFiles
                 .($description !== '' ? ': '.JsValue::trim(JsValue::squash($description)) : '');
         }
 
+        if ($places) {
+            $information[] = '- ['.PlacePages::OVERVIEW_TITLE.']('.ShopLayout::absoluteUrl($baseUrl, PlacePages::PATH).')';
+        }
+
         return '# '.self::SHOP_NAME."\n\n> ".$about."\n\n## Bedrijf\n\n".implode("\n", $details)."\n\n## Productgroepen\n\n".implode("\n", $categories)
             ."\n\n## Informatie\n\n".implode("\n", $information)."\n\n## Voor machines\n\n- [Sitemap](".ShopLayout::absoluteUrl($baseUrl, 'sitemap.xml').")\n- [Productfeed]("
             .ShopLayout::absoluteUrl($baseUrl, 'productfeed.xml').")\n";
@@ -248,15 +283,16 @@ final class ShopSeoFiles
      * @param  list<array<string, mixed>>  $products  The products of the catalogue.
      * @param  list<array<string, mixed>>  $groups  The main categories (for product_type).
      * @param  array<string, string>  $descriptions  The description per article code (descriptions).
+     * @param  array<string, string>  $brands  The brand per article code (brands).
      */
-    public static function merchantFeedXml(string $baseUrl, array $products, array $groups, array $descriptions): string
+    public static function merchantFeedXml(string $baseUrl, array $products, array $groups, array $descriptions, array $brands = []): string
     {
         $groupName = [];
         foreach ($groups as $group) {
             $groupName[JsValue::string($group['slug'] ?? null)] = $group['name'] ?? null;
         }
         $items = [];
-        $add = static function (string $id, string $title, mixed $slug, mixed $image, mixed $priceIncl, bool $inStock, array $product, ?string $groupId) use ($baseUrl, $groupName, $descriptions, &$items): void {
+        $add = static function (string $id, string $title, mixed $slug, mixed $image, mixed $priceIncl, bool $inStock, array $product, ?string $groupId) use ($baseUrl, $groupName, $descriptions, $brands, &$items): void {
             $imageUrl = self::imageUrlOf($baseUrl, $image);
             if ($imageUrl === '') {
                 return;
@@ -268,6 +304,7 @@ final class ShopSeoFiles
                 .self::escapeXml(ShopLayout::absoluteUrl($baseUrl, 'product/'.JsValue::string($slug).'/'))."</link>\n      <g:image_link>".self::escapeXml($imageUrl)
                 ."</g:image_link>\n      <g:availability>".($inStock ? 'in_stock' : 'out_of_stock')."</g:availability>\n      <g:price>".self::fixed2($priceIncl)
                 ." EUR</g:price>\n      <g:condition>new</g:condition>\n      <g:identifier_exists>no</g:identifier_exists>"
+                .(isset($brands[$id]) ? "\n      <g:brand>".self::escapeXml($brands[$id]).'</g:brand>' : '')
                 .($type !== '' ? "\n      <g:product_type>".self::escapeXml($type).'</g:product_type>' : '')
                 .($groupId !== null && $groupId !== '' ? "\n      <g:item_group_id>".self::escapeXml($groupId).'</g:item_group_id>' : '')."\n    </item>";
         };

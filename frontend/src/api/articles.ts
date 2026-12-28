@@ -231,6 +231,8 @@ export const priceSettingsSchema = z.object({
   factor_articles: z.int().check(z.nonnegative()),
   /** After saving: how many sale prices changed. */
   repriced: z.nullable(z.int()),
+  /** Mark of the settings as loaded; goes back with a save, so nobody overwrites what somebody else changed meanwhile. */
+  version: z.optional(z.string()),
 })
 export type PriceSettings = z.infer<typeof priceSettingsSchema>
 
@@ -307,7 +309,8 @@ export interface ArticleInput {
   description: string | null
   notes: string | null
   category_id: string | null
-  options: ArticleOption[] | null
+  /** Left out = unchanged. */
+  options?: ArticleOption[] | null
   vat_rate: number
   revenue_group: string | null
   cost_price_cents: number | null
@@ -327,7 +330,8 @@ export interface ArticleInput {
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
   stock_display?: string
   stock_display_days?: number | null
-  specifications: { name: string; value: string }[] | null
+  /** Left out = unchanged. */
+  specifications?: { name: string; value: string }[] | null
   /** The parts of a composed product; an empty list makes it a normal article, left out = unchanged (Melding: TAK-0373). */
   components?: CompositionPart[]
   composition_fixed_cents?: number
@@ -393,6 +397,7 @@ export interface PriceSettingsInput {
   rounding_direction: string
   categories: { id: string; factor: string }[]
   suppliers: { id: string; factor: string }[]
+  version?: string
 }
 
 const articlePath = (id: string): string => `/api/articles/${encodeURIComponent(id)}`
@@ -435,7 +440,10 @@ export function createArticle(input: NewArticleInput, client: ApiClient = api): 
   return client.request('/api/articles', { method: 'POST', body: input, schema: articleSchema })
 }
 
-export function updateArticle(id: string, input: ArticleInput, client: ApiClient = api): Promise<Article> {
+/** What the page loaded: the server refuses the save with code `changed` when one of these is another one now (Melding: TAK-0525). */
+export type LoadedPrices = Pick<Article, 'cost_price_cents' | 'transport_cost_cents' | 'sale_price_cents' | 'business_price_cents' | 'price_mode' | 'price_factor' | 'weight_grams'>
+
+export function updateArticle(id: string, input: ArticleInput & { loaded?: LoadedPrices }, client: ApiClient = api): Promise<Article> {
   return client.request(articlePath(id), { method: 'PUT', body: input, schema: articleSchema })
 }
 

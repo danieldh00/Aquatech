@@ -121,7 +121,8 @@ final class ShopPlannerFormsTest extends TestCase
         $response = $this->send('/planner/', self::signup())->assertStatus(303)->assertHeader('Location', '../app/beregening/');
         $cookie = (string) $response->headers->get('Set-Cookie');
         $this->assertMatchesRegularExpression('/^aquatech_shopsessie=sps_[A-Za-z0-9]{20,100};/', $cookie);
-        $this->assertMatchesRegularExpression('/Max-Age=7776000;.*path=\/; httponly; samesite=lax$/i', $cookie);
+        // One second less when the clock ticks between making and sending the cookie.
+        $this->assertMatchesRegularExpression('/Max-Age=(7776000|7775999);.*path=\/; httponly; samesite=lax$/i', $cookie);
         $this->assertSame('klant', User::query()->where('email', 'jan@tuin.example')->firstOrFail()->role?->key);
         $this->assertTrue(Customer::query()->where('email', 'jan@tuin.example')->exists());
 

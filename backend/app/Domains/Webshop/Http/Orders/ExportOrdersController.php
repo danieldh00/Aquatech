@@ -11,12 +11,12 @@ use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Http\Response;
 
 /**
- * GET /api/webshop/orders.xlsx: the orders of the list (same search and status, no paging, at most 5000) as Excel with
- * a sheet of orders and a sheet of order lines, like the export of the old app. Amounts in euros.
+ * GET /api/webshop/orders.xlsx: the orders of the list (same search and status, no paging, at most 5000; a last
+ * row says so when there are more) as Excel with a sheet of orders and a sheet of order lines. Amounts in euros.
  */
 final class ExportOrdersController
 {
-    private const int LIMIT = 5000;
+    public const int LIMIT = 5000;
 
     private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'werkorder' => 'Via werkorder', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
 
@@ -32,7 +32,9 @@ final class ExportOrdersController
     {
         $orders = DocumentKind::select(ListOrdersController::filtered($request, WebOrder::query()->select(WebOrder::COLUMNS)), 'web_orders')
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)->orderBy('position')])
-            ->orderByDesc('created_at')->orderByDesc('number')->limit(self::LIMIT)->get();
+            ->orderByDesc('created_at')->orderByDesc('number')->limit(self::LIMIT + 1)->get();
+        $truncated = $orders->count() > self::LIMIT;
+        $orders = $orders->take(self::LIMIT);
 
         // One query for the tracking codes of all shipments of these orders, never one per order.
         $codes = [];
@@ -62,6 +64,13 @@ final class ExportOrdersController
             foreach ($order->lines as $line) {
                 $lineRows[] = [$order->number, $line->code, $line->name, $line->qty, $line->unit_excl_cents / 100, $line->vat_rate, $line->unit_incl_cents / 100, $line->line_incl_cents / 100];
             }
+        }
+
+        if ($truncated) {
+            // On both sheets: a total of the lines would be too low as well.
+            $notice = 'Let op: alleen de nieuwste '.self::LIMIT.' bestellingen staan in dit bestand. Zoek of kies een status om te beperken.';
+            $orderRows[] = [$notice];
+            $lineRows[] = [$notice];
         }
 
         $sheets = [

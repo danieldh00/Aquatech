@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 
 import {
   deleteDocument,
@@ -31,13 +31,14 @@ import { allMessages } from './submit-errors'
  */
 
 const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
-const emit = defineEmits<{ specifications: [rows: Array<{ name: string; value: string }>]; drafts: [rows: SpecDraft[]] }>()
+const emit = defineEmits<{ specifications: [rows: Array<{ name: string; value: string }>]; drafts: [rows: SpecDraft[]]; image: [has: boolean] }>()
 const specsNote = ref('')
 
 const media = ref<ArticleMediaState | null>(null)
 const submit = useSubmit()
 
 onMounted(() => { void load() })
+watch(media, (state) => { if (state !== null) emit('image', state.image !== null) })
 
 async function load(): Promise<void> {
   await submit.run(async () => {

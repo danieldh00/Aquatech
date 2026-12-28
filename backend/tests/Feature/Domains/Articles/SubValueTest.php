@@ -104,7 +104,7 @@ final class SubValueTest extends TestCase
         $this->assertSame('abc', $copy->content_hash);
         $this->assertSame('geheim', $copy->data);
         $newTerms = ShopArticleTerms::query()->where('article_id', $new->id)->firstOrFail();
-        $this->assertSame(['Franklin', 'Titel', 'Beschrijving', 'kabel, stroom'], [$newTerms->brand, $newTerms->seo_title, $newTerms->seo_description, $newTerms->keywords]);
+        $this->assertSame(['Franklin', '', 'Beschrijving', 'kabel, stroom'], [$newTerms->brand, (string) $newTerms->seo_title, $newTerms->seo_description, $newTerms->keywords]);
         $this->assertFalse($newTerms->published);
 
         // Independent: changing the copy leaves the group alone.

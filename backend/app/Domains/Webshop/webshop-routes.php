@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Webshop\Http\Content\PickShopProductsController;
+use App\Domains\Webshop\Http\Content\PlacePagesController;
 use App\Domains\Webshop\Http\Content\PreviewShopContentController;
 use App\Domains\Webshop\Http\Content\ShopContentController;
 use App\Domains\Webshop\Http\Content\ShopContentImagesController;
@@ -23,7 +24,6 @@ use App\Domains\Webshop\Http\Orders\StoreManualOrderController;
 use App\Domains\Webshop\Http\Orders\UpdateOrderCustomerEditController;
 use App\Domains\Webshop\Http\Orders\UpdateOrderPartialController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
-use App\Domains\Webshop\Http\ShowCategoryDiscountsController;
 use App\Domains\Webshop\Http\ShowDeliveryRulesController;
 use App\Domains\Webshop\Http\ShowMeasurementController;
 use App\Domains\Webshop\Http\ShowPaymentOptionsController;
@@ -31,7 +31,6 @@ use App\Domains\Webshop\Http\ShowSeoController;
 use App\Domains\Webshop\Http\ShowShippingController;
 use App\Domains\Webshop\Http\SuggestSeoController;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
-use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
 use App\Domains\Webshop\Http\UpdateDeliveryRulesController;
 use App\Domains\Webshop\Http\UpdateMeasurementController;
 use App\Domains\Webshop\Http\UpdatePaymentOptionsController;
@@ -54,8 +53,6 @@ Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (
 });
 
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:instellingen'])->prefix('webshop')->group(function (): void {
-    Route::get('/category-discounts', ShowCategoryDiscountsController::class)->name('webshop.category-discounts.show');
-    Route::put('/category-discounts', UpdateCategoryDiscountsController::class)->name('webshop.category-discounts.update');
     Route::get('/delivery-rules', ShowDeliveryRulesController::class)->name('webshop.delivery-rules.show');
     Route::put('/delivery-rules', UpdateDeliveryRulesController::class)->name('webshop.delivery-rules.update');
     Route::get('/shipping', ShowShippingController::class)->name('webshop.shipping.show');
@@ -113,6 +110,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:webshop'])->prefix('
     Route::put('/home', [ShopContentController::class, 'saveHome'])->name('webshop.content.home');
     Route::put('/menu', [ShopContentController::class, 'saveMenu'])->name('webshop.content.menu');
     Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'home', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.act');
+    Route::post('/places', [PlacePagesController::class, 'store'])->name('webshop.content.places.store');
+    Route::post('/places/publish', [PlacePagesController::class, 'publish'])->middleware('right:webshop.publiceren')->name('webshop.content.places.publish');
     Route::put('/pages/{slug}', [ShopContentController::class, 'savePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.save');
     Route::post('/pages/{slug}/{action}', [ShopContentController::class, 'actOnPage'])->where('slug', '[A-Za-z0-9-]{1,80}')->whereIn('action', ['publish', 'discard', 'revert'])->middleware('right:webshop.publiceren')->name('webshop.content.pages.act');
     Route::delete('/pages/{slug}', [ShopContentController::class, 'removePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->middleware('right:webshop.volledig')->name('webshop.content.pages.destroy');

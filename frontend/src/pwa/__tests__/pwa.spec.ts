@@ -58,17 +58,28 @@ describe('screensFor', () => {
     expect(screenAllowed('/ontvangst', (right) => right.split('|').includes('mobiel.klanten'), () => true)).toBe(false)
   })
 
-  it('hides a part switched off in Beheer > Modules, and a part whose own module is off', () => {
+  it('hides each screen without its right and while the module it works on is off (Melding: TAK-0470)', () => {
     const all = (): boolean => true
     const labels = (off: string) => screensFor(all, (module) => module !== off).map((screen) => screen.label)
-    expect(labels('pwa-planning')).not.toContain('Planning')
-    expect(labels('planning')).not.toContain('Planning')
-    expect(labels('pwa-werkbon')).not.toContain('Werkbon')
-    expect(labels('pwa-notities')).not.toContain('Notities')
-    expect(labels('facturen')).not.toContain('Facturen')
-    expect(labels('pwa-inkoop')).not.toContain('Inkooporders')
-    expect(labels('pwa-magazijn')).not.toEqual(expect.arrayContaining(['Picken']))
-    expect(labels('pwa-notities')).toContain('Planning')
+    const hiddenBy: Record<string, string[]> = {
+      planning: ['Planning'],
+      werkorders: ['Planning', 'Werkbon'],
+      voorraad: ['Voorraad', 'Gesprek vastleggen', 'Inkooporders'],
+      offertes: ['Offerte'],
+      facturen: ['Facturen'],
+      orderpick: ['Picken', 'Ontvangen', 'Tellen'],
+      ontvangst: ['Ontvangen'],
+      voorraadtelling: ['Tellen'],
+    }
+    const every = PWA_SCREENS.map((screen) => screen.label)
+    for (const [module, hidden] of Object.entries(hiddenBy)) {
+      expect(labels(module)).toEqual(every.filter((label) => !hidden.includes(label)))
+    }
+    for (const screen of PWA_SCREENS.filter((candidate) => candidate.right !== null)) {
+      expect(screenAllowed(screen.to, (right) => right !== screen.right, () => true)).toBe(false)
+    }
+    // Only real modules: a screen has no switch of its own in Beheer > Modules.
+    expect(PWA_SCREENS.flatMap((screen) => screen.modules).filter((module) => module.startsWith('pwa'))).toEqual([])
   })
 
   it('shows each new part only with its own right', () => {

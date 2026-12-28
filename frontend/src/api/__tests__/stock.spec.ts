@@ -19,7 +19,7 @@ const count = { id, number: 'VT2026-01', kind: 'tussentijds', status: 'tellen', 
 const totals = { lines: 1, counted: 0, open: 1, recount: 0, with_difference: 0, recount_needed: 0, value_before_cents: 0, value_counted_cents: 0, difference_cents: 0, no_cost_lines: 0 }
 const countLine = {
   id: lineId, article_id: id, code: 'KBI.20.12', name: 'Koppeling', unit: 'st', location: 'A-01', expected_qty: '12', unit_cost_cents: 120, cost_source: 'fifo',
-  counted_qty: '11', counted_at: null, counted_by: '', status: 'geteld', resolution: null, expected_at_count: '12', moved_since: '0', difference: '-1',
+  counted_qty: '11', counted_at: null, counted_by: '', status: 'geteld', resolution: null, expected_at_count: '12', moved_since: '0', off_shelf_qty: '0', off_shelf: [], difference: '-1',
   difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
 }
 

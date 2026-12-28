@@ -16,7 +16,10 @@ use App\Domains\Webshop\Content\ShopContent;
  * does not pass the cleaning rules is left out. The start page (`home`) without a stored version is made of the old sections
  * in the site blocks (HomeBlocks).
  *
- * @phpstan-type Content array{site: array<mixed>, home: array{seoTitle: string, description: string, blocks: list<array<string, mixed>>}, pages: list<array<string, mixed>>, tree: list<array<string, mixed>>}
+ * The template of the place pages (ADR 0178) is always in `placeTemplate`, stored or default. It is only among the pages
+ * when there are places: there it stands for the overview of places.
+ *
+ * @phpstan-type Content array{site: array<mixed>, home: array{seoTitle: string, description: string, blocks: list<array<string, mixed>>}, pages: list<array<string, mixed>>, placeTemplate: array<string, mixed>, tree: list<array<string, mixed>>}
  */
 final class ShopPublicContent
 {
@@ -65,7 +68,24 @@ final class ShopPublicContent
             }
         }
 
+        $template = null;
+        $hasPlaces = false;
+        $shown = [];
+        foreach ($pages as $page) {
+            if ($page['type'] === ContentSanitizer::PLACE_TEMPLATE) {
+                $template = $page;
+
+                continue;
+            }
+            $hasPlaces = $hasPlaces || $page['type'] === ContentSanitizer::PLACE;
+            $shown[] = $page;
+        }
+        $template ??= ContentSanitizer::page(ContentSanitizer::TEMPLATE_SLUG, ContentDefaults::placeTemplate());
+
         /** @var list<array<string, mixed>> $tree */
-        return ['site' => $site, 'home' => HomeBlocks::shown($data['home'] ?? null, $site), 'pages' => $pages, 'tree' => $tree];
+        return [
+            'site' => $site, 'home' => HomeBlocks::shown($data['home'] ?? null, $site), 'pages' => [...$shown, ...($hasPlaces ? [$template] : [])],
+            'placeTemplate' => $template, 'tree' => $tree,
+        ];
     }
 }

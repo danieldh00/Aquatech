@@ -7,15 +7,15 @@ use App\Domains\Settings\Modules;
 use App\Models\User;
 
 /**
- * Sends push notifications to staff (Melding: TAK-0146, ADR 0153). A user gets one only when the module part of the
- * kind is on (Beheer > Modules), the role has the right `pwa` and the right of the kind, and the user did not switch the
+ * Sends push notifications to staff (Melding: TAK-0146, ADR 0153). A user gets one only when push and the module the
+ * kind is about are on (Beheer > Modules), the role has the right `pwa` and the right of the kind, and the user did not switch the
  * kind off. Each phone gets its own job in the queue; during the user's quiet hours the job waits until 07:00.
  */
 final class Push
 {
     public function __construct(private readonly Modules $modules) {}
 
-    /** Whether the organisation sends this kind at all (the part and every module it works on). */
+    /** Whether the organisation sends this kind at all (push itself and every module the kind is about). */
     public function topicOn(PushTopic $topic): bool
     {
         if (! $this->modules->isOn('pwa-push')) {

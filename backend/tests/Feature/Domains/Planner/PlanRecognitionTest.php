@@ -6,6 +6,7 @@ use App\Domains\Planner\Plan;
 use App\Domains\Planner\Recognition\PlanRecognition;
 use App\Domains\Planner\Recognition\PlanRecognizer;
 use App\Domains\Planner\Recognition\RecognitionFailed;
+use App\Domains\Planner\Recognition\RecognitionPrompt;
 use App\Domains\Settings\Settings;
 use App\Domains\Team\Role;
 use App\Models\User;
@@ -27,6 +28,9 @@ final class PlanRecognitionTest extends TestCase
     private int $calls = 0;
 
     private ?RecognitionFailed $failure = null;
+
+    /** @var array<string, mixed> Parts of the fake answer that a test replaces. */
+    private array $changes = [];
 
     protected function setUp(): void
     {
@@ -63,6 +67,7 @@ final class PlanRecognitionTest extends TestCase
             ],
             'elements' => [['kind' => 'source', 'x' => 10, 'y' => 10, 'reason' => 'kraan']],
             'notes' => '',
+            ...$this->changes,
         ]];
     }
 
@@ -118,6 +123,37 @@ final class PlanRecognitionTest extends TestCase
             ->assertJsonPath('recognition.cached', false);
         $this->assertSame(2, $this->calls);
         $this->getJson('/api/plan/status')->assertJsonPath('remainingToday', 28);
+    }
+
+    public function test_a_drawing_without_a_measure_gives_no_scale_but_keeps_the_ratio(): void
+    {
+        $this->actingAs($this->user());
+        $this->withKey();
+        $body = ['image' => self::IMAGE, 'width' => 200, 'height' => 100, 'fresh' => true];
+
+        $this->changes = ['scale' => null, 'scale_ratio' => 100];
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.metersPerPixel', null)
+            ->assertJsonPath('scale.method', null)->assertJsonPath('scale.ratio', 100)->assertJsonCount(1, 'areas');
+        // Not a scale of a garden plan.
+        $this->changes = ['scale' => null, 'scale_ratio' => 2];
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.ratio', null);
+        // Values outside the schema are not stored: unknown words become empty, points stay on the image.
+        $this->changes = ['scale' => ['method' => 'gok', 'evidence' => '', 'confidence' => 'zeker', 'x1' => -50, 'y1' => 0, 'x2' => 900, 'y2' => 0, 'length_m' => INF]];
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('scale.method', null)->assertJsonPath('scale.confidence', null)
+            ->assertJsonPath('scale.reference', ['x1' => 0, 'y1' => 0, 'x2' => 200, 'y2' => 0, 'lengthM' => 10000])
+            ->assertJsonPath('scale.metersPerPixel', null);
+    }
+
+    public function test_a_scale_line_outside_the_image_or_an_absurd_length_gives_no_scale(): void
+    {
+        $line = ['method' => 'maatvoering', 'evidence' => '10 m', 'confidence' => 'hoog', 'x1' => 0, 'y1' => 0, 'x2' => 200, 'y2' => 0, 'length_m' => 10];
+        $scale = static fn (array $changes): mixed => RecognitionPrompt::validate(['scale' => [...$line, ...$changes]], 200, 100)['scale']['metersPerPixel'];
+
+        $this->assertSame(0.05, $scale([]));
+        $this->assertSame(0.05, $scale(['x2' => 203]), 'A few pixels past the edge is rounding.');
+        $this->assertNull($scale(['x1' => -50]));
+        $this->assertNull($scale(['x2' => 900]));
+        $this->assertNull($scale(['length_m' => 20000]));
     }
 
     public function test_refuses_without_key_when_switched_off_at_the_ceiling_and_for_a_wrong_image(): void

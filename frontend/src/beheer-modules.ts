@@ -4,7 +4,6 @@
  */
 export const beheerScreenModules: Readonly<Record<string, string>> = {
   sprinklers: 'beregening',
-  'beheer-plans': 'plannen',
   dpd: 'orderpick',
   mollie: 'webshop',
   'quote-follow-up': 'offerte-opvolging',

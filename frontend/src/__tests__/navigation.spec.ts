@@ -51,14 +51,14 @@ describe('visibleNavigation', () => {
     expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Verkoop', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
     const visible = visibleBeheerMenu((right) => right === 'facturen.volledig', () => true)
     expect(visible.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Visma eAccounting'])
-    // Melding: TAK-0328: the search finds the Mollie connection under Koppelingen, next to Webshop > Betalen.
-    expect(searchBeheerMenu(beheerMenu, 'mollie').map((group) => [group.title, group.items.map((item) => item.label)])).toEqual([['Webshop', ['Betalen']], ['Koppelingen', ['Mollie']]])
+    // Melding: TAK-0328, TAK-0471: the search finds both payment screens under Koppelingen, as tabs of one entry.
+    expect(searchBeheerMenu(beheerMenu, 'mollie').map((group) => [group.title, group.items.map((item) => item.label)])).toEqual([['Koppelingen', ['Betalen', 'Mollie']]])
   })
 
   it('hides every module-bound Beheer screen and its search hits when the module is off', () => {
     const labels = (isOn: (module: string) => boolean, query = '') =>
       searchBeheerMenu(visibleBeheerMenu(() => true, isOn), query).flatMap((group) => group.items.map((item) => item.label))
-    const webshopScreens = ['Webshop-inhoud', 'Levermethodes', 'Zakelijke kortingen', 'Verzenden', 'Betalen', 'Zoekmachines']
+    const webshopScreens = ['Webshop-inhoud', 'Levermethodes', 'Verzenden', 'Betalen (Mollie)', 'Zoekmachines']
     expect(labels(() => true)).toEqual(expect.arrayContaining(webshopScreens))
     const off = labels((module) => module !== 'webshop')
     for (const label of webshopScreens) expect(off).not.toContain(label)
@@ -73,17 +73,49 @@ describe('visibleNavigation', () => {
     expect(labels((module) => module !== 'seizoensherinneringen')).not.toContain('Seizoensherinneringen')
   })
 
-  it('opens Beheer > Overzicht > Plannen on its own Beheer route, not the planner screen', () => {
-    const overview = beheerMenu.find((group) => group.title === 'Overzicht')
-    const item = overview?.items.find((candidate) => candidate.label === 'Plannen')
-    expect(item?.to).toEqual({ name: 'beheer-plans' })
-    expect(routes.find((route) => route.name === 'beheer-plans')?.path).toBe('/beheer/plannen')
+  it('has no entry or search hit for the screens that left Beheer, and sends their old addresses on (Melding: TAK-0469)', () => {
+    const all = visibleBeheerMenu(() => true, () => true)
+    for (const name of ['Plannen', 'Zakelijke kortingen', 'Overname oude app']) {
+      expect(searchBeheerMenu(all, name).flatMap((group) => group.items.map((item) => item.label))).not.toContain(name)
+    }
+    const redirectOf = (path: string) => routes.find((route) => route.path === path)?.redirect
+    expect(redirectOf('/beheer/plannen')).toEqual({ name: 'plans' })
+    expect(redirectOf('/beheer/webshop/zakelijke-kortingen')).toEqual({ name: 'price-agreements' })
+    expect(redirectOf('/beheer/systeem/overname')).toEqual({ name: 'beheer' })
+  })
+
+  describe('entries with tabs (Melding: TAK-0471)', () => {
+    const everything = () => visibleBeheerMenu(() => true, () => true)
+    const entry = (menu: ReturnType<typeof visibleBeheerMenu>, label: string) => menu.flatMap((group) => group.items).find((item) => item.label === label)
+
+    it('puts seven screens under three entries, each on its old address', () => {
+      const tabs = (label: string) => entry(everything(), label)?.tabs?.map((tab) => [tab.label, routes.find((route) => typeof tab.to === 'object' && 'name' in tab.to && route.name === tab.to.name)?.path])
+      expect(tabs('Huisstijl')).toEqual([['Kleuren', '/beheer/kleuren'], ['Documentopmaak', '/beheer/documentopmaak'], ['Mail-opmaak', '/beheer/mailopmaak']])
+      expect(tabs('Betalen (Mollie)')).toEqual([['Betalen', '/beheer/webshop/betalen'], ['Mollie', '/beheer/koppelingen/mollie']])
+      expect(tabs('Logboeken')).toEqual([['Logboek', '/beheer/systeem/logboek'], ['Auditlog', '/beheer/beveiliging/auditlog']])
+      const labels = everything().flatMap((group) => group.items.map((item) => item.label))
+      for (const label of ['Kleuren', 'Documentopmaak', 'Mail-opmaak', 'Betalen', 'Mollie', 'Logboek', 'Auditlog']) expect(labels).not.toContain(label)
+    })
+
+    it('finds every old name and opens that tab', () => {
+      const names = { Kleuren: 'theme', Documentopmaak: 'document-layout', 'Mail-opmaak': 'mail-layout', Betalen: 'webshop-payment', Mollie: 'mollie', Logboek: 'logboek', Auditlog: 'audit' }
+      for (const [label, name] of Object.entries(names)) {
+        const hit = searchBeheerMenu(everything(), label).flatMap((group) => group.items).find((item) => item.label === label)
+        expect(hit?.to).toEqual({ name })
+      }
+      expect(searchBeheerMenu(everything(), 'logboeken').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Logboeken'])
+    })
+
+    it('leaves out tabs without the right or module, opens the first that is left, and goes when none is', () => {
+      expect(entry(visibleBeheerMenu(() => true, (module) => module !== 'webshop'), 'Betalen (Mollie)')).toBeUndefined()
+      expect(entry(visibleBeheerMenu((right) => right !== 'instellingen.inzien', () => true), 'Huisstijl')).toBeUndefined()
+      expect(entry(visibleBeheerMenu((right) => right === 'systeem.inzien', () => true), 'Logboeken')?.to).toEqual({ name: 'logboek' })
+    })
   })
 
   it('still finds the module of a Beheer screen', () => {
     expect(moduleOfBeheerScreen('label-templates')).toBe('etiketten')
     expect(moduleOfBeheerScreen('dpd')).toBe('orderpick')
-    expect(moduleOfBeheerScreen('beheer-plans')).toBe('plannen')
     expect(moduleOfBeheerScreen('webshop-seo')).toBe('webshop')
     expect(moduleOfBeheerScreen('users')).toBeNull()
     expect(moduleOfBeheerScreen('visma-settings')).toBe('visma')

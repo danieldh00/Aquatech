@@ -80,7 +80,9 @@ final class NotesTest extends TestCase
         $this->assertIsString($id);
         $stored = DB::table('notes')->where('id', $id)->value('photo');
         $this->assertIsString($stored);
-        $this->assertStringNotContainsString('PNG', $stored);
+        // Compare with the image itself: the random letters of an encrypted text can contain "PNG" by chance.
+        $this->assertStringNotContainsString((string) base64_decode(self::PNG, true), $stored);
+        $this->assertStringNotContainsString(self::PNG, $stored);
         $this->get("/api/notes/{$id}/photo")->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get("/api/notes/{$id}/photo?thumb=1")->assertOk();
 
@@ -103,11 +105,11 @@ final class NotesTest extends TestCase
         $this->getJson('/api/notes')->assertJsonCount(0, 'open');
     }
 
-    public function test_the_part_switched_off_closes_writing(): void
+    public function test_the_mobile_app_switched_off_closes_writing(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->putJson('/api/admin/modules', ['flags' => ['pwa-notities' => false]])->assertOk();
+        $this->putJson('/api/admin/modules', ['flags' => ['pwa' => false]])->assertOk();
         $this->postJson('/api/notes', ['kind' => 'taak', 'body' => 'x'])->assertStatus(409)->assertJsonPath('code', 'module_off');
-        $this->getJson('/api/me')->assertOk()->assertJsonPath('modules.pwa-notities', false)->assertJsonPath('modules.pwa-planning', true);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('modules.pwa', false);
     }
 }

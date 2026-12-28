@@ -96,4 +96,19 @@ final class CountSheetExportTest extends TestCase
 
         $this->assertSame(array_column($rows, 'code'), array_map(static fn (array $row): string => $row['cells'][0], $table['rows']));
     }
+
+    public function test_a_sheet_that_comes_back_later_leaves_the_purchase_price_alone(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('A.1', 100);
+        $content = (string) $this->get('/api/stock/count-sheet')->assertOk()->getContent();
+        $table = (new XlsxReader)->read($content);
+        $this->assertSame('', $table['rows'][0]['cells'][(int) array_search('Inkoopprijs', $table['headers'], true)]);
+        $article->forceFill(['cost_price_cents' => 150])->save();
+
+        $this->postJson('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('tellijst.xlsx', $content), 'apply' => true])
+            ->assertOk()->assertJsonPath('updated', 0)->assertJsonPath('skipped', 1);
+
+        $this->assertSame(150, $article->refresh()->cost_price_cents);
+    }
 }

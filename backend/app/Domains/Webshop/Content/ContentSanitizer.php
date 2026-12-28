@@ -44,7 +44,15 @@ final class ContentSanitizer
     private const array ENTITIES = ['amp' => '&', 'lt' => '<', 'gt' => '>', 'quot' => '"', 'apos' => "'", 'nbsp' => ' ', '#39' => "'", '#x27' => "'", '#160' => ' '];
 
     /** Page types: fixed information page, knowledge base article, landing page. */
-    public const array PAGE_TYPES = ['informatie', 'artikel', 'landing'];
+    public const array PAGE_TYPES = ['informatie', 'artikel', 'landing', self::PLACE, self::PLACE_TEMPLATE];
+
+    /** A place page (ADR 0178): only the name of the place and its own blocks; the rest comes from the template. */
+    public const string PLACE = 'plaats';
+
+    /** The template of all place pages; the page with the address TEMPLATE_SLUG, and only that one. */
+    public const string PLACE_TEMPLATE = 'sjabloon';
+
+    public const string TEMPLATE_SLUG = 'plaatspagina-sjabloon';
 
     /** Knowledge base rubrieken of an article. */
     public const array RUBRIEKEN = ['installatiegidsen', 'tips', 'blog'];
@@ -440,12 +448,18 @@ final class ContentSanitizer
             throw ContentRefused::because('title_required');
         }
         $raw = is_array($given['blocks'] ?? null) ? array_values($given['blocks']) : [['type' => 'text', 'html' => $given['body'] ?? null]];
-        $blocks = BlockSanitizer::blocks($raw);
+        $type = $slug === self::TEMPLATE_SLUG ? self::PLACE_TEMPLATE : (in_array($given['type'] ?? null, self::PAGE_TYPES, true) ? $given['type'] : 'informatie');
+        if ($type === self::PLACE_TEMPLATE && $slug !== self::TEMPLATE_SLUG) {
+            $type = 'informatie';
+        }
+        $blocks = BlockSanitizer::blocks($raw, $type === self::PLACE_TEMPLATE);
+        $isPlace = $type === self::PLACE;
+        $isPlaceKind = $isPlace || $type === self::PLACE_TEMPLATE;
         $order = $given['order'] ?? null;
-        $type = in_array($given['type'] ?? null, self::PAGE_TYPES, true) ? $given['type'] : 'informatie';
         // Without a column the old footer flag decides: on = column "over-ons" (where the footer listed these pages), off = none.
         // Articles and landing pages are only in the footer when the admin chooses a column.
-        $column = in_array($given['column'] ?? null, self::FOOTER_COLUMNS, true) ? $given['column'] : ($type === 'informatie' && ($given['footer'] ?? null) !== false ? 'over-ons' : 'niet');
+        // A place page is never in the footer itself; the column of the template holds the link to the overview of places.
+        $column = $isPlace ? 'niet' : (in_array($given['column'] ?? null, self::FOOTER_COLUMNS, true) ? $given['column'] : ($type === 'informatie' && ($given['footer'] ?? null) !== false ? 'over-ons' : 'niet'));
 
         return [
             'slug' => $slug,
@@ -453,16 +467,16 @@ final class ContentSanitizer
             'description' => self::text($given['description'] ?? null, 200),
             'seoTitle' => self::seoText($given['seoTitle'] ?? null, 70),
             'blocks' => $blocks,
-            'menu' => ($given['menu'] ?? null) === true,
+            'menu' => ! $isPlaceKind && ($given['menu'] ?? null) === true,
             'footer' => $column !== 'niet',
             'order' => is_numeric($order) ? max(0, min(999, (int) round((float) $order))) : 100,
             'type' => $type,
             'rubriek' => $type === 'artikel' ? (in_array($given['rubriek'] ?? null, self::RUBRIEKEN, true) ? $given['rubriek'] : 'tips') : '',
-            'intro' => self::text($given['intro'] ?? null, 400),
-            'cover' => self::imageRef($given['cover'] ?? null, ''),
-            'publishedOn' => self::date($given['publishedOn'] ?? null),
-            'codes' => self::codes($given['codes'] ?? null, self::MAX_PRODUCTS),
-            'categories' => self::slugs($given['categories'] ?? null, 6),
+            'intro' => $isPlace ? '' : self::text($given['intro'] ?? null, 400),
+            'cover' => $isPlaceKind ? '' : self::imageRef($given['cover'] ?? null, ''),
+            'publishedOn' => $isPlaceKind ? '' : self::date($given['publishedOn'] ?? null),
+            'codes' => $isPlace ? [] : self::codes($given['codes'] ?? null, self::MAX_PRODUCTS),
+            'categories' => $isPlace ? [] : self::slugs($given['categories'] ?? null, 6),
             'column' => $column,
         ];
     }

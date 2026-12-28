@@ -2,33 +2,20 @@ import * as z from 'zod/mini'
 
 import { inputToCents } from '@/utils/money'
 
-import { inputToBp } from '@/utils/number-input'
-
 import { api, type ApiClient } from './http'
 
 /**
- * Settings of the webshop in Beheer > Webshop: discounts per article category for business customers (ADR 0045) and
- * delivery methods per category (ADR 0093). Both lists are replaced as a whole on saving.
+ * Settings of the webshop in Beheer: delivery methods per category (ADR 0093; the list is replaced as a whole on saving),
+ * shipping, payment and search engines.
  */
 
 export const DELIVERY_METHODS = ['dpd', 'eigen', 'pallet'] as const
-
-const discountSchema = z.object({ category_id: z.guid(), discount_bp: z.int() })
-export type CategoryDiscountRule = z.infer<typeof discountSchema>
 
 const deliveryRuleSchema = z.object({ method: z.string(), min_qty: z.int(), max_qty: z.nullable(z.int()) })
 export type DeliveryRule = z.infer<typeof deliveryRuleSchema>
 
 const deliveryCategorySchema = z.object({ category_id: z.guid(), rules: z.array(deliveryRuleSchema) })
 export type DeliveryCategory = z.infer<typeof deliveryCategorySchema>
-
-export async function fetchCategoryDiscounts(client: ApiClient = api): Promise<CategoryDiscountRule[]> {
-  return (await client.request('/api/webshop/category-discounts', { schema: z.object({ rules: z.array(discountSchema) }) })).rules
-}
-
-export async function saveCategoryDiscounts(rules: CategoryDiscountRule[], client: ApiClient = api): Promise<CategoryDiscountRule[]> {
-  return (await client.request('/api/webshop/category-discounts', { method: 'PUT', body: { rules }, schema: z.object({ rules: z.array(discountSchema) }) })).rules
-}
 
 export async function fetchDeliveryRules(client: ApiClient = api): Promise<DeliveryCategory[]> {
   return (await client.request('/api/webshop/delivery-rules', { schema: z.object({ categories: z.array(deliveryCategorySchema) }) })).categories
@@ -59,12 +46,6 @@ export function parseRulesText(text: string): DeliveryRule[] | null {
     rules.push({ method, min_qty: min, max_qty: max })
   }
   return rules
-}
-
-/** A percentage as typed ("12,5") in basis points (1250); null when it is not a number between 0,01 and 90. */
-export function percentToBp(text: string): number | null {
-  const bp = inputToBp(text)
-  return typeof bp === 'number' && bp >= 1 && bp <= 9000 ? bp : null
 }
 
 /** Basis points as a Dutch percentage ("12,5"). */
@@ -164,7 +145,7 @@ const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), hold_h
 
 export type PaymentOptions = z.infer<typeof paymentSchema>['payment']
 
-/** How customers may pay in the shop (Beheer > Webshop > Betalen): `/api/webshop/payment`. */
+/** How customers may pay in the shop (Beheer > Koppelingen > Betalen (Mollie)): `/api/webshop/payment`. */
 export async function fetchPaymentOptions(client: ApiClient = api): Promise<PaymentOptions> {
   return (await client.request('/api/webshop/payment', { schema: paymentSchema })).payment
 }

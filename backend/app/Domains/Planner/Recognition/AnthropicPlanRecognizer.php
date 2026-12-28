@@ -69,6 +69,10 @@ final class AnthropicPlanRecognizer implements PlanRecognizer
         if ($stopReason === 'max_tokens') {
             throw new RecognitionFailed('too_long', 'Het plan is te complex om in één keer te verwerken. Probeer een uitsnede.');
         }
+        if ($stopReason === 'schema_enforcement_failed') {
+            // The answer never fitted the schema and may be cut short: nothing of it is used.
+            throw new RecognitionFailed('invalid_output', 'Het antwoord van de AI-dienst was onleesbaar. Probeer het opnieuw.');
+        }
         $text = '';
         $content = $response->json('content');
         foreach (is_array($content) ? $content : [] as $block) {

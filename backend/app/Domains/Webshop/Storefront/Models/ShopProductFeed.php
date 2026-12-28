@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Webshop\KeywordLists;
+
 /**
  * What the product page reads from the catalogue feed besides the catalogue itself (Melding: TAK-0183): the shown
  * description, specifications, EAN and PDFs per code, the delivery terms per article, the related articles, the
@@ -11,7 +13,7 @@ namespace App\Domains\Webshop\Storefront\Models;
  *
  * @phpstan-type Spec array{name: string, value: string}
  * @phpstan-type Document array{id: string, name: string, size: int|float}
- * @phpstan-type Details array{description: string, specifications: list<Spec>, ean: string, documents: list<Document>}
+ * @phpstan-type Details array{description: string, specifications: list<Spec>, ean: string, documents: list<Document>, brand?: string, seoTitle?: string, seoDescription?: string}
  * @phpstan-type Rule array{method: string, minQty: int|float, maxQty: int|float|null}
  * @phpstan-type LeadInfo array{override: array{min: int|float, max: int|float}|null, supplierLeadDays: int|float|null, expectedDate: string, itemRules: list<Rule>}
  * @phpstan-type Lead array{min: int, max: int}
@@ -82,18 +84,27 @@ final class ShopProductFeed
      * product columns, which the feed does not carry).
      *
      * @param  array<string, mixed>  $owner
-     * @param  array{description: string, specifications: list<Spec>}|null  $group
-     * @return array{description: string, specifications: list<Spec>, ean: string}
+     *                                       The brand and the description for search engines also fall back to the group; the title for search engines does not,
+     *                                       because then every sub-article would have the same page title (Melding: TAK-0462). A description that is still a list of
+     *                                       keywords from the old shop counts as empty.
+     * @param  array{description: string, specifications: list<Spec>, brand: string, seoDescription: string}|null  $group
+     * @return array{description: string, specifications: list<Spec>, ean: string, brand: string, seoTitle: string, seoDescription: string}
      */
     private static function shown(array $owner, ?array $group): array
     {
         $own = self::description(JsValue::text($owner['description'] ?? null));
         $specs = self::specifications($owner['specifications'] ?? null);
+        $brand = JsValue::trim(JsValue::text($owner['brand'] ?? null));
+        $seoDescription = JsValue::trim(JsValue::text($owner['seo_description'] ?? null));
+        $seoDescription = KeywordLists::isKeywordList($seoDescription) ? '' : $seoDescription;
 
         return [
             'description' => $own !== '' ? $own : ($group['description'] ?? ''),
             'specifications' => $specs !== [] ? $specs : ($group['specifications'] ?? []),
             'ean' => JsValue::text($owner['ean'] ?? null),
+            'brand' => $brand !== '' ? $brand : ($group['brand'] ?? ''),
+            'seoTitle' => JsValue::trim(JsValue::text($owner['seo_title'] ?? null)),
+            'seoDescription' => $seoDescription !== '' ? $seoDescription : ($group['seoDescription'] ?? ''),
         ];
     }
 

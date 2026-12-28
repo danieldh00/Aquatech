@@ -56,8 +56,8 @@ final class AnthropicOrderDocumentReader implements OrderDocumentReader
     {
         $body = [
             'model' => $model,
-            'max_tokens' => 8000,
-            'output_config' => ['format' => ['type' => 'json_schema', 'schema' => self::schema()]],
+            'max_tokens' => 16000,
+            'output_config' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => self::schema()]],
             'system' => self::SYSTEM,
             'messages' => [[
                 'role' => 'user',
@@ -84,7 +84,7 @@ final class AnthropicOrderDocumentReader implements OrderDocumentReader
                 default => new OrderDocumentFailed('api_error', 'Fout bij de AI-dienst. Probeer het later opnieuw.'),
             };
         }
-        if ($response->json('stop_reason') === 'refusal' || $response->json('stop_reason') === 'max_tokens') {
+        if (in_array($response->json('stop_reason'), ['refusal', 'max_tokens', 'schema_enforcement_failed'], true)) {
             throw new OrderDocumentFailed('unreadable', 'Dit document kon niet worden gelezen. Vul de regels met de hand in.');
         }
         $text = '';

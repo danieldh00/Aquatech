@@ -89,14 +89,14 @@ final class ShopMediaAndUpkeepTest extends TestCase
         $this->packaging($article, 'PAL', 100, ['sale_price_cents' => 9000]);
         $this->packaging($article, 'ZAK', 5, ['audience' => 'zakelijk']);
 
-        // Packagings ordered by factor: ZAK (5), DOOS (10), PAL (100). A derived packaging gets the category discount for
-        // business customers; one with its own price does not; a business-only packaging has no guest price.
+        // Packagings ordered by factor: ZAK (5), DOOS (10), PAL (100). A stored category discount
+        // counts nowhere (Melding: TAK-0469); a business-only packaging has no guest price.
         $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()
             ->assertJsonPath('articles.0.packagings.0.code', 'ZAK')
             ->assertJsonPath('articles.0.packagings.0.price', null)
-            ->assertJsonPath('articles.0.packagings.0.business', ['excl_cents' => 450, 'incl_cents' => 545])
+            ->assertJsonPath('articles.0.packagings.0.business', ['excl_cents' => 500, 'incl_cents' => 605])
             ->assertJsonPath('articles.0.packagings.1.price', ['excl_cents' => 1000, 'incl_cents' => 1210])
-            ->assertJsonPath('articles.0.packagings.1.business', ['excl_cents' => 900, 'incl_cents' => 1089])
+            ->assertJsonPath('articles.0.packagings.1.business', ['excl_cents' => 1000, 'incl_cents' => 1210])
             ->assertJsonPath('articles.0.packagings.2.price', ['excl_cents' => 9000, 'incl_cents' => 10890])
             ->assertJsonPath('articles.0.packagings.2.business', ['excl_cents' => 9000, 'incl_cents' => 10890]);
     }

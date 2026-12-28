@@ -23,6 +23,7 @@ return [
     'import_too_many' => 'Hoogstens :max regels per keer; splits het bestand.',
     'import_has_errors' => 'Het bestand bevat artikelen met fouten. Herstel ze, of verwerk alleen de goede artikelen.',
     'import_not_counted' => 'Niet geteld: Geteld aantal is leeg.',
+    'import_stock_moved' => 'De voorraad was :then toen de lijst werd gemaakt en is nu :now. Er is dus geboekt na het maken van de lijst: controleer of het getelde aantal nog klopt.',
     'import_date_single' => 'Inkoopdatum wordt bij één regel niet gebruikt; zet de regel meerdere keren voor aparte lagen.',
     'book_too_large' => 'Meer dan :max artikelen op één pagina: kies een kleinere categorie.',
     'book_duplicate' => 'Deze code staat al op regel :line; boek een artikel één keer per keer.',

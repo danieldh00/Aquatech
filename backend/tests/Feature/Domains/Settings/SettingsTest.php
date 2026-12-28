@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Settings;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -45,9 +46,9 @@ final class SettingsTest extends TestCase
         $response->assertJsonPath('data.aiDailyLimit', [
             'type' => 'int', 'value' => 30, 'default' => 30, 'set' => false, 'hint' => null, 'min' => 0, 'max' => 500, 'options' => [],
         ]);
-        $response->assertJsonPath('data.aiModel.value', 'claude-opus-5-5')
-            ->assertJsonPath('data.aiModel.options.1', ['value' => 'claude-sonnet-5-5', 'label' => 'Claude Sonnet 5.5'])
-            ->assertJsonPath('data.relatedAiModel.value', 'claude-sonnet-5-5')
+        $response->assertJsonPath('data.aiModel.value', AiModels::DEFAULT)
+            ->assertJsonPath('data.aiModel.options.1', ['value' => AiModels::LIGHT, 'label' => AiModels::SELECTABLE[AiModels::LIGHT]])
+            ->assertJsonPath('data.relatedAiModel.value', AiModels::LIGHT)
             ->assertJsonPath('data.anthropicApiKey', ['type' => 'secret', 'value' => null, 'default' => null, 'set' => false, 'hint' => null, 'min' => 20, 'max' => 500, 'options' => []])
             ->assertJsonPath('data.appPublicUrl.value', '')
             ->assertJsonMissingPath('data.modules')

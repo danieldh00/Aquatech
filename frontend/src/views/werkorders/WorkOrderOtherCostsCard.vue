@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { can } from '@/session'
@@ -9,15 +9,20 @@ import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 import WorkOrderNumber from './WorkOrderNumber.vue'
 
 /** Block Overige kosten of the work order (Melding: TAK-0353), such as hiring a machine; only for who sees project amounts. */
-const { addOtherCost, otherCostList, removeOtherCost, workOrder } = useWorkOrderEditorContext()
+const { addOtherCost, isChangedPart, isWrongPart, otherCostList, removeOtherCost, workOrder } = useWorkOrderEditorContext()
 
 const VAT_OPTIONS = [21, 9, 0].map((rate) => ({ value: String(rate), label: `${String(rate)}% btw` }))
 </script>
 
 <template>
-  <UiCard
+  <UiFoldCard
     v-if="workOrder && can('gegevens.projectbedragen')"
+    part="kosten"
     title="Overige kosten"
+    :summary="otherCostList.length === 0 ? 'Geen' : `${otherCostList.length} ${otherCostList.length === 1 ? 'regel' : 'regels'}`"
+    :changed="isChangedPart('kosten')"
+    :error="isWrongPart('kosten')"
+    right="werkorders.bewerken"
   >
     <p
       v-if="otherCostList.length === 0"
@@ -65,7 +70,7 @@ const VAT_OPTIONS = [21, 9, 0].map((rate) => ({ value: String(rate), label: `${S
     <UiButton @click="addOtherCost">
       + Overige kosten
     </UiButton>
-  </UiCard>
+  </UiFoldCard>
 </template>
 
 <style scoped>

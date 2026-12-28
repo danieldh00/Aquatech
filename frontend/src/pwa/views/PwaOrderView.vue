@@ -43,7 +43,7 @@ const props = defineProps<{ id: string }>()
 const MILESTONE_LABELS: Record<Milestone, string> = { bevestigd: 'Bevestigd', gereed: 'Gereed', verzonden: 'Verzonden' }
 const FIELD_OPTIONS = DATE_FIELDS.map((field) => ({ value: field, label: DATE_LABELS[field] }))
 
-const allowed = computed(() => can('mobiel.inkoop') && moduleOn('voorraad') && moduleOn('pwa-inkoop'))
+const allowed = computed(() => can('mobiel.inkoop') && moduleOn('voorraad'))
 const order = ref<Order | null>(null)
 const timeline = ref<Timeline | null>(null)
 const failure = ref('')

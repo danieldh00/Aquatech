@@ -18,6 +18,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * The general settings form shared by Beheer > Instellingen and the Koppelingen screens (Microsoft 365, AI): each screen
@@ -50,6 +51,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const { markClean } = useDirtyBlock('Instellingen', () => changes())
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
@@ -63,6 +65,7 @@ function formValue(setting: Setting): string | number | boolean {
 function fill(map: SettingsMap): void {
   settings.value = map
   form.value = Object.fromEntries(Object.entries(map).map(([key, setting]) => [key, formValue(setting)]))
+  markClean()
 }
 
 onMounted(async () => {

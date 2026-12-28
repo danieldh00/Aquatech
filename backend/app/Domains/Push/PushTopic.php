@@ -3,9 +3,8 @@
 namespace App\Domains\Push;
 
 /**
- * The kinds of push notification (Melding: TAK-0146). Each kind has a switch for the organisation (its module part in
- * Beheer > Modules, plus the modules it works on) and for the user (Meldingen in the app), and the right the screen
- * it opens needs.
+ * The kinds of push notification (Melding: TAK-0146). A kind follows the module it is about (Beheer > Modules), the
+ * right the screen it opens needs, and the user's own choice (Meldingen in the app).
  */
 enum PushTopic: string
 {
@@ -38,17 +37,17 @@ enum PushTopic: string
     }
 
     /**
-     * The modules (and parts) that must all be on.
+     * The modules this kind is about; all of them must be on (next to `pwa-push`).
      *
      * @return list<string>
      */
     public function modules(): array
     {
         return match ($this) {
-            self::WorkOrders => ['pwa-push-werkorders', 'pwa-werkbon'],
-            self::Attention => ['pwa-push-aandacht', 'pwa-inkoop'],
-            self::ServiceRequests => ['pwa-push-meldingen', 'meldingen'],
-            self::CustomerNotes => ['pwa-push-klantnotities', 'pwa-klantnotities'],
+            self::WorkOrders => ['werkorders'],
+            self::Attention => ['voorraad'],
+            self::ServiceRequests => ['meldingen'],
+            self::CustomerNotes => ['pwa-klantnotities'],
             self::Test => [],
         };
     }

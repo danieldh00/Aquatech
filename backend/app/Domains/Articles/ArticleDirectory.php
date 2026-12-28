@@ -77,6 +77,19 @@ final class ArticleDirectory
     }
 
     /**
+     * Id and description of the artikelgroep of a sub-article, or null for an article without one.
+     *
+     * @return array{id: string, description: string}|null
+     */
+    public function groupOf(string $articleId): ?array
+    {
+        $group = Article::query()->select(['id', 'description'])
+            ->whereIn('id', Article::query()->select('group_id')->whereKey($articleId)->whereNotNull('group_id'))->first();
+
+        return $group === null ? null : ['id' => $group->id, 'description' => (string) $group->description];
+    }
+
+    /**
      * Active articles without group and without sale price (they are not orderable, but they are in stock lists).
      *
      * @return list<array{id: string, code: string, name: string, unit: string, vat_rate: int, stock_managed: bool}>
@@ -94,7 +107,7 @@ final class ArticleDirectory
 
     /**
      * Active articles that can be sold: no group, not archived, with a sale price. Optionally only these ids or codes,
-     * or only the sub-items of these article groups.
+     * or only the sub-items of these article groups. Codes match without regard to capitals; the row has the code as stored.
      *
      * @param  list<string>|null  $ids
      * @param  list<string>|null  $codes
@@ -114,7 +127,7 @@ final class ArticleDirectory
             $query->whereIn('id', $ids);
         }
         if ($codes !== null) {
-            $query->whereIn('code', $codes);
+            $query->whereIn(DB::raw('upper(code)'), array_values(array_unique(array_map(mb_strtoupper(...), $codes))));
         }
         if ($groupIds !== null) {
             $query->whereIn('group_id', $groupIds);
@@ -376,7 +389,7 @@ final class ArticleDirectory
     }
 
     /**
-     * Ids of the articles with this EAN (exact match on the indexed column, also in capitals); a scan at the goods receipt finds order lines through it.
+     * Ids of the articles with this EAN (exact match on the indexed column, also in capitals and with or without the 0 in front of a UPC); a scan at the goods receipt finds order lines through it.
      *
      * @return list<string>
      */
@@ -386,7 +399,7 @@ final class ArticleDirectory
             return [];
         }
 
-        return array_values(array_filter(Article::query()->whereIn('ean', array_unique([$ean, mb_strtoupper($ean)]))->pluck('id')->all(), is_string(...)));
+        return array_values(array_filter(Article::query()->whereIn('ean', array_unique([...Ean::forms($ean), mb_strtoupper($ean)]))->pluck('id')->all(), is_string(...)));
     }
 
     /**
@@ -605,7 +618,7 @@ final class ArticleDirectory
             $pattern = '%'.addcslashes($search, '%_\\').'%';
             $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
             $query->where(fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
-                ->orWhere('ean', $search)->orWhereIn('id', $aliases));
+                ->orWhereIn('ean', Ean::forms($search))->orWhereIn('id', $aliases));
         }
         if ($onlyIds !== null) {
             $query->whereIn('id', $onlyIds);

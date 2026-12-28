@@ -12,15 +12,15 @@ export const settingsMap: SettingsMap = {
   anthropicApiKey: { type: 'secret', value: null, default: null, set: true, hint: '…abcd', min: null, max: null, options: [] },
   aiModel: {
     type: 'choice',
-    value: 'claude-opus-5-5',
-    default: 'claude-opus-5-5',
+    value: 'claude-opus-5-6',
+    default: 'claude-opus-5-6',
     set: false,
     hint: null,
     min: null,
     max: null,
     options: [
-      { value: 'claude-opus-5-5', label: 'Opus' },
-      { value: 'claude-sonnet-5-5', label: 'Sonnet' },
+      { value: 'claude-opus-5-6', label: 'Opus' },
+      { value: 'claude-sonnet-5-6', label: 'Sonnet' },
     ],
   },
 }

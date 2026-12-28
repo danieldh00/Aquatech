@@ -15,6 +15,7 @@ export type BlockType =
   | 'text' | 'image' | 'products' | 'faq' | 'cta'
   | 'hero' | 'assortment' | 'planner' | 'popular' | 'banners' | 'product-columns' | 'benefits' | 'brands' | 'quote' | 'business'
   | 'split' | 'columns' | 'space'
+  | 'place-text'
 
 /** The look of a block with every choice filled in; an empty text is the normal look. */
 export interface EditorLook { bg: '' | 'wit' | 'groen' | 'navy', space: '' | 'klein' | 'ruim', pc: boolean, phone: boolean }
@@ -34,8 +35,9 @@ export type BlockField =
   | { kind: 'hint', key: string, label: string }
   | { kind: 'items', key: string, label: string, one: string, max: number, fields: BlockField[], start: Loose }
 
-export type BlockGroup = 'Basis' | 'Van de startpagina' | 'Nieuw'
-export const BLOCK_GROUPS: readonly BlockGroup[] = ['Basis', 'Van de startpagina', 'Nieuw']
+export type BlockGroup = 'Sjabloon' | 'Basis' | 'Van de startpagina' | 'Nieuw'
+/** The group `Sjabloon` only shows for the template of the place pages. */
+export const BLOCK_GROUPS: readonly BlockGroup[] = ['Sjabloon', 'Basis', 'Van de startpagina', 'Nieuw']
 
 interface BlockKind {
   label: string
@@ -56,6 +58,10 @@ const link = (label = 'Knop gaat naar', hint?: string): BlockField => ({ kind: '
 const image = (label = 'Afbeelding', optional = true): BlockField => ({ kind: 'image', key: 'image', label, optional })
 
 export const BLOCK_KINDS: Record<BlockType, BlockKind> = {
+  'place-text': {
+    label: 'Eigen tekst van de plaats', group: 'Sjabloon', icon: 'pencil', once: true, start: {},
+    fields: [{ kind: 'hint', key: '', label: 'Op deze plek staan de eigen blokken van elke plaats. Je vult ze in door een plaats te bewerken.' }],
+  },
   text: {
     label: 'Tekst', group: 'Basis', icon: 'text', band: true, start: { html: '<h2>Nieuwe kop</h2><p>Typ hier je tekst.</p>' },
     fields: [{ kind: 'hint', key: 'html', label: 'Klik in de tekst op de pagina en typ. De knoppen voor koppen, lijsten en links verschijnen dan boven de pagina.' }],

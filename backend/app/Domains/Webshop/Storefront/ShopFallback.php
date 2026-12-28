@@ -18,15 +18,18 @@ final class ShopFallback
     /** Module folders of the old app (a folder under frontend/ with an index.html) and its other root addresses. */
     private const OLD_APP_ROOTS = [
         'shared', 'dashboard', 'openbaar', 'login', 'wachtwoord', 'manifest.json',
-        'artikelen', 'beheer', 'beregening', 'facturen', 'hoofdbeheer', 'klantdossier', 'klanten', 'meldingen', 'nieuws',
+        'artikelen', 'beheer', 'facturen', 'hoofdbeheer', 'klantdossier', 'klanten', 'meldingen', 'nieuws',
         'offertes', 'orderpick', 'plannen', 'planning', 'portaal', 'profiel', 'uitbesteden', 'webshop-bestellingen', 'werkorders',
     ];
+
+    /** An old link to a plan or to drawing in the planner; without one of these /beregening/ is the overview of places (ADR 0178). */
+    private const OLD_PLANNER_LINK = '#^/beregening/?\?(.*&)?(plan|tekenen)(=|&|$)#';
 
     /** Page addresses whose redirect to the slash address drops the query (the storefront's withSlash). */
     private const WITHOUT_QUERY = '#^/(account|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen|inloggen|registreren|planner|winkelwagen|winkelwagen/offerte|account/projectlijsten(/[^/]+)?|account/offertes(/[^/]+)?|groothandel|afrekenen|bestelling/[^/]+|bestelling/[^/]+/betalen|bestellingen)$#i';
 
     /** Page addresses whose redirect keeps the query (the CMS, list, product and search routes). */
-    private const WITH_QUERY = '#^/(over-ons|kennisbank(/[^/]+){0,2}|advies(/[^/]+)?|pagina/[^/]+|groep/[^/]+|categorie/[^/]+|product/[^/]+(/[^/]+)?|zoeken)$#i';
+    private const WITH_QUERY = '#^/(over-ons|kennisbank(/[^/]+){0,2}|advies(/[^/]+)?|beregening(/[^/]+)?|pagina/[^/]+|groep/[^/]+|categorie/[^/]+|product/[^/]+(/[^/]+)?|zoeken)$#i';
 
     /**
      * The answer for an address no page answers.
@@ -107,11 +110,19 @@ final class ShopFallback
         if ($segments[0] === 'admin') {
             return self::redirect($up.'app/beheer/'.implode('/', array_slice($segments, 1)).(count($segments) > 1 ? $slash : '').$query, 302);
         }
-        if (in_array($segments[0], self::OLD_APP_ROOTS, true)) {
+        if (in_array($segments[0], self::OLD_APP_ROOTS, true) || self::isOldPlannerLink($path.$query)) {
             return self::redirect($up.'app'.$path.$query, 302);
         }
 
         return null;
+    }
+
+    /**
+     * Whether an address (path and query) is a link to the planner from before the app moved below /app/.
+     */
+    public static function isOldPlannerLink(string $uri): bool
+    {
+        return preg_match(self::OLD_PLANNER_LINK, $uri) === 1;
     }
 
     /**

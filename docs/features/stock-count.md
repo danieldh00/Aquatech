@@ -1,7 +1,7 @@
 # Telling
 Staff freeze a count list, count blind per location (also in the orderpick app), review differences and close the count to book them.
 Where: frontend/src/views/voorraad/TellingView.vue, frontend/src/views/orderpick/OrderpickCountView.vue, backend/app/Domains/StockCounts/
-ADR: 0030
+ADR: 0030, 0180
 
 ## Takeover (TAK-0098)
 `tellingen:import-oud --auto` takes counts, lines and entries from the old app (same ids, rerunnable, runs once per start via `stockCountImport`). Where: backend/app/Domains/StockCounts/LegacyStockCountImport.php.
@@ -14,3 +14,6 @@ Numbering (Melding: TAK-0190): VT<year>-NN = highest number of the year + 1 unde
 ## Count per category (TAK-0322)
 "Nieuwe telling" (interim) can be limited to categories (subcategories included) and a supplier: only those articles are frozen. Booking stock for many articles at once: see stock-booking.md.
 Freezing (TAK-0389): a new count locks the stock of its articles, so a booking at the same moment falls before or after the freeze. A later entry on a line never moves its moment backwards. The Excel import takes up to 5000 rows, and choosing another file asks again whether wrong rows may be skipped.
+
+Goods off the shelf (TAK-0520, ADR 0180): material of a job without a final nacalculatie and goods of an order in picking are not booked off yet, so the count treats them as present (column "Uit schap", with the work order or order). Where: backend/app/Domains/StockCounts/OffShelf.php, WorkOrders/WorkOrderGoods.php, Orderpick/PickedGoods.php. The counter stays blind.
+Excel count import (TAK-0522): the check names the heading it does not know, and warns when stock moved after the sheet was made.

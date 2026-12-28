@@ -3,9 +3,9 @@ import SettingsForm, { type SettingsSection } from '@/components/settings/Settin
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 
 /**
- * Beheer > Koppelingen > Mollie: the Mollie key and the web address customers return to after paying (Melding:
+ * Beheer > Koppelingen > Betalen (Mollie), tab Mollie: the Mollie key and the web address customers return to after paying (Melding:
  * TAK-0328). Same settings as before (moved out of Instellingen), so stored values keep working. How customers may pay
- * stays under Beheer > Webshop > Betalen.
+ * is on the tab Betalen.
  */
 
 const sections: SettingsSection[] = [
@@ -22,7 +22,7 @@ const sections: SettingsSection[] = [
 <template>
   <UiPageHeader
     title="Mollie"
-    subtitle="Online betalen in de webshop via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet). Hoe klanten mogen betalen stel je in bij Webshop > Betalen."
+    subtitle="Online betalen in de webshop via Mollie (iDEAL, kaart en wat je in je Mollie-account aanzet)."
   />
   <SettingsForm :sections="sections" />
 </template>

@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 
 /**
  * Customer notes (Melding: TAK-0343). Writing (the mobile app) needs the right `pwa.klanten`; reading and handling
- * (customer card, Klanten > Notities) need `klanten`. All routes need the module part `pwa-klantnotities`.
+ * (customer card, Klanten > Notities) need `klanten`. All routes need the module `pwa-klantnotities`.
  */
 final class CustomerNotesController
 {

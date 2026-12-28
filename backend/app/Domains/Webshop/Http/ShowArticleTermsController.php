@@ -16,6 +16,6 @@ final class ShowArticleTermsController
             return new JsonResponse(['message' => __('webshop.article_not_found'), 'code' => 'not_found'], 404);
         }
 
-        return new JsonResponse(ArticleTermsData::make($article, ArticleTermsData::find($article)));
+        return new JsonResponse(ArticleTermsData::make($article, ArticleTermsData::find($article), $articles->groupOf($article)));
     }
 }

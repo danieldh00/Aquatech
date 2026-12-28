@@ -2,7 +2,7 @@ import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
 
-/** Logboek (Beheer > Systeem > Logboek): errors, slow requests, failed jobs and monitoring lines, read only. */
+/** Logboek (Beheer > Systeem > Logboeken): errors, slow requests, failed jobs and monitoring lines, read only. */
 
 export const LOG_LEVELS = [
   { value: 'info', label: 'Info' },

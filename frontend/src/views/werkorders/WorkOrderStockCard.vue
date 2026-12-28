@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -10,9 +10,12 @@ const { chooseSubItem, notInStock, stockColumns, stockPage, stockPageSize, stock
 </script>
 
 <template>
-  <UiCard
+  <UiFoldCard
     v-if="stockRows.length > 0 || notInStock.length > 0 || chooseSubItem.length > 0"
+    part="voorraad"
     title="Voorraad"
+    :summary="stockRows.length > 0 ? stockSummary : 'Niets te reserveren'"
+    right="werkorders.bewerken"
   >
     <p class="wo-lead">
       {{ stockSummary }}. {{ workOrder?.costing_final ? 'De nacalculatie heeft het werkelijke materiaal afgeboekt.' : 'Afboeken gebeurt bij de nacalculatie.' }}
@@ -74,5 +77,5 @@ const { chooseSubItem, notInStock, stockColumns, stockPage, stockPageSize, stock
         </ul>
       </div>
     </template>
-  </UiCard>
+  </UiFoldCard>
 </template>

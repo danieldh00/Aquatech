@@ -9,6 +9,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * The form of one version of a mail text in Beheer > Mail-opmaak: subject and text with the fields the mail can fill in, a preview with sample values in the layout of the organisation (also for text that is not saved yet), save
@@ -29,6 +30,7 @@ const previewing = useSubmit()
 const resetting = useSubmit()
 
 const dirty = computed(() => subject.value !== props.template.subject || body.value !== props.template.body)
+useDirtyBlock(`Mailtekst ${props.template.name}`, () => dirty.value).markClean()
 
 // A saved text of Handel is the new default of Installatie: follow it, but never over typed text.
 watch(() => props.template, (next, previous) => {

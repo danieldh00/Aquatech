@@ -9,9 +9,9 @@ The old app is gone (Melding: TAK-0201); its compose project on apps01 (`/opt/ap
 - **No hostnames, IP addresses, tokens or secrets** in this folder: the repo is public (private per ADR 0159 is accepted but on hold; the rule stays either way). Use placeholders
   (`<host>`). Everything that differs per server lives in `<stackmap>/.env` and `<stackmap>/secrets/` on the server.
 - Claude never runs commands on the server. Server work = a numbered, idempotent server task
-  `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), which the
-  admin runs from a fixed commit SHA, plus a line in the table of `README.md` and a test
-  in `servertaken/tests/` (mocked `docker`).
+  `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), a line in the
+  table of `README.md`, a test in `servertaken/tests/` (mocked `docker`) and a numbered task in the fixed command that the
+  admin runs (skill `/servertaak-toevoegen`).
 - **Exception at the switchover** (decision Daniël 2026-12-12, ADR 0095): `0004-overstap.sh` does the switchover on the same server: only that task gives `app_migrate`
   read access to schema `aquatech` (+ `BYPASSRLS`, for the takeover), installs `pg-backup.sh` and
   `compose.shop-api.yml` in the folder of the old app and restarts the container `aquatech`.

@@ -106,6 +106,12 @@ describe('Klanten: bulk, import, adres en privacy', () => {
     expect(button(wrapper, '1 klanten opslaan').attributes('disabled')).toBeDefined()
     await wrapper.get('.check input').setValue(true)
     expect(button(wrapper, '1 klanten opslaan').attributes('disabled')).toBeUndefined()
+
+    // Another file asks again: skipping was agreed for the first file only (Melding: TAK-0522).
+    await input.trigger('change')
+    await button(wrapper, 'Controleren').trigger('click')
+    await flushPromises()
+    expect(button(wrapper, '1 klanten opslaan').attributes('disabled')).toBeDefined()
   })
 
   it('fills the address from the BAG', async () => {

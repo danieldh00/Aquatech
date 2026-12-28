@@ -16,6 +16,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * Beheer > Documentopmaak: logo, header, colours, font, footer and company block of the PDF documents, one set for
@@ -63,6 +64,7 @@ const layouts = ref<Partial<Record<QuoteKind, DocumentLayout>>>({})
 const stored = ref<Partial<Record<QuoteKind, DocumentLayoutOverview>>>({})
 const layout = computed(() => layouts.value[kind.value] ?? null)
 const unsaved = computed(() => QUOTE_KINDS.filter((one) => layouts.value[one] !== undefined && JSON.stringify(layouts.value[one]) !== JSON.stringify(stored.value[one]?.data)))
+useDirtyBlock('Documentopmaak', () => unsaved.value).markClean()
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)

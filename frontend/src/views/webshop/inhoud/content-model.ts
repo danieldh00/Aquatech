@@ -80,11 +80,15 @@ export interface PageFields {
   column: FooterColumn
 }
 
-export type PageType = 'informatie' | 'artikel' | 'landing'
+export type PageType = 'informatie' | 'artikel' | 'landing' | 'plaats' | 'sjabloon'
+/** The kinds an admin chooses for a page; a place and the template of the places keep their kind. */
+export const CHOOSABLE_TYPES = ['informatie', 'artikel', 'landing'] as const satisfies readonly PageType[]
+/** The page that holds the template of all place pages (ADR 0178). */
+export const TEMPLATE_SLUG = 'plaatspagina-sjabloon'
 export type Rubriek = 'installatiegidsen' | 'tips' | 'blog'
 export type FooterColumn = 'niet' | 'kennisbank' | 'klantenservice' | 'account' | 'over-ons'
 
-export const PAGE_TYPE_LABELS: Record<PageType, string> = { informatie: 'Informatiepagina', artikel: 'Artikel', landing: 'Landingspagina' }
+export const PAGE_TYPE_LABELS: Record<PageType, string> = { informatie: 'Informatiepagina', artikel: 'Artikel', landing: 'Landingspagina', plaats: 'Plaatspagina', sjabloon: 'Sjabloon plaatspagina' }
 export const RUBRIEK_LABELS: Record<Rubriek, string> = { installatiegidsen: 'Installatiegidsen', tips: 'Tips', blog: 'Blog' }
 export const COLUMN_LABELS: Record<FooterColumn, string> = { niet: 'Niet in de voet', kennisbank: 'Kennisbank', klantenservice: 'Klantenservice', account: 'Account', 'over-ons': 'Over ons' }
 
@@ -117,7 +121,7 @@ export const MAX_LINKED_CATEGORIES = 6
 
 /** The page type of a stored page; pages from before the types are information pages. */
 export function pageTypeOf(value: unknown): PageType {
-  return value === 'artikel' || value === 'landing' ? value : 'informatie'
+  return typeof value === 'string' && value in PAGE_TYPE_LABELS ? value as PageType : 'informatie'
 }
 
 /** The footer column of a stored page: the column, else the old footer flag (on = Over ons). */
@@ -132,6 +136,7 @@ export function startFields(view: ContentView, slug: string): PageFields {
   const stored = view.pages.find((page) => page.slug === slug)
   const saved = stored?.draft ?? stored?.published
   if (saved) return pageFields(saved)
+  if (slug === TEMPLATE_SLUG) return pageFields(view.defaults.place_template ?? {})
   if (slug === 'over-ons') return pageFields({ title: 'Over ons', body: view.defaults.about_body, menu: false, footer: false })
   const legal = view.defaults.legal[slug]
   if (legal) return pageFields({ title: legal.title, description: legal.description, body: legal.body, menu: false, footer: false })
@@ -171,6 +176,8 @@ export function pageForServer(fields: PageFields): Record<string, unknown> {
 export function pagePath(slug: string, type: PageType = 'informatie', rubriek: Rubriek = 'tips'): string {
   if (type === 'artikel') return `kennisbank/${rubriek}/${slug}/`
   if (type === 'landing') return `advies/${slug}/`
+  if (type === 'plaats') return `beregening/${slug}/`
+  if (type === 'sjabloon') return 'beregening/'
   return slug === 'over-ons' ? 'over-ons/' : `pagina/${slug}/`
 }
 

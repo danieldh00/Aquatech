@@ -3,7 +3,7 @@ import * as z from 'zod/mini'
 import { api, type ApiClient } from './http'
 import { record } from './record'
 
-/** Auditlog (Beheer > Toegang & beveiliging > Auditlog): security events of the organisation, read only. */
+/** Auditlog (Beheer > Systeem > Logboeken > Auditlog): security events of the organisation, read only. */
 
 const auditEntrySchema = z.object({
   id: z.string(),

@@ -17,6 +17,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { useImportFile } from '@/composables/useImportFile'
 import { can } from '@/session'
 import { formatCents } from '@/utils/money'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -29,7 +30,7 @@ import { saveFile } from '@/utils/save-file'
  * differs from the stock are booked, as a `telling` movement.
  */
 
-const file = ref<File | null>(null)
+const { file, checked, pick: pickFile, readForCheck } = useImportFile()
 const preview = ref<CountImportPreview | null>(null)
 const done = ref<CountImportDone | null>(null)
 const error = ref<string | null>(null)
@@ -79,9 +80,9 @@ async function downloadSheet(): Promise<void> {
   }
 }
 
-/** Downloads the lines with an error of the chosen file as Excel. */
+/** Downloads the lines with an error of the checked file as Excel. */
 function downloadErrors(): Promise<void> | undefined {
-  const chosen = file.value
+  const chosen = checked.value
   if (chosen === null) return undefined
   return run(async () => {
     const result = await downloadCountErrors(chosen)
@@ -121,7 +122,7 @@ async function run(action: () => Promise<void>): Promise<void> {
 }
 
 function pick(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  pickFile(event)
   skipErrors.value = false
   preview.value = null
   done.value = null
@@ -133,12 +134,13 @@ function check(): Promise<void> | undefined {
   if (chosen === null) return undefined
   return run(async () => {
     done.value = null
-    preview.value = await previewCountImport(chosen)
+    preview.value = null
+    preview.value = await previewCountImport(await readForCheck(chosen))
   })
 }
 
 function apply(): Promise<void> | undefined {
-  const chosen = file.value
+  const chosen = checked.value
   if (chosen === null) return undefined
   return run(async () => {
     done.value = await applyCountImport(chosen, skipErrors.value)
@@ -226,6 +228,7 @@ function apply(): Promise<void> | undefined {
         type="file"
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         :aria-describedby="describedBy"
+        :disabled="busy"
         @change="pick"
       >
     </UiField>

@@ -18,7 +18,7 @@ import type { ExtraArticle } from '@/api/workorder-extras'
 import { formatHundredths, parseHundredths, workOrderDate } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -221,6 +221,10 @@ const results = computed(() => {
   ]
 })
 
+const summary = computed(() => (costing.value === null
+  ? undefined
+  : `${isFinal.value ? 'Definitief' : 'Nog niet definitief'}, marge ${formatCents(costing.value.margin_cents)}`))
+
 async function exportExcel(): Promise<void> {
   await exporting.run(async () => {
     const file = await downloadCosting(props.workOrderId)
@@ -230,7 +234,13 @@ async function exportExcel(): Promise<void> {
 </script>
 
 <template>
-  <UiCard title="Nacalculatie">
+  <UiFoldCard
+    part="nacalculatie"
+    title="Nacalculatie"
+    :summary="summary"
+    :changed="dirty"
+    :error="outdated || (loadError ?? inputError ?? saving.error.value ?? exporting.error.value) !== null"
+  >
     <template #actions>
       <template v-if="costing">
         <UiPill
@@ -503,5 +513,5 @@ async function exportExcel(): Promise<void> {
         </UiButton>
       </div>
     </div>
-  </UiCard>
+  </UiFoldCard>
 </template>

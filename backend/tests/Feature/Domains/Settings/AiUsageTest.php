@@ -24,6 +24,24 @@ final class AiUsageTest extends TestCase
         $this->get('/api/admin/ai-usage/export')->assertForbidden();
     }
 
+    public function test_every_selectable_model_has_a_price(): void
+    {
+        foreach (array_keys(AiModels::SELECTABLE) as $model) {
+            $this->assertArrayHasKey($model, AiModels::PRICES);
+        }
+        $this->assertArrayHasKey(AiModels::DEFAULT, AiModels::SELECTABLE);
+        $this->assertArrayHasKey(AiModels::LIGHT, AiModels::SELECTABLE);
+    }
+
+    public function test_a_long_prompt_costs_more_where_the_model_has_a_second_price(): void
+    {
+        // 0.10 dollars per million up to 100 000 prompt tokens, 0.50 above; the cached part counts for the length.
+        $this->assertSame(10_000, AiModels::costUsdMicro('claude-haiku-5-5', 100_000, 0));
+        $this->assertSame(50_001, AiModels::costUsdMicro('claude-haiku-5-5', 100_001, 0));
+        $this->assertSame(50_000, AiModels::costUsdMicro('claude-haiku-5-5', 90_000, 0, 100_000));
+        $this->assertSame(800_000, AiModels::costUsdMicro(AiModels::DEFAULT, 200_000, 0));
+    }
+
     public function test_the_cost_follows_the_price_of_the_model(): void
     {
         // 1M input at 4 and 1M output at 20 dollars: 24 dollars = 24 000 000 micro-dollars.

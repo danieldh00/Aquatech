@@ -13,6 +13,7 @@ use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -284,5 +285,43 @@ final class FreightTest extends TestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    public function test_saving_the_setting_keeps_the_units_that_rules_point_at(): void
+    {
+        // Melding: TAK-0525 (D-009).
+        $this->stockUser();
+        $article = $this->article('TANK.1', 100);
+        $this->putJson("/api/stock/articles/{$article->id}/freight", ['mode' => 'per_eenheid', 'per_quantity' => '20', 'unit' => 'container-40ft'])->assertOk();
+        /** @var list<array{key: string, label: string, ldm: string}> $units */
+        $units = $this->getJson('/api/stock/freight/settings')->assertOk()->json('units');
+
+        $this->putJson('/api/stock/freight/settings', ['default_pct' => '4', 'units' => $units])->assertOk()->assertJsonPath('units', $units);
+        // Another name keeps the key too, and a new unit with the old name does not take it over.
+        $units[1]['label'] = 'Zeecontainer 40ft';
+        $this->putJson('/api/stock/freight/settings', ['default_pct' => '4', 'units' => [...$units, ['label' => 'Container 40ft', 'ldm' => '12']]])->assertOk()
+            ->assertJsonPath('units.1.key', 'container-40ft')->assertJsonPath('units.5.key', 'container-40ft-2');
+        $this->getJson("/api/stock/articles/{$article->id}/freight")->assertOk()->assertJsonPath('resolved.unit', 'container-40ft')->assertJsonPath('resolved.warning', null);
+    }
+
+    public function test_rules_that_lost_their_container_unit_are_repaired_once(): void
+    {
+        // Melding: TAK-0525 (D-009): what a save of the screen did before.
+        $this->stockUser();
+        $rules = [];
+        foreach (['TANK.1' => 'container-40ft', 'TANK.2' => 'container-20ft', 'BUIS.1' => 'europallet'] as $code => $unit) {
+            $rules[$code] = $this->article($code, 100);
+            $this->putJson("/api/stock/articles/{$rules[$code]->id}/freight", ['mode' => 'per_eenheid', 'per_quantity' => '20', 'unit' => $unit])->assertOk();
+        }
+        $this->putJson('/api/stock/freight/settings', ['default_pct' => '4', 'units' => [['label' => '40ft container', 'ldm' => '12'], ['key' => 'container-20ft', 'label' => '20ft container', 'ldm' => '5.9']]])->assertOk();
+
+        $migration = require database_path('migrations/0670_repair_container_keys_of_freight_rules.php');
+        $this->assertInstanceOf(Migration::class, $migration);
+        $up = [$migration, 'up'];
+        $this->assertIsCallable($up);
+        $up();
+        $up();
+        $units = static fn (string $code): mixed => FreightRule::query()->where('article_id', $rules[$code]->id)->value('unit');
+        $this->assertSame(['40ft-container', 'container-20ft', 'europallet'], [$units('TANK.1'), $units('TANK.2'), $units('BUIS.1')]);
     }
 }

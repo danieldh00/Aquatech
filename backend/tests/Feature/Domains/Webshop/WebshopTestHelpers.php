@@ -9,10 +9,10 @@ use App\Domains\Klanten\Customer;
 use App\Domains\PriceAgreements\PriceGroup;
 use App\Domains\PriceAgreements\PriceGroupRule;
 use App\Domains\Webshop\Accounts\ShopSessions;
-use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -59,10 +59,13 @@ trait WebshopTestHelpers
         return $category;
     }
 
+    /** A row the removed screen Zakelijke kortingen left behind: kept in the database, read by nothing (Melding: TAK-0469). */
     private function categoryDiscount(Category $category, int $discountBp): void
     {
-        $discount = new CategoryDiscount;
-        $discount->forceFill(['category_id' => $category->id, 'discount_bp' => $discountBp])->save();
+        DB::table('shop_category_discounts')->insert([
+            'id' => Str::uuid7()->toString(), 'tenant_id' => $category->tenant_id, 'category_id' => $category->id,
+            'discount_bp' => $discountBp, 'created_at' => now(), 'updated_at' => now(),
+        ]);
     }
 
     /**

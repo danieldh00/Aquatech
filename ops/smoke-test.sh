@@ -114,7 +114,7 @@ for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/twees
   '/app/wachtwoord-instellen?token=abc&email=a%40example.com' \
   /app/ /app/login /app/werkorders '/app/werkorders/?id=1' /app/planning /app/portaal /app/meldingen /app/klantdossiers /app/orderpick/ontvangen \
   /app/bestellingen /app/retouren /app/zendingen /app/inkoop/vracht /app/profiel /app/eerste-start /app/openbaar/afspraak.html \
-  /app/artikelen/samenvoegen /app/beheer/systeem/overname /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd \
+  /app/artikelen/samenvoegen /app/beheer/systeem/back-ups /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd \
   /app/beheer/ /app/hoofdbeheer/ /app/inloggenx /app/bestaat/niet; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"
@@ -263,7 +263,7 @@ out="$(compose exec -T ssr node -e 'process.stdout.write((1234.5).toLocaleString
 ok "no view model address, SSR server reachable from app only (hub-ssr)"
 # Every shop page and its /test/ preview reaches Laravel (any status: the test database has no articles or orders).
 for path in / /test/ /product/x/ /groep/x/ /categorie/x/ '/zoeken/?q=slang' /winkelwagen/ /winkelwagen/offerte/ /contact/ /groothandel/ \
-  /over-ons/ /pagina/verzenden/ /kennisbank/ /advies/ '/inloggen/?volgende=%2Faccount%2F' /registreren/ /account/ /bestellingen/ \
+  /over-ons/ /pagina/verzenden/ /kennisbank/ /advies/ /beregening/ '/inloggen/?volgende=%2Faccount%2F' /registreren/ /account/ /bestellingen/ \
   '/afrekenen/?gast=1' '/bestelling/abc/?betaald=1' /bestelling/abc/betalen/ /bestelling/abc/factuur.pdf /planner/ \
   /account/offertes/abc/offerte.pdf /bestelling/abc/pakbon.pdf /test/product/x/ /test/winkelwagen/; do
   out="$(get "$path" || true)"

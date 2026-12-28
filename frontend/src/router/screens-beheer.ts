@@ -26,7 +26,6 @@ export const beheerScreens = {
   'webshop-content': { load: () => import('../views/webshop/WebshopInhoudView.vue') },
   'webshop-page-editor': { load: () => import('../views/webshop/PaginaBewerkenView.vue') },
   'webshop-delivery-rules': { load: () => import('../views/webshop/LevermethodesView.vue') },
-  'webshop-category-discounts': { load: () => import('../views/webshop/ZakelijkeKortingenView.vue') },
   'warehouse-locations': { load: () => import('../views/LocatiesView.vue') },
   'spec-attributes': { load: () => import('../views/SpecificatiesView.vue') },
   'price-agreements': { load: () => import('../views/PrijsafsprakenView.vue'), data: ['/api/price-agreements'] },
@@ -36,7 +35,6 @@ export const beheerScreens = {
   'webshop-returns-settings': { load: () => import('../views/webshop/RetourInstellingenView.vue') },
   'webshop-seo': { load: () => import('../views/webshop/ZoekmachinesView.vue') },
   dpd: { load: () => import('../views/koppelingen/DpdView.vue'), warm: () => void import('@/api/dpd').then((dpd) => { dpd.dpdPreload.warm() }) },
-  takeover: { load: () => import('../views/OvernameView.vue'), data: ['/api/admin/overname'], warm: () => void import('@/api/takeover').then((takeover) => { takeover.takeoverPreload.warm() }) },
   goExpress: { load: () => import('../views/koppelingen/GoExpressView.vue'), warm: () => void import('@/api/goExpress').then((go) => { go.goLinkPreload.warm() }) },
   aisStream: { load: () => import('../views/koppelingen/ScheepsvolgingView.vue'), warm: () => void import('@/api/aisStream').then((ais) => { ais.aisPreload.warm() }) },
   microsoftMail: { load: () => import('../views/koppelingen/MicrosoftMailView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
@@ -64,7 +62,6 @@ export const beheerScreens = {
     warm: () => void import('@/api/mail-layout').then((layout) => { layout.mailLayoutPreload.warm() }),
   },
   'label-templates': { load: () => import('../views/EtikettenView.vue'), data: ['/api/articles/label-templates'] },
-  'beheer-plans': { load: () => import('../views/planner/PlannenView.vue'), data: ['/api/plans?all=1'], warm: () => void import('@/api/plans').then((plans) => { plans.plansPreload.warm() }) },
   sprinklers: { load: () => import('../views/planner/SproeiersView.vue') },
 } satisfies Record<string, Screen>
 

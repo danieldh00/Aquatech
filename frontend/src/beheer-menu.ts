@@ -3,8 +3,8 @@ import type { RouteLocationRaw } from 'vue-router'
 import { moduleOfBeheerScreen } from './beheer-modules'
 import { can, moduleOn } from './session'
 
-/** One entry of the in-page Beheer menu. */
-export interface BeheerItem {
+/** One Beheer screen: an entry of its own in the menu, or a tab of an entry. */
+export interface BeheerScreen {
   readonly label: string
   readonly to: RouteLocationRaw
   /** Only shown to a user whose role has this right (the route checks it too). */
@@ -18,23 +18,32 @@ export interface BeheerItem {
   readonly words?: string
 }
 
+/** One entry of the in-page Beheer menu. An entry with `tabs` holds screens that belong together and opens its first tab. */
+export interface BeheerItem extends BeheerScreen {
+  readonly tabs?: readonly BeheerScreen[]
+}
+
 /** A collapsible group of the Beheer menu. */
 export interface BeheerGroup {
   readonly title: string
   readonly items: readonly BeheerItem[]
 }
 
+/** An entry with tabs (Melding: TAK-0471). Every tab keeps its own address, right and module. */
+function tabbed(label: string, tabs: readonly [BeheerScreen, ...BeheerScreen[]]): BeheerItem {
+  return { label, to: tabs[0].to, right: tabs[0].right, tabs }
+}
+
 /**
  * The Beheer menu in the order and with the names of the old app (hub/frontend/beheer/indeling.js). Screens that only
- * exist in the new app sit in the group that fits best: Instellingen under Organisatie & gebruikers, Google Drive and
- * Overname oude app under Systeem.
+ * exist in the new app sit in the group that fits best: Instellingen under Organisatie & gebruikers, Google Drive
+ * under Systeem.
  */
 export const beheerMenu: readonly BeheerGroup[] = [
   {
     title: 'Overzicht',
     items: [
       { label: 'Aanvragen', to: { name: 'plan-requests' }, right: 'plannen.volledig+plannen.alle', words: 'historie wijzigingen planherkenning export excel' },
-      { label: 'Plannen', to: { name: 'beheer-plans' }, right: 'plannen.volledig+plannen.alle', words: 'plan overzicht alle gebruikers' },
     ],
   },
   {
@@ -43,9 +52,11 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Gebruikers', to: { name: 'users' }, right: 'beheer', words: 'account wachtwoord toevoegen bekijken als klant gasten inloglink organisatiecode' },
       { label: 'Rollen', to: { name: 'roles' }, right: 'beheer', words: 'rechten planner installateur klant' },
       { label: 'Instellingen', to: { name: 'settings' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'algemeen bewaartermijnen betalen offerte foutopsporing openbaar adres' },
-      { label: 'Kleuren', to: { name: 'theme' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'thema huisstijl kleur contrast navy groen teal uiterlijk' },
-      { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'pdf factuur pakbon logo kop voet voettekst lettertype huisstijl opmaak briefpapier paginanummer' },
-      { label: 'Mail-opmaak', to: { name: 'mail-layout' }, right: 'instellingen.inzien', words: 'mail e-mail opmaak teksten onderwerp logo kleuren huisstijl bevestiging verzending retour wachtwoord herinnering inkooporder voorbeeld testmail invulvelden' },
+      tabbed('Huisstijl', [
+        { label: 'Kleuren', to: { name: 'theme' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'thema huisstijl kleur contrast navy groen teal uiterlijk' },
+        { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'pdf factuur pakbon logo kop voet voettekst lettertype huisstijl opmaak briefpapier paginanummer' },
+        { label: 'Mail-opmaak', to: { name: 'mail-layout' }, right: 'instellingen.inzien', words: 'mail e-mail opmaak teksten onderwerp logo kleuren huisstijl bevestiging verzending retour wachtwoord herinnering inkooporder voorbeeld testmail invulvelden' },
+      ]),
     ],
   },
   {
@@ -59,9 +70,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     items: [
       { label: 'Webshop-inhoud', to: { name: 'webshop-content' }, right: 'webshop.inzien', words: 'winkel teksten pagina hero mededeling banner afbeeldingen merken contact over ons klantenservice bewerken publiceren concept menu' },
       { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'levermethode bezorgen pallet dpd levertijd aantal categorie regels' },
-      { label: 'Zakelijke kortingen', to: { name: 'webshop-category-discounts' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'korting categorie zakelijk groothandel prijs percentage productcategorie' },
       { label: 'Verzenden', to: { name: 'webshop-shipping' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'verzendkosten tarieven afhalen carrier' },
-      { label: 'Betalen', to: { name: 'webshop-payment' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'mollie betaling gastbestelling' },
       { label: 'Retouren', to: { name: 'webshop-returns-settings' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'retour bedenktijd herroeping terugsturen dagen' },
       { label: 'Zoekmachines', to: { name: 'webshop-seo' }, right: 'webshop.inzien', words: 'seo indexeren noindex robots sitemap vrijgeven live google analytics cookies' },
     ],
@@ -88,7 +97,10 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen.volledig', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
       { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'instellingen.inzien', edit: 'beheer', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
       { label: 'AI-sleutel', to: { name: 'ai-key' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ai anthropic claude api sleutel key model limiet plan herkennen omschrijvingen past bij testen' },
-      { label: 'Mollie', to: { name: 'mollie' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'mollie online betalen ideal betaling api sleutel key webadres webshop terugkeren live test' },
+      tabbed('Betalen (Mollie)', [
+        { label: 'Betalen', to: { name: 'webshop-payment' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'webshop mollie betaling gastbestelling' },
+        { label: 'Mollie', to: { name: 'mollie' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'mollie online betalen ideal betaling api sleutel key webadres webshop terugkeren live test' },
+      ]),
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
       { label: 'GO! Express', to: { name: 'go-express' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'go express general overnight koerier label vrachtbrief aanmelden ophalen gordelmaat transporteur' },
       { label: 'Scheepsvolging', to: { name: 'ais-stream' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ais aisstream schip volgen zending container eta aankomst imo tracking sleutel' },
@@ -100,7 +112,6 @@ export const beheerMenu: readonly BeheerGroup[] = [
     title: 'Toegang & beveiliging',
     items: [
       { label: 'Onzichtbare captcha', to: { name: 'captcha' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'recaptcha google robots spam bots formulier beveiliging captcha score sleutel' },
-      { label: 'Auditlog', to: { name: 'audit' }, right: 'systeem.inzien', words: 'inloggen beveiliging gebeurtenissen' },
     ],
   },
   {
@@ -110,24 +121,37 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Updates', to: { name: 'system-update' }, right: 'systeem.inzien', edit: 'systeem.bewerken', words: 'versie bijwerken installeren nieuwe versie automatisch uitrolvenster release controleren' },
       { label: 'Archief', to: { name: 'archive' }, right: 'systeem.inzien', words: 'archiveren archief testdata testplannen terughalen verwijderen opruimen go-live bewaarplicht' },
       { label: 'AI-kosten', to: { name: 'ai-usage' }, right: 'instellingen.inzien', words: 'verbruik tokens kosten export per gebruiker' },
-      { label: 'Logboek', to: { name: 'logboek' }, right: 'systeem.inzien', words: 'log fouten foutcode verzoek request id traag stilstand zoeken storing debug' },
+      tabbed('Logboeken', [
+        { label: 'Logboek', to: { name: 'logboek' }, right: 'systeem.inzien', words: 'log fouten foutcode verzoek request id traag stilstand zoeken storing debug' },
+        { label: 'Auditlog', to: { name: 'audit' }, right: 'systeem.inzien', words: 'inloggen toegang beveiliging gebeurtenissen' },
+      ]),
       { label: 'Bewaking en meldingen', to: { name: 'monitoring' }, right: 'systeem.inzien', words: 'monitoring storing alarm melding mail webhook heartbeat healthchecks uptime fout waarschuwing schijf database incident herinnering' },
-      { label: 'Overname oude app', to: { name: 'takeover' }, right: 'systeem.inzien', words: 'import oude app overnemen' },
     ],
   },
 ]
 
 /** Whether the module of this screen (see `beheer-modules.ts`) is on; screens without a module always are. */
-function moduleAllows(item: BeheerItem, isOn: (module: string) => boolean): boolean {
+function moduleAllows(item: BeheerScreen, isOn: (module: string) => boolean): boolean {
   const name = typeof item.to === 'object' && 'name' in item.to ? String(item.to.name) : ''
   const module = moduleOfBeheerScreen(name)
   return module === null || isOn(module)
 }
 
-/** The menu as this user may see it: items without the right or of a module that is off, and then empty groups, are left out. */
+/**
+ * The menu as this user may see it: items without the right or of a module that is off, and then empty groups, are left
+ * out. The same goes for each tab: an entry opens the first tab that is left, and goes when none is.
+ */
 export function visibleBeheerMenu(can: (right: string) => boolean, isOn: (module: string) => boolean): BeheerGroup[] {
+  const allowed = (screen: BeheerScreen): boolean => can(screen.right) && moduleAllows(screen, isOn)
   return beheerMenu
-    .map((group) => ({ ...group, items: group.items.filter((item) => can(item.right) && moduleAllows(item, isOn)) }))
+    .map((group) => ({
+      ...group,
+      items: group.items.flatMap((item): BeheerItem[] => {
+        if (item.tabs === undefined) return allowed(item) ? [item] : []
+        const tabs = item.tabs.filter(allowed)
+        return tabs[0] === undefined ? [] : [{ ...item, to: tabs[0].to, right: tabs[0].right, tabs }]
+      }),
+    }))
     .filter((group) => group.items.length > 0)
 }
 
@@ -136,14 +160,24 @@ export function firstBeheerScreen(): RouteLocationRaw {
   return visibleBeheerMenu(can, moduleOn)[0]?.items[0]?.to ?? { name: 'home' }
 }
 
-/** Filters the menu on the search text (label, group and search words); an empty text keeps everything. */
+/**
+ * Filters the menu on the search text (label, group and search words); an empty text keeps everything. A tab is found
+ * under its own name and opens itself; the entry only shows when the text is in its name and in none of its tabs.
+ */
 export function searchBeheerMenu(groups: readonly BeheerGroup[], query: string): BeheerGroup[] {
   const text = query.trim().toLowerCase()
   if (text === '') return [...groups]
   return groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => `${item.label} ${group.title} ${item.words ?? ''}`.toLowerCase().includes(text)),
-    }))
+    .map((group) => {
+      const matches = (screen: BeheerScreen): boolean => `${screen.label} ${group.title} ${screen.words ?? ''}`.toLowerCase().includes(text)
+      return {
+        ...group,
+        items: group.items.flatMap((item): BeheerItem[] => {
+          const tabs = item.tabs?.filter(matches) ?? []
+          if (tabs.length > 0) return tabs
+          return matches(item) ? [item] : []
+        }),
+      }
+    })
     .filter((group) => group.items.length > 0)
 }

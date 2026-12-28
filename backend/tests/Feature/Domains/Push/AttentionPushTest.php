@@ -56,7 +56,7 @@ final class AttentionPushTest extends TestCase
             && $job->message->title === 'Leverdatum nog niet bevestigd');
         $this->assertSame(0, app(AttentionPush::class)->run());
 
-        $this->putJson('/api/admin/modules', ['flags' => ['pwa-push-aandacht' => false]])->assertOk();
+        $this->putJson('/api/admin/modules', ['flags' => ['voorraad' => false]])->assertOk();
         DB::table('purchase_orders')->where('id', $late)->update(['expected_on' => null, 'milestone' => 'besteld', 'confirmed_on' => null, 'ordered_at' => '2026-11-01 10:00:00+00']);
         $this->assertSame(0, app(AttentionPush::class)->run());
         Queue::assertPushed(SendWebPush::class, 1);

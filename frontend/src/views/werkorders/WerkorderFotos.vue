@@ -13,7 +13,7 @@ import {
 } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiFoldCard from '@/components/ui/UiFoldCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -141,9 +141,12 @@ onBeforeUnmount(stopFollowing)
 </script>
 
 <template>
-  <UiCard
-    id="fotos"
+  <UiFoldCard
+    part="fotos"
     title="Foto's"
+    :summary="photos.length === 0 ? 'Nog geen foto\'s' : `${photos.length} ${photos.length === 1 ? 'foto' : 'foto\'s'}`"
+    :changed="caption.trim() !== ''"
+    :error="(loadError ?? uploading.error.value ?? changing.error.value) !== null"
   >
     <UiAlert
       v-if="loadError"
@@ -324,7 +327,7 @@ onBeforeUnmount(stopFollowing)
         {{ opened.caption }}
       </p>
     </div>
-  </UiCard>
+  </UiFoldCard>
 </template>
 
 <style scoped>

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Webshop\Content\BlockSanitizer;
 use App\Domains\Webshop\Content\ContentDefaults;
 
 /**
@@ -24,6 +25,7 @@ final class BlockModels
         'products' => 'Geen artikelen gevonden. Kies artikelen of een andere categorie.',
         'assortment' => 'De hoofdgroepen verschijnen zodra er artikelen in de webshop staan.',
         'planner' => 'De planner staat uit (Beheer > Modules). Dit blok is daarom niet te zien in de webshop.',
+        BlockSanitizer::PLACE_TEXT => 'Hier komt de eigen tekst van elke plaats.',
         'popular' => 'Er zijn nog geen populaire artikelen. Dit blok is daarom niet te zien in de webshop.',
     ];
 

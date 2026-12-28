@@ -33,7 +33,7 @@ describe('InstellingenView', () => {
     expect(wrapper.text()).toContain('Bewaartermijnen')
     expect(wrapper.text()).not.toContain('Anthropic')
     expect(wrapper.text()).not.toContain('Microsoft Graph')
-    // Melding: TAK-0328: Mollie lives under Beheer > Koppelingen > Mollie now.
+    // Melding: TAK-0328: Mollie lives under Beheer > Koppelingen > Betalen (Mollie) now.
     expect(wrapper.text()).not.toContain('Mollie')
     expect(wrapper.text()).not.toContain('Webadres van de webshop')
     expect(wrapper.find('input[type="password"]').exists()).toBe(false)

@@ -48,7 +48,8 @@ class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
         }
         $body = [
             'model' => $model,
-            'max_tokens' => 3000,
+            'max_tokens' => 8000,
+            'output_config' => ['effort' => 'medium'],
             'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => self::MAX_SEARCHES]],
             'system' => $this->system(),
             'messages' => [['role' => 'user', 'content' => "Bronvelden van het artikel:\n\n{$text}\nZoek de kenmerken en antwoord met het JSON-object."]],

@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -120,6 +121,32 @@ final class PushTest extends TestCase
         $this->postJson('/api/push/subscriptions', self::phone())->assertStatus(409)->assertJsonPath('code', 'module_off');
         $this->postJson('/api/push/test')->assertStatus(409);
         Queue::assertNothingPushed();
+    }
+
+    /** Melding: TAK-0470: no switch per kind any more; a kind follows the module it is about. */
+    #[DataProvider('kindPerModule')]
+    public function test_each_kind_follows_the_module_it_is_about(string $module, string $topic): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => [$module => false]])->assertOk();
+
+        $topics = $this->getJson('/api/push')->assertOk()->json('topics');
+        $this->assertIsArray($topics);
+        $this->assertSame(
+            array_map(static fn (string $kind): bool => $kind !== $topic, ['werkorders' => 'werkorders', 'aandacht' => 'aandacht', 'meldingen' => 'meldingen', 'klantnotities' => 'klantnotities']),
+            array_column($topics, 'available', 'key'),
+        );
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function kindPerModule(): array
+    {
+        return [
+            'work orders' => ['werkorders', 'werkorders'],
+            'attention' => ['voorraad', 'aandacht'],
+            'service requests' => ['meldingen', 'meldingen'],
+            'customer notes' => ['pwa-klantnotities', 'klantnotities'],
+        ];
     }
 
     public function test_a_work_order_planned_for_someone_else_goes_to_their_phones_only(): void
@@ -226,7 +253,7 @@ final class PushTest extends TestCase
         Queue::assertPushed(SendWebPush::class, 1);
         $this->assertNotSame($planner->id, $staff->id);
 
-        $this->putJson('/api/admin/modules', ['flags' => ['pwa-push-meldingen' => false]])->assertOk();
+        $this->putJson('/api/admin/modules', ['flags' => ['meldingen' => false]])->assertOk();
         ServiceRequestCreated::dispatch('0193b1d0-0000-7000-8000-0000000000ab', 'M-2026-0005', 'Pomp', false);
         Queue::assertPushed(SendWebPush::class, 1);
     }

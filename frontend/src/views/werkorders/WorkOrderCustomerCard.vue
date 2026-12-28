@@ -5,15 +5,73 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { RouterLink } from 'vue-router'
+import { can } from '@/session'
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
-/** Block Klant en adres of the work order: customer, work address and contact. */
-const { addressNote, customerHits, customerId, customerSearch, findAddress, form, houseNumber, pickCustomer, postcode, routeUrl, suffix } = useWorkOrderEditorContext()
+/** Block Klant en adres of the work order: customer, work address and contact. To read, with the form after Bewerken; a new work order starts with the form. */
+const { addressNote, cancelEdit, customerHits, customerId, customerSearch, editing, findAddress, form, houseNumber, isNew, pickCustomer, postcode, routeUrl, save, saving, suffix } = useWorkOrderEditorContext()
 </script>
 
 <template>
-  <UiCard title="Klant en adres">
-    <div class="wo-fields">
+  <UiCard
+    id="klant"
+    title="Klant en adres"
+  >
+    <template v-if="!isNew && !editing.klant">
+      <div class="wo-read">
+        <p>
+          <strong>{{ form.customerName || 'Nog geen klant' }}</strong>
+        </p>
+        <p v-if="form.customerContact">
+          {{ form.customerContact }}
+        </p>
+        <p
+          v-if="form.customerAddress"
+          class="wo-read__lines"
+        >
+          {{ form.customerAddress }}
+        </p>
+        <p v-if="form.customerPhone">
+          <a
+            class="tap-link"
+            :href="`tel:${form.customerPhone.replace(/[^+\d]/g, '')}`"
+          >{{ form.customerPhone }}</a>
+        </p>
+        <p v-if="form.customerEmail">
+          <a
+            class="tap-link"
+            :href="`mailto:${form.customerEmail}`"
+          >{{ form.customerEmail }}</a>
+        </p>
+      </div>
+      <div class="wo-actions">
+        <a
+          v-if="routeUrl"
+          class="wo-link-button"
+          :href="routeUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Route</a>
+        <RouterLink
+          v-if="customerId"
+          class="wo-link-button"
+          :to="{ name: 'customer', params: { id: customerId } }"
+        >
+          Klantkaart
+        </RouterLink>
+        <UiButton
+          v-if="can('werkorders.bewerken')"
+          aria-label="Klant en adres bewerken"
+          @click="editing.klant = true"
+        >
+          Bewerken
+        </UiButton>
+      </div>
+    </template>
+    <div
+      v-else
+      class="wo-fields"
+    >
       <div class="wo-pick">
         <label for="wo-cust-search">Klant uit de klantenlijst</label>
         <UiInput
@@ -163,7 +221,24 @@ const { addressNote, customerHits, customerId, customerSearch, findAddress, form
         target="_blank"
         rel="noopener noreferrer"
       >Route naar dit adres</a>
+      <div
+        v-if="!isNew"
+        class="wo-actions"
+      >
+        <UiButton
+          variant="primary"
+          :busy="saving.busy.value"
+          @click="save"
+        >
+          Opslaan
+        </UiButton>
+        <UiButton
+          :disabled="saving.busy.value"
+          @click="cancelEdit('klant')"
+        >
+          Annuleren
+        </UiButton>
+      </div>
     </div>
   </UiCard>
-
 </template>

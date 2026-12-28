@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Customer notes (Melding: TAK-0343). Reading: `klanten.inzien`; handling: `klanten.bewerken`; writing from the mobile app also `mobiel.klanten`.
- * Every route needs the module part `pwa-klantnotities`.
+ * Every route needs the module `pwa-klantnotities`.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,klantnotities', 'module:pwa-klantnotities'])->group(function (): void {
     Route::middleware('right:klanten')->group(function (): void {

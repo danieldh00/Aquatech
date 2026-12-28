@@ -377,6 +377,11 @@ final class OrderpickTest extends TestCase
                 return $this->real->withBackorders($limit);
             }
 
+            public function inPicking(array $articleIds, CarbonImmutable $since): array
+            {
+                return $this->real->inPicking($articleIds, $since);
+            }
+
             public function find(string $id): ?PickOrder
             {
                 return $this->real->find($id);

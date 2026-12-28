@@ -34,6 +34,8 @@ export function provideUnsavedGuard(): UnsavedGuard {
   const entries = new Map<symbol, { label: string; isDirty: () => boolean }>()
   const asking = ref<string[] | null>(null)
   let answer: ((leave: boolean) => void) | null = null
+  /** The user chose to leave; holds until that navigation ends, so a redirect on the way out does not ask again. */
+  let leaving = false
 
   const registry: Registry = {
     register(label, isDirty) {
@@ -58,7 +60,7 @@ export function provideUnsavedGuard(): UnsavedGuard {
   /** Resolves true when the navigation may go on: nothing is dirty, or the user chose to leave. */
   function confirmLeave(): boolean | Promise<boolean> {
     const labels = dirtyLabels()
-    if (labels.length === 0) return true
+    if (leaving || labels.length === 0) return true
     answer?.(false)
     asking.value = labels
     return new Promise<boolean>((resolve) => {
@@ -69,6 +71,7 @@ export function provideUnsavedGuard(): UnsavedGuard {
   /** Closes the question and passes the choice to the waiting navigation. */
   function finish(leave: boolean): void {
     asking.value = null
+    leaving = leave
     const resolve = answer
     answer = null
     resolve?.(leave)
@@ -76,7 +79,14 @@ export function provideUnsavedGuard(): UnsavedGuard {
 
   // One global guard covers leaving and another id of the same screen (group to sub-article); it is removed on unmount.
   // (onBeforeRoute* would pull a second vue-router chunk into the main bundle, over the 50 KB budget.)
-  const removeGuard = useRouter().beforeEach(() => confirmLeave())
+  const router = useRouter()
+  const removeGuard = router.beforeEach(() => confirmLeave())
+  // Does not fire for a step that was redirected, only for the navigation as a whole.
+  const reset = (): void => {
+    leaving = false
+  }
+  const removeReset = router.afterEach(reset)
+  const removeErrorReset = router.onError(reset)
 
   /** The browser's own prompt on refresh and closing the tab; the text cannot be changed. */
   function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -88,6 +98,8 @@ export function provideUnsavedGuard(): UnsavedGuard {
   onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', onBeforeUnload)
     removeGuard()
+    removeReset()
+    removeErrorReset()
     answer?.(false)
   })
 

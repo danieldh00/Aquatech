@@ -158,7 +158,7 @@ final class CustomerNotesTest extends TestCase
         $this->assertSame('2026-07-02 00:30:00', $sheet->rows[0][0] ?? null);
     }
 
-    public function test_the_module_part_closes_writing_and_keeps_reading(): void
+    public function test_the_module_switched_off_closes_writing_and_keeps_reading(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         $customer = $this->customer();
@@ -169,10 +169,18 @@ final class CustomerNotesTest extends TestCase
         $this->getJson('/api/customer-notes')->assertOk();
     }
 
-    public function test_the_topic_needs_its_module_parts(): void
+    public function test_the_notes_keep_working_on_the_pc_while_the_mobile_app_is_off(): void
     {
-        $this->assertContains('pwa-push-klantnotities', PushTopic::CustomerNotes->modules());
-        $this->assertContains('pwa-klantnotities', PushTopic::CustomerNotes->modules());
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = $this->customer();
+        $this->putJson('/api/admin/modules', ['flags' => ['pwa' => false]])->assertOk();
+
+        $this->postJson("/api/customers/{$customer->id}/notes", ['kind' => 'gesprek', 'body' => 'x'])->assertCreated();
+    }
+
+    public function test_the_topic_follows_the_module(): void
+    {
+        $this->assertSame(['pwa-klantnotities'], PushTopic::CustomerNotes->modules());
         $this->assertContains(PushTopic::CustomerNotes, PushTopic::choices());
     }
 

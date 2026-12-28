@@ -16,6 +16,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
 /**
@@ -51,6 +52,7 @@ const logoError = ref<string | null>(null)
 const previewUrl = ref<string | null>(null)
 const previewProblem = ref<string | null>(null)
 const saving = useSubmit()
+const { markClean } = useDirtyBlock('Mail-opmaak', () => layout.value)
 const previewing = useSubmit()
 const testing = useSubmit()
 
@@ -60,6 +62,7 @@ function errorText(error: unknown): string {
 
 function fill(data: MailLayoutOverview): void {
   layout.value = { ...data.data }
+  markClean()
   defaults.value = data.defaults
   effective.value = data.effective
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, toRaw, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -62,11 +62,14 @@ import { can, moduleOn } from '@/session'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { centsToInput, inputToCents, inputToFactor, numberToInput } from '@/utils/money'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { keepTyped } from '@/utils/keep-typed'
 import { inputToInt, UNREADABLE_NUMBER } from '@/utils/number-input'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
 // (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
 const mediaCard = shallowRef<Component | null>(null)
+/** Whether the article has a picture, as its card says; null until that is loaded. For the SEO suggestions. */
+const hasImage = ref<boolean | null>(null)
 void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCard.value = module.default })
 
 /**
@@ -120,6 +123,7 @@ const form = ref<ArticleFormState>({
   parts: [],
   fixed: '',
 })
+const brandNames = computed(() => (catalogue.value?.brands ?? []).map((brand) => brand.name))
 const composition = useComposition(form, () => article.value?.composition ?? null)
 const priceErrors = ref<Record<string, string>>({})
 const saving = useSubmit()
@@ -158,8 +162,11 @@ const isGroup = computed(() => (isNew.value && !hasId.value ? newMeta.value.isGr
 const pending = computed(() => isNew.value && !hasId.value)
 /** A new sub-article (`?groep=`): the blocks a sub-article inherits from its group stay away, as on an existing sub-article. */
 const isSub = computed(() => (pending.value ? parentGroup.value !== null : (article.value?.group_id ?? null) !== null))
+/** The draft in the background is only for who may remove it again: changing the code or Annuleren deletes it. */
+const mayDraft = computed(() => can('artikelen.volledig'))
 /** What to fill in before the placeholder blocks open: the name, and for a sub-article the value of every option. */
 const pendingMessage = computed(() => {
+  if (!mayDraft.value) return 'Sla het artikel eerst op; daarna kun je dit blok invullen.'
   const missing = Object.entries(newMeta.value.values).filter(([, value]) => value.trim() === '').map(([name]) => name)
   if (parentGroup.value !== null && missing.length > 0) return `Vul eerst ${missing.join(', ')} in; daarna kun je dit blok meteen invullen.`
   return 'Vul eerst de naam in; daarna kun je dit blok meteen invullen.'
@@ -246,23 +253,17 @@ function replaceArticle(changed: Article, message: string | null): void {
   if (message !== null) notice.value = message
 }
 
-/** Takes over one field from the server, unless the user typed something else in it. A copy: typing must never change `fresh`. */
-function refreshField(key: keyof ArticleFormState, typed: ArticleFormState, before: ArticleFormState, fresh: ArticleFormState): void {
-  if (JSON.stringify(typed[key]) === JSON.stringify(before[key])) Object.assign(typed, { [key]: structuredClone(fresh[key]) })
-}
-
 /**
  * Puts the values of a changed article in the form and keeps every field the user typed in. Without this the next save
  * would write the old price back over the one a receipt, a proposal or a supplier just set (Melding: TAK-0391). On a new
- * article another block only changes the amounts; the rest of the draft is not leading yet.
+ * article another block only changes the amounts and the weight; the rest of the draft is not leading yet.
  */
 function refreshForm(changed: Article): void {
   if (savedForm === null) return
   const before = savedForm
   const server = formOf(changed)
-  const fresh = isNew.value ? { ...before, cost: server.cost, transport: server.transport, sale: server.sale, business: server.business } : server
-  const typed = { ...form.value }
-  for (const key of Object.keys(fresh) as (keyof ArticleFormState)[]) refreshField(key, typed, before, fresh)
+  const fresh = isNew.value ? { ...before, cost: server.cost, transport: server.transport, sale: server.sale, business: server.business, weight: server.weight } : server
+  const typed = keepTyped(toRaw(form.value), before, fresh)
   // The server values are the clean state; what was typed counts as a change on top of them.
   form.value = fresh
   savedForm = fresh
@@ -293,6 +294,16 @@ async function reloadFromBlock(id: string): Promise<void> {
   } catch (error) {
     if (article.value?.id === id) acting.error.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
+}
+
+/**
+ * Verzendgegevens saved the weight of the article too: the last one saved counts, also over a weight still typed in Basis
+ * (Melding: TAK-0525). Without this the next save of the article would empty it again.
+ */
+async function onShippingSaved(id: string, weightGrams: number | null): Promise<void> {
+  const text = weightGrams === null ? '' : String(weightGrams)
+  if (savedForm !== null && savedForm.weight !== text) form.value.weight = text
+  await reloadFromBlock(id)
 }
 
 /**
@@ -434,7 +445,6 @@ async function saveForm(): Promise<void> {
     description: optional(values.description),
     notes: optional(values.notes),
     category_id: values.categoryId === '' ? null : values.categoryId,
-    options: current.options,
     vat_rate: Number(values.vat),
     revenue_group: optional(values.revenueGroup),
     cost_price_cents: cost,
@@ -451,7 +461,6 @@ async function saveForm(): Promise<void> {
     install_minutes_hundredths: installMinutes,
     stock_display: values.stockDisplay,
     stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
-    specifications: current.specifications,
     ...parts,
   }
   if (isNew.value) {
@@ -459,8 +468,15 @@ async function saveForm(): Promise<void> {
     return
   }
   const result: { article: Article | null } = { article: null }
+  const { cost_price_cents, transport_cost_cents, sale_price_cents, business_price_cents, price_mode, price_factor, weight_grams } = current
   const ok = await saving.run(async () => {
-    result.article = await updateArticle(current.id, input)
+    try {
+      result.article = await updateArticle(current.id, { ...input, loaded: { cost_price_cents, transport_cost_cents, sale_price_cents, business_price_cents, price_mode, price_factor, weight_grams } })
+    } catch (error) {
+      // A receipt, a price list or a colleague changed a price meanwhile: show it, keep what was typed, and let the user save again.
+      if (error instanceof ApiError && error.code === 'changed') await reloadFromBlock(current.id)
+      throw error
+    }
   })
   if (!ok) cardState.openAllToken += 1
   if (ok && result.article !== null) replaceArticle(result.article, 'De gegevens zijn opgeslagen.')
@@ -534,9 +550,16 @@ async function saveNew(input: ArticleInput): Promise<void> {
     return
   }
   notice.value = null
+  // From here on only this save makes or removes the draft.
+  clearTimeout(draftTimer)
   const result: { id: string | null } = { id: null }
   const ok = await saving.run(async () => {
-    if (current.id === '') {
+    if (current.id !== '' && draftKey !== metaKey()) {
+      // The code or a value changed after the draft was made: that draft has the old one.
+      await deleteArticle(current.id)
+      article.value = blankArticle(form.value.unit)
+    }
+    if (article.value?.id === '') {
       const created = await createNew(input)
       // The sub-items route takes only a few fields: the rest of the form goes in a second step.
       if (parentGroup.value !== null) await updateArticle(created.id, withServerName(input, created.name))
@@ -561,7 +584,7 @@ async function saveNew(input: ArticleInput): Promise<void> {
  */
 async function startDraft(): Promise<void> {
   const current = article.value
-  if (!isNew.value || current === null || current.id !== '' || saving.busy.value || form.value.name.trim() === '') return
+  if (!mayDraft.value || !isNew.value || current === null || current.id !== '' || saving.busy.value || form.value.name.trim() === '') return
   const values = form.value
   const cost = inputToCents(values.cost)
   const transport = inputToCents(values.transport)
@@ -588,6 +611,7 @@ async function startDraft(): Promise<void> {
     install_minutes_hundredths: installMinutes ?? null, stock_display: values.stockDisplay, stock_display_days: values.stockDisplay === 'nalevering' ? displayDays ?? null : null, specifications: [], ...parts,
   }
   const result: { article: Article | null } = { article: null }
+  draftKey = metaKey()
   await saving.run(async () => {
     const created = await createNew(input)
     // Known at once, so a failed archive never leads to a second article.
@@ -600,11 +624,15 @@ async function startDraft(): Promise<void> {
   }
 }
 
+/** What fixes the draft (kind, code, values of a sub-article) as one text, to see whether it changed since. */
+const metaKey = (): string => JSON.stringify(newMeta.value)
+let draftKey = ''
+
 let draftTimer: ReturnType<typeof setTimeout> | undefined
 // The draft starts a moment after the typing stops; any field re-arms it, so a half-typed price or a failed try does not leave the blocks hidden.
 watch(form, () => {
   clearTimeout(draftTimer)
-  if (isNew.value) draftTimer = setTimeout(() => void startDraft(), 800)
+  if (isNew.value) draftTimer = setTimeout(syncDraft, 800)
 }, { deep: true })
 
 /** True while the draft is removed to be made again with a changed kind or code. */
@@ -613,20 +641,24 @@ const rebuilding = ref(false)
 // idle moment makes a new one with the new choice. Without this the change would be dropped silently (code review).
 watch(newMeta, () => {
   clearTimeout(draftTimer)
-  const current = article.value
-  if (!isNew.value || current === null) return
-  if (current.id === '') {
-    draftTimer = setTimeout(() => void startDraft(), 800)
-    return
-  }
   // Wait until the typing stops: one rebuild per change, not one per key (TAK-0323).
-  draftTimer = setTimeout(() => void rebuildDraft(), 800)
+  if (isNew.value) draftTimer = setTimeout(syncDraft, 800)
 }, { deep: true })
+
+/** Makes the draft, or makes it again when its kind, code or values changed since. Looks at the moment it runs: the draft may have come meanwhile. */
+function syncDraft(): void {
+  if (article.value?.id === '') void startDraft()
+  else if (draftKey !== metaKey()) void rebuildDraft()
+}
 
 /** Removes the draft that no longer matches the choices and makes a new one. Never touches the main product of a new sub-article. */
 async function rebuildDraft(): Promise<void> {
   const current = article.value
   if (!isNew.value || current === null || current.id === '' || current.id === parentGroup.value?.id) return
+  if (saving.busy.value) {
+    draftTimer = setTimeout(syncDraft, 800)
+    return
+  }
   rebuilding.value = true
   const removed = await acting.run(() => deleteArticle(current.id))
   rebuilding.value = false
@@ -806,7 +838,9 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         v-else-if="isNew"
         tone="info"
       >
-        Vul de naam in: daarna verschijnen ook leveranciers, verpakkingen, afbeelding en PDF's. Alles wordt bewaard met Opslaan.
+        {{ mayDraft
+          ? "Vul de naam in: daarna verschijnen ook leveranciers, verpakkingen, afbeelding en PDF's. Alles wordt bewaard met Opslaan."
+          : "Sla het artikel eerst op: daarna verschijnen ook leveranciers, verpakkingen, afbeelding en PDF's." }}
       </UiAlert>
       <UiAlert
         v-if="notice"
@@ -913,6 +947,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               :specifications="article.specifications"
               @specifications="article = { ...article, specifications: $event }"
               @drafts="article = { ...article, specification_drafts: $event }"
+              @image="hasImage = $event"
             />
           </UiEditArea>
           <ArticlePendingCard
@@ -965,13 +1000,19 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         title="Specificaties"
         :message="pendingMessage"
       />
-      <UiEditArea v-if="hasId && !isGroup" right="artikelen.bewerken">
+      <UiEditArea v-if="hasId" right="artikelen.bewerken">
         <ArticleShopTerms
           :article-id="article.id"
+          :is-group="isGroup"
+          :name="form.name"
+          :description="form.description"
+          :has-image="article.group_id === null ? hasImage : null"
+          :brand-names="brandNames"
+          @text="form.description = $event"
         />
       </UiEditArea>
       <ArticlePendingCard
-        v-else-if="pending && !isGroup"
+        v-else-if="pending"
         title="Webshop"
         :message="pendingMessage"
       />
@@ -998,7 +1039,8 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       />
       <UiEditArea v-if="hasId" right="artikelen.bewerken">
         <ArticleShipping
-          :article-id="article.id"
+          :article="article"
+          @saved="onShippingSaved(article.id, $event)"
         />
       </UiEditArea>
       <ArticlePendingCard
@@ -1027,7 +1069,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <UiEditArea v-if="stockLine" right="voorraad.bewerken+gegevens.inkoopprijzen">
         <ArticleStockHistory
           :stock="stockLine"
-          @saved="loadStock(article)"
+          @saved="reloadFromBlock(article.id)"
         />
       </UiEditArea>
       <ArticlePendingCard

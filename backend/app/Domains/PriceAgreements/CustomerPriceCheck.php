@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\Customer;
 use App\Domains\Webshop\Promo;
 use App\Domains\Webshop\ShopArticleTerms;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The check table on the customer card (ADR 0150): for chosen articles the gross price, the price this customer pays,
@@ -32,8 +33,11 @@ final class CustomerPriceCheck
     public function check(Customer $customer, array $codes, string $today): array
     {
         $wanted = array_values(array_unique(array_map(fn (string $code): string => mb_strtoupper(trim($code)), $codes)));
-        $ids = Article::query()->whereIn('code', $wanted)->where('is_group', false)->pluck('id', 'code')->all();
-        $articles = $this->agreements->articles(array_values(array_filter($ids, 'is_string')));
+        $ids = [];
+        foreach (Article::query()->select(['id', 'code'])->whereIn(DB::raw('upper(code)'), $wanted)->where('is_group', false)->get() as $found) {
+            $ids[mb_strtoupper($found->code)] = $found->id;
+        }
+        $articles = $this->agreements->articles(array_values($ids));
         $rules = $customer->customer_group === 'zakelijk'
             ? $this->directory->rulesFor($customer->id, $customer->price_group_id, $today)
             : CustomerPriceRules::none();
@@ -44,7 +48,7 @@ final class CustomerPriceCheck
         $missing = [];
         foreach ($wanted as $code) {
             $id = $ids[$code] ?? null;
-            $article = is_string($id) ? ($articles[$id] ?? null) : null;
+            $article = $id === null ? null : ($articles[$id] ?? null);
             if ($article === null) {
                 $missing[] = $code;
 
@@ -58,7 +62,7 @@ final class CustomerPriceCheck
                 $resolution = $rules->resolve($article['id'], $article['category_id'], $article['no_customer_discount'], $article['business_price_cents']);
                 $settled = $resolution->settle($gross, $promos[$article['id']] ?? null);
             }
-            $margin = CustomerAgreements::marginBp($settled['price_cents'], $article['cost_price_cents']);
+            $margin = CustomerAgreements::marginBp($settled['price_cents'], $article['landed_cost_cents']);
             $lines[] = [
                 'article_id' => $article['id'],
                 'code' => $article['code'],
@@ -68,9 +72,9 @@ final class CustomerPriceCheck
                 'source' => $settled['source'],
                 'source_label' => self::label($settled['source'], $resolution, $categories),
                 'surcharge' => $settled['surcharge'],
-                'cost_cents' => $article['cost_price_cents'],
+                'cost_cents' => $article['landed_cost_cents'],
                 'margin_bp' => $margin,
-                'below_cost' => $article['cost_price_cents'] !== null && $settled['price_cents'] < $article['cost_price_cents'],
+                'below_cost' => $article['landed_cost_cents'] !== null && $settled['price_cents'] < $article['landed_cost_cents'],
             ];
         }
 

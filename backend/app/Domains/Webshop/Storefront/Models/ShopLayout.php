@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Webshop\Content\ContentSanitizer;
+
 /**
  * The parts every shop page model has (Melding: TAK-0183): the layout (header, menu, footer) and the head (title,
  * description, noindex, canonical, OpenGraph, JSON-LD). A port of layoutModelOf and headModelOf in
@@ -146,7 +148,8 @@ final class ShopLayout
         $listed = array_values(array_filter($pages, static fn (array $page): bool => isset($columns[self::text($page['column'] ?? '')]) && ! in_array($page['slug'], self::FIXED_SLUGS, true) && $shown($page)));
         usort($listed, static fn (array $left, array $right): int => (($left['order'] ?? 100) <=> ($right['order'] ?? 100)) ?: ShopCatalogue::compare(self::text($left['title'] ?? ''), self::text($right['title'] ?? '')));
         foreach ($listed as $page) {
-            $columns[self::text($page['column'])][] = ['path' => self::pagePath($page), 'label' => self::text($page['title'] ?? '')];
+            $label = ShopKnowledge::typeOf($page) === ContentSanitizer::PLACE_TEMPLATE ? PlacePages::OVERVIEW_TITLE : self::text($page['title'] ?? '');
+            $columns[self::text($page['column'])][] = ['path' => self::pagePath($page), 'label' => $label];
         }
 
         return $columns;
@@ -167,6 +170,11 @@ final class ShopLayout
         }
         if ($type === 'landing') {
             return 'advies/'.self::text($page['slug'] ?? '').'/';
+        }
+
+        // The template of the place pages stands for the overview of all places.
+        if (in_array($page['type'] ?? null, [ContentSanitizer::PLACE, ContentSanitizer::PLACE_TEMPLATE], true)) {
+            return PlacePages::PATH.($page['type'] === ContentSanitizer::PLACE ? self::text($page['slug'] ?? '').'/' : '');
         }
 
         return $page['slug'] === 'over-ons' ? 'over-ons/' : 'pagina/'.self::text($page['slug'] ?? '').'/';

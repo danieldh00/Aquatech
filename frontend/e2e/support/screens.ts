@@ -118,7 +118,6 @@ export const screens: Screen[] = [
   // The page in the editor shows the header and footer of the shop as they are; they are not part of this screen.
   { name: 'webshop-page-editor', path: './beheer/webshop/inhoud/bewerken', view: 'src/views/webshop/PaginaBewerkenView.vue', axeExclude: [['iframe', '.shop-head'], ['iframe', '.shop-foot']] },
   { name: 'webshop-delivery-rules', path: './beheer/webshop/levermethodes', view: 'src/views/webshop/LevermethodesView.vue' },
-  { name: 'webshop-category-discounts', path: './beheer/webshop/zakelijke-kortingen', view: 'src/views/webshop/ZakelijkeKortingenView.vue' },
   { name: 'price-agreements', path: './beheer/prijsafspraken', view: 'src/views/PrijsafsprakenView.vue' },
   { name: 'webshop-shipping', path: './beheer/webshop/verzenden', view: 'src/views/webshop/VerzendenView.vue' },
   { name: 'webshop-payment', path: './beheer/webshop/betalen', view: 'src/views/webshop/BetalenView.vue' },

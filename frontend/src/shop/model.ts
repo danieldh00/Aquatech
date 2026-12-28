@@ -328,6 +328,9 @@ export type CmsPageContent =
   | { kind: 'advice-index'; title: string; cards: KnowledgeCard[] }
   | { kind: 'article'; title: string; rubriek: string; rubriekTitle: string; meta: string; cover: string; intro: string; blocks: CmsBlock[]; headings: { id: string; text: string }[]; products: CardItem[] }
   | { kind: 'landing'; title: string; intro: string; blocks: CmsBlock[]; products: CardItem[]; reads: { path: string; title: string }[]; titleInHero?: boolean }
+  /** A place page (ADR 0178): its own blocks between those of the template. `template`: the template itself, in the page editor. */
+  | { kind: 'place'; title: string; intro: string; place: string; template?: true; before: CmsBlock[]; blocks: CmsBlock[]; after: CmsBlock[]; products: CardItem[]; reads: { path: string; title: string }[]; titleInHero?: boolean }
+  | { kind: 'place-index'; title: string; places: { path: string; title: string }[] }
 
 /** A company fact on the Over ons page. */
 export interface AboutFact {

@@ -1,6 +1,6 @@
 # ADR 0122: Levermethodes en zakelijke kortingen per categorie in Beheer
 
-**Status:** geldig · **Datum:** 2026-12-12 · **Vult aan:** ADR 0045 (kortingen per categorie), ADR 0085 (instellingen overnemen), ADR 0093 (levermethodes per categorie)
+**Status:** levermethodes geldig; Zakelijke kortingen vervallen op 2026-12-24 (TAK-0469), vervangen door Prijsafspraken (ADR 0150) · **Datum:** 2026-12-12 · **Vult aan:** ADR 0045 (kortingen per categorie), ADR 0085 (instellingen overnemen), ADR 0093 (levermethodes per categorie)
 
 ## Context
 De API voor levermethodes per categorie (`/api/webshop/delivery-rules`) en zakelijke kortingen per categorie (`/api/webshop/category-discounts`) bestond, maar zonder scherm in de beheer-SPA. De oude kortingen (`categoryDiscounts`, per webshop-slug) stonden geparkeerd.

@@ -114,7 +114,7 @@ final class PriceFactors
      * and shows a proposal instead (TAK-0165); those callers can keep calling this, it then writes nothing.
      * A fixed amount of queries; only changed prices are written. Returns the number of changed articles.
      *
-     * @param  list<string>|null  $articleIds  null = all articles
+     * @param  list<string>|null  $articleIds  null = all articles that are not archived
      * @param  bool  $direct  true = the user chose this price on the article itself (or took over the proposal)
      */
     public function reprice(?string $actorId, string $source, ?array $articleIds = null, bool $direct = false): int
@@ -125,12 +125,14 @@ final class PriceFactors
         $query = Article::query()
             ->select(['id', 'code', 'category_id', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'price_factor'])
             ->where('price_mode', Article::PRICE_FACTOR)
-            ->where('is_group', false)
-            ->whereNull('archived_at');
-        if ($articleIds !== null) {
+            ->where('is_group', false);
+        if ($articleIds === null) {
+            $query->whereNull('archived_at');
+        } else {
             if ($articleIds === []) {
                 return 0;
             }
+            // Also an archived one: a new article is an archived draft until its first Opslaan (Melding: TAK-0525).
             $query->whereIn('id', $articleIds);
         }
         $articles = $query->get();

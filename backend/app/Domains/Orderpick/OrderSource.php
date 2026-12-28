@@ -27,6 +27,14 @@ interface OrderSource
      */
     public function withBackorders(int $limit): array;
 
+    /**
+     * The orders whose picking was started with one of these articles on them: still to ship, or shipped after `$since`.
+     *
+     * @param  list<string>  $articleIds
+     * @return list<PickOrder>
+     */
+    public function inPicking(array $articleIds, CarbonImmutable $since): array;
+
     /** One order, or null when unknown in this tenant. */
     public function find(string $id): ?PickOrder;
 

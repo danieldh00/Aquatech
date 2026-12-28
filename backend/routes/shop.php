@@ -100,12 +100,14 @@ $cmsPaths = [
     '/kennisbank/{rubriek}/{slug}',
     '/advies',
     '/advies/{slug}',
+    '/beregening',
+    '/beregening/{slug}',
 ];
 foreach ($cmsPaths as $cmsPath) {
     Route::get('/test'.$cmsPath, CmsPageController::class)->where($segments + ['rubriek' => $segments['slug']]);
     Route::get($cmsPath, LiveCmsPageController::class)->where($segments + ['rubriek' => $segments['slug']]);
 }
-foreach (['over-ons', 'pagina', 'kennisbank', 'advies'] as $cmsPrefix) {
+foreach (['over-ons', 'pagina', 'kennisbank', 'advies', 'beregening'] as $cmsPrefix) {
     Route::any('/'.$cmsPrefix.'/{rest?}', ShopFallbackController::class)->where('rest', '.*');
 }
 

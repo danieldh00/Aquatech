@@ -7,6 +7,21 @@ namespace App\Domains\Articles;
  */
 final class Ean
 {
+    /**
+     * The ways one scanned or typed barcode can be stored. A UPC of 12 digits and the same number with a 0 in front (13
+     * digits, as our labels and many scanners give it) are one barcode (Melding: TAK-0525). Other text comes back as it is.
+     *
+     * @return list<string>
+     */
+    public static function forms(string $value): array
+    {
+        return match (true) {
+            preg_match('/^[0-9]{12}$/', $value) === 1 => [$value, '0'.$value],
+            preg_match('/^0[0-9]{12}$/', $value) === 1 => [$value, substr($value, 1)],
+            default => [$value],
+        };
+    }
+
     /** The digits without spaces, or null when it is not a valid barcode. */
     public static function clean(string $value): ?string
     {

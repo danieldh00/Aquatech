@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A CMS page of the shop (ADR 0154, Melding: TAK-0161): a fixed page from Beheer, Over ons (default or own), the
-// knowledge base overview and its articles, the advice overview and landing pages. Draws the view model of the old
+// knowledge base overview and its articles, the advice overview, landing pages and place pages. Draws the view model of the old
 // storefront 1-op-1; what is visible (published, date, rubriek) is resolved in the model's source.
 import { computed } from 'vue'
 
@@ -27,7 +27,12 @@ const root = `${props.rootPrefix ?? ''}${props.model.root}`
 provideShop({ layout: props.model.layout, root })
 const edit = useEdit()
 /** The blocks in the first card and the parts below it. */
-const flow = computed(() => flowOf('blocks' in page.value ? page.value.blocks : []))
+const flow = computed(() => {
+  if (page.value.kind === 'place') return flowOf([...page.value.before, ...page.value.blocks, ...page.value.after])
+  return flowOf('blocks' in page.value ? page.value.blocks : [])
+})
+/** On a place page the title and introduction come from the template, so they are only typed there. */
+const ownTitle = computed(() => edit.on && (page.value.kind !== 'place' || page.value.template === true))
 /** The blocks of an article: all in its column, next to the products and the table of contents. */
 const column = computed(() => (page.value.kind === 'article' ? page.value.blocks.map((block, position) => ({ block, position })) : []))
 </script>
@@ -80,10 +85,15 @@ const column = computed(() => (page.value.kind === 'article' ? page.value.blocks
         </aside>
       </div>
     </div>
-    <template v-else-if="page.kind === 'landing'">
+    <div v-else-if="page.kind === 'place-index'" class="wrap">
+      <nav class="crumbs" aria-label="Kruimelpad"><a :href="root">Shop</a> › <span>{{ page.title }}</span></nav>
+      <h1>{{ page.title }}</h1>
+      <nav class="kb-chips" aria-label="Plaatsen"><a v-for="place in page.places" :key="place.path" class="kb-chip" :href="`${root}${place.path}`">{{ place.title }}</a></nav>
+    </div>
+    <template v-else-if="page.kind === 'landing' || page.kind === 'place'">
       <div class="wrap">
-        <nav class="crumbs" aria-label="Kruimelpad"><a :href="root">Shop</a> › <a :href="`${root}advies/`">Advies</a> › <span>{{ page.title }}</span></nav>
-        <section v-if="!page.titleInHero" class="kb-hero"><h1 v-bind="edit.page('title', 'Titel van de pagina')">{{ page.title }}</h1><p v-if="page.intro || edit.on" class="kb-lead" v-bind="edit.page('intro', 'Inleiding')">{{ page.intro }}</p></section>
+        <nav class="crumbs" aria-label="Kruimelpad"><a :href="root">Shop</a> › <template v-if="page.kind === 'place'"><a :href="`${root}beregening/`">Beregening per plaats</a> › <span>{{ page.place }}</span></template><template v-else><a :href="`${root}advies/`">Advies</a> › <span>{{ page.title }}</span></template></nav>
+        <section v-if="!page.titleInHero" class="kb-hero"><h1 v-bind="ownTitle ? edit.page('title', 'Titel van de pagina') : {}">{{ page.title }}</h1><p v-if="page.intro || ownTitle" class="kb-lead" v-bind="ownTitle ? edit.page('intro', 'Inleiding') : {}">{{ page.intro }}</p></section>
         <article v-if="flow.lead.length || !flow.rest.length" class="cms-page"><CmsBlocks :blocks="flow.lead" /></article>
         <LandingTail v-if="!flow.rest.length" :page="page" />
       </div>

@@ -103,4 +103,16 @@ final class CopySubItemTest extends TestCase
         $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
         $this->postJson("/api/articles/{$sub}/copy", ['values' => ['Maat' => '63 x 63'], 'code' => 'V-NEW'])->assertForbidden();
     }
+
+    public function test_a_copy_does_not_take_the_inbound_transport_of_the_original_into_its_price(): void
+    {
+        // Melding: TAK-0525 (D-165).
+        $this->actingAs(User::factory()->admin()->create());
+        ['sub' => $sub] = $this->groupWithSub();
+        Article::query()->findOrFail($sub)->forceFill(['transport_cost_cents' => 300, 'price_mode' => 'factor', 'price_factor' => 1.5, 'price_proposal_dismissed_cents' => 3000])->save();
+
+        $this->postJson("/api/articles/{$sub}/copy", ['values' => ['Maat' => '63 x 63'], 'code' => 'V-63', 'cost_price_cents' => 2000])
+            ->assertCreated()->assertJsonPath('transport_cost_cents', null)->assertJsonPath('sale_price_cents', 3000);
+        $this->assertNull(Article::query()->where('code', 'V-63')->value('price_proposal_dismissed_cents'));
+    }
 }

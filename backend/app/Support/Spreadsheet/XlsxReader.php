@@ -16,7 +16,11 @@ final class XlsxReader
     /** Wide enough for the specification sheet: a category can have 150 attributes. */
     public const int MAX_COLUMNS = 200;
 
-    private const int MAX_CELL_LENGTH = 1000;
+    /** What Excel itself allows in one cell; the importers check the length per field. */
+    private const int MAX_CELL_LENGTH = 32767;
+
+    /** Excel calculates with fifteen digits; what it stores after that is noise. */
+    private const int NUMBER_DIGITS = 15;
 
     private const string NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
@@ -185,11 +189,41 @@ final class XlsxReader
             'inlineStr' => $this->inlineText($cell),
             'b' => $this->valueOf($cell) === '1' ? 'ja' : 'nee',
             'e' => '',
+            '', 'n' => self::plainNumber($this->valueOf($cell)),
             default => $this->valueOf($cell),
         };
-        $text = str_replace("\r", '', $text);
+        $text = trim(str_replace("\r", '', $text));
+        if (mb_strlen($text) > self::MAX_CELL_LENGTH) {
+            throw new SpreadsheetException('Cel '.($cell['r'] ?? '').' bevat meer dan '.self::MAX_CELL_LENGTH.' tekens. Maak de tekst korter.');
+        }
 
-        return trim(mb_substr($text, 0, self::MAX_CELL_LENGTH));
+        return $text;
+    }
+
+    /**
+     * A number as Excel shows it. Excel stores 14,95 as "14.949999999999999" and 0,07 as "7.0000000000000007E-2"; both
+     * come out as a plain decimal of at most fifteen digits. A number without that noise stays as it is.
+     */
+    private static function plainNumber(string $text): string
+    {
+        if (preg_match('/^-?(\d+(?:\.\d+)?)(E[+-]?\d+)?$/i', trim($text), $match) !== 1) {
+            return $text;
+        }
+        if (! isset($match[2]) && strlen(ltrim(str_replace('.', '', $match[1]), '0')) <= self::NUMBER_DIGITS) {
+            return $text;
+        }
+        // "1.49500000000000e+1": one digit, the point, fourteen digits and the exponent.
+        [$mantissa, $exponent] = explode('e', sprintf('%.'.(self::NUMBER_DIGITS - 1).'e', abs((float) $text)));
+        $digits = str_replace('.', '', $mantissa);
+        $point = (int) $exponent + 1;
+        if (abs($point) > 30) {
+            return $text;
+        }
+        $digits = $point <= 0 ? str_repeat('0', 1 - $point).$digits : str_pad($digits, $point, '0');
+        $point = max(1, $point);
+        $plain = rtrim(rtrim(substr($digits, 0, $point).'.'.substr($digits, $point), '0'), '.');
+
+        return ($plain !== '0' && (float) $text < 0 ? '-' : '').$plain;
     }
 
     /** The stored value of a cell (its <v> element). */

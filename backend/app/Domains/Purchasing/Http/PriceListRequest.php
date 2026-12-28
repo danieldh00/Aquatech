@@ -49,9 +49,9 @@ final class PriceListRequest extends FormRequest
 
     /**
      * The table of the price list: read from the uploaded Excel file, or taken from the JSON body (line = index + 2,
-     * as if the first row holds the headers).
+     * as if the first row holds the headers). `numbers` = the columns of a row that hold a real number, not text.
      *
-     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string|int|float|null>}>}
+     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string|int|float|null>, numbers: list<int>}>}
      *
      * @throws ValidationException when the file is no readable .xlsx
      */
@@ -60,10 +60,15 @@ final class PriceListRequest extends FormRequest
         $file = $this->file('file');
         if ($file instanceof UploadedFile) {
             try {
-                return $reader->read((string) file_get_contents($file->getRealPath()));
+                $table = $reader->read((string) file_get_contents($file->getRealPath()), PriceListImport::MAX_ROWS);
             } catch (SpreadsheetException $exception) {
                 throw ValidationException::withMessages(['file' => [$exception->getMessage()]]);
             }
+
+            return [
+                'headers' => $table['headers'],
+                'rows' => array_map(static fn (array $row): array => [...$row, 'numbers' => $table['numbers'][$row['line']] ?? []], $table['rows']),
+            ];
         }
 
         $headers = array_values(array_map(fn (mixed $header): string => is_string($header) ? $header : '', (array) $this->input('headers', [])));
@@ -73,7 +78,8 @@ final class PriceListRequest extends FormRequest
             foreach (is_array($row) ? array_values($row) : [] as $cell) {
                 $cells[] = is_string($cell) || is_int($cell) || is_float($cell) ? $cell : null;
             }
-            $rows[] = ['line' => $index + 2, 'cells' => $cells];
+            $numbers = array_keys(array_filter($cells, static fn (string|int|float|null $cell): bool => is_int($cell) || is_float($cell)));
+            $rows[] = ['line' => $index + 2, 'cells' => $cells, 'numbers' => $numbers];
         }
 
         return ['headers' => $headers, 'rows' => $rows];

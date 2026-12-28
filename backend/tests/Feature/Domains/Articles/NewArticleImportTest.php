@@ -5,6 +5,8 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Brand;
+use App\Domains\Articles\Bulk\ArticleCostChange;
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
@@ -153,5 +155,20 @@ final class NewArticleImportTest extends TestCase
             ->assertJsonPath('counts.fout', 1)
             ->assertJsonPath('rows.0.problems.0', 'Een artikelgroep heeft geen eigen Inkoopprijs excl. btw.');
         $this->assertNull($group->refresh()->cost_price_cents);
+    }
+
+    public function test_a_new_purchase_price_replaces_a_planned_one(): void
+    {
+        $user = User::factory()->admin()->create();
+        $this->actingAs($user);
+        $this->category();
+        $article = new Article;
+        $article->forceFill(['code' => 'BEST.1', 'name' => 'Bestaand', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 1000])->save();
+        app(ArticleCostChanges::class)->schedule($article->id, 1100, now()->addWeek()->toDateString(), $user->id);
+
+        $this->postJson('/api/articles/import-new', ['file' => $this->file([$this->good('BEST.1', ['Inkoopprijs excl. btw' => '12,00'])]), 'apply' => true])->assertOk()->assertJsonPath('updated', 1);
+
+        $this->assertSame(1200, $article->refresh()->cost_price_cents);
+        $this->assertSame(0, ArticleCostChange::query()->count());
     }
 }

@@ -59,6 +59,6 @@ final class UpdateArticleTermsController
             'article' => $code, 'published' => $terms->published, 'promo_kind' => $terms->promo_kind, 'promo_value' => $terms->promo_value,
         ]);
 
-        return new JsonResponse(ArticleTermsData::make($article, $terms));
+        return new JsonResponse(ArticleTermsData::make($article, $terms, $articles->groupOf($article)));
     }
 }

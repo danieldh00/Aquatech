@@ -364,8 +364,8 @@ function setting(type: string, value: string | number | boolean | null, extra: R
 }
 
 const aiModels = [
-  { value: 'claude-opus-5-5', label: 'Opus' },
-  { value: 'claude-sonnet-5-5', label: 'Sonnet' },
+  { value: 'claude-opus-5-6', label: 'Opus' },
+  { value: 'claude-sonnet-5-6', label: 'Sonnet' },
 ]
 
 /** Beheer > Instellingen, Modules, Kleuren and Documentopmaak, plus the theme stylesheet every page loads. */
@@ -380,7 +380,7 @@ async function mockSettings(page: Page): Promise<void> {
     ipRetentionDays: setting('int', 90, { min: 1, max: 3650 }),
     anthropicApiKey: setting('secret', null, { default: null, set: true, hint: '…abcd' }),
     aiEnabled: setting('bool', true),
-    aiModel: setting('choice', 'claude-opus-5-5', { options: aiModels }),
+    aiModel: setting('choice', 'claude-opus-5-6', { options: aiModels }),
     aiDailyLimit: setting('int', 30, { min: 0, max: 500 }),
     mailGraphTenantId: setting('text', 'voorbeeld.onmicrosoft.com'),
     mailGraphClientId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a002'),
@@ -712,7 +712,7 @@ const count = {
 const countLine = {
   id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
   expected_qty: '12', unit_cost_cents: 120, cost_source: 'fifo', counted_qty: '11', counted_at: '2026-12-12T09:00:00+01:00', counted_by: 'Daan Beheer', status: 'geteld',
-  resolution: null, expected_at_count: '12', moved_since: '0', difference: '-1', difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
+  resolution: null, expected_at_count: '12', moved_since: '0', off_shelf_qty: '0', off_shelf: [], difference: '-1', difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
 }
 
 /** Voorraad, Mutaties, Gereserveerd and Telling. */
@@ -864,7 +864,7 @@ async function mockMonitoring(page: Page): Promise<void> {
   )
 }
 
-/** Beheer > Webshop (levermethodes, zakelijke kortingen, verzenden, zoekmachines) and Beheer > Captcha en spam. */
+/** Beheer > Webshop (levermethodes, verzenden, zoekmachines) and Beheer > Captcha en spam. */
 async function mockWebshopSettings(page: Page): Promise<void> {
   const carrier = (enabled: boolean, label: string) => ({ enabled, label, lead_days: { min: 1, max: 2 }, day_type: 'calendar', zones: [{ country: 'NL', name: 'Nederland', free_from_cents: 15000, tiers: [{ up_to_grams: 2000, price_cents: 695 }], qty_tiers: [] }] })
   await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
@@ -911,7 +911,6 @@ async function mockWebshopSettings(page: Page): Promise<void> {
       ],
     } }),
   )
-  await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
   await page.route('**/api/admin/route-service', (route) => route.fulfill({ json: { route: { enabled: true, api_key_set: true, ready: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
     route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),

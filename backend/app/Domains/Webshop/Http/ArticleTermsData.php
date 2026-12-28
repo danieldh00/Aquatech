@@ -11,10 +11,13 @@ use App\Domains\Webshop\ShopArticleTerms;
 final class ArticleTermsData
 {
     /**
+     * @param  array{id: string, description: string}|null  $group  The artikelgroep of a sub-article: what the shop uses when
+     *                                                              the sub-article has none of its own (Melding: TAK-0463).
      * @return array<string, mixed>
      */
-    public static function make(string $articleId, ?ShopArticleTerms $terms): array
+    public static function make(string $articleId, ?ShopArticleTerms $terms, ?array $group): array
     {
+        $groupTerms = $group === null ? null : self::find($group['id']);
         $terms ??= new ShopArticleTerms;
         $promo = $terms->promo();
 
@@ -35,6 +38,11 @@ final class ArticleTermsData
             'seo_title' => $terms->seo_title ?? '',
             'seo_description' => $terms->seo_description ?? '',
             'keywords' => $terms->keywords ?? '',
+            'inherited' => $group === null ? null : [
+                'brand' => $groupTerms->brand ?? '',
+                'seo_description' => $groupTerms->seo_description ?? '',
+                'description' => $group['description'],
+            ],
         ];
     }
 
