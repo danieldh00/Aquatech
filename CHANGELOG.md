@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.114.6
+
+Audit 2026-12-27, Melding: TAK-0526 (planner) and TAK-0527 (operations, backups, updates). Migrations 0671 (`mail_error`) and 0672 (end date of the mail secret). New servertaken 044 (apps01) and 010 (VPS). Details: `docs/stand/2026-12-28-planner-en-back-ups-tak0526-0527.md`.
+
+## 1.114.5
+
+Melding: TAK-0523 en TAK-0524 (auditbevindingen).
+- Facturen: één definitie van het openstaande bedrag (`OpenAmount`), `version` op concepten (409 `changed_elsewhere`), vraag bij een oudere factuurdatum, telefoonnummer blijft bewaard, prijscorrectie boekt geen voorraad, aanbetaling nooit te veel gecrediteerd.
+- Retouren: creditnota en voorgestelde terugbetaling met het aandeel in de offertekorting, over meerdere deelretouren samen nooit te veel.
+- Rapportage: leest in blokken in plaats van alles in het geheugen; verborgen bedragen vallen uit de grafiek.
+- Visma: van sandbox naar productie vergeet de nummers van de sandbox; terug naar sandbox kan niet meer zodra er iets in de echte administratie staat, zodat facturen nooit dubbel gaan.
+- Offertes: eerst opslaan bij verlaten, `draft_version` op opslaan, antwoorden van een andere offerte worden genegeerd, prijsvraag bij een andere klant, kopie zonder oude termijndatum, opties uit een sjabloon staan uit, reiskosten als eigen regel als er alleen opties zijn, verzendkosten blijven volgen.
+- Openbare offerte: nieuwe versie op dezelfde pagina, duidelijke tekst zonder geldige link.
+- Openbare offerte op de telefoon: kolom Totaal blijft zichtbaar bij een regelkorting. Toetsenbordfocus blijft in een vraagvenster dat net opent.
+- Filter Handel/Installatie op facturen gebruikt weer de index onder row-level security.
+
 ## 1.114.4
 
 Stock count (Melding: TAK-0538): `GET /api/stock-counts/{count}` returns `write_off` (uncounted lines with stock, value, ten largest), computed with the same rule as closing with
