@@ -82,6 +82,10 @@ const bulkOpen = ref(false)
 const paidOpen = ref(false)
 const paidDate = ref(today())
 const tab = computed(() => (route.query.tab === 'export' ? 'export' : 'list'))
+/** The two tabs of this screen keep the filters of the list, which are in the address. */
+const tabs = computed(() => INVOICE_TABS.map((item) => (item.key === 'list' || item.key === 'export'
+  ? { ...item, to: { name: 'invoices', query: { ...route.query, tab: item.key === 'export' ? 'export' : undefined } } }
+  : item)))
 
 const columns = [
   { key: 'select', label: '' },
@@ -301,7 +305,7 @@ async function paySelected(): Promise<void> {
   <SalesTabs
     label="Facturen"
     :current="tab"
-    :items="INVOICE_TABS"
+    :items="tabs"
   />
 
   <UiAlert

@@ -36,4 +36,16 @@ describe('lists and the address', () => {
     const stale = Object.keys(NO_LIST).filter((file) => SHARED.test(files.find((screen) => screen.file === file)?.text ?? 'useListAddress('))
     expect(stale).toEqual([])
   })
+
+  it('declares the columns above the call: a sort in the address is checked while the screen is being set up', () => {
+    const late = files.flatMap(({ file, text }) => {
+      const call = text.search(SHARED)
+      if (call < 0) return []
+      return [...text.slice(call).matchAll(/ortField\(\w+, \(\) => \[?(?:\.\.\.)?([A-Za-z_]+)/g)]
+        .map(([, columns = '']) => columns)
+        .filter((columns) => text.search(new RegExp(`const ${columns}\\b`)) > call)
+        .map((columns) => `${file}: ${columns}`)
+    })
+    expect(late).toEqual([])
+  })
 })

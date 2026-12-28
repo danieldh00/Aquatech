@@ -86,6 +86,16 @@ watch(preset, (value) => {
   from.value = range.from
   to.value = range.to
 })
+const itemColumns = [
+  { key: 'item', label: 'Artikel', sortKey: 'name' },
+  { key: 'category', label: 'Categorie' },
+  { key: 'qty', label: 'Aantal', align: 'right' as const },
+  { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
+  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen', align: 'right' as const },
+  { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
+  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const },
+]
+
 useListAddress({
   periode: periodField(preset, from, to),
   interval: choiceField(interval, intervalOptions),
@@ -174,16 +184,6 @@ function share(value: number, rows: readonly { profit_cents: number }[]): number
 
 const topItems = computed(() => (report.value?.items ?? []).slice(0, TOP))
 const topCategories = computed(() => (report.value?.categories ?? []).slice(0, TOP))
-
-const itemColumns = [
-  { key: 'item', label: 'Artikel', sortKey: 'name' },
-  { key: 'category', label: 'Categorie' },
-  { key: 'qty', label: 'Aantal', align: 'right' as const },
-  { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
-  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen', align: 'right' as const },
-  { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
-  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const },
-]
 </script>
 
 <template>

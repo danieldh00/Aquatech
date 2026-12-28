@@ -15,7 +15,6 @@
 
 ## Not included
 - Lists inside a dialog or a form, such as choosing articles for a quote or orders for a freight invoice.
-- The tab "Export boekhouding" of Facturen: choosing the tab Facturen again opens the plain list; the back button keeps the filters.
 
 ## For the owner
 Nothing.

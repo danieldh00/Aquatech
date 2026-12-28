@@ -28,11 +28,6 @@ const page = ref(1)
 const pageSize = ref(50)
 const sort = ref<SortState | undefined>(undefined)
 let requestNumber = 0
-useListAddress({
-  zoek: textField(search),
-  sorteer: rowSortField(sort, () => columns),
-}, { page, pageSize, load })
-
 const columns = [
   { key: 'at', label: 'Tijdstip', width: 'medium' as const },
   { key: 'event', label: 'Gebeurtenis' },
@@ -40,6 +35,11 @@ const columns = [
   { key: 'ip', label: 'IP-adres', sortKey: 'ip_address', width: 'medium' as const },
   { key: 'detail', label: 'Details' },
 ]
+
+useListAddress({
+  zoek: textField(search),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 function rowKey(row: AuditEntry): string {
   return row.id
