@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -94,6 +94,8 @@ async function router(path: string): Promise<Router> {
 }
 
 describe('Facturen', () => {
+  // A view left open sends its delayed preview into the next test.
+  enableAutoUnmount(afterEach)
   let restoreDialog: () => void
 
   beforeEach(async () => {
