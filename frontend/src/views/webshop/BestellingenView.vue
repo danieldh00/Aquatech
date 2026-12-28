@@ -351,7 +351,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
         </UiPill>
         <span
           v-if="waitText(row)"
-          class="wo-sub"
+          class="wo-sub wo-wait"
         >{{ waitText(row) }}</span>
       </template>
     </UiTable>

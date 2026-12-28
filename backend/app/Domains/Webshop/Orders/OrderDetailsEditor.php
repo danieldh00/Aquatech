@@ -109,7 +109,8 @@ final class OrderDetailsEditor
         if ($from !== $to) {
             $number = (string) $after->vat_number;
             $vat = $after->vat_shifted || ($buyer->isBusiness() && VatShift::fits($number, $to, $after->shipping_method));
-            if ($vat || $new['possible'] !== $old['possible'] || $new['excl_cents'] !== $old['excl_cents']) {
+            // Without a rate for the new country nobody knows whether the shipping cost stays the same.
+            if ($vat || ($new['excl_cents'] === null && $after->shipping_method !== 'ophalen') || $new['excl_cents'] !== $old['excl_cents']) {
                 throw new OrderRefused(409, 'country_changes_amount');
             }
         }

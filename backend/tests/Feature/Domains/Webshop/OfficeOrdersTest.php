@@ -139,6 +139,11 @@ final class OfficeOrdersTest extends TestCase
         $this->putJson('/api/webshop/orders/'.$id.'/details', $this->details(['country' => 'DE', 'postcode' => '20095']))->assertConflict();
         $this->assertSame(0, DB::table('web_order_changes')->count());
 
+        // Own transport has no rate at all here, so nobody knows what the other country costs.
+        DB::table('web_orders')->where('id', $id)->update(['shipping_method' => 'eigen']);
+        $this->putJson('/api/webshop/orders/'.$id.'/details', $this->details(['country' => 'BE', 'postcode' => '2000']))->assertConflict();
+        DB::table('web_orders')->where('id', $id)->update(['shipping_method' => 'dpd']);
+
         $this->dpdTariffs(795);
         $this->putJson('/api/webshop/orders/'.$id.'/details', $this->details(['country' => 'BE', 'postcode' => '2000']))->assertOk()->assertJsonPath('order.address.country', 'BE');
     }
