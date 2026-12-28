@@ -80,7 +80,8 @@ export function provideUnsavedGuard(): UnsavedGuard {
   // One global guard covers leaving and another id of the same screen (group to sub-article); it is removed on unmount.
   // (onBeforeRoute* would pull a second vue-router chunk into the main bundle, over the 50 KB budget.)
   const router = useRouter()
-  const removeGuard = router.beforeEach(() => confirmLeave())
+  // Another filter or tab in the address of the same screen leaves nothing.
+  const removeGuard = router.beforeEach((to, from) => to.path === from.path || confirmLeave())
   // Does not fire for a step that was redirected, only for the navigation as a whole.
   const reset = (): void => {
     leaving = false

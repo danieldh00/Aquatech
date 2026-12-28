@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -29,18 +29,19 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { backToList } from '@/composables/listReturn'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity } from '@/utils/quantity'
 import { can } from '@/session'
 import { shortDay } from '@/utils/day'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, idField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Artikelen > Telling > one count: totals, the lines with expected quantity, counted quantity and difference (live
  * while counting), entering a count, marking lines for recount, closing (books the differences) and cancelling.
  */
-
-const SEARCH_DELAY_MS = 300
 
 const route = useRoute()
 const countId = computed(() => String(route.params.id))
@@ -57,6 +58,7 @@ const location = ref('')
 const search = ref('')
 const page = ref(1)
 const pageSize = ref(COUNT_LINES_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const running = computed(() => count.value?.status === 'tellen')
 const columns = computed(() => [
@@ -130,31 +132,15 @@ async function loadAll(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void loadLines()
-  }, SEARCH_DELAY_MS)
-})
-watch([filter, location], () => {
-  if (page.value !== 1) {
-    page.value = 1
-    return
-  }
-  void loadLines()
-})
-watch([page, pageSize], () => {
-  void loadLines()
-})
+useListAddress({
+  zoek: textField(search),
+  toon: choiceField(filter, filterOptions),
+  locatie: idField(location),
+  sorteer: rowSortField(sort, () => columns.value),
+}, { page, pageSize, load: loadLines })
 
 onMounted(() => {
   void loadAll()
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 // Entering a count.
@@ -294,7 +280,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
     :subtitle="count ? `Peildatum ${shortDay(count.reference_date)}${count.locations.length > 0 ? ` · ${count.locations.map((item) => item === '' ? 'zonder locatie' : item).join(', ')}` : ''}` : undefined"
   >
     <template #actions>
-      <RouterLink :to="{ name: 'stock-counts' }">
+      <RouterLink :to="backToList('stock-counts')">
         Alle tellingen
       </RouterLink>
       <template v-if="count">
@@ -420,6 +406,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="lines"
           :row-key="(line) => line.id"

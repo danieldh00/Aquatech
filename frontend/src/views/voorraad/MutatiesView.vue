@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { downloadMovements, fetchMovements, MOVEMENT_KINDS, movementsPreload, STOCK_PER_PAGE, type Movement } from '@/api/stock'
@@ -17,6 +17,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatQuantity } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, dayField, idField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Artikelen > Mutaties: the stock log, newest first, filtered on article, kind and period and paged on the
@@ -29,13 +31,14 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 
 /** The article of ?artikel=; its code and name come with the first answer. */
-const article = ref(new URLSearchParams(window.location.search).get('artikel') ?? '')
+const article = ref('')
 const articleName = ref('')
 const kind = ref('')
 const from = ref('')
 const to = ref('')
 const page = ref(1)
 const pageSize = ref(STOCK_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const kindLabels = new Map<string, string>(MOVEMENT_KINDS.map((item) => [item.value, item.label]))
 const kindOptions = [{ value: '', label: 'Alle soorten' }, ...MOVEMENT_KINDS.map((item) => ({ value: item.value, label: item.label }))]
@@ -74,16 +77,13 @@ async function load(): Promise<void> {
   }
 }
 
-watch([article, kind, from, to], () => {
-  if (page.value !== 1) {
-    page.value = 1
-    return
-  }
-  void load()
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  artikel: idField(article),
+  soort: choiceField(kind, kindOptions),
+  van: dayField(from),
+  tot: dayField(to),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 function choose(id: string, name = ''): void {
   article.value = id
@@ -91,7 +91,7 @@ function choose(id: string, name = ''): void {
 }
 
 onMounted(async () => {
-  if (article.value !== '') {
+  if (filtered) {
     // The preloaded first page is the unfiltered list.
     await load()
     return
@@ -202,6 +202,7 @@ function dateTime(value: string): string {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="movements"
           :row-key="(movement) => movement.id"

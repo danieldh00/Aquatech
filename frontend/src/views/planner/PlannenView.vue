@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -30,6 +30,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 import { can, session } from '@/session'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, flagField, idField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Plannenoverzicht: the own plans, or with plannen.alle every plan of the organisation. Details per plan with opening in
@@ -57,6 +59,7 @@ const owner = ref('')
 const review = ref<ReviewStatus | ''>('')
 const archive = ref<ArchiveMode>('verberg')
 const withDeleted = ref(false)
+const sort = ref<SortState | undefined>(undefined)
 
 const selected = ref<PlanRow | null>(null)
 const detailOpen = ref(false)
@@ -142,7 +145,7 @@ async function load(first = false): Promise<void> {
   loadError.value = null
   try {
     const query = { all: team, review: review.value, archive: archive.value, deleted: admin && withDeleted.value }
-    const result = first && team && review.value === '' && archive.value === 'verberg' ? await plansPreload.take() : await fetchPlans(query)
+    const result = first && team && review.value === '' && archive.value === 'verberg' && !withDeleted.value ? await plansPreload.take() : await fetchPlans(query)
     if (current !== requestNumber) return
     plans.value = result.items
     truncated.value = result.truncated
@@ -154,7 +157,14 @@ async function load(first = false): Promise<void> {
 }
 
 onMounted(() => void load(true))
-watch([review, archive, withDeleted], () => void load())
+useListAddress({
+  zoek: { ...textField(search), local: true },
+  gebruiker: { ...idField(owner), local: true },
+  status: choiceField(review, reviewOptions),
+  archief: choiceField(archive, archiveOptions),
+  verwijderd: flagField(withDeleted),
+  sorteer: rowSortField(sort, () => columns.value),
+}, { load: () => load() })
 
 /** Whether this plan is (still) the one in the details: an answer can come when another one is open. */
 function isSelected(plan: PlanRow): boolean {
@@ -409,6 +419,7 @@ async function exportExcel(): Promise<void> {
 
       <div :aria-busy="loading ? 'true' : 'false'">
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="visible"
           :row-key="(plan) => plan.id"

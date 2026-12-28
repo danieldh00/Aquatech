@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -12,6 +12,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import type { SortState } from '@/components/ui/sort'
 
 import { can, moduleOn } from '@/session'
+import { flagField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 import MeldingDetail from './MeldingDetail.vue'
 
@@ -69,11 +70,11 @@ const sorted = computed(() => {
 })
 
 onMounted(load)
-watch(showAll, load)
+useListAddress({ alle: flagField(showAll), sorteer: rowSortField(sort, () => columns) }, { load })
 
 /** Closes the window and drops the hash from the address. */
 function closeDetail(): void {
-  void router.replace({ name: 'meldingen', hash: '' })
+  void router.replace({ name: 'meldingen', query: route.query, hash: '' })
 }
 </script>
 
@@ -122,7 +123,7 @@ function closeDetail(): void {
           />
           <RouterLink
             class="ml-name"
-            :to="{ name: 'meldingen', hash: `#melding=${row.id}` }"
+            :to="{ name: 'meldingen', query: route.query, hash: `#melding=${row.id}` }"
           >
             {{ row.number }}
           </RouterLink>

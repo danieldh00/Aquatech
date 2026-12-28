@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -8,6 +8,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { can, moduleOn } from '@/session'
+import { textField, useListAddress } from '@/composables/useListAddress'
 
 import { screenAllowed } from '../pwa-screens'
 
@@ -15,14 +16,12 @@ import { screenAllowed } from '../pwa-screens'
  * Klant opzoeken in the mobile app (Melding: TAK-0036): search on name, company, address, phone or e-mail; a tap opens
  * the customer with buttons to call, mail and navigate. Uses the customer list of the API (right Klanten).
  */
-const PAUSE_MS = 250
 const allowed = computed(() => screenAllowed('/klanten', can, moduleOn))
 const text = ref('')
 const customers = ref<Customer[]>([])
 const total = ref(0)
 const loaded = ref(false)
 const failure = ref('')
-let timer: ReturnType<typeof setTimeout> | undefined
 
 async function load(): Promise<void> {
   try {
@@ -36,16 +35,11 @@ async function load(): Promise<void> {
   loaded.value = true
 }
 
-/** Waits for a short pause in typing before asking the server. */
-function onInput(): void {
-  clearTimeout(timer)
-  timer = setTimeout(() => void load(), PAUSE_MS)
-}
+useListAddress({ zoek: textField(text) }, { load })
 
 onMounted(() => {
   if (allowed.value) void load()
 })
-onBeforeUnmount(() => { clearTimeout(timer) })
 </script>
 
 <template>
@@ -68,8 +62,7 @@ onBeforeUnmount(() => { clearTimeout(timer) })
         placeholder="Naam, adres, telefoon of e-mail"
         aria-label="Klant zoeken"
         autocomplete="off"
-        @input="onInput"
-      >
+        >
       <UiAlert
         v-if="failure"
         tone="error"

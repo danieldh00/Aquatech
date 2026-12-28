@@ -25,6 +25,7 @@ import {
   type CodeProposal,
   type NewArticleInput,
 } from '@/api/articles'
+import { backToList } from '@/composables/listReturn'
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import ArticleBasisCard from '@/components/articles/ArticleBasisCard.vue'
 import ArticleComposition from '@/components/articles/ArticleComposition.vue'
@@ -756,7 +757,7 @@ async function onDelete(): Promise<void> {
   confirmingDelete.value = false
   if (ok) {
     formBlock.markClean()
-    await router.push({ name: 'articles' })
+    await router.push(backToList('articles'))
   }
 }
 

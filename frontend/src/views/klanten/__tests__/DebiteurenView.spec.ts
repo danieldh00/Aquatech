@@ -58,7 +58,7 @@ describe('DebiteurenView', () => {
   })
 
   it('starts with the search from the customer card', async () => {
-    const { calls, wrapper } = await mountWith({ 'GET /api/debtors?q=1000&page=1&per_page=25': [200, debtorPage([linked])] }, '/debiteuren?q=1000')
+    const { calls, wrapper } = await mountWith({ 'GET /api/debtors?q=1000&page=1&per_page=25': [200, debtorPage([linked])] }, '/debiteuren?zoek=1000')
     expect(calls).toContain('GET /api/debtors?q=1000&page=1&per_page=25')
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
   })

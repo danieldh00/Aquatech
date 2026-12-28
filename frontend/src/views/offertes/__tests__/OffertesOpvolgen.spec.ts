@@ -140,7 +140,7 @@ describe('Offertes opvolgen', () => {
 
   it('opens the list on the filter of the dashboard, over all users', async () => {
     const path = quotesPath({ status: 'opvolgen', archive: 'verberg', all: true })
-    const { calls } = await list('/offertes?status=opvolgen', { [`GET ${path}`]: answer([summary]) })
+    const { calls } = await list('/offertes?status=opvolgen&alle=1', { [`GET ${path}`]: answer([summary]) })
     expect(calls).toContain(`GET ${path}`)
   })
 

@@ -18,6 +18,7 @@ import { sortRows, type SortState } from '@/components/ui/sort'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { can } from '@/session'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Artikelen > Prijzen na te kijken (Melding: TAK-0165): articles on "Kostprijs × factor" whose factor price differs
@@ -77,6 +78,8 @@ async function load(): Promise<void> {
     loaded.value = true
   }
 }
+
+useListAddress({ sorteer: rowSortField(sort, () => columns) }, { page, pageSize })
 
 onMounted(load)
 

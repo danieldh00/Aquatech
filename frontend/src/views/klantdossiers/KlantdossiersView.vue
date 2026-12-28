@@ -14,6 +14,8 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Klantdossiers: every installation address with its customers, installations, photos and meldingen. The most recent
@@ -54,6 +56,13 @@ const columns = [
   { key: 'requests', label: 'Meldingen', align: 'right' as const },
   { key: 'completed', label: 'Laatst opgeleverd' },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({
+  zoek: { ...textField(search), local: true },
+  weergave: choiceField(view, viewOptions),
+  sorteer: rowSortField(sort, () => [...columns, ...customerColumns]),
+})
 
 const shown = computed(() => {
   const needle = search.value.trim().toLowerCase()
@@ -137,6 +146,7 @@ onMounted(async () => {
 
     <UiTable
       v-if="view === 'locatie'"
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="shown"
       :row-key="(location) => location.key"
@@ -168,6 +178,7 @@ onMounted(async () => {
 
     <UiTable
       v-else
+      v-model:row-sort="sort"
       :columns="customerColumns"
       :rows="groups"
       :row-key="(group) => group.name"

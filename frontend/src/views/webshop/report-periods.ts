@@ -1,3 +1,7 @@
+import type { Ref } from 'vue'
+
+import type { ListField } from '@/composables/useListAddress'
+
 /** The period presets of the old Rapportage tab, as Y-m-d dates in the local (Amsterdam) calendar. */
 
 export const PERIOD_PRESETS = [
@@ -38,5 +42,22 @@ export function presetRange(preset: PeriodPreset, today: Date = new Date()): { f
       return { from: ymd(new Date(year, month - 11, 1)), to: ymd(today) }
     case 'custom':
       return null
+  }
+}
+
+/** The period of a report in the address: a preset by its name, an own period as `from_to`. */
+export function periodField(preset: Ref<PeriodPreset>, from: Ref<string>, to: Ref<string>): ListField {
+  const own = /^(\d{4}-\d{2}-\d{2})?_(\d{4}-\d{2}-\d{2})?$/
+  return {
+    read: () => (preset.value === 'custom' ? `${from.value}_${to.value}` : preset.value),
+    write: (text) => {
+      const [first = '', last = ''] = text.split('_')
+      const known = PERIOD_PRESETS.find((choice) => choice.value === text)?.value ?? 'custom'
+      const range = presetRange(known) ?? { from: first, to: last }
+      preset.value = known
+      from.value = range.from
+      to.value = range.to
+    },
+    accepts: (text) => own.test(text) || PERIOD_PRESETS.some((choice) => choice.value === text && choice.value !== 'custom'),
   }
 }

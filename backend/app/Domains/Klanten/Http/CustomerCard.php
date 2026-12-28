@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Quotes\Quote;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -16,6 +17,9 @@ use Illuminate\Http\Request;
  */
 final class CustomerCard
 {
+    /** The orders on the card; the list Bestellingen has them all. */
+    private const int LATEST_ORDERS = 10;
+
     /**
      * @return array{customer: array<string, mixed>, debtor: array{id: string, number: int}|null, may_manage: bool}
      */
@@ -37,8 +41,8 @@ final class CustomerCard
 
     /**
      * The documents of the customer for the card (Melding: TAK-0104), each part only for a user with its right:
-     * quotes (`offertes`; without `offertes.alle` only the own ones), work orders (`werkorders`) and invoices
-     * (`facturen`). At most 100 newest rows each; a part without the right is not in the answer at all.
+     * quotes (`offertes`; without `offertes.alle` only the own ones), the latest sales orders (`verkooporders`, Melding:
+     * TAK-0545), work orders (`werkorders`) and invoices (`facturen`). At most 100 newest rows each, 10 for the orders; a part without the right is not in the answer at all.
      *
      * @return array<string, list<array<string, mixed>>>
      */
@@ -57,6 +61,14 @@ final class CustomerCard
             $documents['quotes'] = [];
             foreach ($query->select(['id', 'number', 'status', 'title', 'total_cents', 'quote_date'])->orderByDesc('quote_date')->orderByDesc('number')->limit(100)->get() as $quote) {
                 $documents['quotes'][] = ['id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'status_label' => Quote::STATUSES[$quote->status] ?? $quote->status, 'title' => $quote->title, 'total_cents' => $quote->total_cents, 'date' => $quote->quote_date->toDateString()];
+            }
+        }
+        if ($user->hasRight('verkooporders.inzien')) {
+            $documents['orders'] = [];
+            $rows = WebOrder::query()->where('customer_id', $customer->id)
+                ->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])->orderByDesc('created_at')->orderByDesc('number')->limit(self::LATEST_ORDERS)->get();
+            foreach ($rows as $order) {
+                $documents['orders'][] = ['id' => $order->id, 'number' => $order->number, 'status' => $order->status, 'status_label' => WebOrder::STATUS_LABELS[$order->status] ?? $order->status, 'total_incl_cents' => $order->total_incl_cents, 'created_at' => $order->created_at?->toIso8601ZuluString()];
             }
         }
         if ($user->hasRight('werkorders.inzien')) {

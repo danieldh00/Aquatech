@@ -30,6 +30,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, idField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Beheer > Systeem > Archief (ADR 0134): oude plannen, offertes, werkorders, klanten, facturen en webshopbestellingen naar het archief, terughalen en
@@ -52,6 +54,7 @@ const listQuery = ref('')
 const appliedQuery = ref('')
 const page = ref(1)
 const pageSize = ref(50)
+const sort = ref<SortState | undefined>(undefined)
 const items = ref<ArchiveItem[]>([])
 const total = ref(0)
 const loadingList = ref(true)
@@ -138,8 +141,10 @@ async function archive(): Promise<void> {
 }
 
 function searchList(): void {
+  const again = appliedQuery.value === listQuery.value
   appliedQuery.value = listQuery.value
-  if (page.value === 1) void loadList()
+  // Another text loads by itself; the same one again shows what is new.
+  if (again && page.value === 1) void loadList()
   else page.value = 1
 }
 
@@ -175,12 +180,15 @@ async function purge(): Promise<void> {
   if (done) purgeOpen.value = false
 }
 
-watch([listKind, page], () => {
-  void loadList()
-})
-watch(listKind, () => {
-  page.value = 1
-})
+useListAddress({
+  soort: choiceField(listKind, kindOptions),
+  zoek: idField(appliedQuery),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, load: loadList })
+watch(appliedQuery, (text) => {
+  listQuery.value = text
+}, { immediate: true })
+
 onMounted(() => {
   void loadCounts()
   void loadList()
@@ -399,6 +407,7 @@ onMounted(() => {
         {{ restoring.error.value }}
       </UiAlert>
       <UiTable
+        v-model:row-sort="sort"
         :columns="columns"
         :rows="items"
         :row-key="(row: ArchiveItem) => row.id"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { moment } from '@/api/backups'
 import { ApiError } from '@/api/errors'
@@ -17,6 +17,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, dayField, idField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Beheer > Systeem > Logboeken, tab Logboek: errors, slow requests, failed jobs and monitoring lines. A line is found by its error
@@ -32,6 +34,7 @@ const filters = ref<LogFilters>({ ...emptyLogFilters })
 const applied = ref<LogFilters>({ ...emptyLogFilters })
 const page = ref(1)
 const pageSize = ref(50)
+const sort = ref<SortState | undefined>(undefined)
 const exporting = useSubmit()
 let requestNumber = 0
 
@@ -72,8 +75,10 @@ async function load(): Promise<void> {
 }
 
 function search(): void {
+  const again = JSON.stringify(applied.value) === JSON.stringify(filters.value)
   applied.value = { ...filters.value }
-  if (page.value === 1) void load()
+  // Another filter loads by itself; the same one again shows what is new.
+  if (again && page.value === 1) void load()
   else page.value = 1
 }
 
@@ -84,9 +89,23 @@ async function exportExcel(): Promise<void> {
   })
 }
 
-watch([page, pageSize], () => {
-  void load()
+/** One filter of the last search as a value of its own; from the address it goes into the form too. */
+const part = (name: keyof LogFilters) => computed({
+  get: () => applied.value[name],
+  set: (text: string) => {
+    applied.value = { ...applied.value, [name]: text }
+    filters.value = { ...filters.value, [name]: text }
+  },
 })
+useListAddress({
+  zoek: idField(part('q')),
+  niveau: choiceField(part('level'), levelOptions),
+  bron: choiceField(part('source'), sourceOptions),
+  van: dayField(part('from')),
+  tot: dayField(part('to')),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
+
 onMounted(() => {
   void load()
 })
@@ -192,6 +211,7 @@ onMounted(() => {
         </UiFormGrid>
       </form>
       <UiTable
+        v-model:row-sort="sort"
         :columns="columns"
         :rows="lines"
         :row-key="(row: LogLine) => row.id"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 
 import UiButton from './UiButton.vue'
 import UiSelect from './UiSelect.vue'
@@ -27,6 +27,11 @@ const lastPage = computed(() => Math.max(1, Math.ceil(props.total / pageSize.val
 const from = computed(() => (props.total === 0 ? 0 : (page.value - 1) * pageSize.value + 1))
 const to = computed(() => Math.min(props.total, page.value * pageSize.value))
 const sizeOptions = computed(() => props.pageSizes.map((size) => ({ value: String(size), label: props.classic ? String(size) : `${String(size)} per pagina` })))
+
+// An old link or a shorter list can ask for a page that is not there (any more): show the last one.
+watch(() => props.total, (total) => {
+  if (total > 0 && page.value > lastPage.value) page.value = lastPage.value
+}, { immediate: true })
 
 /** Changing the page size returns to the first page, so the user never lands past the end. */
 function setPageSize(value: string): void {

@@ -20,6 +20,7 @@ import UiEditArea from '@/components/ui/UiEditArea.vue'
 import './inhoud/content.css'
 import { can } from '@/session'
 import UiTabs from '@/components/ui/UiTabs.vue'
+import { choiceField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Beheer > Webshop-inhoud (ADR 0138): the texts and pictures of the shop, as in the old screen. Every change stays a
@@ -37,6 +38,8 @@ const loadError = ref<string | null>(null)
 const tab = ref<Tab>('site')
 const guard = provideUnsavedGuard()
 const notice = ref<{ text: string, error: boolean } | null>(null)
+
+useListAddress({ tab: choiceField(tab, TABS.map(([value]) => ({ value }))) })
 
 async function load(): Promise<void> {
   loadError.value = null

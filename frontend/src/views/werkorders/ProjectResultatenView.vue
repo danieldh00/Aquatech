@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { formatMargin, REVENUE_SOURCES } from '@/api/costing'
@@ -18,7 +18,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
-import { type PeriodPreset, PERIOD_PRESETS, presetRange } from '@/views/webshop/report-periods'
+import { type PeriodPreset, PERIOD_PRESETS, periodField, presetRange } from '@/views/webshop/report-periods'
+import { choiceField, textField, useListAddress } from '@/composables/useListAddress'
 
 import './workorders.css'
 
@@ -27,7 +28,6 @@ import './workorders.css'
  * order, as its nacalculatie says it, grouped by quote, sales order or plan. The server computes and adds up. "Marge per
  * eigen uur" (Melding: TAK-0403) counts the hours of the employee chosen here as owner, for everyone who sees this screen.
  */
-const SEARCH_DELAY_MS = 300
 const STATUS_OPTIONS = [
   { value: '', label: 'Concept en definitief' },
   { value: 'concept', label: 'Alleen concept' },
@@ -94,12 +94,10 @@ function query(): ResultsQuery {
   return { from: from.value, to: to.value, search: search.value, status: status.value }
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined
 // Only the answer of the newest request counts.
 let requestNumber = 0
 
 async function load(): Promise<void> {
-  clearTimeout(timer)
   const current = ++requestNumber
   loading.value = true
   try {
@@ -120,12 +118,8 @@ watch(preset, (value) => {
   from.value = range.from
   to.value = range.to
 })
-watch([from, to, status], () => void load(), { immediate: true })
-watch(search, () => {
-  clearTimeout(timer)
-  timer = setTimeout(() => void load(), SEARCH_DELAY_MS)
-})
-onBeforeUnmount(() => { clearTimeout(timer) })
+useListAddress({ periode: periodField(preset, from, to), zoek: textField(search), status: choiceField(status, STATUS_OPTIONS) }, { load })
+void load()
 
 // Someone who no longer plans stays in the list while he is the choice.
 const ownerOptions = computed(() => {

@@ -83,6 +83,7 @@ measurement per PR.
 - Locally with a preinstalled Chromium: `PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e`.
 
 ## Base components and shell
+- A list keeps its search, filters, sort and page in the address with `useListAddress` (`docs/features/list-address.md`), never with watchers of its own.
 - Build screens with the parts in `src/components/ui/` (`UiButton`, `UiField`, `UiInput`, `UiSelect`, `UiFormGrid`, `UiCard`, `UiPageHeader`, `UiAlert`, `UiPill`, `UiTable`, `UiPager`, `UiDialog`, `UiEmpty`). Change style there or in `public/huisstijl.css`, never per screen.
 - Import every part directly from its file: no barrel file and no global registration (ADR 0014).
 - No `style` attribute or `:style`: the CSP allows only stylesheets. Use a class or a fixed choice as prop.

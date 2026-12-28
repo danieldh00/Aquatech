@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -21,6 +21,8 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Inkoop > Zendingen: the physical transports behind purchase orders, soonest expected arrival first. Melding: TAK-0033.
@@ -32,6 +34,7 @@ const shipments = ref<Shipment[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const status = ref<ShipmentFilter>('open')
+const sort = ref<SortState | undefined>(undefined)
 
 const statusOptions = [
   { value: 'open', label: 'Open' },
@@ -67,9 +70,8 @@ async function load(): Promise<void> {
   }
 }
 
-watch(status, () => {
-  void load()
-})
+useListAddress({ status: choiceField(status, statusOptions), sorteer: rowSortField(sort, () => columns) }, { load })
+
 onMounted(load)
 </script>
 
@@ -108,6 +110,7 @@ onMounted(load)
 
     <div :aria-busy="loading ? 'true' : 'false'">
       <UiTable
+        v-model:row-sort="sort"
         :columns="columns"
         :rows="shipments"
         :row-key="(shipment) => shipment.id"

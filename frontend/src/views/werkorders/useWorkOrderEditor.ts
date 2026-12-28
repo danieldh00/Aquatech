@@ -43,6 +43,7 @@ import {
 } from '@/api/workorders'
 import type { ExtraArticle } from '@/api/workorder-extras'
 import type { SortState } from '@/components/ui/sort'
+import { backToList } from '@/composables/listReturn'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
@@ -970,7 +971,7 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
     // Takes the parts with input of their own (nacalculatie, Meerwerk, mail) off the screen.
     workOrder.value = null
     await nextTick()
-    await router.push({ name: 'workorders' })
+    await router.push(backToList('workorders'))
   }
 
   /** Wipes the work order for good and goes back to the overview. */

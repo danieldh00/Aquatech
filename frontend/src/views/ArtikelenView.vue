@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import {
@@ -8,6 +8,7 @@ import {
   categoryLabels,
   fetchArticleIds,
   fetchArticles,
+  fetchCatalogue,
   type ArticleQuery,
   type ArticleSummary,
   type Catalogue,
@@ -30,6 +31,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { sortRows, type SortState } from '@/components/ui/sort'
 import { formatCents } from '@/utils/money'
 import { can } from '@/session'
+import { choiceField, flagField, idField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 
 /**
@@ -37,8 +39,6 @@ import { can } from '@/session'
  * (zoeken, categorie, leverancier and one "Toon" choice); import and export live on their own page.
  * A new article opens on its own page after saving.
  */
-
-const SEARCH_DELAY_MS = 300
 
 const kpiItems = computed(() => {
   const values = stockKpis.value
@@ -260,28 +260,31 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-// A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
-watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept, specDrafts, supplierDelivers], () => {
-  if (page.value !== 1) {
-    page.value = 1
-    return
-  }
-  void load()
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  categorie: idField(categoryFilter),
+  leverancier: idField(supplierFilter),
+  gearchiveerd: flagField(archived),
+  onder_minimum: flagField(low),
+  op_voorraad: flagField(inStock),
+  zonder_categorie: flagField(withoutCategory),
+  concept: flagField(concept),
+  kenmerken: flagField(specDrafts),
+  laten_leveren: choiceField(supplierDelivers, deliversOptions),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
+  if (filtered) {
+    // The page loaded ahead is the plain first page; the choices of the filters come next to the list.
+    void load()
+    try {
+      catalogue.value = await fetchCatalogue()
+    } catch (error) {
+      loadError.value = errorText(error)
+    }
+    return
+  }
   const current = ++requestNumber
   try {
     const [firstPage, loadedCatalogue] = await articlesPreload.take()
@@ -302,9 +305,6 @@ onMounted(async () => {
   } catch {
     stockKpis.value = null
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 </script>

@@ -18,8 +18,6 @@ final class ExportOrdersController
 {
     public const int LIMIT = 5000;
 
-    private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'werkorder' => 'Via werkorder', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
-
     private const array SHIPPING_LABELS = ['dpd' => 'DPD', 'pallet' => 'Pallet', 'eigen' => 'Eigen transport', 'ophalen' => 'Afhalen'];
 
     /** @var list<string> */
@@ -51,7 +49,7 @@ final class ExportOrdersController
             $orderRows[] = [
                 $order->number,
                 $order->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i') ?? '',
-                self::STATUS_LABELS[$order->status] ?? $order->status,
+                WebOrder::STATUS_LABELS[$order->status] ?? $order->status,
                 $order->name, $address['company'] ?? '', $order->email, $order->phone ?? '',
                 trim(($address['street'] ?? '').' '.($address['house_number'] ?? '')), $address['postcode'] ?? '', $address['city'] ?? '',
                 $billing === null ? '' : trim(($billing['street'] ?? '').' '.($billing['house_number'] ?? '').', '.($billing['postcode'] ?? '').' '.($billing['city'] ?? ''), ' ,'),

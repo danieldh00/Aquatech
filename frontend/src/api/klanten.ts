@@ -67,6 +67,9 @@ const cardQuoteSchema = z.object({
   id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(),
   total_cents: sensitiveNumber(), date: z.nullable(z.string()),
 })
+const cardOrderSchema = z.object({
+  id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), total_incl_cents: sensitiveNumber(), created_at: z.nullable(z.string()),
+})
 const cardWorkOrderSchema = z.object({
   id: z.guid(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), planned_date: z.nullable(z.string()),
 })
@@ -76,6 +79,7 @@ const cardInvoiceSchema = z.object({
   invoice_date: z.nullable(z.string()), due_date: z.nullable(z.string()),
 })
 export type CardQuote = z.infer<typeof cardQuoteSchema>
+export type CardOrder = z.infer<typeof cardOrderSchema>
 export type CardWorkOrder = z.infer<typeof cardWorkOrderSchema>
 export type CardInvoice = z.infer<typeof cardInvoiceSchema>
 
@@ -85,8 +89,9 @@ export const customerCardSchema = z.object({
   debtor: z.nullable(z.object({ id: z.guid(), number: z.int() })),
   /** May change group, wholesale and the sign-in (right `beheer`). */
   may_manage: z.boolean(),
-  /** The documents of the customer; each only with its own right (offertes, werkorders, facturen). */
+  /** The documents of the customer; each only with its own right (offertes, verkooporders, werkorders, facturen). */
   quotes: z.optional(z.array(cardQuoteSchema)),
+  orders: z.optional(z.array(cardOrderSchema)),
   work_orders: z.optional(z.array(cardWorkOrderSchema)),
   invoices: z.optional(z.array(cardInvoiceSchema)),
 })

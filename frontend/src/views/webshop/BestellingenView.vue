@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { deleteOrderDraft, fetchOrderDrafts, type OrderDraftSummary } from '@/api/manualOrders'
@@ -35,6 +35,8 @@ import { saveFile } from '@/utils/save-file'
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, dayField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -44,9 +46,6 @@ import './web-orders.css'
  * Shipping follows; the old app does it until then. Returns have their own screen, refunds are on the order.
  */
 
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
-
 const orders = ref<OrderSummary[]>([])
 const total = ref(0)
 const loading = ref(true)
@@ -55,16 +54,17 @@ const search = ref('')
 const status = ref<OrderStatus | ''>('')
 const source = ref<OrderSource | ''>('')
 const salesKind = ref<QuoteKind | ''>('')
-const payment = ref<'waiting' | ''>('')
+const payment = ref<'wacht' | ''>('')
 const from = ref('')
 const to = ref('')
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const statusOptions = [{ value: '', label: 'Alle statussen' }, ...ORDER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }))]
 const sourceOptions = [{ value: '', label: 'Alle bronnen' }, ...ORDER_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))]
 
-const paymentOptions = [{ value: '', label: 'Alle betalingen' }, { value: 'waiting', label: 'Wacht op betaling' }]
+const paymentOptions = [{ value: '', label: 'Alle betalingen' }, { value: 'wacht', label: 'Wacht op betaling' }]
 
 const columns = [
   { key: 'number', label: 'Nummer' },
@@ -80,11 +80,10 @@ const columns = [
 const counts = ref<Record<string, number>>({})
 const exporting = useSubmit()
 const router = useRouter()
-const route = useRoute()
 
 /** Everything the list is filtered on; the Excel export follows the same. */
 const filters = computed(() => ({
-  search: search.value, status: status.value, source: source.value, salesKind: salesKind.value, waiting: payment.value === 'waiting', from: from.value, to: to.value,
+  search: search.value, status: status.value, source: source.value, salesKind: salesKind.value, waiting: payment.value === 'wacht', from: from.value, to: to.value,
 }))
 const drafts = ref<OrderDraftSummary[]>([])
 
@@ -142,34 +141,24 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch([status, source, salesKind, payment, from, to], () => {
-  if (page.value === 1) void load()
-  else page.value = 1
-})
-watch([page, pageSize], () => {
-  void load()
-})
-
-/** The dashboard opens the list on what waits for its payment. */
-function applyPaymentQuery(): void {
-  payment.value = route.query.betaling === 'wacht' ? 'waiting' : ''
-}
-watch(() => route.query.betaling, applyPaymentQuery)
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  status: choiceField(status, statusOptions),
+  bron: choiceField(source, sourceOptions),
+  soort: choiceField(salesKind, KIND_FILTERS),
+  betaling: choiceField(payment, paymentOptions),
+  van: dayField(from),
+  tot: dayField(to),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
   void loadDrafts()
-  applyPaymentQuery()
-  // The filter that was just set loads the list itself.
-  if (payment.value !== '') return
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await ordersPreload.take()
@@ -182,9 +171,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
@@ -315,6 +301,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
 
   <div :aria-busy="loading ? 'true' : 'false'">
     <UiTable
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="orders"
       :row-key="(order) => order.id"

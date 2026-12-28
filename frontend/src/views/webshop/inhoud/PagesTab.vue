@@ -11,6 +11,8 @@ import { CHOOSABLE_TYPES, PAGE_TYPE_LABELS, pagePath, pageTypeOf, when, type Pag
 import NewPageDialog from './live/NewPageDialog.vue'
 import { can } from '@/session'
 import { askConfirm } from '@/components/ui/ask-confirm'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Tab "Pagina's": the own pages of the shop (customer service, shipping & returns, …) with their state, and buttons to
@@ -37,6 +39,7 @@ const router = useRouter()
 const search = ref('')
 const typeFilter = ref<PageType | ''>('')
 const stateFilter = ref<'' | 'live' | 'draft'>('')
+const sort = ref<SortState | undefined>(undefined)
 
 /** The places and their template have a tab of their own (PlacesTab). */
 const isPlaceKind = (type: PageType): boolean => type === 'plaats' || type === 'sjabloon'
@@ -57,7 +60,15 @@ const shown = computed(() => {
     && (needle === '' || `${row.title} ${row.slug}`.toLowerCase().includes(needle)))
 })
 
+useListAddress({
+  zoek: { ...textField(search), local: true },
+  soort: choiceField(typeFilter, ['', ...CHOOSABLE_TYPES].map((value) => ({ value }))),
+  staat: choiceField(stateFilter, [{ value: '' }, { value: 'live' }, { value: 'draft' }]),
+  sorteer: rowSortField(sort, () => COLUMNS),
+})
+
 const hasAbout = computed(() => props.view.pages.some((page) => page.slug === 'over-ons'))
+
 const legalButtons = computed(() => Object.values(props.view.defaults.legal).filter((legal) => !props.view.pages.some((page) => page.slug === legal.slug)))
 
 function edit(slug: string): void {
@@ -152,6 +163,7 @@ async function remove(slug: string): Promise<void> {
     Pagina Verzenden en retouren: gebruik de koppen (H2) Verzending, Retourneren en Herroepingsrecht. De links onderaan de webshop gaan naar die delen. Het deel Herroepingsrecht vervangt de standaardpagina zodra het modelformulier erin staat en de pagina live is.
   </p>
   <UiTable
+    v-model:row-sort="sort"
     :columns="COLUMNS"
     :rows="shown"
     :row-key="(row) => row.slug"

@@ -41,4 +41,10 @@ describe('crumbsFor', () => {
     expect(crumbsFor('/artikelen/artikel/42', groups, resolve, null, true)[2]?.label).toBe('Details')
     expect(crumbsFor('/nergens', groups, resolve, null, false)).toEqual([])
   })
+
+  it('goes back to the list as it was, only from a detail page (Melding: TAK-0545)', () => {
+    const back = (to: unknown): string => `${String(to)}?zoek=pomp`
+    expect(crumbsFor('/artikelen/artikel/42', groups, resolve, 'X', true, back)[1]?.to).toBe('/artikelen/overzicht?zoek=pomp')
+    expect(crumbsFor('/artikelen/voorraad', groups, resolve, null, false, back)[1]?.to).toBeUndefined()
+  })
 })

@@ -2,6 +2,7 @@
 import { defineAsyncComponent, computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { backToList } from '@/composables/listReturn'
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { ApiError } from '@/api/errors'
 import {
@@ -392,7 +393,7 @@ async function remove(): Promise<void> {
   confirmDelete.value = false
   if (!ok) return
   typed.markClean()
-  await router.push({ name: 'invoices' })
+  await router.push(backToList('invoices'))
 }
 
 async function pdf(): Promise<void> {

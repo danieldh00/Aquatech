@@ -532,7 +532,7 @@ async function erase(): Promise<void> {
       >
         <p>
           Debiteurnummer
-          <RouterLink :to="{ name: 'debtors', query: { q: String(card.debtor.number) } }">
+          <RouterLink :to="{ name: 'debtors', query: { zoek: String(card.debtor.number) } }">
             {{ card.debtor.number }}
           </RouterLink>
         </p>
@@ -546,6 +546,7 @@ async function erase(): Promise<void> {
 
       <CustomerDocumentsCard
         :quotes="card.quotes"
+        :orders="card.orders"
         :work-orders="card.work_orders"
         :invoices="card.invoices"
       />

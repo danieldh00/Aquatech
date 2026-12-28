@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { fetchReservations, reservationsPreload, type Reservation } from '@/api/stock'
@@ -11,6 +11,8 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatQuantity } from '@/utils/quantity'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Artikelen > Gereserveerd: what work orders and orders hold of the stock, with a link to them and their customer, and a
@@ -23,9 +25,8 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const page = ref(1)
 const pageSize = ref(50)
+const sort = ref<SortState | undefined>(undefined)
 const search = ref('')
-const SEARCH_DELAY_MS = 300
-
 const columns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
@@ -57,23 +58,17 @@ async function load(): Promise<void> {
   }
 }
 
-watch(page, () => {
-  void load()
-})
-
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    if (page.value === 1) void load()
-    else page.value = 1
-  }, SEARCH_DELAY_MS)
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, load })
 
 onMounted(async () => {
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const first = await reservationsPreload.take()
@@ -120,6 +115,7 @@ function date(value: string | null): string {
     <UiCard>
       <div :aria-busy="loading ? 'true' : 'false'">
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="reservations"
           :row-key="(reservation) => reservation.id"

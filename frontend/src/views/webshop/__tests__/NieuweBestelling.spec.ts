@@ -11,7 +11,7 @@ const manual = vi.hoisted(() => ({ fetchReorder: vi.fn(), priceEntry: vi.fn(), c
 const push = vi.hoisted(() => vi.fn())
 const query = vi.hoisted((): { current: Record<string, string> } => ({ current: { concept: 'draft' } }))
 /** The guard of the screen, as the router calls it on leaving. */
-const leave = vi.hoisted(() => ({ guard: null as null | (() => boolean | Promise<boolean>) }))
+const leave = vi.hoisted(() => ({ guard: null as null | ((to: { path: string }, from: { path: string }) => boolean | Promise<boolean>) }))
 const calculateClassShipping = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/manualOrders', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/manualOrders')>()), ...manual }))
@@ -21,7 +21,7 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRoute: () => ({ query: query.current }),
   useRouter: () => ({
     push,
-    beforeEach: (guard: () => boolean | Promise<boolean>) => { leave.guard = guard; return () => {} },
+    beforeEach: (guard: NonNullable<typeof leave.guard>) => { leave.guard = guard; return () => {} },
     afterEach: () => () => {},
     onError: () => () => {},
   }),
@@ -160,9 +160,9 @@ describe('NieuweBestellingView', () => {
     manual.saveOrderDraft.mockResolvedValue({ id: 'draft' })
     const wrapper = await open()
     // The shipping cost the classes filled in is not something the employee typed.
-    expect(leave.guard?.()).toBe(true)
+    expect(leave.guard?.({ path: '/bestellingen' }, { path: '/bestellingen/nieuw' })).toBe(true)
     await wrapper.get('input[aria-label="Aantal"]').setValue('4')
-    const answer = leave.guard?.()
+    const answer = leave.guard?.({ path: '/bestellingen' }, { path: '/bestellingen/nieuw' })
     await flushPromises()
     expect(wrapper.get('dialog').text()).toContain('Nieuwe bestelling')
     await wrapper.findAll('dialog button').find((button) => button.text() === 'Opslaan als concept')?.trigger('click')

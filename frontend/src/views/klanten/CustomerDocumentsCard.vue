@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { CardInvoice, CardQuote, CardWorkOrder } from '@/api/klanten'
+import type { CardInvoice, CardOrder, CardQuote, CardWorkOrder } from '@/api/klanten'
 import { formatDate } from '@/api/purchasing'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatCents } from '@/utils/money'
 
 /**
- * The quotes, work orders and invoices of a customer on the customer card (Melding: TAK-0104). A part is only
+ * The quotes, latest sales orders, work orders and invoices of a customer on the customer card (Melding: TAK-0104). A part is only
  * passed in when the user has its right; every row opens the document.
  */
 
-defineProps<{ quotes?: CardQuote[]; workOrders?: CardWorkOrder[]; invoices?: CardInvoice[] }>()
+defineProps<{ quotes?: CardQuote[]; orders?: CardOrder[]; workOrders?: CardWorkOrder[]; invoices?: CardInvoice[] }>()
 
 const quoteColumns = [
   { key: 'number', label: 'Nummer' },
@@ -18,6 +18,12 @@ const quoteColumns = [
   { key: 'title', label: 'Titel' },
   { key: 'total_cents', label: 'Totaal', right: 'gegevens.projectbedragen', align: 'right' as const },
   { key: 'date', label: 'Datum' },
+]
+const orderColumns = [
+  { key: 'number', label: 'Nummer' },
+  { key: 'status_label', label: 'Status' },
+  { key: 'total_incl_cents', label: 'Totaal incl. btw', right: 'gegevens.projectbedragen', align: 'right' as const },
+  { key: 'created_at', label: 'Besteld' },
 ]
 const workOrderColumns = [
   { key: 'number', label: 'Nummer' },
@@ -53,6 +59,26 @@ const invoiceColumns = [
       </template>
       <template #cell-date="{ row }">
         {{ formatDate(row.date) }}
+      </template>
+    </UiTable>
+  </UiCard>
+  <UiCard
+    v-if="orders"
+    title="Bestellingen"
+  >
+    <UiTable
+      :columns="orderColumns"
+      :rows="orders"
+      :row-key="(row) => row.id"
+      :row-to="(row) => ({ name: 'order', params: { id: row.id } })"
+      caption="Laatste bestellingen van deze klant"
+      empty="Geen bestellingen."
+    >
+      <template #cell-total_incl_cents="{ row }">
+        {{ formatCents(row.total_incl_cents) }}
+      </template>
+      <template #cell-created_at="{ row }">
+        {{ formatDate(row.created_at) }}
       </template>
     </UiTable>
   </UiCard>

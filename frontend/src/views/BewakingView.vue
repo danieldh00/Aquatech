@@ -29,6 +29,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import { choiceField, useListAddress } from '@/composables/useListAddress'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
@@ -121,8 +122,9 @@ function toForm(answer: MonitoringOverview): Form {
 
 function fill(answer: MonitoringOverview, keepForm = false): void {
   overview.value = answer
-  history.value = { items: answer.history.incidents, next: answer.history.next }
-  historyState.value = ''
+  // The answer holds the first page of every state.
+  if (historyState.value === '') history.value = { items: answer.history.incidents, next: answer.history.next }
+  else void loadHistory(false)
   if (!keepForm || form.value === null) form.value = toForm(answer)
 }
 
@@ -182,6 +184,8 @@ async function sendTest(): Promise<void> {
     testResult.value = await sendTestNotice()
   })
 }
+
+useListAddress({ toon: choiceField(historyState, stateOptions) }, { load: () => loadHistory(false) })
 
 async function loadHistory(more: boolean): Promise<void> {
   await loading.run(async () => {
@@ -519,7 +523,6 @@ function incidentKey(row: Incident): string {
               v-model="historyState"
               :options="stateOptions"
               :described-by="describedBy"
-              @update:model-value="loadHistory(false)"
             />
           </UiField>
         </UiFormGrid>
