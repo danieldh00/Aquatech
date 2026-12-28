@@ -4,3 +4,4 @@ Where: frontend/src/views/voorraad/BackordersView.vue, backend/app/Domains/Order
 ADR: 0055
 An order placed with too little stock is in the list from the start, not only after a pick left something behind (Melding: TAK-0529). The customer's own view in the shop still says "backorder" only after a shipment or a pick; before that the order is just open.
 Known limit: when a composed product is short, its parts are not listed separately.
+After a receipt the screen lists the orders and work orders that waited for these goods, oldest first, and reserves for them in that turn (Melding: TAK-0543; `Purchasing/WaitingOrders.php`, `ReceiptTurns.php`, `Webshop/Orders/WaitingOrderTurns.php`; answer field `ready_orders` of the receipt routes).

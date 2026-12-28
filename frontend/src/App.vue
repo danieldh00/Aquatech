@@ -1,29 +1,22 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 
 import { LazyAppHeader } from './components/LazyAppHeader'
-import { anythingQueued, QUEUE_EVENT } from './offline/queue'
-import { session } from './session'
 
 const route = useRoute()
 /** Beheer screens sit next to the menu column of Beheer; the column loads only when one is opened. */
 const BeheerLayout = defineAsyncComponent(() => import('./components/BeheerLayout.vue'))
+/** What waits for a connection (Melding: TAK-0542). */
+const PendingHost = defineAsyncComponent(() => import('./offline/PendingHost.vue'))
 const inBeheer = computed(() => route.path.startsWith('/beheer/') && route.meta.public !== true)
-
-/** What waits for a connection loads only on a device where something waits (Melding: TAK-0542). */
-const PendingWork = defineAsyncComponent(() => import('./offline/PendingWork.vue'))
-const queued = ref(anythingQueued())
-const onQueued = (): void => { queued.value = true }
-onMounted(() => { window.addEventListener(QUEUE_EVENT, onQueued) })
-onBeforeUnmount(() => { window.removeEventListener(QUEUE_EVENT, onQueued) })
 </script>
 
 <template>
   <LazyAppHeader />
   <main class="app-main">
     <div class="app-content">
-      <PendingWork v-if="queued && session.user !== null" />
+      <PendingHost />
       <BeheerLayout v-if="inBeheer">
         <RouterView />
       </BeheerLayout>

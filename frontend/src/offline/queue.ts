@@ -1,5 +1,7 @@
 import { ApiError } from '@/api/errors'
 
+import { QUEUE_EVENT, QUEUE_PREFIX } from './anything-queued'
+
 /**
  * Work done without a connection (ADR 0082, ADR 0142): what the screens keep in the browser's localStorage, and a queue
  * that sends it later, exactly once (Melding: TAK-0542). Everything is per signed-in user.
@@ -9,9 +11,6 @@ import { ApiError } from '@/api/errors'
  * `aquatech_wachtrij_` and stays: it holds work that is not sent yet, and only the same user ever sees or sends it.
  */
 export const OFFLINE_PREFIX = 'aquatech_offline_'
-export const QUEUE_PREFIX = 'aquatech_wachtrij_'
-/** Fired on the window when work joins a queue, so the shell loads the list of what waits. */
-export const QUEUE_EVENT = 'aquatech-wachtrij'
 
 export interface Cached<T> {
   at: string
@@ -137,10 +136,4 @@ export function workQueue<Work extends Queued>(name: string): WorkQueue<Work> {
       return running
     },
   }
-}
-
-/** Whether anything waits on this device, without loading the code that sends it. */
-export function anythingQueued(): boolean {
-  const target = store()
-  return target !== null && Object.keys(target).some((key) => key.startsWith(QUEUE_PREFIX) && target.getItem(key) !== '[]')
 }

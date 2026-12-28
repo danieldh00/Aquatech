@@ -932,8 +932,19 @@ watch(() => props.id, () => {
 .pwa-lines li {
   display: flex;
   gap: 12px;
+  align-items: center;
   justify-content: space-between;
   overflow-wrap: anywhere;
+}
+
+.pwa-lines li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pwa-lines li > :not(span) {
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .pwa-chips {
