@@ -8,7 +8,8 @@ use App\Domains\Articles\PurchasePrices;
  * What a confirmed price of a receipt or a later invoice changes (Melding: TAK-0532): the purchase price of the article
  * and the price at the supplier (or its pack), with a line in the price history. Without the second the next order would
  * start from the old supplier price again and its receipt would put that back on the article. The caller leaves out
- * backup suppliers. A line without a price or with price 0 (a free article) changes no price.
+ * backup suppliers. A line without a price or with price 0 (a free article) changes no price. After a newer price list the
+ * purchase price of the article still follows what was paid, but the price at the supplier stays that of the list.
  */
 final class ReceivedPrices
 {
@@ -34,7 +35,7 @@ final class ReceivedPrices
         }
     }
 
-    /** True when a price list or typed price of this supplier took effect after the order was placed: that price is newer. */
+    /** True when a price list, or a price typed in the price history, of this supplier took effect after the order was placed: that price is newer. */
     private function renewedSince(PurchaseOrder $order, string $articleId): bool
     {
         return $order->ordered_at !== null && SupplierPrice::query()->where('article_id', $articleId)->where('supplier_id', $order->supplier_id)

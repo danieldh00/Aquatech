@@ -186,13 +186,18 @@ final class ShopProfile
      *
      * @param  User  $user  The signed-in customer.
      * @param  string  $email  The new address, lower case.
-     * @return bool True when a confirmation link was sent; false when the address was changed directly.
+     * @return bool|null True when a confirmation link was sent; false when the address was changed directly; null when
+     *                   someone else just took it.
      */
-    public function requestEmailChange(User $user, string $email): bool
+    public function requestEmailChange(User $user, string $email): ?bool
     {
         $base = $this->shop->base();
         if ($base === null || ! $this->links->canMail()) {
-            $this->changeEmail($user, $email, confirmed: false);
+            try {
+                $this->changeEmail($user, $email, confirmed: false);
+            } catch (UniqueConstraintViolationException) {
+                return null;
+            }
             $user->email = $email;
 
             return false;

@@ -3,7 +3,6 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\Redirects\ShopRedirects;
-use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -54,6 +53,11 @@ final class ShopMovedAddressTest extends TestCase
 
         $this->getRaw('/product/kopeling-16-mm-pe-16/?v=1')->assertStatus(301)->assertHeader('Location', '/product/koppeling-16-mm-pe-16/?v=1');
         $this->getRaw('/product/kopeling-16-mm-pe-16/doos/')->assertStatus(301)->assertHeader('Location', '/product/koppeling-16-mm-pe-16/doos/');
+        // The browser asks again next time, so a name that is changed back never loops.
+        $this->assertStringContainsString('no-cache', (string) $this->getRaw('/product/kopeling-16-mm-pe-16/')->headers->get('Cache-Control'));
+        // An article that left the shop never goes to another one whose code is the end of its own.
+        $this->shopArticle('UD.PE.16', 1000, ['name' => 'Weg'], published: false);
+        self::answeredHere($this->getRaw('/product/weg-ud-pe-16/'), 404);
         // No code at the end, or a packaging that does not exist: still the 404 page, never a redirect to itself.
         self::answeredHere($this->getRaw('/product/bestaat-niet/'), 404);
         self::answeredHere($this->getRaw('/product/koppeling-16-mm-pe-16/geen/'), 404);
@@ -73,7 +77,6 @@ final class ShopMovedAddressTest extends TestCase
         $this->getRaw('/product/bocht-20-sub-oud/')->assertStatus(301)->assertHeader('Location', '/product/bocht-20-nieuw-2/');
         // The page of an earlier merge goes on to the old address, which now goes on too.
         $this->getRaw('/product/samengevoegd-x1/')->assertStatus(301)->assertHeader('Location', '/product/sproeier-oud-16/');
-        $this->assertNull(ShopCatalogue::slugByOldAddress('iets', ['products' => [['code' => null, 'slug' => 'leeg']]], null));
     }
 
     public function test_a_knowledge_base_article_in_another_rubriek_is_found_at_its_old_address(): void

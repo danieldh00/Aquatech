@@ -649,35 +649,23 @@ final class ShopCatalogue
     }
 
     /**
-     * The present slug of the product an old address belongs to (Melding: TAK-0533). A slug is the name with the code
-     * behind it (uniqueSlug), so an address from before a new name or a new code still ends with the present code or
-     * with an old number of the article. The longest one wins: `slang-pe-16` is `PE-16`, not `16`.
+     * The present slug of an article (Melding: TAK-0533).
      *
-     * @param  string  $slug  The slug from the address.
+     * @param  string  $articleId  The article.
      * @param  array<string, mixed>  $catalogue  The catalogue (build).
-     * @param  array{id: string, length: int}|null  $byOldNumber  The article whose old number the slug ends with
-     *                                                            (ArticleDirectory::idByAddressEnd).
-     * @return string|null The present slug; null when no code fits.
+     * @return string|null The slug; null when the shop does not show the article.
      */
-    public static function slugByOldAddress(string $slug, array $catalogue, ?array $byOldNumber): ?string
+    public static function slugOfArticle(string $articleId, array $catalogue): ?string
     {
-        $best = null;
-        $longest = 0;
         foreach (['products', 'subItemProducts'] as $list) {
             foreach (ShopKnowledge::listOf($catalogue[$list] ?? null) as $product) {
-                $end = self::slugify($product['code'] ?? null);
-                $length = $slug === $end || str_ends_with($slug, '-'.$end) ? strlen($end) : 0;
-                if ($byOldNumber !== null && ($product['itemId'] ?? null) === $byOldNumber['id']) {
-                    $length = max($length, $byOldNumber['length']);
-                }
-                if ($length > $longest) {
-                    $best = self::text($product['slug'] ?? null);
-                    $longest = $length;
+                if (($product['itemId'] ?? null) === $articleId) {
+                    return self::text($product['slug'] ?? null);
                 }
             }
         }
 
-        return $best;
+        return null;
     }
 
     /**

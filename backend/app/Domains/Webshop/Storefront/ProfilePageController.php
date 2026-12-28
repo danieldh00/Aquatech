@@ -144,7 +144,9 @@ final class ProfilePageController
             return $fail('Je hebt te vaak een bevestigingslink gevraagd. Probeer het over een uur opnieuw.', 429);
         }
 
-        return self::relative('./?melding='.($this->profile->requestEmailChange($user, $email) ? 'e-mail-verstuurd' : 'e-mail-gewijzigd'), 303);
+        $mailed = $this->profile->requestEmailChange($user, $email);
+
+        return $mailed === null ? $fail('Er is al een account met dit e-mailadres.') : self::relative('./?melding='.($mailed ? 'e-mail-verstuurd' : 'e-mail-gewijzigd'), 303);
     }
 
     /**

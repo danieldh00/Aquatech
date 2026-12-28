@@ -728,7 +728,7 @@ final class NativeShopPages
 
     /**
      * The redirect of an old product address (Melding: TAK-0533): the name or the code of the article changed, and the
-     * address is made of both. The product is recognised by the code at the end (ShopCatalogue::slugByOldAddress).
+     * address is made of both. The product is recognised by the code at the end (ArticleDirectory::idByAddressEnd).
      *
      * @param  Request  $request  The visitor's request.
      * @param  string  $slug  The slug from the address.
@@ -737,7 +737,9 @@ final class NativeShopPages
      */
     private static function renamed(Request $request, string $slug, ?string $pack, array $catalogue): ?Response
     {
-        $now = ShopCatalogue::slugByOldAddress($slug, $catalogue, app(ArticleDirectory::class)->idByAddressEnd($slug));
+        // Looked up among all articles: an address of an article that left the shop never goes to another one.
+        $article = app(ArticleDirectory::class)->idByAddressEnd($slug);
+        $now = $article === null ? null : ShopCatalogue::slugOfArticle($article, $catalogue);
 
         return $now === null || $now === $slug ? null : self::permanent($request, '/product/'.rawurlencode($now).'/'.($pack === null ? '' : rawurlencode($pack).'/'));
     }
@@ -762,12 +764,12 @@ final class NativeShopPages
         return $now === '' || $now === implode('/', $steps).'/' ? null : self::permanent($request, '/'.$now);
     }
 
-    /** A permanent redirect (301) to a path of the shop; the query string of the visit goes along. */
+    /** A permanent redirect (301) to a path of the shop; the query string of the visit goes along. The browser asks again, so a name that is changed back never loops. */
     private static function permanent(Request $request, string $path): Response
     {
         $query = (string) parse_url($request->getRequestUri(), PHP_URL_QUERY);
 
-        return new RedirectResponse($path.($query === '' ? '' : '?'.$query), 301);
+        return new RedirectResponse($path.($query === '' ? '' : '?'.$query), 301, ['Cache-Control' => 'no-cache']);
     }
 
     /**

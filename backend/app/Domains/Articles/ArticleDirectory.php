@@ -176,21 +176,31 @@ final class ArticleDirectory
     }
 
     /**
-     * The article whose old number is the end of a shop address (`slang-16-mm-old-16` ends with `OLD.16`); the longest
-     * old number wins.
+     * The article whose code or old number is the end of a shop address (`slang-16-mm-old-16` ends with `OLD.16`), also
+     * when the shop does not show it; the longest one wins, and a code of now wins from an old number.
      *
-     * @return array{id: string, length: int}|null the article id and the length of the old number in the address
+     * @return string|null the article id
      */
-    public function idByAddressEnd(string $slug): ?array
+    public function idByAddressEnd(string $slug): ?string
     {
         $words = array_slice(explode('-', $slug), -40);
-        $ends = array_map(static fn (int $from): string => implode('-', array_slice($words, $from)), array_keys($words));
-        $written = "trim(both '-' from regexp_replace(lower(alias), '[^a-z0-9]+', '-', 'g'))";
-        $alias = ArticleAlias::query()->select(['article_id'])->selectRaw($written.' as written')->where('kind', 'oud')
-            ->whereIn(DB::raw($written), array_values(array_filter($ends, static fn (string $end): bool => $end !== '')))
-            ->orderByRaw('length('.$written.') desc')->orderBy('id')->toBase()->first();
+        $ends = array_values(array_filter(array_map(static fn (int $from): string => implode('-', array_slice($words, $from)), array_keys($words)), static fn (string $end): bool => $end !== ''));
+        $code = "trim(both '-' from regexp_replace(lower(code), '[^a-z0-9]+', '-', 'g'))";
+        $alias = "trim(both '-' from regexp_replace(lower(alias), '[^a-z0-9]+', '-', 'g'))";
+        $candidates = [
+            Article::query()->select('id as article_id')->selectRaw('length('.$code.') as size')->whereIn(DB::raw($code), $ends)->orderByDesc('size')->orderBy('id')->toBase()->first(),
+            ArticleAlias::query()->select('article_id')->selectRaw('length('.$alias.') as size')->where('kind', 'oud')->whereIn(DB::raw($alias), $ends)->orderByDesc('size')->orderBy('id')->toBase()->first(),
+        ];
+        $found = null;
+        $longest = 0;
+        foreach ($candidates as $row) {
+            if ($row !== null && is_string($row->article_id) && is_int($row->size) && $row->size > $longest) {
+                $found = $row->article_id;
+                $longest = $row->size;
+            }
+        }
 
-        return $alias === null || ! is_string($alias->article_id) || ! is_string($alias->written) ? null : ['id' => $alias->article_id, 'length' => strlen($alias->written)];
+        return $found;
     }
 
     /**
