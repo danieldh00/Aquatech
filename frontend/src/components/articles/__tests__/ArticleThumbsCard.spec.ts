@@ -60,6 +60,33 @@ describe('ArticleThumbsCard', () => {
     expect(empty.get('button').attributes('disabled')).toBeDefined()
   })
 
+  it('waits as long as the server says when it is asked too often, and counts no failure', async () => {
+    vi.useFakeTimers()
+    try {
+      makeThumb.mockResolvedValue(new File(['x'], 'a.webp', { type: 'image/webp' }))
+      let uploads = 0
+      vi.stubGlobal('fetch', vi.fn((path: string, init?: RequestInit) => {
+        if (init?.method !== 'PUT') return Promise.resolve(Response.json(path.includes('image-thumbs') ? { pending: 1, ids: [first], next: null } : {}))
+        uploads += 1
+        return Promise.resolve(uploads === 1 ? Response.json({ message: 'Too Many Attempts.' }, { status: 429, headers: { 'Retry-After': '42' } }) : Response.json(media))
+      }))
+      const wrapper = mount(ArticleThumbsCard, { attachTo: document.body })
+      await flushPromises()
+      await wrapper.get('button').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Even wachten')
+      await vi.advanceTimersByTimeAsync(41_000)
+      expect(uploads).toBe(1)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await flushPromises()
+      expect(uploads).toBe(2)
+      expect(wrapper.text()).toContain('Klaar: 1 miniatuur gemaakt.')
+      expect(wrapper.text()).not.toContain('Even wachten')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows an error when the list cannot be read, also while running', async () => {
     stubFetch({})
     const broken = mount(ArticleThumbsCard, { attachTo: document.body })

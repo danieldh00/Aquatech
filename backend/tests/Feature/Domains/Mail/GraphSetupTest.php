@@ -5,6 +5,8 @@ namespace Tests\Feature\Domains\Mail;
 use App\Domains\Mail\GraphSetup;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\LocalDay;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -89,6 +91,18 @@ final class GraphSetupTest extends TestCase
         $this->assertSame('info@voorbeeld.nl', $settings->string('mailSender'));
         $this->assertDatabaseMissing('settings', ['key' => 'mailGraphSecret', 'value' => json_encode('nieuw-geheim-123')]);
         $this->assertDatabaseHas('audit_log', ['event' => 'mail.graph_setup_done', 'user_id' => $admin->id]);
+        // The day the secret ends is kept, and a secret typed later without a date has none (Melding: TAK-0527).
+        $until = LocalDay::of(now()->addMonths(12)->toIso8601ZuluString());
+        $this->getJson('/api/admin/mail')->assertOk()->assertJsonPath('secret_until', $until);
+        (new Settings)->forget('mailGraphSecretUntil');
+        $migration = require database_path('migrations/0672_fill_end_date_of_mail_secret.php');
+        $this->assertInstanceOf(Migration::class, $migration);
+        $this->assertTrue(method_exists($migration, 'up'));
+        $migration->up();
+        $this->getJson('/api/admin/mail')->assertOk()->assertJsonPath('secret_until', $until);
+        $this->putJson('/api/admin/settings', ['mailGraphSecret' => 'ander-geheim-456'])->assertOk()->assertJsonPath('data.mailGraphSecretUntil.value', '');
+        $this->putJson('/api/admin/settings', ['mailGraphSecretUntil' => 'morgen'])->assertUnprocessable();
+        $this->putJson('/api/admin/settings', ['mailGraphSecretUntil' => '2028-01-31'])->assertOk()->assertJsonPath('data.mailGraphSecretUntil.value', '2028-01-31');
 
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://graph.microsoft.com/v1.0/applications'
             && $request['tags'] === [GraphSetup::APP_TAG] && $request['signInAudience'] === 'AzureADMyOrg'

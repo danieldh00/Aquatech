@@ -362,6 +362,12 @@ async function complete(): Promise<void> {
         >
           Terugbetalen mag jij niet. Een collega met het recht Terugbetalen doet dat op de bestelling.
         </p>
+        <p
+          v-else-if="Number.isNaN(detail.refundable_cents)"
+          class="wo-muted"
+        >
+          Je mag geen bedragen zien, dus terugbetalen kan hier niet. Een collega die de bedragen wel ziet doet dat op de bestelling.
+        </p>
         <UiAlert
           v-if="formError || completing.error.value"
           tone="error"

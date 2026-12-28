@@ -34,20 +34,6 @@ export function install(window) {
       }
       this._renderReview();
     },
-    /**
-     * Link naar de inlogpagina, met de organisatiecode als die bekend is.
-     * @returns {string} het adres
-     */
-    _loginHref() {
-      return `../inloggen?terug=${encodeURIComponent('/beregening/')}`;
-    },
-    /**
-     * Link om het ontwerp te bewaren met een account: registreren in de webshop met doorsturen naar de planner, die het lokale ontwerp overneemt.
-     * @returns {string} het adres
-     */
-    _saveWithAccountHref() {
-      return '../../registreren/?volgende=planner';
-    },
     /** Toont de balk met de controlestatus van het plan en de knoppen die bij de gebruiker passen. */
     _renderReview() {
       const bar = $('#review-bar');
@@ -63,16 +49,12 @@ export function install(window) {
          * @returns {string} De svg als HTML.
          */
         const icon = (paths) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-        const saveIcon = icon('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/>');
-        const loginIcon = icon('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>');
         const sendIcon = icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>');
-        const save = `<a class="btn line" href="${escapeHtml(this._saveWithAccountHref())}" title="Ontwerp bewaren met een account">${saveIcon}Bewaren</a>`;
-        const login = `<a class="btn line" href="${escapeHtml(this._loginHref())}">${loginIcon}Inloggen</a>`;
+        // Geen "Bewaren" of "Inloggen": een webshopaccount opent de planner van de medewerkers niet.
         bar.innerHTML = drawing.enabled
-          ? `<div class="rv-text"><b>Tekenen zonder account</b><span>Teken je tuin en dien hem in: een installateur${drawing.company ? ` van ${escapeHtml(drawing.company)}` : ''} controleert hem. Tot dan blijft de tekening alleen in deze browser. <a href="#" class="rv-tour" id="rv-tour">Hoe werkt het?</a></span></div>
-             <div class="rv-act"><button id="rv-submit" class="btn primary">${sendIcon}Tekening indienen</button><div class="rv-sub">${save}${login}</div></div>`
-          : `<div class="rv-text"><b>Tekenen zonder account</b><span>Bij deze organisatie kun je geen tekening indienen zonder account. Maak een account om je plan te bewaren.</span></div>
-             <div class="rv-act"><a class="btn primary" href="${escapeHtml(this._saveWithAccountHref())}">${saveIcon}Bewaren met account</a><div class="rv-sub">${login}</div></div>`;
+          ? `<div class="rv-text"><b>Teken je tuin</b><span>Teken je tuin en dien hem in: een installateur${drawing.company ? ` van ${escapeHtml(drawing.company)}` : ''} controleert hem. Tot dan blijft de tekening alleen in deze browser. <a href="#" class="rv-tour" id="rv-tour">Hoe werkt het?</a></span></div>
+             <div class="rv-act"><button id="rv-submit" class="btn primary">${sendIcon}Tekening indienen</button></div>`
+          : '<div class="rv-text"><b>Teken je tuin</b><span>Je tekening blijft in deze browser. Je kunt hem exporteren of afdrukken in stap 6. <a href="#" class="rv-tour" id="rv-tour">Hoe werkt het?</a></span></div>';
         const tour = $('#rv-tour', bar);
         if (tour) tour.addEventListener('click', (event) => { event.preventDefault(); if (window.PlannerTour) window.PlannerTour.open(); });
         if (window.PlannerTour && !window.PlannerTour.seen() && !this._tourShown) { this._tourShown = true; window.PlannerTour.open({ canSubmit: Boolean(drawing.enabled) }); }
@@ -264,9 +246,16 @@ export function install(window) {
       }
       try {
         const res = await fetch(`api/plans/${encodeURIComponent(this.state.serverId)}/review`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, revision: this.state.serverRevision }),
         });
         const body = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          // Someone saved another version: show that one, so what gets approved is what was looked at.
+          const newest = await this._fetchPlan(this.state.serverId);
+          if (newest) await this._showServerPlan(newest);
+          this.toast(body.message, true);
+          return;
+        }
         if (!res.ok) throw new Error(body.message || AquatechCommon.statusMessage(res.status));
         this.review = body.review;
         this._renderReview();

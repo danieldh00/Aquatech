@@ -20,7 +20,7 @@ final class ShowPlannerCatalogController
             'syncedAt' => null,
             'articles' => (object) $catalog['articles'],
             'assortment' => $catalog['assortment'],
-            'unknownCodes' => 0,
+            'unknownCodes' => $catalog['unknownCodes'],
         ], 200, ['Cache-Control' => 'no-store']);
     }
 }

@@ -98,7 +98,7 @@ final class PaymentRemindersTest extends TestCase
     {
         $id = $this->finalInvoice('2026-05-01');
         $lifecycle = app(InvoiceLifecycle::class);
-        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($id), static fn (): int => 40, [], 'Test', null);
+        $credit = $lifecycle->creditPart(Invoice::query()->findOrFail($id), static fn (array $open): array => array_map(static fn (): int => 40, $open), [], 'Test', null);
         $this->assertNotNull($credit);
         $lifecycle->finalize($credit, null);
 

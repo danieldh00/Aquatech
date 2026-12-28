@@ -111,6 +111,8 @@ export const orderSchema = z.extend(orderSummarySchema, {
   /** The last mail of the order to the supplier. */
   mail_sent_at: z.optional(z.nullable(z.string())),
   mail_sent_to: z.optional(z.string()),
+  /** Why the last mail never left; the order then counts as not mailed. */
+  mail_error: z.optional(z.nullable(z.string())),
   /** What an order that was (partly) received carries in freight (ADR 0120); null before anything came in. */
   freight: z.optional(z.nullable(z.object({
     declared_cents: sensitiveNullable(z.int()),

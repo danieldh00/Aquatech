@@ -15,7 +15,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import QuoteDepositFields from './QuoteDepositFields.vue'
 import { useQuoteEditorContext } from './useQuoteEditor'
@@ -25,6 +25,7 @@ import { useQuoteEditorContext } from './useQuoteEditor'
  * is not invoiced yet. A quote from before this block keeps its one deposit until someone chooses a schedule.
  */
 const { canInvoice, form, locked, preview, quote } = useQuoteEditorContext()
+const route = useRoute()
 const router = useRouter()
 const saving = useSubmit()
 const NONE = ''
@@ -109,8 +110,15 @@ async function request(instalmentId: string): Promise<void> {
   const ok = await saving.run(async () => {
     invoiceId = await requestInstalment(current.id, instalmentId)
   })
-  if (ok) await router.push({ name: 'invoice', params: { id: invoiceId } })
-  else quote.value = await fetchQuote(current.id).catch(() => current)
+  // Another quote was opened while this ran: leave that one alone.
+  const left = (): boolean => current.id !== String(route.params.id)
+  if (left()) return
+  if (ok) {
+    await router.push({ name: 'invoice', params: { id: invoiceId } })
+    return
+  }
+  const fresh = await fetchQuote(current.id).catch(() => current)
+  if (!left()) quote.value = fresh
 }
 </script>
 

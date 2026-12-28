@@ -6,7 +6,7 @@ use App\Models\User;
 
 /**
  * The plans in the shape of the old API (ADR 0076: the planner screen is the old planner code, so its contract stays):
- * `{ id, title, customer, address, createdAt, updatedAt, owner, review, summary, deletedAt, historyCount }` and with
+ * `{ id, title, customer, address, createdAt, updatedAt, revision, owner, review, summary, deletedAt, historyCount }` and with
  * `data` (including the background) for one plan.
  */
 final class PlanView
@@ -30,7 +30,7 @@ final class PlanView
     {
         $query = Plan::query()
             ->select(['id', 'owner_id', 'title', 'customer_name', 'address', 'review_status', 'review_question', 'review_requested_at',
-                'reviewed_by', 'reviewed_at', 'submitted_via', 'archived_at', 'deleted_at', 'created_at', 'updated_at'])
+                'reviewed_by', 'reviewed_at', 'submitted_via', 'archived_at', 'deleted_at', 'created_at', 'updated_at', 'revision'])
             ->selectRaw("data->'areas' as areas_json")
             ->selectRaw("case when jsonb_typeof(data->'sprinklers') = 'array' then jsonb_array_length(data->'sprinklers') else 0 end as sprinkler_count")
             ->selectRaw("case when jsonb_typeof(data->'zones') = 'array' then jsonb_array_length(data->'zones') else 0 end as zone_count")
@@ -90,7 +90,7 @@ final class PlanView
             $data['background'] = $background;
         }
 
-        return [...self::base($plan, $names), 'revision' => $plan->revision, 'data' => $data === [] ? new \stdClass : $data];
+        return [...self::base($plan, $names), 'data' => $data === [] ? new \stdClass : $data];
     }
 
     /**
@@ -144,6 +144,7 @@ final class PlanView
             'address' => $plan->address,
             'createdAt' => $plan->created_at?->toIso8601String(),
             'updatedAt' => $plan->updated_at?->toIso8601String(),
+            'revision' => $plan->revision,
             'owner' => $plan->owner_id === null ? null : ['id' => $plan->owner_id, 'displayName' => $names[$plan->owner_id] ?? 'Verwijderde gebruiker'],
             'review' => self::review($plan, $plan->reviewed_by === null ? null : ($names[$plan->reviewed_by] ?? 'Verwijderde gebruiker')),
         ];

@@ -147,6 +147,8 @@ export async function previewDocumentLayout(layout: DocumentLayout, client: ApiC
 const mailStatusSchema = z.object({
   /** Where the mail settings in use come from: Instellingen, the server environment, or nowhere yet. */
   source: z.enum(['settings', 'environment', 'none']),
+  /** The day the client secret of the settings ends (yyyy-mm-dd); null = unknown. */
+  secret_until: z.optional(z.nullable(z.string())),
   /** Where mail really goes: Graph, `log` (only written to the server log; nothing is sent) or another mailer. */
   delivery: z.enum(['graph', 'log', 'other']),
   /** The automatic take-over from the old app at the first start, if it ran. */

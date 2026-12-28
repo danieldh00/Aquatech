@@ -343,7 +343,7 @@ class QuoteRequest extends FormRequest
         return $draft;
     }
 
-    private static function text(mixed $value): ?string
+    protected static function text(mixed $value): ?string
     {
         return is_string($value) ? $value : null;
     }

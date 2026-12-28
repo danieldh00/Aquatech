@@ -35,6 +35,7 @@ use App\Domains\Webshop\Refunds\Jobs\ReconcileRefundsJob;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Support\ApiToken\ExpiredCacheFiles;
+use App\Support\Database\ExpiredCacheRows;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -64,6 +65,10 @@ Schedule::call(fn () => app(HealthLog::class)->prune())->hourly()->name('health-
 // same key is read again, so calls from many addresses would slowly fill the storage volume (Melding: TAK-0335).
 Schedule::call(fn () => app(ExpiredCacheFiles::class)->prune())
     ->hourly()->name('cachebestanden-opruimen')->withoutOverlapping(30);
+
+// Expired rows of the database cache (AI reports, saved answers, mail previews, counters; Melding: TAK-0527).
+Schedule::call(fn () => app(ExpiredCacheRows::class)->prune())
+    ->hourly()->name('cacheregels-opruimen')->withoutOverlapping(30);
 
 // Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
 Schedule::call(fn () => app(ShopSessions::class)->prune())

@@ -7,6 +7,7 @@ use App\Domains\Mail\GraphSetup;
 use App\Domains\Mail\GraphSetupError;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\LocalDay;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,6 +50,7 @@ final class GraphSetupController
         $settings->set('mailGraphTenantId', $result['tenantId']);
         $settings->set('mailGraphClientId', $result['clientId']);
         $settings->set('mailGraphSecret', $result['secret']);
+        $settings->set('mailGraphSecretUntil', LocalDay::of($result['expiresAt']));
         if ($result['sender'] !== '') {
             $settings->set('mailSender', $result['sender']);
         }

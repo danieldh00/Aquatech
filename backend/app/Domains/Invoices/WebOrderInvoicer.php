@@ -361,11 +361,12 @@ final class WebOrderInvoicer
                 'address' => self::addressText($address),
                 'email' => $order->email,
                 'phone' => $order->phone,
-                'vat_number' => $profile['vat_number'] ?? null,
+                'vat_number' => $order->vat_shifted && $order->vat_number !== null ? $order->vat_number : ($profile['vat_number'] ?? null),
             ],
             'prices_incl' => $pricesIncl,
-            // VAT shifted to the buyer on the order (ADR 0092): 0% and the note on the invoice; the book checks the number.
+            // VAT shifted to the buyer on the order (ADR 0092): 0% and the note on the invoice, with the number that was checked then.
             'vat_reverse_charge' => $order->vat_shifted,
+            'settled_vat_number' => $order->vat_shifted ? $order->vat_number : null,
             'lines' => $lines,
         ];
 
@@ -384,7 +385,7 @@ final class WebOrderInvoicer
      * A quote is in prices excl. VAT, so the invoice of its order is too, also of a private customer: a rounded unit price
      * incl. VAT times the quantity would be another amount than was agreed and paid (orders of before TAK-0382 say incl.).
      */
-    private static function pricesIncl(WebOrder $order): bool
+    public static function pricesIncl(WebOrder $order): bool
     {
         return ! $order->prices_excl && $order->quote_id === null;
     }

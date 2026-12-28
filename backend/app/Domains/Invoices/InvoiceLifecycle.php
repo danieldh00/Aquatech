@@ -15,11 +15,14 @@ use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The steps of an invoice after the draft (ADR 0050): finalising (number without gaps, debtor, stock of a loose sale),
  * crediting (never more than what was invoiced) and paid or open again.
+ *
+ * @phpstan-type OpenLine array{line: InvoiceLine, left: int, whole: int}
  */
 final class InvoiceLifecycle
 {
@@ -56,7 +59,7 @@ final class InvoiceLifecycle
                 throw InvoiceRefused::text('no_lines', status: 422, field: 'lines');
             }
             if (InstalmentPlans::asksTooMuch($row)) {
-                throw InvoiceRefused::text('instalment_too_much');
+                throw InvoiceRefused::text(isset($row->deposit['instalment_id']) ? 'instalment_too_much' : 'deposit_too_much');
             }
             if ($row->vat_reverse_charge) {
                 // A final invoice says what was invoiced: 0% on every line. Only the draft remembers the real rates.
@@ -97,7 +100,8 @@ final class InvoiceLifecycle
                 'stock_booked' => $booked,
             ])->save();
 
-            if ($original !== null && $this->creditedSoFar($original->id) >= $original->total_cents) {
+            // With a settled deposit left the customer still keeps goods the deposit paid: the invoice counts until that is given back too.
+            if ($original !== null && $this->creditedSoFar($original->id) >= $original->total_cents && ! $this->depositLeft($original)) {
                 $original->forceFill(['credited_at' => $now])->save();
             }
             $this->audit->record('factuur_definitief', $actor?->id, ['invoice' => $row->id, 'number' => $number, 'total_cents' => $row->total_cents]);
@@ -126,11 +130,13 @@ final class InvoiceLifecycle
     }
 
     /**
-     * A credit note for part of an invoice: `pick` says per line, in order, how much of what is left (in hundredths,
-     * positive) to credit. Null when nothing is picked. Same lock and limits as a full credit; an open draft credit of
-     * the invoice is not reused. `links` and `intro` go on the credit note (a webshop return links itself, ADR 0052).
+     * A credit note for part of an invoice. `pick` gets every line with what is left of it and says per line, in the same
+     * order, how much to credit: hundredths of its quantity, or cents for a line that lowers the invoice (a discount, a
+     * settled deposit), because such a line is given back by amount. What comes above the rest of the invoice was paid by
+     * its deposit and goes back to that. Null when nothing is picked. Same lock and limits as a full credit; an open draft
+     * credit of the invoice is not reused. `links` and `intro` go on the credit note (a webshop return links itself, ADR 0052).
      *
-     * @param  callable(InvoiceLine, int): int  $pick
+     * @param  callable(list<OpenLine>): list<int>  $pick
      * @param  array{web_return_id?: string}  $links
      *
      * @throws InvoiceRefused
@@ -145,7 +151,7 @@ final class InvoiceLifecycle
     }
 
     /**
-     * @param  (callable(InvoiceLine, int): int)|null  $pick
+     * @param  (callable(list<OpenLine>): list<int>)|null  $pick
      * @param  array{web_return_id?: string}  $links
      */
     private function makeCredit(Invoice $invoice, ?User $actor, ?callable $pick = null, array $links = [], ?string $intro = null): ?Invoice
@@ -163,35 +169,35 @@ final class InvoiceLifecycle
         $original = $this->book->fresh($invoice->id);
         // An invoice of zero (its deposit covered everything) can be credited as a whole once.
         $wholeZero = $pick === null && $original->total_cents === 0 && $original->credited_at === null;
-        if (! $wholeZero && $this->creditedSoFar($original->id) >= $original->total_cents) {
+        $rest = $original->total_cents - $this->creditedSoFar($original->id);
+        if (! $wholeZero && $rest <= 0 && ! $this->depositLeft($original)) {
             if ($pick !== null) {
                 return null;
             }
             throw InvoiceRefused::text('fully_credited', ['number' => (string) $original->number]);
         }
-        $used = $this->creditedQuantities($original->id);
-        $lines = [];
-        $last = true;
-        $part = 0;
+        $used = $this->credited($original->id);
+        $open = [];
         foreach ($original->lines as $line) {
-            $key = self::lineKey($line);
-            $already = min($used[$key] ?? 0, $line->quantity_hundredths);
+            [$key, $whole] = self::share($line, 1);
+            $already = min($used[$key] ?? 0, $whole);
             $used[$key] = ($used[$key] ?? 0) - $already;
-            $left = $line->quantity_hundredths - $already;
-            if ($pick !== null && $left > 0) {
-                $picked = max(0, min($left, $pick($line, $left)));
-                $last = $last && $picked === $left;
-                $left = $picked;
-            }
-            if ($left === 0) {
+            $open[] = ['line' => $line, 'left' => $whole - $already, 'whole' => $whole];
+        }
+        $take = $pick === null ? array_column($open, 'left') : array_map(static fn (array $entry, int $picked): int => max(0, min($entry['left'], $picked)), $open, $pick($open));
+        if ($pick !== null) {
+            $take = self::withDeposit($original, $open, $take, $rest);
+        }
+        $lines = [];
+        $last = $take === array_column($open, 'left');
+        $part = 0;
+        foreach ($open as $index => ['line' => $line, 'whole' => $whole]) {
+            if ($take[$index] === 0) {
                 continue;
             }
-            $part += $line->is_deposit ? 0 : InvoiceMath::lineAmount($left, $line->unit_price_cents);
-            $lines[] = [
-                'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description, 'quantity_hundredths' => -$left,
-                'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents, 'vat_rate' => $line->vat_rate,
-                'revenue_group' => $line->revenue_group, 'is_deposit' => $line->is_deposit,
-            ];
+            $credited = self::creditLine($line, $take[$index], $whole);
+            $part -= $line->is_deposit ? 0 : InvoiceMath::lineAmount($credited['quantity_hundredths'], $credited['unit_price_cents']);
+            $lines[] = $credited;
         }
         if ($lines === []) {
             if ($pick !== null) {
@@ -211,6 +217,7 @@ final class InvoiceLifecycle
             'notes' => $original->notes,
             'prices_incl' => $original->prices_incl,
             'vat_reverse_charge' => $original->vat_reverse_charge,
+            'settled_vat_number' => (string) ($original->customer['vat_number'] ?? ''),
             'discount_type' => $original->discount_type === 'amount' ? 'amount' : 'pct',
             'discount_bp' => $original->discount_bp,
             'discount_cents' => $original->discount_type === 'amount' ? $this->discountPart($original, $part, $last) : 0,
@@ -222,6 +229,9 @@ final class InvoiceLifecycle
             'web_return_id' => $links['web_return_id'] ?? null,
         ], $actor?->id);
         $this->settleRemainder($credit, $original);
+        if ($pick !== null) {
+            $this->settleDepositCent($credit, $rest);
+        }
         $this->audit->record('factuur_credit_klaargezet', $actor?->id, ['invoice' => $original->id, 'credit' => $credit->id]);
 
         return $credit;
@@ -254,14 +264,14 @@ final class InvoiceLifecycle
         if ($before->isEmpty()) {
             return;
         }
-        $left = $this->creditedQuantities($original->id, $credit->id);
-        foreach ($credit->lines as $line) {
-            $left[self::lineKey($line)] = ($left[self::lineKey($line)] ?? 0) - $line->quantity_hundredths;
+        $left = $this->credited($original->id, $credit->id);
+        foreach ([[$credit, -1, 1], [$original, 1, -1]] as [$invoice, $side, $sign]) {
+            foreach ($invoice->lines as $line) {
+                [$key, $amount] = self::share($line, $side);
+                $left[$key] = ($left[$key] ?? 0) + $sign * $amount;
+            }
         }
-        foreach ($original->lines as $line) {
-            $left[self::lineKey($line)] = ($left[self::lineKey($line)] ?? 0) - $line->quantity_hundredths;
-        }
-        if (array_filter($left, static fn (int $quantity): bool => $quantity !== 0) !== []) {
+        if (array_filter($left, static fn (int $amount): bool => $amount !== 0) !== []) {
             return;
         }
         $rest = [
@@ -293,6 +303,27 @@ final class InvoiceLifecycle
         }
         $used = static fn (array $row): bool => $row['excl_cents'] !== 0 || $row['vat_cents'] !== 0;
         $credit->forceFill([...$rest, 'vat_breakdown' => ['vat' => array_values(array_filter($vat, $used)), 'categories' => array_values(array_filter($categories, $used))]])->save();
+    }
+
+    /**
+     * A credit that gives a part of the deposit back takes exactly the rest of the invoice. With 21% VAT not every total
+     * exists, so it can be a cent short; that cent goes on the VAT instead of staying open for the customer.
+     */
+    private function settleDepositCent(Invoice $credit, int $rest): void
+    {
+        $short = $rest + $credit->total_cents;
+        $breakdown = $credit->vat_breakdown;
+        if ($short < 1 || $short > 2 || ($breakdown['vat'] ?? []) === [] || ! $credit->lines->contains(static fn (InvoiceLine $line): bool => $line->is_deposit)) {
+            return;
+        }
+        $breakdown['vat'][0]['vat_cents'] -= $short;
+        foreach ($breakdown['categories'] ?? [] as $index => $row) {
+            if ($row['rate'] === $breakdown['vat'][0]['rate']) {
+                $breakdown['categories'][$index]['vat_cents'] -= $short;
+                break;
+            }
+        }
+        $credit->forceFill(['vat_cents' => $credit->vat_cents - $short, 'total_cents' => -$rest, 'vat_breakdown' => $breakdown])->save();
     }
 
     /**
@@ -355,40 +386,164 @@ final class InvoiceLifecycle
         }
         $invoiced = [];
         foreach ($original->lines as $line) {
-            $invoiced[self::lineKey($line)] = ($invoiced[self::lineKey($line)] ?? 0) + $line->quantity_hundredths;
+            [$key, $amount] = self::share($line, 1);
+            $invoiced[$key] = ($invoiced[$key] ?? 0) + $amount;
         }
-        $credited = $this->creditedQuantities($original->id, $credit->id);
+        // Pieces of an article at the invoiced price go back on the shelf (bookStock), whatever the line is called now.
+        $pieces = [];
+        foreach ([$original->lines, $this->creditedLines($original->id, $credit->id), $credit->lines] as $lines) {
+            foreach ($lines as $line) {
+                $key = $line->article_id.'|'.$line->unit_price_cents;
+                $pieces[$key] = ($pieces[$key] ?? 0) + $line->quantity_hundredths;
+            }
+        }
         foreach ($credit->lines as $line) {
-            $key = self::lineKey($line);
-            $credited[$key] = ($credited[$key] ?? 0) - $line->quantity_hundredths;
-            if ($credited[$key] > max(0, $invoiced[$key] ?? 0)) {
+            $sold = $line->article_id !== null && $original->lines->contains(static fn (InvoiceLine $row): bool => $row->article_id === $line->article_id && $row->unit_price_cents === $line->unit_price_cents);
+            if ($sold && $line->quantity_hundredths < 0 && $pieces[$line->article_id.'|'.$line->unit_price_cents] < 0) {
+                throw InvoiceRefused::text('credit_qty_too_much', ['code' => $line->code ?? $line->description, 'number' => (string) $original->number]);
+            }
+        }
+        $credited = $this->credited($original->id, $credit->id);
+        foreach ($credit->lines as $line) {
+            [$key, $amount] = self::share($line, -1);
+            $credited[$key] = ($credited[$key] ?? 0) + $amount;
+            // A line that is not on the invoice (a price correction, a goodwill amount) only counts in the total above.
+            if ((isset($invoiced[$key]) || $line->is_deposit) && $credited[$key] > max(0, $invoiced[$key] ?? 0)) {
                 throw InvoiceRefused::text('credit_qty_too_much', ['code' => $line->code ?? $line->description, 'number' => (string) $original->number]);
             }
         }
     }
 
     /**
-     * Quantities credited so far per line key (positive).
+     * What the final credit notes gave back so far, per key of share().
      *
      * @return array<string, int>
      */
-    private function creditedQuantities(string $originalId, ?string $exceptId = null): array
+    private function credited(string $originalId, ?string $exceptId = null): array
     {
-        $ids = $this->finalCredits($originalId, $exceptId)->pluck('id')->all();
         $sums = [];
-        if ($ids === []) {
-            return $sums;
-        }
-        foreach (InvoiceLine::query()->select(InvoiceLine::COLUMNS)->whereIn('invoice_id', $ids)->get() as $line) {
-            $sums[self::lineKey($line)] = ($sums[self::lineKey($line)] ?? 0) - $line->quantity_hundredths;
+        foreach ($this->creditedLines($originalId, $exceptId) as $line) {
+            [$key, $amount] = self::share($line, -1);
+            $sums[$key] = ($sums[$key] ?? 0) + $amount;
         }
 
         return $sums;
     }
 
-    private static function lineKey(InvoiceLine $line): string
+    /**
+     * The lines of the final credit notes of an invoice.
+     *
+     * @return Collection<int, InvoiceLine>
+     */
+    private function creditedLines(string $originalId, ?string $exceptId = null): Collection
     {
-        return implode('|', [mb_strtoupper((string) $line->code), trim($line->description), $line->unit_price_cents, $line->vat_rate]);
+        return InvoiceLine::query()->select(InvoiceLine::COLUMNS)->whereIn('invoice_id', $this->finalCredits($originalId, $exceptId)->select(['id']))->get();
+    }
+
+    /**
+     * What a line counts for when crediting: its quantity in hundredths under what it is and costs, or, for a line that
+     * lowers the invoice, its amount in cents whatever the quantity and price, so a discount can be given back in parts.
+     *
+     * @param  1|-1  $side  1 for a line of an invoice, -1 for one of a credit note
+     * @return array{string, int}
+     */
+    private static function share(InvoiceLine $line, int $side): array
+    {
+        $what = [mb_strtoupper((string) $line->code), trim($line->description), $line->vat_rate];
+        if ($side * $line->amount_cents < 0) {
+            return [implode('|', ['-', (int) $line->is_deposit, ...$what]), abs($line->amount_cents)];
+        }
+
+        return [implode('|', ['+', $line->unit_price_cents, ...$what]), $side * $line->quantity_hundredths];
+    }
+
+    /** Whether part of the deposit that was settled on this invoice is not given back yet. */
+    private function depositLeft(Invoice $original): bool
+    {
+        $credited = null;
+        $left = 0;
+        foreach ($original->lines as $line) {
+            if ($line->is_deposit && $line->amount_cents < 0) {
+                $credited ??= $this->credited($original->id);
+                [$key, $amount] = self::share($line, 1);
+                $left += $amount - ($credited[$key] ?? 0);
+                $credited[$key] = 0;
+            }
+        }
+
+        return $left > 0;
+    }
+
+    /**
+     * Gives back as much of the settled deposit as the credit comes above the rest of the invoice: the deposit paid that
+     * part of the goods, so it is open again for the next invoice of the quote.
+     *
+     * @param  list<OpenLine>  $open
+     * @param  list<int>  $take
+     * @return list<int>
+     */
+    private static function withDeposit(Invoice $original, array $open, array $take, int $rest): array
+    {
+        foreach ($open as $index => ['line' => $line, 'left' => $left]) {
+            if (! $line->is_deposit || $line->amount_cents >= 0) {
+                continue;
+            }
+            $above = self::creditTotal($original, $open, $take) - max(0, $rest);
+            if ($above <= 0) {
+                break;
+            }
+            $rate = $original->vatRateOf($line);
+            $take[$index] = min($left, $take[$index] + ($original->prices_incl ? $above : Money::mulDiv($above, 100, 100 + $rate)));
+            // The VAT is rounded over the whole rate, so the net amount can be a cent short.
+            while ($take[$index] < $left && self::creditTotal($original, $open, $take) > max(0, $rest)) {
+                $take[$index]++;
+            }
+        }
+
+        return array_values($take);
+    }
+
+    /**
+     * What a credit note with this part of every line comes to, as a positive amount.
+     *
+     * @param  list<OpenLine>  $open
+     * @param  array<int, int>  $take
+     */
+    private static function creditTotal(Invoice $original, array $open, array $take): int
+    {
+        $lines = [];
+        foreach ($open as $index => ['line' => $line, 'whole' => $whole]) {
+            if (($take[$index] ?? 0) > 0) {
+                $lines[] = [...self::creditLine($line, $take[$index], $whole), 'vat_rate' => $original->vatRateOf($line)];
+            }
+        }
+        $regular = -array_sum(array_map(static fn (array $line): int => $line['is_deposit'] ? 0 : InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']), $lines));
+        $all = array_sum($original->lines->map(static fn (InvoiceLine $line): int => $line->is_deposit ? 0 : $line->amount_cents)->all());
+        $fixed = $original->discount_type === 'amount' && $all > 0 ? Money::mulDiv($original->discount_total_cents, max(0, $regular), $all) : 0;
+
+        return -InvoiceMath::totals($lines, $original->prices_incl, $original->discount_type === 'amount' ? 'amount' : 'pct', $original->discount_bp, $fixed)['total_cents'];
+    }
+
+    /**
+     * The line of a credit note for `$take` of an invoice line, in the unit of share().
+     *
+     * @return array{article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, vat_rate: int, revenue_group: string, is_deposit: bool}
+     */
+    private static function creditLine(InvoiceLine $line, int $take, int $whole): array
+    {
+        $byAmount = $line->amount_cents < 0;
+        $split = $byAmount && $take !== $whole;
+
+        return [
+            'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
+            'quantity_hundredths' => match (true) {
+                $split => -100,
+                $byAmount => -$line->quantity_hundredths,
+                default => -$take,
+            },
+            'unit' => $line->unit, 'unit_price_cents' => $split ? -$take : $line->unit_price_cents, 'vat_rate' => $line->vat_rate,
+            'revenue_group' => $line->revenue_group, 'is_deposit' => $line->is_deposit,
+        ];
     }
 
     private function booksItself(Invoice $invoice): bool
@@ -418,10 +573,15 @@ final class InvoiceLifecycle
         $articles = $this->articles->byIds($ids);
         $stocked = array_filter($articles, static fn (array $article): bool => ! $article['archived'] && ! $article['is_group'] && $article['stock_managed']);
         $this->stock->lockArticles(array_keys($stocked));
+        $sold = [];
+        foreach ($original === null ? [] : $original->lines as $line) {
+            $sold[$line->article_id.'|'.$line->unit_price_cents] = true;
+        }
         $booked = false;
         foreach ($invoice->lines as $line) {
             $article = $line->article_id === null ? null : ($stocked[$line->article_id] ?? null);
-            if ($article === null || $line->quantity_hundredths === 0) {
+            // A credit at another price than the invoice corrects the price: no goods come back.
+            if ($article === null || $line->quantity_hundredths === 0 || ($original !== null && ! isset($sold[$line->article_id.'|'.$line->unit_price_cents]))) {
                 continue;
             }
             $delta = -$line->quantity_hundredths * intdiv(Quantity::SCALE, 100);

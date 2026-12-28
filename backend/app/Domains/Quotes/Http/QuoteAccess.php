@@ -80,6 +80,7 @@ final class QuoteAccess
 
         return [
             ...QuoteData::full($quote, $owner, $this->invoices->forQuote($quote->id), $user->hasRight('offertes.versturen') ? $this->link->url($quote) : null, $this->plans->view($quote)),
+            'draft_version' => $this->book->draftVersion($quote),
             // The choice "Btw verlegd" stays on the screen, also while it is off (Melding: TAK-0434).
             'reverse_charge_allowed' => $this->customers->reverseChargeAllowed($quote->customer_id),
         ];

@@ -112,7 +112,18 @@ const tiles = computed(() => {
 })
 
 const bucketLabels: Record<'day' | 'week' | 'month', string> = { day: 'dag', week: 'week', month: 'maand' }
-const chartTitle = computed(() => `Omzet, inkoop en brutowinst per ${bucketLabels[report.value?.interval ?? 'month']}`)
+/** Series of the chart. Without the right on purchase prices or margins the server leaves those amounts out (NaN), so that series is not drawn. */
+const SERIES = [
+  { kind: 'revenue', field: 'revenue_cents', label: 'Omzet' },
+  { kind: 'cost', field: 'cost_cents', label: 'Inkoop' },
+  { kind: 'profit', field: 'profit_cents', label: 'Brutowinst' },
+] as const
+const shownSeries = computed(() => SERIES.filter((entry) => !Number.isNaN(report.value?.totals[entry.field] ?? 0)))
+const profitKnown = computed(() => shownSeries.value.some((entry) => entry.kind === 'profit'))
+const chartTitle = computed(() => {
+  const names = shownSeries.value.map((entry, index) => (index === 0 ? entry.label : entry.label.toLowerCase()))
+  return `${names.join(', ').replace(/, ([^,]+)$/, ' en $1')} per ${bucketLabels[report.value?.interval ?? 'month']}`
+})
 
 /** Short label under a bar: day/month number, month name for months. */
 function bucketLabel(start: string): string {
@@ -125,12 +136,13 @@ function bucketLabel(start: string): string {
 const CHART = { width: 720, height: 220, left: 8, bottom: 26, top: 8 }
 const bars = computed(() => {
   const series = report.value?.series ?? []
-  const max = Math.max(1, ...series.flatMap((entry) => [entry.revenue_cents, entry.cost_cents, entry.profit_cents]))
+  const shown = shownSeries.value
+  const max = Math.max(1, ...series.flatMap((entry) => shown.map(({ field }) => entry[field])))
   const plotHeight = CHART.height - CHART.bottom - CHART.top
   const slot = (CHART.width - CHART.left * 2) / Math.max(1, series.length)
-  const barWidth = Math.max(1, Math.min(18, (slot - 4) / 3))
+  const barWidth = Math.max(1, Math.min(18, (slot - 4) / shown.length))
   return series.map((entry, index) => {
-    const x = CHART.left + index * slot + (slot - barWidth * 3) / 2
+    const x = CHART.left + index * slot + (slot - barWidth * shown.length) / 2
     const make = (cents: number, offset: number, kind: string): { x: number; y: number; width: number; height: number; kind: string } => {
       const height = (Math.max(0, cents) / max) * plotHeight
       return { x: x + offset * barWidth, y: CHART.top + plotHeight - height, width: barWidth - 1, height, kind }
@@ -139,8 +151,8 @@ const bars = computed(() => {
       key: entry.start,
       label: bucketLabel(entry.start),
       labelX: CHART.left + index * slot + slot / 2,
-      title: `${bucketLabel(entry.start)}: omzet ${euro(entry.revenue_cents)}, inkoop ${euro(entry.cost_cents)}, brutowinst ${euro(entry.profit_cents)}`,
-      rects: [make(entry.revenue_cents, 0, 'revenue'), make(entry.cost_cents, 1, 'cost'), make(entry.profit_cents, 2, 'profit')],
+      title: `${bucketLabel(entry.start)}: ${shown.map(({ field, label }) => `${label.toLowerCase()} ${euro(entry[field])}`).join(', ')}`,
+      rects: shown.map(({ field, kind }, place) => make(entry[field], place, kind)),
     }
   })
 })
@@ -291,14 +303,20 @@ const itemColumns = [
           </g>
         </svg>
         <ul class="wr-legend">
-          <li><span class="wr-dot wr-dot--revenue" />Omzet</li>
-          <li><span class="wr-dot wr-dot--cost" />Inkoop</li>
-          <li><span class="wr-dot wr-dot--profit" />Brutowinst</li>
+          <li
+            v-for="entry in shownSeries"
+            :key="entry.kind"
+          >
+            <span :class="`wr-dot wr-dot--${entry.kind}`" />{{ entry.label }}
+          </li>
         </ul>
       </template>
     </section>
 
-    <div class="wr-split">
+    <div
+      v-if="profitKnown"
+      class="wr-split"
+    >
       <section class="wr-block">
         <h2>Artikelen met de meeste brutowinst</h2>
         <p

@@ -63,6 +63,8 @@ export function install(window) {
   function simulate(state, cellSize = 0.25) {
     const lawns = state.areas.filter((area) => area.type === 'lawn' && area.pts.length >= 3);
     const dry = state.areas.filter((area) => area.type === 'dry' && area.pts.length >= 3);
+    // a house, terrace or border drawn on the lawn is no lawn
+    const holes = lawns.map((area) => Geo.holesOf(area, state.areas));
     const points = [];
     lawns.forEach((area) => points.push(...area.pts));
     state.sprinklers.forEach((sprinkler) => {
@@ -84,7 +86,7 @@ export function install(window) {
         const point = { x: bounds.minX + i * cellX, y: bounds.minY + j * cellY };
         const index = j * columns + i;
         for (let areaIndex = 0; areaIndex < lawns.length; areaIndex++) {
-          if (Geo.pointInPolygon(point, lawns[areaIndex].pts)) { mask[index] = 1; areaIdx[index] = areaIndex; break; }
+          if (Geo.pointInPolygon(point, lawns[areaIndex].pts) && !Geo.inAny(point, holes[areaIndex])) { mask[index] = 1; areaIdx[index] = areaIndex; break; }
         }
         if (!mask[index] && dry.some((dryArea) => Geo.pointInPolygon(point, dryArea.pts))) mask[index] = 2;
       }
@@ -149,6 +151,32 @@ export function install(window) {
     return { cellX, cellY, minX: bounds.minX, minY: bounds.minY, nx: columns, ny: rows, values, mask, areaIdx, areaMean, stats, perArea, overspray };
   }
 
+  /** A lawn that gets water on less than this part is reported. */
+  const MIN_COVERED_PCT = 90;
+
+  /**
+   * Warnings about lawns with heads that leave a large part without any water.
+   * @param {object} state the plan state (areas and sprinklers)
+   * @returns {string[]} one sentence per lawn
+   */
+  function coverageWarnings(state) {
+    const lawns = state.areas.filter((area) => area.type === 'lawn' && area.pts.length >= 3);
+    const sprinklers = state.sprinklers.filter((sprinkler) => !sprinkler.areaId);
+    const served = lawns.filter((area) => sprinklers.some((sprinkler) => Geo.pointInPolygon(sprinkler, area.pts) || Geo.closestOnPolygon(sprinkler, area.pts).d < 0.1));
+    if (!served.length) return [];
+    const surface = lawns.reduce((sum, area) => sum + Geo.area(area.pts), 0);
+    const result = simulate({ areas: state.areas, sprinklers }, clampCell(Math.sqrt(surface / 5000)));
+    return result.perArea.filter(({ area, stats }) => stats && served.includes(area) && stats.coveredPct < MIN_COVERED_PCT)
+      .map(({ area, stats }) => `${area.name || 'Gazon'}: maar ${Math.round(stats.coveredPct)}% van het gazon krijgt water. Zet er sproeiers bij of kies een ander type.`);
+  }
+
+  /**
+   * Cell size for a quick look: fine enough for a small lawn, coarse enough for a large one.
+   * @param {number} size wanted size in metres
+   * @returns {number} size between 0.15 and 0.5 m
+   */
+  const clampCell = (size) => Math.max(0.15, Math.min(0.5, size));
+
   /**
    * Geeft de kleur bij een neerslag t.o.v. het gemiddelde: 0 = rood, 50% = geel, 100% = groen, 150%+ = blauw.
    * @param {number} ratio neerslag gedeeld door het gemiddelde
@@ -205,5 +233,5 @@ export function install(window) {
     return canvas;
   }
 
-  window.Simulation = { simulate, precipAt, toCanvas, colorFor };
+  window.Simulation = { simulate, coverageWarnings, precipAt, toCanvas, colorFor };
 }

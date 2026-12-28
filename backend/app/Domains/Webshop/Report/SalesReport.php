@@ -16,6 +16,8 @@ use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
+use Generator;
+use Illuminate\Support\Collection;
 
 /**
  * The sales report of the webshop (Verkoop > Webshopbestellingen > Rapportage, as in the old application): revenue of
@@ -33,7 +35,9 @@ use DateTimeZone;
  * @phpstan-type Totals array{revenue_cents: int, cost_cents: int, known_revenue_cents: int, qty: float, unknown_qty: float, profit_cents: int, margin_pct: float|null, orders: int, return_lines: int}
  * @phpstan-type Report array{from: string, to: string, interval: string, truncated: bool, totals: Totals, series: list<SeriesRow>, items: list<ItemRow>, categories: list<CategoryRow>, stock: array{value_cents: int, unknown_items: int}}
  * @phpstan-type Raw array{revenue_cents: int, cost_cents: int, known_revenue_cents: int, qty: float, unknown_qty: float}
- * @phpstan-type Line array{at: CarbonImmutable, article_id: string|null, code: string, name: string, order_id: string, qty: float, revenue_cents: int, cost_cents: int, known_revenue_cents: int, unknown_qty: float, return: bool}
+ * @phpstan-type Line array{date: string, article_id: string|null, code: string, name: string, order_id: string, qty: float, revenue_cents: int, cost_cents: int, known_revenue_cents: int, unknown_qty: float, return: bool}
+ * @phpstan-type SoldLine object{id: string, article_id: string|null, base_code: string, name: string, stock_per: int, unit_excl_cents: int}
+ * @phpstan-type Movement object{id: string, article_id: string, source: string}
  */
 final class SalesReport
 {
@@ -64,10 +68,11 @@ final class SalesReport
 
         $truncated = false;
         // Query bounds as UTC moments: a bound in Amsterdam time is bound as its local clock string and read as UTC (1 or 2 hours off).
-        $lines = $this->saleLines($start->utc(), $end->utc(), $truncated);
-        $returns = $this->returnLines($start->utc(), $end->utc());
-        $all = [...$lines, ...$returns];
-        $names = $this->articleInfo(array_values(array_filter(array_unique(array_column($all, 'article_id')))));
+        // Added up while reading, so the memory it takes does not grow with the number of orders in the period.
+        $all = (function () use ($start, $end, &$truncated): Generator {
+            yield from $this->saleLines($start->utc(), $end->utc(), $truncated);
+            yield from $this->returnLines($start->utc(), $end->utc());
+        })();
 
         $totals = self::bucket();
         /** @var array<string, Raw> $series */
@@ -75,25 +80,20 @@ final class SalesReport
         foreach (self::bucketStarts($from, $to, $interval) as $periodStart) {
             $series[$periodStart] = self::bucket();
         }
-        /** @var array<string, array{article_id: string|null, code: string, name: string, category: string, sum: Raw}> $items */
+        /** @var array<string, array{article_id: string|null, code: string, name: string, sum: Raw}> $items */
         $items = [];
-        /** @var array<string, Raw> $categories */
-        $categories = [];
+        $periods = [];
         $orders = [];
         $returnLines = 0;
         foreach ($all as $line) {
-            $date = $line['at']->setTimezone($zone)->format('Y-m-d');
-            $info = $line['article_id'] === null ? null : ($names[$line['article_id']] ?? null);
+            $date = $line['date'];
             $itemKey = $line['article_id'] ?? 'code:'.$line['code'];
-            $categoryName = $info['category'] ?? 'Zonder categorie';
-            $items[$itemKey] ??= ['article_id' => $line['article_id'], 'code' => $line['code'], 'name' => $info['name'] ?? $line['name'], 'category' => $categoryName, 'sum' => self::bucket()];
-            $categories[$categoryName] ??= self::bucket();
-            $periodStart = self::bucketOf($date, $interval);
+            $items[$itemKey] ??= ['article_id' => $line['article_id'], 'code' => $line['code'], 'name' => $line['name'], 'sum' => self::bucket()];
+            $periodStart = $periods[$date] ??= self::bucketOf($date, $interval);
             $series[$periodStart] ??= self::bucket();
             self::add($totals, $line);
             self::add($series[$periodStart], $line);
             self::add($items[$itemKey]['sum'], $line);
-            self::add($categories[$categoryName], $line);
             if ($line['return']) {
                 $returnLines++;
             } else {
@@ -101,10 +101,17 @@ final class SalesReport
             }
         }
 
+        $names = $this->articleInfo(array_values(array_filter(array_column($items, 'article_id'))));
+        /** @var array<string, Raw> $categories */
+        $categories = [];
         $itemRows = [];
         foreach ($items as $item) {
+            $info = $item['article_id'] === null ? null : ($names[$item['article_id']] ?? null);
+            $category = $info['category'] ?? 'Zonder categorie';
+            $categories[$category] ??= self::bucket();
+            self::add($categories[$category], $item['sum']);
             $itemRows[] = [
-                'article_id' => $item['article_id'], 'code' => $item['code'], 'name' => $item['name'], 'category' => $item['category'],
+                'article_id' => $item['article_id'], 'code' => $item['code'], 'name' => $info['name'] ?? $item['name'], 'category' => $category,
                 ...$item['sum'], ...self::figures($item['sum']),
             ];
         }
@@ -145,31 +152,51 @@ final class SalesReport
     }
 
     /**
-     * The sold lines of the period.
+     * The sold lines of the period, read per chunk of shipments.
      *
+     * @return Generator<int, Line>
+     */
+    private function saleLines(CarbonImmutable $start, CarbonImmutable $end, bool &$truncated): Generator
+    {
+        $read = 0;
+        $chunks = Shipment::query()->select(['id', 'web_order_id', 'created_at'])->where('created_at', '>=', $start)->where('created_at', '<', $end)
+            ->orderBy('created_at')->orderBy('id')->limit(self::MAX_LINES + 1)->cursor()->chunk(self::CHUNK);
+        foreach ($chunks as $shipments) {
+            $read += $shipments->count();
+            if ($read > self::MAX_LINES) {
+                $truncated = true;
+                $shipments = $shipments->take($shipments->count() - 1);
+            }
+            yield from $this->linesOf(array_values($shipments->all()), $start);
+        }
+    }
+
+    /**
+     * @param  list<Shipment>  $shipments
      * @return list<Line>
      */
-    private function saleLines(CarbonImmutable $start, CarbonImmutable $end, bool &$truncated): array
+    private function linesOf(array $shipments, CarbonImmutable $start): array
     {
-        $shipments = Shipment::query()->select(['id', 'web_order_id', 'created_at'])->where('created_at', '>=', $start)->where('created_at', '<', $end)->orderBy('created_at')->limit(self::MAX_LINES + 1)->get();
-        if ($shipments->count() > self::MAX_LINES) {
-            $truncated = true;
-            $shipments = $shipments->take(self::MAX_LINES);
+        $shipmentById = [];
+        $dates = [];
+        foreach ($shipments as $shipment) {
+            $shipmentById[$shipment->id] = $shipment;
+            $dates[$shipment->id] = self::day($shipment->created_at ?? $start);
         }
-        $shipmentById = $shipments->keyBy('id');
-        $shipmentLines = [];
-        foreach (array_chunk($shipmentById->keys()->all(), self::CHUNK) as $ids) {
-            foreach (ShipmentLine::query()->select(['shipment_id', 'web_order_line_id', 'qty'])->whereIn('shipment_id', $ids)->get() as $row) {
-                $shipmentLines[] = $row;
-            }
+        $shipmentLines = ShipmentLine::query()->select(['shipment_id', 'web_order_line_id', 'qty'])->whereIn('shipment_id', array_keys($shipmentById))->toBase()->get()->all();
+        $lineIds = [];
+        foreach ($shipmentLines as $row) {
+            /** @var object{shipment_id: string, web_order_line_id: string, qty: int} $row */
+            $lineIds[$row->web_order_line_id] = true;
         }
-        $orderLines = $this->orderLines(array_values(array_unique(array_map(static fn (ShipmentLine $row): string => $row->web_order_line_id, $shipmentLines))));
-        $orderNumbers = $this->orders(array_values($shipments->map(static fn (Shipment $shipment): string => $shipment->web_order_id)->unique()->all()));
+        $orderLines = $this->orderLines(array_keys($lineIds));
+        $orderNumbers = $this->orders(array_values(array_unique(array_map(static fn (Shipment $shipment): string => $shipment->web_order_id, $shipments))));
         $costs = $this->issueCosts(array_values($orderNumbers));
         $looseCosts = $this->looseCosts($orderLines);
 
         $lines = [];
         foreach ($shipmentLines as $row) {
+            /** @var object{shipment_id: string, web_order_line_id: string, qty: int} $row */
             $orderLine = $orderLines[$row->web_order_line_id] ?? null;
             $shipment = $shipmentById[$row->shipment_id] ?? null;
             $order = $shipment === null ? null : ($orderNumbers[$shipment->web_order_id] ?? null);
@@ -180,7 +207,7 @@ final class SalesReport
             $unit = $orderLine->article_id === null ? null : ($costs[$order.'|'.$orderLine->article_id] ?? $looseCosts[$orderLine->article_id] ?? null);
             $baseQty = $row->qty * max(1, $orderLine->stock_per);
             $lines[] = [
-                'at' => $shipment->created_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
+                'date' => $dates[$shipment->id], 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
                 'order_id' => $shipment->web_order_id, 'qty' => (float) $baseQty, 'revenue_cents' => $revenue,
                 'cost_cents' => $unit === null ? 0 : (int) round($unit * $baseQty), 'known_revenue_cents' => $unit === null ? 0 : $revenue,
                 'unknown_qty' => $unit === null ? (float) $baseQty : 0.0, 'return' => false,
@@ -193,15 +220,24 @@ final class SalesReport
     /**
      * The completed returns of the period as negative lines: revenue off (always off the profit too, the goods are refunded), and the purchase value back only when the goods were restocked; a return that is not restocked therefore lowers the profit by its revenue.
      *
+     * @return Generator<int, Line>
+     */
+    private function returnLines(CarbonImmutable $start, CarbonImmutable $end): Generator
+    {
+        $chunks = WebReturn::query()->select(['id', 'web_order_id', 'number', 'restocked', 'completed_at'])
+            ->where('status', WebReturn::COMPLETED)->where('completed_at', '>=', $start)->where('completed_at', '<', $end)->orderBy('completed_at')->orderBy('id')->cursor()->chunk(self::CHUNK);
+        foreach ($chunks as $returns) {
+            yield from $this->returnLinesOf(array_values($returns->all()), $start);
+        }
+    }
+
+    /**
+     * @param  list<WebReturn>  $completed
      * @return list<Line>
      */
-    private function returnLines(CarbonImmutable $start, CarbonImmutable $end): array
+    private function returnLinesOf(array $completed, CarbonImmutable $start): array
     {
-        $returns = WebReturn::query()->select(['id', 'web_order_id', 'number', 'restocked', 'completed_at'])
-            ->where('status', WebReturn::COMPLETED)->where('completed_at', '>=', $start)->where('completed_at', '<', $end)->get()->keyBy('id');
-        if ($returns->isEmpty()) {
-            return [];
-        }
+        $returns = (new Collection($completed))->keyBy('id');
         $rows = WebReturnLine::query()->select(['web_return_id', 'web_order_line_id', 'qty'])->whereIn('web_return_id', $returns->keys()->all())->where('qty', '>', 0)->get();
         $orderLines = $this->orderLines(array_values($rows->map(static fn (WebReturnLine $row): string => $row->web_order_line_id)->unique()->all()));
         $orderNumbers = $this->orders(array_values($returns->map(static fn (WebReturn $return): string => $return->web_order_id)->unique()->all()));
@@ -223,7 +259,7 @@ final class SalesReport
             $saleKnown = $key !== null && (isset($saleCosts[$key]) || $looseCost !== null);
             $unit = $orderLine->article_id === null ? null : ($restock[$return->number.'|'.$orderLine->article_id] ?? ($return->restocked === true ? $looseCost : null));
             $lines[] = [
-                'at' => $return->completed_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
+                'date' => self::day($return->completed_at ?? $start), 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
                 'order_id' => $return->web_order_id, 'qty' => (float) -$baseQty, 'revenue_cents' => $revenue,
                 'cost_cents' => $unit === null ? 0 : -(int) round($unit * $baseQty), 'known_revenue_cents' => $saleKnown ? $revenue : 0,
                 'unknown_qty' => 0.0, 'return' => true,
@@ -235,13 +271,14 @@ final class SalesReport
 
     /**
      * @param  list<string>  $ids
-     * @return array<string, WebOrderLine>
+     * @return array<string, SoldLine>
      */
     private function orderLines(array $ids): array
     {
         $found = [];
         foreach (array_chunk($ids, self::CHUNK) as $chunk) {
-            foreach (WebOrderLine::query()->select(['id', 'article_id', 'base_code', 'name', 'stock_per', 'unit_excl_cents'])->whereIn('id', $chunk)->get() as $line) {
+            foreach (WebOrderLine::query()->select(['id', 'article_id', 'base_code', 'name', 'stock_per', 'unit_excl_cents'])->whereIn('id', $chunk)->toBase()->get() as $line) {
+                /** @var SoldLine $line */
                 $found[$line->id] = $line;
             }
         }
@@ -253,12 +290,12 @@ final class SalesReport
      * The cost price per unit (purchase price plus freight) of the articles without stock keeping; one without a purchase
      * price is left out (unknown).
      *
-     * @param  array<string, WebOrderLine>  $orderLines
+     * @param  array<string, SoldLine>  $orderLines
      * @return array<string, int>
      */
     private function looseCosts(array $orderLines): array
     {
-        $articleIds = array_values(array_unique(array_filter(array_map(static fn (WebOrderLine $line): ?string => $line->article_id, $orderLines))));
+        $articleIds = array_values(array_unique(array_filter(array_column($orderLines, 'article_id'))));
         $costs = [];
         foreach (array_chunk($articleIds, self::CHUNK) as $chunk) {
             foreach (Article::query()->select(['id', 'cost_price_cents', 'transport_cost_cents'])->whereIn('id', $this->ledger->untracked($chunk))->get() as $article) {
@@ -340,7 +377,8 @@ final class SalesReport
     {
         $movements = [];
         foreach (array_chunk($sources, self::CHUNK) as $chunk) {
-            foreach (StockMovement::query()->select(['id', 'article_id', 'source'])->where('kind', $kind)->whereIn('source', $chunk)->get() as $movement) {
+            foreach (StockMovement::query()->select(['id', 'article_id', 'source'])->where('kind', $kind)->whereIn('source', $chunk)->toBase()->get() as $movement) {
+                /** @var Movement $movement */
                 $movements[$movement->id] = $movement;
             }
         }
@@ -348,7 +386,8 @@ final class SalesReport
         $cost = [];
         $unknown = [];
         foreach (array_chunk(array_keys($movements), self::CHUNK) as $chunk) {
-            foreach (StockCostEntry::query()->select(['movement_id', 'quantity', 'unit_cost_cents', 'freight_cents'])->whereIn('movement_id', $chunk)->get() as $entry) {
+            foreach (StockCostEntry::query()->select(['movement_id', 'quantity', 'unit_cost_cents', 'freight_cents'])->whereIn('movement_id', $chunk)->toBase()->get() as $entry) {
+                /** @var object{movement_id: string, quantity: string, unit_cost_cents: int|null, freight_cents: int|null} $entry */
                 $movement = $movements[$entry->movement_id] ?? null;
                 if ($movement === null) {
                     continue;
@@ -429,7 +468,7 @@ final class SalesReport
 
     /**
      * @param  Raw  $bucket
-     * @param  Line  $line
+     * @param  Raw  $line
      */
     private static function add(array &$bucket, array $line): void
     {
@@ -457,6 +496,11 @@ final class SalesReport
             'profit_cents' => $profit,
             'margin_pct' => $known !== 0 ? round($profit / $known * 100, 1) : null,
         ];
+    }
+
+    private static function day(CarbonImmutable $moment): string
+    {
+        return $moment->setTimezone(self::TIME_ZONE)->format('Y-m-d');
     }
 
     /**

@@ -66,6 +66,7 @@ case "$cron_text" in *"docker builder prune -af --filter until=168h"*) ;; *) fai
 grep -q '^policy_in: DROP' "$WORK/fw/9100.fw" || fail "fw policy"
 grep -q 'OUT ACCEPT -dest 192.168.1.1 -p udp -dport 53' "$WORK/fw/9100.fw" || fail "fw dns"
 grep -q 'OUT DROP -dest 192.168.0.0/16' "$WORK/fw/9100.fw" || fail "fw lan drop"
+for net in 2000::/3 fe80::/10 fc00::/7; do grep -qx "OUT REJECT -dest $net" "$WORK/fw/9100.fw" || fail "fw IPv6 $net"; done
 [ "$(grep -n 'ACCEPT -dest 192.168.1.1' "$WORK/fw/9100.fw" | head -1 | cut -d: -f1)" -lt "$(grep -n 'DROP -dest 192.168.0.0' "$WORK/fw/9100.fw" | cut -d: -f1)" ] || fail "dns rule must precede drop"
 grep -qF 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED' "$WORK/snippets/aquatech-runner-9100.yaml" || fail "job hook"
 # refuses without cluster firewall
@@ -95,6 +96,12 @@ grep -q -- "--wizard" "$TASK" || fail "wizard missing"
 # in-place update of an existing VM needs only the VM id and goes through the guest agent
 touch "$FAKE_STATE/exists"
 ( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --bijwerken >/dev/null ) || fail "--bijwerken"
+# a VM from before the IPv6 rules: --status warns, --bijwerken adds them once
+sed -i '/::/d' "$WORK/fw/9100.fw"
+( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --status 2>&1 ) | grep -c 'IPv6 is niet geblokkeerd' >/dev/null || fail "--status must warn about open IPv6"
+( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --bijwerken >/dev/null; bash "$TASK" --bijwerken >/dev/null ) || fail "--bijwerken with an old firewall file"
+[ "$(grep -c '^OUT REJECT -dest .*::/' "$WORK/fw/9100.fw")" = 3 ] || fail "--bijwerken must add the IPv6 rules exactly once"
+( unset CIVM_STORAGE CIVM_DNS; bash "$TASK" --status 2>&1 ) | grep -c 'firewall: IPv6 geblokkeerd' >/dev/null || fail "--status must see the IPv6 rules"
 grep -q '^guest exec 9100 -- bash -c' "$FAKE_STATE/qm" || fail "--bijwerken must use guest exec"
 grep -q 'ACTIONS_RUNNER_HOOK_JOB_STARTED' "$FAKE_STATE/qm" || fail "--bijwerken must add the job-started hook"
 grep -q "systemctl restart" "$FAKE_STATE/qm" || fail "--bijwerken must restart the runner so .env is re-read"

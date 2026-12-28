@@ -88,7 +88,7 @@ final class TransportOrders
             TransportOrder::query()->where('sales_shipment_id', $locked->sales_shipment_id)->where('kind', TransportOrder::KIND_QUOTE)
                 ->whereKeyNot($locked->id)->whereIn('status', [TransportOrder::QUOTE_ASKED, TransportOrder::QUOTE_RECEIVED])
                 ->update(['status' => TransportOrder::QUOTE_NOT_CHOSEN]);
-            $locked->forceFill(['kind' => TransportOrder::KIND_ORDER, 'status' => TransportOrder::CONCEPT, 'mail_sent_at' => null, 'mail_sent_to' => '', 'mail_sent_by' => null])->save();
+            $locked->forceFill(['kind' => TransportOrder::KIND_ORDER, 'status' => TransportOrder::CONCEPT, 'mail_sent_at' => null, 'mail_sent_to' => '', 'mail_sent_by' => null, 'mail_error' => null])->save();
 
             return $locked;
         });

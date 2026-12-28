@@ -465,14 +465,14 @@ async function mailSelected(): Promise<void> {
           <b :class="{ 'sl-neg': row.total_cents < 0 }">{{ formatCents(row.total_cents) }}</b>
         </template>
         <template #cell-sent="{ row }">
-          <template v-if="row.sent_at">
-            {{ day(row.sent_at) }}
-          </template>
           <span
-            v-else-if="row.send_error"
+            v-if="row.send_error"
             class="sl-fail"
             :title="row.send_error"
           >mislukt</span>
+          <template v-else-if="row.sent_at">
+            {{ day(row.sent_at) }}
+          </template>
           <span
             v-else
             class="sl-muted"

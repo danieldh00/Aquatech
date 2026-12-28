@@ -70,6 +70,8 @@ final class QuoteFollowUpTest extends TestCase
         $open = $this->sentQuote($sent, 'Gazon Jansen');
         $answered = $this->sentQuote($sent, 'Al akkoord');
         $expired = $this->sentQuote($sent, 'Verlopen');
+        $failed = $this->sentQuote($sent, 'Nooit aangekomen');
+        Quote::query()->whereKey($failed)->update(['send_error' => 'De mail kon niet worden verstuurd.']);
         Quote::query()->whereKey($answered)->update(['status' => 'akkoord', 'acceptance' => ['name' => 'Jan']]);
         Quote::query()->whereKey($expired)->update(['valid_until' => '2026-06-05']);
         Mail::fake();

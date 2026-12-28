@@ -223,6 +223,15 @@ describe('Retouren', () => {
     expect(requests.find((request) => request.key.startsWith('POST'))?.body).toEqual({ restock: true, refund_cents: 0 })
   })
 
+  it('says who can pay back when the amounts are hidden', async () => {
+    const hidden = { ...detail('goedgekeurd'), refundable_cents: undefined, suggested_refund_cents: undefined }
+    stubApi({ [`GET /api/webshop/returns/${RETURN_ID}`]: [200, hidden] })
+    const wrapper = mount(RetourView, { attachTo: document.body, global: { plugins: [await router(`/retouren/${RETURN_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Je mag geen bedragen zien')
+    expect(wrapper.text()).not.toContain('Terug te betalen')
+  })
+
   it('refunds an order paid online and lists the refund', async () => {
     let refunds: unknown[] = []
     const routes: Routes = {

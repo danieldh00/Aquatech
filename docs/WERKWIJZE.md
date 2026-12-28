@@ -9,7 +9,7 @@ General agreements for working with Claude in a project with a coordinator and t
 - Reply to the user in their own language (Daniël: Dutch, 2026-12-16), tersely.
 - Exception: client- and user-facing output stays in the user's/clients' language (Dutch for AquaTech): app UI text, TAK-melding and dashboard-task comments, emails/Teams messages to clients or colleagues, user-facing script output.
 - Never translate proper nouns, product names, mailbox/group names, paths, UI labels, menu paths or quoted error messages.
-- Translate an internal file that is still in another language when you touch it.
+- When you edit an internal file that is still in another language for a task, translate the whole file, unless another thread is working in it.
 
 ## How to start a new project
 1. **Claude Code on a repo:** copy this file to `docs/WERKWIJZE.md` in the new repo and make `CLAUDE.md` from `CLAUDE-sjabloon.md` (Claude Code reads it automatically and points to this file).
@@ -30,7 +30,7 @@ General agreements for working with Claude in a project with a coordinator and t
 - A reply starts with the outcome or the question; no report of the work around it.
 
 ## Coordinator and threads
-- The coordinator talks to the user, threads execute. A thread has one goal and stops after the merge; follow-up questions go to the still-open thread, not a new one.
+- The coordinator talks to the user, threads execute. A thread has one goal, finishes the testing and status steps after the merge, then stops; follow-up questions go to the still-open thread, not a new one.
 - A task for a thread is a structured brief: **Goal, What, Where** (files/paths), **Rules**, **Done when**, **Method**, and what the coordinator already knows or ruled out.
 - **Chat asks become a melding (Daniël 2026-12-18).** Every code request in the project chat is filed as a melding on the dashboard (skill `melding-maken`) and built through the hourly run, not in its own thread. Exception: urgent work (production down or broken, security, data loss, or the user says urgent) gets its own thread right away. Questions, lookups and mockups stay direct.
 - **Builder threads** (Daniël 2026-12-16): 2 at once, at most 5 meldingen or tasks in build together; reuse a running builder thread before starting a new one. Research without code may run next to them.
@@ -51,11 +51,11 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 
 ## Do not wait
 - Park what waits on the user and continue with the rest.
-- If something can be better, do it, unless it changes something the user deliberately chose: then put that choice to him (Daniël 2026-12-25).
+- If something can be better within the task, do it, unless it changes something the user deliberately chose: then put that choice to him (Daniël 2026-12-25). A bigger improvement outside the task becomes its own dashboard task, not extra work in a melding (Daniël 2026-12-28).
 - If a step can be undone, do it and report it. Only irreversible steps (production, bulk delete, message to the outside) wait for a go.
 
 ## Model choice and usage
-- Default Sonnet; Opus for hard or security work (money, sign-in, tenancy, data migrations); a lighter model (Haiku) for simple search, text and small fixes. Never Fable unless the user explicitly asks (Daniël 2026-12-16).
+- Default Opus (Daniël 2026-12-28); a lighter model (Haiku) for simple search, text and small fixes. Never Fable unless the user explicitly asks (Daniël 2026-12-16).
 - Use a scout (search, callers, tests) when the answer means reading many files or long output. A lookup of a few calls the main session does itself; it also writes the code and decides.
 - Locally run only the touched tests first, then push. Repeat only what failed.
 - Work in a draft PR and mark it ready only when it is done.
@@ -77,7 +77,7 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - Database migrations are positional: at merge take the next free number on `develop`. Several threads often run at once, so the required check `version-must-increase` refuses a new migration number that another pushed branch or `develop` has under another name (`scripts/release/migration-numbers.js`, Melding: TAK-0396). A number is taken from the moment the branch is pushed; the message names the other branch and a free number.
 - Tests for edge cases; the same database as production in the tests.
 - **Prove a migration, audit or big refactor by running old and new side by side** (Daniël 2026-12-16): same seeded data in a sandbox, automatic read compare, business flows compared on their effects, findings filed without duplicates and never fixed in the same run. Method: `docs/testing/flow-compare.md`; AquaTech runner: `scripts/omzetting/flowrun/`.
-- Check UI at 1440 and 375 px via DOM/CSS measurement; no screenshots unless asked.
+- Check UI at 1440 and 375 px in the browser, with DOM/CSS measurement; screenshots for your own check are fine. Don't send or commit screenshots unless asked. Mockup options on a melding are allowed.
 - One deep security scan before go-live.
 - Run `/structuurcheck` at every big milestone (e.g. a release with migrations, a new module or before go-live), and raise structural improvements (type checking, architecture, tests, management) yourself as the project grows.
 - No model names or IDs in commits, PRs, code or docs. Never secrets, passwords or personal data in repo, chat or memory (certainly not in a public repo).

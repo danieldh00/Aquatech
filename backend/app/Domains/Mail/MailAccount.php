@@ -3,6 +3,7 @@
 namespace App\Domains\Mail;
 
 use App\Domains\Settings\Settings;
+use Carbon\CarbonImmutable;
 
 /**
  * Which Microsoft Graph app registration and sender mailbox the mail goes out with (ADR 0047): the settings of the
@@ -30,6 +31,14 @@ final class MailAccount
     public function hasOwnSettings(): bool
     {
         return self::fromSettings()->complete();
+    }
+
+    /** The day the client secret of the settings ends at Microsoft; null when unknown or when the server's own values are used. */
+    public function secretUntil(): ?CarbonImmutable
+    {
+        $until = (new Settings)->string('mailGraphSecretUntil');
+
+        return $until === '' || ! $this->hasOwnSettings() ? null : CarbonImmutable::parse($until, 'Europe/Amsterdam');
     }
 
     /** Where the active values come from, for the settings screen: `settings`, `environment` or `none`. */

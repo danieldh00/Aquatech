@@ -9,9 +9,9 @@ use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\ServiceRequests\ServiceRequest;
 use App\Domains\Team\Rights;
 use App\Models\User;
+use App\Support\Http\OwnThrottle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -79,7 +79,7 @@ final class SensitiveDataTest extends TestCase
     {
         parent::setUp();
         Mail::fake();
-        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->withoutMiddleware(OwnThrottle::class);
         config(['app.testdata' => true]);
         $this->admin = User::factory()->admin()->create();
         Artisan::call('testdata:vullen');
@@ -361,7 +361,8 @@ final class SensitiveDataTest extends TestCase
 
     private static function first(string $table): string
     {
-        $id = DB::table($table)->value('id');
+        // The oldest row (the ids follow the time): without an order PostgreSQL may give any row, such as a cancelled order.
+        $id = DB::table($table)->orderBy('id')->value('id');
         self::assertIsString($id, "No test data in $table");
 
         return $id;

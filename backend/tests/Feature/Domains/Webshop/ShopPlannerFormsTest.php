@@ -118,7 +118,7 @@ final class ShopPlannerFormsTest extends TestCase
 
     public function test_a_sign_up_without_confirmation_signs_in_and_goes_to_the_planner(): void
     {
-        $response = $this->send('/planner/', self::signup())->assertStatus(303)->assertHeader('Location', '../app/beregening/');
+        $response = $this->send('/planner/', self::signup())->assertStatus(303)->assertHeader('Location', '../app/beregening/?tekenen');
         $cookie = (string) $response->headers->get('Set-Cookie');
         $this->assertMatchesRegularExpression('/^aquatech_shopsessie=sps_[A-Za-z0-9]{20,100};/', $cookie);
         // One second less when the clock ticks between making and sending the cookie.
@@ -186,7 +186,7 @@ final class ShopPlannerFormsTest extends TestCase
         $missing = $this->send('/planner/', self::signup())->assertStatus(400);
         $this->assertStringContainsString('De beveiligingscontrole is niet uitgevoerd.', (string) $missing->getContent());
         $this->send('/planner/', self::signup(['captchaToken' => 'fout']))->assertStatus(400)->assertSee('mislukt of verlopen');
-        $this->send('/planner/', self::signup(['captchaToken' => 'goed']))->assertStatus(303)->assertHeader('Location', '../app/beregening/');
+        $this->send('/planner/', self::signup(['captchaToken' => 'goed']))->assertStatus(303)->assertHeader('Location', '../app/beregening/?tekenen');
 
         // Turnstile: the shop pages only know reCAPTCHA, so the shop forms run without captcha (as with captcha off).
         app(CaptchaSettings::class)->save(['enabled' => true, 'provider' => 'turnstile', 'site_key' => '0x4AAAAAAAAAAAAAAAAAAAAA', 'min_score' => 0.5, 'on_unreachable' => 'allow'], 'geheime-sleutel-van-de-captcha-0123');

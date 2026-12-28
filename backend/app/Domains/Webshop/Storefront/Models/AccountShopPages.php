@@ -73,17 +73,14 @@ trait AccountShopPages
                 $model = AccountPageModel::forgot($this->input($request), $opened);
                 break;
             case 'planner':
-                // The planner link (accountRoute('/planner') in storefront.js): with an account straight into the
-                // planner, without ?account straight into drawing; the sign-up form only with ?account.
+                // The planner link (accountRoute('/planner') in storefront.js): straight into drawing, also with a shop
+                // account, because the app itself is for colleagues; the sign-up form only with ?account.
                 if (! app(ShopPageState::class)->plannerOn()) {
                     return $pages->notFound($request, '../');
                 }
-                if ($user !== null) {
-                    return ProfilePageController::relative('../app/beregening/', 302);
-                }
                 parse_str(ShopPageRenderer::rawQuery($request) ?? '', $raw);
-                if (! array_key_exists('account', $raw)) {
-                    return ProfilePageController::relative('../app/beregening/?tekenen', 302);
+                if ($user !== null || ! array_key_exists('account', $raw)) {
+                    return ProfilePageController::relative(ShopAccountFormController::PLANNER, 302);
                 }
                 $model = AccountPageModel::planner($this->input($request), $opened);
                 break;

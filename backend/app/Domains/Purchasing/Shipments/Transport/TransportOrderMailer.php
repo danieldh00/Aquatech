@@ -82,10 +82,10 @@ final class TransportOrderMailer
             }
             $mailSubject = mb_substr(trim((string) preg_replace('/\s+/', ' ', $subject ?? '')), 0, PurchaseOrderMailer::MAX_SUBJECT);
             $mailText = mb_substr(trim($text ?? ''), 0, PurchaseOrderMailer::MAX_TEXT);
-            Mail::to($recipients)->queue(new TransportOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText !== '' ? $mailText : $draft['text']));
+            Mail::to($recipients)->queue(new TransportOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText !== '' ? $mailText : $draft['text'], $locked->mail_sent_at?->getTimestamp(), $locked->mail_sent_at === null ? null : $locked->mail_sent_to));
             $locked->forceFill([
                 'status' => $locked->status === TransportOrder::CONCEPT ? TransportOrder::SENT : $locked->status,
-                'mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId,
+                'mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId, 'mail_error' => null,
             ])->save();
             $this->audit->record('purchasing.transport_order_sent', $actorId, ['number' => $locked->number, 'recipients' => count($recipients)]);
 

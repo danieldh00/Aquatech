@@ -37,6 +37,7 @@ export function install(window) {
       short: 'Turbine',
       group: 'rotor',
       rMin: 7.0, rMax: 14.0, rDefault: 10.0,
+      arcMin: 40, // degrees; a gear drive cannot be set to a smaller sector
       pr: 13, minBar: 2.5, optBar: 3.0,
       color: '#d62728',
       note: 'Grote vlakken; minder koppen nodig, hogere druk vereist.',
@@ -259,8 +260,8 @@ export function install(window) {
     for (const part of [...(Catalog.library ? Catalog.library.bodies : []), ...(Catalog.library ? Catalog.library.nozzles : [])]) {
       if (!part.code) continue;
       const existing = Catalog.articles[part.code];
-      if (existing && !existing.library) { if (part.source === 'eigen' && part.price != null) existing.price = part.price; continue; }
-      Catalog.articles[part.code] = { name: `${part.brand ? `${part.brand} ` : ''}${part.name}`, unit: 'st', price: part.price || 0, library: true };
+      if (existing && !existing.library) { if (part.source === 'eigen' && part.price != null) Object.assign(existing, { price: part.price, ownPrice: true }); continue; }
+      Catalog.articles[part.code] = { name: `${part.brand ? `${part.brand} ` : ''}${part.name}`, unit: 'st', price: part.price || 0, library: true, ownPrice: part.source === 'eigen' && part.price != null };
     }
   };
 
@@ -291,12 +292,14 @@ export function install(window) {
   Catalog.pick = (...codes) => codes.find((code) => Catalog.available(code)) || codes[0];
 
   /**
-   * Assortiment instellen (lijst met codes) of wissen (null/leeg).
+   * Assortiment instellen (lijst met codes) of wissen (null). Own articles without one code the planner knows give
+   * an empty assortment: every part is then reported as missing, never filled in from the standard list.
    * @param {string[]|null} codes artikelcodes van het assortiment
+   * @returns {void}
    */
   Catalog.setAssortment = (codes) => {
     const list = Array.isArray(codes) ? codes.map((code) => String(code).trim().toUpperCase()).filter((code) => Catalog.articles[code]) : [];
-    Catalog.assortment = list.length ? new Set(list) : null;
+    Catalog.assortment = Array.isArray(codes) ? new Set(list) : null;
     autoCache.clear();
     // Alleen buisdiameters die er zijn; zonder enige PE-buis de hele reeks
     // (dan meldt de stuklijst de buis als ontbrekend).
@@ -305,12 +308,37 @@ export function install(window) {
   };
 
   /**
+   * Use the articles of the organisation: only these can be chosen, with their own name and price. The key is the code
+   * the planner knows (in capitals); `code` and `id` are of the article itself, which may have got another code since.
+   * @param {{articles?: object, assortment?: string[], unknownCodes?: number}|null} catalog answer of the backend; without articles the standard catalogue stays
+   * @returns {string[]|null} the codes that can be chosen, null without own articles
+   */
+  Catalog.useOwn = (catalog) => {
+    const given = catalog && Array.isArray(catalog.assortment) ? catalog.assortment : [];
+    const own = given.length || (catalog && catalog.unknownCodes > 0) ? given : null;
+    Catalog.libraryArticles();
+    Catalog.setAssortment(own);
+    for (const [key, product] of Object.entries((catalog && catalog.articles) || {})) {
+      const code = key.toUpperCase();
+      const standard = Catalog.articles[code];
+      if (!standard) continue;
+      Catalog.articles[code] = {
+        ...standard, name: product.name || standard.name, price: product.price, vatRate: product.vatRate, sku: product.sku, url: product.url,
+        inStock: product.inStock, articleId: product.id || null, ownCode: product.code || code, shop: true,
+      };
+    }
+    return own;
+  };
+
+  /**
    * Sproeiertype bruikbaar: het kenmerkende artikel (kop) is er.
+   * With own articles of which the planner knows none, every type can be chosen: the design is still made and the parts
+   * list reports what is missing.
    * @param {string} type sproeiertype (spray, rotator, rotor, strip)
    * @returns {boolean} true als het type gekozen mag worden
    */
   Catalog.typeAvailable = (type) => {
-    if (!Catalog.assortment) return true;
+    if (!Catalog.assortment || !Catalog.assortment.size) return true;
     if (type === 'spray') return Catalog.available('SPR-VAN') || Catalog.nozzlesFor('spray').some((nozzle) => nozzle.code);
     if (type === 'rotator') return Object.values(Catalog.rotatorModels).some((model) => Catalog.available(model.code));
     if (type === 'rotor') return Catalog.available('TURB-10') || Catalog.available('TURB-10-PRO') || Catalog.bodiesFor('rotor').some((body) => body.code);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { downloadImage, fetchPendingThumbs, uploadThumb } from '@/api/articleMedia'
 import { ApiError } from '@/api/errors'
@@ -20,6 +20,29 @@ const made = ref(0)
 const failed = ref(0)
 const error = ref<string | null>(null)
 const finished = ref(false)
+const waiting = ref(false)
+/** Set when the screen closes: the loop then stops. */
+let closed = false
+onBeforeUnmount(() => {
+  closed = true
+})
+
+/** At most this often in a row for one request; the server names the seconds itself. */
+const MAX_WAITS = 5
+
+/** Runs a request; when the server says it is asked too often, waits as long as it says and tries again. */
+async function patiently<T>(request: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request()
+    } catch (caught) {
+      if (!(caught instanceof ApiError) || caught.status !== 429 || attempt >= MAX_WAITS || closed) throw caught
+      waiting.value = true
+      await new Promise((resolve) => setTimeout(resolve, (caught.retryAfter ?? 10) * 1000))
+      waiting.value = false
+    }
+  }
+}
 
 onMounted(async () => {
   try {
@@ -31,10 +54,10 @@ onMounted(async () => {
 
 async function makeOne(articleId: string): Promise<boolean> {
   try {
-    const picture = await downloadImage(articleId)
+    const picture = await patiently(() => downloadImage(articleId))
     const thumb = await thumbnailImage(picture.blob)
     if (thumb === null) return false
-    await uploadThumb(articleId, thumb)
+    await patiently(() => uploadThumb(articleId, thumb))
     return true
   } catch {
     return false
@@ -50,9 +73,11 @@ async function run(): Promise<void> {
   try {
     let after = ''
     for (;;) {
-      const part = await fetchPendingThumbs(after)
+      const from = after
+      const part = await patiently(() => fetchPendingThumbs(from))
       pending.value = part.pending - made.value - failed.value
       for (const id of part.ids) {
+        if (closed) return
         if (await makeOne(id)) made.value += 1
         else failed.value += 1
         pending.value = Math.max(0, part.pending - made.value - failed.value)
@@ -85,6 +110,12 @@ async function run(): Promise<void> {
       class="thumbs__count"
     >
       {{ pending === 0 ? 'Alle afbeeldingen hebben een miniatuur.' : `${pending} ${pending === 1 ? 'afbeelding heeft' : 'afbeeldingen hebben'} nog geen miniatuur.` }}
+    </p>
+    <p
+      v-if="waiting"
+      role="status"
+    >
+      Even wachten: de server verwerkt niet meer afbeeldingen per minuut. Het gaat vanzelf verder.
     </p>
     <UiAlert
       v-if="finished"

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceLifecycle;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
@@ -12,7 +13,10 @@ use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\PrepaymentInstructions;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Domains\Webshop\Returns\WebReturn;
+use App\Domains\Webshop\Returns\WebReturnLine;
 use App\Models\User;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -398,6 +402,76 @@ final class QuotePrepaymentTest extends TestCase
         $how = app(PrepaymentInstructions::class)->of($order->refresh());
         $this->assertSame([7100, true], [$how['amount_cents'], $how['online']]);
         $this->assertStringStartsWith('Maak ', $how['transfer']);
+    }
+
+    public function test_what_was_credited_of_a_deposit_is_not_settled_on_an_order(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $deposit = Invoice::query()->where('quote_id', $quote)->whereNotNull('deposit')->sole();
+        $lifecycle = app(InvoiceLifecycle::class);
+        $credit = $lifecycle->creditPart($deposit, static fn (array $open): array => array_map(static fn (array $entry): int => intdiv($entry['whole'] * 2, 5), $open), [], 'Test', null);
+        $this->assertNotNull($credit);
+        $this->assertSame(-2000, $lifecycle->finalize($credit, null)->total_cents);
+
+        // 121,00 minus the 30,00 that is left of the deposit.
+        $this->getJson('/api/webshop/orders/'.$this->order($quote)->id)->assertOk()->assertJsonPath('prepayment.due_cents', 9100);
+    }
+
+    public function test_a_returned_piece_that_the_deposit_paid_opens_the_deposit_again(): void
+    {
+        $quote = $this->accepted($this->lines(), 5000);
+        $this->payDeposit($quote);
+        $line = $this->getJson('/api/quotes/'.$quote.'/order')->assertOk()->json('open.lines.0.id');
+        $first = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 400]]);
+        $invoice = Invoice::query()->where('web_order_id', $first->id)->sole();
+        $this->assertSame(0, $invoice->total_cents);
+        $lifecycle = app(InvoiceLifecycle::class);
+        $credit = $lifecycle->creditPart($invoice, static fn (array $open): array => array_map(static fn (array $entry): int => $entry['line']->is_deposit ? 0 : 100, $open), [], 'Test', null);
+        $this->assertNotNull($credit);
+        $this->assertSame(0, $lifecycle->finalize($credit, null)->total_cents);
+
+        // 24,20 for two more; 1,60 was left of the deposit and 12,10 came back.
+        $second = $this->order($quote, [['line_id' => $line, 'quantity_hundredths' => 200]]);
+        $this->getJson('/api/webshop/orders/'.$second->id)->assertOk()->assertJsonPath('prepayment.due_cents', 2420 - 160 - 1210);
+    }
+
+    public function test_a_forgotten_draft_deposit_cannot_be_asked_on_top_of_the_whole_quote(): void
+    {
+        // With a discount the quote becomes an order as a whole.
+        $quote = $this->accepted([...$this->lines(), ['description' => 'Korting', 'quantity' => '1', 'unit_price_cents' => -1000, 'vat_rate' => 21, 'section' => 'materiaal']], 60000);
+        $deposit = Invoice::query()->where('quote_id', $quote)->whereNotNull('deposit')->sole();
+        $deposit->forceFill(['status' => Invoice::DRAFT, 'number' => null, 'number_prefix' => null, 'number_year' => null, 'number_sequence' => null, 'finalized_at' => null])->save();
+        $this->pay($order = $this->order($quote));
+        // A draft is not deducted, so the order was invoiced in full.
+        $full = Invoice::query()->where('web_order_id', $order->id)->sole();
+        $this->assertSame($order->total_incl_cents, $full->total_cents);
+
+        $this->postJson('/api/invoices/'.$deposit->id.'/finalize')->assertConflict()->assertJsonPath('code', 'deposit_too_much');
+    }
+
+    public function test_the_suggested_refund_leaves_the_discount_and_a_separately_invoiced_addition_out(): void
+    {
+        $quote = $this->accepted([...$this->lines(), ['description' => 'Korting', 'quantity' => '1', 'unit_price_cents' => -1000, 'vat_rate' => 21, 'section' => 'materiaal']], null);
+        $order = $this->order($quote);
+        $this->pay($order);
+        $this->addLine($order->refresh());
+        $lines = WebOrderLine::query()->where('web_order_id', $order->id)->where('line_excl_cents', '>', 0)->orderBy('position')->get();
+
+        // The added pipe (12,10) is on an invoice of its own that is not paid online.
+        $this->assertSame(0, $this->suggested($order, $lines[2], 1, WebReturn::REQUESTED));
+        // Three of ten pieces, 30,00 of the 980,00 excl. VAT, take 0,31 of the 10,00 along; all ten are 100,00 less 1,02.
+        $this->assertSame(3592, $this->suggested($order, $lines[0], 3, WebReturn::APPROVED));
+        $this->assertSame(11977 - 3592, $this->suggested($order, $lines[0], 7, WebReturn::REQUESTED));
+    }
+
+    private function suggested(WebOrder $order, WebOrderLine $line, int $qty, string $status): mixed
+    {
+        $return = new WebReturn;
+        $return->forceFill(['web_order_id' => $order->id, 'number' => 'R2026-'.WebReturn::query()->count(), 'status' => $status, 'reason' => 'niet_nodig'])->save();
+        (new WebReturnLine)->forceFill(['web_return_id' => $return->id, 'web_order_line_id' => $line->id, 'requested_qty' => $qty, 'qty' => $qty])->save();
+
+        return $this->getJson('/api/webshop/returns/'.$return->id)->assertOk()->json('suggested_refund_cents');
     }
 
     private function pay(WebOrder $order): void

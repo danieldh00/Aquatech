@@ -11,6 +11,7 @@ use App\Domains\Team\Http\HideSensitiveFields;
 use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
+use App\Support\Http\OwnThrottle;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -53,7 +54,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RejectCustomerAccount::class, RequirePasswordChange::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class, HideSensitiveFields::class]);
         // `right:<domain>` or `right:<key>` on a route: only users whose role has that right (ADR 0020 and 0168).
         // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
-        $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
+        // `throttle:<max>,<minutes>` without a name counts per route instead of for all routes together (Melding: TAK-0527).
+        $middleware->alias(['throttle' => OwnThrottle::class, 'right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
         // Fixed order after authentication and before route model binding: disabled account (401), customer account (403), mandatory 2FA
         // (403), right (403), and only then the lookup of an id (404). So a user without access never learns
         // whether an id exists. A module that is off (409) comes after the right. Each call places its middleware

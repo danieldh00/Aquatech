@@ -116,7 +116,7 @@ final class DrawingSubmissions
         foreach ($ids as $id) {
             // Same as purging by hand: the timeline keeps no name or drawing (AVG).
             if (is_string($id)) {
-                $this->plans->purge($id);
+                $this->plans->erase($id);
             }
         }
 

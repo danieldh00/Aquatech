@@ -266,6 +266,21 @@ final class InstallationQuoteTest extends TestCase
         $this->assertSame(1, DB::table('quote_lines')->where('quote_id', $this->id($copy))->where('line_key', 'reiskosten')->count());
     }
 
+    public function test_travel_without_a_line_to_spread_over_becomes_its_own_line(): void
+    {
+        $this->beheer();
+        $this->settings(['km_rate_cents' => 50]);
+        $variants = [
+            [...$this->postLine('Variant A', ['kind' => 'werk', 'amount_cents' => 100000]), 'optional' => true, 'selected' => true],
+            [...$this->postLine('Variant B', ['kind' => 'werk', 'amount_cents' => 200000]), 'optional' => true, 'selected' => false],
+        ];
+        $travel = ['mode' => 'verdelen', 'km_hundredths' => 10000, 'minutes_hundredths' => 0, 'days' => 2];
+
+        $made = $this->postJson('/api/quotes', $this->draft($variants, ['travel' => $travel]))->assertCreated()
+            ->assertJsonPath('installation.result.travel.amount_cents', 10000)->assertJsonPath('excl_cents', 110000);
+        $this->assertSame(1, DB::table('quote_lines')->where('quote_id', $this->id($made))->where('line_key', 'reiskosten')->where('optional', false)->count());
+    }
+
     public function test_the_planning_shows_travel_and_total_time_and_leaves_the_price_alone(): void
     {
         $this->beheer();

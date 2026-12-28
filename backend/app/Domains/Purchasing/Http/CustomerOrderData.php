@@ -28,6 +28,7 @@ final class CustomerOrderData
             'tracking_mailed_at' => $order->tracking_code !== '' && $order->tracking_code === $order->tracking_mailed_code ? $order->tracking_mailed_at?->toIso8601String() : null,
             'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
             'mail_sent_to' => $order->mail_sent_to,
+            'mail_error' => $order->mail_error,
         ];
     }
 }
