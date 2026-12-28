@@ -402,7 +402,7 @@ onBeforeUnmount(() => { camera.stop() })
             >
               {{ currentState.scanned ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
             </p>
-            <div class="op-line-actions">
+            <div class="op-line-actions op-quantity-row">
               <UiButton
                 aria-label="Eén minder"
                 @click="step(-1)"

@@ -24,7 +24,7 @@ it('shows which orders a colleague is picking', async () => {
   const wrapper = mount(OrderpickView, { global: { plugins: [router] } })
   await flushPromises()
   const rows = wrapper.findAll('.op-order').map((row) => row.text())
-  expect(rows[0]).toContain('In picking (Piet)')
+  expect(rows[0]).toMatch(/Collega: Piet.*In picking/s)
   expect(rows[1]).toContain('Klaar')
   wrapper.unmount()
 })

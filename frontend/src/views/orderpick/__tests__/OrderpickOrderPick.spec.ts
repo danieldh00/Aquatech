@@ -149,6 +149,17 @@ describe('a colleague who is picking', () => {
   })
 })
 
+it('says that a quantity is no whole number, also to a screen reader', async () => {
+  await open()
+  const field = wrapper.get('.op-stepper-input')
+  expect(field.attributes('aria-describedby')).toBeUndefined()
+  await field.setValue('1,5')
+  expect(field.attributes('aria-invalid')).toBe('true')
+  expect(wrapper.get(`#${field.attributes('aria-describedby') ?? ''}`).text()).toBe('Vul een heel aantal in.')
+  await field.setValue('1')
+  expect(wrapper.text()).not.toContain('Vul een heel aantal in.')
+})
+
 it('does not ship an order with an unpaid additional invoice', async () => {
   order = { ...order, supplement_unpaid: true }
   await open()

@@ -166,13 +166,17 @@ watch(() => queueState.tick, () => { void load(true) })
               <span>
                 <span class="op-strong">{{ order.number }}</span>
                 <span class="op-sub">{{ moment(order.created_at) }} · {{ shippingLabel(order.shipping_method) }}</span>
+                <span
+                  v-if="order.picking === 'in_picking' && order.picking_by"
+                  class="op-sub"
+                >Collega: {{ order.picking_by }}</span>
                 <span class="op-sub">{{ order.line_count }} {{ order.line_count === 1 ? 'regel' : 'regels' }}, {{ order.pieces }} stuks</span>
               </span>
               <span>
                 <UiPill
                   v-if="order.picking === 'in_picking'"
                   tone="warning"
-                >In picking{{ order.picking_by ? ` (${order.picking_by})` : '' }}</UiPill>
+                >In picking</UiPill>
                 <UiPill
                   v-else-if="order.waiting_for_stock"
                   tone="warning"

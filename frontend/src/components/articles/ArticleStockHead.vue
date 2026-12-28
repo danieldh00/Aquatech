@@ -153,6 +153,7 @@ const failure = computed(() => saving.error.value)
         <p
           v-for="text in countNotes"
           :key="text"
+          class="stock-note"
         >
           {{ text }}
         </p>
@@ -228,3 +229,13 @@ const failure = computed(() => saving.error.value)
     </form>
   </UiCard>
 </template>
+
+<style scoped>
+.stock-note {
+  margin: 0;
+}
+
+.stock-note + .stock-note {
+  margin-top: 8px;
+}
+</style>

@@ -9,7 +9,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 
-import { complete, draftOf, unitOf, type UnitDraft } from './go-units-core'
+import { complete, draftOf, emptyColli, unitOf, type UnitDraft } from './go-units-core'
 
 /**
  * The label step after "Picken afronden" (TAK-0042): "Label maken" proposes the colli from the picked pieces and, when
@@ -40,7 +40,9 @@ const confirmed = ref({ oversize: false, pending: false })
 const label = ref<{ url: string; filename: string } | null>(null)
 
 function show(proposal: GoState): void {
-  units.value = proposal.units ?? []
+  const proposed = proposal.units ?? []
+  // Without measures of any article there is no proposal: one empty colli to fill in, else the picker cannot go on.
+  units.value = proposed.length > 0 ? proposed : [emptyColli()]
   drafts.value = units.value.map(draftOf)
 }
 

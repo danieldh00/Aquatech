@@ -86,6 +86,11 @@ const current = computed<PickLine | null>(() => {
 })
 const currentId = computed(() => current.value?.id ?? null)
 const needsScan = computed(() => current.value !== null && scanned.value[current.value.id] !== true && current.value.scan_codes.length > 0)
+/** Something is typed that is no whole number: say so instead of only blocking OK. */
+const quantityUnclear = computed(() => {
+  const text = quantities.value[current.value?.id ?? ''] ?? ''
+  return text.trim() !== '' && typedInt(text) === null
+})
 const canConfirm = computed(() => current.value !== null && typedInt(quantities.value[current.value.id]) !== null && !needsScan.value)
 const totals = computed(() => ({
   pieces: pickedLines.value.reduce((sum, line) => sum + line.qty, 0),
@@ -595,6 +600,8 @@ onBeforeUnmount(() => {
                 inputmode="numeric"
                 autocomplete="off"
                 aria-label="Gepickt aantal"
+                :aria-invalid="quantityUnclear"
+                :aria-describedby="quantityUnclear ? 'pick-quantity-error' : undefined"
                 @input="setQuantity(current, ($event.target as HTMLInputElement).value)"
               >
               <UiButton
@@ -605,6 +612,14 @@ onBeforeUnmount(() => {
               </UiButton>
               <span class="op-sub">van {{ current.ready }} {{ current.unit }}</span>
             </div>
+            <p
+              v-if="quantityUnclear"
+              id="pick-quantity-error"
+              class="op-error"
+              role="alert"
+            >
+              Vul een heel aantal in.
+            </p>
             <div class="op-actions-block">
               <UiButton
                 variant="primary"
@@ -632,7 +647,10 @@ onBeforeUnmount(() => {
           <span class="op-sub">Alle regels zijn behandeld. Controleer hieronder en meld de order af.</span>
         </UiCard>
 
-        <div v-if="order.pickable && result === null && lines.length > 0 && openCount === 0">
+        <div
+          v-if="order.pickable && result === null && lines.length > 0 && openCount === 0"
+          class="op-stack"
+        >
           <p class="op-summary">
             <strong>{{ totals.pieces }} stuks</strong> gepickt{{ totals.shortLines > 0 ? `, ${String(totals.shortPieces)} stuks gaan op backorder (${String(totals.shortLines)} ${totals.shortLines === 1 ? 'regel' : 'regels'}).` : '.' }}
           </p>
@@ -640,7 +658,7 @@ onBeforeUnmount(() => {
             <div
               v-for="line in lines.filter(staysBehind)"
               :key="line.id"
-              class="op-line-actions"
+              class="op-line-actions op-line-actions--top"
             >
               <UiField
                 v-slot="{ id, describedBy }"
@@ -656,7 +674,8 @@ onBeforeUnmount(() => {
               </UiField>
               <UiField
                 v-if="reasonOf(line) === 'voorraad_klopte_niet'"
-                v-slot="{ id, describedBy }"
+                v-slot="{ id, describedBy, invalid }"
+                :error="(actualStock[line.id] ?? '').trim() !== '' && typedInt(actualStock[line.id]) === null ? 'Vul een heel aantal in.' : ''"
                 label="Werkelijke voorraad"
                 hint="De voorraad wordt hierop gecorrigeerd."
               >
@@ -665,6 +684,7 @@ onBeforeUnmount(() => {
                   class="op-qty"
                   :model-value="actualStock[line.id] ?? ''"
                   :described-by="describedBy"
+                  :invalid="invalid"
                   inputmode="numeric"
                   @update:model-value="setActual(line, $event)"
                 />

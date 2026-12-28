@@ -150,6 +150,32 @@
   align-items: end;
 }
 
+.op-line-actions--top {
+  align-items: start;
+}
+
+/* Minus, field and plus stay on one row, also with an error under the field; the buttons sit beside the input. */
+.op-quantity-row {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+
+.op .op-quantity-row > button {
+  min-height: 44px;
+  min-width: 44px;
+  margin-top: 1.25rem;
+}
+
+.op-quantity-row > .ui-field {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.op-error {
+  margin: 0;
+  color: var(--color-danger);
+}
+
 .op-qty {
   width: 7rem;
 }
@@ -415,7 +441,7 @@
 }
 
 .op-summary {
-  margin: 12px 0 10px;
+  margin: 0;
 }
 
 @media (max-width: 600px) {

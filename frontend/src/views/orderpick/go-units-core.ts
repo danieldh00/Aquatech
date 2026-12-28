@@ -22,6 +22,11 @@ function fromGrams(value: number | null): string {
   return value === null ? '' : String(Math.round(value / 100) / 10).replace('.', ',')
 }
 
+/** One package without measures, for the picker to fill in when the articles have no shipping data. */
+export function emptyColli(): GoUnit {
+  return { kind: 'colli', quantity: 1, length_mm: null, width_mm: null, height_mm: null, weight_grams: null, contents: '' }
+}
+
 /** The fields to show for a proposed unit. */
 export function draftOf(unit: GoUnit): UnitDraft {
   return { quantity: String(unit.quantity), length: fromMm(unit.length_mm), width: fromMm(unit.width_mm), height: fromMm(unit.height_mm), weight: fromGrams(unit.weight_grams) }

@@ -39,7 +39,9 @@ final class CountElsewhereTest extends TestCase
         $this->assertSame(9.0, $this->onHand());
         $number = DB::table('work_orders')->where('id', $job)->value('number');
         $this->assertIsString($number);
-        $this->assertStringContainsString('plus uit het schap: 4 bij werkorder '.$number, StockMovement::query()->where('kind', StockMovement::COUNT)->sole()->note);
+        $note = StockMovement::query()->where('kind', StockMovement::COUNT)->sole()->note;
+        $this->assertStringContainsString('plus uit het schap: 4 bij werkorder '.$number, $note);
+        $this->assertSame(1, substr_count($note, 'Geteld'), $note);
         $this->later();
         $this->finalizeJob($job);
         $this->assertSame(5.0, $this->onHand());

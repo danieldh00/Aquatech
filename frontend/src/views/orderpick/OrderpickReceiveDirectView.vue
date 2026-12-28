@@ -241,7 +241,7 @@ onMounted(async () => {
             />
             <UiButton
               variant="ghost"
-              :aria-label="`${row.article.code} weghalen`"
+              :aria-label="`Weg: ${row.article.code}`"
               @click="rows = rows.filter((other) => other !== row)"
             >
               Weg

@@ -209,7 +209,9 @@ final class BulkBooking
                 : ($this->shelfGoods->counting([$article['id'] => ['counted' => $plan['target'], 'on_hand' => $onHand]])[$article['id']] ?? null);
             $delta = $plan['target'] + ($offShelf['quantity'] ?? 0) - $onHand;
             if ($offShelf !== null) {
-                $note = mb_substr(implode(' — ', array_filter([$note, StockText::get('off_shelf_note', ['counted' => Quantity::format($plan['target']), 'goods' => $offShelf['text']])])), 0, 300);
+                // The sentence starts with "Geteld" itself, so it takes the place of that word in front of the user's own note.
+                $own = preg_replace('/^Geteld( — |$)/u', '', $note) ?? $note;
+                $note = mb_substr(implode(' — ', array_filter([StockText::get('off_shelf_note', ['counted' => Quantity::format($plan['target']), 'goods' => $offShelf['text']]), $own])), 0, 300);
             }
         }
         if ($delta !== null && $delta !== 0) {

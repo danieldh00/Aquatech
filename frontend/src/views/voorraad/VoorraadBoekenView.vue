@@ -660,7 +660,7 @@ const kindMissing = computed(() => kind.value === 'afboeken' && reason.value ===
         data-test="book-count-note"
       >
         De telling geldt op het moment van boeken: boek dus meteen na het tellen. Tel alleen wat er ligt. Wat al uit het schap is
-        voor een werkorder maar nog niet is afgeboekt, telt de app erbij; dat zie je bij de controle.
+        voor een werkorder of bestelling maar nog niet is afgeboekt, telt de app erbij; dat zie je bij de controle.
       </p>
 
       <div class="foot">
