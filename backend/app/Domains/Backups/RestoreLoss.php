@@ -133,6 +133,6 @@ final class RestoreLoss
 
     private function exists(string $schema): bool
     {
-        return DB::table('information_schema.schemata')->where('schema_name', $schema)->exists();
+        return (bool) DB::scalar('select exists (select 1 from pg_namespace where nspname = ?)', [$schema]);
     }
 }
