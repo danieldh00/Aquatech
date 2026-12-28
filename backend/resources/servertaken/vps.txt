@@ -8,3 +8,4 @@
 008-kaartdienst-toestaan|Kaartdienst voor reistijd toestaan en stack herstarten
 009-back-ups-en-bewaking-herstellen|Bewaking laten meekijken met de server en veiliger back-ups
 010-updates-zonder-wachttijd|Updates zonder wachttijd en veilig herstel na een afgebroken update
+011-wordpress-shop|WordPress-shop in eigen containers klaarzetten

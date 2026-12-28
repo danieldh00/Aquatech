@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { resetSessionForTests } from '@/session'
 
 import PwaApp from '../PwaApp.vue'
+import { keepPushInStep } from '../push'
 import { pwaRoutes } from '../router'
+
+vi.mock('../push', async (original) => ({ ...await original<typeof import('../push')>(), keepPushInStep: vi.fn(() => Promise.resolve()), pausePush: vi.fn(() => Promise.resolve()) }))
 
 /** Mounts the mobile app at its start screen with the given API answers. */
 async function mountApp(routes: Routes) {
@@ -19,12 +23,32 @@ async function mountApp(routes: Routes) {
   return wrapper
 }
 
+/** The app on the screen Notities; signing out fails at the server. */
+async function openNotes() {
+  const calls = stubFetch({ 'GET /api/me': [200, { ...owner, modules: {} }], 'GET /api/pwa/notes': [200, { open: [], done: [] }], 'POST /api/auth/logout': [500, {}] })
+  const router = createRouter({ history: createMemoryHistory(), routes: pwaRoutes })
+  await router.push('/notities')
+  const wrapper = mount(PwaApp, { global: { plugins: [router] }, attachTo: document.body })
+  await vi.waitFor(() => { expect(wrapper.find('textarea').exists()).toBe(true) })
+  return { wrapper, router, calls }
+}
+
+function button(wrapper: ReturnType<typeof mount>, text: string) {
+  const found = wrapper.findAll('button').find((candidate) => candidate.text() === text)
+  if (found === undefined) throw new Error(`button "${text}" not found`)
+  return found
+}
+
 describe('PwaApp', () => {
+  let restoreDialog: () => void
+
   beforeEach(() => {
+    restoreDialog = stubDialogMethods()
     resetSessionForTests()
   })
 
   afterEach(() => {
+    restoreDialog()
     vi.unstubAllGlobals()
     vi.useRealTimers()
     document.body.innerHTML = ''
@@ -102,5 +126,39 @@ describe('PwaApp', () => {
     expect(wrapper.find('.pwa-account').exists()).toBe(false)
     await wrapper.get('.pwa-user').trigger('click')
     expect(wrapper.get('.pwa-account').text()).toContain('Uitloggen')
+  })
+
+  it('asks before leaving a screen with typed input, also when signing out', async () => {
+    const { wrapper, router, calls } = await openNotes()
+    await wrapper.get('textarea').setValue('Slang bestellen')
+
+    const left = router.push('/')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nieuwe taak of notitie')
+    await button(wrapper, 'Blijven').trigger('click')
+    await left
+    expect(router.currentRoute.value.name).toBe('pwa-notes')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Slang bestellen')
+
+    await wrapper.get('.pwa-user').trigger('click')
+    await button(wrapper, 'Uitloggen').trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Blijven').trigger('click')
+    await flushPromises()
+    expect(calls).not.toContain('POST /api/auth/logout')
+  })
+
+  it('says that signing out failed and turns the notifications on again, once more when the connection is back', async () => {
+    const { wrapper } = await openNotes()
+    const again = vi.mocked(keepPushInStep)
+    again.mockClear()
+    await wrapper.get('.pwa-user').trigger('click')
+    await button(wrapper, 'Uitloggen').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Uitloggen is niet gelukt. Je bent nog ingelogd.')
+    expect(again).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('online'))
+    window.dispatchEvent(new Event('online'))
+    expect(again).toHaveBeenCalledTimes(2)
   })
 })

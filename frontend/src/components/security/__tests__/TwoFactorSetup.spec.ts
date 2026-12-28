@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 
 import { stubFetch } from '@/__tests__/fake-api'
+import { serve } from '@/__tests__/json-server'
 
 import TwoFactorSetup from '../TwoFactorSetup.vue'
 
@@ -26,8 +27,8 @@ describe('TwoFactorSetup', () => {
       'GET /api/auth/user/confirmed-password-status': [200, { confirmed: true }],
       'POST /api/auth/user/two-factor-authentication': [200, {}],
       'GET /api/auth/user/two-factor-qr-code': [200, qr],
-      'POST /api/auth/user/confirmed-two-factor-authentication': [200, {}],
       'GET /api/auth/user/two-factor-recovery-codes': [200, codes],
+      'POST /api/auth/user/confirmed-two-factor-authentication': [200, {}],
     })
     const wrapper = mount(TwoFactorSetup, { props: { enabled: false } })
 
@@ -47,24 +48,46 @@ describe('TwoFactorSetup', () => {
     expect(wrapper.emitted('changed')).toHaveLength(1)
   })
 
-  it('asks for the password first when it was not confirmed recently', async () => {
-    const calls = stubFetch({
-      'GET /api/auth/user/confirmed-password-status': [200, { confirmed: false }],
-      'POST /api/auth/user/confirm-password': [201],
-      'POST /api/auth/user/two-factor-recovery-codes': [200],
-      'GET /api/auth/user/two-factor-recovery-codes': [200, codes],
+  it('reads the recovery codes before the confirmation: after it the server refuses them', async () => {
+    let confirmed = false
+    serve({
+      'GET /api/auth/user/confirmed-password-status': () => ({ confirmed: true }),
+      'POST /api/auth/user/two-factor-authentication': () => ({}),
+      'GET /api/auth/user/two-factor-qr-code': () => qr,
+      'GET /api/auth/user/two-factor-recovery-codes': () => (confirmed ? new Response('{}', { status: 409 }) : codes),
+      'POST /api/auth/user/confirmed-two-factor-authentication': () => { confirmed = true; return {} },
     })
-    const wrapper = mount(TwoFactorSetup, { props: { enabled: true } })
-
-    await buttonByText(wrapper, 'Nieuwe herstelcodes maken').trigger('click')
+    const wrapper = mount(TwoFactorSetup, { props: { enabled: false } })
+    await buttonByText(wrapper, 'Tweestapsverificatie instellen').trigger('click')
     await flushPromises()
-    await wrapper.get('#confirm-password').setValue('geheim wachtwoord')
+    expect(wrapper.text()).not.toContain('aaaa-1111')
+    await wrapper.get('#setup-code').setValue('123456')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-
-    expect(calls).toContain('POST /api/auth/user/confirm-password')
-    expect(calls).toContain('POST /api/auth/user/two-factor-recovery-codes')
     expect(wrapper.text()).toContain('aaaa-1111')
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+  })
+
+  it('makes new recovery codes with the password and a code from the app', async () => {
+    const calls = serve({ 'POST /api/account/two-factor/recovery-codes': () => ({ codes }) })
+    const wrapper = mount(TwoFactorSetup, { props: { enabled: true } })
+    await wrapper.get('#off-password').setValue('Tuin-Plan-2026!')
+    await wrapper.get('#off-code').setValue('123 456')
+    await buttonByText(wrapper, 'Nieuwe herstelcodes maken').trigger('click')
+    await flushPromises()
+    expect(calls.map((call) => call.body)).toEqual([{ password: 'Tuin-Plan-2026!', code: '123456' }])
+    expect(wrapper.text()).toContain('aaaa-1111')
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+  })
+
+  it('says why there are no new recovery codes', async () => {
+    serve({ 'POST /api/account/two-factor/recovery-codes': () => new Response(JSON.stringify({ message: 'x', errors: { code: ['De code klopt niet.'] } }), { status: 422 }) })
+    const wrapper = mount(TwoFactorSetup, { props: { enabled: true } })
+    await buttonByText(wrapper, 'Nieuwe herstelcodes maken').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('De code klopt niet.')
+    expect(wrapper.find('#off-password').exists()).toBe(true)
   })
 
   it('shows the server message for a wrong code and stays on the scan step', async () => {
@@ -72,6 +95,7 @@ describe('TwoFactorSetup', () => {
       'GET /api/auth/user/confirmed-password-status': [200, { confirmed: true }],
       'POST /api/auth/user/two-factor-authentication': [200, {}],
       'GET /api/auth/user/two-factor-qr-code': [200, qr],
+      'GET /api/auth/user/two-factor-recovery-codes': [200, codes],
       'POST /api/auth/user/confirmed-two-factor-authentication': [
         422,
         { message: 'De code is ongeldig.', errors: { code: ['De code is ongeldig.'] } },
@@ -88,37 +112,12 @@ describe('TwoFactorSetup', () => {
     expect(wrapper.find('img').exists()).toBe(true)
   })
 
-  it('tells the parent once 2FA is confirmed and offers a retry when the codes fail to load', async () => {
-    const routes = {
-      'GET /api/auth/user/confirmed-password-status': [200, { confirmed: true }],
-      'POST /api/auth/user/two-factor-authentication': [200, {}],
-      'GET /api/auth/user/two-factor-qr-code': [200, qr],
-      'POST /api/auth/user/confirmed-two-factor-authentication': [200, {}],
-      'GET /api/auth/user/two-factor-recovery-codes': [500, {}],
-    } satisfies Record<string, [number, unknown?]>
-    stubFetch(routes)
-    const wrapper = mount(TwoFactorSetup, { props: { enabled: false } })
-    await buttonByText(wrapper, 'Tweestapsverificatie instellen').trigger('click')
-    await flushPromises()
-    await wrapper.get('#setup-code').setValue('123456')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-
-    expect(wrapper.emitted('changed')).toHaveLength(1)
-    expect(wrapper.find('img').exists()).toBe(false)
-    expect(wrapper.text()).toContain('konden niet worden opgehaald')
-
-    stubFetch({ ...routes, 'GET /api/auth/user/two-factor-recovery-codes': [200, codes] })
-    await buttonByText(wrapper, 'Opnieuw proberen').trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('aaaa-1111')
-  })
-
   it('can cancel halfway through the setup', async () => {
     stubFetch({
       'GET /api/auth/user/confirmed-password-status': [200, { confirmed: true }],
       'POST /api/auth/user/two-factor-authentication': [200, {}],
       'GET /api/auth/user/two-factor-qr-code': [200, qr],
+      'GET /api/auth/user/two-factor-recovery-codes': [200, codes],
     })
     const wrapper = mount(TwoFactorSetup, { props: { enabled: false } })
     await buttonByText(wrapper, 'Tweestapsverificatie instellen').trigger('click')

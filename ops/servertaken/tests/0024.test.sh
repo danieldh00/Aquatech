@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Tests servertaak 0024 (WordPress shop) with a fake docker: the refusals and the preparation. The restore itself was tested
+# with a real Duplicator backup in real containers (docs/vps-wordpress-shop.md). Run: bash ops/servertaken/tests/0024.test.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TASK="$HERE/../0024-wordpress-shop.sh"; SHOP="$HERE/../../wpshop"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*/wpshop" HUB_ROOT="$WORK/hub" DOCKER_DATA_ROOT=/ MIN_MEM_MB=1 FAKE_CALLS="$WORK/calls" FAKE_LOG="$WORK/tunnel.log"
+mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
+printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
+printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf 200 ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+chmod +x "$WORK"/bin/*
+export PATH="$WORK/bin:$PATH"
+fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
+run() { : >"$FAKE_CALLS"; bash "$TASK" "$@" >"$WORK/out" 2>&1 </dev/null; }
+refused() { grep -q "$1" "$WORK/out" || fail "expected: $1"; }
+
+for options in '' '--weg' '--terugzetten --echt' '--installeren --live' '--back-up-terugzetten 1/../../etc'; do
+  # shellcheck disable=SC2086 # split on purpose
+  if run $options; then fail "accepted: $options"; fi
+done
+if run --terugzetten; then fail "restore before the preparation"; fi
+refused 'draai eerst --installeren'
+[ ! -e "$SHOP_DIR" ] && [ ! -s "$FAKE_CALLS" ] || fail "a refusal changes nothing"
+echo "ok - unknown options and a restore without preparation are refused"
+
+token() { printf '{"a":"%s","t":"tunnel-%s","s":"%s"}' "$1$1$1$1$1$1$1$1" "$1" "$1$1$1$1$1$1$1$1$1$1$1$1" | base64 -w0; }
+token hub >"$HUB_ROOT/hub-test/secrets/tunnel_token"
+if TUNNEL_TOKEN_FILE="$HUB_ROOT/hub-test/secrets/tunnel_token" run --installeren; then fail "token of the Hub"; fi
+refused 'token van de Hub-tunnel'
+head -c 60 /dev/zero | tr '\0' b >"$WORK/token"
+if TUNNEL_TOKEN_FILE="$WORK/token" run --installeren; then fail "text that is no token"; fi
+refused 'geen geldig tunnel-token'
+echo "ok - refuses the tunnel of the Hub and text that is no token"
+
+# The whole install command of Cloudflare, as people paste it.
+token shop >"$WORK/token"; { printf 'sudo cloudflared service install '; cat "$WORK/token"; echo; } >"$WORK/pasted"
+# The fixed command runs this: too little memory or a half upload must not hold up the later tasks.
+: >"$WORK/home/x/wpshop/2026_y_archive.zip"
+MIN_MEM_MB=99999999 TUNNEL_TOKEN_FILE="$WORK/pasted" run --installeren || fail "prepare"
+if grep -qE 'compose|docker run' "$FAKE_CALLS"; then fail "the preparation starts nothing"; fi
+rm "$WORK/home/x/wpshop/2026_y_archive.zip"
+refused 'taak 0024 --terugzetten'
+[ "$(cat "$SHOP_DIR/secrets/tunnel_token")" = "$(cat "$WORK/token")" ] || fail "token stored"
+[ "$(stat -c %a "$SHOP_DIR/secrets")" = 700 ] && [ "$(stat -c %a "$SHOP_DIR/back-ups")" = 700 ] || fail "folders are closed"
+grep -qx 'MODE=test' "$SHOP_DIR/.env" || fail "starts as a test copy"
+grep -q '^test:\$6\$' "$SHOP_DIR/secrets/htpasswd" || fail "password file"
+grep -qF -e "$(cat "$SHOP_DIR/secrets/db_password")" -e "$(cat "$WORK/token")" "$WORK/out" "$FAKE_CALLS" && fail "a secret was shown"
+grep -q "$SHOP_DIR/bin/0024-wordpress-shop.sh --back-up" "$SYSTEMD_DIR/wpshop-back-up.service" && [ -x "$SHOP_DIR/bin/0024-wordpress-shop.sh" ] && [ -f "$SHOP_DIR/bin/lib.sh" ] || fail "backup unit runs its own copy"
+grep -q 'enable --now wpshop-back-up.timer' "$FAKE_CALLS" || fail "timer"
+kept() { cat "$SHOP_DIR"/secrets/{db_root_password,db_password,toegang,tunnel_token} "$SHOP_DIR/.env" | sha256sum; }
+before="$(kept)"
+run --installeren || fail "second run"
+[ "$(kept)" = "$before" ] || fail "the second run keeps passwords, token and settings"
+run --back-up || fail "backup without a shop"
+refused 'nog geen shop'
+if run --terugzetten; then fail "restore without a backup"; fi
+refused 'geen Duplicator-back-up gevonden'
+: >"$WORK/home/x/wpshop/2026_x_archive.zip"
+if run --terugzetten; then fail "archive without installer"; fi
+refused 'installer.php ontbreekt'
+: >"$WORK/home/x/wpshop/installer.php"
+if MIN_MEM_MB=99999999 run --terugzetten; then fail "too little memory"; fi
+refused 'zou de Hub in de weg zitten'
+# A download with a BOM in front and as many characters missing at the end is repaired; a whole file stays the same.
+# shellcheck disable=SC1090 # the function alone, from the task itself
+source <(echo 'log() { :; }'; sed -n '/^repair_installer() {/,/^}/p' "$TASK")
+printf '<?php\n/* x */\necho 1;\n/* DUPLICATOR_INSTALLER_EOF */' >"$WORK/whole.php"
+for front in '' '\xEF\xBB\xBF' '\n\n'; do
+  # shellcheck disable=SC2059 # escapes on purpose
+  { printf "$front"; cat "$WORK/whole.php"; } | head -c "$(stat -c %s "$WORK/whole.php")" >"$WORK/half.php"
+  repair_installer "$WORK/half.php"
+  cmp -s "$WORK/half.php" "$WORK/whole.php" || fail "installer repaired ($front)"
+done
+for end in 'if (' '/*' '/**' '/* note'; do
+  printf '<?php\necho 1;\n%s' "$end" >"$WORK/half.php"; cp "$WORK/half.php" "$WORK/same.php"; repair_installer "$WORK/half.php"
+  cmp -s "$WORK/half.php" "$WORK/same.php" || fail "a file cut off in the code is not touched ($end)"
+done
+echo "ok - repairs an installer with characters in front and a cut off end"
+mkdir "$SHOP_DIR/back-ups/20260101T000000Z"
+printf 'MODE=live\nSITE_URL=https://shop.example\n' >"$SHOP_DIR/back-ups/20260101T000000Z/instellingen"
+if run --back-up-terugzetten 20260101T000000Z; then fail "live backup without confirmation"; fi
+refused 'ECHTE shop.*Typ live'
+# The other way round: a test copy over the live shop.
+sed -i 's/^MODE=.*/MODE=test/' "$SHOP_DIR/back-ups/20260101T000000Z/instellingen"; sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"; mkdir "$SHOP_DIR/site"
+if run --back-up-terugzetten 20260101T000000Z; then fail "test copy over the live shop without confirmation"; fi
+refused 'neemt hem offline.*Typ vervangen'
+: >"$FAKE_LOG"
+TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "new token"
+refused 'de tunnel is verbonden'
+grep -q 'force-recreate tunnel' "$FAKE_CALLS" || fail "a new token restarts the tunnel"
+echo 'Provided Tunnel token is not valid.' >"$FAKE_LOG"
+TUNNEL_TRIES=1 TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "a tunnel without connection is a warning"
+refused 'Provided Tunnel token is not valid'
+refused 'de tunnel krijgt geen verbinding'
+mkdir -p "$SHOP_DIR/site/wp-content/plugins/wp-mail-smtp"
+mailer() { # <what WP Mail SMTP answers> <exit code of the connection> <expected message>
+  FAKE_MAILER="$1" FAKE_PORT="$2" run --diagnose || fail "diagnose ($1)"
+  refused "$3"
+}
+mailer '' 0 'niet te lezen'
+mailer 'PHP Warning: x\nMAILER uit\n' 0 'staat uit'
+mailer 'MAILER mail  \n' 0 'standaardmailer'
+mailer 'MAILER smtp mail.example 587\n' 0 'mail.example:587 is bereikbaar'
+mailer 'MAILER smtp mail.example 587\n' 1 'mail.example:587 is vanaf deze server niet bereikbaar'
+mailer 'MAILER smtp  587\n' 0 'ontbreekt de mailserver'
+mailer 'MAILER smtp2go  \n' 0 'via smtp2go'
+rm -r "$SHOP_DIR/site/wp-content"
+sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"
+FAKE_HTTP=503 run --installeren || fail "a shop in maintenance mode"
+refused 'onderhoudsmodus'
+echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
+echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
+
+grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"
+
+python3 - "$SHOP" <<'PY' || fail "compose rules"
+import re, sys
+text = open(f"{sys.argv[1]}/compose.yaml").read()
+services = text.split("\nservices:\n")[1].split("\nnetworks:\n")[0]
+blocks = dict(re.findall(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", services, re.M | re.S))
+networks = text.split("\nnetworks:\n")[1].split("\nvolumes:\n")[0]
+if set(blocks) != {"db", "wordpress", "wpshop-edge", "tunnel"}: sys.exit(f"services: {list(blocks)}")
+if re.search(r"^\s+ports:", text, re.M) or "external:" in text: sys.exit("no host ports and no network of another stack")
+for name, block in blocks.items():
+    if "mem_limit:" not in block: sys.exit(f"{name} has no memory limit")
+    if name != "tunnel" and "egress" in re.search(r"^    networks: (.*)$", block, re.M).group(1): sys.exit(f"{name} may not reach the internet")
+for name in ("data", "front", "ingang"):
+    if f"{name}: {{ internal: true }}" not in networks: sys.exit(f"network {name} must be internal")
+test = open(f"{sys.argv[1]}/edge/toegang-test.conf").read()
+if "auth_basic_user_file" not in test or "noindex" not in test: sys.exit("the test copy needs a password and noindex")
+PY
+echo "ok - the test copy has no way out, no host ports, a password and a memory limit per container"
+echo "all 0024 tests passed"

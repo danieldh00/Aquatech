@@ -21,7 +21,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 
-import { HOUR_PX, layoutBlocks, lengthOf, minuteAt, timeRange, toMinutes, toPixels, toTime, weekNumber } from './planningGrid'
+import { HOUR_PX, layoutBlocks, lengthOf, minuteAt, movedStart, timeRange, toMinutes, toPixels, toTime, weekNumber } from './planningGrid'
 import './workorders.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { can } from '@/session'
@@ -65,6 +65,8 @@ const staff = ref<StaffMember[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const dragging = ref<string | null>(null)
+/** The day of the agenda the dragged work order was picked up on; null from the list "In te plannen". */
+const draggedDay = ref<string | null>(null)
 const picked = ref<string | null>(null)
 const planning = useSubmit()
 
@@ -297,13 +299,18 @@ function openDay(day: string): void {
   setView('dag')
 }
 
-/** Plans a work order on a day, optionally for an installer: at a time (keeps its length), without a time (null) or with the times it has. */
-async function plan(id: string, day: string, assignee: string | undefined, minute?: number | null): Promise<void> {
+/**
+ * Plans a work order on a day, optionally for an installer: at a time (keeps its length), without a time (null) or with the
+ * times it has. `grabbed` is the day it was picked up on: a job of several days moves as a whole.
+ */
+async function plan(id: string, day: string, assignee: string | undefined, minute?: number | null, grabbed: string | null = null): Promise<void> {
   const item = items.value.find((entry) => entry.id === id) ?? unplanned.value.find((entry) => entry.id === id)
   if (!item) return
   if (item.appointment_state === 'bevestigd' && !await askConfirm({ title: 'Afspraak verplaatsen', text: 'De klant heeft dit moment bevestigd. Toch verplaatsen?', confirm: 'Verplaatsen' })) return
-  const input: Parameters<typeof scheduleWorkOrder>[1] = { planned_date: day }
+  const input: Parameters<typeof scheduleWorkOrder>[1] = { planned_date: movedStart(item, grabbed, day) }
   if (assignee !== undefined) input.assignee_id = assignee === NO_ONE ? null : assignee
+  // With the filter on one installer a job without anybody is meant for him; otherwise it would leave the screen for nobody.
+  else if (staffFilter.value !== '' && item.assignee_id === null) input.assignee_id = staffFilter.value
   if (minute === null) {
     input.start_time = null
     input.end_time = null
@@ -318,8 +325,9 @@ async function plan(id: string, day: string, assignee: string | undefined, minut
   if (ok) await load()
 }
 
-function onDragStart(event: DragEvent, id: string): void {
+function onDragStart(event: DragEvent, id: string, day: string | null = null): void {
   dragging.value = id
+  draggedDay.value = day
   event.dataTransfer?.setData('text/plain', id)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
@@ -332,20 +340,20 @@ function minuteFrom(event: MouseEvent | DragEvent): number {
 function onDropSlot(event: DragEvent, column: Column): void {
   const id = event.dataTransfer?.getData('text/plain') || dragging.value
   dragging.value = null
-  if (id) void plan(id, column.day, column.assignee, minuteFrom(event))
+  if (id) void plan(id, column.day, column.assignee, minuteFrom(event), draggedDay.value)
 }
 
 function onDropDay(event: DragEvent, day: string): void {
   const id = event.dataTransfer?.getData('text/plain') || dragging.value
   dragging.value = null
-  if (id) void plan(id, day, undefined)
+  if (id) void plan(id, day, undefined, undefined, draggedDay.value)
 }
 
 /** The row "Geen tijd": the work order keeps the day and loses its time. */
 function onDropNoTime(event: DragEvent, column: Column): void {
   const id = event.dataTransfer?.getData('text/plain') || dragging.value
   dragging.value = null
-  if (id) void plan(id, column.day, column.assignee, null)
+  if (id) void plan(id, column.day, column.assignee, null, draggedDay.value)
 }
 
 function onTapNoTime(column: Column): void {
@@ -548,7 +556,7 @@ onMounted(() => {
                 class="pg-chip"
                 :style="{ borderLeftColor: colorOf(item.assignee_id) }"
                 :draggable="can('planning.bewerken')"
-                @dragstart="onDragStart($event, item.id)"
+                @dragstart="onDragStart($event, item.id, column.day)"
                 @click.stop
               >
                 {{ item.number }} · {{ item.title || 'Zonder omschrijving' }}
@@ -597,7 +605,7 @@ onMounted(() => {
                 :class="{ 'pg-block--done': block.workOrder.status === 'gereed' }"
                 :style="blockStyle(block)"
                 :draggable="can('planning.bewerken')"
-                @dragstart="onDragStart($event, block.workOrder.id)"
+                @dragstart="onDragStart($event, block.workOrder.id, column.day)"
                 @click.stop
               >
                 <span class="pg-block__time">
@@ -646,7 +654,7 @@ onMounted(() => {
               :class="{ 'pl-card--done': item.status === 'gereed' }"
               :style="{ borderLeftColor: colorOf(item.assignee_id) }"
               :draggable="can('planning.bewerken')"
-              @dragstart="onDragStart($event, item.id)"
+              @dragstart="onDragStart($event, item.id, day)"
               @click.stop
             >
               <span class="wo-name">

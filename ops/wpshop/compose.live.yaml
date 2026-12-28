@@ -1,0 +1,4 @@
+# The real shop (MODE=live, only after `0024 --terugzetten --live`): WordPress gets its way out for mail, payments and updates.
+services:
+  wordpress:
+    networks: [data, front, egress]

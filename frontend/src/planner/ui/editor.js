@@ -102,7 +102,7 @@ export function install(window) {
       if (bg && bg.dataUrl && this.bgImg) {
         points.push({ x: bg.x, y: bg.y }, { x: bg.x + this.bgImg.width * bg.scale, y: bg.y + this.bgImg.height * bg.scale });
       }
-      if (!points.length) { this.view = { x: -2, y: -2, scale: 40 }; this.render(); return; }
+      if (!points.length) { this.view = { x: -2, y: -2, scale: Math.min(40, this.w / 14 || 40) }; this.render(); return; }
       const box = Geo.bbox(points);
       const pad = 1.5;
       const scaleX = this.w / (box.w + 2 * pad || 10);
@@ -1337,6 +1337,22 @@ export function install(window) {
         cy += 6;
       }
       ctx.textBaseline = 'alphabetic';
+    }
+
+    /**
+     * Draws the whole plan on another canvas, with the rain map and without the sizes of the pipes.
+     * @param {HTMLCanvasElement} canvas the canvas; its size on the screen counts
+     */
+    drawOn(canvas) {
+      const { view, w, h, selection, layers } = this;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      Object.assign(this, { view: { ...view }, w: rect.width, h: rect.height, selection: null, layers: { ...layers, heatmap: true, labels: false } });
+      this.fit();
+      this.draw(canvas.getContext('2d'), rect.width, rect.height, dpr);
+      Object.assign(this, { view, w, h, selection, layers });
     }
 
     /**

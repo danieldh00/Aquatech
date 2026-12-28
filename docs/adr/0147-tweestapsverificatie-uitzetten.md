@@ -10,7 +10,7 @@
 
 ## Addendum 2026-12-28 (Melding: TAK-0531)
 - The own Fortify routes for two-step verification stay registered but are guarded (`GuardTwoFactorRoutes`): DELETE answers 404, and set-up, confirm, QR code and secret answer 409 `two_factor_already_on` once it is confirmed. So turning it off asks for a code.
-- Not covered yet: the routes for the recovery codes keep their own check. That needs a change of the set-up screen and is a follow-up.
+- Recovery codes (Melding: TAK-0551): the two Fortify routes also answer 409 once 2FA is confirmed, so a password alone neither shows nor renews them. New codes go through `POST /api/account/two-factor/recovery-codes`: the password and a code the app shows now. A recovery code is not accepted there, because one leaked code would then give ten new ones. The set-up screen reads the codes before the confirmation and shows them after it.
 
 ## Gevolg
 Mail en auditlog lopen via het Fortify-event `TwoFactorAuthenticationDisabled`, net als eerder.

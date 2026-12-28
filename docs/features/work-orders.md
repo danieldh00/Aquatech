@@ -29,3 +29,4 @@ Counted once (Melding: TAK-0528): Meerwerk hours are part of the booked day, so 
 
 Bewaking check `werkorder-dubbel-afgeboekt` (DoubleBookedStock, read-only, Melding: TAK-0185) names old work orders that Gereed booked off more than planned; book a Correctie on the article.
 A long description in Nacalculatie wraps, so the numbers stay in view (Melding: TAK-0429).
+Nothing lost or double (Melding: TAK-0534): invoice and Werkbon / PDF save what is typed first (the invoice waits while hours, Meerwerk or another part with its own button is still typed), and the warnings of the invoice show on the draft. A retry of a booking sends the same key; a booking that went well but could not be shown says so. "Opnieuw laden" after a conflict keeps the parts that were not saved. Leaving also asks about Nacalculatie, Meerwerk, the mail to the customer and a typed booking.

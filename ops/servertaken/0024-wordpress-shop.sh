@@ -1,0 +1,503 @@
+#!/usr/bin/env bash
+# Servertaak 0024 — the WordPress shop from a Duplicator backup in its own containers on the VPS (ADR 0181).
+# Doel:      own compose project `wpshop` (MariaDB, WordPress, nginx in front, own Cloudflare tunnel; ops/wpshop) in
+#            /opt/aquatech-wpshop. It shares nothing with a hub stack. The restore runs Duplicator's own installer on the command
+#            line in a container without internet, so installer.php is never reachable from outside. PHP version, address and
+#            database come from the backup itself.
+# Gebruik:   sudo ops/servertaken/0024-wordpress-shop.sh <option>        (or: aquatech-servertaken taak 0024 <option>)
+#              --installeren      folders, passwords, tunnel token and the nightly backup; starts the shop again after --stoppen
+#              --terugzetten      newest Duplicator backup from the folder `wpshop` in a home directory -> test copy: password
+#                                 in front, not indexed, no way out to the internet (no mail, payments or webhooks)
+#              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
+#              --back-up          database + files to back-ups/<stamp> (nightly 02:50, newest 3 stay)
+#              --back-up-terugzetten <stamp>   puts such a backup back
+#              --tunnel-token     (re)place the token of the tunnel
+#              --diagnose         containers, address, memory, backups, plugins that need attention; changes nothing
+#              --stoppen          stops the containers; the data stays
+# Vereist:   root, Docker with compose (0015), 1.2 GB free memory, disk: 8 GB + 4x the archive. The archive (.zip or .daf) and
+#            its installer.php from Duplicator 5.2.0 or newer (older installers have no command line).
+#            Asks on the terminal; without one: WPSHOP_URL=https://<host>, TUNNEL_TOKEN_FILE=<file>, YES=1.
+# Duur:      a few minutes, depending on the size of the shop.
+# Idempotent: yes. A restore builds the new shop next to the old one and switches only when it is complete; when the new
+#            one does not answer, the old one comes back.
+# Terugdraaien: --stoppen; to remove everything afterwards: `docker compose -p wpshop down -v`, the folder /opt/aquatech-wpshop
+#            and the units wpshop-back-up.*. The Hub is not involved.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=ops/servertaken/lib.sh
+source "$HERE/lib.sh"
+
+SHOP_DIR="${SHOP_DIR:-/opt/aquatech-wpshop}"
+SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
+HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
+MIN_MEM_MB="${MIN_MEM_MB:-1200}"
+ENV_FILE="$SHOP_DIR/.env"
+KEEP=3
+
+MODE_ARG="${1:-}"; EXTRA="${2:-}"
+case "$MODE_ARG $EXTRA" in
+  '--installeren ' | '--terugzetten ' | '--terugzetten --live' | '--back-up ' | '--tunnel-token ' | '--diagnose ' | '--stoppen ') ;;
+  '--back-up-terugzetten '[0-9]*) [[ "$EXTRA" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "ongeldige back-upnaam (zie --diagnose)" ;;
+  *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --diagnose of --stoppen" ;;
+esac
+[ "$(id -u)" = 0 ] || die "draai als root"
+require_cmd docker openssl flock tar gzip
+
+# ---------- helpers ----------
+# Official WordPress images (Apache + PHP) per PHP version; a version in between or newer gets the nearest one that exists.
+php_image() { # <version from the backup>
+  local tag digest
+  case "$1" in
+    5.* | 7.*) tag=7.4 digest=7e46cf3373751b6d62b7a0fc3a7d6686f641a34a2a0eb18947da5375c55fd009 ;;
+    8.0*) tag=8.0 digest=824689613b4e7b027d0d36f264a53a159d6c7adcf5250539e56efe2940651e19 ;;
+    8.1*) tag=8.1 digest=f73396626d2f1b89d4c556917c15f55cfcc6b5f80595205516e490f0f04015e4 ;;
+    8.2*) tag=8.2 digest=ba9655c8b17ef2ea9e17ba2bd54a7545739e6c5f2b33fb7d79ce4776daaec931 ;;
+    8.3*) tag=8.3 digest=02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8 ;;
+    8.4*) tag=8.4 digest=0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311 ;;
+    8.* | 9.*) tag=8.5 digest=3c32072a5633d6bb7ecaa3ed81f55c340c591523ea72622e53a1c8ab9b4f0f07 ;;
+    *) return 1 ;;
+  esac
+  printf 'mirror.gcr.io/library/wordpress:php%s-apache@sha256:%s' "$tag" "$digest"
+}
+
+set_env() { # <key> <value>
+  local tmp; tmp="$(mktemp "$SHOP_DIR/.env.XXXXXX")"
+  { grep -v "^$1=" "$ENV_FILE" 2>/dev/null || true; printf '%s=%s\n' "$1" "$2"; } >"$tmp"
+  chmod 600 "$tmp"; mv -f "$tmp" "$ENV_FILE"
+}
+
+dc() {
+  local files=(-f "$SHOP_DIR/stack/compose.yaml") profile=()
+  if [ "$(env_get MODE "$ENV_FILE")" = live ]; then files+=(-f "$SHOP_DIR/stack/compose.live.yaml"); fi
+  if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then profile=(--profile tunnel); fi
+  docker compose "${files[@]}" "${profile[@]}" --env-file "$ENV_FILE" "$@"
+}
+
+ask() { # <question> [secret]: the answer on stdout
+  local answer=""
+  printf '%s' "$1" >&2
+  if [ "${2:-}" = secret ]; then { read -rs answer </dev/tty; } 2>/dev/null || return 1; echo >&2
+  else { read -r answer </dev/tty; } 2>/dev/null || return 1; fi
+  printf '%s' "$answer"
+}
+confirm() { # <question> <word to type>
+  [ "${YES:-}" != 1 ] || return 0
+  [ "$(ask "$1 Typ $2: " || true)" = "$2" ] || die "niet bevestigd; niets gewijzigd"
+}
+
+db_sql() { dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)" exec mariadb -uroot --default-character-set=utf8mb4 --max-allowed-packet=128M "$@"' sh "$@"; }
+
+require_memory() {
+  local free
+  if [ -n "$(docker ps -q --filter label=com.docker.compose.project=wpshop 2>/dev/null)" ]; then return 0; fi
+  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+  [ "$free" -ge "$MIN_MEM_MB" ] || die "maar $free MB geheugen vrij, nodig is $MIN_MEM_MB MB: de shop zou de Hub in de weg zitten. Neem eerst een grotere VPS"
+}
+
+# The compose files and this script get their own copy, so moving the checkout of the hub never touches the shop.
+sync_files() {
+  local source_dir="$HERE/../wpshop"
+  if [ -d "$source_dir" ]; then
+    install -d -m 0755 "$SHOP_DIR/stack" "$SHOP_DIR/bin"
+    cp -R "$source_dir/." "$SHOP_DIR/stack/"
+    chmod -R u=rwX,go=rX "$SHOP_DIR/stack"
+    install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
+    install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
+  fi
+  [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
+}
+
+need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
+
+store_token() {
+  local file="$SHOP_DIR/secrets/tunnel_token" token
+  if [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then token="$(tr -d '[:space:]' <"$TUNNEL_TOKEN_FILE")"
+  else token="$(ask 'Token van de Cloudflare-tunnel voor de WordPress-shop (niet die van de Hub; Enter = later; je ziet niets tijdens het plakken): ' secret || true)"; fi
+  if [ -z "$token" ]; then log "geen token: de shop is nog niet van buiten bereikbaar (later: --tunnel-token)"; return 0; fi
+  # Cloudflare shows the token at the end of an install command; with the whole line pasted only the token counts.
+  if [[ "$token" =~ (eyJ[A-Za-z0-9+/=_-]{50,})$ ]]; then token="${BASH_REMATCH[1]}"; else token=""; fi
+  # A token is base64 of JSON with the id of the tunnel in "t".
+  grep -qs '"t":"' <<<"$(base64 -d <<<"$token" 2>/dev/null | tr -d '\0' || true)" \
+    || die "dat is geen geldig tunnel-token (het begint met eyJ); niets opgeslagen"
+  # A second connector on the tunnel of the Hub would get part of the Hub's visitors and answer them with an error.
+  if grep -qsF -- "$token" "$HUB_ROOT"/hub-*/secrets/tunnel_token; then
+    die "dit is het token van de Hub-tunnel; maak voor de shop een eigen tunnel"
+  fi
+  printf '%s' "$token" >"$file.nieuw"; chmod 0444 "$file.nieuw"; mv -f "$file.nieuw" "$file"
+  log "tunnel-token opgeslagen"
+}
+
+tunnel_connected() { # a wrong token does not stop the container, so look for the connection itself
+  local _
+  [ -s "$SHOP_DIR/secrets/tunnel_token" ] || return 0
+  for _ in $(seq 1 "${TUNNEL_TRIES:-15}"); do
+    if dc exec -T tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready >/dev/null 2>&1; then log "de tunnel is verbonden"; return 0; fi
+    sleep 2
+  done
+  dc logs --no-log-prefix --tail 5 tunnel 2>&1 | cut -c1-300 || true
+  log "LET OP: de tunnel krijgt geen verbinding met Cloudflare, dus de shop is van buiten niet bereikbaar. Zet het token opnieuw met: aquatech-servertaken taak 0024 --tunnel-token"
+}
+
+wait_db() {
+  local _
+  for _ in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' wpshop-db-1 2>/dev/null)" = healthy ] && return 0
+    sleep 2
+  done
+  die "de database start niet; kijk met: --diagnose"
+}
+
+# A front-page request the way a visitor makes it: through nginx, with the password on the test copy. Prints the HTTP status.
+request() { # [without password: -] [path]
+  local host auth=""
+  host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
+  if [ "${1:-}" != - ] && [ "$(env_get MODE "$ENV_FILE")" = test ]; then auth="user = \"test:$(cat "$SHOP_DIR/secrets/toegang")\""; fi
+  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
+}
+shop_answers() {
+  local _ code=""
+  for _ in $(seq 1 15); do
+    code="$(request)"
+    [[ "$code" =~ ^(200|30[1278])$ ]] && { log "de shop antwoordt ($code)"; return 0; }
+    # A backup of a shop in maintenance mode; the login page proves that WordPress and the database work.
+    if [ "$code" = 503 ] && [ "$(request '' /wp-login.php)" = 200 ]; then
+      log "LET OP: de shop draait, maar staat in onderhoudsmodus (503); zet die uit in WordPress zodra bezoekers erin mogen"; return 0
+    fi
+    sleep 2
+  done
+  log "de shop antwoordt niet goed (HTTP ${code:-geen})"; return 1
+}
+# The test copy must be closed on both sides; otherwise it does not stay up.
+check_closed() {
+  [ "$(env_get MODE "$ENV_FILE")" = test ] || return 0
+  if [ "$(request -)" != 401 ]; then dc stop wordpress wpshop-edge; die "de testkopie vraagt niet om een wachtwoord; gestopt"; fi
+  if dc exec -T wordpress curl -sS -m 5 -o /dev/null https://1.1.1.1 2>/dev/null; then
+    dc stop wordpress; die "de testkopie kan bij het internet en zou echte mail of betalingen kunnen versturen; gestopt"
+  fi
+  log "gecontroleerd: wachtwoord ervoor en geen uitgaand verkeer"
+}
+
+# ---------- switching to a new shop ----------
+# Expects the files in <shop>/nieuw and the tables in database $1. The previous shop stays until the new one answers.
+activate() { # <database> <image> <mode> <url>
+  local old_db old_site=0
+  RESTORING=0
+  old_db="$(env_get DB_NAME "$ENV_FILE")"
+  dc stop wordpress >/dev/null 2>&1 || true
+  rm -rf "$SHOP_DIR/vorig"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
+  if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
+  mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
+  set_env DB_NAME "$1"; set_env WP_IMAGE "$2"; set_env MODE "$3"; set_env SITE_URL "$4"
+  if ! { dc up -d --force-recreate wordpress wpshop-edge && dc up -d && shop_answers; }; then
+    # The PHP and Apache errors, not the visits.
+    dc logs --no-log-prefix --tail 200 wordpress 2>&1 | grep -v '" [1-5][0-9][0-9] ' | tail -n 20 | cut -c1-300 || true
+    if [ "$old_site" = 0 ]; then die "de nieuwe shop start niet goed; hij blijft staan om te onderzoeken (zie de regels hierboven)"; fi
+    dc stop wordpress >/dev/null 2>&1 || true
+    rm -rf "$SHOP_DIR/site"; mv "$SHOP_DIR/vorig" "$SHOP_DIR/site"
+    mv -f "$SHOP_DIR/.env.vorig" "$ENV_FILE"
+    dc up -d --force-recreate wordpress wpshop-edge
+    db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
+    die "de nieuwe shop start niet goed; de vorige shop draait weer"
+  fi
+  check_closed
+  rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/.env.vorig"
+  if [ -n "$old_db" ] && [ "$old_db" != "$1" ]; then db_sql -e "DROP DATABASE IF EXISTS \`$old_db\`"; fi
+}
+
+# A restore that stops halfway leaves nothing behind, and the shop that was there runs again.
+NEW_DB="" RESTORING=0
+undo_restore() {
+  [ "$RESTORING" = 1 ] || return 0
+  RESTORING=0
+  : >"$SHOP_DIR/secrets/installer.json"
+  rm -rf "$SHOP_DIR/nieuw" "$SHOP_DIR/uitpakken"
+  if [ -n "$NEW_DB" ]; then db_sql -e "DROP DATABASE IF EXISTS \`$NEW_DB\`" || true; fi
+  if [ -d "$SHOP_DIR/site" ]; then dc up -d wordpress || true; fi
+}
+
+new_database() { # sets NEW_DB
+  local name
+  name="wpshop_$(date -u +%Y%m%d%H%M%S)"
+  NEW_DB="$name"
+  db_sql -e "CREATE DATABASE \`$name\` CHARACTER SET utf8mb4; GRANT ALL PRIVILEGES ON \`$name\`.* TO 'wpshop'@'%';"
+}
+
+# ---------- actions ----------
+make_backup() {
+  local name out used free
+  name="$(env_get DB_NAME "$ENV_FILE")"
+  if [ -z "$name" ] || [ ! -d "$SHOP_DIR/site" ]; then log "nog geen shop: geen back-up nodig"; return 0; fi
+  used="$(du -s --block-size=1G "$SHOP_DIR/site" | cut -f1)"; free="$(disk_free_gb "$SHOP_DIR")"
+  [ "${free:-0}" -ge $((used + 8)) ] || die "te weinig schijfruimte voor een back-up (${free:-?} GB vrij)"
+  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"; out="$SHOP_DIR/back-ups/.bezig"
+  rm -rf "$out"; install -d -m 0700 "$out"
+  dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)" exec mariadb-dump -uroot --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --max-allowed-packet=128M "$1"' sh "$name" | gzip >"$out/database.sql.gz" \
+    || die "de databasedump is mislukt; geen back-up gemaakt"
+  # mariadb-dump writes this line last; without it the dump was cut off. The whole file is read, so gzip is checked too.
+  [[ "$(gzip -dc "$out/database.sql.gz" | tail -n 1)" == '-- Dump completed'* ]] || die "de databasedump is niet compleet; geen back-up gemaakt"
+  # 1 = a file changed while it was read, which is normal for a shop that is in use.
+  tar -czf "$out/site.tar.gz" -C "$SHOP_DIR" site || [ $? = 1 ] || die "het inpakken van de bestanden is mislukt"
+  grep -E '^(DB_NAME|WP_IMAGE|MODE|SITE_URL)=' "$ENV_FILE" >"$out/instellingen"
+  mv "$out" "$SHOP_DIR/back-ups/$STAMP"
+  log "back-up gemaakt: $STAMP ($(du -sh "$SHOP_DIR/back-ups/$STAMP" | cut -f1))"
+}
+prune_backups() {
+  local old
+  while read -r old; do rm -rf "${SHOP_DIR:?}/back-ups/$old"; log "oude back-up verwijderd: $old"; done \
+    < <(find "$SHOP_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -printf '%f\n' | sort -r | tail -n +$((KEEP + 1)))
+}
+
+restore_backup() { # <stamp>
+  local dir="$SHOP_DIR/back-ups/$1" config
+  [ -f "$dir/instellingen" ] || die "back-up $1 bestaat niet (zie --diagnose)"
+  # The backup decides whether this becomes a closed test copy or the open shop, whatever runs now.
+  if [ "$(env_get MODE "$dir/instellingen")" = live ]; then
+    confirm "Deze back-up is van de ECHTE shop op $(env_get SITE_URL "$dir/instellingen"): na het terugzetten is die open voor bezoekers, met echte mail en betalingen. Wijzigingen en bestellingen van na $1 verdwijnen uit de shop." live
+  elif [ "$(env_get MODE "$ENV_FILE")" = live ] && [ -d "$SHOP_DIR/site" ]; then
+    confirm "Hier draait de ECHTE shop. De testkopie van $1 vervangt hem en neemt hem offline." vervangen
+  else
+    confirm "De shop wordt vervangen door de testkopie van $1; wijzigingen en bestellingen van daarna verdwijnen uit de shop." ja
+  fi
+  require_disk "$SHOP_DIR"
+  dc up -d db; wait_db
+  make_backup
+  RESTORING=1; rm -rf "$SHOP_DIR/nieuw" "$SHOP_DIR/uitpakken"; install -d -m 0755 "$SHOP_DIR/uitpakken"
+  tar -xzf "$dir/site.tar.gz" -C "$SHOP_DIR/uitpakken"
+  mv "$SHOP_DIR/uitpakken/site" "$SHOP_DIR/nieuw"; rmdir "$SHOP_DIR/uitpakken"
+  new_database
+  gzip -dc "$dir/database.sql.gz" | db_sql "$NEW_DB"
+  config="$SHOP_DIR/nieuw/wp-config.php"
+  sed -i "s/$(env_get DB_NAME "$dir/instellingen")/$NEW_DB/" "$config"
+  grep -q "$NEW_DB" "$config" || die "wp-config.php wijst niet naar de nieuwe database; de huidige shop is niet gewijzigd"
+  activate "$NEW_DB" "$(env_get WP_IMAGE "$dir/instellingen")" "$(env_get MODE "$dir/instellingen")" "$(env_get SITE_URL "$dir/instellingen")"
+  tunnel_connected
+  log "back-up $1 staat terug"
+}
+
+find_archive() { # newest archive in the upload folders, else the one of the last restore
+  # shellcheck disable=SC2086 # HOME_DIRS is a list of patterns
+  { find $HOME_DIRS -maxdepth 1 -type f \( -name '*_archive.zip' -o -name '*_archive.daf' \) -printf '%T@ %p\n' 2>/dev/null || true; } | sort -rn | head -n1 | cut -d' ' -f2-
+}
+
+# Some shops print a few characters (a BOM of a theme or plugin) in front of every download through WordPress. The file then
+# starts with them and misses as many at the end, where only the end marker of Duplicator stands. Anything worse stays as it is.
+repair_installer() { # <file>
+  local start last marker='/* DUPLICATOR_INSTALLER_EOF */'
+  start="$(LC_ALL=C grep -abo -m1 '<?php' "$1" | head -n1 | cut -d: -f1 || true)"
+  if [ "${start:-0}" -gt 0 ] && [ "$start" -lt 100 ]; then
+    tail -c "+$((start + 1))" "$1" >"$1.heel"; cat "$1.heel" >"$1"; rm -f "$1.heel"
+    log "installer.php: $start tekens vóór het begin verwijderd"
+  fi
+  # Only a beginning of the marker itself; any other comment there means that code is missing.
+  last="$(tail -n 1 "$1" | tr -d '\0')"
+  if [ "${#last}" -ge 4 ] && [ "$last" != "$marker" ] && [[ "$marker" == "$last"* ]]; then
+    sed -i "\$s|.*|$marker|" "$1"
+    log "installer.php: het afgekapte einde hersteld"
+  fi
+}
+
+restore_archive() { # [--live]
+  local archive installer base dir work raw info php image url mode=test size
+  if [ "${1:-}" = --live ]; then mode=live; fi
+  archive="$(find_archive)"
+  [ -n "$archive" ] || archive="$(find "$SHOP_DIR/archief" -maxdepth 1 -name '*_archive.*' 2>/dev/null | head -n1)"
+  [ -n "$archive" ] || die "geen Duplicator-back-up gevonden; zet het archief (.zip of .daf) en installer.php in de map wpshop in je thuismap"
+  dir="$(dirname "$archive")"; base="$(basename "$archive")"
+  # The installer that belongs to it: same name, or the plain name the download can have.
+  for installer in "$dir/${base%_archive.*}_installer.php" "$dir/${base%_archive.*}_installer.php.bak" "$dir/installer.php" ''; do
+    [ -z "$installer" ] || [ ! -f "$installer" ] || break
+  done
+  [ -n "$installer" ] || die "installer.php ontbreekt naast $base"
+  log "back-up: $base ($(du -h "$archive" | cut -f1))"
+  require_memory
+  size="$(du -s --block-size=1G "$archive" | cut -f1)"
+  REQUIRE_DISK_MIN_GB=$((8 + 4 * size)) require_disk "$SHOP_DIR"
+
+  RESTORING=1; work="$SHOP_DIR/nieuw"; rm -rf "$work"; install -d -m 0755 -o 33 -g 33 "$work"
+  install -m 0644 -o 33 -g 33 "$installer" "$work/installer.php"
+  repair_installer "$work/installer.php"
+  dc up -d db; wait_db
+  # The installer in a container that only reaches the database. The archive is read as www-data, so the folder is opened by the mount.
+  chmod a+r "$archive"
+  run_installer() { # <image> [installer options]
+    docker run --rm -i --network wpshop_data --user 33:33 --cap-drop ALL --security-opt no-new-privileges:true --memory 512m --oom-score-adj 500 \
+      -v "$work:/var/www/html" -v "$archive:/archief/$base:ro" -v "$SHOP_DIR/secrets/installer.json:/run/installer.json:ro" -w /var/www/html \
+      "$1" php -d memory_limit=384M installer.php --params=/run/installer.json --archive-path="/archief/$base" "${@:2}"
+  }
+  printf '{}' >"$SHOP_DIR/secrets/installer.json"; chmod 0444 "$SHOP_DIR/secrets/installer.json"
+  # First pull, else the progress of the download ends up in the answer of the installer.
+  docker pull -q "$(php_image 8.3)" >/dev/null || die "ophalen van het PHP-image is mislukt; er is niets gewijzigd"
+  raw="$(run_installer "$(php_image 8.3)" --info --format=json </dev/null 2>&1 || true)"
+  # shellcheck disable=SC2016 # PHP code
+  info="$(docker run --rm -i --network none "$(php_image 8.3)" php -r '$b = json_decode(stream_get_contents(STDIN), true)["backup"] ?? null;
+    if (!$b) exit(1);
+    foreach (["php", "url", "database", "wordpress", "site", "database only", "no database"] as $k) echo str_replace(" ", "_", $k), "=", preg_replace("/[^\w.:\/ -]/", "", is_bool($b[$k]) ? ($b[$k] ? "ja" : "nee") : (string) $b[$k]), "\n";' <<<"$raw")" \
+    || { tail -n 5 <<<"$raw" | cut -c1-300 >&2; die "installer.php kan deze back-up niet lezen. Is hij volledig gedownload, hoort hij bij dit archief, is de back-up zonder wachtwoord gemaakt en is Duplicator 5.2.0 of nieuwer?"; }
+  printf '%s\n' "$info" | sed 's/^/    /'
+  get() { sed -n "s/^$1=//p" <<<"$info"; }
+  [ "$(get site)" = 'single site' ] || die "dit is een WordPress-netwerk (multisite); dat ondersteunt deze taak niet"
+  [ "$(get database_only)$(get no_database)" = neenee ] || die "de back-up is niet volledig: maak er een met alle bestanden en de database"
+  php="$(get php)"; image="$(php_image "$php")" || die "onbekende PHP-versie in de back-up: $php"
+
+  if [ "$mode" = live ]; then
+    url="$(get url)"; url="https://${url#*://}"
+    confirm "Dit wordt de ECHTE shop op $url: open voor bezoekers, met echte mail en betalingen. Is de back-up vers en staat de oude shop in onderhoud?" live
+  else
+    if [ "$(env_get MODE "$ENV_FILE")" = live ] && [ -d "$SHOP_DIR/site" ]; then
+      confirm "Hier draait de ECHTE shop. Een testkopie vervangt hem en neemt hem offline." vervangen
+    fi
+    url="${WPSHOP_URL:-$(env_get TEST_URL "$ENV_FILE")}"
+    [ -n "$url" ] || url="$(ask 'Testadres van de shop (https://<hostnaam>): ')" || die "geen terminal om het testadres te typen; geef WPSHOP_URL=https://<hostnaam> mee"
+    url="${url%/}"
+  fi
+  [[ "$url" =~ ^https://[a-z0-9.-]+\.[a-z]+(/[a-zA-Z0-9/_-]*)?$ ]] || die "ongeldig adres: $url"
+  if [ "$mode" = test ]; then
+    if [ "${url#https://}" = "$(get url | sed 's#^[a-z]*://##')" ]; then die "het testadres is het adres van de echte shop; kies een ander adres"; fi
+    set_env TEST_URL "$url"
+  fi
+
+  make_backup
+  log "PHP $php in de back-up; image ${image%@*}"
+  docker pull -q "$image" >/dev/null || die "ophalen van ${image%@*} mislukt"
+  dc stop wordpress >/dev/null 2>&1 || true
+  new_database
+  # The password goes through a file, never on a command line. 33 must be able to read it, so it only exists during the restore.
+  cat >"$SHOP_DIR/secrets/installer.json" <<JSON
+{"url_new": {"value": "$url"}, "dbaction": {"value": "empty"}, "dbhost": {"value": "db"}, "dbname": {"value": "$NEW_DB"},
+ "dbuser": {"value": "wpshop"}, "dbpass": {"value": "$(cat "$SHOP_DIR/secrets/db_password")"}, "db_remove_definer": {"value": true}}
+JSON
+  log "bestanden en database terugzetten"
+  # --accept-warnings: the closing test of the installer opens the new address, which does not answer yet at that moment.
+  run_installer "$image" --yes --accept-warnings </dev/null || die "het terugzetten is mislukt (zie hierboven); de vorige shop is niet gewijzigd"
+  : >"$SHOP_DIR/secrets/installer.json"
+  grep -q "$NEW_DB" "$work/wp-config.php" || die "wp-config.php wijst niet naar de nieuwe database"
+  # What the installer leaves behind holds passwords and paths; its log is kept out of the web folder.
+  find "$work/wp-content" -maxdepth 4 -name 'dup-installer-log__*' -exec cp -f {} "$SHOP_DIR/installatie.log" \; ; chmod 600 "$SHOP_DIR/installatie.log" 2>/dev/null || true
+  rm -rf "$work"/dup-installer* "$work"/installer.php "$work"/installer-backup.php "$work/wp-content/duplicator-backups/installer"
+  chmod 0640 "$work/wp-config.php"
+  activate "$NEW_DB" "$image" "$mode" "$url"
+
+  if [ "$dir" != "$SHOP_DIR/archief" ]; then
+    # Customer data does not stay in a home directory. The newest one is kept, to restore again without uploading.
+    rm -f "$SHOP_DIR"/archief/*; mv "$archive" "$installer" "$SHOP_DIR/archief/"; chmod 0600 "$SHOP_DIR"/archief/*
+    log "de back-up is verplaatst naar $SHOP_DIR/archief"
+  fi
+  tunnel_connected
+  attention
+  log "klaar: $url"
+  if [ "$mode" = test ]; then log "inloggen op de testkopie: gebruiker test, wachtwoord $(cat "$SHOP_DIR/secrets/toegang"); daarna je gewone WordPress-account"; fi
+}
+
+# Many VPS providers block outgoing mail ports. Tested from outside the shop's networks, so it also works for a test copy.
+mail_reachable() {
+  local mailer host port
+  [ -d "$SHOP_DIR/site/wp-content/plugins/wp-mail-smtp" ] || return 0
+  # shellcheck disable=SC2016 # PHP code
+  read -r mailer host port < <(dc exec -T wordpress php -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php";
+    if (!class_exists("WPMailSMTP\\Options")) { fwrite(STDERR, "\nMAILER uit\n"); exit; }
+    $o = WPMailSMTP\Options::init(); fwrite(STDERR, "\nMAILER " . ($o->get("mail", "mailer") ?: "mail") . " " . $o->get("smtp", "host") . " " . $o->get("smtp", "port") . "\n");' 2>&1 >/dev/null | sed -n 's/^MAILER //p') || true
+  case "${mailer:-}" in
+    '') log "LET OP: de instellingen van WP Mail SMTP zijn niet te lezen; verstuur zelf een testmail" ;;
+    uit) log "LET OP: de plugin WP Mail SMTP staat uit, dus de shop kan geen mail versturen" ;;
+    mail) log "LET OP: WP Mail SMTP staat op de standaardmailer van PHP en die werkt hier niet; kies een andere mailer vóór de shop live gaat" ;;
+    smtp)
+      if ! [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$port" =~ ^[0-9]+$ ]]; then log "LET OP: in WP Mail SMTP ontbreekt de mailserver of de poort"
+      elif docker run --rm "$(env_get WP_IMAGE "$ENV_FILE")" php -r 'exit(@fsockopen($argv[1], (int) $argv[2], $n, $e, 8) ? 0 : 1);' "$host" "$port" >/dev/null 2>&1; then
+        log "de mailserver $host:$port is bereikbaar; of het wachtwoord klopt, blijkt pas uit een testmail"
+      else log "LET OP: de mailserver $host:$port is vanaf deze server niet bereikbaar, dus de shop kan geen mail versturen. Regel dat vóór de DNS omgaat (docs/vps-wordpress-shop.md)"; fi ;;
+    *) log "WP Mail SMTP verstuurt via $mailer (over HTTPS); controleer het met een testmail" ;;
+  esac
+}
+
+# Things that work on the old server and not here by themselves.
+attention() {
+  local plugins="$SHOP_DIR/site/wp-content/plugins" hits
+  [ -d "$plugins" ] || return 0
+  hits="$(grep -rlE --include='*.php' 'new \\?SoapClient' "$plugins" 2>/dev/null | sed "s#^$plugins/##; s#/.*##" | sort -u | paste -sd' ' || true)"
+  [ -z "$hits" ] || log "LET OP: deze plugins gebruiken SOAP en dat zit niet in deze PHP: $hits"
+  hits="$(grep -rlF --include='*.php' 'ionCube Loader' "$plugins" 2>/dev/null | sed "s#^$plugins/##; s#/.*##" | sort -u | paste -sd' ' || true)"
+  [ -z "$hits" ] || log "LET OP: deze plugins zijn versleuteld met ionCube en starten hier niet: $hits"
+  [ ! -f "$SHOP_DIR/site/wp-content/object-cache.php" ] || log "LET OP: object-cache.php verwacht een cacheserver (Redis of Memcached) die hier niet draait"
+  if [ -z "$(find "$plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -iE 'smtp|mailer|mailgun|sendgrid|postmark|brevo|microsoft|office365' || true)" ]; then
+    log "LET OP: geen mailplugin gevonden. De container kan zelf geen mail versturen; regel dat vóór de shop live gaat"
+  fi
+  mail_reachable
+  # Text before the first header breaks redirects, cookies and downloads. PHP knows which line printed it.
+  hits="$(dc exec -T wordpress php -d output_buffering=0 -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php"; if (headers_sent($file, $line)) fwrite(STDERR, "TEKST-VOORAF $file:$line\n");' 2>&1 >/dev/null | sed -n 's#^TEKST-VOORAF /var/www/html/##p' || true)"
+  [ -z "$hits" ] || log "LET OP: dit bestand stuurt al tekst mee vóór de pagina begint (vaak een lege regel vóór <?php of na ?>): $hits"
+  [ "$(request '' /wp-admin/)" != 200 ] || log "LET OP: /wp-admin/ stuurt niet door naar het inlogscherm; het beheerdeel blijft dan wit"
+}
+
+# Part of the fixed command, where a failing task holds up every later one. So without a shop this only prepares: no memory
+# check and no restore.
+install_all() {
+  if [ -d "$SHOP_DIR/site" ]; then require_memory; fi
+  install -d -m 0755 "$SHOP_DIR"; install -d -m 0700 "$SHOP_DIR/secrets" "$SHOP_DIR/back-ups" "$SHOP_DIR/archief"
+  sync_files
+  local secret
+  for secret in db_root_password db_password toegang; do
+    [ -s "$SHOP_DIR/secrets/$secret" ] || { openssl rand -hex 16 >"$SHOP_DIR/secrets/$secret"; log "wachtwoord $secret aangemaakt"; }
+  done
+  chmod 0444 "$SHOP_DIR/secrets/db_root_password" "$SHOP_DIR/secrets/db_password"; chmod 0400 "$SHOP_DIR/secrets/toegang"
+  if [ ! -s "$SHOP_DIR/secrets/htpasswd" ]; then
+    printf 'test:%s\n' "$(openssl passwd -6 -stdin <"$SHOP_DIR/secrets/toegang")" >"$SHOP_DIR/secrets/htpasswd"; chmod 0444 "$SHOP_DIR/secrets/htpasswd"
+  fi
+  if [ ! -f "$ENV_FILE" ]; then
+    set_env SHOP_DIR "$SHOP_DIR"; set_env MODE test; set_env WP_IMAGE "$(php_image 8.3)"
+  fi
+  [ -e "$SHOP_DIR/secrets/tunnel_token" ] || { : >"$SHOP_DIR/secrets/tunnel_token"; chmod 0444 "$SHOP_DIR/secrets/tunnel_token"; }
+  [ -s "$SHOP_DIR/secrets/tunnel_token" ] || store_token
+  cat >"$SYSTEMD_DIR/wpshop-back-up.service" <<UNIT
+[Unit]
+Description=WordPress-shop: back-up van database en bestanden (servertaak 0024)
+After=docker.service
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/env bash $SHOP_DIR/bin/0024-wordpress-shop.sh --back-up
+UNIT
+  cat >"$SYSTEMD_DIR/wpshop-back-up.timer" <<'UNIT'
+[Unit]
+Description=WordPress-shop: elke nacht een back-up
+
+[Timer]
+OnCalendar=*-*-* 02:50:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
+  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed; tunnel_connected
+  elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
+  else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
+}
+
+diagnose() {
+  log "stand: $(env_get MODE "$ENV_FILE"), adres: $(env_get SITE_URL "$ENV_FILE"), image: $(env_get WP_IMAGE "$ENV_FILE" | cut -d@ -f1)"
+  dc ps -a || true
+  # shellcheck disable=SC2046 # a list of container ids
+  docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}  {{.CPUPerc}}' $(dc ps -q) 2>/dev/null || true
+  free -m 2>/dev/null || true
+  log "schijf: $(disk_free_gb "$SHOP_DIR") GB vrij; back-ups:"; du -sh "$SHOP_DIR"/back-ups/20* 2>/dev/null || echo "  geen"
+  if [ -d "$SHOP_DIR/site" ]; then log "antwoord van de shop: HTTP $(request)"; log "plugins: $(find "$SHOP_DIR/site/wp-content/plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"; attention; fi
+  dc logs --tail 15 wordpress 2>&1 || true
+  if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then dc logs --tail 10 tunnel 2>&1 || true; fi
+}
+
+if [ "$MODE_ARG" = --diagnose ]; then need_install; diagnose; exit 0; fi
+[ "$MODE_ARG" = --installeren ] || need_install
+install -d -m 0755 "$SHOP_DIR"
+trap undo_restore EXIT
+exec 9>"$SHOP_DIR/.lock"
+flock -n 9 || die "er loopt al een taak voor de shop; probeer het zo opnieuw"
+case "$MODE_ARG" in
+  --installeren) install_all ;;
+  --terugzetten) sync_files; restore_archive "$EXTRA" ;;
+  --back-up) make_backup; prune_backups ;;
+  --back-up-terugzetten) sync_files; restore_backup "$EXTRA" ;;
+  --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; tunnel_connected; fi ;;
+  --stoppen) dc --profile tunnel down; log "gestopt; de gegevens blijven staan. Weer starten: --installeren" ;;
+esac

@@ -14,7 +14,7 @@ import { formatHundredths, formatMinutes, KIND_LABELS, workOrderDate, type HourK
 import { useWorkOrderEditorContext } from './useWorkOrderEditor'
 
 /** Block Uren en materiaalverbruik of the work order: book, change and remove hours and used material. */
-const { bookHours, bookMaterial, bookTab, booking, bookingTyped, canPlan, canPrice, cancelHours, cancelMaterial, dropHours, dropMaterial, editHours, editMaterial, editingHours, editingMaterial, hourColumns, hoursForm, hoursPreview, kindOptions, loggedMinutes, materialColumns, materialForm, plannedHours, plannedOptions, plannedPick, stepOptions, stepTitle, whoOptions, workOrder } = useWorkOrderEditorContext()
+const { bookHours, bookMaterial, bookTab, booking, bookingNotice, bookingTyped, canPlan, canPrice, cancelHours, cancelMaterial, dropHours, dropMaterial, editHours, editMaterial, editingHours, editingMaterial, hourColumns, hoursForm, hoursPreview, kindOptions, loggedMinutes, materialColumns, materialForm, plannedHours, plannedOptions, plannedPick, stepOptions, stepTitle, whoOptions, workOrder } = useWorkOrderEditorContext()
 
 const summary = computed(() => {
   const lines = workOrder.value?.materials.length ?? 0
@@ -36,6 +36,12 @@ const summary = computed(() => {
       <p class="wo-lead">
         Boek per dag de gewerkte uren en het materiaal dat je hebt verbruikt of retour neemt.
       </p>
+      <UiAlert
+        v-if="bookingNotice"
+        tone="warning"
+      >
+        {{ bookingNotice }}
+      </UiAlert>
       <UiStats
         :items="[
           { value: formatMinutes(loggedMinutes), label: `uur geboekt van ${plannedHours} gepland` },

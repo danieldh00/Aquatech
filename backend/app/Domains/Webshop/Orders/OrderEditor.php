@@ -228,7 +228,7 @@ final class OrderEditor
                 throw new OrderRefused(409, 'on_account_not_allowed');
             }
 
-            $changeId = (string) Str::uuid();
+            $changeId = (string) Str::uuid7();
             $now = now();
             $rows = [];
             foreach ($newLines as $line) {

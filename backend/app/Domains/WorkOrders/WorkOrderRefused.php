@@ -57,6 +57,7 @@ final class WorkOrderRefused extends RuntimeException
         'mail_not_configured' => [409, 'Er is geen mailserver ingesteld (Beheer > Koppelingen > Microsoft 365).'],
         'invalid_answer' => [422, 'Ongeldige invoer.'],
         'closed' => [409, 'Deze afspraak kan niet meer worden gewijzigd.'],
+        'moment_changed' => [409, 'De afspraak is intussen gewijzigd. Controleer het nieuwe moment en geef dan uw antwoord.'],
         'past' => [409, 'Deze afspraak ligt in het verleden.'],
         'answered' => [409, 'U heeft al gereageerd op deze afspraak.'],
         'link_unavailable' => [404, 'Deze afspraak is niet (meer) beschikbaar. Neem contact op met de afzender.'],

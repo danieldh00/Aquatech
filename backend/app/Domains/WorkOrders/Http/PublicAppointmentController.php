@@ -39,7 +39,7 @@ final class PublicAppointmentController
         $answer = $request->string('answer')->toString();
         $saved = $this->appointments->respond($workOrder, $answer, $request->string('name')->toString(), $request->string('reason')->toString(), [
             'via' => 'link', 'ip' => (string) $request->ip(), 'user_agent' => (string) $request->userAgent(),
-        ]);
+        ], $request->shown());
         $audit->record($answer === Appointments::CONFIRMED ? 'afspraak_bevestigd' : 'afspraak_ander_moment', null, ['work_order' => $saved->id, 'number' => $saved->number, 'via' => 'link']);
         $mailer->notifyAnswered($saved);
 

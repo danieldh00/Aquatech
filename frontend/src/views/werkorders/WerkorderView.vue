@@ -49,9 +49,9 @@ const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNaca
 
 /** One work order (ADR 0080); the state lives in useWorkOrderEditor, the big blocks are their own components. */
 const guard = provideUnsavedGuard()
-const editor = useWorkOrderEditor()
+const editor = useWorkOrderEditor(guard.dirtyLabels)
 provide(WORK_ORDER_EDITOR, editor)
-const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, extrasWaiting, form, headColumns, invoicing, isChangedPart, isNew, isWrongPart, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openParts, openPlanner, planWarnings, printWorkOrder, queued, reZones, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
+const { acting, askNumber, canCost, canInvoice, canWipe, confirmDelete, confirmMaterials, confirmWipe, costingFinalized, describe, discard, exportExcel, extrasChanged, extrasVersion, extrasWaiting, form, headColumns, invoicing, isChangedPart, isNew, isWrongPart, loadError, loading, makeInvoice, menuOpen, offlineSince, offlineText, openParts, openPlanner, planWarnings, printWorkOrder, queued, reZones, reloads, reportForm, router, save, saved, saving, statusOptions, typedNumber, workOrder, zoneColumns } = editor
 
 /** Where a new work order comes from; only an empty one has a form to fill in. */
 const source = ref<'quotes' | 'orders' | 'empty'>(can('offertes.inzien') ? 'quotes' : can('verkooporders.inzien') ? 'orders' : 'empty')
@@ -321,6 +321,7 @@ const invoiceSummary = computed(() => ((workOrder.value?.invoices ?? []).map((in
           <WorkOrderExtrasCard
             v-if="offlineSince === null"
             :work-order="workOrder"
+            :reloads="reloads"
             @changed="extrasChanged"
             @judge="extrasWaiting = $event"
           />

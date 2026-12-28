@@ -7,11 +7,14 @@ import {
   addMaterial,
   fetchPhotos,
   fetchWorkOrder,
+  HOUR_KINDS,
+  KIND_LABELS,
   photoUrl,
   postSummary,
   PHOTO_KINDS,
   updateWorkOrder,
   uploadPhoto,
+  type HourKind,
   type PhotoKind,
   type PlannedMaterial,
   type WorkOrder,
@@ -25,6 +28,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { hoursLabel, jobTime, preparedLine } from '@/views/werkorders/job-time'
 import WorkOrderExtrasCard from '@/views/werkorders/WorkOrderExtrasCard.vue'
 import { can, moduleOn } from '@/session'
@@ -59,7 +63,7 @@ const closed = computed(() => order.value === null || order.value.locked || orde
 const keys = attemptKeys()
 
 /** The report as the server had it: what the user typed since stays when the work order is read again. */
-let loadedReport = { notes: '', signedBy: '' }
+const loadedReport = ref({ notes: '', signedBy: '' })
 
 async function load(): Promise<void> {
   const id = props.id
@@ -70,9 +74,9 @@ async function load(): Promise<void> {
     order.value = found
     photos.value = list?.data ?? []
     const fresh = { notes: found.data.report.notes, signedBy: found.data.report.signed_by }
-    if (report.value.notes === loadedReport.notes) report.value.notes = fresh.notes
-    if (report.value.signedBy === loadedReport.signedBy) report.value.signedBy = fresh.signedBy
-    loadedReport = fresh
+    if (report.value.notes === loadedReport.value.notes) report.value.notes = fresh.notes
+    if (report.value.signedBy === loadedReport.value.signedBy) report.value.signedBy = fresh.signedBy
+    loadedReport.value = fresh
     failure.value = ''
   } catch (error) {
     if (id !== props.id) return
@@ -124,18 +128,24 @@ async function toggleStep(stepId: string): Promise<void> {
 }
 
 // Hours of today (or another day).
-const hours = ref({ date: todayIso(), start: '', end: '', pause: '0' })
+/** The empty booking of hours on this day. */
+function emptyHours(date: string): { date: string; start: string; end: string; pause: string; kind: HourKind } {
+  return { date, start: '', end: '', pause: '0', kind: 'werk' }
+}
+
+const hourKinds = HOUR_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))
+const hours = ref(emptyHours(todayIso()))
 const savingHours = ref(false)
 async function bookHours(): Promise<void> {
   const pause = inputToInt(hours.value.pause)
   if (pause === undefined) return
   savingHours.value = true
-  const booking = { work_date: hours.value.date, start_time: hours.value.start || null, end_time: hours.value.end || null, break_minutes: pause ?? 0, kind: 'werk' as const }
+  const booking = { work_date: hours.value.date, start_time: hours.value.start || null, end_time: hours.value.end || null, break_minutes: pause ?? 0, kind: hours.value.kind }
   const attempt = [props.id, booking]
   try {
     await addHours(props.id, { ...booking, client_id: keys.of(attempt) })
     keys.done(attempt)
-    hours.value = { date: hours.value.date, start: '', end: '', pause: '0' }
+    hours.value = emptyHours(hours.value.date)
     notice.value = 'Uren geboekt.'
     await load()
   } catch (error) {
@@ -150,7 +160,8 @@ function minutesLabel(minutes: number): string {
 }
 
 // Material: from the planned list with one tap, or a free line.
-const material = ref({ description: '', quantity: '1', unit: 'st' })
+const emptyMaterial = { description: '', quantity: '1', unit: 'st' }
+const material = ref({ ...emptyMaterial })
 const savingMaterial = ref(false)
 
 /** Books a line of material; false when that failed. */
@@ -179,7 +190,7 @@ async function addFreeMaterial(): Promise<void> {
     return
   }
   const booked = await useMaterial({ description: material.value.description.trim(), unit: material.value.unit.trim() || 'st', quantity_hundredths: quantity })
-  if (booked) material.value = { description: '', quantity: '1', unit: 'st' }
+  if (booked) material.value = { ...emptyMaterial }
 }
 
 // Photos.
@@ -263,6 +274,14 @@ async function close(): Promise<void> {
   closing.value = false
 }
 
+// Typed but not booked or closed: leaving the screen asks first (Melding: TAK-0534). A closed work order has no forms left.
+const typedParts: [string, () => boolean][] = [
+  ['Uren', () => JSON.stringify(hours.value) !== JSON.stringify(emptyHours(hours.value.date))],
+  ['Materiaal', () => JSON.stringify(material.value) !== JSON.stringify(emptyMaterial)],
+  ['Afmelden', () => signed.value || report.value.notes !== loadedReport.value.notes || report.value.signedBy !== loadedReport.value.signedBy],
+]
+for (const [label, typed] of typedParts) useDirtyBlock(label, () => !closed.value && typed()).markClean()
+
 usePwaActions(() => {
   const actions = []
   if (phone.value !== '') actions.push({ label: 'Bellen', run: () => { window.location.href = `tel:${phone.value}` } })
@@ -280,7 +299,9 @@ watch(() => props.id, () => {
   order.value = null
   photos.value = []
   report.value = { notes: '', signedBy: '' }
-  loadedReport = { notes: '', signedBy: '' }
+  loadedReport.value = { notes: '', signedBy: '' }
+  hours.value = emptyHours(todayIso())
+  material.value = { ...emptyMaterial }
   failure.value = ''
   notice.value = ''
   signed.value = false
@@ -481,7 +502,7 @@ watch(() => props.id, () => {
                 v-for="line in order.hours"
                 :key="line.id"
               >
-                <span>{{ line.user_name }} · {{ dayLabel(line.work_date) }}</span>
+                <span>{{ line.user_name }} · {{ dayLabel(line.work_date) }}<template v-if="line.kind !== 'werk'"> · {{ KIND_LABELS[line.kind as HourKind] ?? line.kind }}</template></span>
                 <strong>{{ minutesLabel(line.minutes) }}</strong>
               </li>
             </ul>
@@ -498,6 +519,16 @@ watch(() => props.id, () => {
                   v-bind="field"
                   v-model="hours.date"
                   type="date"
+                />
+              </UiField>
+              <UiField
+                v-slot="field"
+                label="Soort uren"
+              >
+                <UiSelect
+                  v-bind="field"
+                  v-model="hours.kind"
+                  :options="hourKinds"
                 />
               </UiField>
               <div class="pwa-row2">

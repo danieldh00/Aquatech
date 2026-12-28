@@ -1,0 +1,116 @@
+# The WordPress shop from a Duplicator backup, next to the Hub on the VPS (ADR 0181). Own compose project `wpshop`: it shares
+# no network, volume or container with a hub stack, so nothing here can stop or slow down the Hub beyond its limits.
+# Run by ops/servertaken/0024-wordpress-shop.sh, which copies this folder to <shop>/stack; never by hand from a chat.
+# No host ports: the only way in is this stack's own tunnel, to http://wpshop-edge:8080.
+name: wpshop
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  # When the server runs out of memory the kernel stops these containers before anything of the Hub.
+  oom_score_adj: 500
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+
+services:
+  db:
+    <<: *defaults
+    # MariaDB 11.4 (LTS) also reads dumps of MySQL 8 (it knows the utf8mb4_0900 collations).
+    image: mirror.gcr.io/library/mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+    # The entrypoint starts as root to chown the data directory and then drops to the mysql user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MARIADB_DATABASE: wpshop
+      MARIADB_USER: wpshop
+      MARIADB_PASSWORD_FILE: /run/secrets/db_password
+      TZ: Europe/Amsterdam
+    # The defaults (150 connections, performance schema) are for a bigger server than the share this stack gets.
+    command:
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=30
+      - --max-allowed-packet=128M
+      - --performance-schema=OFF
+    secrets: [db_root_password, db_password]
+    volumes: ['db:/var/lib/mysql']
+    networks: [data]
+    mem_limit: 448m
+    memswap_limit: 576m
+    cpus: 1.0
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  wordpress:
+    <<: *defaults
+    # Only Apache + PHP come from the image, in the PHP version of the old server (0024); WordPress itself is in the backup.
+    image: ${WP_IMAGE:?WP_IMAGE ontbreekt}
+    # Not root: the files belong to www-data (33), and Docker lets every user bind port 80 inside a container.
+    user: '33:33'
+    read_only: true
+    tmpfs: ['/tmp', '/var/run/apache2:uid=33,gid=33']
+    environment: { TZ: Europe/Amsterdam }
+    volumes:
+      - ${SHOP_DIR:?SHOP_DIR ontbreekt}/site:/var/www/html
+      - ./wordpress/apache.conf:/etc/apache2/conf-enabled/zz-wpshop.conf:ro
+      - ./wordpress/mpm.conf:/etc/apache2/mods-enabled/mpm_prefork.conf:ro
+      - ./wordpress/php.ini:/usr/local/etc/php/conf.d/zz-wpshop.ini:ro
+    networks: [data, front]
+    mem_limit: 640m
+    memswap_limit: 768m
+    cpus: 1.0
+    depends_on:
+      db: { condition: service_healthy }
+
+  # In front of WordPress: password and noindex on the test copy, and never a backup, log or uploaded script to the outside.
+  wpshop-edge:
+    <<: *defaults
+    image: mirror.gcr.io/library/nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: '101:101'
+    entrypoint: ['nginx', '-c', '/etc/edge/nginx.conf', '-g', 'daemon off;']
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./edge/nginx.conf:/etc/edge/nginx.conf:ro
+      - ./edge/toegang-${MODE:?MODE ontbreekt}.conf:/etc/edge/toegang.conf:ro
+    secrets: [htpasswd]
+    networks: [front, ingang]
+    mem_limit: 32m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/edge-healthz']
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  tunnel:
+    <<: *defaults
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:20241', 'run', '--token-file', '/run/secrets/tunnel_token']
+    read_only: true
+    secrets: [tunnel_token]
+    networks: [ingang, egress]
+    mem_limit: 96m
+
+networks:
+  # Internal: no way out to the internet. WordPress is only on internal networks, so the copy cannot send mail, start a
+  # payment or call a webhook, whatever a plugin tries. compose.live.yaml adds the way out.
+  data: { internal: true }
+  front: { internal: true }
+  ingang: { internal: true }
+  egress: {}
+
+volumes:
+  db:
+
+secrets:
+  db_root_password: { file: '${SHOP_DIR}/secrets/db_root_password' }
+  db_password: { file: '${SHOP_DIR}/secrets/db_password' }
+  htpasswd: { file: '${SHOP_DIR}/secrets/htpasswd' }
+  tunnel_token: { file: '${SHOP_DIR}/secrets/tunnel_token' }

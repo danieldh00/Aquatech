@@ -166,6 +166,9 @@ async function start(): Promise<void> {
   const me = drawingWithoutAccount ? null : await loadMe()
   if (!drawingWithoutAccount && me === null) return
   if (drawingWithoutAccount) document.body.classList.add('anon')
+  // A visitor on a phone gets the steps in front of the drawing screen (Melding: TAK-0550).
+  const steps = drawingWithoutAccount && window.matchMedia('(max-width: 760px)').matches
+  if (steps) document.body.classList.add('guest-steps')
   const corpus = loadCorpusFlag(me)
   window.AquatechEnv = { storageSuffix: () => '' }
   window.AquatechCaptcha = { token: captchaToken }
@@ -181,6 +184,13 @@ async function start(): Promise<void> {
   }
   watchBackgrounds()
   for (const install of INSTALLERS) install(window)
+  if (!steps) return
+  try {
+    (await import('./guest')).mountGuestPlanner()
+  } catch {
+    // The steps did not load: the drawing screen itself still works.
+    document.body.classList.remove('guest-steps')
+  }
 }
 
 /** The planner cannot start (server busy with an update, no connection): say so, with a button to try again. */
