@@ -315,4 +315,17 @@ describe('typed input on a work order', () => {
     await flushPromises()
     expect(wrapper.vm.$route.name).toBe('workorders')
   })
+
+  it('reads the Meerwerk again only when it is needed, not after every save', async () => {
+    const server = workOrderServer()
+    const calls = serve(server.routes)
+    const wrapper = await mountView()
+    const reads = () => calls.filter((call) => call.path === `${one}/extras`).length
+    expect(reads()).toBe(1)
+    await instructions(wrapper).setValue('Hek op slot')
+    await wrapper.get('.wo-save button').trigger('click')
+    await flushPromises()
+    expect(server.state.order.instructions).toBe('Hek op slot')
+    expect(reads()).toBe(1)
+  })
 })

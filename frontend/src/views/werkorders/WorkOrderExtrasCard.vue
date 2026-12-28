@@ -105,7 +105,7 @@ watch(() => props.workOrder.id, () => {
   void load()
 }, { immediate: true })
 // A final nacalculatie closes the block; "Opnieuw laden" shows what colleagues did.
-watch(() => [props.workOrder.costing_final, props.reloads], () => void load())
+watch([() => props.workOrder.costing_final, () => props.reloads], () => void load())
 
 let queue: Promise<unknown> = Promise.resolve()
 
