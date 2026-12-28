@@ -14,7 +14,6 @@
 
 **Not done**
 - The area in the list of plans is still the whole lawn, without obstacles taken off.
-- The sales order card does not show `mail_error` of a transport order yet; that file is in another open PR.
 
 **Work for the owner**
 - Run the fixed command on the Proxmox host (task 044) and on the VPS (task 010). The first update after it still takes two minutes, later ones do not.
