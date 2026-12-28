@@ -116,6 +116,46 @@ test.describe('on a phone', () => {
     await expect(page.locator('.guest-price')).toBeVisible()
   })
 
+  test('own changes in the drawing survive every next calculation, and are never replaced without a question', async ({ page }) => {
+    await openAsGuest(page)
+    await button(page, 'Verder').tap()
+    await button(page, 'Verder').tap()
+    await page.getByLabel('Seconden').fill('18')
+    await button(page, 'Bekijk mijn plan').tap()
+    const heads = page.locator('.guest-rows > div').filter({ hasText: 'Sproeiers' }).locator('dd')
+    await expect(heads).toHaveText('4')
+    await button(page, 'Zelf aanpassen').tap()
+    await page.evaluate(() => {
+      const { App } = window as unknown as { App: { checkpoint: () => void; commit: () => void; state: { sprinklers: object[] } } }
+      App.checkpoint()
+      App.state.sprinklers.pop()
+      App.commit()
+    })
+    await page.locator('#btn-guest-back').tap()
+    await expect(heads).toHaveText('3')
+    for (let round = 0; round < 2; round += 1) {
+      await page.getByRole('button', { name: 'Terug', exact: true }).tap()
+      await button(page, 'Bekijk mijn plan').tap()
+      await expect(heads).toHaveText('3')
+    }
+    await page.getByRole('button', { name: 'Terug', exact: true }).tap()
+    await page.getByRole('button', { name: 'Terug', exact: true }).tap()
+    await button(page, 'Verder').tap()
+    await expect(page.getByRole('heading', { name: 'Opnieuw beginnen?' })).toBeVisible()
+  })
+
+  test('a drawing that is not finished has the buttons for a visitor after opening the page again', async ({ page }) => {
+    await openAsGuest(page)
+    await page.getByText('Zelf tekenen').tap()
+    await button(page, 'Verder').tap()
+    await button(page, 'Hoeken aantikken').tap()
+    await tapCorners(page)
+    await button(page, '✓ Vorm sluiten').tap()
+    await expect(button(page, 'Klaar met tekenen, maak mijn plan')).toBeVisible()
+    await page.reload()
+    await expect(button(page, 'Klaar met tekenen, maak mijn plan')).toBeVisible()
+  })
+
   test('a colleague draws on a phone: every button in view, and the panel is back after a shape', async ({ page }) => {
     await mockApi(page)
     await page.route('**/api/plans', (route) => route.fulfill({ json: { items: [], truncated: false } }))

@@ -29,6 +29,8 @@ const root = useTemplateRef<HTMLElement>('root')
 let fromSizes = false
 /** The plan as the steps made it; differs once the visitor changed something in the drawing. */
 let made = ''
+/** Did the visitor draw or change this garden himself? Then it is never replaced without a question. */
+let own = false
 /** How many steps of this visit are in the history of the browser. */
 let depth = 0
 
@@ -76,7 +78,7 @@ function onHistory(event: PopStateEvent): void {
 
 /** Starting again throws away a plan the visitor worked on: ask first. */
 async function mayReplace(): Promise<boolean> {
-  return !hasAreas() || !changed() || askConfirm({
+  return !hasAreas() || (!own && !changed()) || askConfirm({
     title: 'Opnieuw beginnen?',
     text: 'Je maakt een nieuw plan. De tuin die je nu hebt, vervalt.',
     confirm: 'Opnieuw beginnen',
@@ -113,6 +115,7 @@ async function photo(file: File): Promise<void> {
   await app.publicCatalog
   await app.loadBackground(file, { concept: true })
   made = app.snapshot()
+  own = false
   if (!app.state.areas.some((area) => area.type === 'lawn')) {
     error.value = 'We herkennen geen gazon op deze afbeelding. Vul de maten in of teken je tuin zelf.'
     return
@@ -131,10 +134,15 @@ async function finish(): Promise<void> {
   const flow = tapFlow(form.value)
   if (flow === null) return
   const areas = fromSizes ? gardenAreas(form.value) : null
+  const edited = areas === null && changed()
+  const keepHeads = edited && app.state.sprinklers.length > 0
   await calculate(() => {
     if (areas) app.designGarden(areas, flow)
-    else app.setWater(flow, changed())
+    else app.setWater(flow, keepHeads)
   })
+  // Sprinklers that were kept stay the work of the visitor, also at the next calculation.
+  if (keepHeads) made = ''
+  own = areas === null && (own || edited)
   // A next look at the tap must not throw away what the visitor changes in the drawing.
   fromSizes = false
   go('plan')
@@ -155,6 +163,8 @@ onMounted(() => {
   window.addEventListener('popstate', onHistory)
   const first = hasAreas() ? (app.state.sprinklers.length > 0 ? 'plan' : 'tekenen') : 'begin'
   history.replaceState({ guestScreen: first, guestDepth: 0 }, '')
+  // The planner drew its panel before these steps were there: show it again with the buttons for a visitor.
+  if (first === 'tekenen') app.showStep(1)
   show(first)
 })
 onBeforeUnmount(() => { window.removeEventListener('popstate', onHistory) })
