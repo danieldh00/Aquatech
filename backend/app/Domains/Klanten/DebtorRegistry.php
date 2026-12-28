@@ -89,9 +89,10 @@ final class DebtorRegistry
             }
         }
 
-        // Two customers can share a name (or a mailbox): the debtor of another customer is never the one of this customer.
+        // Two customers can share a name (or a mailbox): the debtor of another customer is never the one of this customer. Without
+        // a customer card a name alone says too little: it never points at the debtor of a customer (Melding: TAK-0531).
         return $key === null ? null : $query()->where('match_key', $key)
-            ->when($customerId !== null, static fn ($match) => $match->whereNull('customer_id'))->orderBy('number')->first();
+            ->when($customerId !== null || str_starts_with($key, 'n:'), static fn ($match) => $match->whereNull('customer_id'))->orderBy('number')->first();
     }
 
     /**

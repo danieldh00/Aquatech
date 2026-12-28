@@ -35,7 +35,8 @@ final readonly class JobGoods
      * an earlier day of use.
      *
      * A job that was Gereed at that moment with only a plan had taken its material already: what is registered afterwards, on
-     * any day, tells how much that was; until then the plan does.
+     * any day, tells how much that was; until then the plan does. Only the time of registration decides that, not a day of use
+     * filled in afterwards.
      */
     public function takenAt(CarbonImmutable $moment): int
     {
@@ -43,11 +44,11 @@ final readonly class JobGoods
             return 0;
         }
         $day = $moment->setTimezone('Europe/Amsterdam')->toDateString();
-        $lines = array_filter($this->registered, static fn (array $line): bool => $line['used_on'] < $day || $line['at']->lessThanOrEqualTo($moment));
+        $known = array_filter($this->registered, static fn (array $line): bool => $line['at']->lessThanOrEqualTo($moment));
         $completed = $this->completedAt?->lessThanOrEqualTo($moment) === true;
-        if ($lines === [] && $completed) {
-            $lines = array_filter($this->registered, static fn (array $line): bool => $line['quantity'] > 0);
-        }
+        $lines = $completed && $known === []
+            ? array_filter($this->registered, static fn (array $line): bool => $line['quantity'] > 0)
+            : array_filter($this->registered, static fn (array $line): bool => $line['used_on'] < $day || $line['at']->lessThanOrEqualTo($moment));
         $taken = $lines !== []
             ? max(0, array_sum(array_column($lines, 'quantity')) - $this->delivered)
             : ($completed ? $this->planned : 0);

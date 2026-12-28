@@ -62,8 +62,9 @@ async function erase(): Promise<void> {
       @submit.prevent="erase"
     >
       <p>
-        Een gast die zonder klantkaart bestelde, vindt u hier op e-mailadres. Inzage geeft de bestellingen, leveringen
-        en facturen als Excel-bestand. Wissen anonimiseert ze; definitieve facturen blijven bewaard (bewaarplicht).
+        Een gast die zonder klantkaart bestelde of een tekening instuurde, vindt u hier op e-mailadres. Inzage geeft de
+        bestellingen, leveringen, tekeningen en facturen als Excel-bestand. Wissen anonimiseert ze; definitieve facturen
+        blijven bewaard (bewaarplicht).
       </p>
       <UiField
         v-slot="{ id, describedBy, invalid }"

@@ -1,12 +1,12 @@
-// Afrekenen in de eigen webshop: bij een andere verzendmethode, een ander land of
-// een btw-nummer meteen het overzicht en het totaal bijwerken (op de achtergrond),
-// zodat één klik op Bestelling plaatsen genoeg is. Zonder dit script werkt de
-// knop Totaal bijwerken (een gewone formulierverzending) nog steeds.
+// The checkout of the shop: with another shipping method, another country or a VAT
+// number the summary and the total are updated at once (in the background), so one
+// click on Bestelling plaatsen is enough. Without this script the button Totaal
+// bijwerken (an ordinary form post) still works.
 
 /**
- * Zet de tekst van een onderdeel van het overzicht, als dat onderdeel er is.
- * @param {string} selector Selector van het onderdeel.
- * @param {string} text De nieuwe tekst.
+ * Sets the text of a part of the summary, when that part is there.
+ * @param {string} selector Selector of the part.
+ * @param {string} text The new text.
  * @returns {void}
  */
 function setText(selector, text) {
@@ -15,17 +15,17 @@ function setText(selector, text) {
 }
 
 /**
- * De gekozen verzendmethode: het aangevinkte keuzerondje.
- * @param {HTMLFormElement} form Het afrekenformulier.
- * @returns {?HTMLInputElement} Het keuzerondje, of null als er geen methode te kiezen is.
+ * The chosen shipping method: the checked radio button.
+ * @param {HTMLFormElement} form The checkout form.
+ * @returns {?HTMLInputElement} The radio button, or null when there is no method to choose.
  */
 function chosenShipping(form) {
   return form.querySelector('input[name="shippingMethod"]:checked');
 }
 
 /**
- * Werkt het overzicht en het verwachte totaal bij voor de gekozen verzendmethode.
- * @param {HTMLInputElement} radio De gekozen verzendmethode (keuzerondje) met de berekende gegevens.
+ * Updates the summary and the expected total for the chosen shipping method.
+ * @param {HTMLInputElement} radio The chosen shipping method (radio button) with the calculated data.
  * @returns {void}
  */
 function showChosenShipping(radio) {
@@ -50,15 +50,15 @@ function showChosenShipping(radio) {
 }
 
 /**
- * Vraagt de server op de achtergrond het overzicht en de verzendopties opnieuw uit te rekenen voor het gekozen land,
- * de gekozen methode en het btw-nummer, en vervangt die onderdelen op de pagina. Eerder ingevulde velden blijven staan.
- * @param {HTMLFormElement} form Het afrekenformulier.
- * @returns {Promise<void>} Klaar als de pagina is bijgewerkt (ook als dat niet lukte: dan blijft de pagina zoals hij was).
+ * Asks the server in the background to work out the summary and the shipping options again for the chosen country,
+ * method and VAT number, and replaces those parts of the page. Fields that were filled in stay as they are.
+ * @param {HTMLFormElement} form The checkout form.
+ * @returns {Promise<void>} Done when the page is updated (also when that failed: then the page stays as it was).
  */
 async function refreshTotals(form) {
   const sequence = ++refreshSequence;
   const body = new URLSearchParams({ action: 'update' });
-  // Postcode van de aflevering erbij: de verzendklassen rekenen daarmee de toeslag Waddeneilanden (Melding: TAK-0080).
+  // With the postcode of the delivery: the shipping classes use it for the surcharge for the Wadden islands (Melding: TAK-0080).
   for (const name of ['country', 'vatNumber', 'guest', 'deliveryForm', 'postcode', 'deliveryPostcode']) {
     const field = form.querySelector(`[name="${name}"]`);
     if (field) body.set(name, field.value);
@@ -76,7 +76,7 @@ async function refreshTotals(form) {
     const newSummary = updated.querySelector('.checkout-summary');
     const newTotal = updated.querySelector('[data-expected-total]');
     if (!newOptions || !newSummary || !newTotal) return;
-    // Koos de klant intussen een andere verzendmethode, dan blijft die keuze staan (ook al kwam het antwoord voor de eerdere keuze).
+    // When the customer chose another shipping method meanwhile, that choice stays (although the answer was for the earlier one).
     const chosenNow = chosenShipping(form);
     const chosenValue = chosenNow ? chosenNow.value : '';
     form.querySelector('[data-shipping-options]').innerHTML = newOptions.innerHTML;
@@ -87,18 +87,18 @@ async function refreshTotals(form) {
       sameChoice.checked = true;
       showChosenShipping(sameChoice);
     } else {
-      // De eerdere keuze bestaat in dit land niet meer: de server koos een geldige methode vooraf; neem die over in het overzicht.
+      // The earlier choice does not exist in this country: the server chose a valid method; the summary follows it.
       const fallback = chosenShipping(form);
       if (fallback) showChosenShipping(fallback);
     }
   } catch (error) {
-    // Geen verbinding: de pagina blijft staan en bij het bestellen controleert de server het totaal alsnog.
+    // No connection: the page stays, and the server still checks the total when ordering.
   }
 }
 
 /**
- * Start een achtergrondberekening en onthoudt hem, zodat Bestelling plaatsen kan wachten tot het totaal klopt.
- * @param {HTMLFormElement} form Het afrekenformulier.
+ * Starts a calculation in the background and remembers it, so Bestelling plaatsen can wait until the total is right.
+ * @param {HTMLFormElement} form The checkout form.
  * @returns {void}
  */
 function scheduleRefresh(form) {
@@ -112,35 +112,48 @@ let pendingRefresh = null;
 document.documentElement.classList.add('js-on');
 const checkoutForm = document.querySelector('form[action="./"]');
 if (checkoutForm) {
-  // Geen knop meer nodig: alles werkt op de achtergrond.
+  // No button needed any more: everything works in the background.
   checkoutForm.querySelector('.update-totals').hidden = true;
   checkoutForm.addEventListener('change', (event) => {
     const field = event.target;
     if (field.name === 'shippingMethod') showChosenShipping(field);
     if (['country', 'vatNumber', 'postcode', 'deliveryPostcode', 'deliverySame'].includes(field.name)) scheduleRefresh(checkoutForm);
   });
-  // Wordt er besteld terwijl de berekening nog loopt, dan eerst afwachten zodat het getoonde totaal klopt.
+  // Ordering while the calculation still runs waits for it, so the total that is shown is right.
   checkoutForm.addEventListener('submit', (event) => {
     if (!pendingRefresh || event.submitter?.value === 'update') return;
     event.preventDefault();
     const submitter = event.submitter;
     pendingRefresh.then(() => checkoutForm.requestSubmit(submitter));
   });
+  const submitButtons = () => [...checkoutForm.elements].filter((element) => element.type === 'submit');
+  // One order for a double click: the buttons go off once the form is really on its way. That is known after this event (the captcha
+  // or a check can still stop it), and a button that is off during the event does not send its value.
+  checkoutForm.addEventListener('submit', (event) => {
+    setTimeout(() => {
+      if (event.defaultPrevented || event.submitter?.value === 'update') return;
+      for (const button of submitButtons()) button.disabled = true;
+    }, 0);
+  });
+  // Back on the page from the memory of the browser (back button): the form can be sent again.
+  window.addEventListener('pageshow', () => {
+    for (const button of submitButtons()) button.disabled = false;
+  });
 }
 
 /**
- * Koppelt postcode en huisnummer van één adresblok aan het opzoeken van straat en woonplaats (adres.js). Voor Nederland zijn straat
- * en woonplaats alleen-lezen (ze komen uit PDOK en de server controleert ze nog eens); voor andere landen vult de klant ze zelf in.
- * @param {HTMLElement} block Het adresblok (factuuradres of afleveradres) met postcode, straat, woonplaats en het vinkje voor een adres dat niet gevonden wordt.
- * @param {HTMLFormElement} form Het afrekenformulier.
- * @param {{ prefix: string, countryOf: Function, isUsed: Function }} options `prefix` is het voorvoegsel van de veldnamen ('' of 'delivery'); `countryOf` geeft het land van dit adres; `isUsed` zegt of dit adres nu meetelt (het afleveradres telt niet mee als het gelijk is aan het factuuradres).
- * @returns {{ validate: Function, refresh: Function }|null} `validate()` geeft true als het adres klopt (anders staat er een melding), `refresh()` past alleen-lezen aan na een andere landkeuze; null als dit blok niet te koppelen is.
+ * Connects the postcode and house number of one address block to the look-up of street and town (adres.js). For the Netherlands
+ * street and town are read-only (they come from PDOK and the server checks them again); for other countries the customer types them.
+ * @param {HTMLElement} block The address block (invoice or delivery address) with postcode, street, town and the tick for an address that is not found.
+ * @param {HTMLFormElement} form The checkout form.
+ * @param {{ prefix: string, countryOf: Function, isUsed: Function }} options `prefix` is the prefix of the field names ('' or 'delivery'); `countryOf` gives the country of this address; `isUsed` says whether this address counts now (the delivery address does not when it is the same as the invoice address).
+ * @returns {{ validate: Function, refresh: Function }|null} `validate()` gives true when the address is right (else there is a message), `refresh()` sets read-only after another country; null when this block cannot be connected.
  */
 function setUpAddressBlock(block, form, { prefix, countryOf, isUsed }) {
   /**
-   * De veldnaam met het voorvoegsel van dit adresblok.
-   * @param {string} name Basisnaam (street, postcode, city).
-   * @returns {string} De veldnaam in het formulier.
+   * The field name with the prefix of this address block.
+   * @param {string} name Base name (street, postcode, city).
+   * @returns {string} The field name in the form.
    */
   const fieldName = (name) => (prefix ? `${prefix}${name[0].toUpperCase()}${name.slice(1)}` : name);
   const row = block.querySelector('[data-address-row]');
@@ -152,12 +165,12 @@ function setUpAddressBlock(block, form, { prefix, countryOf, isUsed }) {
   const statusElement = row.querySelector('[data-address-status]');
   const manualCheckbox = block.querySelector('[data-address-manual]');
   /**
-   * Of straat en woonplaats nu uit de opzoeking komen (Nederland, zonder handmatige invoer) en dus niet met de hand te wijzigen zijn.
-   * @returns {boolean} true bij Nederland zonder handmatige invoer.
+   * Whether street and town come from the look-up now (the Netherlands, not typed by hand) and so cannot be changed.
+   * @returns {boolean} true for the Netherlands without typing by hand.
    */
   const isDutch = () => countryOf() === 'NL' && !(manualCheckbox && manualCheckbox.checked);
   /**
-   * Zet straat en woonplaats alleen-lezen voor Nederland en bewerkbaar voor andere landen.
+   * Makes street and town read-only for the Netherlands and editable for other countries.
    * @returns {void}
    */
   const syncReadOnly = () => {
@@ -165,7 +178,7 @@ function setUpAddressBlock(block, form, { prefix, countryOf, isUsed }) {
     cityInput.readOnly = isDutch();
   };
   syncReadOnly();
-  // Adres niet gevonden of PDOK onbereikbaar: de klant vult het zelf in, de server bewaart het als 'niet gecontroleerd' (W-11).
+  // Address not found or PDOK out of reach: the customer types it, the server stores it as 'niet gecontroleerd' (W-11).
   if (manualCheckbox) manualCheckbox.addEventListener('change', syncReadOnly);
   const lookup = window.AddressLookup.attach({
     postcodeInput,
@@ -186,8 +199,8 @@ function setUpAddressBlock(block, form, { prefix, countryOf, isUsed }) {
     },
   });
   /**
-   * Controleert dit adres voor het bestellen (Nederland: er moet een adres gevonden zijn) en zet anders een melding en de focus.
-   * @returns {boolean} true als het adres klopt of niet meetelt.
+   * Checks this address before ordering (the Netherlands: an address must have been found), else sets a message and the focus.
+   * @returns {boolean} true when the address is right or does not count.
    */
   const validate = () => {
     if (!isUsed() || !isDutch()) return true;
@@ -201,10 +214,10 @@ function setUpAddressBlock(block, form, { prefix, countryOf, isUsed }) {
 }
 
 /**
- * Zet het factuuradres en het afleveradres op: het vinkje "Afleveradres gelijk aan factuuradres" (standaard aan) laat het tweede
- * blok verdwijnen, en bij een afwijkend afleveradres kiest de klant ook het land van het factuuradres. Bestellen kan pas als de
- * Nederlandse adressen die meetellen zijn gevonden; de server controleert ze daarna nog eens.
- * @param {HTMLFormElement} form Het afrekenformulier.
+ * Sets up the invoice and delivery address: the tick "Afleveradres gelijk aan factuuradres" (on by default) hides the second
+ * block, and with another delivery address the customer also chooses the country of the invoice address. Ordering is only
+ * possible once the Dutch addresses that count are found; the server checks them again.
+ * @param {HTMLFormElement} form The checkout form.
  * @returns {void}
  */
 function setUpAddresses(form) {
@@ -215,24 +228,24 @@ function setUpAddresses(form) {
   const countryField = form.querySelector('[name="country"]');
   const billingCountryField = form.querySelector('[name="billingCountry"]');
   /**
-   * Of de klant voor ophalen koos (dan is geen adres nodig).
-   * @returns {boolean} true bij ophalen.
+   * Whether the customer chose pickup (then no address is needed).
+   * @returns {boolean} true for pickup.
    */
   const pickup = () => chosenShipping(form)?.value === 'ophalen';
   /**
-   * Het land van aflevering (zonder keuzelijst is dat Nederland).
-   * @returns {string} Landcode.
+   * The country of delivery (the Netherlands without a list to choose from).
+   * @returns {string} Country code.
    */
   const deliveryCountry = () => (countryField ? countryField.value : 'NL');
   /**
-   * Het land van het factuuradres: gelijk aan dat van de aflevering, of de aparte keuze bij een afwijkend afleveradres.
-   * @returns {string} Landcode.
+   * The country of the invoice address: that of the delivery, or its own choice with another delivery address.
+   * @returns {string} Country code.
    */
   const billingCountry = () => (sameBox.checked || !billingCountryField ? deliveryCountry() : billingCountryField.value);
   const billing = setUpAddressBlock(billingBlock, form, { prefix: '', countryOf: billingCountry, isUsed: () => !pickup() });
   const delivery = setUpAddressBlock(deliveryBlock, form, { prefix: 'delivery', countryOf: deliveryCountry, isUsed: () => !pickup() && !sameBox.checked });
   /**
-   * Past de pagina aan op het vinkje: toont of verbergt het afleveradres en de landkeuze van het factuuradres.
+   * Follows the tick: shows or hides the delivery address and the country of the invoice address.
    * @returns {void}
    */
   const sync = () => {
@@ -247,7 +260,7 @@ function setUpAddresses(form) {
   sync();
   sameBox.addEventListener('change', sync);
   for (const field of [countryField, billingCountryField]) if (field) field.addEventListener('change', sync);
-  // Bestellen kan pas als de adressen die meetellen zijn gevonden (Nederland).
+  // Ordering is only possible once the addresses that count are found (the Netherlands).
   form.addEventListener('submit', (event) => {
     if (event.submitter?.value === 'update') return;
     const valid = [billing, delivery].every((part) => !part || part.validate());
@@ -260,9 +273,9 @@ function setUpAddresses(form) {
 if (checkoutForm) setUpAddresses(checkoutForm);
 
 /**
- * Dropshipping op het afrekenformulier: het veld voor het e-mailadres van het afleverbewijs staat er alleen als het vinkje aan staat,
- * en het hele blok verdwijnt bij ophalen (dat kan niet met dropshipping).
- * @param {HTMLFormElement} form Het afrekenformulier.
+ * Dropshipping on the checkout form: the field for the e-mail address of the proof of delivery is only there with the tick on,
+ * and the whole block goes with pickup (that does not go with dropshipping).
+ * @param {HTMLFormElement} form The checkout form.
  * @returns {void}
  */
 function setUpDropshipping(form) {
@@ -272,7 +285,7 @@ function setUpDropshipping(form) {
   if (!section || !box || !fields) return;
   const proofInput = fields.querySelector('input');
   /**
-   * Past het blok aan op de keuze: verbergt het bij ophalen (en zet het vinkje dan uit) en toont het e-mailveld alleen bij een vinkje.
+   * Follows the choice: hides the block with pickup (and takes the tick off) and shows the e-mail field only with the tick.
    * @returns {void}
    */
   const sync = () => {
@@ -317,10 +330,10 @@ function setUpBusinessOrder(form) {
 if (checkoutForm) setUpBusinessOrder(checkoutForm);
 
 /**
- * Controleert een door een particuliere klant ingevuld btw-nummer bij VIES (bij het verlaten van het veld) en toont de uitslag onder het veld.
- * Een geldig nummer vult een lege bedrijfsnaam en een leeg postcode- en huisnummerveld vooraf in (de klant kan alles aanpassen). Dit verandert de btw nooit:
- * de bestelling blijft met 21% btw, ook bij een ongeldig nummer of als VIES niet bereikbaar is.
- * @param {HTMLFormElement} form Het afrekenformulier.
+ * Checks the VAT number a private customer typed with VIES (on leaving the field) and shows the result below the field.
+ * A valid number fills in an empty company name, postcode and house number (the customer can change everything). This never changes the VAT:
+ * the order keeps 21% VAT, also with a number that is not valid or when VIES is out of reach.
+ * @param {HTMLFormElement} form The checkout form.
  * @returns {void}
  */
 function setUpVatCheck(form) {
@@ -328,16 +341,16 @@ function setUpVatCheck(form) {
   const message = form.querySelector('[data-vat-check-status]');
   if (!input || !message || !form.dataset.vatEndpoint) return;
   /**
-   * Toont een melding onder het btw-nummerveld.
-   * @param {string} text De melding, leeg verbergt het blok.
-   * @param {string} kind 'error' of leeg.
+   * Shows a message below the field of the VAT number.
+   * @param {string} text The message; empty hides the block.
+   * @param {string} kind 'error' or empty.
    * @returns {void}
    */
   const say = (text, kind) => { message.textContent = text; message.hidden = !text; message.dataset.kind = kind || ''; };
   /**
-   * Vult een veld alleen als het leeg is en meldt het veld daarna aan de rest van het formulier.
-   * @param {HTMLInputElement|null} field Het veld.
-   * @param {string} value De waarde uit VIES.
+   * Fills in a field only when it is empty and then tells the rest of the form.
+   * @param {HTMLInputElement|null} field The field.
+   * @param {string} value The value from VIES.
    * @returns {void}
    */
   const fillIfEmpty = (field, value) => {

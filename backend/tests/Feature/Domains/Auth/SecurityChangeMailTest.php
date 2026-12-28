@@ -39,9 +39,9 @@ final class SecurityChangeMailTest extends TestCase
     {
         Mail::fake();
         $user = User::factory()->withTwoFactor()->create();
+        $user->forceFill(['two_factor_recovery_codes' => encrypt((string) json_encode(['code-one-1234']))])->save();
 
-        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
-            ->deleteJson('/api/auth/user/two-factor-authentication')->assertOk();
+        $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'password', 'code' => 'code-one-1234'])->assertOk();
 
         Mail::assertQueued(SecurityChangeMail::class, fn (SecurityChangeMail $m) => $m->change === 'tweestapsverificatie uitgeschakeld');
     }

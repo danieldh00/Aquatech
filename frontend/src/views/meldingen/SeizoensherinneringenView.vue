@@ -17,7 +17,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import './meldingen.css'
 
 /**
- * Seizoensherinneringen (ADR 0102): the reminders customers with an installation get by mail and in Mijn portaal,
+ * Seizoensherinneringen (ADR 0102): the reminders customers with an installation get by mail,
  * at most six, each with a date and a text. On/off is the module Seizoensherinneringen in Beheer > Modules.
  */
 const MAX_ITEMS = 6
@@ -98,7 +98,7 @@ async function save(): Promise<void> {
 
     <UiCard>
       <p class="sr-intro">
-        Klanten met een installatie (een werkorder) en een e-mailadres krijgen op de gekozen datum één keer per jaar een mail via de mailserver, en zien de herinnering twee maanden lang in hun portaal met een knop om onderhoud aan te vragen. Klanten kunnen de mails zelf uitzetten in hun portaal.
+        Klanten met een installatie (een werkorder) en een e-mailadres krijgen op de gekozen datum één keer per jaar een mail via de mailserver, met een knop naar de contactpagina van de webshop om een afspraak aan te vragen. Klanten melden zich af met de link onder in de mail.
       </p>
       <UiAlert
         v-if="enabled === false"
@@ -157,7 +157,7 @@ async function save(): Promise<void> {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             class="full"
-            label="Tekst in de mail en het portaal"
+            label="Tekst in de mail"
             :error="submit.fieldError(`items.${index}.text`)"
           >
             <UiTextarea

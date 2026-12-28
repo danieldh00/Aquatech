@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Refuses a sign-in attempt while the rising delay after repeated failures runs (TAK-0066). The refused attempt itself
- * does not extend the wait, so waiting always helps. Only acts on the sign-in route.
+ * does not extend the wait, so waiting always helps. Only acts on the sign-in route and on the step with the code.
  */
 final class DelayFailedLogins
 {
@@ -21,11 +21,7 @@ final class DelayFailedLogins
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->routeIs('login.store')) {
-            return $next($request);
-        }
-        $account = $request->input(Fortify::username());
-        $wait = $this->delay->remaining(is_string($account) ? $account : '', $request->ip());
+        $wait = $this->wait($request);
         if ($wait > 0) {
             return new JsonResponse([
                 'message' => __('auth.login_delayed', ['seconds' => $wait]),
@@ -35,5 +31,18 @@ final class DelayFailedLogins
         }
 
         return $next($request);
+    }
+
+    private function wait(Request $request): int
+    {
+        if ($request->routeIs('login.store')) {
+            $account = $request->input(Fortify::username());
+
+            return $this->delay->remaining(is_string($account) ? $account : '', $request->ip());
+        }
+        // The account that passed the password step, as Fortify remembers it for the code.
+        $userId = $request->routeIs('two-factor.login.store') ? $request->session()->get('login.id') : null;
+
+        return is_string($userId) ? $this->delay->codeRemaining($userId) : 0;
     }
 }

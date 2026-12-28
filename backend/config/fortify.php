@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Auth\DelayFailedLogins;
+use App\Domains\Auth\GuardTwoFactorRoutes;
 use Laravel\Fortify\Features;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
@@ -12,7 +13,7 @@ return [
     'guard' => 'web',
     // Fortify only throttles login and the 2FA challenge itself; this covers every other auth route.
     // AuthenticateSession: a session whose password hash is stale (password changed elsewhere) is signed out here too.
-    'middleware' => ['web', AuthenticateSession::class, DelayFailedLogins::class, 'throttle:fortify'],
+    'middleware' => ['web', AuthenticateSession::class, DelayFailedLogins::class, GuardTwoFactorRoutes::class, 'throttle:fortify'],
     'auth_middleware' => 'auth',
     'passwords' => 'users',
     'username' => 'email',

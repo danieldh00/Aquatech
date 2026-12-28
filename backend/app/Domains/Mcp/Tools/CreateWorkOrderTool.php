@@ -7,6 +7,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Mcp\ArticleCatalogue;
 use App\Domains\Mcp\McpCall;
 use App\Domains\Mcp\McpLookups;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
 
@@ -81,6 +82,7 @@ final class CreateWorkOrderTool implements McpTool
                         ],
                     ],
                     'ookMetOpenPunten' => ['type' => 'boolean', 'description' => 'Alleen true nadat de gebruiker de vragen uit een eerder antwoord (status "terugvragen") heeft beantwoord of bewust met open punten door wil.'],
+                    'ookAlsHetDubbelLijkt' => ['type' => 'boolean', 'description' => 'Alleen true nadat de gebruiker heeft bevestigd dat er echt een tweede werkorder moet komen.'],
                 ],
                 'required' => ['titel'], 'additionalProperties' => false,
             ],
@@ -184,12 +186,17 @@ final class CreateWorkOrderTool implements McpTool
         }
         $internalNote = implode("\n", ['Aangemaakt via de AI-koppeling: controleer stappen en materiaal.', ...($customer['name'] === '' ? ['Geen klant gekoppeld.'] : []), ...$notes]);
         try {
-            $workOrder = $this->book->standalone([
-                'title' => $title, 'customer' => $customer, 'customer_id' => $customerId, 'instructions' => ToolInput::text($arguments['instructies'] ?? null, 4000),
-                'internal_note' => $internalNote, 'data' => ['steps' => $steps, 'materials' => $materials],
-            ], $call->user);
+            $made = DuplicateDraft::guard($call, WorkOrder::query()->whereNull('deleted_at'), $title, $customerId, $customer['name'], ($arguments['ookAlsHetDubbelLijkt'] ?? false) === true,
+                fn (): WorkOrder => $this->book->standalone([
+                    'title' => $title, 'customer' => $customer, 'customer_id' => $customerId, 'instructions' => ToolInput::text($arguments['instructies'] ?? null, 4000),
+                    'internal_note' => $internalNote, 'data' => ['steps' => $steps, 'materials' => $materials],
+                ], $call->user));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
+        }
+        $workOrder = $made['record'];
+        if ($made['duplicate']) {
+            return DuplicateDraft::askBack('werkorder', (string) $workOrder->number);
         }
         $this->audit->record('werkorder_concept_via_ai', $call->user->id, ['werkorder' => $workOrder->number, 'stappen' => count($steps), 'materiaal' => count($materials), 'open_punten' => count($questions)]);
 

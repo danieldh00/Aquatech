@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -222,5 +223,12 @@ final class ShopPlannerFormsTest extends TestCase
             RateLimiter::hit('shop-form:planner-cart:'.ShopFormInput::clientKey('203.0.113.52'), 60);
         }
         $this->send('/winkelwagen/planner/', 'q%3APIJP-32=1', [], ['REMOTE_ADDR' => '203.0.113.52'])->assertStatus(429)->assertJson(['error' => 'rate_limited']);
+    }
+
+    public function test_planned_material_shown_as_not_deliverable_stays_out_of_the_cart(): void
+    {
+        DB::table('articles')->where('code', 'PIJP-32')->update(['stock_display' => 'niet_leverbaar']);
+        $this->send('/winkelwagen/planner/', 'q%3AUD.KBI.20.12=3&u%3AUD.KBI.20.12=stuks&q%3APIJP-32=12&u%3APIJP-32=Meter')
+            ->assertStatus(303)->assertHeader('Location', '../?plan=1&niet=PIJP-32');
     }
 }

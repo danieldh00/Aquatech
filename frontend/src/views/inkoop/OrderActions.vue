@@ -3,17 +3,21 @@ import type { Order } from '@/api/purchasing'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
+import type { OrderAction } from './order-status'
+
 /** The confirmation text and the buttons below the lines: save, order, delete, receive, cancel, close. */
 defineProps<{
   order: Order | null
   direct: boolean
   editable: boolean
   receiving: boolean
-  confirming: 'delete' | 'cancel' | 'close' | null
+  /** The supplier delivers straight to the customer: nothing comes into the warehouse. */
+  toCustomer: boolean
+  confirming: OrderAction | null
   saveBusy: boolean
   receiveBusy: boolean
 }>()
-const emit = defineEmits<{ save: []; place: []; confirm: [action: 'delete' | 'cancel' | 'close']; receive: [] }>()
+const emit = defineEmits<{ save: []; place: []; confirm: [action: OrderAction]; receive: [] }>()
 </script>
 
 <template>
@@ -26,6 +30,9 @@ const emit = defineEmits<{ save: []; place: []; confirm: [action: 'delete' | 'ca
   </template>
   <template v-else-if="confirming === 'cancel'">
     De bestelling wordt geannuleerd. Klik nogmaals om te bevestigen.
+  </template>
+  <template v-else-if="confirming === 'delivered'">
+    De order wordt afgerond als geleverd bij de klant, zonder voorraad te boeken. Klik nogmaals om te bevestigen.
   </template>
   <template v-else>
     De order wordt afgesloten; wat nog open staat komt niet meer. Klik nogmaals om te bevestigen.
@@ -59,6 +66,15 @@ const emit = defineEmits<{ save: []; place: []; confirm: [action: 'delete' | 'ca
   </template>
   <template v-if="receiving">
     <UiButton
+      v-if="toCustomer"
+      variant="primary"
+      :busy="saveBusy"
+      @click="emit('confirm', 'delivered')"
+    >
+      {{ confirming === 'delivered' ? 'Ja, geleverd' : 'Geleverd bij klant' }}
+    </UiButton>
+    <UiButton
+      v-else
       variant="primary"
       :busy="receiveBusy"
       @click="emit('receive')"

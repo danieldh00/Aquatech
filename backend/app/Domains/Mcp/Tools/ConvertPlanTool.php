@@ -16,6 +16,7 @@ use App\Domains\Quotes\QuoteDrafts;
 use App\Domains\Quotes\QuoteFromPlan;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Settings\Modules;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
 use App\Domains\WorkOrders\WorkOrderRefused;
 
@@ -82,6 +83,7 @@ final class ConvertPlanTool implements McpTool
                     ],
                     'titel' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Standaard de naam van het plan.'],
                     'ookMetOpenPunten' => ['type' => 'boolean', 'description' => 'Alleen true nadat de gebruiker de vragen uit een eerder antwoord heeft beantwoord of bewust zonder klant door wil.'],
+                    'ookAlsHetDubbelLijkt' => ['type' => 'boolean', 'description' => 'Alleen true nadat de gebruiker heeft bevestigd dat er echt een tweede offerte of werkorder moet komen.'],
                 ],
                 'required' => ['planId', 'naar'], 'additionalProperties' => false,
             ],
@@ -154,10 +156,11 @@ final class ConvertPlanTool implements McpTool
         $title = $title !== '' ? $title : ($planTitle !== '' ? $planTitle : ($name !== '' ? "Beregening {$name}" : 'Beregening'));
         $sourceNote = 'Gemaakt via de AI-koppeling uit het plan "'.($planTitle !== '' ? $planTitle : $plan->id).'": controleer regels en aantallen.';
         $planLink = PlanMakenTool::link($plan->id);
+        $anyway = ($arguments['ookAlsHetDubbelLijkt'] ?? false) === true;
 
         return isset($converted['parts'])
-            ? $this->quote($plan, $customer, $loose, $title, $converted['parts'], $converted['summary'], $warnings, $sourceNote, $planLink, $call)
-            : $this->workOrder($plan, $customer, $loose, $title, $converted['lines'], $warnings, $sourceNote, $planLink, $call);
+            ? $this->quote($plan, $customer, $loose, $title, $converted['parts'], $converted['summary'], $warnings, $sourceNote, $planLink, $anyway, $call)
+            : $this->workOrder($plan, $customer, $loose, $title, $converted['lines'], $warnings, $sourceNote, $planLink, $anyway, $call);
     }
 
     /**
@@ -167,7 +170,7 @@ final class ConvertPlanTool implements McpTool
      * @param  list<string>  $warnings
      * @return array<string, mixed>
      */
-    private function quote(Plan $plan, ?Customer $customer, array $loose, string $title, array $parts, array $summary, array $warnings, string $sourceNote, string $planLink, McpCall $call): array
+    private function quote(Plan $plan, ?Customer $customer, array $loose, string $title, array $parts, array $summary, array $warnings, string $sourceNote, string $planLink, bool $anyway, McpCall $call): array
     {
         if (! ToolLimits::allow('offerte', $call) || ! ToolLimits::allow('offerte-dag', $call)) {
             return ToolResult::error('Te veel offertes via de AI-koppeling in korte tijd. Probeer het later opnieuw.');
@@ -182,9 +185,14 @@ final class ConvertPlanTool implements McpTool
             $extra += ['plan_id' => $plan->id, 'plan_title' => $plan->title];
         }
         try {
-            $quote = $this->drafts->concept($customer, $loose, $title, null, [], $call->user, 'plan', $extra);
+            $made = DuplicateDraft::guard($call, Quote::query()->whereNull('deleted_at'), $title, $customer?->id, $customer === null ? ($loose['name'] ?? '') : '', $anyway,
+                fn (): Quote => $this->drafts->concept($customer, $loose, $title, null, [], $call->user, 'plan', $extra));
         } catch (QuoteRefused $refused) {
             return ToolResult::error($refused->getMessage());
+        }
+        $quote = $made['record'];
+        if ($made['duplicate']) {
+            return DuplicateDraft::askBack('offerte', (string) $quote->number);
         }
 
         return ToolResult::ok([
@@ -203,7 +211,7 @@ final class ConvertPlanTool implements McpTool
      * @param  list<string>  $warnings
      * @return array<string, mixed>
      */
-    private function workOrder(Plan $plan, ?Customer $customer, array $loose, string $title, array $lines, array $warnings, string $sourceNote, string $planLink, McpCall $call): array
+    private function workOrder(Plan $plan, ?Customer $customer, array $loose, string $title, array $lines, array $warnings, string $sourceNote, string $planLink, bool $anyway, McpCall $call): array
     {
         if (! ToolLimits::allow('werkorder', $call) || ! ToolLimits::allow('werkorder-dag', $call)) {
             return ToolResult::error('Te veel werkorders via de AI-koppeling in korte tijd. Probeer het later opnieuw.');
@@ -238,13 +246,18 @@ final class ConvertPlanTool implements McpTool
             ];
         $internalNote = implode("\n", [$sourceNote, ...($customerFields['name'] === '' ? ['Geen klant gekoppeld.'] : []), ...($skipped !== [] ? ['Niet op de werkorder gezet: '.implode(', ', $skipped).'.'] : []), ...$warnings]);
         try {
-            $workOrder = $this->workOrders->standalone([
-                'title' => $title, 'customer' => $customerFields, 'customer_id' => $customer?->id,
-                'instructions' => 'Uitvoering beregeningsplan. Plan: '.$planLink,
-                'internal_note' => mb_substr($internalNote, 0, 2000), 'data' => ['steps' => $steps, 'materials' => $materials],
-            ], $call->user);
+            $made = DuplicateDraft::guard($call, WorkOrder::query()->whereNull('deleted_at'), $title, $customer?->id, $customerFields['name'], $anyway,
+                fn (): WorkOrder => $this->workOrders->standalone([
+                    'title' => $title, 'customer' => $customerFields, 'customer_id' => $customer?->id,
+                    'instructions' => 'Uitvoering beregeningsplan. Plan: '.$planLink,
+                    'internal_note' => mb_substr($internalNote, 0, 2000), 'data' => ['steps' => $steps, 'materials' => $materials],
+                ], $call->user));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
+        }
+        $workOrder = $made['record'];
+        if ($made['duplicate']) {
+            return DuplicateDraft::askBack('werkorder', (string) $workOrder->number);
         }
         $this->audit->record('werkorder_concept_via_ai', $call->user->id, ['werkorder' => $workOrder->number, 'stappen' => count($steps), 'materiaal' => count($materials), 'plan' => $plan->id, 'via' => 'plan']);
 

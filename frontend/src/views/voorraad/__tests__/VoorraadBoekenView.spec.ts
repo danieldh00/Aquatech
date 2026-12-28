@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 import { rememberBookSelection } from '@/api/stockBooking'
@@ -35,6 +37,13 @@ const preview = {
 }
 const bookLinesPath = 'POST /api/stock/book-lines'
 
+/** The screen guards leaving, so it needs a router. */
+function mountView() {
+  router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/ergens', component: { template: '<div />' } }] })
+  return mount(VoorraadBoekenView, { attachTo: document.body, global: { plugins: [router] } })
+}
+let router: Router
+
 /** Signs in a user with exactly these rights. */
 async function signIn(...rights: string[]) {
   resetSessionForTests()
@@ -60,7 +69,7 @@ describe('VoorraadBoekenView', () => {
       row('16', '14', 3, 10, 'Aansluitkasten'), row('17', '13', 3, 20, 'Pop-up sproeiers'),
     ]
     stubFetch({ 'GET /api/articles/catalogue': [200, { ...catalogue, categories: mixed }], 'POST /api/stock/book-lines': [200, { data: [] }] })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     const options = (): string[] => wrapper.findAll('select').find((select) => /Kies een categorie|Categorie toevoegen/.test(select.text()))?.findAll('option').slice(1).map((option) => option.text()) ?? []
     const tree = [
@@ -76,7 +85,7 @@ describe('VoorraadBoekenView', () => {
 
   it('lists nothing until a category is chosen, then lists the articles under their group', async () => {
     const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], [bookLinesPath]: [200, { data: lines }] })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('Kies een categorie of leverancier')
     expect(calls).not.toContain(bookLinesPath)
@@ -98,7 +107,7 @@ describe('VoorraadBoekenView', () => {
       'POST /api/stock/book-lines': [200, { data: lines }],
       'POST /api/stock/bulk-book': [200, preview],
     })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     expect(wrapper.get('[data-test="book-selection"]').text()).toContain('2 gekozen artikelen')
 
@@ -117,7 +126,7 @@ describe('VoorraadBoekenView', () => {
       [bookLinesPath]: [200, { data: lines }],
       'POST /api/stock/book-sheet': [200, { x: 1 }],
     })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     await wrapper.findAll('select').find((select) => select.text().includes('Kies een categorie'))?.setValue(category)
     await flushPromises()
@@ -133,7 +142,7 @@ describe('VoorraadBoekenView', () => {
     rememberBookSelection([first])
     const hidden = lines.slice(0, 1).map((line) => ({ article_id: line.article_id, code: line.code, name: line.name, unit: line.unit, group_code: '', group_name: '', on_hand: line.on_hand }))
     stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/book-lines': [200, { data: hidden }] })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     expect(wrapper.get('[data-test="book-kind"]').findAll('option').map((option) => option.text())).toEqual(['Ontvangst (erbij)'])
     expect(wrapper.get('table.book').text()).toContain('14-1')
@@ -148,7 +157,7 @@ describe('VoorraadBoekenView', () => {
       'POST /api/stock/bulk-book': [200, preview],
     })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     await wrapper.get('[data-test="qty-14-1"]').setValue('1.250')
     await wrapper.get('[data-test="qty-14-2"]').setValue('tien')
@@ -167,7 +176,7 @@ describe('VoorraadBoekenView', () => {
   async function filled(routes: Parameters<typeof stubFetch>[0] = {}) {
     rememberBookSelection(ids)
     stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/book-lines': [200, { data: lines }], 'POST /api/stock/bulk-book': [200, preview], ...routes })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     await wrapper.get('[data-test="qty-14-1"]').setValue('10')
     await wrapper.get('[data-test="book-check"]').trigger('click')
@@ -214,7 +223,7 @@ describe('VoorraadBoekenView', () => {
 
   it('reads a filled-in Excel file from the top of the page without a category (TAK-0407)', async () => {
     const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], 'POST /api/stock/bulk-book': [200, preview] })
-    const wrapper = mount(VoorraadBoekenView, { attachTo: document.body })
+    const wrapper = mountView()
     await flushPromises()
     expect(wrapper.get('[data-test="book-upload"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('[data-test="book-download"]').attributes('disabled')).toBeDefined()
@@ -234,5 +243,89 @@ describe('VoorraadBoekenView', () => {
     expect(wrapper.get('[data-test="book-apply"]').text()).toContain('Boeken (1)')
     await wrapper.get('[data-test="book-file-clear"]').trigger('click')
     expect(wrapper.find('[data-test="book-apply"]').exists()).toBe(false)
+  })
+
+  describe('typed quantities (TAK-0530)', () => {
+    const third = { ...lines[1], article_id: '0193a1c2-7d4e-7f00-8a00-0000000e0003', code: '15-1', group_code: '15', group_name: 'Kraan' }
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000c0002'
+    const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
+    let answer: unknown[]
+    let restoreDialog: () => void
+
+    beforeEach(() => { restoreDialog = stubDialogMethods() })
+    afterEach(() => {
+      restoreDialog()
+      document.body.innerHTML = ''
+    })
+
+    async function typed() {
+      answer = lines
+      const catalogueWithTwo = { ...catalogue, categories: [...catalogue.categories, { ...catalogue.categories[0], id: other, name: 'Kranen' }], suppliers: [{ id: supplierId, name: 'Leverancier A', archived: false }] }
+      stubFetch({ 'GET /api/articles/catalogue': [200, catalogueWithTwo] })
+      const rest = globalThis.fetch
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.endsWith('/book-lines') ? Promise.resolve(new Response(JSON.stringify({ data: answer }))) : rest(url, init))))
+      const wrapper = mountView()
+      await flushPromises()
+      const pickCategory = async (id: string) => {
+        await wrapper.findAll('select').find((select) => /Kies een categorie|Categorie toevoegen/.test(select.text()))?.setValue(id)
+        await flushPromises()
+      }
+      await pickCategory(category)
+      await wrapper.get('[data-test="qty-14-1"]').setValue('50')
+      await wrapper.get('input[aria-label="Inkoopprijs voor 14-1"]').setValue('1,99')
+      return { wrapper, pickCategory }
+    }
+    const value = (wrapper: ReturnType<typeof mountView>, selector: string) => wrapper.get<HTMLInputElement>(selector).element.value
+    const answerDialog = async (text: string) => {
+      const button = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === text)
+      if (button === undefined) throw new Error(`button "${text}" not found`)
+      button.click()
+      await flushPromises()
+    }
+
+    it('stay when a category is added', async () => {
+      const { wrapper, pickCategory } = await typed()
+      answer = [...lines, third]
+      await pickCategory(other)
+      expect(value(wrapper, '[data-test="qty-14-1"]')).toBe('50')
+      expect(value(wrapper, 'input[aria-label="Inkoopprijs voor 14-1"]')).toBe('1,99')
+      expect(value(wrapper, 'input[aria-label="Inkoopprijs voor 15-1"]')).toBe('1,18')
+    })
+
+    it('only leave the list after a question, and a refusal puts the choice back', async () => {
+      const { wrapper } = await typed()
+      const supplier = () => wrapper.findAll('select').find((select) => select.text().includes('Leverancier A'))
+      answer = [third]
+      await supplier()?.setValue(supplierId)
+      await flushPromises()
+      expect(document.body.textContent).toContain('Bij 1 artikel dat uit de lijst gaat heb je al een aantal ingevuld.')
+      await answerDialog('Lijst laten staan')
+      expect(value(wrapper, '[data-test="qty-14-1"]')).toBe('50')
+      expect(supplier()?.element.value).toBe('')
+
+      await supplier()?.setValue(supplierId)
+      await flushPromises()
+      await answerDialog('Weghalen')
+      expect(wrapper.find('[data-test="qty-14-1"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="qty-15-1"]').exists()).toBe(true)
+    })
+
+    it('are asked about when the user leaves the screen', async () => {
+      const { wrapper } = await typed()
+      void router.push('/ergens')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Je hebt niet-opgeslagen wijzigingen in: Ingevulde aantallen')
+      expect(router.currentRoute.value.path).not.toBe('/ergens')
+      await wrapper.get('[data-test="qty-14-1"]').setValue('')
+      await router.push('/ergens')
+      expect(router.currentRoute.value.path).toBe('/ergens')
+    })
+
+    it('says for a count that it applies at the moment of booking (TAK-0548)', async () => {
+      const { wrapper } = await typed()
+      expect(wrapper.text()).not.toContain('op het moment van boeken')
+      await wrapper.get('[data-test="book-kind"]').setValue('telling')
+      expect(wrapper.get('[data-test="book-count-note"]').text()).toContain('De telling geldt op het moment van boeken')
+    })
   })
 })

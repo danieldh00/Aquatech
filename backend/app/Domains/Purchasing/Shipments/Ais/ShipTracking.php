@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\DB;
  * Follows the vessels of open shipments with the free aisstream.io feed (Melding: TAK-0088, TAK-0033). A leg is
  * matched on the IMO number of its vessel; the ship's static data gives the MMSI (kept, so the next round can ask for
  * exactly these ships), the ETA and the destination. The ETA of the LAST leg becomes the AIS ETA of the shipment,
- * which the schedule uses below a date entered by hand; an earlier leg only keeps its data for the screen. Where the
+ * which the schedule uses below a date entered by hand; an earlier leg only keeps its data for the screen. AIS reports
+ * the ETA at the NEXT port, so it only counts when the ship is heading for the discharge port (`PortName`, Melding:
+ * TAK-0532); until then the planned transit time stands. Where the
  * feed has no coverage nothing arrives, so the last known ETA stays: this class never clears an ETA.
  */
 final class ShipTracking
@@ -173,19 +175,23 @@ final class ShipTracking
         $values = ['mmsi' => $static['mmsi'], 'ais_seen_at' => $now, 'ais_destination' => $static['destination']];
         if ($static['eta'] !== null) {
             $values['ais_eta_at'] = $static['eta'];
+        } elseif ($static['destination'] !== $leg->ais_destination) {
+            // The ETA we had belongs to the previous destination.
+            $values['ais_eta_at'] = null;
         }
         ShipmentLeg::query()->whereKey($leg->id)->update($values);
     }
 
     /**
-     * Puts the AIS ETA of the last leg that has one on each shipment (as a date in Amsterdam). The ETA already there
-     * stays when the last leg has none yet.
+     * Puts the AIS ETA of the last leg on each shipment (as a date in Amsterdam) when that ship is heading for the
+     * discharge port. The ETA already there stays when the last leg has none yet or first calls at another port.
      *
      * @param  list<string>  $shipmentIds
      */
     private function updateShipments(array $shipmentIds): void
     {
         DB::transaction(function () use ($shipmentIds): void {
+            $ports = Shipment::query()->whereIn('id', $shipmentIds)->get(['id', 'discharge_port'])->mapWithKeys(static fn (Shipment $shipment): array => [$shipment->id => $shipment->discharge_port])->all();
             foreach ($shipmentIds as $shipmentId) {
                 $legs = ShipmentLeg::query()->where('shipment_id', $shipmentId)->where('vessel_imo', '!=', '')->orderByDesc('position')->get();
                 $last = $legs->first();
@@ -193,7 +199,8 @@ final class ShipTracking
                     continue;
                 }
                 $values = ['ais_seen_at' => $last->ais_seen_at];
-                if ($last->ais_eta_at !== null) {
+                $port = $last->discharge_port !== '' ? $last->discharge_port : $ports[$shipmentId] ?? '';
+                if ($last->ais_eta_at !== null && PortName::matches($last->ais_destination, $port)) {
                     $values['ais_eta_on'] = $last->ais_eta_at->setTimezone('Europe/Amsterdam')->toDateString();
                 }
                 Shipment::query()->whereKey($shipmentId)->update($values);

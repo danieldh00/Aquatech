@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Logboek\AppLog;
 use App\Support\LocalDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -194,7 +195,7 @@ final class PriceListImport
                 });
                 $applied++;
             } catch (\Throwable $error) {
-                Log::error('Price change of a price list could not be applied; it is tried again next round.', ['change' => $change->id, 'error' => $error->getMessage()]);
+                Log::error('Price change of a price list could not be applied; it is tried again next round.', ['change' => $change->id, 'error' => AppLog::describe($error)]);
             }
         }
 

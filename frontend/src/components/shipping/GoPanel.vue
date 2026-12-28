@@ -20,7 +20,11 @@ import { saveFile } from '@/utils/save-file'
  * before pickup. Shows nothing when the carrier of the order is not GO!.
  */
 
-const props = defineProps<{ transportOrderId: string }>()
+const props = defineProps<{
+  transportOrderId: string
+  /** The shipment units on the screen differ from the stored ones, which are what GO! gets. */
+  unsavedUnits?: boolean
+}>()
 /** Registering and cancelling also change the status of the transport order itself, which the screen around this shows (Melding: TAK-0438). */
 const emit = defineEmits<{ changed: [] }>()
 
@@ -70,7 +74,7 @@ const addressFields: { key: keyof GoAddress; label: string; type?: string }[] = 
 
 async function submit(confirm: boolean): Promise<void> {
   const current = form.value
-  if (current === null) return
+  if (current === null || props.unsavedUnits) return
   // A confirmation counts for this registration only: a new "Aanmelden" asks again (Melding: TAK-0395).
   if (!confirm) confirmed.value = { oversize: false, pending: false }
   if (confirm && confirmation.value !== null) {
@@ -268,11 +272,18 @@ async function label(): Promise<void> {
       >
         {{ confirmation.message }}
       </UiAlert>
+      <UiAlert
+        v-if="unsavedUnits"
+        tone="warning"
+      >
+        Sla eerst de zendingseenheden op. GO! krijgt wat is opgeslagen.
+      </UiAlert>
       <div class="actions">
         <UiButton
           v-if="confirmation"
           variant="primary"
           :busy="register.busy.value"
+          :disabled="unsavedUnits"
           @click="submit(true)"
         >
           {{ confirmation.code === 'go_pending' ? 'Toch opnieuw aanmelden' : 'Toch aanmelden' }}
@@ -282,6 +293,7 @@ async function label(): Promise<void> {
           type="submit"
           variant="primary"
           :busy="register.busy.value"
+          :disabled="unsavedUnits"
         >
           Aanmelden bij GO!
         </UiButton>

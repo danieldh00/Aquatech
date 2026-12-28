@@ -239,6 +239,7 @@ final class ShopAccountNativePageTest extends TestCase
         $pages = [
             '/wachtwoord-herstellen/?token=abc&email=jan%40example.nl', '/test/wachtwoord-herstellen/?token=abc&email=jan%40example.nl',
             '/e-mail-bevestigen/?id=1&exp=2&sig=3', '/account/profiel/e-mail/?id=1&email=jan%40example.nl&exp=2&sig=3',
+            '/account/seizoensherinneringen/?id=1&sig=3',
         ];
         foreach ($pages as $page) {
             $policy = (string) $this->visit($page)->assertOk()->headers->get('Content-Security-Policy');
@@ -254,6 +255,6 @@ final class ShopAccountNativePageTest extends TestCase
 
             return true;
         });
-        $this->assertSame(['G-ABC123DEF4', '', '', '', ''], $shops);
+        $this->assertSame(['G-ABC123DEF4', '', '', '', '', ''], $shops);
     }
 }

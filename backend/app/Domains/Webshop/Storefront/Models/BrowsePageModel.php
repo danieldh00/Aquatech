@@ -341,7 +341,7 @@ final class BrowsePageModel
     }
 
     /** Number.parseInt(pagina, 10) || 1, then Number(...) || 1 in the model. */
-    private static function pageOf(mixed $value): float
+    public static function pageOf(mixed $value): float
     {
         $page = JsValue::parseInt($value);
 

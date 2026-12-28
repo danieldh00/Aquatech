@@ -31,7 +31,7 @@ final class OrderRequest extends FormRequest
             'lines.*.unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'lines.*.supplier_sku' => ['nullable', 'string', 'max:60'],
             // A purchase pack of the supplier (Melding: TAK-0030): quantity and price stay per piece.
-            'lines.*.pack_name' => ['nullable', 'string', 'max:40'],
+            'lines.*.pack_name' => ['nullable', 'string', 'max:60'],
             'lines.*.pack_qty' => ['nullable', 'integer', 'min:2', 'max:1000000', 'required_with:lines.*.pack_name'],
             // Only for goods received at once (ADR 0120): freight on the slip, spread over the received articles.
             'freight_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],

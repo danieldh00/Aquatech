@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Keeps the organisation manageable: there is always at least one active user with the right `beheer`.
+ * Keeps the organisation manageable: there is always at least one user with the right `beheer` who can sign in and work. Somebody
+ * who never accepted the invitation does not count (Melding: TAK-0531).
  */
 final class AdminGuard
 {
@@ -22,11 +23,19 @@ final class AdminGuard
             return false;
         }
 
-        return ! User::query()
-            ->where('id', '!=', $user->id)
-            ->whereNull('disabled_at')
-            ->whereHas('role', fn (Builder $query) => $query->whereJsonContains('rights', Rights::MANAGE))
-            ->exists();
+        return ! $this->workingAdmins()->where('id', '!=', $user->id)->exists();
+    }
+
+    /**
+     * The users who can manage the organisation now: active, with the right `beheer` and past their first password.
+     *
+     * @return Builder<User>
+     */
+    public function workingAdmins(): Builder
+    {
+        return User::query()
+            ->whereNull('disabled_at')->where('must_change_password', false)
+            ->whereHas('role', fn (Builder $query) => $query->whereJsonContains('rights', Rights::MANAGE));
     }
 
     /**

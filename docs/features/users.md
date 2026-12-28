@@ -4,3 +4,4 @@ A role has per domain a level (Geen, Inzien, Bewerken, Volledig), extra actions 
 A person can differ from the role: Gebruikers > the person opens the same editor ("Rechten van X — rol: Y") with "+ extra" or "− beperkt" and "Terug naar rol" per row; a later change of the role still reaches everyone. Inkoop, purchase prices, margins and costing are only for Beheerder, who always has every right (ADR 0171).
 Where: frontend/src/views/GebruikersView.vue, frontend/src/views/WachtwoordInstellenView.vue, frontend/src/views/RollenView.vue, frontend/src/components/team/, frontend/src/components/ui/UiEditArea.vue, backend/app/Domains/Team/ (Rights.php, RoleTemplates.php, SensitiveData.php, Http/), backend/app/Domains/Team/SetPasswordMail.php
 ADR: 0013, 0020, 0168, 0171
+The last administrator keeps the right `beheer`. Somebody who is disabled or never accepted the invitation does not count as another administrator (`AdminGuard::workingAdmins`, Melding: TAK-0531).

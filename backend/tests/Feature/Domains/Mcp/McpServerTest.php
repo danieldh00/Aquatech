@@ -230,6 +230,23 @@ final class McpServerTest extends TestCase
         $response->assertJsonPath('result.structuredContent.link', fn (mixed $link): bool => is_string($link) && str_ends_with($link, '/app/offertes/'.$id));
     }
 
+    public function test_a_repeated_call_asks_back_instead_of_making_a_second_quote(): void
+    {
+        $token = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jansen', 'customer_group' => 'particulier'])->save();
+        $input = ['klantId' => $customer->id, 'regels' => [['omschrijving' => 'Sleuf graven', 'aantal' => 3, 'soort' => 'arbeid']]];
+        $number = $this->callTool($token, 'maak_concept_offerte', $input)->assertOk()->json('result.structuredContent.nummer');
+
+        $this->callTool($token, 'maak_concept_offerte', $input)->assertOk()->assertJsonPath('result.structuredContent.status', 'terugvragen')
+            ->assertJsonPath('result.structuredContent.bestaandNummer', $number);
+        $this->assertSame(1, Quote::query()->count());
+
+        $this->callTool($token, 'maak_concept_offerte', [...$input, 'ookAlsHetDubbelLijkt' => true])->assertJsonPath('result.structuredContent.status', 'concept');
+        $this->callTool($token, 'maak_concept_offerte', [...$input, 'titel' => 'Achtertuin'])->assertJsonPath('result.structuredContent.status', 'concept');
+        $this->assertSame(3, Quote::query()->count());
+    }
+
     public function test_a_waiting_report_is_gone_once_the_rights_of_its_user_changed(): void
     {
         $user = User::factory()->withRights('voorraad.inzien', 'gegevens.artikelprijzen')->create();

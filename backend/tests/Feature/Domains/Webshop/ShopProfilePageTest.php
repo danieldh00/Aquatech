@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\ServiceRequests\Season\SeasonUnsubscribe;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\AccountMail;
 use App\Domains\Webshop\Accounts\ShopSessions;
@@ -320,6 +321,32 @@ final class ShopProfilePageTest extends TestCase
         $this->assertDatabaseHas('audit_log', ['event' => 'webshop.email_changed', 'user_id' => $user->id]);
         // The link works once: the signature covers the old address.
         $this->send('/account/profiel/e-mail/', 'POST', '', $link)->assertStatus(422);
+    }
+
+    public function test_the_link_in_a_seizoensherinnering_stops_the_mails_after_the_button(): void
+    {
+        [$user] = $this->customer();
+        $user->forceFill(['preferences' => ['theme' => 'dark']])->save();
+        $path = '/account/seizoensherinneringen/';
+        $url = SeasonUnsubscribe::url('https://shop.test/', $user->id);
+        $this->assertStringStartsWith('https://shop.test'.$path.'?', $url);
+        $query = (string) parse_url($url, PHP_URL_QUERY);
+        $link = self::linkOf($url);
+
+        // Opening the link changes nothing (mail scanners do that too) and shows nothing about the customer.
+        $page = $this->send($path.'?'.$query)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertSame('confirm', self::pageOf($page)['state']);
+        $this->assertStringNotContainsString('jan@example.nl', (string) $page->getContent());
+        $this->assertSame('invalid', self::pageOf($this->send($path.'?id='.$user->id))['state']);
+
+        $this->send($path, 'POST', '', $link, ['HTTP_SEC_FETCH_SITE' => 'cross-site'])->assertForbidden();
+        $other = User::factory()->create();
+        $this->assertSame('invalid', self::pageOf($this->send($path, 'POST', '', ['id' => $other->id] + $link)->assertStatus(422))['state']);
+        $this->assertSame(['theme' => 'dark'], $user->refresh()->preferences);
+
+        $this->assertSame('done', self::pageOf($this->send($path, 'POST', '', $link)->assertOk())['state']);
+        $this->assertEquals(['theme' => 'dark', 'seasonReminders' => false], $user->refresh()->preferences);
+        $this->assertDatabaseHas('audit_log', ['event' => 'season_reminders.unsubscribed', 'user_id' => $user->id]);
     }
 
     public function test_an_expired_or_taken_link_changes_nothing(): void

@@ -369,9 +369,9 @@ export function downloadPrivacyExport(id: string, client: ApiClient = api): Prom
   return client.download(`${customerPath(id)}/privacy-export`)
 }
 
-const anonymizePreviewSchema = z.object({ anonymized: z.boolean(), blockers: z.array(z.string()) })
+const anonymizePreviewSchema = z.object({ anonymized: z.boolean(), blockers: z.array(z.string()), warnings: z.array(z.string()) })
 
-/** Whether the customer can be erased now, and what blocks it. */
+/** Whether the customer can be erased now, what blocks it and what to know first (an open invoice). */
 export function fetchAnonymizePreview(id: string, client: ApiClient = api): Promise<z.infer<typeof anonymizePreviewSchema>> {
   return client.request(`${customerPath(id)}/anonymize-preview`, { schema: anonymizePreviewSchema })
 }

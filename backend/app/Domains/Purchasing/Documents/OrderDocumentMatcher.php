@@ -5,6 +5,7 @@ namespace App\Domains\Purchasing\Documents;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\Ean;
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Purchasing\Quantity;
 use App\Domains\Suppliers\SupplierDirectory;
 
 /**
@@ -22,7 +23,7 @@ final class OrderDocumentMatcher
     /**
      * @param  array<mixed>  $answer  the structured answer of the reader
      * @param  string|null  $supplierId  the known supplier (an invoice on an existing order); null = recognise it by name
-     * @return array{kind: string, supplier_id: string|null, supplier_name: string, document_number: string, document_date: string|null, freight_cents: int|null, lines: list<array{description: string, supplier_sku: string, ean: string, quantity: string|null, unit: string, unit_cost_cents: int|null, discount_pct: string|null, article_id: string|null, article_code: string|null, article_name: string|null, article_unit: string|null, match: string}>}
+     * @return array{kind: string, supplier_id: string|null, supplier_name: string, document_number: string, document_date: string|null, freight_cents: int|null, lines: list<array{description: string, supplier_sku: string, ean: string, quantity: string|null, unit: string, unit_cost_cents: int|null, discount_pct: string|null, article_id: string|null, article_code: string|null, article_name: string|null, article_unit: string|null, match: string, packs: list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null, quantity: string|null, unit_cost_cents: int|null}>}>}
      */
     public function match(array $answer, ?string $supplierId = null): array
     {
@@ -31,6 +32,7 @@ final class OrderDocumentMatcher
         $all = $this->articles->allArticles();
         $ids = array_map('strval', array_keys($all));
         $links = $this->articles->supplierLinks($ids);
+        $packs = $supplierId === null ? [] : $this->articles->supplierPacks($supplierId, $ids);
         $bySku = [];
         foreach ($links as $articleId => $articleLinks) {
             foreach ($articleLinks as $link) {
@@ -79,19 +81,22 @@ final class OrderDocumentMatcher
                 $match = $articleId === null ? 'none' : 'suggestion';
             }
             $article = $articleId === null ? null : ($all[$articleId] ?? null);
+            $quantity = self::quantity($raw['quantity'] ?? null);
+            $unitCost = self::cost($raw['unit_price'] ?? null, $raw['discount_pct'] ?? null);
             $lines[] = [
                 'description' => $description,
                 'supplier_sku' => $sku,
                 'ean' => $ean,
-                'quantity' => self::quantity($raw['quantity'] ?? null),
+                'quantity' => $quantity,
                 'unit' => self::text($raw['unit'] ?? null, 20),
-                'unit_cost_cents' => self::cost($raw['unit_price'] ?? null, $raw['discount_pct'] ?? null),
+                'unit_cost_cents' => $unitCost,
                 'discount_pct' => is_numeric($raw['discount_pct'] ?? null) ? (string) round((float) $raw['discount_pct'], 2) : null,
                 'article_id' => $article['id'] ?? null,
                 'article_code' => $article['code'] ?? null,
                 'article_name' => $article['name'] ?? null,
                 'article_unit' => $article['unit'] ?? null,
                 'match' => $article === null ? 'none' : $match,
+                'packs' => $article === null ? [] : self::packs($packs[$article['id']] ?? [], $quantity, $unitCost),
             ];
         }
         $freight = $answer['freight_amount'] ?? null;
@@ -157,13 +162,29 @@ final class OrderDocumentMatcher
         return is_numeric($value) && (float) $value > 0 && (float) $value < 1000000000 ? rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.') : null;
     }
 
+    /**
+     * The packs of the supplier for a line, each with the quantity and price per piece when the document counts in that
+     * pack (Melding: TAK-0532): "2 zak à € 11,00" of a bag of 10 is 20 pieces at € 1,10.
+     *
+     * @param  list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null}>  $packs
+     * @return list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null, quantity: string|null, unit_cost_cents: int|null}>
+     */
+    private static function packs(array $packs, ?string $quantity, ?int $unitCost): array
+    {
+        return array_map(static fn (array $pack): array => [
+            ...$pack,
+            'quantity' => $quantity === null ? null : Quantity::format(Quantity::toUnits($quantity) * $pack['qty']),
+            'unit_cost_cents' => $unitCost === null ? null : (int) round($unitCost / $pack['qty']),
+        ], $packs);
+    }
+
     /** Price per unit in cents after discount; null when there is no usable price. */
     private static function cost(mixed $price, mixed $discount): ?int
     {
         if (! is_numeric($price) || (float) $price < 0 || (float) $price > 1000000) {
             return null;
         }
-        $factor = is_numeric($discount) && (float) $discount > 0 && (float) $discount < 100 ? 1 - (float) $discount / 100 : 1.0;
+        $factor = is_numeric($discount) && (float) $discount > 0 && (float) $discount <= 100 ? 1 - (float) $discount / 100 : 1.0;
 
         return (int) round((float) $price * $factor * 100);
     }

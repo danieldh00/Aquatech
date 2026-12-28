@@ -456,8 +456,9 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
             <span v-else>–</span>
           </template>
           <template #cell-difference="{ row }">
+            <span v-if="row.corrected">Daarna al gecorrigeerd</span>
             <UiPill
-              v-if="row.difference !== null"
+              v-else-if="row.difference !== null"
               :tone="differenceTone(row)"
             >
               {{ formatQuantity(row.difference) }}

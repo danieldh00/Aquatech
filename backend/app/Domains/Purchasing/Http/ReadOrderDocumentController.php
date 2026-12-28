@@ -29,7 +29,7 @@ final class ReadOrderDocumentController
         } catch (OrderDocumentFailed $error) {
             return self::failed($error, $audit, $user, 'purchasing.document_read_failed');
         }
-        $proposal = $matcher->match($read['answer']);
+        $proposal = $matcher->match($read['answer'], $request->filled('supplier_id') ? $request->string('supplier_id')->toString() : null);
         $audit->record('purchasing.document_read', $user->id, ['kind' => $proposal['kind'], 'lines' => count($proposal['lines'])]);
 
         return new JsonResponse(['proposal' => $proposal, 'model' => $read['model']], 200, ['Cache-Control' => 'no-store']);

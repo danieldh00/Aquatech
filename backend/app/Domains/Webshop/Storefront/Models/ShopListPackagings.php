@@ -167,6 +167,10 @@ final class ShopListPackagings
     private static function availableOf(array $article): float
     {
         $stock = is_array($article['stock'] ?? null) ? $article['stock'] : [];
+        // Shown as "Niet leverbaar": no packaging either, whatever is left in stock (Melding: TAK-0533).
+        if (($stock['display'] ?? null) === 'niet_leverbaar') {
+            return 0.0;
+        }
         if (! JsValue::truthy($stock['managed'] ?? null)) {
             return self::UNLIMITED;
         }

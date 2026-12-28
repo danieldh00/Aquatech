@@ -65,6 +65,11 @@ const stackings = ref<Stacking[]>([])
 const merge = ref({ choice: 0, length: '', width: '', height: '' })
 const saving = useSubmit()
 
+/** The rows as they are stored; GO! gets the stored units, so changes must be saved first (Melding: TAK-0530). */
+const stored = ref('')
+const content = computed(() => JSON.stringify(rows.value.map((row) => ({ ...row, selected: false }))))
+const unsaved = computed(() => content.value !== stored.value)
+
 const selectedRows = computed(() => rows.value.filter((row) => row.selected))
 /** What the stacking options are calculated from; when it changes they no longer fit and go away. */
 const mergeBasis = computed(() => JSON.stringify(selectedRows.value.map((row) => [rows.value.indexOf(row), row.quantity, row.length, row.width, row.height])))
@@ -111,6 +116,7 @@ watch(
     try {
       loaded.value = await fetchTransportUnits(id)
       fill(loaded.value.units, loaded.value.warnings)
+      stored.value = content.value
     } catch (error) {
       loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
     }
@@ -259,6 +265,7 @@ async function save(): Promise<void> {
   })
   if (!ok || result.saved === null) return
   fill(result.saved.units, result.saved.warnings)
+  stored.value = content.value
   missing.value = []
   notice.value = 'De zendingseenheden zijn opgeslagen.'
 }
@@ -537,6 +544,7 @@ async function save(): Promise<void> {
       </div>
       <GoPanel
         :transport-order-id="transportOrderId"
+        :unsaved-units="unsaved"
         @changed="emit('changed')"
       />
     </template>

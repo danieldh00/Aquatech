@@ -283,6 +283,12 @@ conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location = \/afrekenen\
 has "$conf" 'error_page 419 = @shop_form;' || fail "/afrekenen/: the form does not go to Laravel without fallback"
 conf="$(compose exec -T web nginx -T 2>/dev/null | awk '/location @shop_form \{/,/^        \}/')"
 if has "$conf" 'fastcgi_intercept_errors'; then fail "@shop_form intercepts errors: a failed form could be sent twice"; fi
+# Pages under /account/ that post to their own address need their own location: the account pages below only pass GET.
+for own in profiel seizoensherinneringen; do
+  conf="$(compose exec -T web nginx -T 2>/dev/null | awk -v start="location ^~ /account/$own/ {" 'index($0, start) { on = 1 } on { print } on && /^        }/ { on = 0 }')"
+  has "$conf" 'include /etc/nginx/laravel-fastcgi.conf;' || fail "/account/$own/: its form does not reach Laravel"
+  if has "$conf" 'return 418'; then fail "/account/$own/: nginx refuses its form"; fi
+done
 ok "every shop page, preview and form POST is answered by Laravel; forms are never sent twice"
 
 # Shop files and small shop routes (Melding: TAK-0184): nginx serves the shop's static files with the shop's headers;

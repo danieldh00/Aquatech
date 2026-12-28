@@ -22,18 +22,7 @@ final class GuestInvoiceData implements GuestDataSource
 
     public function sheets(string $email): array
     {
-        $rows = [];
-        foreach ($this->invoices($email)->select(['id', 'number', 'status', 'kind', 'invoice_date', 'customer', 'customer_name', 'sent_to', 'total_cents'])
-            ->orderBy('invoice_date')->limit(self::EXPORT_LIMIT)->get() as $invoice) {
-            $snapshot = $invoice->customer;
-            $rows[] = [
-                $invoice->number, $invoice->status, $invoice->kind, $invoice->invoice_date->toDateString(), $invoice->customer_name,
-                $snapshot['email'] ?? null, $snapshot['address'] ?? null, $invoice->sent_to, $invoice->total_cents / 100,
-                $invoice->status === Invoice::DRAFT ? 'Nee' : 'Ja (bewaarplicht)',
-            ];
-        }
-
-        return [new PersonSheet('Gastfacturen', ['Nummer', 'Status', 'Soort', 'Datum', 'Naam', 'E-mailadres', 'Adres', 'Verzonden aan', 'Totaal (EUR)', 'Bewaard na wissen'], $rows)];
+        return [self::sheet('Gastfacturen', $this->invoices($email))];
     }
 
     public function blockers(string $email): array
@@ -50,7 +39,30 @@ final class GuestInvoiceData implements GuestDataSource
     }
 
     /**
-     * Anonymises the draft invoices of the query (name, contact data and recipient); final ones are never touched.
+     * The invoices of the query as a sheet of the access export, for customers and guests alike.
+     *
+     * @param  Builder<Invoice>  $invoices
+     */
+    public static function sheet(string $name, Builder $invoices): PersonSheet
+    {
+        $rows = [];
+        foreach ($invoices->select(['id', 'number', 'status', 'kind', 'invoice_date', 'customer', 'customer_name', 'sent_to', 'total_cents', 'reference', 'intro', 'notes', 'discount_note'])
+            ->orderBy('invoice_date')->limit(self::EXPORT_LIMIT)->get() as $invoice) {
+            $snapshot = $invoice->customer;
+            $rows[] = [
+                $invoice->number, $invoice->status, $invoice->kind, $invoice->invoice_date->toDateString(), $invoice->customer_name,
+                $snapshot['email'] ?? null, $snapshot['address'] ?? null, $invoice->sent_to, $invoice->total_cents / 100,
+                $invoice->reference, $invoice->intro, $invoice->notes, $invoice->discount_note,
+                $invoice->status === Invoice::DRAFT ? 'Nee' : 'Ja (bewaarplicht)',
+            ];
+        }
+
+        return new PersonSheet($name, ['Nummer', 'Status', 'Soort', 'Datum', 'Naam', 'E-mailadres', 'Adres', 'Verzonden aan', 'Totaal (EUR)', 'Referentie', 'Inleiding', 'Opmerkingen', 'Toelichting korting', 'Bewaard na wissen'], $rows);
+    }
+
+    /**
+     * Anonymises the draft invoices of the query (name, contact data, recipient and the free text of the staff), for customers and
+     * guests alike; final ones are never touched.
      *
      * @param  Builder<Invoice>  $invoices
      */
@@ -61,6 +73,7 @@ final class GuestInvoiceData implements GuestDataSource
             $invoice->forceFill([
                 'customer' => PersonScrub::customer($invoice->customer),
                 'customer_name' => CustomerRecordSource::ANONYMOUS_NAME, 'sent_to' => null, 'send_error' => null,
+                'reference' => null, 'intro' => null, 'notes' => null, 'discount_note' => null,
             ])->save();
             $count++;
         }

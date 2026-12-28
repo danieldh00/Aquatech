@@ -1,7 +1,7 @@
 // The <head> and the opening <body> tag of a shop page, as the old layout() in storefront-pages.js writes them:
 // title, meta, noindex or canonical/OpenGraph/JSON-LD, icon, the two stylesheets, the deferred scripts and the
 // body attributes for analytics. Built as text because Vue does not render <head> or <script> elements.
-import type { HeadModel, LayoutModel, MenuCategory } from './model'
+import type { HeadModel, LayoutModel } from './model'
 import { assetUrl } from './format'
 
 /** The HTML entity per character that must be escaped. */
@@ -14,15 +14,6 @@ const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;
  */
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ENTITIES[character] ?? character)
-}
-
-/**
- * Whether the desktop menu has a flyout somewhere (then menu.js is loaded).
- * @param categories The categories of one level.
- * @returns true when a visible category has visible children.
- */
-function hasFlyout(categories: MenuCategory[]): boolean {
-  return categories.some((category) => !category.hidden && category.children.some((child) => !child.hidden))
 }
 
 /** What the page tells the head about its body. */
@@ -89,9 +80,9 @@ ${seo.jsonLd ? `<script type="application/ld+json">${seo.jsonLd}</script>\n` : '
 export function renderHead(head: HeadModel, layout: LayoutModel, root: string, options: HeadOptions): { head: string; bodyOpen: string } {
   const { shop, version } = layout
   const asset = (name: string): string => assetUrl(root, version, name)
-  const flyout = layout.groups.some((group) => hasFlyout(group.categories))
   const scripts = [
-    ...(flyout ? ['menu.js'] : []),
+    // Opens and closes the groups with the keyboard too, so for every menu with groups.
+    ...(layout.groups.length > 0 ? ['menu.js'] : []),
     ...(options.subItemScript ? ['subartikelen.js'] : []),
     ...(Array.isArray(options.extraScript) ? options.extraScript : options.extraScript ? [options.extraScript] : []),
     'zoeksuggesties.js',

@@ -3,3 +3,4 @@ The public shop at the main address with catalogue, search, cart, checkout, acco
 Where: backend/routes/shop.php, backend/app/Domains/Webshop/Storefront/ (pages, Models/, Forms/), backend/app/Domains/Webshop/webshop-routes.php (shop API), backend/app/Domains/Webshop/ShopPricer.php, backend/app/Domains/Webshop/Http/CatalogueController.php, frontend/src/shop/
 ADR: 0015, 0045, 0060, 0061
 The catalogue feed carries `payments.online` (switched on in Beheer, Mollie key and shop web address): the shop on the API offers online payment and ordering as a guest only when it is true (TAK-0120).
+Keyboard and phone (TAK-0533): a skip link "Naar de inhoud", menu groups that open with Enter or space and close with Escape (`shop-assets/menu.js`), and tables that repeat the column name in every cell on a phone (`data-label`).

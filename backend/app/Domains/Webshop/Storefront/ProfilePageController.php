@@ -107,7 +107,8 @@ final class ProfilePageController
         $name = trim((string) preg_replace('/\s+/u', ' ', self::text($request, 'naam')));
         $phone = trim((string) preg_replace('/\s+/u', ' ', self::text($request, 'telefoon')));
         $validator = Validator::make(['naam' => $name, 'telefoon' => $phone], [
-            'naam' => ['required', 'string', 'max:160'],
+            // As long as the customer card takes.
+            'naam' => ['required', 'string', 'max:120'],
             'telefoon' => ['nullable', 'string', 'regex:/^\+?[0-9 ()\.\/-]{6,25}$/'],
         ], ['telefoon.regex' => 'Vul een geldig telefoonnummer in (alleen cijfers, spaties en + ( ) - . /).'], ['naam' => 'naam', 'telefoon' => 'telefoonnummer']);
         if ($validator->fails()) {
@@ -125,7 +126,7 @@ final class ProfilePageController
     {
         $email = mb_strtolower(trim(self::text($request, 'email')));
         $fail = fn (string $error, int $status = 422): Response => $this->page($request, $user, ['form' => 'e-mail', 'error' => $error, 'values' => ['email' => $email]], $status);
-        $validator = Validator::make(['email' => $email], ['email' => ['required', 'string', 'email:rfc', 'max:254']], [], ['email' => 'nieuw e-mailadres']);
+        $validator = Validator::make(['email' => $email], ['email' => ['required', 'string', 'email:rfc', 'max:200']], [], ['email' => 'nieuw e-mailadres']);
         if ($validator->fails()) {
             return $fail((string) $validator->errors()->first());
         }
@@ -143,7 +144,9 @@ final class ProfilePageController
             return $fail('Je hebt te vaak een bevestigingslink gevraagd. Probeer het over een uur opnieuw.', 429);
         }
 
-        return self::relative('./?melding='.($this->profile->requestEmailChange($user, $email) ? 'e-mail-verstuurd' : 'e-mail-gewijzigd'), 303);
+        $mailed = $this->profile->requestEmailChange($user, $email);
+
+        return $mailed === null ? $fail('Er is al een account met dit e-mailadres.') : self::relative('./?melding='.($mailed ? 'e-mail-verstuurd' : 'e-mail-gewijzigd'), 303);
     }
 
     /**

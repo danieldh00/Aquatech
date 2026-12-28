@@ -358,7 +358,7 @@ final class StockLedger
      * Movements of the given articles after a moment, oldest first (for a count: what changed since freezing).
      *
      * @param  list<string>  $articleIds
-     * @return list<array{article_id: string, quantity: int, created_at: CarbonImmutable}>
+     * @return list<array{article_id: string, quantity: int, kind: string, source: string, created_at: CarbonImmutable}>
      */
     public function movementsSince(array $articleIds, CarbonImmutable $since): array
     {
@@ -366,9 +366,9 @@ final class StockLedger
             return [];
         }
         $movements = [];
-        foreach (StockMovement::query()->select(['article_id', 'quantity', 'created_at'])->whereIn('article_id', $articleIds)
+        foreach (StockMovement::query()->select(['article_id', 'quantity', 'kind', 'source', 'created_at'])->whereIn('article_id', $articleIds)
             ->where('created_at', '>', $since)->orderBy('created_at')->get() as $movement) {
-            $movements[] = ['article_id' => $movement->article_id, 'quantity' => Quantity::parse($movement->quantity), 'created_at' => $movement->created_at];
+            $movements[] = ['article_id' => $movement->article_id, 'quantity' => Quantity::parse($movement->quantity), 'kind' => $movement->kind, 'source' => $movement->source, 'created_at' => $movement->created_at];
         }
 
         return $movements;

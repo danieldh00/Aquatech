@@ -199,6 +199,7 @@ final class RolesTest extends TestCase
         $own = Role::query()->select(['id', 'key', 'rights'])->where('key', 'planner')->sole();
         DB::table('roles')->where('id', $own->id)->update(['rights' => json_encode(['planning.bewerken', 'beheer'])]);
         $onlyAdmin = User::factory()->withRole('planner')->withTwoFactor()->create();
+        User::factory()->admin()->create(['must_change_password' => true]);
 
         $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning.bewerken']])
             ->assertUnprocessable()

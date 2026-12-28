@@ -57,6 +57,25 @@ final class WorkOrderToolsTest extends TestCase
             ->assertJsonPath('result.structuredContent.status', 'open')->assertJsonPath('result.structuredContent.titel', 'Winterklaar');
     }
 
+    public function test_a_repeated_call_asks_back_instead_of_making_a_second_work_order(): void
+    {
+        $token = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $input = ['titel' => 'Winterklaar', 'klant' => ['naam' => 'Fam. de Vries']];
+        $number = $this->callTool($token, 'maak_concept_werkorder', $input)->assertOk()->json('result.structuredContent.nummer');
+
+        $this->callTool($token, 'maak_concept_werkorder', [...$input, 'titel' => 'winterklaar'])->assertOk()
+            ->assertJsonPath('result.structuredContent.status', 'terugvragen')->assertJsonPath('result.structuredContent.aangemaakt', false)
+            ->assertJsonPath('result.structuredContent.bestaandNummer', $number);
+        $this->assertSame(1, WorkOrder::query()->count());
+
+        // Another customer, a confirmed second one, and later on the same again: all made.
+        $this->callTool($token, 'maak_concept_werkorder', [...$input, 'klant' => ['naam' => 'Fam. Jansen']])->assertJsonPath('result.structuredContent.status', 'open');
+        $this->callTool($token, 'maak_concept_werkorder', [...$input, 'ookAlsHetDubbelLijkt' => true])->assertJsonPath('result.structuredContent.status', 'open');
+        $this->travel(11)->minutes();
+        $this->callTool($token, 'maak_concept_werkorder', $input)->assertJsonPath('result.structuredContent.status', 'open');
+        $this->assertSame(4, WorkOrder::query()->count());
+    }
+
     public function test_book_hours_and_material_in_own_name_with_duplicate_check(): void
     {
         $admin = User::factory()->admin()->create();

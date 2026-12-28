@@ -111,18 +111,25 @@ final class ShopCartFormController
         $visitor = app(ShopVisitor::class);
         $user = $visitor->user($request);
         $customer = $user === null ? null : $visitor->customer($user);
-        $priced = app(ShopPricer::class)->price(array_map(static fn (string $code): array => ['code' => $code, 'qty' => 1], $codes), $customer['buyer'] ?? Buyer::guest());
+        $priced = app(ShopPricer::class)->price(array_map(static fn (string $code): array => ['code' => $code, 'qty' => 1], $codes), $customer['buyer'] ?? Buyer::guest(), inShop: true);
         $orderable = [];
+        $refused = $priced['missing'];
         foreach ($priced['lines'] as $line) {
-            if (is_int($line['available']) && $line['available'] >= 1) {
+            if ($line['enough']) {
                 $orderable[] = ['code' => mb_strtoupper($line['code']), 'qty' => 1];
+            } else {
+                $refused[] = $line['code'];
             }
         }
         $merged = ShopCart::add(ShopCart::read($request), $orderable);
         if ($orderable !== [] && $merged['skipped'] === []) {
             self::track($request, 'cart_add');
         }
-        $response = ProfilePageController::relative($merged['skipped'] !== [] ? '../?vol=1' : '../', 303);
+        $response = ProfilePageController::relative(match (true) {
+            $merged['skipped'] !== [] => '../?vol=1',
+            $refused !== [] => '../?zonder='.ProjectListFormController::uriComponent(implode(',', $refused)),
+            default => '../',
+        }, 303);
         if ($orderable !== []) {
             $response->headers->set('Set-Cookie', ShopCart::header($request, $merged['lines']), false);
         }

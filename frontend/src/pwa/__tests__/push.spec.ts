@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { deviceLabel, enablePush, keyBytes, PUSH_CARD_KEY, pushCardLater, pushSupport, sameKey, showPushCard } from '../push'
+import { deviceLabel, enablePush, keyBytes, pausePush, PUSH_CARD_KEY, pushCardLater, pushSupport, sameKey, showPushCard } from '../push'
 
 /** Push notifications on the phone (Melding: TAK-0146): the helpers around the browser's push API. */
 
@@ -81,5 +81,20 @@ describe('turning notifications on', () => {
 
     expect(await enablePush('AQID')).toBe(true)
     expect(localStorage.getItem('aquatech_pwa_push_resume')).toBeNull()
+  })
+
+  it('stops them at sign-out in the menu of /app/, where the worker of /pwa/ is never "ready"', async () => {
+    const unsubscribe = vi.fn(() => Promise.resolve(true))
+    const getRegistration = vi.fn(() => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve({ endpoint: 'https://push.example/1', unsubscribe }) } }))
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: new Promise(() => undefined), getRegistration } })
+    vi.stubGlobal('PushManager', Object)
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })))
+    document.cookie = 'XSRF-TOKEN=test'
+
+    await pausePush('user-1')
+    expect(getRegistration).toHaveBeenCalledWith('/pwa/')
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(localStorage.getItem('aquatech_pwa_push_resume')).toBe('user-1')
   })
 })

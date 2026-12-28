@@ -135,7 +135,7 @@ describe('Klanten: bulk, import, adres en privacy', () => {
     const erased = card(customer(3, 'Verwijderde persoon', { archived: true, anonymized: true }))
     stubFetch({
       [`GET /api/customers/${plain.id}`]: [200, card(plain)],
-      [`GET /api/customers/${plain.id}/anonymize-preview`]: [200, { anonymized: false, blockers: [] }],
+      [`GET /api/customers/${plain.id}/anonymize-preview`]: [200, { anonymized: false, blockers: [], warnings: [] }],
       [`POST /api/customers/${plain.id}/anonymize`]: [200, erased],
     })
     const wrapper = mount(KlantView, { attachTo: document.body, global: { plugins: [await klantenRouter(`/klanten/${plain.id}`)] } })
@@ -151,10 +151,23 @@ describe('Klanten: bulk, import, adres en privacy', () => {
     expect(wrapper.text()).toContain('kan niet worden teruggehaald')
   })
 
+  it('names the open invoices before erasing, and still offers the form', async () => {
+    stubFetch({
+      [`GET /api/customers/${plain.id}`]: [200, card(plain)],
+      [`GET /api/customers/${plain.id}/anonymize-preview`]: [200, { anonymized: false, blockers: [], warnings: ['Factuur 2026-0001: € 121,00 open'] }],
+    })
+    const wrapper = mount(KlantView, { attachTo: document.body, global: { plugins: [await klantenRouter(`/klanten/${plain.id}`)] } })
+    await flushPromises()
+    await button(wrapper, 'Persoonsgegevens wissen').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Factuur 2026-0001: € 121,00 open')
+    expect(wrapper.find('form.erase input').exists()).toBe(true)
+  })
+
   it('shows what blocks erasing and offers no form', async () => {
     stubFetch({
       [`GET /api/customers/${plain.id}`]: [200, card(plain)],
-      [`GET /api/customers/${plain.id}/anonymize-preview`]: [200, { anonymized: false, blockers: ['Open factuur 2026-0001'] }],
+      [`GET /api/customers/${plain.id}/anonymize-preview`]: [200, { anonymized: false, blockers: ['Open factuur 2026-0001'], warnings: [] }],
     })
     const wrapper = mount(KlantView, { attachTo: document.body, global: { plugins: [await klantenRouter(`/klanten/${plain.id}`)] } })
     await flushPromises()

@@ -78,8 +78,12 @@ final class PlannerCartController
         $known = [];
         $tooMany = [];
         $otherUnit = [];
+        $gone = $this->pricer->undeliverable($priced['lines']);
         foreach ($priced['lines'] as $line) {
             $code = mb_strtoupper((string) $line['code']);
+            if (in_array($line['code'], $gone, true)) {
+                continue;
+            }
             $plan = $planned[$code] ?? null;
             $qty = $plan === null ? null : self::convertedQty($plan, (string) $line['unit']);
             if ($qty === null) {
@@ -97,7 +101,7 @@ final class PlannerCartController
             }
         }
         $merged = self::setLines(ShopCart::read($request), $known);
-        $notOrderable = [...array_map(static fn ($code): string => (string) $code, $priced['missing']), ...$tooLong, ...$tooMany, ...$merged['skipped']];
+        $notOrderable = [...array_map(static fn ($code): string => (string) $code, [...$priced['missing'], ...$gone]), ...$tooLong, ...$tooMany, ...$merged['skipped']];
         $location = '../?plan='.(count($known) - count($merged['skipped']))
             .($notOrderable !== [] ? '&niet='.ProjectListFormController::uriComponent(implode(',', $notOrderable)) : '')
             .($otherUnit !== [] ? '&eenheid='.ProjectListFormController::uriComponent(implode(',', $otherUnit)) : '');

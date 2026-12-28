@@ -3,7 +3,6 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Settings\Settings;
-use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,7 +44,7 @@ final class ShopBrowsePageTest extends TestCase
 
     protected function tearDown(): void
     {
-        Cache::store('file')->forget(ShopModelSource::cacheKey(app(ShopPublicContent::class)->published()['tree']));
+        Cache::store('file')->flush();
         parent::tearDown();
     }
 
@@ -59,13 +58,7 @@ final class ShopBrowsePageTest extends TestCase
         $golden = json_decode((string) file_get_contents(__DIR__.'/../../../Fixtures/Pariteit/winkelmodellen-lijsten.json'), true, 512, JSON_THROW_ON_ERROR);
         $feed = $golden['feeds'][0];
         $tree = app(ShopPublicContent::class)->published()['tree'];
-        $articles = [];
-        /** @var list<array<string, mixed>> $feedArticles */
-        $feedArticles = $feed['articles'];
-        foreach ($feedArticles as $article) {
-            $articles[is_string($article['code'] ?? null) ? $article['code'] : ''] = $article;
-        }
-        Cache::store('file')->put(ShopModelSource::cacheKey($tree), ['catalogue' => ShopCatalogue::build($feed, $tree), 'articles' => $articles, 'specs' => $feed['specs']], 60);
+        ShopModelSource::store($tree, $feed);
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Domains\Monitoring\MonitoringText;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
+use PDOException;
 use Throwable;
 
 /**
@@ -50,7 +51,9 @@ final class AppLog
     public static function reportError(Throwable $error): void
     {
         $errorId = self::newErrorId();
-        Log::error('[fout '.$errorId.'] '.self::describe($error), ['exception' => $error]);
+        // The object of a database error holds the SQL with the filled-in values, so the file log gets only the place and the trace.
+        $context = self::databaseError($error) === null ? ['exception' => $error] : ['plek' => self::place($error->getFile(), $error->getLine()), 'trace' => self::trace($error)];
+        Log::error('[fout '.$errorId.'] '.self::describe($error), $context);
         $request = request();
         app(self::class)->record('error', 'fout', self::describe($error), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
     }
@@ -70,12 +73,42 @@ final class AppLog
         return is_int($status) && $status < 500;
     }
 
-    /** Text for an error line: a database error only gives its code, because its message holds the SQL with the filled-in values (personal data). */
+    /** Text for an error line: a (wrapped) database error only gives its code, because its message holds the SQL with the filled-in values (personal data). */
     public static function describe(Throwable $error): string
     {
-        $detail = $error instanceof QueryException ? 'databasefout (SQLSTATE '.$error->getCode().')' : $error->getMessage();
+        $database = self::databaseError($error);
 
-        return class_basename($error).': '.$detail;
+        return class_basename($error).': '.($database === null ? $error->getMessage() : 'databasefout (SQLSTATE '.$database->getCode().')');
+    }
+
+    /** The database error itself or the one another error was made from; null when the database has nothing to do with it. */
+    private static function databaseError(Throwable $error): ?Throwable
+    {
+        for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof QueryException || $cause instanceof PDOException) {
+                return $cause;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The steps to the error without their arguments, which can be customer data too.
+     *
+     * @return list<string>
+     */
+    private static function trace(Throwable $error): array
+    {
+        return array_map(
+            static fn (array $step): string => self::place($step['file'] ?? '-', $step['line'] ?? 0).' '.($step['class'] ?? '').($step['type'] ?? '').$step['function'],
+            $error->getTrace(),
+        );
+    }
+
+    private static function place(string $file, int $line): string
+    {
+        return str_replace(base_path().'/', '', $file).':'.$line;
     }
 
     /** A cleaned, shortened text without secrets, e-mail addresses or IBANs. */

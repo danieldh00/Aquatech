@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Stock\CountImport;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\ShelfGoods;
 use App\Domains\Stock\StockException;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
@@ -27,7 +28,7 @@ use Throwable;
  *
  * @phpstan-type BookRow array{code: string, quantity: string, cost_price: string, manufacturer_code: string, min_qty: string, max_qty: string, order_qty: string, supplier: string}
  * @phpstan-type Fields array{manufacturer_code?: string, min_qty?: int, max_qty?: int, order_qty?: int}
- * @phpstan-type Plan array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: BookLine|null, delta: int|null, unit_cost_cents: int|null, fields: Fields, link_id: string|null, target: int|null}
+ * @phpstan-type Plan array{line: int, code: string, name: string, status: string, problems: list<string>, warnings: list<string>, changes: list<array{label: string, from: string, to: string}>, value_difference_cents: int|null, article: BookLine|null, delta: int|null, unit_cost_cents: int|null, fields: Fields, link_id: string|null, target: int|null, off_shelf: array{quantity: int, text: string}|null}
  */
 final class BulkBooking
 {
@@ -51,6 +52,7 @@ final class BulkBooking
         private readonly ArticleDirectory $articles,
         private readonly BookArticles $lines,
         private readonly StockLedger $ledger,
+        private readonly ShelfGoods $shelfGoods,
     ) {}
 
     /**
@@ -65,6 +67,7 @@ final class BulkBooking
         $current = $this->lines->byIds(array_values(array_map(static fn (array $article): string => $article['id'], $found)));
         $suppliers = $this->supplierIds($rows);
         $links = $this->links(array_keys($current));
+        $offShelf = $kind === self::COUNT ? $this->offShelf($rows, $found, $current) : [];
         $seen = [];
         $plans = [];
         foreach ($rows as $index => $row) {
@@ -74,7 +77,7 @@ final class BulkBooking
             }
             $article = $found[$code] ?? null;
             $line = isset($found[$code]) ? ($current[$found[$code]['id']] ?? null) : null;
-            $plan = ['line' => $index + 2, 'code' => $code, 'name' => '', 'status' => CountImport::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $line, 'delta' => null, 'unit_cost_cents' => null, 'fields' => [], 'link_id' => null, 'target' => null];
+            $plan = ['line' => $index + 2, 'code' => $code, 'name' => '', 'status' => CountImport::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'value_difference_cents' => null, 'article' => $line, 'delta' => null, 'unit_cost_cents' => null, 'fields' => [], 'link_id' => null, 'target' => null, 'off_shelf' => $line === null ? null : ($offShelf[$line['id']] ?? null)];
             if ($article === null || $line === null) {
                 $plan['status'] = CountImport::ERROR;
                 $plan['problems'][] = StockText::get('import_unknown', ['code' => $code]);
@@ -102,6 +105,28 @@ final class BulkBooking
         }
 
         return $plans;
+    }
+
+    /**
+     * What is off the shelf but not booked off yet, for the articles counted in these rows (ADR 0180).
+     *
+     * @param  list<BookRow>  $rows
+     * @param  array<string, array{id: string}>  $found  code => article
+     * @param  array<string, BookLine>  $current  article id => line
+     * @return array<string, array{quantity: int, text: string}>
+     */
+    private function offShelf(array $rows, array $found, array $current): array
+    {
+        $counts = [];
+        foreach ($rows as $row) {
+            $articleId = $found[mb_strtoupper(trim($row['code']))]['id'] ?? '';
+            $counted = CountImport::quantity(trim($row['quantity']));
+            if (isset($current[$articleId]) && $counted !== null) {
+                $counts[$articleId] ??= ['counted' => $counted, 'on_hand' => $current[$articleId]['on_hand']];
+            }
+        }
+
+        return $this->shelfGoods->counting($counts);
     }
 
     /**
@@ -178,7 +203,16 @@ final class BulkBooking
         $delta = $plan['delta'];
         if ($plan['target'] !== null) {
             // A count sets the stock to the counted quantity: take the difference from the locked stock now, not from the check.
-            $delta = $plan['target'] - Quantity::parse($level->on_hand);
+            // The same for what is off the shelf: a nacalculatie or shipment booked since the check is off the stock already.
+            $onHand = Quantity::parse($level->on_hand);
+            $offShelf = $onHand === $article['on_hand'] ? $plan['off_shelf']
+                : ($this->shelfGoods->counting([$article['id'] => ['counted' => $plan['target'], 'on_hand' => $onHand]])[$article['id']] ?? null);
+            $delta = $plan['target'] + ($offShelf['quantity'] ?? 0) - $onHand;
+            if ($offShelf !== null) {
+                // The sentence starts with "Geteld" itself, so it takes the place of that word in front of the user's own note.
+                $own = preg_replace('/^Geteld( — |$)/u', '', $note) ?? $note;
+                $note = mb_substr(implode(' — ', array_filter([StockText::get('off_shelf_note', ['counted' => Quantity::format($plan['target']), 'goods' => $offShelf['text']]), $own])), 0, 300);
+            }
         }
         if ($delta !== null && $delta !== 0) {
             $movementKind = match ($kind) {
@@ -268,9 +302,15 @@ final class BulkBooking
             $delta = match ($kind) {
                 self::RECEIPT => $quantity,
                 self::WRITE_OFF => -$quantity,
-                default => $quantity - $line['on_hand'],
+                default => $quantity + ($plan['off_shelf']['quantity'] ?? 0) - $line['on_hand'],
             };
             $after = $line['on_hand'] + $delta;
+            if ($plan['off_shelf'] !== null) {
+                $warnings[] = StockText::get('off_shelf_added', ['goods' => $plan['off_shelf']['text']]);
+                if ($delta > 0) {
+                    $warnings[] = StockText::get('off_shelf_above');
+                }
+            }
             if ($after < 0) {
                 $warnings[] = StockText::get('book_negative', ['stock' => Quantity::format($after)]);
             }

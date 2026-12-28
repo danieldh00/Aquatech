@@ -12,7 +12,11 @@ final class OrderDocumentFileRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ['file' => ['required', 'file', 'max:'.ReadOrderDocumentController::MAX_KILOBYTES]];
+        return [
+            'file' => ['required', 'file', 'max:'.ReadOrderDocumentController::MAX_KILOBYTES],
+            // The supplier chosen on the form, when there is one: it goes before the name on the document.
+            'supplier_id' => ['nullable', 'uuid'],
+        ];
     }
 
     /** The bytes of the uploaded file; empty when it cannot be read. */

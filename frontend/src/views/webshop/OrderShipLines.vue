@@ -2,14 +2,15 @@
 import { computed, ref, watch } from 'vue'
 
 import { api } from '@/api/http'
-import { pickOrder, type BackorderChoice, type BackorderReason, type PickLine, type PickOrder } from '@/api/orderpick'
+import { pickedByColleague, pickOrder, type BackorderChoice, type BackorderReason, type PickLine, type PickOrder } from '@/api/orderpick'
+import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { can } from '@/session'
+import { can, session } from '@/session'
 
 /**
  * Ships an order from the admin order screen, per line (Melding: TAK-0085, as TAK-0023 in the picker app): "Te leveren
@@ -95,13 +96,19 @@ const complete = computed(
   () =>
     openLines.value.every(isValid) &&
     shippedPieces.value > 0 &&
+    props.order.supplement_unpaid !== true &&
     shortLines.value.every((line) => reasonOf(line) !== 'voorraad_klopte_niet' || actualOf(line) !== null) &&
     (props.order.allow_partial || shortLines.value.length === 0),
 )
 
+/** The colleague who is picking this order now, or null: shipping it here means taking it over. */
+const colleague = computed(() => pickedByColleague(props.order.picking, session.user?.id ?? ''))
+
 async function ship(): Promise<void> {
+  const picker = colleague.value
+  if (picker !== null && !(await askConfirm({ title: 'Bestelling overnemen?', text: `${picker} is deze bestelling aan het picken. Overleg eerst, en verzend alleen als jij de spullen hebt.`, confirm: 'Overnemen en verzenden' }))) return
   const lines = openLines.value.filter((line) => quantityOf(line) > 0).map((line) => ({ line_id: line.id, qty: quantityOf(line) }))
-  const ok = await submit.run(() => pickOrder(props.order.id, lines, props.order.shipment_count, choices.value, undefined, api, typedText(trackingCode.value)))
+  const ok = await submit.run(() => pickOrder(props.order.id, lines, props.order.shipment_count, choices.value, undefined, api, typedText(trackingCode.value), picker !== null))
   if (ok) emit('shipped')
 }
 
@@ -115,6 +122,18 @@ const dateFormat = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeS
       tone="error"
     >
       {{ submit.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-if="order.supplement_unpaid"
+      tone="warning"
+    >
+      Er staat nog een bijfactuur open bij deze bestelling. Verstuur hem pas als die is betaald.
+    </UiAlert>
+    <UiAlert
+      v-if="colleague"
+      tone="warning"
+    >
+      In picking door {{ colleague }}. Overleg eerst voor je hier verzendt.
     </UiAlert>
     <UiAlert
       v-if="!order.allow_partial && shortLines.length > 0"

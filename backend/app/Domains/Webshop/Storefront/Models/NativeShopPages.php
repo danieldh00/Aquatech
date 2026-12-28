@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\AccountData;
@@ -115,7 +116,7 @@ final class NativeShopPages
     public function home(Request $request, string $rootPrefix): ?Response
     {
         $started = hrtime(true);
-        $input = $this->input($request);
+        $input = $this->input($request, true);
         $model = HomePageModel::of($input);
 
         return $this->draw($request, $model, 'Shop/HomePage', $rootPrefix, $input['shop'], null, $started);
@@ -133,7 +134,7 @@ final class NativeShopPages
     public function cms(Request $request, string $path, string $rootPrefix): ?Response
     {
         $started = hrtime(true);
-        $input = $this->input($request);
+        $input = $this->input($request, self::showsProducts($path, app(ShopModelSource::class)->content()['pages']));
         if (trim($path, '/') === trim(ShopPolicyPage::OLD_WITHDRAWAL_PATH, '/') && ShopPolicyPage::replacesWithdrawal(self::policyOf($input))) {
             // Temporary: when the owner takes the new page away, the old one answers again.
             return ProfilePageController::relative('../'.ShopPolicyPage::SLUG.'/#herroepingsrecht', 302);
@@ -145,7 +146,7 @@ final class NativeShopPages
             return ProfilePageController::relative('../app/beregening/', 302);
         }
         if ($model === null) {
-            return self::missing($request);
+            return self::movedArticle($request, $path, $input) ?? self::missing($request);
         }
 
         return $this->draw($request, $model, 'Shop/CmsPage', $rootPrefix, $input['shop'], null, $started);
@@ -166,7 +167,7 @@ final class NativeShopPages
     public function browse(Request $request, string $kind, string $slug, string $rootPrefix): ?Response
     {
         $started = hrtime(true);
-        $input = $this->input($request);
+        $input = $this->input($request, true);
         $feed = app(ShopModelSource::class)->listFeed();
         $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
         $model = BrowsePageModel::of($kind, $slug, ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
@@ -202,7 +203,7 @@ final class NativeShopPages
             return $limited;
         }
         $started = hrtime(true);
-        $input = $this->input($request);
+        $input = $this->input($request, true);
         $feed = app(ShopModelSource::class)->listFeed();
         $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
         $search = SearchPageModel::of(ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
@@ -230,17 +231,17 @@ final class NativeShopPages
     public function product(Request $request, string $slug, ?string $pack, string $rootPrefix): ?Response
     {
         $started = hrtime(true);
-        $input = $this->input($request);
-        $source = app(ShopModelSource::class);
+        $input = $this->input($request, true);
+        $feed = app(ShopModelSource::class)->productFeed(ProductPageModel::codes($slug, $input['catalogue']));
         $modules = app(Modules::class);
         $model = ProductPageModel::of($slug, $pack, ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'articles' => CustomerShopPrices::onArticles($source->listFeed()['articles'], $this->customerPrices($request, $input['shop'])),
-            'product' => $source->productFeed(),
+            'articles' => CustomerShopPrices::onArticles($feed['articles'], $this->customerPrices($request, $input['shop'])),
+            'product' => $feed['product'],
             'vatChoice' => ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE) ?? '',
             'utcToday' => gmdate('Y-m-d'),
         ], ['related' => $modules->isOn('gerelateerde-artikelen'), 'alerts' => $modules->isOn('webshop-voorraadmelding')]);
         if ($model === null) {
-            return $this->moved($request, ShopRedirects::PRODUCT, $slug) ?? self::missing($request);
+            return $this->moved($request, ShopRedirects::PRODUCT, $slug) ?? self::renamed($request, $slug, $pack, $input['catalogue']) ?? self::missing($request);
         }
         $response = $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
         // Counted once the page is there: a page that could not be drawn is answered by the fallback, which counts it.
@@ -313,11 +314,11 @@ final class NativeShopPages
         if ($customer === null || ! $customer['buyer']->wholesale) {
             return app(ShopFormPages::class)->notFound($request, '../');
         }
-        $input = $this->input($request);
+        $input = $this->input($request, true);
         // Every price on the window as the cart charges this customer: at the minimum and at each tier (Melding: TAK-0332).
         $quantities = [];
-        $catalogue = $input['catalogue'];
-        foreach (WholesalePageModel::orderable(ShopKnowledge::listOf($catalogue['products'] ?? null), ShopKnowledge::listOf($catalogue['subItemProducts'] ?? null)) as $product) {
+        $chosen = WholesalePageModel::choose($input['catalogue'], ShopQuery::parse(ShopPageRenderer::rawQuery($request)));
+        foreach ($chosen['products'] as $product) {
             $code = JsValue::string($product['code'] ?? null);
             $wanted = [max(1, (int) JsValue::number(JsValue::string($product['minimum'] ?? null)))];
             foreach (ShopKnowledge::listOf($product['tiers'] ?? null) as $tier) {
@@ -329,7 +330,7 @@ final class NativeShopPages
         $customerPrice = static fn (string $code, int $qty): ?float => isset($unitPrices[$code][$qty]) ? $unitPrices[$code][$qty]['excl_cents'] / 100 : null;
         // The fixed wholesale discount of the customer card does not count with Prijsafspraken: no note about it.
         $discount = $customer['buyer']->hasAgreements() ? 0 : $customer['buyer']->wholesaleDiscountBp / 100;
-        $model = WholesalePageModel::of($input, $discount, self::recentOrders($customer['id']), $page, $customerPrice);
+        $model = WholesalePageModel::of($input, $discount, self::recentOrders($customer['id']), $page, $customerPrice, $chosen);
 
         return $this->draw($request, $model, 'Shop/WholesalePage', $rootPrefix, $input['shop'], 'no-store', $started);
     }
@@ -685,6 +686,29 @@ final class NativeShopPages
     }
 
     /**
+     * Whether a page from Beheer shows products: a landing or place page, a page with linked products or a page with a
+     * block of products. Any other page needs only the menu.
+     *
+     * @param  string  $path  The page path below the shop root.
+     * @param  list<array<string, mixed>>  $pages  The published pages.
+     */
+    public static function showsProducts(string $path, array $pages): bool
+    {
+        $steps = explode('/', trim($path, '/'));
+        if (in_array($steps[0], ['advies', trim(PlacePages::PATH, '/')], true)) {
+            return true;
+        }
+        $slug = rawurldecode($steps[count($steps) - 1]);
+        foreach ($pages as $page) {
+            if (($page['slug'] ?? null) === $slug && (($page['codes'] ?? []) !== [] || ($page['categories'] ?? []) !== [] || BlockModels::showProducts(ShopKnowledge::listOf($page['blocks'] ?? null)))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The permanent redirect (301) of a page that was merged into another one (Melding: TAK-0194, TAK-0195), or null
      * when this address has none. The query string of the visit goes along.
      *
@@ -698,9 +722,54 @@ final class NativeShopPages
         if ($path === null) {
             return null;
         }
+
+        return self::permanent($request, $path);
+    }
+
+    /**
+     * The redirect of an old product address (Melding: TAK-0533): the name or the code of the article changed, and the
+     * address is made of both. The product is recognised by the code at the end (ArticleDirectory::idByAddressEnd).
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $slug  The slug from the address.
+     * @param  string|null  $pack  The packaging segment, which goes along.
+     * @param  array<string, mixed>  $catalogue  The catalogue.
+     */
+    private static function renamed(Request $request, string $slug, ?string $pack, array $catalogue): ?Response
+    {
+        // Looked up among all articles: an address of an article that left the shop never goes to another one.
+        $article = app(ArticleDirectory::class)->idByAddressEnd($slug);
+        $now = $article === null ? null : ShopCatalogue::slugOfArticle($article, $catalogue);
+
+        return $now === null || $now === $slug ? null : self::permanent($request, '/product/'.rawurlencode($now).'/'.($pack === null ? '' : rawurlencode($pack).'/'));
+    }
+
+    /**
+     * The redirect of a knowledge base article that moved to another rubriek (Melding: TAK-0533): the rubriek is part of
+     * the address, the slug of the article stays.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $path  The page path below the shop root.
+     * @param  Input  $input  The page inputs.
+     */
+    private static function movedArticle(Request $request, string $path, array $input): ?Response
+    {
+        $steps = array_map('rawurldecode', explode('/', trim($path, '/')));
+        if ($steps[0] !== 'kennisbank' || count($steps) !== 3) {
+            return null;
+        }
+        $page = self::firstPage(ShopKnowledge::articles($input['content']['pages'], $input['today']), static fn (array $page): bool => ($page['slug'] ?? null) === $steps[2]);
+        $now = $page === null ? '' : ShopLayout::pagePath($page);
+
+        return $now === '' || $now === implode('/', $steps).'/' ? null : self::permanent($request, '/'.$now);
+    }
+
+    /** A permanent redirect (301) to a path of the shop; the query string of the visit goes along. The browser asks again, so a name that is changed back never loops. */
+    private static function permanent(Request $request, string $path): Response
+    {
         $query = (string) parse_url($request->getRequestUri(), PHP_URL_QUERY);
 
-        return new RedirectResponse($path.($query === '' ? '' : '?'.$query), 301);
+        return new RedirectResponse($path.($query === '' ? '' : '?'.$query), 301, ['Cache-Control' => 'no-cache']);
     }
 
     /**
@@ -808,15 +877,16 @@ final class NativeShopPages
      * What every page model reads: content, visitor flags, catalogue, planner link, version and today.
      *
      * @param  Request  $request  The visitor's request.
+     * @param  bool  $products  Whether the page shows products; without them only the menu is read, not the whole catalogue.
      * @return Input
      */
-    private function input(Request $request): array
+    private function input(Request $request, bool $products = false): array
     {
         $state = app(ShopPageState::class);
         $source = app(ShopModelSource::class);
         $flags = $state->flags($request);
         // A business customer sees the prices of its own Prijsafspraken, as the cart charges them (Melding: TAK-0332).
-        $catalogue = CustomerShopPrices::onCatalogue($source->catalogue(), $this->customerPrices($request, $flags));
+        $catalogue = $products ? CustomerShopPrices::onCatalogue($source->catalogue(), $this->customerPrices($request, $flags)) : ['groups' => $source->groups()];
 
         /** @var list<array<string, mixed>> $groups */
         $groups = $catalogue['groups'];

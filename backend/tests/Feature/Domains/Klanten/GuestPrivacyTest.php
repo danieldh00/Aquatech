@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Klanten;
 
 use App\Domains\Invoices\GuestRetention;
 use App\Domains\Klanten\PersonData\PersonDataService;
+use App\Domains\Planner\Drawing\GuestDrawingData;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
@@ -128,6 +129,59 @@ final class GuestPrivacyTest extends TestCase
         $this->assertSame('Klant Met Kaart', DB::table('web_orders')->where('number', 'WEB-KLANT-1')->value('name'));
         // The final invoice is kept as it is.
         $this->assertSame(self::NAME, DB::table('invoices')->where('status', 'definitief')->value('customer_name'));
+    }
+
+    public function test_a_submitted_drawing_is_found_and_erased_by_email(): void
+    {
+        $plan = $this->drawing(self::EMAIL, self::NAME);
+        $other = $this->drawing('ander@voorbeeld.nl', 'Andere Gast');
+        $this->actingAs(User::factory()->admin()->create());
+
+        $sheets = [];
+        foreach (app(PersonDataService::class)->guestSheets(self::EMAIL) as $sheet) {
+            $sheets[$sheet->name] = $sheet->rows;
+        }
+        $this->assertCount(1, $sheets['Gasttekeningen']);
+        $this->assertContains(self::NAME, $sheets['Gasttekeningen'][0]);
+
+        $body = ['email' => self::EMAIL, 'confirm' => self::EMAIL, 'password' => 'password'];
+        $this->postJson('/api/customers/guest-anonymize', $body)->assertOk()->assertJsonPath('counts.plans', 1);
+
+        $this->assertStringNotContainsString(self::NAME, (string) json_encode(DB::table('plans')->where('id', $plan)->first()));
+        $this->assertSame(['ander@voorbeeld.nl'], DB::table('plan_drawing_contacts')->pluck('email')->all());
+        $this->assertSame('Andere Gast', DB::table('plans')->where('id', $other)->value('customer_name'));
+        // Nothing is left, so a second time finds nothing.
+        $this->postJson('/api/customers/guest-anonymize', $body)->assertUnprocessable()->assertJsonValidationErrors('email');
+    }
+
+    public function test_retention_anonymises_old_handled_drawings_without_a_quote(): void
+    {
+        $old = $this->drawing(self::EMAIL, self::NAME, days: 800);
+        $quoted = $this->drawing(self::EMAIL, self::NAME, days: 800);
+        $recent = $this->drawing(self::EMAIL, self::NAME, days: 10);
+        DB::table('quotes')->insert(['id' => (string) Str::uuid(), 'tenant_id' => app(Tenancy::class)->id(), 'number' => 'OFF-GAST-1', 'customer' => '{}', 'customer_name' => self::NAME,
+            'quote_date' => now(), 'valid_until' => now(), 'vat_breakdown' => '[]', 'status' => 'verzonden', 'plan_id' => $quoted]);
+
+        $this->assertSame([], app(GuestDrawingData::class)->applyRetention(0));
+        $this->assertSame(1, app(GuestDrawingData::class)->applyRetention(730)['plans']);
+
+        $this->assertNotSame(self::NAME, DB::table('plans')->where('id', $old)->value('customer_name'));
+        $this->assertSame(2, DB::table('plans')->whereIn('id', [$quoted, $recent])->where('customer_name', self::NAME)->count());
+        $this->assertSame(0, app(GuestDrawingData::class)->applyRetention(730)['plans']);
+    }
+
+    /** A handled drawing of a visitor without an account; returns the id of its plan. */
+    private function drawing(string $email, string $name, int $days = 0): string
+    {
+        $id = (string) Str::uuid();
+        $tenant = app(Tenancy::class)->id();
+        $at = now()->subDays($days);
+        DB::table('plans')->insert(['id' => $id, 'tenant_id' => $tenant, 'title' => 'Tuin '.$name, 'customer_name' => $name, 'address' => 'Gastenstraat 3', 'data' => json_encode(['meta' => ['customer' => $name]]),
+            'submitted_via' => 'openbaar', 'review_status' => 'goedgekeurd', 'created_at' => $at, 'updated_at' => $at]);
+        DB::table('plan_drawing_contacts')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant, 'plan_id' => $id, 'name' => $name, 'email' => $email, 'phone' => '0611122233',
+            'address' => 'Gastenstraat 3', 'question' => 'Klopt dit?', 'consent_at' => $at]);
+
+        return $id;
     }
 
     private function guestEverywhere(bool $open = false): void

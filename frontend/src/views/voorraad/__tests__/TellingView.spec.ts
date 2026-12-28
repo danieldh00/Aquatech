@@ -163,4 +163,10 @@ describe('TellingView', () => {
     await flushPromises()
     expect(form.text()).toContain('1 regels zijn niet geteld')
   })
+
+  it('says that a line was corrected after the count, instead of a difference (Melding: TAK-0530)', async () => {
+    const corrected = { ...line, counted_qty: '8', status: 'geteld', difference: '0', corrected: true, resolution: 'nageteld' }
+    const { wrapper } = await mountWith({ [linesRoute]: [200, { data: [corrected], total: 1, page: 1, per_page: 100 }] })
+    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Daarna al gecorrigeerd')
+  })
 })

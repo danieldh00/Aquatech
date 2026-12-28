@@ -433,17 +433,18 @@ final class ContentSanitizer
     /**
      * A valid page. The content is in `blocks`; a page with only `body` gets that text as one text block.
      *
+     * @param  bool  $draft  Keeps what is not finished yet (BlockSanitizer::draft()).
      * @return array<string, mixed>
      *
      * @throws ContentRefused
      */
-    public static function page(string $slug, mixed $input): array
+    public static function page(string $slug, mixed $input, bool $draft = false): array
     {
         $given = is_array($input) ? $input : [];
         if (preg_match('/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/', $slug) !== 1) {
             throw ContentRefused::because('invalid_slug');
         }
-        $title = self::text($given['title'] ?? null, 120);
+        $title = self::text($given['title'] ?? null, $draft ? 500 : 120);
         if ($title === '') {
             throw ContentRefused::because('title_required');
         }
@@ -452,7 +453,7 @@ final class ContentSanitizer
         if ($type === self::PLACE_TEMPLATE && $slug !== self::TEMPLATE_SLUG) {
             $type = 'informatie';
         }
-        $blocks = BlockSanitizer::blocks($raw, $type === self::PLACE_TEMPLATE);
+        $blocks = $draft ? BlockSanitizer::draft($raw, $type === self::PLACE_TEMPLATE) : BlockSanitizer::blocks($raw, $type === self::PLACE_TEMPLATE);
         $isPlace = $type === self::PLACE;
         $isPlaceKind = $isPlace || $type === self::PLACE_TEMPLATE;
         $order = $given['order'] ?? null;
@@ -472,7 +473,7 @@ final class ContentSanitizer
             'order' => is_numeric($order) ? max(0, min(999, (int) round((float) $order))) : 100,
             'type' => $type,
             'rubriek' => $type === 'artikel' ? (in_array($given['rubriek'] ?? null, self::RUBRIEKEN, true) ? $given['rubriek'] : 'tips') : '',
-            'intro' => $isPlace ? '' : self::text($given['intro'] ?? null, 400),
+            'intro' => $isPlace ? '' : self::text($given['intro'] ?? null, $draft ? 2000 : 400),
             'cover' => $isPlaceKind ? '' : self::imageRef($given['cover'] ?? null, ''),
             'publishedOn' => $isPlaceKind ? '' : self::date($given['publishedOn'] ?? null),
             'codes' => $isPlace ? [] : self::codes($given['codes'] ?? null, self::MAX_PRODUCTS),

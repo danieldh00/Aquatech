@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Purchasing\Shipments\Ais\AisFeed;
 use App\Domains\Purchasing\Shipments\Ais\AisSettings;
+use App\Domains\Purchasing\Shipments\Ais\PortName;
 use App\Domains\Purchasing\Shipments\Ais\ShipTracking;
 use App\Domains\Purchasing\Shipments\Shipment;
 use App\Domains\Purchasing\Shipments\ShipmentLeg;
@@ -43,7 +44,7 @@ final class ShipTrackingTest extends TestCase
     /** @return array{0: Shipment, 1: ShipmentLeg, 2: ShipmentLeg} */
     private function shipmentWithLegs(): array
     {
-        $shipment = Shipment::query()->create(['number' => 'ZD-9001', 'status' => Shipment::UNDERWAY, 'transport_type' => 'container_40ft']);
+        $shipment = Shipment::query()->create(['number' => 'ZD-9001', 'status' => Shipment::UNDERWAY, 'transport_type' => 'container_40ft', 'discharge_port' => 'Rotterdam']);
         $first = ShipmentLeg::query()->create(['shipment_id' => $shipment->id, 'position' => 1, 'vessel' => 'MSC Anna', 'vessel_imo' => '9776418']);
         $last = ShipmentLeg::query()->create(['shipment_id' => $shipment->id, 'position' => 2, 'vessel' => 'Maersk Elba', 'vessel_imo' => '9632105']);
 
@@ -175,5 +176,49 @@ final class ShipTrackingTest extends TestCase
         $shipment->refresh();
         $this->assertNull($shipment->ais_eta_on);
         $this->assertNull($shipment->ais_seen_at);
+    }
+
+    public function test_the_eta_at_a_port_on_the_way_is_not_the_arrival_of_the_shipment(): void
+    {
+        $this->enable();
+        [$shipment, , $last] = $this->shipmentWithLegs();
+        $shipment->forceFill(['departure_on' => '2026-12-08', 'transit_days' => 32])->save();
+        $this->actingAs(User::factory()->admin()->create());
+        $now = CarbonImmutable::parse('2026-12-10 08:00:00', 'UTC');
+        $this->app->instance(AisFeed::class, $this->feed([$this->staticData(9632105, 205000002, 12, 13, 'SGSIN')]));
+        app(ShipTracking::class)->poll(1, $now);
+
+        $this->assertSame('2026-12-13', $last->refresh()->ais_eta_at?->toDateString());
+        $this->assertNull($shipment->refresh()->ais_eta_on);
+        $this->assertSame('2027-01-09', $this->getJson("/api/purchasing/shipments/{$shipment->id}")->json('schedule.arrival_on'));
+
+        // The new destination without an ETA yet: the ETA of Singapore does not become that of Rotterdam.
+        $message = $this->staticData(9632105, 205000002, 0, 0);
+        $this->app->instance(AisFeed::class, $this->feed([$message]));
+        app(ShipTracking::class)->poll(1, $now->addDays(4));
+        $this->assertNull($last->refresh()->ais_eta_at);
+        $this->assertNull($shipment->refresh()->ais_eta_on);
+
+        $this->app->instance(AisFeed::class, $this->feed([$this->staticData(9632105, 205000002, 1, 7, 'SGSIN>NL RTM')]));
+        app(ShipTracking::class)->poll(1, $now->addDays(5));
+        $this->assertSame('2027-01-07', $shipment->refresh()->ais_eta_on?->toDateString());
+    }
+
+    public function test_an_eta_before_the_departure_is_the_call_at_the_loading_port(): void
+    {
+        [$shipment] = $this->shipmentWithLegs();
+        $shipment->forceFill(['departure_on' => '2026-12-20', 'transit_days' => 30, 'ais_eta_on' => '2026-12-18'])->save();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->assertSame('2027-01-19', $this->getJson("/api/purchasing/shipments/{$shipment->id}")->json('schedule.arrival_on'));
+    }
+
+    public function test_a_destination_is_compared_with_the_port_by_name_or_code(): void
+    {
+        foreach ([['NLRTM', 'Rotterdam'], ['NL RTM', 'rotterdam'], ['CNSHA>NLRTM', 'Rotterdam'], ['ROTTERDAM', 'NLRTM'], ['RTM', 'Rotterdam'], ['MAASVLAKTE 2', 'Port of Rotterdam'], ['BEANR', 'Antwerpen'], ['GDANSK', 'Gdansk']] as [$destination, $port]) {
+            $this->assertTrue(PortName::matches($destination, $port), "{$destination} - {$port}");
+        }
+        foreach ([['SGSIN', 'Rotterdam'], ['NLRTM>BEANR', 'Rotterdam'], ['', 'Rotterdam'], ['NLRTM', ''], ['DEHAM', 'Antwerpen']] as [$destination, $port]) {
+            $this->assertFalse(PortName::matches($destination, $port), "{$destination} - {$port}");
+        }
     }
 }

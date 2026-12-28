@@ -19,6 +19,7 @@ final class StockShipmentStock implements ShipmentStock
         private readonly Reservations $reservations,
         private readonly WarehouseLocations $locations,
         private readonly Compositions $compositions,
+        private readonly ShelfGoods $shelfGoods,
         private readonly StockDirectory $directory,
     ) {}
 
@@ -120,19 +121,22 @@ final class StockShipmentStock implements ShipmentStock
         $this->reservations->replace(Reservations::WEB_ORDER, $orderId, array_map(static fn (int $qty): int => $qty * Quantity::SCALE, $remaining));
     }
 
-    public function correct(string $articleId, int $actual, string $orderNumber, ?User $actor): array
+    public function correct(string $articleId, int $actual, string $orderId, string $orderNumber, ?User $actor): array
     {
         $this->ledger->lockArticles([$articleId]);
         $onHand = $this->ledger->snapshot([$articleId])[$articleId]['on_hand'] ?? 0;
-        $delta = $actual * Quantity::SCALE - $onHand;
+        // Goods with a job or another order are not on the shelf but still in the books; they are booked off later (ADR 0180).
+        $offShelf = $this->shelfGoods->counting([$articleId => ['counted' => $actual * Quantity::SCALE, 'on_hand' => $onHand]], $orderId)[$articleId] ?? null;
+        $after = $actual * Quantity::SCALE + ($offShelf['quantity'] ?? 0);
+        $delta = $after - $onHand;
         if ($delta !== 0) {
             try {
-                $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, 'bestelling:'.$orderNumber, '', $actor);
+                $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, StockMovement::PICKER_SOURCE.$orderNumber, $offShelf === null ? '' : StockText::get('off_shelf_note', ['counted' => $actual, 'goods' => $offShelf['text']]), $actor);
             } catch (StockException $error) {
                 throw new ShipmentRefused(409, 'article_refused', ['article_id' => $articleId], message: $error->getMessage());
             }
         }
 
-        return ['before' => intdiv($onHand, Quantity::SCALE), 'after' => $actual];
+        return ['before' => intdiv($onHand, Quantity::SCALE), 'after' => intdiv($after, Quantity::SCALE)];
     }
 }

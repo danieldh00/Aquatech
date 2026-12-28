@@ -67,23 +67,32 @@ final class Shipments
     }
 
     /**
+     * Whether the picking round that started then has been shipped: what is left of the order is a new round. The start stays on
+     * the order after a partial shipment, because a stock count sent afterwards still needs it (PickedGoods).
+     */
+    public static function roundShipped(string $orderId, ?CarbonImmutable $startedAt): bool
+    {
+        return $startedAt !== null && self::lastShippedAt($orderId)?->greaterThanOrEqualTo($startedAt) === true;
+    }
+
+    /**
      * The shipments of each order, oldest first, with the pieces per order line.
      *
      * @param  list<string>  $orderIds
-     * @return array<string, list<array{at: CarbonImmutable, lines: array<string, int>}>>
+     * @return array<string, list<array{id: string, number: int, tracking_code: string, at: CarbonImmutable, lines: array<string, int>}>>
      */
     public static function perOrder(array $orderIds): array
     {
         $perOrder = [];
-        $shipments = $orderIds === [] ? [] : Shipment::query()->select(['id', 'web_order_id', 'created_at'])->whereIn('web_order_id', $orderIds)->whereNotNull('created_at')
-            ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])->orderBy('created_at')->get();
+        $shipments = $orderIds === [] ? [] : Shipment::query()->select(['id', 'web_order_id', 'number', 'tracking_code', 'created_at'])->whereIn('web_order_id', $orderIds)->whereNotNull('created_at')
+            ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])->orderBy('created_at')->orderBy('number')->get();
         foreach ($shipments as $shipment) {
             if ($shipment->created_at !== null) {
                 $lines = [];
                 foreach ($shipment->lines as $line) {
                     $lines[$line->web_order_line_id] = ($lines[$line->web_order_line_id] ?? 0) + $line->qty;
                 }
-                $perOrder[$shipment->web_order_id][] = ['at' => $shipment->created_at, 'lines' => $lines];
+                $perOrder[$shipment->web_order_id][] = ['id' => $shipment->id, 'number' => $shipment->number, 'tracking_code' => $shipment->tracking_code ?? '', 'at' => $shipment->created_at, 'lines' => $lines];
             }
         }
 
@@ -181,6 +190,12 @@ final class Shipments
             ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])->first();
 
         return $shipment === null ? null : self::data($shipment);
+    }
+
+    /** Gives a shipment that left without a tracking code the one of a label made afterwards. */
+    public static function fillTracking(string $shipmentId, string $code): void
+    {
+        Shipment::query()->whereKey($shipmentId)->whereNull('tracking_code')->update(['tracking_code' => $code]);
     }
 
     /** True when every line of the order is fully shipped. */
