@@ -114,13 +114,28 @@ store_token() {
   if [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then token="$(tr -d '[:space:]' <"$TUNNEL_TOKEN_FILE")"
   else token="$(ask 'Token van de Cloudflare-tunnel voor de WordPress-shop (niet die van de Hub; Enter = later; je ziet niets tijdens het plakken): ' secret || true)"; fi
   if [ -z "$token" ]; then log "geen token: de shop is nog niet van buiten bereikbaar (later: --tunnel-token)"; return 0; fi
-  [[ "$token" =~ ^[A-Za-z0-9+/=_-]{50,}$ ]] || die "dat is geen geldig tunnel-token; niets opgeslagen"
+  # Cloudflare shows the token at the end of an install command; with the whole line pasted only the token counts.
+  if [[ "$token" =~ (eyJ[A-Za-z0-9+/=_-]{50,})$ ]]; then token="${BASH_REMATCH[1]}"; else token=""; fi
+  # A token is base64 of JSON with the id of the tunnel in "t".
+  grep -qs '"t":"' <<<"$(base64 -d <<<"$token" 2>/dev/null | tr -d '\0' || true)" \
+    || die "dat is geen geldig tunnel-token (het begint met eyJ); niets opgeslagen"
   # A second connector on the tunnel of the Hub would get part of the Hub's visitors and answer them with an error.
   if grep -qsF -- "$token" "$HUB_ROOT"/hub-*/secrets/tunnel_token; then
     die "dit is het token van de Hub-tunnel; maak voor de shop een eigen tunnel"
   fi
   printf '%s' "$token" >"$file.nieuw"; chmod 0444 "$file.nieuw"; mv -f "$file.nieuw" "$file"
   log "tunnel-token opgeslagen"
+}
+
+tunnel_connected() { # a wrong token does not stop the container, so look for the connection itself
+  local _
+  [ -s "$SHOP_DIR/secrets/tunnel_token" ] || return 0
+  for _ in $(seq 1 "${TUNNEL_TRIES:-15}"); do
+    if dc logs --no-log-prefix tunnel 2>&1 | grep -c 'Registered tunnel connection' >/dev/null; then log "de tunnel is verbonden"; return 0; fi
+    sleep 2
+  done
+  dc logs --no-log-prefix --tail 5 tunnel 2>&1 | cut -c1-300 || true
+  log "LET OP: de tunnel krijgt geen verbinding met Cloudflare, dus de shop is van buiten niet bereikbaar. Zet het token opnieuw met: aquatech-servertaken taak 0024 --tunnel-token"
 }
 
 wait_db() {
@@ -362,6 +377,7 @@ JSON
     rm -f "$SHOP_DIR"/archief/*; mv "$archive" "$installer" "$SHOP_DIR/archief/"; chmod 0600 "$SHOP_DIR"/archief/*
     log "de back-up is verplaatst naar $SHOP_DIR/archief"
   fi
+  tunnel_connected
   attention
   log "klaar: $url"
   if [ "$mode" = test ]; then log "inloggen op de testkopie: gebruiker test, wachtwoord $(cat "$SHOP_DIR/secrets/toegang"); daarna je gewone WordPress-account"; fi
@@ -437,6 +453,7 @@ diagnose() {
   log "schijf: $(disk_free_gb "$SHOP_DIR") GB vrij; back-ups:"; du -sh "$SHOP_DIR"/back-ups/20* 2>/dev/null || echo "  geen"
   if [ -d "$SHOP_DIR/site" ]; then log "antwoord van de shop: HTTP $(request)"; log "plugins: $(find "$SHOP_DIR/site/wp-content/plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"; attention; fi
   dc logs --tail 15 wordpress 2>&1 || true
+  if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then dc logs --tail 10 tunnel 2>&1 || true; fi
 }
 
 if [ "$MODE_ARG" = --diagnose ]; then need_install; diagnose; exit 0; fi
@@ -450,6 +467,6 @@ case "$MODE_ARG" in
   --terugzetten) sync_files; restore_archive "$EXTRA" ;;
   --back-up) make_backup; prune_backups ;;
   --back-up-terugzetten) sync_files; restore_backup "$EXTRA" ;;
-  --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; fi ;;
+  --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; tunnel_connected; fi ;;
   --stoppen) dc --profile tunnel down; log "gestopt; de gegevens blijven staan. Weer starten: --installeren" ;;
 esac
