@@ -290,8 +290,10 @@ describe('ArtikelenView', () => {
     vi.useRealTimers()
     await wrapper.find('thead input[type="checkbox"]').setValue(true)
     await flushPromises()
-    await button(wrapper, 'Kies alle 40 artikelen binnen dit filter').trigger('click')
+    // The list counts groups, the selection holds sub-articles: the text says so (Melding: TAK-0525).
+    await button(wrapper, 'Kies alle artikelen binnen dit filter, subartikelen los').trigger('click')
     await flushPromises()
+    expect(wrapper.text()).toContain('Subartikelen die passen zijn los gekozen')
     expect(calls).toContain('GET /api/articles/ids?q=20')
     expect(calls.some((call) => call.startsWith('GET /api/articles/ids') && call.includes('grouped'))).toBe(false)
   })

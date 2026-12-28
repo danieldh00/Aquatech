@@ -2,6 +2,7 @@
 
 return [
     'name_taken' => 'Er is al een prijsgroep met deze naam.',
+    'changed' => 'De prijsafspraken zijn intussen door iemand anders gewijzigd. Er is niets opgeslagen. Controleer de tabel en sla opnieuw op.',
     'group_unknown' => 'Deze prijsgroep bestaat niet.',
     'category_unknown' => 'Deze categorie bestaat niet.',
     'move_required' => 'Deze prijsgroep heeft nog :count klanten. Kies naar welke prijsgroep ze gaan.',

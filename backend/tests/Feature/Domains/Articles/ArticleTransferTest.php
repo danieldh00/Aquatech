@@ -421,7 +421,7 @@ final class ArticleTransferTest extends TestCase
 
         $history = ArticleCostHistory::query()->where('article_id', $changed->id)->get();
         $this->assertCount(1, $history);
-        $this->assertSame([1000, 1250, 'import', $user->id], [$history[0]?->old_cost_price_cents, $history[0]?->cost_price_cents, $history[0]?->source, $history[0]?->created_by]);
+        $this->assertSame([1000, 1250, 'import', $user->id], [$history[0]->old_cost_price_cents, $history[0]->cost_price_cents, $history[0]->source, $history[0]->created_by]);
         $this->assertSame(0, ArticleCostHistory::query()->where('article_id', $same->id)->count());
         $this->assertSame([$same->id], ArticleCostChange::query()->pluck('article_id')->all());
     }

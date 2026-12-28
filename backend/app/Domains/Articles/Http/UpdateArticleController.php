@@ -4,17 +4,20 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCostHistory;
+use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Composition\CompositionInput;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Changes an article. Sub-articles of a group follow its unit, VAT, revenue group and category. With price mode
- * `factor` the sale price follows a new cost price or factor at once.
+ * `factor` the sale price follows a new cost price or factor at once. 409 `changed` when a price or the weight is no longer
+ * what the page loaded.
  */
 final class UpdateArticleController
 {
@@ -28,6 +31,13 @@ final class UpdateArticleController
 
         // A new sale price from a chosen factor is written in the same transaction: never saved with a price of the old factor.
         DB::transaction(function () use ($request, $article, $prices, $compositions, $actor): void {
+            // Read again under the locks (first the compositions, then the article), so nobody changes a price in between.
+            $compositions->lock();
+            Article::query()->select('id')->whereKey($article->id)->lockForUpdate()->first();
+            $article->refresh();
+            if ($request->isStale($article)) {
+                throw new HttpResponseException(new JsonResponse(['message' => ArticleText::get('changed'), 'code' => 'changed'], 409));
+            }
             $oldCost = $article->cost_price_cents;
             $article->fill(ArticleFields::values($request, $article->is_group, $article->id));
             // A price mode or own factor chosen here, or the first price of a new article, is a direct choice: the price

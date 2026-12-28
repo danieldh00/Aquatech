@@ -98,7 +98,7 @@ final class PriceListColumns
         if ($leadDays === false) {
             $problems[] = PurchasingText::get('price_list.bad_lead_days');
         }
-        if ($problems !== []) {
+        if ($problems !== [] || $orderQty === false || $leadDays === false) {
             return ['price' => 0, 'gross' => null, 'discount' => null, 'order_qty' => null, 'lead_days' => null, 'problems' => $problems];
         }
         if ($net !== null) {

@@ -17,7 +17,7 @@ export type PriceGroup = z.infer<typeof groupSchema>
 const ruleSchema = z.object({ price_group_id: z.guid(), category_id: z.guid(), adjustment_bp: z.int() })
 export type PriceGroupRule = z.infer<typeof ruleSchema>
 
-const overviewSchema = z.object({ groups: z.array(groupSchema), rules: z.array(ruleSchema) })
+const overviewSchema = z.object({ groups: z.array(groupSchema), rules: z.array(ruleSchema), version: z.optional(z.string()) })
 export type PriceAgreementsOverview = z.infer<typeof overviewSchema>
 
 /** Largest discount and largest surcharge in basis points (the server checks the same bounds). */
@@ -28,8 +28,9 @@ export function fetchPriceAgreements(client: ApiClient = api): Promise<PriceAgre
   return client.request('/api/price-agreements', { schema: overviewSchema })
 }
 
-export function savePriceGroupRules(rules: PriceGroupRule[], client: ApiClient = api): Promise<PriceAgreementsOverview> {
-  return client.request('/api/price-agreements/rules', { method: 'PUT', body: { rules }, schema: overviewSchema })
+/** Replaces the whole matrix. `version` is the one the page loaded: the server refuses with code `changed` when it is another one now. */
+export function savePriceGroupRules(rules: PriceGroupRule[], version: string | undefined, client: ApiClient = api): Promise<PriceAgreementsOverview> {
+  return client.request('/api/price-agreements/rules', { method: 'PUT', body: { rules, version }, schema: overviewSchema })
 }
 
 export function createPriceGroup(name: string, client: ApiClient = api): Promise<PriceAgreementsOverview> {

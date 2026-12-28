@@ -91,4 +91,27 @@ describe('PrijzenNaTeKijkenView (Melding: TAK-0165)', () => {
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   })
+
+  it('takes more than 1.000 proposals over in portions and shows the list in pages (Melding: TAK-0525)', async () => {
+    const many = Array.from({ length: 1200 }, (_, index) => ({ id: `0193a1c2-7d4e-7f00-8a00-${String(index).padStart(12, '0')}`, code: `A.${String(index).padStart(4, '0')}`, name: 'Artikel', cost_cents: 100, current_cents: 200, proposed_cents: 300, difference_pct: 50 }))
+    const { wrapper } = await mountWith({
+      'GET /api/articles/price-proposals': [200, { data: many, truncated: false }],
+      'POST /api/articles/price-proposals/accept': [200, { changed: 600 }],
+    })
+    expect(wrapper.findAll('tbody tr')).toHaveLength(100)
+    // Sorting looks at the whole list, not at this page.
+    const head = wrapper.findAll('thead button').find((button) => button.text().includes('Code'))
+    await head?.trigger('click')
+    await head?.trigger('click')
+    expect(wrapper.get('tbody tr').text()).toContain('A.1199')
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await wrapper.get('.toolbar input[type="checkbox"]').setValue(true)
+    await wrapper.get('[data-testid="accept-selected"]').trigger('click')
+    await flushPromises()
+    const posts = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).filter(([, init]) => init?.method === 'POST').map(([, init]) => (JSON.parse(init?.body as string) as { ids: string[] }).ids.length)
+    expect(posts).toEqual([1000, 200])
+    expect(wrapper.text()).toContain('1200 verkoopprijzen overgenomen.')
+    expect(wrapper.text()).toContain('0 van 1200 gekozen')
+  })
 })

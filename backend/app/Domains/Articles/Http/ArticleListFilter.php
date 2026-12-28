@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
+use App\Domains\Articles\Ean;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Webshop\ShopArticleTerms;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,7 +31,7 @@ final class ArticleListFilter
             $pattern = '%'.addcslashes($search, '%_\\').'%';
             $aliases = ArticleAlias::query()->select('article_id')->whereLike('alias', $pattern);
             $matches = static fn (Builder $match) => $match->whereLike('code', $pattern)->orWhereLike('name', $pattern)
-                ->orWhere('ean', $search)->orWhereIn('id', $aliases);
+                ->orWhereIn('ean', Ean::forms($search))->orWhereIn('id', $aliases);
             if ($request->grouped() && $request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON) {
                 // A sub-article never shows as a loose row: its group comes instead, and opens under it.
                 $query->whereNull('group_id')->where(fn (Builder $match) => $match->where($matches)
@@ -38,7 +39,7 @@ final class ArticleListFilter
             } else {
                 $query->where($matches);
             }
-        } elseif ($request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON) {
+        } elseif ($request->supplierDelivers() !== ListArticlesRequest::DELIVERS_ON && ($request->grouped() || $request->supplier() === '')) {
             $query->whereNull('group_id');
         }
         if ($request->pick() !== '') {
@@ -63,7 +64,11 @@ final class ArticleListFilter
             $query->whereRaw('jsonb_array_length(specifications_draft) > 0');
         }
         if ($request->supplier() !== '') {
-            $query->whereIn('id', ArticleSupplier::query()->select('article_id')->where('supplier_id', $request->supplier()));
+            // Most supplier links are on sub-articles: the list shows their group, a selection for bulk actions takes the
+            // sub-articles themselves (Melding: TAK-0525).
+            $linked = ArticleSupplier::query()->select('article_id')->where('supplier_id', $request->supplier());
+            $query->where(fn (Builder $match) => $match->whereIn('id', $linked)
+                ->when($request->grouped(), fn (Builder $groups) => $groups->orWhereIn('id', Article::query()->select('group_id')->whereNotNull('group_id')->whereIn('id', $linked))));
         }
         if ($request->kind() !== '') {
             $query->where('sub_group_id', $request->kind());

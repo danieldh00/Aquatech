@@ -21,6 +21,7 @@ final class UpdatePriceGroupRulesRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'version' => ['nullable', 'string', 'max:64'],
             'rules' => ['present', 'array', 'max:5000'],
             'rules.*' => ['array:price_group_id,category_id,adjustment_bp'],
             'rules.*.price_group_id' => ['required', 'uuid'],
@@ -63,6 +64,12 @@ final class UpdatePriceGroupRulesRequest extends FormRequest
                 $seen[$key] = true;
             }
         }];
+    }
+
+    /** The version of the matrix the page loaded; null when it does not say. */
+    public function version(): ?string
+    {
+        return $this->filled('version') ? $this->string('version')->toString() : null;
     }
 
     /**

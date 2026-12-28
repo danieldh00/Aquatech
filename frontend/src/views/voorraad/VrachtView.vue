@@ -47,7 +47,7 @@ const savingSettings = useSubmit()
 const booking = useSubmit()
 
 const defaultPct = ref('')
-const units = ref<{ label: string; ldm: string }[]>([])
+const units = ref<{ key?: string; label: string; ldm: string }[]>([])
 const canSave = computed(() => can('voorraad.volledig+instellingen.bewerken'))
 
 const amount = ref('')
@@ -64,7 +64,7 @@ const plan = ref<FreightPlan | null>(null)
 function fill(loaded: FreightSettings): void {
   settings.value = loaded
   defaultPct.value = quantityToInput(loaded.default_pct)
-  units.value = loaded.units.map((unit) => ({ label: unit.label, ldm: unit.ldm.replace('.', ',') }))
+  units.value = loaded.units.map((unit) => ({ key: unit.key, label: unit.label, ldm: unit.ldm.replace('.', ',') }))
 }
 
 onMounted(async () => {
@@ -91,7 +91,7 @@ function removeUnit(index: number): void {
 async function saveSettings(): Promise<void> {
   notice.value = null
   const pct = readNumber(defaultPct.value)
-  const kept = units.value.filter((unit) => unit.label.trim() !== '').map((unit) => ({ label: unit.label.trim(), ldm: readNumber(unit.ldm) }))
+  const kept = units.value.filter((unit) => unit.label.trim() !== '').map((unit) => ({ ...unit, label: unit.label.trim(), ldm: readNumber(unit.ldm) }))
   if (savingSettings.refuse({
     default_pct: pct === undefined && UNREADABLE_NUMBER,
     ...Object.fromEntries(kept.map((unit, index) => [`units.${String(index)}.ldm`, unit.ldm === undefined && UNREADABLE_NUMBER])),
@@ -100,7 +100,7 @@ async function saveSettings(): Promise<void> {
   const ok = await savingSettings.run(async () => {
     result.saved = await updateFreightSettings({
       default_pct: pct ?? '',
-      units: kept.map((unit) => ({ label: unit.label, ldm: unit.ldm ?? '' })),
+      units: kept.map((unit) => ({ ...unit, ldm: unit.ldm ?? '' })),
     })
   })
   if (!ok || result.saved === null) return

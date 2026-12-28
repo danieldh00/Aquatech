@@ -77,16 +77,22 @@ final class FreightSetup
         if (! is_array($units)) {
             return [];
         }
+        $units = array_slice(array_values($units), 0, self::MAX_UNITS);
+        // Rules point at the key, so a unit keeps the one it has, also after a new name; a new unit never takes it over.
+        $taken = [];
+        foreach ($units as $unit) {
+            $taken[Str::slug(is_array($unit) ? self::text($unit['key'] ?? null, 40) : '')] = true;
+        }
         $clean = [];
         $seen = [];
-        foreach (array_slice(array_values($units), 0, self::MAX_UNITS) as $unit) {
+        foreach ($units as $unit) {
             if (! is_array($unit)) {
                 continue;
             }
             $label = self::text($unit['label'] ?? null, 40);
             $ldm = self::ldm($unit['ldm'] ?? null);
-            $key = Str::slug(self::text($unit['key'] ?? null, 40) ?: $label);
-            $key = mb_substr($key, 0, 40);
+            $given = Str::slug(self::text($unit['key'] ?? null, 40));
+            $key = $given !== '' ? $given : self::freeKey(mb_substr(Str::slug($label), 0, 40), $taken);
             if ($label === '' || $ldm === null || $key === '' || isset($seen[$key])) {
                 continue;
             }
@@ -95,6 +101,21 @@ final class FreightSetup
         }
 
         return $clean;
+    }
+
+    /**
+     * The key of a new unit: from its label, with a number behind it when an existing unit has that key already.
+     *
+     * @param  array<string, true>  $taken
+     */
+    private static function freeKey(string $key, array $taken): string
+    {
+        $free = $key;
+        for ($number = 2; $key !== '' && isset($taken[$free]); $number++) {
+            $free = mb_substr($key, 0, 36).'-'.$number;
+        }
+
+        return $free;
     }
 
     /** Loading metres as decimal text with at most three decimals; null when not above 0 and at most 100. */

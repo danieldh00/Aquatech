@@ -5,6 +5,7 @@ import {
   categoryLabels,
   downloadPriceOverview,
   fetchPriceOverview,
+  fetchPriceSettings,
   priceSettingsPreload, updatePriceSettings,
   type Catalogue,
   type PriceOverviewRow,
@@ -24,6 +25,7 @@ import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 import { formatCents, formatFactor, inputToFactor } from '@/utils/money'
+import { keepTyped } from '@/utils/keep-typed'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -75,14 +77,37 @@ async function exportOverview(): Promise<void> {
 
 const canSave = computed(() => can('instellingen.bewerken'))
 
-/** Fills the form from the settings the server sent. */
-function fill(loaded: PriceSettings): void {
+/** The settings as they show in the form. */
+function formOf(loaded: PriceSettings) {
+  return {
+    fields: {
+      defaultFactor: loaded.default_factor === null ? '' : formatFactor(loaded.default_factor),
+      roundingMode: loaded.rounding_mode,
+      roundingDirection: loaded.rounding_direction,
+    },
+    categories: Object.fromEntries(loaded.categories.map((entry) => [entry.id, formatFactor(entry.factor)])),
+    suppliers: Object.fromEntries(loaded.suppliers.map((entry) => [entry.id, formatFactor(entry.factor)])),
+  }
+}
+
+/** Fills the form from the settings the server sent; with `keep` everything that was typed stays. */
+function fill(loaded: PriceSettings, keep = false): void {
+  const before = settings.value
+  let next = formOf(loaded)
+  if (keep && before !== null) {
+    const old = formOf(before)
+    next = {
+      fields: keepTyped({ defaultFactor: defaultFactor.value, roundingMode: roundingMode.value, roundingDirection: roundingDirection.value }, old.fields, next.fields),
+      categories: keepTyped(categoryFactors.value, old.categories, next.categories),
+      suppliers: keepTyped(supplierFactors.value, old.suppliers, next.suppliers),
+    }
+  }
   settings.value = loaded
-  defaultFactor.value = loaded.default_factor === null ? '' : formatFactor(loaded.default_factor)
-  roundingMode.value = loaded.rounding_mode
-  roundingDirection.value = loaded.rounding_direction
-  categoryFactors.value = Object.fromEntries(loaded.categories.map((entry) => [entry.id, formatFactor(entry.factor)]))
-  supplierFactors.value = Object.fromEntries(loaded.suppliers.map((entry) => [entry.id, formatFactor(entry.factor)]))
+  defaultFactor.value = next.fields.defaultFactor
+  roundingMode.value = next.fields.roundingMode
+  roundingDirection.value = next.fields.roundingDirection
+  categoryFactors.value = next.categories
+  supplierFactors.value = next.suppliers
 }
 
 onMounted(async () => {
@@ -132,24 +157,45 @@ function filled(values: Record<string, string>): { id: string; factor: string }[
 
 /** Server errors with a key that has no field on this screen (default_factor aside) are shown in general. */
 const generalError = computed(() => (saving.fieldError('default_factor') === undefined ? saving.error.value : null))
-const listErrors = computed(() =>
-  Object.entries(saving.fieldErrors.value)
-    .filter(([key]) => key.startsWith('categories') || key.startsWith('suppliers'))
-    .map(([, messages]) => messages[0])
-    .filter((message): message is string => message !== undefined),
-)
+/** The ids of the last save in the order they were sent: the server names a wrong factor by its place in the list. */
+const sent = ref<{ categories: string[]; suppliers: string[] }>({ categories: [], suppliers: [] })
+/** The message per category or supplier whose factor was refused. */
+const rowErrors = computed(() => {
+  const errors: Record<string, string> = {}
+  for (const [key, messages] of Object.entries(saving.fieldErrors.value)) {
+    const [list = '', index = ''] = key.split('.')
+    const id = index === '' ? undefined : list === 'categories' ? sent.value.categories[Number(index)] : list === 'suppliers' ? sent.value.suppliers[Number(index)] : undefined
+    if (id !== undefined && messages[0] !== undefined) errors[id] = messages[0]
+  }
+  return errors
+})
+/** The refused rows by name, and the messages about a list as a whole. */
+const listErrors = computed(() => [
+  ...[...categoryRows.value, ...supplierRows.value].flatMap((row) => (rowErrors.value[row.id] === undefined ? [] : [`${row.name}: ${rowErrors.value[row.id] ?? ''}`])),
+  ...['categories', 'suppliers'].flatMap((list) => saving.fieldError(list) ?? []),
+])
 
 async function save(): Promise<void> {
   const result: { saved: PriceSettings | null } = { saved: null }
   notice.value = null
+  const categories = filled(categoryFactors.value)
+  const suppliers = filled(supplierFactors.value)
+  sent.value = { categories: categories.map((entry) => entry.id), suppliers: suppliers.map((entry) => entry.id) }
   const ok = await saving.run(async () => {
-    result.saved = await updatePriceSettings({
-      default_factor: inputToFactor(defaultFactor.value),
-      rounding_mode: roundingMode.value,
-      rounding_direction: roundingDirection.value,
-      categories: filled(categoryFactors.value),
-      suppliers: filled(supplierFactors.value),
-    })
+    try {
+      result.saved = await updatePriceSettings({
+        default_factor: inputToFactor(defaultFactor.value),
+        rounding_mode: roundingMode.value,
+        rounding_direction: roundingDirection.value,
+        categories,
+        suppliers,
+        version: settings.value?.version,
+      })
+    } catch (error) {
+      // Somebody else saved meanwhile: show their factors too, so the next save holds both.
+      if (error instanceof ApiError && error.code === 'changed') fill(await fetchPriceSettings(), true)
+      throw error
+    }
   })
   if (!ok || result.saved === null) return
   fill(result.saved)
@@ -257,6 +303,7 @@ async function save(): Promise<void> {
               v-model="categoryFactors[row.id]"
               inputmode="decimal"
               :aria-label="`Factor voor ${row.name}`"
+              :invalid="rowErrors[row.id] !== undefined"
               :disabled="!canSave"
               placeholder="Geen eigen factor"
               autocomplete="off"
@@ -279,6 +326,7 @@ async function save(): Promise<void> {
               v-model="supplierFactors[row.id]"
               inputmode="decimal"
               :aria-label="`Factor voor ${row.name}`"
+              :invalid="rowErrors[row.id] !== undefined"
               :disabled="!canSave"
               placeholder="Geen eigen factor"
               autocomplete="off"

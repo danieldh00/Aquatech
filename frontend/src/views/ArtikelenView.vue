@@ -188,6 +188,12 @@ function currentQuery(): ArticleQuery {
   return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, specDrafts: specDrafts.value, supplierDelivers: supplierDelivers.value }
 }
 
+/**
+ * After a search or with a supplier the list shows a group for its matching sub-articles, while a selection takes those
+ * sub-articles themselves: labels, prices and stock are theirs. The text says so (Melding: TAK-0525).
+ */
+const picksSubArticles = computed(() => search.value.trim() !== '' || supplierFilter.value !== '')
+
 /** Selects every article within the current filter, not only this page (the server caps it at 500). */
 async function selectWithinFilter(): Promise<void> {
   filterBusy.value = true
@@ -436,7 +442,7 @@ onBeforeUnmount(() => {
             :busy="filterBusy"
             @click="selectWithinFilter"
           >
-            Kies alle {{ total }} artikelen binnen dit filter
+            {{ picksSubArticles ? 'Kies alle artikelen binnen dit filter, subartikelen los' : `Kies alle ${String(total)} artikelen binnen dit filter` }}
           </UiButton>
         </p>
         <p
@@ -444,6 +450,9 @@ onBeforeUnmount(() => {
           class="select-filter"
         >
           {{ filterSelection.rows.length }} van {{ filterSelection.total }} artikelen binnen dit filter gekozen<template v-if="filterSelection.total > filterSelection.rows.length"> (het maximum per keer; verfijn het filter voor de rest)</template>.
+          <template v-if="picksSubArticles">
+            Subartikelen die passen zijn los gekozen; een artikelgroep telt alleen mee als die zelf past.
+          </template>
           <UiButton @click="filterSelection = null; selectedIds = []">
             Selectie wissen
           </UiButton>
