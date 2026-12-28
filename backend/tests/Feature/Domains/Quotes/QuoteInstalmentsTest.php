@@ -389,6 +389,17 @@ final class QuoteInstalmentsTest extends TestCase
         $this->assertSame(['aanmaning'], InvoiceReminder::query()->pluck('step_key')->all());
     }
 
+    public function test_a_copy_asks_for_a_new_date_instead_of_keeping_the_old_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id([...$this->draft(), 'payment_plan' => $this->plan([4000, 6000], ['akkoord', 'datum'], '2026-04-01')]);
+
+        $copy = $this->postJson("/api/quotes/{$id}/copy")->assertCreated()->assertJsonPath('payment_plan.rows.1.due_on', null)->json('id');
+        $this->assertIsString($copy);
+        $this->postJson("/api/quotes/{$copy}/status", ['status' => 'verzonden'])->assertUnprocessable()->assertJsonPath('code', 'instalment_date_missing');
+        $this->assertSame('2026-04-01', $this->rows($id)[1]->due_on?->toDateString());
+    }
+
     public function test_a_quote_goes_out_only_when_every_instalment_on_a_date_has_one(): void
     {
         $this->actingAs(User::factory()->admin()->create());

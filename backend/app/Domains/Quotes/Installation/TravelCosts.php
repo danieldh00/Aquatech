@@ -41,6 +41,16 @@ final class TravelCosts
     }
 
     /**
+     * Whether a line can carry a share of the travel amount: a regular line with a positive net amount.
+     *
+     * @param  SpreadLine  $line
+     */
+    public static function carries(array $line): bool
+    {
+        return ! $line['optional'] && $line['quantity_hundredths'] > 0 && LineDiscount::amount($line) > 0;
+    }
+
+    /**
      * The unit prices of the lines with their share of the travel amount. Every regular line with a positive amount gets
      * a share in proportion to its net amount; options get none. The rounding goes to a line with quantity 1. Only when
      * no line has quantity 1 a difference of some cents can stay.
@@ -58,7 +68,7 @@ final class TravelCosts
             if (! $line['optional'] || $line['selected']) {
                 $subtotal += $net;
             }
-            if (! $line['optional'] && $net > 0 && $line['quantity_hundredths'] > 0) {
+            if (self::carries($line)) {
                 $weights[$index] = $net;
             }
         }

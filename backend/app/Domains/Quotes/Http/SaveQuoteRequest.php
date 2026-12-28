@@ -51,8 +51,15 @@ final class SaveQuoteRequest extends QuoteRequest
             $rules[$field][] = $this->verified($own, $fromCustomer);
         }
         $rules['plan_id'][] = $this->visiblePlan($quote?->plan_id);
+        // The version of the quote the screen loaded (QuoteBook::draftVersion).
+        $rules['draft_version'] = ['nullable', 'string', 'max:64'];
 
         return $rules;
+    }
+
+    public function version(): ?string
+    {
+        return self::text($this->validated('draft_version'));
     }
 
     /**

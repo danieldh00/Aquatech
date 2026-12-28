@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Fundament;
 
+use App\Domains\Quotes\DocumentKind;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\Tenant;
@@ -69,6 +70,21 @@ final class RowLevelSecurityTest extends TestCase
             $this->assertStringContainsString('row-level security', $error->getMessage());
             DB::statement('rollback to savepoint vreemd');
         }
+    }
+
+    public function test_the_kind_of_an_invoice_finds_its_quote_by_id_under_the_policy(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $quote = $this->postJson('/api/quotes', ['lines' => []])->assertCreated()->json('id');
+        DB::statement("insert into quotes select (jsonb_populate_record(original, jsonb_build_object('id', md5(n::text)::uuid, 'number', 'KOPIE-' || n))).* from quotes as original, generate_series(1, 3000) as n where original.id = ?", [$quote]);
+        DB::statement('analyze quotes');
+        $this->actAsRuntimeRole();
+
+        $plan = implode("\n", array_map(static fn (object $row): string => implode('', array_map(strval(...), get_object_vars($row))), DB::select('explain select '.DocumentKind::sql('invoices').' from invoices')));
+
+        // A subquery as the id may only filter behind the policy, so every invoice would read all quotes.
+        $this->assertMatchesRegularExpression('/Index Cond: .*id = invoices\.quote_id/', $plan);
+        $this->assertStringNotContainsString('Seq Scan on quotes', $plan);
     }
 
     public function test_every_connection_tells_postgresql_its_organisation_at_its_first_query(): void

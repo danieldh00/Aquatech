@@ -117,28 +117,51 @@ const groups = computed(() => {
   })
 })
 
-/** Message for a failed request; a changed quote asks to reload. */
+/** Message for a failed request. */
 function messageOf(failure: unknown): string {
   if (failure instanceof ApiError) {
-    if (failure.code === 'changed') return 'De offerte is gewijzigd, herlaad de pagina.'
     if (failure.status === 404) return props.source ? 'Deze offerte is niet gevonden.' : 'Deze link is niet (meer) geldig.'
     return failure.userMessage
   }
   return 'Onbekende fout'
 }
 
+/** Shows a loaded quote; an option the customer already chose about keeps that choice. */
+function show(loaded: PublicQuote): void {
+  const known = new Set(quote.value?.lines.filter((line) => line.optional).map((line) => line.key))
+  const chosen = new Set(selected.value)
+  quote.value = loaded
+  selected.value = loaded.lines.filter((line) => line.optional && (known.has(line.key) ? chosen.has(line.key) : line.selected)).map((line) => line.key)
+}
+
+/**
+ * The quote changed while the customer was reading: the new version comes in place, because the page has no token in its
+ * address to be loaded again with. What was signed was the old version, so terms and signature are asked again.
+ */
+async function showNewVersion(): Promise<string> {
+  try {
+    show(await source.load())
+  } catch (failure) {
+    return messageOf(failure)
+  }
+  preview.value = null
+  termsAccepted.value = false
+  clearSignature()
+  void refreshPreview()
+  return 'De offerte is intussen gewijzigd. Hierboven staat nu de nieuwe versie. Bekijk hem en geef daarna opnieuw antwoord.'
+}
+
 onMounted(async () => {
   // The token stays in memory only: remove it from the address bar, history and Referer.
   if (token !== '') history.replaceState(null, '', location.pathname + location.search)
   if (!props.source && token === '') {
-    loadError.value = 'Deze link is niet volledig.'
+    loadError.value = 'Deze link is niet volledig. Open de offerte opnieuw met de link in de e-mail.'
     loading.value = false
     return
   }
   try {
     const loaded = await source.load()
-    quote.value = loaded
-    selected.value = loaded.lines.filter((line) => line.optional && line.selected).map((line) => line.key)
+    show(loaded)
     name.value = loaded.customer.name ?? ''
   } catch (failure) {
     loadError.value = messageOf(failure)
@@ -268,7 +291,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
     })
     done.value = true
   } catch (failure) {
-    refuse(messageOf(failure))
+    refuse(failure instanceof ApiError && failure.code === 'changed' ? await showNewVersion() : messageOf(failure))
   } finally {
     busy.value = false
   }
