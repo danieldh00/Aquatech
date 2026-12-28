@@ -3,6 +3,9 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCostHistory;
+use App\Domains\Articles\Bulk\ArticleCostChange;
+use App\Domains\Articles\Bulk\ArticleCostChanges;
 use App\Domains\Articles\Transfer\ArticleImport;
 use App\Domains\Webshop\ShippingClasses\ShippingClasses;
 use App\Domains\Webshop\ShopArticleTerms;
@@ -11,6 +14,7 @@ use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Support\ExcelSaved;
 use Tests\TestCase;
 
 /**
@@ -378,5 +382,55 @@ final class ArticleTransferTest extends TestCase
 
         $codes = array_map(static fn (array $row): string => $row['cells'][0], $table['rows']);
         $this->assertSame(Article::query()->orderBy('code')->pluck('code')->all(), $codes);
+    }
+
+    public function test_an_export_saved_by_excel_comes_back_unchanged_with_its_prices_and_long_texts(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $description = trim(str_repeat('Een lange omschrijving. ', 70));
+        $notes = trim(str_repeat('Een notitie. ', 145));
+        $article = $this->article('PRIJS.1');
+        $article->forceFill(['cost_price_cents' => 7, 'sale_price_cents' => 1495, 'description' => $description, 'notes' => $notes])->save();
+        $second = $this->article('PRIJS.2');
+        $second->forceFill(['cost_price_cents' => 855, 'sale_price_cents' => 1999])->save();
+
+        $bytes = ExcelSaved::again((string) $this->get('/api/articles/export')->assertOk()->getContent());
+        $file = static fn (): UploadedFile => UploadedFile::fake()->createWithContent('artikelen.xlsx', $bytes);
+
+        $this->postJson('/api/articles/import', ['file' => $file()])->assertOk()->assertJsonPath('counts', ['nieuw' => 0, 'wijzigt' => 0, 'ongewijzigd' => 2, 'fout' => 0]);
+        $this->postJson('/api/articles/import', ['file' => $file(), 'apply' => true])->assertOk();
+        $this->assertSame([$description, $notes, 1495], [$article->refresh()->description, $article->notes, $article->sale_price_cents]);
+    }
+
+    public function test_an_imported_purchase_price_is_in_the_history_and_replaces_a_planned_one(): void
+    {
+        $user = User::factory()->admin()->create();
+        $this->actingAs($user);
+        $this->category();
+        $changed = $this->article('A.1');
+        $same = $this->article('A.2');
+        $plans = app(ArticleCostChanges::class);
+        $plans->schedule($changed->id, 1100, now()->addWeek()->toDateString(), $user->id);
+        $plans->schedule($same->id, 1100, now()->addWeek()->toDateString(), $user->id);
+
+        $this->postJson('/api/articles/import', ['apply' => true, 'file' => $this->file([
+            ['Code' => 'A.1', 'Inkoopprijs (€)' => '12,50'],
+            ['Code' => 'A.2', 'Naam' => 'Andere naam', 'Inkoopprijs (€)' => '10,00'],
+            ['Code' => 'A.3', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Categorie' => 'Beregening > Sproeiers', 'Inkoopprijs (€)' => '3,00'],
+        ])])->assertOk()->assertJsonPath('updated', 2)->assertJsonPath('created', 1);
+
+        $history = ArticleCostHistory::query()->where('article_id', $changed->id)->get();
+        $this->assertCount(1, $history);
+        $this->assertSame([1000, 1250, 'import', $user->id], [$history[0]?->old_cost_price_cents, $history[0]?->cost_price_cents, $history[0]?->source, $history[0]?->created_by]);
+        $this->assertSame(0, ArticleCostHistory::query()->where('article_id', $same->id)->count());
+        $this->assertSame([$same->id], ArticleCostChange::query()->pluck('article_id')->all());
+    }
+
+    public function test_the_refusal_of_a_file_with_errors_has_a_code_so_the_screen_shows_the_reason(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'FOUT.1', 'Naam' => 'Zonder eenheid']]), 'apply' => true])
+            ->assertConflict()->assertJsonPath('code', 'has_errors');
     }
 }

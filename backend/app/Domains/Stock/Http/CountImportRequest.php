@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * A stock count from Excel, as the .xlsx file itself (multipart `file`) or as cell texts per row: code, counted
- * quantity, purchase price, purchase date and note.
+ * quantity, stock when the list was made, purchase price, purchase date and note.
  * Without apply only the check comes back; with apply the changed articles are booked (skip_errors = book the good
  * articles even when others have errors).
  *
@@ -26,6 +26,7 @@ final class CountImportRequest extends FormRequest
             'rows.*' => ['array'],
             'rows.*.code' => ['nullable', 'string', 'max:60'],
             'rows.*.counted' => ['nullable', 'max:40'],
+            'rows.*.expected' => ['nullable', 'max:40'],
             'rows.*.cost_price' => ['nullable', 'max:40'],
             'rows.*.date' => ['nullable', 'string', 'max:40'],
             'rows.*.note' => ['nullable', 'string', 'max:300'],
@@ -47,6 +48,7 @@ final class CountImportRequest extends FormRequest
             $rows[] = [
                 'code' => self::text($cells['code'] ?? null),
                 'counted' => self::text($cells['counted'] ?? null),
+                'expected' => self::text($cells['expected'] ?? null),
                 'cost_price' => self::text($cells['cost_price'] ?? null),
                 'date' => self::text($cells['date'] ?? null),
                 'note' => self::text($cells['note'] ?? null),

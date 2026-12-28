@@ -8,6 +8,7 @@ use App\Support\Spreadsheet\XlsxWriter;
 use App\Support\Spreadsheet\ZipReader;
 use App\Support\Spreadsheet\ZipWriter;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ExcelSaved;
 
 final class XlsxTest extends TestCase
 {
@@ -138,5 +139,40 @@ final class XlsxTest extends TestCase
         $this->expectExceptionMessage('beschadigd');
 
         (new ZipReader($bytes))->read('a.xml');
+    }
+
+    public function test_a_number_saved_by_excel_is_read_as_excel_shows_it(): void
+    {
+        $prices = array_map(static fn (int $cents): float => $cents / 100, range(1, 3000));
+        $bytes = ExcelSaved::again((new XlsxWriter)->build([['name' => 'A', 'header' => ['Prijs'], 'rows' => array_map(static fn (float $price): array => [$price], $prices)]]));
+
+        $this->assertSame('14.949999999999999', ExcelSaved::stored(14.95));
+        $this->assertSame(array_map(strval(...), $prices), array_map(static fn (array $row): string => $row['cells'][0], (new XlsxReader)->read($bytes, 3000)['rows']));
+    }
+
+    public function test_number_notations_and_typed_text(): void
+    {
+        $cells = ['7.0000000000000007E-2', '-2.2999999999999998', '1.2345E+3', '8712345678906', '0.1', '-1E-20', '1E+300'];
+        $xml = '';
+        foreach ($cells as $index => $cell) {
+            $xml .= '<c r="'.chr(65 + $index).'2"><v>'.$cell.'</v></c>';
+        }
+        $zip = new ZipWriter;
+        $zip->add('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>');
+        $zip->add('xl/_rels/workbook.xml.rels', '<Relationships/>');
+        $header = implode('', array_map(static fn (string $letter): string => '<c r="'.$letter.'1" t="inlineStr"><is><t>K</t></is></c>', range('A', 'H')));
+        $zip->add('xl/worksheets/sheet1.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">'.$header.'</row><row r="2">'.$xml.'<c r="H2" t="inlineStr"><is><t>14.949999999999999</t></is></c></row></sheetData></worksheet>');
+
+        $this->assertSame(['0.07', '-2.3', '1234.5', '8712345678906', '0.1', '-0.00000000000000000001', '1E+300', '14.949999999999999'], (new XlsxReader)->read($zip->build())['rows'][0]['cells']);
+    }
+
+    public function test_a_long_text_is_read_whole_and_more_than_excel_allows_is_refused(): void
+    {
+        $long = str_repeat('Lange tekst ', 1600).'einde';
+        $this->assertSame($long, (new XlsxReader)->read((new XlsxWriter)->build([['name' => 'A', 'header' => ['Tekst'], 'rows' => [[$long]]]]))['rows'][0]['cells'][0]);
+
+        $this->expectException(SpreadsheetException::class);
+        $this->expectExceptionMessage('Cel A2 bevat meer dan 32767 tekens');
+        (new XlsxReader)->read((new XlsxWriter)->build([['name' => 'A', 'header' => ['Tekst'], 'rows' => [[str_repeat('x', 32768)]]]]));
     }
 }

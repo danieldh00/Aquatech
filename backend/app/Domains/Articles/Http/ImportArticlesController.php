@@ -34,7 +34,7 @@ final class ImportArticlesController
 
         $counts = $plan->counts();
         if ($counts[ArticleImportPlan::WRONG] > 0 && ! $request->skippingErrors()) {
-            return new JsonResponse(['message' => ArticleText::get('import_has_errors'), ...$plan->preview($actor)], 409);
+            return new JsonResponse(['message' => ArticleText::get('import_has_errors'), 'code' => 'has_errors', ...$plan->preview($actor)], 409);
         }
 
         $done = $import->apply($plan, $actor->id);

@@ -60,11 +60,14 @@ final class PriceListColumns
     }
 
     /**
-     * The numbers of a row: net price wins, else gross minus the discount.
+     * The numbers of a row: net price wins, else gross minus the discount. A price typed as text with one point and
+     * three digits ("1.250") can mean both 1250 and 1,25, so that row is refused instead of guessed (TAK-0522).
      *
+     * @param  bool  $grossIsText  the gross price is a text cell, not a number of Excel
+     * @param  bool  $netIsText  the same for the net price
      * @return array{price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, problems: list<string>}
      */
-    public static function numbers(string $grossText, string $netText, string $orderText, string $leadText, int $discountBasisPoints): array
+    public static function numbers(string $grossText, string $netText, string $orderText, string $leadText, int $discountBasisPoints, bool $grossIsText = false, bool $netIsText = false): array
     {
         $problems = [];
         $gross = $grossText === '' ? null : Money::parseCents($grossText);
@@ -74,6 +77,11 @@ final class PriceListColumns
         }
         if ($net === false) {
             $problems[] = PurchasingText::get('price_list.bad_net');
+        }
+        foreach ([[$grossText, $grossIsText], [$netText, $netIsText]] as [$text, $isText]) {
+            if ($isText && preg_match('/^[€\s\x{A0}]*([1-9]\d{0,2})\.(\d{3})\s*$/u', $text, $parts) === 1) {
+                $problems[] = PurchasingText::get('price_list.ambiguous_price', ['value' => $text, 'whole' => $parts[1].$parts[2]]);
+            }
         }
         if ($gross === null && $net === null) {
             $problems[] = PurchasingText::get('price_list.no_price');
