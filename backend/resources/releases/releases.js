@@ -13,6 +13,33 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.114.6',
+      date: '2026-12-28',
+      title: 'Betere planner, veiligere back-ups en snellere updates',
+      items: [
+        { text: 'Het automatische ontwerp zet geen sproeiers meer in een huis, terras of border binnen het gazon, en smalle hoeken krijgen altijd water of een melding.', for: ['plannen.inzien', 'beheer'] },
+        { text: 'De planner blijft een artikel herkennen nadat de code is gewijzigd, en zegt het als een eigen artikel ontbreekt.', for: ['plannen.inzien', 'beheer'] },
+        { text: 'Een ondergrond verwijderen kun je ongedaan maken, en een tekening gaat niet meer verloren bij snel weggaan of inloggen.', for: ['plannen.inzien', 'beheer'] },
+        { text: 'Verwijder je een plan dat bij een werkorder hoort, dan houdt de monteur de tekening en de zones. Definitief wissen kan dan niet.', for: ['plannen.inzien', 'beheer'] },
+        { text: 'Komt een mail van een offerte, factuur, inkooporder of transportopdracht niet aan bij de mailserver, dan zie je dat op het document.' },
+        { text: 'Bewaking waarschuwt als de back-uptaak stilstaat, als een hersteltest mislukt en een maand voordat het geheim van Microsoft 365 verloopt.', for: ['beheer'] },
+        { text: 'Bij het terugzetten staat in het venster welke back-up je terugzet.', for: ['beheer'] },
+        { text: 'Je krijgt minder snel de melding dat je te veel verzoeken doet.' },
+      ],
+    },
+    {
+      version: '1.114.5',
+      date: '2026-12-28',
+      title: 'Facturen, retouren en offertes betrouwbaarder',
+      items: [
+        { text: 'Het openstaande bedrag is nu overal hetzelfde: wat er na creditfacturen echt nog open staat, in de lijst, bij debiteuren, in de KPI\'s, in de mail en in de QR-code.', for: ['facturen.inzien'] },
+        { text: 'Heeft een collega een conceptfactuur intussen gewijzigd, dan krijg je een melding in plaats van dat zijn werk wordt overschreven. Bij Definitief maken vraagt AquaTech wat er moet gebeuren met een oudere factuurdatum.', for: ['facturen.bewerken'] },
+        { text: 'Een retour op een offerte met korting wordt gecrediteerd voor wat de klant echt betaalde.', for: ['verkooporders.inzien'] },
+        { text: 'Een offerte verlaten kost geen werk meer: AquaTech slaat eerst op en vraagt alleen iets als opslaan niet kan. Bij een andere klant vraagt AquaTech of de artikelprijzen opnieuw berekend moeten worden.', for: ['offertes.inzien'] },
+        { text: 'Is een offerte gewijzigd terwijl de klant hem leest, dan ziet de klant direct de nieuwe versie.', for: ['offertes.inzien'] },
+      ],
+    },
+    {
       version: '1.114.4',
       date: '2026-12-28',
       title: 'Telling afsluiten laat zien wat "Tellen als 0" afboekt',
