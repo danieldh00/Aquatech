@@ -119,7 +119,7 @@ store_token() {
   if grep -qsF -- "$token" "$HUB_ROOT"/hub-*/secrets/tunnel_token; then
     die "dit is het token van de Hub-tunnel; maak voor de shop een eigen tunnel"
   fi
-  printf '%s' "$token" >"$file"; chmod 0444 "$file"
+  printf '%s' "$token" >"$file.nieuw"; chmod 0444 "$file.nieuw"; mv -f "$file.nieuw" "$file"
   log "tunnel-token opgeslagen"
 }
 
@@ -363,7 +363,9 @@ install_all() {
     [ -s "$SHOP_DIR/secrets/$secret" ] || { openssl rand -hex 16 >"$SHOP_DIR/secrets/$secret"; log "wachtwoord $secret aangemaakt"; }
   done
   chmod 0444 "$SHOP_DIR/secrets/db_root_password" "$SHOP_DIR/secrets/db_password"; chmod 0400 "$SHOP_DIR/secrets/toegang"
-  printf 'test:%s\n' "$(openssl passwd -6 -stdin <"$SHOP_DIR/secrets/toegang")" >"$SHOP_DIR/secrets/htpasswd"; chmod 0444 "$SHOP_DIR/secrets/htpasswd"
+  if [ ! -s "$SHOP_DIR/secrets/htpasswd" ]; then
+    printf 'test:%s\n' "$(openssl passwd -6 -stdin <"$SHOP_DIR/secrets/toegang")" >"$SHOP_DIR/secrets/htpasswd"; chmod 0444 "$SHOP_DIR/secrets/htpasswd"
+  fi
   if [ ! -f "$ENV_FILE" ]; then
     set_env SHOP_DIR "$SHOP_DIR"; set_env MODE test; set_env WP_IMAGE "$(php_image 8.3)"
   fi
