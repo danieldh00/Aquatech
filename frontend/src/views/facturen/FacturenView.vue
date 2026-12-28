@@ -14,8 +14,10 @@ import {
   PER_PAGE,
   saveFile,
   sendInvoice,
+  setInvoicePaid,
   STATUS_FILTERS,
   statusTone,
+  today,
   type InvoiceListRow,
   type InvoiceStats,
   type StatusFilter,
@@ -25,6 +27,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
@@ -63,7 +66,8 @@ const openCents = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
-const status = ref<StatusFilter>('')
+/** The filter in the address, so the dashboard can link to a filtered list (`?status=niet_verstuurd`). */
+const status = ref<StatusFilter>(STATUS_FILTERS.find((option) => option.value === route.query.status)?.value ?? '')
 const salesKind = ref<QuoteKind | ''>('')
 const from = ref('')
 const to = ref('')
@@ -78,6 +82,8 @@ const selected = ref<string[]>([])
 const bulkBusy = ref(false)
 const bulkResult = ref<string | null>(null)
 const bulkOpen = ref(false)
+const paidOpen = ref(false)
+const paidDate = ref(today())
 const tab = computed(() => (route.query.tab === 'export' ? 'export' : 'list'))
 
 const columns = [
@@ -110,11 +116,14 @@ const cards = computed(() => {
 
 const allSelected = computed(() => invoices.value.length > 0 && invoices.value.every((invoice) => selected.value.includes(invoice.id)))
 const chosen = computed(() => invoices.value.filter((invoice) => selected.value.includes(invoice.id)))
-/** A final, unpaid invoice that was not mailed yet: the bulk mail skips everything else. */
-const mailable = (invoice: InvoiceListRow): boolean => invoice.status === 'definitief' && invoice.sent_at === null
+/** A final, unpaid invoice the customer does not have yet, by mail or on paper: the bulk mail skips everything else. */
+const mailable = (invoice: InvoiceListRow): boolean => invoice.status === 'definitief' && invoice.sent_at === null && invoice.handed_over_at === null
 /** Most invoices one bulk mail sends, like the quotes overview. */
 const MAX_BULK_MAIL = 10
 const sendable = computed(() => chosen.value.filter(mailable))
+/** Only final, unpaid invoices can be marked as paid; a credit note is settled in another way. */
+const payable = computed(() => chosen.value.filter((invoice) => invoice.kind === 'factuur' && invoice.status === 'definitief'))
+const payableCents = computed(() => payable.value.reduce((sum, invoice) => sum + invoice.open_cents, 0))
 
 const amsterdamDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam' })
 
@@ -179,6 +188,10 @@ watch([page, pageSize], () => {
 })
 
 onMounted(async () => {
+  if (status.value !== '') {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await invoicesPreload.take()
@@ -250,30 +263,46 @@ async function exportList(): Promise<void> {
   })
 }
 
-/** Mails every selected invoice that can still be sent, with the proposal for the mail (address, subject and text). */
-async function mailSelected(): Promise<void> {
-  bulkOpen.value = false
+/** Runs one action per invoice and reports how many went well and which were skipped; the action returns a reason to skip. */
+async function bulk(rows: InvoiceListRow[], result: string, action: (invoice: InvoiceListRow) => Promise<string | null>): Promise<void> {
   bulkBusy.value = true
   bulkResult.value = null
   let done = 0
   const skipped: string[] = []
-  for (const invoice of sendable.value) {
-    const label = invoice.number ?? 'concept'
+  for (const invoice of rows) {
+    let reason: string | null
     try {
-      const draft = await fetchMailDraft(invoice.id)
-      if (draft.to === null || draft.to === '') {
-        skipped.push(`${label}: geen e-mailadres`)
-        continue
-      }
-      await sendInvoice(invoice.id, { to: draft.to, subject: draft.subject, text: draft.text })
-      done += 1
+      reason = await action(invoice)
     } catch (error) {
-      skipped.push(`${label}: ${error instanceof ApiError ? error.userMessage : 'mislukt'}`)
+      reason = error instanceof ApiError ? error.userMessage : 'mislukt'
     }
+    if (reason === null) done += 1
+    else skipped.push(`${invoice.number ?? 'concept'}: ${reason}`)
   }
   bulkBusy.value = false
-  bulkResult.value = `${String(done)} ${done === 1 ? 'factuur' : 'facturen'} verstuurd${skipped.length > 0 ? `; overgeslagen: ${skipped.join('; ')}` : ''}`
+  bulkResult.value = `${String(done)} ${done === 1 ? 'factuur' : 'facturen'} ${result}${skipped.length > 0 ? `; overgeslagen: ${skipped.join('; ')}` : ''}`
   await load()
+}
+
+/** Mails every selected invoice that can still be sent, with the proposal for the mail (address, subject and text). */
+async function mailSelected(): Promise<void> {
+  bulkOpen.value = false
+  await bulk(sendable.value, 'verstuurd', async (invoice) => {
+    const draft = await fetchMailDraft(invoice.id)
+    if (draft.to === null || draft.to === '') return 'geen e-mailadres'
+    await sendInvoice(invoice.id, { to: draft.to, subject: draft.subject, text: draft.text })
+    return null
+  })
+}
+
+/** Marks every selected open invoice as paid on one date, for example from a bank statement. */
+async function paySelected(): Promise<void> {
+  paidOpen.value = false
+  const date = paidDate.value
+  await bulk(payable.value, 'op betaald gezet', async (invoice) => {
+    await setInvoicePaid(invoice.id, true, date)
+    return null
+  })
 }
 </script>
 
@@ -368,6 +397,15 @@ async function mailSelected(): Promise<void> {
         @click="bulkOpen = true"
       >
         {{ sendable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(sendable.length)})` }}
+      </UiButton>
+      <UiButton
+        v-if="can('facturen.bewerken')"
+        class="small"
+        :disabled="payable.length === 0"
+        :busy="bulkBusy"
+        @click="paidOpen = true"
+      >
+        Betaald op … ({{ payable.length }})
       </UiButton>
       <UiButton
         class="small"
@@ -473,6 +511,9 @@ async function mailSelected(): Promise<void> {
           <template v-else-if="row.sent_at">
             {{ day(row.sent_at) }}
           </template>
+          <template v-else-if="row.handed_over_at">
+            Op papier
+          </template>
           <span
             v-else
             class="sl-muted"
@@ -522,6 +563,40 @@ async function mailSelected(): Promise<void> {
           @click="mailSelected"
         >
           Versturen
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <UiDialog
+      v-model:open="paidOpen"
+      title="Facturen op betaald zetten"
+    >
+      <p>
+        {{ payable.length }} openstaande {{ payable.length === 1 ? 'factuur' : 'facturen' }}, samen <b>{{ formatCents(payableCents) }}</b>.
+        <template v-if="payable.length < chosen.length">
+          Concepten, creditfacturen en al betaalde facturen in je selectie worden overgeslagen.
+        </template>
+      </p>
+      <UiField
+        v-slot="{ id }"
+        label="Betaald op"
+      >
+        <UiInput
+          :id="id"
+          v-model="paidDate"
+          type="date"
+        />
+      </UiField>
+      <template #actions>
+        <UiButton @click="paidOpen = false">
+          Annuleren
+        </UiButton>
+        <UiButton
+          variant="primary"
+          :disabled="paidDate === ''"
+          @click="paySelected"
+        >
+          Op betaald zetten
         </UiButton>
       </template>
     </UiDialog>

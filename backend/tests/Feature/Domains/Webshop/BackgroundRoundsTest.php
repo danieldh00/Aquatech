@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\OrderPaymentReminderMail;
@@ -220,6 +221,31 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertSame(0, app(OrderPaymentReminders::class)->send());
         Mail::assertQueued(OrderPaymentReminderMail::class, 1);
         $this->assertNotNull(WebOrder::query()->findOrFail($order)->payment_reminder_sent_at);
+    }
+
+    public function test_a_prepaid_sales_order_gets_one_reminder_after_a_week_with_the_bank_details(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => 'NL00BANK0123456789']);
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+        $old = $this->onlineOrder();
+        DB::table('web_orders')->whereIn('id', [$order, $old])->update(['source' => 'telefoon']);
+        DB::table('web_orders')->where('id', $old)->update(['created_at' => now()->subDays(40)]);
+
+        $this->travel(6)->days();
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        $this->travel(25)->hours();
+        $this->assertSame(1, app(OrderPaymentReminders::class)->send());
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        $number = WebOrder::query()->findOrFail($order)->number;
+        Mail::assertQueued(OrderPaymentReminderMail::class, static function (OrderPaymentReminderMail $mail) use ($number): bool {
+            $text = implode("\n", $mail->paragraphs);
+
+            return $mail->number === $number && str_contains($text, 'NL00BANK0123456789') && str_contains($text, 'onder vermelding van '.$number) && ! str_contains($text, 'vervalt');
+        });
+        $this->assertNull(WebOrder::query()->findOrFail($old)->payment_reminder_sent_at, 'an order of weeks ago is for the office');
     }
 
     public function test_no_reminder_when_switched_off_or_when_the_order_is_paid(): void

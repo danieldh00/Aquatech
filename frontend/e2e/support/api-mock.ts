@@ -1001,6 +1001,7 @@ function invoice(status: 'concept' | 'definitief') {
     paid_at: null,
     credited_at: null,
     sent_at: null,
+    handed_over_at: null,
     exported_at: null,
     created_at: '2026-12-01T09:00:00Z',
     payment_days: 14,
@@ -1021,6 +1022,7 @@ function invoice(status: 'concept' | 'definitief') {
     paid_via: null,
     sent_to: null,
     send_error: null,
+    no_reminder_until: null,
     credit_of_number: null,
     credits: [],
     online_payments: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000a0201', status: 'open', amount_cents: 65340, method: null, created_at: '2026-12-02T09:00:00Z', paid_at: null }],
@@ -1041,8 +1043,8 @@ async function mockInvoices(page: Page): Promise<void> {
       route.fulfill({
         json: {
           data: [
-            { ...final, send_error: null, reminder: { title: 'Betalingsherinnering', sent_at: '2026-12-22T08:00:00Z' }, visma: { number: '1042', synced: true, error: null } },
-            { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002', send_error: null, reminder: null, visma: null },
+            { ...final, open_cents: 65340, send_error: null, reminder: { title: 'Betalingsherinnering', sent_at: '2026-12-22T08:00:00Z' }, visma: { number: '1042', synced: true, error: null } },
+            { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002', open_cents: 0, send_error: null, reminder: null, visma: null },
           ],
           total: 2,
           page: 1,

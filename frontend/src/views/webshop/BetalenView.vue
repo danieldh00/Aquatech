@@ -163,7 +163,7 @@ async function submit(): Promise<void> {
           <span class="toggle-label">Eén herinnering sturen bij een niet afgeronde betaling</span>
         </label>
         <p class="hint">
-          Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt.
+          Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens.
         </p>
         <div class="actions">
           <UiButton

@@ -36,6 +36,8 @@ final class ListInvoicesController
             if ($status === 'te_laat') {
                 $query->where('due_date', '<', CarbonImmutable::now('Europe/Amsterdam')->toDateString());
             }
+        } elseif ($status === 'niet_verstuurd') {
+            Invoice::undelivered($query);
         } elseif ($status !== '') {
             $query->where('status', $status);
         }
@@ -54,7 +56,7 @@ final class ListInvoicesController
         DocumentKind::filter($query, 'invoices', $request->filter('sales_kind'));
 
         $open = (clone $query)->where('status', Invoice::FINAL)->selectRaw('COALESCE(SUM('.OpenAmount::SQL.'), 0) AS cents')->toBase()->value('cents');
-        DocumentKind::select($query->select(Invoice::LIST_COLUMNS), 'invoices');
+        DocumentKind::select($query->select(Invoice::LIST_COLUMNS)->selectRaw(OpenAmount::SQL.' AS open_cents'), 'invoices');
         $column = $request->sortColumn();
         if ($column === null) {
             $query->orderByDesc('invoice_date')->orderByRaw('number_sequence desc nulls first')->orderByDesc('created_at')->orderByDesc('id');
@@ -80,6 +82,7 @@ final class ListInvoicesController
                 ...InvoiceData::summary($invoice),
                 ...DocumentKind::of($invoice),
                 'send_error' => $invoice->send_error,
+                'open_cents' => is_numeric($invoice->getAttribute('open_cents')) ? (int) $invoice->getAttribute('open_cents') : 0,
                 'reminder' => $reminders[$invoice->id] ?? null,
                 'visma' => $vismaRow === null ? null : ['number' => $vismaRow->visma_number, 'synced' => $vismaRow->visma_invoice_id !== null && $vismaRow->visma_invoice_id !== '', 'error' => $vismaRow->error],
             ];

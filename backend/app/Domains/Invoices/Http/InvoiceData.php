@@ -39,6 +39,7 @@ final class InvoiceData
             'paid_at' => $invoice->paid_at?->toIso8601ZuluString(),
             'credited_at' => $invoice->credited_at?->toIso8601ZuluString(),
             'sent_at' => $invoice->sent_at?->toIso8601ZuluString(),
+            'handed_over_at' => $invoice->handed_over_at?->toIso8601ZuluString(),
             'exported_at' => $invoice->exported_at?->toIso8601ZuluString(),
             'created_at' => $invoice->created_at?->toIso8601ZuluString(),
         ];
@@ -77,6 +78,7 @@ final class InvoiceData
             'finalized_at' => $invoice->finalized_at?->toIso8601ZuluString(),
             'sent_to' => $invoice->sent_to,
             'send_error' => $invoice->send_error,
+            'no_reminder_until' => $invoice->no_reminder_until?->toDateString(),
             'credit_of_number' => $creditOf['number'] ?? null,
             'credits' => $credits,
             'lines' => $invoice->lines->map(static fn (InvoiceLine $line): array => self::line($line))->values()->all(),
