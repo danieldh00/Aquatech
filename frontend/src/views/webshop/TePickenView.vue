@@ -14,6 +14,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -45,6 +47,9 @@ const columns = [
   { key: 'pieces', label: 'Stuks', align: 'right' as const },
   { key: 'status', label: 'Status' },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({ sorteer: rowSortField(sort, () => columns) })
 
 /** The line under the filters: how many orders can be picked now and how many wait for stock. */
 const countLine = computed(() => {
@@ -171,6 +176,7 @@ onMounted(async () => {
 
   <div :aria-busy="loading ? 'true' : 'false'">
     <UiTable
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="items"
       :row-key="(item) => item.id"

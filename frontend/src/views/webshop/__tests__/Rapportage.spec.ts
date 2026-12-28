@@ -18,11 +18,11 @@ const report = {
   stock: { value_cents: 9900, unknown_items: 0 },
 }
 
-async function mountView() {
+async function mountView(query = '') {
   const empty = { render: () => null }
   const names = ['orders', 'to-pick', 'webshop-backorders', 'returns', 'webshop-report', 'webshop-search-misses', 'webshop-funnel']
   const router = createRouter({ history: createMemoryHistory(), routes: names.map((name) => ({ path: `/${name}`, name, component: empty })) })
-  await router.push('/webshop-report')
+  await router.push(`/webshop-report${query}`)
   await router.isReady()
   return mount(RapportageView, { attachTo: document.body, global: { plugins: [router] } })
 }
@@ -50,6 +50,14 @@ describe('Rapportage', () => {
     expect(text).toContain('60,0%')
     expect(text).toContain('inkoopprijs niet bekend')
     expect(wrapper.get('tbody tr').text()).toContain('SPR-1')
+  })
+
+  it('opens with a sort in the address (Melding: TAK-0545)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 13) })
+    stubFetch({ 'GET /api/webshop/report?from=2026-01-01&to=2026-12-13': [200, report] })
+    const wrapper = await mountView('?sorteer=qty.desc')
+    await flushPromises()
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('Aantal')
   })
 
   it('leaves out the series and lists of amounts the user may not see', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -28,6 +28,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
@@ -47,6 +49,7 @@ const loadError = ref<string | null>(null)
 const status = ref<ReturnStatus | ''>('')
 const page = ref(1)
 const pageSize = ref(RETURNS_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const statusOptions = [{ value: '', label: 'Alle statussen' }, ...RETURN_STATUSES.map((value) => ({ value, label: RETURN_STATUS_LABELS[value] }))]
 
@@ -87,15 +90,17 @@ async function load(): Promise<void> {
   }
 }
 
-watch(status, () => {
-  if (page.value === 1) void load()
-  else page.value = 1
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  status: choiceField(status, statusOptions),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await returnsPreload.take()
@@ -164,6 +169,7 @@ onMounted(async () => {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="returns"
           :row-key="(item) => item.id"

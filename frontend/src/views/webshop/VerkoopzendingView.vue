@@ -34,6 +34,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { backToList } from '@/composables/listReturn'
 import { useSubmit } from '@/composables/useSubmit'
 import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { formatCents } from '@/utils/money'
@@ -184,7 +185,7 @@ async function remove(): Promise<void> {
   if (!ok) return
   typed.markClean()
   const orderId = shipment.value?.web_order_id
-  await (typeof orderId === 'string' ? router.push({ name: 'order', params: { id: orderId } }) : router.push({ name: 'orders' }))
+  await (typeof orderId === 'string' ? router.push({ name: 'order', params: { id: orderId } }) : router.push(backToList('orders')))
 }
 
 /** A transport order changed: only what is shown, so typed delivery details that are not saved yet stay. */

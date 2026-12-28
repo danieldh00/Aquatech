@@ -143,4 +143,13 @@ describe('UiTable slot-filled columns', () => {
     await wrapper.findAll('th')[2]?.find('button').trigger('click')
     expect(wrapper.findAll('tbody tr').map((row) => row.findAll('td')[2]?.text())).toEqual(['500', '300', '100'])
   })
+
+  it('keeps sorting itself with v-model:row-sort and reports the choice (Melding: TAK-0545)', async () => {
+    const columns = [{ key: 'label', label: 'Naam' }]
+    const wrapper = mount(UiTable<Line>, { props: { columns, rows: lines, rowKey: (row: Line) => row.id, rowSort: { key: 'label', direction: 'desc' } } })
+    const labels = () => wrapper.findAll('tbody tr').map((row) => row.text())
+    expect(labels()).toEqual(['z', 'y', 'x'])
+    await wrapper.get('th button').trigger('click')
+    expect(wrapper.emitted('update:rowSort')).toHaveLength(1)
+  })
 })

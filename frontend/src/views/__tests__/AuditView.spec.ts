@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubFetch } from '@/__tests__/fake-api'
 
@@ -37,5 +38,15 @@ describe('AuditView', () => {
     const wrapper = mount(AuditView, { attachTo: document.body })
     await flushPromises()
     expect(wrapper.text()).toContain('Het auditlog kon niet worden geladen')
+  })
+
+  it('opens with a sort and a search in the address (Melding: TAK-0545)', async () => {
+    stubFetch({ 'GET /api/admin/audit?q=login&page=1&per_page=50': [200, { data: [entry], total: 1, page: 1, per_page: 50 }] })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/auditlog', component: AuditView }] })
+    await router.push('/auditlog?zoek=login&sorteer=event.asc')
+    const wrapper = mount(AuditView, { attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Dana Beheer')
+    expect(wrapper.findAll('th')[1]?.attributes('aria-sort')).toBe('ascending')
   })
 })

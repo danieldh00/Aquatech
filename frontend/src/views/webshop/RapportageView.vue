@@ -13,9 +13,11 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 import SalesTabs from '../sales/SalesTabs.vue'
-import { type PeriodPreset, PERIOD_PRESETS, presetRange } from './report-periods'
+import { type PeriodPreset, PERIOD_PRESETS, periodField, presetRange } from './report-periods'
 import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 
 import '../sales/sales.css'
@@ -41,6 +43,7 @@ const preset = ref<PeriodPreset>('year')
 const from = ref(initial.from)
 const to = ref(initial.to)
 const interval = ref('')
+const sort = ref<SortState | undefined>(undefined)
 const report = ref<SalesReportData | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -83,7 +86,22 @@ watch(preset, (value) => {
   from.value = range.from
   to.value = range.to
 })
-watch([from, to, interval], () => void load())
+const itemColumns = [
+  { key: 'item', label: 'Artikel', sortKey: 'name' },
+  { key: 'category', label: 'Categorie' },
+  { key: 'qty', label: 'Aantal', align: 'right' as const },
+  { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
+  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen', align: 'right' as const },
+  { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
+  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const },
+]
+
+useListAddress({
+  periode: periodField(preset, from, to),
+  interval: choiceField(interval, intervalOptions),
+  sorteer: rowSortField(sort, () => itemColumns),
+}, { load })
+
 onMounted(() => void load())
 
 /** A euro amount, or a dash when there is nothing to show. */
@@ -166,16 +184,6 @@ function share(value: number, rows: readonly { profit_cents: number }[]): number
 
 const topItems = computed(() => (report.value?.items ?? []).slice(0, TOP))
 const topCategories = computed(() => (report.value?.categories ?? []).slice(0, TOP))
-
-const itemColumns = [
-  { key: 'item', label: 'Artikel', sortKey: 'name' },
-  { key: 'category', label: 'Categorie' },
-  { key: 'qty', label: 'Aantal', align: 'right' as const },
-  { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
-  { key: 'cost', label: 'Inkoop', right: 'gegevens.inkoopprijzen', align: 'right' as const },
-  { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
-  { key: 'margin', label: 'Marge', right: 'gegevens.marges', align: 'right' as const },
-]
 </script>
 
 <template>
@@ -372,6 +380,7 @@ const itemColumns = [
     <section class="wr-block">
       <h2>Alle artikelen</h2>
       <UiTable
+        v-model:row-sort="sort"
         :columns="itemColumns"
         :rows="report?.items ?? []"
         :row-key="(row) => row.code"

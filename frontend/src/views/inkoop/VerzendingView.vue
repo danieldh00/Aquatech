@@ -33,6 +33,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
+import { backToList } from '@/composables/listReturn'
 import { useSubmit } from '@/composables/useSubmit'
 import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 
@@ -226,7 +227,7 @@ async function remove(): Promise<void> {
   const ok = await submit.run(() => deleteShipment(shipmentId.value))
   if (!ok) return
   block.markClean()
-  await router.push({ name: 'shipments' })
+  await router.push(backToList('shipments'))
 }
 
 onMounted(async () => {

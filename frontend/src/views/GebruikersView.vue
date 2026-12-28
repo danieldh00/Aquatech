@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
   createUser,
+  fetchRights,
+  fetchRoles,
   fetchUsers,
   usersPreload,
   USERS_PER_PAGE,
@@ -26,14 +28,13 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, idField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Beheer > Gebruikers: the staff accounts, searched, filtered and paged on the server (ADR 0020).
  * A new account gets an invitation mail to choose a password; nobody else ever knows it.
  */
-
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
 
 const users = ref<TeamUser[]>([])
 const total = ref(0)
@@ -48,6 +49,7 @@ const roleFilter = ref('')
 const statusFilter = ref<UserStatusFilter>('')
 const page = ref(1)
 const pageSize = ref(USERS_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const columns = [
   { key: 'name', label: 'Naam' },
@@ -94,24 +96,24 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch([roleFilter, statusFilter], () => {
-  page.value = 1
-  void load()
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  rol: idField(roleFilter),
+  status: choiceField(statusFilter, statusOptions),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
+  if (filtered) {
+    // The page loaded ahead is the plain first page; the roles and rights come next to the list.
+    void load()
+    try {
+      [roles.value, catalogue.value] = await Promise.all([fetchRoles(), fetchRights()])
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    }
+    return
+  }
   const current = ++requestNumber
   try {
     const [firstPage, allRoles, rights] = await usersPreload.take()
@@ -125,9 +127,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 /** Puts a changed account back in the list without a new request. */
@@ -270,6 +269,7 @@ async function onDeleted(name: string): Promise<void> {
           :aria-busy="loading ? 'true' : 'false'"
         >
           <UiTable
+            v-model:row-sort="sort"
             :columns="columns"
             :rows="users"
             :row-key="(user) => user.id"

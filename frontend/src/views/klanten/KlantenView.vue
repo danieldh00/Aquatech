@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -31,6 +31,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 import CustomerFormFields from './CustomerFormFields.vue'
 import GuestPrivacyDialog from './GuestPrivacyDialog.vue'
@@ -40,9 +42,6 @@ import { emptyCustomerForm, toCustomerInput } from './customer-form'
  * Klanten: the customer list (no CRM), searched, filtered and paged on the server (ADR 0022). A row opens the
  * customer card. A new customer has no sign-in; the invitation is a step on the card.
  */
-
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
 
 const route = useRoute()
 const router = useRouter()
@@ -58,6 +57,7 @@ const groupFilter = ref<CustomerGroupFilter>('')
 const archiveFilter = ref<ArchiveFilter>('verberg')
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const mayManage = computed(() => can('beheer'))
 const guestOpen = ref(false)
@@ -168,28 +168,23 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch([groupFilter, archiveFilter], () => {
-  page.value = 1
-  void load()
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  groep: choiceField(groupFilter, groupOptions),
+  archief: choiceField(archiveFilter, archiveOptions),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
   // Links from the old app point to klanten/?id=<id>: go straight to that card.
   const oldLink = route.query.id
   if (typeof oldLink === 'string' && oldLink !== '') {
     await router.replace({ name: 'customer', params: { id: oldLink } })
+    return
+  }
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
     return
   }
   const current = ++requestNumber
@@ -203,9 +198,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 // New customer.
@@ -381,6 +373,7 @@ async function submitNew(): Promise<void> {
     :aria-busy="loading ? 'true' : 'false'"
   >
     <UiTable
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="customers"
       :row-key="(customer) => customer.id"

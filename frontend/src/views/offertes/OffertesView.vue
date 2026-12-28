@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -45,14 +45,13 @@ import SalesStats from '../sales/SalesStats.vue'
 import '../sales/sales.css'
 import './quotes.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
+import { choiceField, flagField, sortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Offertes (ADR 0070): the quotes, newest first, with the figures above them, search, status filter, archive, bulk
  * actions on a selection, an Excel list and the plan picker for a new quote.
  */
 
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
 /** How many quotes may be mailed in one go (the same limit as the mail throttle of the server). */
 const MAX_BULK_MAIL = 10
 
@@ -182,33 +181,16 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch([status, source, kind, archive, allUsers, sort], () => {
-  if (page.value === 1) void load()
-  else page.value = 1
-})
-watch(page, () => {
-  void load()
-})
-
-/** A link of the dashboard opens the list on a filter (`?status=`), over all users as the task counts them. */
-function applyStatusQuery(): boolean {
-  const wanted = STATUS_FILTERS.find((option) => option.value !== '' && option.value === route.query.status)
-  if (wanted === undefined || (wanted.value === status.value && allUsers.value === seesAll)) return false
-  status.value = wanted.value
-  allUsers.value = seesAll
-  return true
-}
-
-watch(() => route.query.status, applyStatusQuery)
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  status: choiceField(status, STATUS_FILTERS),
+  bron: choiceField(source, SOURCE_FILTERS),
+  soort: choiceField(kind, KIND_FILTERS),
+  archief: choiceField(archive, archiveOptions),
+  // Links and tasks for all users carry it; without the right it stays off.
+  ...(seesAll ? { alle: flagField(allUsers) } : {}),
+  sorteer: sortField(sort, () => columns.value),
+}, { page, load })
 
 onMounted(async () => {
   const planId = route.query.plan
@@ -216,7 +198,11 @@ onMounted(async () => {
     await startFromPlan(planId)
     return
   }
-  if (applyStatusQuery()) return
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await quotesPreload.take()
@@ -229,9 +215,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 /** Makes a concept quote from a plan and opens it (the planner's "Offerte maken" lands here with `?plan=`). */

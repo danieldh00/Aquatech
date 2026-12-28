@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, useTemplateRef } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -42,6 +42,8 @@ import { rowKey } from '@/utils/row-key'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { quantityToInput } from '@/utils/quantity'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 // Loaded on demand so the logbook code stays out of the main bundle's preload list.
 const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasing/SupplierLogbook.vue'))
@@ -50,8 +52,6 @@ const SupplierLogbook = defineAsyncComponent(() => import('@/components/purchasi
  * Artikelen > Leveranciers: the suppliers with their contact persons, searched and paged on the server.
  * A supplier that articles use is archived instead of deleted; its price factor stays on the Prijsfactor screen.
  */
-
-const SEARCH_DELAY_MS = 300
 
 const suppliers = ref<SupplierSummary[]>([])
 const total = ref(0)
@@ -63,6 +63,7 @@ const search = ref('')
 const status = ref<SupplierStatus>('actief')
 const page = ref(1)
 const pageSize = ref(SUPPLIERS_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const columns = [
   { key: 'name', label: 'Naam' },
@@ -101,27 +102,18 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch(status, () => {
-  if (page.value !== 1) {
-    page.value = 1
-    return
-  }
-  void load()
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  status: choiceField(status, statusOptions),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await suppliersPreload.take()
@@ -133,9 +125,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 /** The text fields of the form, in the order the dialog shows them. */
@@ -557,6 +546,7 @@ async function onDelete(): Promise<void> {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="suppliers"
           :row-key="(supplier) => supplier.id"

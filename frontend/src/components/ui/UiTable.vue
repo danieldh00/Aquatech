@@ -15,7 +15,8 @@ import { sortKeyOf, sortRows, type SortState } from './sort'
  * no button when neither gives a value. Columns without a label (checkbox/action columns) and columns with a `head-<key>` slot never sort.
  * Without `v-model:sort` the table sorts the rows it is given (the loaded page for a server-paginated list).
  * With `v-model:sort` the screen sorts (on the server or in the list): the table only reports the choice and
- * only columns marked `sortable: true` get a header button.
+ * only columns marked `sortable: true` get a header button. With `v-model:row-sort` the table keeps sorting itself and
+ * the screen only knows the choice.
  */
 interface Column<Row> {
   key: string
@@ -31,7 +32,9 @@ interface Column<Row> {
   right?: string
 }
 
-const sort = defineModel<SortState | undefined>('sort', { default: undefined })
+const screenSort = defineModel<SortState | undefined>('sort', { default: undefined })
+/** The sort the table does itself, for a screen that keeps it (in the address). */
+const rowSort = defineModel<SortState | undefined>('rowSort', { default: undefined })
 
 const props = defineProps<{
   columns: readonly Column<Row>[]
@@ -68,6 +71,7 @@ defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<
 const slots = useSlots()
 /** True when the parent binds `v-model:sort` or `@update:sort`: then the parent sorts. */
 const controlled = ((getCurrentInstance()?.vnode.props ?? {}) as Record<string, unknown>)['onUpdate:sort'] !== undefined
+const sort = controlled ? screenSort : rowSort
 
 const shownColumns = computed(() => props.columns.filter((column) => column.right === undefined || can(column.right)))
 

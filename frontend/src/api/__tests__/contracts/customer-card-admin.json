@@ -37,6 +37,16 @@
             "date": "2026-01-01"
         }
     ],
+    "orders": [
+        {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "number": "WEB-Jansen",
+            "status": "nieuw",
+            "status_label": "Nieuw",
+            "total_incl_cents": 1210,
+            "created_at": "2026-01-01T12:00:00+00:00"
+        }
+    ],
     "work_orders": [
         {
             "id": "00000000-0000-4000-8000-000000000000",

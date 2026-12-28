@@ -27,6 +27,7 @@ import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { can } from '@/session'
 import { askConfirm } from '@/components/ui/ask-confirm'
 import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
+import { dayField, flagField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Planning (ADR 0081): the agenda like the old app: a time grid per day (installers as columns) or work week, a month
@@ -385,6 +386,10 @@ async function exportExcel(): Promise<void> {
     loadError.value = 'Exporteren mislukt.'
   }
 }
+
+// Going back from a work order returns to the same week; the view and the installer are remembered per device.
+const anchorField = dayField(anchor)
+useListAddress({ dag: { ...anchorField, accepts: (text) => text !== '' && anchorField.accepts(text) }, weekend: flagField(weekend) })
 
 watch([view, anchor, weekend], () => {
   void load()

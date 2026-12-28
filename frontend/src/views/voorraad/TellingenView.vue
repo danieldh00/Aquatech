@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { fetchCatalogue, type Category } from '@/api/articles'
@@ -22,6 +22,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents, inputToCents } from '@/utils/money'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Artikelen > Telling: the stock counts. A new count freezes the list on a reference date; counting, recounting and
@@ -36,6 +38,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const page = ref(1)
 const pageSize = ref(25)
+const sort = ref<SortState | undefined>(undefined)
 
 const columns = [
   { key: 'number', label: 'Nummer' },
@@ -68,11 +71,14 @@ async function load(): Promise<void> {
   }
 }
 
-watch(page, () => {
-  void load()
-})
+const { filtered } = useListAddress({ sorteer: rowSortField(sort, () => columns) }, { page, load })
 
 onMounted(async () => {
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   try {
     const first = await countsPreload.take()
     counts.value = first.data
@@ -217,6 +223,7 @@ async function submit(): Promise<void> {
     <UiCard>
       <div :aria-busy="loading ? 'true' : 'false'">
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="counts"
           :row-key="(count) => count.id"

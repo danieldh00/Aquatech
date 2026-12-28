@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect, type Component } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
 import { clearTasks, openTasks, refreshTasks, taskTotal } from '@/api/tasks'
+import { backToList } from '@/composables/listReturn'
 import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, TASK_RIGHTS, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { isGuideFor } from '@/guide-screens'
@@ -94,6 +95,12 @@ function isCurrent(item: NavItem): boolean {
   }
 }
 
+/** The way back to a list of the menu, with the filters it had. */
+function backTo(to: RouteLocationRaw): RouteLocationRaw {
+  const { name } = router.resolve(to)
+  return typeof name === 'string' ? backToList(name) : to
+}
+
 /** Trail to the open screen (group > sub-heading > page > record), shown in the top bar; empty on the overview. */
 const crumbs = computed<Crumb[]>(() => {
   if (customerOnly.value) return [{ label: 'Mijn portaal' }]
@@ -102,7 +109,7 @@ const crumbs = computed<Crumb[]>(() => {
   if (trail !== null) {
     return [{ label: 'Beheer', to: { name: 'plan-requests' } }, { label: trail.group }, { label: trail.page }]
   }
-  return crumbsFor(route.path, groups.value, (to) => router.resolve(to).path, currentRecordLabel.value, Object.keys(route.params).length > 0)
+  return crumbsFor(route.path, groups.value, (to) => router.resolve(to).path, currentRecordLabel.value, Object.keys(route.params).length > 0, backTo)
 })
 
 /** The badge of an entry, 0 when it has none. */

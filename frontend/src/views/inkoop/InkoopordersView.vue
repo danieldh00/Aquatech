@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
@@ -32,13 +32,13 @@ import { saveFile } from '@/utils/save-file'
 import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, dayField, flagField, idField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Inkoop > Inkooporders: the purchase orders, filtered and paged on the server. Open (concept, besteld, deels
  * ontvangen) is the default; a receipt without an order starts from here too.
  */
-
-const SEARCH_DELAY_MS = 300
 
 const router = useRouter()
 
@@ -56,6 +56,7 @@ const exporting = ref(false)
 const search = ref('')
 const page = ref(1)
 const pageSize = ref(ORDERS_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const { options: supplierChoices, load: loadSuppliers } = useSupplierOptions()
 
@@ -128,29 +129,24 @@ async function load(): Promise<void> {
   }
 }
 
-/** A changed filter starts at page 1; when already there, load directly. */
-function reloadFromStart(): void {
-  if (page.value !== 1) {
-    page.value = 1
-    return
-  }
-  void load()
-}
-
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(reloadFromStart, SEARCH_DELAY_MS)
-})
-watch([status, supplierId, receiptsOnly, dateFrom, dateTo], reloadFromStart)
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  status: choiceField(status, statusOptions),
+  leverancier: idField(supplierId),
+  ontvangsten: flagField(receiptsOnly),
+  van: dayField(dateFrom),
+  tot: dayField(dateTo),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
-  const current = ++requestNumber
   loadSuppliers().catch(() => undefined)
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
+  const current = ++requestNumber
   try {
     const firstPage = await ordersPreload.take()
     if (current !== requestNumber) return
@@ -161,9 +157,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 const documentInput = ref<HTMLInputElement | null>(null)
@@ -282,6 +275,7 @@ function onDocumentPicked(event: Event): void {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="orders"
           :row-key="(order) => order.id"

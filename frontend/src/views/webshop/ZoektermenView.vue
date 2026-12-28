@@ -9,6 +9,8 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
@@ -32,6 +34,9 @@ const columns = [
   { key: 'first', label: 'Eerste keer', sortKey: 'first_at' },
   { key: 'last', label: 'Laatste keer', sortKey: 'last_at' },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({ sorteer: rowSortField(sort, () => columns) })
 
 /** A date like "22 okt 2026". */
 function day(iso: string): string {
@@ -97,6 +102,7 @@ onMounted(async () => {
 
   <div :aria-busy="loading ? 'true' : 'false'">
     <UiTable
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="rows"
       :row-key="(row) => row.term"
