@@ -9,7 +9,7 @@ export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf 200 ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
 chmod +x "$WORK"/bin/*
 export PATH="$WORK/bin:$PATH"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
@@ -94,6 +94,23 @@ echo 'Provided Tunnel token is not valid.' >"$FAKE_LOG"
 TUNNEL_TRIES=1 TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "a tunnel without connection is a warning"
 refused 'Provided Tunnel token is not valid'
 refused 'de tunnel krijgt geen verbinding'
+mkdir -p "$SHOP_DIR/site/wp-content/plugins/wp-mail-smtp"
+mailer() { # <what WP Mail SMTP answers> <exit code of the connection> <expected message>
+  FAKE_MAILER="$1" FAKE_PORT="$2" run --diagnose || fail "diagnose ($1)"
+  refused "$3"
+}
+mailer '' 0 'niet te lezen'
+mailer 'PHP Warning: x\nMAILER uit\n' 0 'staat uit'
+mailer 'MAILER mail  \n' 0 'standaardmailer'
+mailer 'MAILER smtp mail.example 587\n' 0 'mail.example:587 is bereikbaar'
+mailer 'MAILER smtp mail.example 587\n' 1 'mail.example:587 is vanaf deze server niet bereikbaar'
+mailer 'MAILER smtp  587\n' 0 'ontbreekt de mailserver'
+mailer 'MAILER smtp2go  \n' 0 'via smtp2go'
+rm -r "$SHOP_DIR/site/wp-content"
+sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"
+FAKE_HTTP=503 run --installeren || fail "a shop in maintenance mode"
+refused 'onderhoudsmodus'
+echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"

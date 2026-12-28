@@ -159,6 +159,10 @@ shop_answers() {
   for _ in $(seq 1 15); do
     code="$(request)"
     [[ "$code" =~ ^(200|30[1278])$ ]] && { log "de shop antwoordt ($code)"; return 0; }
+    # A backup of a shop in maintenance mode; the login page proves that WordPress and the database work.
+    if [ "$code" = 503 ] && [ "$(request '' /wp-login.php)" = 200 ]; then
+      log "LET OP: de shop draait, maar staat in onderhoudsmodus (503); zet die uit in WordPress zodra bezoekers erin mogen"; return 0
+    fi
     sleep 2
   done
   log "de shop antwoordt niet goed (HTTP ${code:-geen})"; return 1
@@ -390,9 +394,11 @@ mail_reachable() {
   [ -d "$SHOP_DIR/site/wp-content/plugins/wp-mail-smtp" ] || return 0
   # shellcheck disable=SC2016 # PHP code
   read -r mailer host port < <(dc exec -T wordpress php -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php";
-    $o = get_option("wp_mail_smtp"); fwrite(STDERR, "\nMAILER " . ($o["mail"]["mailer"] ?? "mail") . " " . ($o["smtp"]["host"] ?? "") . " " . ($o["smtp"]["port"] ?? "") . "\n");' 2>&1 >/dev/null | sed -n 's/^MAILER //p') || true
+    if (!class_exists("WPMailSMTP\\Options")) { fwrite(STDERR, "\nMAILER uit\n"); exit; }
+    $o = WPMailSMTP\Options::init(); fwrite(STDERR, "\nMAILER " . ($o->get("mail", "mailer") ?: "mail") . " " . $o->get("smtp", "host") . " " . $o->get("smtp", "port") . "\n");' 2>&1 >/dev/null | sed -n 's/^MAILER //p') || true
   case "${mailer:-}" in
     '') log "LET OP: de instellingen van WP Mail SMTP zijn niet te lezen; verstuur zelf een testmail" ;;
+    uit) log "LET OP: de plugin WP Mail SMTP staat uit, dus de shop kan geen mail versturen" ;;
     mail) log "LET OP: WP Mail SMTP staat op de standaardmailer van PHP en die werkt hier niet; kies een andere mailer vóór de shop live gaat" ;;
     smtp)
       if ! [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$port" =~ ^[0-9]+$ ]]; then log "LET OP: in WP Mail SMTP ontbreekt de mailserver of de poort"
