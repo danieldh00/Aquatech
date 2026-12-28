@@ -89,6 +89,8 @@ own 'a download' /download/
 own 'an error page' /weg/
 phone="$(get /product/ -A 'Mozilla/5.0 (iPhone) Mobile Safari')"
 [ "$(id "$phone")" != "$first" ] || fail "a phone gets the page of a computer"
+# WordPress believes this header before the browser name; a tablet must not put the page of a computer in the place for phones.
+shared 'a tablet that asks for the page of a computer' /product/ -A 'Mozilla/5.0 (Linux; Android 16) Chrome/150' -H 'Sec-CH-UA-Mobile: ?0'
 echo "ok - cart, account, checkout, login, forms, filters, API and unknown cookies never come from the cache"
 
 # A page that is removed, moved or made personal must not live on in the cache.
