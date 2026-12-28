@@ -36,6 +36,9 @@ final class StockCounts
 
     public const int MAX_LOCATIONS = 50;
 
+    /** How many uncounted lines the closing window names. */
+    private const int LARGEST = 10;
+
     private const string UNIQUE_VIOLATION = '23505';
 
     public function __construct(
@@ -368,10 +371,7 @@ final class StockCounts
                 if ($pending !== [] && ! $acceptRecounts) {
                     throw new CountConflict(CountText::get('recount_open', ['recount' => count($pending)]), 'recount_open');
                 }
-                $sinceFreeze = [];
-                foreach ($this->ledger->movementsSince(array_map(static fn (array $line): string => $line['article_id'], $untouched), $current->frozen_at) as $movement) {
-                    $sinceFreeze[$movement['article_id']] = ($sinceFreeze[$movement['article_id']] ?? 0) + $movement['quantity'];
-                }
+                $sinceFreeze = $this->movedSinceFreeze($current, $untouched);
                 $articles = $this->articles->byIds(array_map(static fn (array $line): string => $line['article_id'], $computed));
                 $note = CountText::get('note', ['number' => $current->number, 'date' => $current->reference_date->format('d-m-Y')]);
                 $booked = 0;
@@ -386,8 +386,8 @@ final class StockCounts
                     if ($counted === null) {
                         $movedSince = $sinceFreeze[$line['article_id']] ?? 0;
                         $expectedAtCount = $line['expected_qty'] + $movedSince;
-                        $goods = $open === 'nul' ? OffShelf::applied($goods, 0, $expectedAtCount) : [];
-                        [$counted, $resolution, $difference] = $open === 'nul' ? [0, 'nul', OffShelf::total($goods) - $expectedAtCount] : [$expectedAtCount, 'ongewijzigd', 0];
+                        [$goods, $difference] = $open === 'nul' ? self::asZero($goods, $expectedAtCount) : [[], 0];
+                        [$counted, $resolution] = $open === 'nul' ? [0, 'nul'] : [$expectedAtCount, 'ongewijzigd'];
                     }
                     $movementId = null;
                     if ($difference !== null && $difference !== 0) {
@@ -427,6 +427,67 @@ final class StockCounts
         } catch (StockException) {
             throw new CountConflict(CountText::get('changed'), 'item_missing');
         }
+    }
+
+    /**
+     * What closing with "Tellen als 0" writes off now (Melding: TAK-0538): the uncounted lines with stock, their value
+     * and the largest ones. Lines without a known price are counted apart, their value is not guessed.
+     *
+     * @param  list<Line>  $lines  computed lines of a running count
+     * @param  bool  $byValue  largest by value, else by quantity (for who may not see purchase prices, also not their order)
+     * @return array{lines: int, no_cost_lines: int, value_cents: int, largest: list<array{code: string, name: string, unit: string, quantity: int, value_cents: int|null}>}
+     */
+    public function writeOffAsZero(StockCount $count, array $lines, bool $byValue): array
+    {
+        $untouched = $count->status === StockCount::COUNTING ? array_values(array_filter($lines, static fn (array $line): bool => $line['counted_qty'] === null)) : [];
+        $sinceFreeze = $this->movedSinceFreeze($count, $untouched);
+        $found = [];
+        foreach ($untouched as $line) {
+            $quantity = -self::asZero($line['off_shelf'], $line['expected_qty'] + ($sinceFreeze[$line['article_id']] ?? 0))[1];
+            if ($quantity > 0) {
+                $cost = $line['unit_cost_cents'];
+                $found[] = ['code' => $line['code'], 'name' => $line['name'], 'unit' => $line['unit'], 'quantity' => $quantity, 'value_cents' => $cost === null ? null : Quantity::valueCents($quantity, $cost)];
+            }
+        }
+        usort($found, static fn (array $left, array $right): int => ($byValue ? ($right['value_cents'] ?? -1) <=> ($left['value_cents'] ?? -1) : 0)
+            ?: $right['quantity'] <=> $left['quantity'] ?: strcmp($left['code'], $right['code']));
+        $values = array_column($found, 'value_cents');
+
+        return [
+            'lines' => count($found),
+            'no_cost_lines' => count(array_filter($values, is_null(...))),
+            'value_cents' => (int) array_sum($values),
+            'largest' => array_slice($found, 0, self::LARGEST),
+        ];
+    }
+
+    /**
+     * How much the stock of these lines moved since the count started.
+     *
+     * @param  list<Line>  $lines
+     * @return array<string, int> article id => ten-thousandths
+     */
+    private function movedSinceFreeze(StockCount $count, array $lines): array
+    {
+        $moved = [];
+        foreach ($this->ledger->movementsSince(array_map(static fn (array $line): string => $line['article_id'], $lines), $count->frozen_at) as $movement) {
+            $moved[$movement['article_id']] = ($moved[$movement['article_id']] ?? 0) + $movement['quantity'];
+        }
+
+        return $moved;
+    }
+
+    /**
+     * An uncounted line counted as 0: the goods off the shelf that stay in the books, and the difference to book.
+     *
+     * @param  list<Goods>  $goods
+     * @return array{0: list<Goods>, 1: int}
+     */
+    private static function asZero(array $goods, int $expected): array
+    {
+        $applied = OffShelf::applied($goods, 0, $expected);
+
+        return [$applied, OffShelf::total($applied) - $expected];
     }
 
     /**

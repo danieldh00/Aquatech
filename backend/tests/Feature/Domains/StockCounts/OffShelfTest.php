@@ -308,6 +308,8 @@ final class OffShelfTest extends TestCase
         $count = $this->startCount();
         $this->later();
         $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.off_shelf_qty', '4')->assertJsonPath('data.0.difference', null);
+        // The closing window names only what really goes.
+        $this->getJson("/api/stock-counts/{$count}")->assertOk()->assertJsonPath('write_off.lines', 1)->assertJsonPath('write_off.largest.0.quantity', '6');
         $this->close($count, 'nul');
         $this->assertSame(4.0, $this->onHand());
         $this->later();

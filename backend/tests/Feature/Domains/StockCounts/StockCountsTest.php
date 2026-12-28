@@ -151,6 +151,48 @@ final class StockCountsTest extends TestCase
         $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '2');
     }
 
+    /** What the closing window says is exactly what closing with "Tellen als 0" books. */
+    public function test_the_count_tells_what_counting_as_zero_writes_off(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        foreach (range(1, 11) as $number) {
+            $this->receive($this->article(sprintf('REK-%02d', $number), 100), (string) $number, 100);
+        }
+        $this->receive($this->article('DUUR', 5000), '1', 5000);
+        $this->receive($this->article('GRATIS', null), '500');
+        $this->receive($this->article('GETELD', 9000), '1', 9000);
+        $moved = $this->article('BEWOGEN', 100);
+        $this->receive($moved, '20', 100);
+        $this->article('LEEG', 100);
+        $count = $this->startCount();
+        $this->travel(1)->minutes();
+        $this->receive($moved, '5', 100);
+        $this->postJson("/api/stock-counts/{$count}/lines/{$this->lineId($count, 'GETELD')}/count", ['quantity' => '1', 'client_id' => 'client-0001'])->assertOk();
+
+        // 1 to 11 pieces at 1 euro, 1 at 50 euro, 20 + 5 at 1 euro and 500 without a price.
+        $answer = $this->getJson("/api/stock-counts/{$count}")->assertOk()->assertJsonPath('write_off.lines', 14)->assertJsonPath('write_off.no_cost_lines', 1)
+            ->assertJsonPath('write_off.value_cents', 6600 + 5000 + 2500)->assertJsonCount(10, 'write_off.largest')
+            ->assertJsonPath('write_off.largest.0', ['code' => 'DUUR', 'name' => 'Artikel DUUR', 'unit' => 'st', 'quantity' => '1', 'value_cents' => 5000])
+            ->assertJsonPath('write_off.largest.1.code', 'BEWOGEN')->assertJsonPath('write_off.largest.1.quantity', '25')->assertJsonPath('write_off.largest.2.code', 'REK-11');
+        $value = $answer->json('write_off.value_cents');
+        $this->assertIsInt($value);
+
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => self::PASSWORD, 'open' => 'nul'])->assertOk()
+            ->assertJsonPath('summary.totals.booked', 14)->assertJsonPath('summary.totals.booked_cents', -$value);
+        $this->getJson("/api/stock-counts/{$count}")->assertOk()->assertJsonPath('write_off', ['lines' => 0, 'no_cost_lines' => 0, 'value_cents' => 0, 'largest' => []]);
+    }
+
+    public function test_without_the_right_on_purchase_prices_the_write_off_has_no_value_and_gives_no_order_away(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->receive($this->article('DUUR', 5000), '1', 5000);
+        $this->receive($this->article('GOEDKOOP', 100), '30', 100);
+        $count = $this->startCount();
+        $this->actingAs(User::factory()->withRights('voorraad.inzien', 'voorraad.bewerken', 'voorraad.correctie')->create());
+        $this->getJson("/api/stock-counts/{$count}")->assertOk()->assertJsonPath('write_off.lines', 2)->assertJsonMissingPath('write_off.value_cents')
+            ->assertJsonPath('write_off.largest.0', ['code' => 'GOEDKOOP', 'name' => 'Artikel GOEDKOOP', 'unit' => 'st', 'quantity' => '30']);
+    }
+
     public function test_cancel_books_nothing(): void
     {
         $this->actingAs(User::factory()->staff()->create());

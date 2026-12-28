@@ -55,6 +55,13 @@ export type CountPage = z.infer<typeof countPageSchema>
 
 export const countDetailSchema = z.extend(countSchema, {
   totals: totalsSchema,
+  /** What closing with "Tellen als 0" writes off now: the uncounted lines with stock and the ten largest. */
+  write_off: z.object({
+    lines: z.int(),
+    no_cost_lines: z.int(),
+    value_cents: sensitiveNumber(),
+    largest: z.array(z.object({ code: z.string(), name: z.string(), unit: z.string(), quantity: z.string(), value_cents: sensitiveNullable(z.int()) })),
+  }),
   summary: z.unknown(),
   location_list: z.array(z.object({ location: z.string(), lines: z.int(), open: z.int() })),
 })

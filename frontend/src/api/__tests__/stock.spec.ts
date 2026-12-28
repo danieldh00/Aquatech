@@ -62,7 +62,7 @@ describe('stock client', () => {
 describe('stock count client', () => {
   const api = fakeApi({
     'GET /api/stock-counts?per_page=25': [200, { data: [{ ...count, totals: null }], total: 1, page: 1, per_page: 25 }],
-    [`GET /api/stock-counts/${id}`]: [200, { ...count, totals, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 1 }] }],
+    [`GET /api/stock-counts/${id}`]: [200, { ...count, totals, write_off: { lines: 0, no_cost_lines: 0, value_cents: 0, largest: [] }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 1 }] }],
     [`GET /api/stock-counts/${id}/lines?per_page=100`]: [200, { data: [countLine], total: 1, page: 1, per_page: 100 }],
     'POST /api/stock-counts': [201, count],
     [`POST /api/stock-counts/${id}/lines/${lineId}/count`]: [200, countLine],
