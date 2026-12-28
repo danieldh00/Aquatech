@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Tests servertaak 0024 (WordPress shop) with a fake docker: the refusals and the preparation. The restore itself was tested
+# with a real Duplicator backup in real containers (docs/vps-wordpress-shop.md). Run: bash ops/servertaken/tests/0024.test.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TASK="$HERE/../0024-wordpress-shop.sh"; SHOP="$HERE/../../wpshop"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*/wpshop" HUB_ROOT="$WORK/hub" DOCKER_DATA_ROOT=/ MIN_MEM_MB=1 FAKE_CALLS="$WORK/calls"
+mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
+printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
+printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/docker"
+chmod +x "$WORK"/bin/*
+export PATH="$WORK/bin:$PATH"
+fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
+run() { : >"$FAKE_CALLS"; bash "$TASK" "$@" >"$WORK/out" 2>&1 </dev/null; }
+refused() { grep -q "$1" "$WORK/out" || fail "expected: $1"; }
+
+for options in '' '--weg' '--terugzetten --echt' '--installeren --live' '--back-up-terugzetten 1/../../etc'; do
+  # shellcheck disable=SC2086 # split on purpose
+  if run $options; then fail "accepted: $options"; fi
+done
+if run --terugzetten; then fail "restore before the preparation"; fi
+refused 'draai eerst --installeren'
+[ ! -e "$SHOP_DIR" ] && [ ! -s "$FAKE_CALLS" ] || fail "a refusal changes nothing"
+echo "ok - unknown options and a restore without preparation are refused"
+
+head -c 60 /dev/zero | tr '\0' a >"$HUB_ROOT/hub-test/secrets/tunnel_token"
+if TUNNEL_TOKEN_FILE="$HUB_ROOT/hub-test/secrets/tunnel_token" run --installeren; then fail "token of the Hub"; fi
+refused 'token van de Hub-tunnel'
+echo "ok - refuses the tunnel of the Hub"
+
+head -c 60 /dev/zero | tr '\0' b >"$WORK/token"
+# The fixed command runs this: too little memory or a half upload must not hold up the later tasks.
+: >"$WORK/home/x/wpshop/2026_y_archive.zip"
+MIN_MEM_MB=99999999 TUNNEL_TOKEN_FILE="$WORK/token" run --installeren || fail "prepare"
+if grep -qE 'compose|docker run' "$FAKE_CALLS"; then fail "the preparation starts nothing"; fi
+rm "$WORK/home/x/wpshop/2026_y_archive.zip"
+refused 'taak 0024 --terugzetten'
+[ "$(cat "$SHOP_DIR/secrets/tunnel_token")" = "$(cat "$WORK/token")" ] || fail "token stored"
+[ "$(stat -c %a "$SHOP_DIR/secrets")" = 700 ] && [ "$(stat -c %a "$SHOP_DIR/back-ups")" = 700 ] || fail "folders are closed"
+grep -qx 'MODE=test' "$SHOP_DIR/.env" || fail "starts as a test copy"
+grep -q '^test:\$6\$' "$SHOP_DIR/secrets/htpasswd" || fail "password file"
+grep -qF -e "$(cat "$SHOP_DIR/secrets/db_password")" -e "$(cat "$WORK/token")" "$WORK/out" "$FAKE_CALLS" && fail "a secret was shown"
+grep -q "$SHOP_DIR/bin/0024-wordpress-shop.sh --back-up" "$SYSTEMD_DIR/wpshop-back-up.service" && [ -x "$SHOP_DIR/bin/0024-wordpress-shop.sh" ] && [ -f "$SHOP_DIR/bin/lib.sh" ] || fail "backup unit runs its own copy"
+grep -q 'enable --now wpshop-back-up.timer' "$FAKE_CALLS" || fail "timer"
+kept() { cat "$SHOP_DIR"/secrets/{db_root_password,db_password,toegang,tunnel_token} "$SHOP_DIR/.env" | sha256sum; }
+before="$(kept)"
+run --installeren || fail "second run"
+[ "$(kept)" = "$before" ] || fail "the second run keeps passwords, token and settings"
+run --back-up || fail "backup without a shop"
+refused 'nog geen shop'
+if run --terugzetten; then fail "restore without a backup"; fi
+refused 'geen Duplicator-back-up gevonden'
+: >"$WORK/home/x/wpshop/2026_x_archive.zip"
+if run --terugzetten; then fail "archive without installer"; fi
+refused 'installer.php ontbreekt'
+: >"$WORK/home/x/wpshop/installer.php"
+if MIN_MEM_MB=99999999 run --terugzetten; then fail "too little memory"; fi
+refused 'zou de Hub in de weg zitten'
+mkdir "$SHOP_DIR/back-ups/20260101T000000Z"
+printf 'MODE=live\nSITE_URL=https://shop.example\n' >"$SHOP_DIR/back-ups/20260101T000000Z/instellingen"
+if run --back-up-terugzetten 20260101T000000Z; then fail "live backup without confirmation"; fi
+refused 'ECHTE shop.*Typ live'
+echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
+
+python3 - "$SHOP" <<'PY' || fail "compose rules"
+import re, sys
+text = open(f"{sys.argv[1]}/compose.yaml").read()
+services = text.split("\nservices:\n")[1].split("\nnetworks:\n")[0]
+blocks = dict(re.findall(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", services, re.M | re.S))
+networks = text.split("\nnetworks:\n")[1].split("\nvolumes:\n")[0]
+if set(blocks) != {"db", "wordpress", "wpshop-edge", "tunnel"}: sys.exit(f"services: {list(blocks)}")
+if re.search(r"^\s+ports:", text, re.M) or "external:" in text: sys.exit("no host ports and no network of another stack")
+for name, block in blocks.items():
+    if "mem_limit:" not in block: sys.exit(f"{name} has no memory limit")
+    if name != "tunnel" and "egress" in re.search(r"^    networks: (.*)$", block, re.M).group(1): sys.exit(f"{name} may not reach the internet")
+for name in ("data", "front", "ingang"):
+    if f"{name}: {{ internal: true }}" not in networks: sys.exit(f"network {name} must be internal")
+test = open(f"{sys.argv[1]}/edge/toegang-test.conf").read()
+if "auth_basic_user_file" not in test or "noindex" not in test: sys.exit("the test copy needs a password and noindex")
+PY
+echo "ok - the test copy has no way out, no host ports, a password and a memory limit per container"
+echo "all 0024 tests passed"

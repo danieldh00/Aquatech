@@ -16,7 +16,7 @@ cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
 cp "$REPO_SRC/ops/servertaken/lib.sh" "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
-for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving; do
+for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop; do
   cat >"$FAKE_REPO/ops/servertaken/$script.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
@@ -94,10 +94,10 @@ pass "a new server: tasks run in order, a failure stops the run and stays open"
 
 rm "$FAKE_STATE/fail"; VARS=()
 run --yes || fail "second run"
-[ "$(calls)" = "0001 0002 0006 0021 0021 0002 0002 0002 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
+[ "$(calls)" = "0001 0002 0006 0021 0021 0002 0002 0002 0024 " ] || fail "only the open tasks, from the newest checkout: $(calls)"
 grep -q '^0002 hub-test --force$' "$FAKE_STATE/calls" && grep -q '^0021 hub-test --installeren$' "$FAKE_STATE/calls" || fail "arguments"
 [ "$(stat -c %a "$LEDGER")" = 644 ] || fail "ledger readable by the app"
-node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 10 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
+node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (Object.keys(l.done).length !== 11 || !l.checkedAt) process.exit(1)' "$LEDGER" || fail "ledger is valid JSON with every task"
 grep -qF -e "$(cat "$WORK/token")" -e "$(cat "$WORK/key")" "$WORK/out" "$FAKE_STATE/calls" && fail "a secret was shown"
 run || fail "third run"
 grep -q 'Niets open' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "nothing left to do"
@@ -106,7 +106,7 @@ pass "the next run finishes the open tasks; after that there is nothing to do"
 # The VPS as it was set up by hand before this command existed: no ledger, everything in place.
 rm "$LEDGER"; touch "$FAKE_STATE/units-active"; before="$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")"
 run --yes || fail "existing server"
-[ "$(calls)" = "0001 0015 0001 0002 0021 0002 0002 0002 " ] || fail "existing server: $(calls)"
+[ "$(calls)" = "0001 0015 0001 0002 0021 0002 0002 0002 0024 " ] || fail "existing server: $(calls)"
 [ "$(sha256sum "$STACK_DIR/.env" "$STACK_DIR/secrets/tunnel_token" "$STACK_DIR/server/secrets/master-key")" = "$before" ] || fail "settings and secrets unchanged"
 pass "a server that was set up by hand is taken over without touching its settings or secrets"
 
