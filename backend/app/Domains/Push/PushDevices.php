@@ -104,6 +104,15 @@ final class PushDevices
         return PushSubscription::query()->where('user_id', $user->id)->where('endpoint_hash', hash('sha256', $endpoint))->delete() > 0;
     }
 
+    /**
+     * Forgets every phone of this user, when all sessions end (a lost phone). A phone that is still in use registers itself again
+     * the next time the app opens on it.
+     */
+    public function forgetAll(string $userId): void
+    {
+        PushSubscription::query()->where('user_id', $userId)->delete();
+    }
+
     /** Whether this phone (by its address) is registered for this user. */
     public function has(User $user, string $endpoint): bool
     {

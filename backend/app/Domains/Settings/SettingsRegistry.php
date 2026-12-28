@@ -36,7 +36,7 @@ final class SettingsRegistry
             // Error lines (failed background jobs, resolved incidents of the monitoring) are kept longer (ADR 0117).
             'logErrorRetentionDays' => SettingDefinition::int(30, 1, 180),
             'ipRetentionDays' => SettingDefinition::int(90, 1, 3650),
-            // Shipped or cancelled webshop orders of guests (no customer card) are anonymised after so many days; 0 = never.
+            // Shipped or cancelled webshop orders and handled drawings of guests (no customer card) are anonymised after so many days; 0 = never.
             'guestOrderRetentionDays' => SettingDefinition::int(730, 0, 3650),
 
             // AI: the organisation's own key (ADR 0005), limits and models.

@@ -4,6 +4,7 @@
 // storefront 1-op-1; access and redirects stay with the old storefront. Mijn profiel and its e-mail
 // confirmation (TAK-0172) are the exception: Laravel fills their page part and handles their forms.
 import AccountEmailChange from '../components/account/AccountEmailChange.vue'
+import AccountSeasonUnsubscribe from '../components/account/AccountSeasonUnsubscribe.vue'
 import AccountHome from '../components/account/AccountHome.vue'
 import AccountLists from '../components/account/AccountLists.vue'
 import AccountOrders from '../components/account/AccountOrders.vue'
@@ -34,6 +35,7 @@ provideShop({ layout: model.layout, root: `${props.rootPrefix ?? ''}${model.root
     <AccountLists v-else-if="page.kind === 'project-lists' || page.kind === 'project-list'" :page="page" />
     <AccountProfile v-else-if="page.kind === 'profile'" :page="page" />
     <AccountEmailChange v-else-if="page.kind === 'email-change'" :page="page" />
+    <AccountSeasonUnsubscribe v-else-if="page.kind === 'season-unsubscribe'" :page="page" />
     <AccountQuotes v-else-if="page.kind === 'quotes' || page.kind === 'quote'" :page="page" />
     <AccountQuoteForm v-else-if="page.kind === 'quote-form'" :page="page" />
     <AccountFormAnswer v-else-if="page.kind === 'not-found' || page.kind === 'no-order-access' || page.kind === 'check-mail'" :page="page" />

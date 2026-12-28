@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoices\Visma;
 
+use App\Domains\Logboek\AppLog;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -28,7 +29,7 @@ final class VismaLogbook
         try {
             $this->write($kind, $ok, $message, $direction, $reference, $origin);
         } catch (\Throwable $error) {
-            Log::warning('Visma: writing the log failed: '.$error->getMessage());
+            Log::warning('Visma: writing the log failed: '.AppLog::describe($error));
         }
     }
 

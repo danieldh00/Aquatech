@@ -7,12 +7,13 @@ use App\Domains\Klanten\PersonData\CustomerRecordSource;
 use App\Domains\Klanten\PersonData\PersonDataSource;
 use App\Domains\Klanten\PersonData\PersonScrub;
 use App\Domains\Klanten\PersonData\PersonSheet;
+use App\Domains\Quotes\Instalments\QuoteInstalment;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The quotes of a customer under the AVG (Melding: TAK-0188): exported, and on erasure the name, contact data,
  * delivery address and signer of every quote are erased and its public link is revoked. The free text (titles, reference,
- * introduction, notes, also per line and in the posts of an Installatie quote) names the customer too, so it goes as well (Melding: TAK-0394, TAK-0447). Lines and amounts
+ * introduction, notes, also per line, in the posts of an Installatie quote and at the payment moments) names the customer too, so it goes as well (Melding: TAK-0394, TAK-0447). Lines and amounts
  * stay: they keep the sales figures right.
  */
 final class QuotePersonData implements PersonDataSource
@@ -24,7 +25,7 @@ final class QuotePersonData implements PersonDataSource
 
     public function tables(): array
     {
-        return ['quotes'];
+        return ['quotes', 'quote_instalments'];
     }
 
     public function sheets(Customer $customer): array
@@ -37,6 +38,9 @@ final class QuotePersonData implements PersonDataSource
                     $notes[$line->quote_id][] = $text;
                 }
             }
+        }
+        foreach ($this->instalmentsWithText($customer)->orderBy('position')->limit(self::EXPORT_LIMIT)->get(['id', 'quote_id', 'description']) as $instalment) {
+            $notes[$instalment->quote_id][] = (string) $instalment->description;
         }
         foreach ($this->query($customer)->select(['id', 'number', 'status', 'quote_date', 'customer', 'customer_name', 'delivery_address', 'sent_to', 'total_cents', 'acceptance', 'title', 'plan_title', 'reference', 'intro', 'internal_note', 'discount_note', 'installation'])
             ->orderBy('quote_date')->limit(self::EXPORT_LIMIT)->get() as $quote) {
@@ -51,7 +55,7 @@ final class QuotePersonData implements PersonDataSource
             ];
         }
 
-        return [new PersonSheet('Offertes', ['Nummer', 'Status', 'Datum', 'Naam', 'E-mailadres', 'Telefoon', 'Adres', 'Afleveradres', 'Verzonden aan', 'Totaal (EUR)', 'Akkoord door', 'Akkoord op', 'Titel', 'Titel plan', 'Referentie', 'Inleiding', 'Interne notitie', 'Toelichting korting', 'Notities bij regels'], $rows)];
+        return [new PersonSheet('Offertes', ['Nummer', 'Status', 'Datum', 'Naam', 'E-mailadres', 'Telefoon', 'Adres', 'Afleveradres', 'Verzonden aan', 'Totaal (EUR)', 'Akkoord door', 'Akkoord op', 'Titel', 'Titel plan', 'Referentie', 'Inleiding', 'Interne notitie', 'Toelichting korting', 'Notities bij regels en betaalmomenten'], $rows)];
     }
 
     public function blockers(Customer $customer): array
@@ -73,6 +77,7 @@ final class QuotePersonData implements PersonDataSource
             }
             $line->forceFill(['note' => null, 'installation' => $installation])->save();
         }
+        $this->instalmentsWithText($customer)->update(['description' => null, 'updated_at' => now()]);
         $count = 0;
         foreach ($this->query($customer)->select(['id', 'customer', 'acceptance', 'installation'])->get() as $quote) {
             $installation = $quote->installation;
@@ -103,6 +108,16 @@ final class QuotePersonData implements PersonDataSource
     {
         return QuoteLine::query()->select(['id', 'quote_id', 'position', 'note', 'installation'])->whereIn('quote_id', $this->query($customer)->select('id'))
             ->where(static fn (Builder $query): Builder => $query->where('note', '!=', '')->orWhereNotNull('installation->post'));
+    }
+
+    /**
+     * The payment moments with a description: free text of the staff (Melding: TAK-0531).
+     *
+     * @return Builder<QuoteInstalment>
+     */
+    private function instalmentsWithText(Customer $customer): Builder
+    {
+        return QuoteInstalment::query()->whereIn('quote_id', $this->query($customer)->select('id'))->where('description', '!=', '');
     }
 
     /**

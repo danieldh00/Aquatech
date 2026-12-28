@@ -8,13 +8,17 @@ use App\Domains\Klanten\PersonData\PersonDataSource;
 use App\Domains\Klanten\PersonData\PersonScrub;
 use App\Domains\Klanten\PersonData\PersonSheet;
 use App\Domains\Planner\Drawing\DrawingContact;
+use App\Domains\Planner\Recognition\PlanRecognition;
+use App\Domains\Quotes\Quote;
+use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
- * The irrigation plans of a customer under the AVG (Melding: TAK-0188): plans linked to the customer and plans the
- * customer drew with their own account. Exported, and on erasure the name and address (also in the drawing's meta),
+ * The irrigation plans of a customer under the AVG (Melding: TAK-0188): plans linked to the customer, plans the
+ * customer drew with their own account and plans behind a quote or work order of the customer (Melding: TAK-0531). Exported, and on erasure the name and address (also in the drawing's meta),
  * the background image (a photo or map of the garden) and the customer's review question are erased and the contact
- * details of a submitted drawing are deleted. The timeline keeps who changed what and when, without the title and the
+ * details of a submitted drawing are deleted, and so is the picture kept to measure the plan recognition. The timeline keeps who changed what and when, without the title and the
  * copies of the drawing, which hold the same name and address. The drawing itself (areas, sprinklers, zones) stays.
  */
 final class PlanPersonData implements PersonDataSource
@@ -29,7 +33,7 @@ final class PlanPersonData implements PersonDataSource
 
     public function tables(): array
     {
-        return ['plans', 'plan_drawing_contacts', 'plan_history'];
+        return ['plans', 'plan_drawing_contacts', 'plan_history', 'plan_recognitions'];
     }
 
     public function sheets(Customer $customer): array
@@ -63,11 +67,24 @@ final class PlanPersonData implements PersonDataSource
 
     public function anonymize(Customer $customer): array
     {
-        $contacts = PersonScrub::count(DrawingContact::query()->whereIn('plan_id', $this->query($customer)->select('id'))->delete());
-        $history = PlanHistory::query()->whereIn('plan_id', $this->query($customer)->select('id'))
+        return self::scrub(PersonScrub::strings($this->query($customer)->pluck('id')->all()));
+    }
+
+    /**
+     * Anonymises these plans, for customers and for visitors without a customer card alike.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, int>
+     */
+    public static function scrub(array $ids): array
+    {
+        $contacts = PersonScrub::count(DrawingContact::query()->whereIn('plan_id', $ids)->delete());
+        $history = PlanHistory::query()->whereIn('plan_id', $ids)
             ->update(['snapshot' => null, 'title' => self::ANONYMOUS_TITLE, 'summary' => '{}']);
+        PlanRecognition::query()->whereIn('plan_id', $ids)
+            ->update(['corpus_image' => null, 'corpus_width' => null, 'corpus_height' => null, 'corpus_final' => null]);
         $count = 0;
-        foreach ($this->query($customer)->select(['id', 'data'])->get() as $plan) {
+        foreach (Plan::query()->whereIn('id', $ids)->select(['id', 'data'])->get() as $plan) {
             $data = $plan->data;
             if (isset($data['meta']) && is_array($data['meta'])) {
                 foreach (self::META_KEYS as $key) {
@@ -92,7 +109,9 @@ final class PlanPersonData implements PersonDataSource
     }
 
     /**
-     * The plans linked to the customer or drawn by the customer's own account, also archived and deleted ones.
+     * The plans linked to the customer, drawn by the customer's own account or behind a quote or work order of the customer, also
+     * archived and deleted ones. A plan of another customer stays out, and so does a plan that is behind the quotes of several
+     * customers while the name on it is not this customer's.
      *
      * @return Builder<Plan>
      */
@@ -105,6 +124,16 @@ final class PlanPersonData implements PersonDataSource
             if ($accountId !== null) {
                 $query->orWhere('owner_id', $accountId);
             }
+            $names = array_values(array_unique(array_map(mb_strtolower(...), array_filter([$customer->name, $customer->company_name], static fn (?string $name): bool => trim((string) $name) !== ''))));
+            $query->orWhere(static fn (Builder $linked): Builder => $linked->whereNull('customer_id')
+                ->where(static fn (Builder $either): Builder => $either
+                    ->whereIn('id', Quote::query()->where('customer_id', $customer->id)->whereNotNull('plan_id')->select('plan_id'))
+                    ->orWhereIn('id', WorkOrder::query()->where('customer_id', $customer->id)->whereNotNull('plan_id')->select('plan_id')))
+                ->where(static fn (Builder $own): Builder => $own
+                    ->whereIn(DB::raw('lower(customer_name)'), $names)
+                    ->orWhere(static fn (Builder $alone): Builder => $alone
+                        ->whereNotIn('id', Quote::query()->where('customer_id', '!=', $customer->id)->whereNotNull('plan_id')->select('plan_id'))
+                        ->whereNotIn('id', WorkOrder::query()->where('customer_id', '!=', $customer->id)->whereNotNull('plan_id')->select('plan_id')))));
         });
     }
 }

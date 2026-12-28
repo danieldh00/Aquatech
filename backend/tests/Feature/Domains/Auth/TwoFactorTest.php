@@ -3,8 +3,11 @@
 namespace Tests\Feature\Domains\Auth;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Auth\LoginDelay;
+use App\Domains\Auth\WrongCodesMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
@@ -84,13 +87,56 @@ final class TwoFactorTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'auth.lockout')->exists());
     }
 
-    public function test_owner_disables_2fa_after_password_confirmation(): void
+    public function test_the_routes_of_fortify_cannot_switch_off_or_replace_2fa_that_is_on(): void
+    {
+        $user = $this->userWithConfirmed2fa();
+        $secret = $user->two_factor_secret;
+        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $this->deleteJson('/api/auth/user/two-factor-authentication')->assertNotFound();
+        $this->postJson('/api/auth/user/two-factor-authentication', ['force' => true])->assertConflict()->assertJsonPath('code', 'two_factor_already_on');
+        $this->getJson('/api/auth/user/two-factor-secret-key')->assertConflict();
+        $this->getJson('/api/auth/user/two-factor-qr-code')->assertConflict();
+
+        $fresh = $user->fresh();
+        $this->assertSame($secret, $fresh?->two_factor_secret);
+        $this->assertNotNull($fresh?->two_factor_confirmed_at);
+    }
+
+    public function test_wrong_codes_make_everyone_wait_longer_and_warn_the_owner(): void
+    {
+        Mail::fake();
+        $user = $this->userWithConfirmed2fa();
+        $login = fn () => $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'password'])->assertOk();
+        $login();
+        for ($i = 0; $i < 4; $i++) {
+            $this->postJson('/api/auth/two-factor-challenge', ['code' => '000000'])->assertUnprocessable();
+        }
+        Mail::assertNothingQueued();
+        $this->postJson('/api/auth/two-factor-challenge', ['code' => '000000'])->assertUnprocessable();
+        Mail::assertQueued(WrongCodesMail::class, fn (WrongCodesMail $mail): bool => $mail->hasTo($user->email) && str_contains($mail->render(), 'wachtwoord'));
+
+        // Past the limit per minute the sixth one starts the wait: also from another address and after a new password step.
+        $this->travel(61)->seconds();
+        $this->postJson('/api/auth/two-factor-challenge', ['code' => '000000'])->assertUnprocessable();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+        $login();
+        $this->postJson('/api/auth/two-factor-challenge', ['code' => $this->otp($user)])->assertTooManyRequests()->assertJsonPath('code', 'login_delayed');
+        $this->assertGuest();
+        Mail::assertQueuedCount(1);
+
+        // Waiting helps, and a correct code starts the count again.
+        $this->travel(61)->seconds();
+        $this->postJson('/api/auth/two-factor-challenge', ['code' => 'code-one-1234', 'recovery_code' => 'code-one-1234'])->assertSuccessful();
+        $this->assertSame(0, app(LoginDelay::class)->codeRemaining($user->id));
+        $this->assertSame(1, app(LoginDelay::class)->codeFailed($user->id));
+    }
+
+    public function test_owner_disables_2fa_with_the_password_and_a_code(): void
     {
         $user = $this->userWithConfirmed2fa();
 
-        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
-            ->deleteJson('/api/auth/user/two-factor-authentication')
-            ->assertOk();
+        $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'password', 'code' => 'code-one-1234'])->assertOk();
 
         $fresh = $user->fresh();
         $this->assertNull($fresh?->two_factor_secret);

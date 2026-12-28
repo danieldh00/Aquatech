@@ -264,7 +264,7 @@ function fieldKey(row: { field: string }): string {
             v-if="!record.live"
             class="muted"
           >
-            Dit record staat niet meer in de app; terugzetten maakt het opnieuw aan.
+            Dit record staat niet meer in de app; terugzetten haalt het terug.
           </p>
           <p
             v-for="child in record.children"

@@ -15,6 +15,7 @@ use App\Domains\Monitoring\Health\SchedulerHeartbeat;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
+use App\Domains\Planner\Drawing\GuestDrawingData;
 use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Purchasing\Shipments\Transport\Go\Jobs\PollGoStatusJob;
@@ -123,6 +124,10 @@ Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOv
 // Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
 Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
     ->dailyAt('03:50')->timezone('Europe/Amsterdam')->name('planner-tekeningen-opruimen')->withoutOverlapping(30);
+
+// Handled drawings of visitors without a customer card are anonymised after guestOrderRetentionDays, like their orders. Melding: TAK-0531.
+Schedule::call(fn () => app(GuestDrawingData::class)->applyRetention(app(Settings::class)->int('guestOrderRetentionDays')))
+    ->dailyAt('03:55')->timezone('Europe/Amsterdam')->name('bewaartermijn-gasttekeningen')->withoutOverlapping(30);
 
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())

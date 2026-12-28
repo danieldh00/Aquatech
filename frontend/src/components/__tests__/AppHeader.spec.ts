@@ -6,11 +6,14 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { fakeApi, owner as everything, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { openTasks } from '@/api/tasks'
+import { pausePush } from '@/pwa/push'
 import { forgetUser, refreshSession, resetSessionForTests } from '@/session'
 
 import { useBeheerTrail } from '@/composables/useSubmit'
 
 import AppHeader from '../AppHeader.vue'
+
+vi.mock('@/pwa/push', () => ({ pausePush: vi.fn(() => Promise.resolve()) }))
 
 /** A role without the domains of the warehouse, so the menu stays small. */
 const HIDDEN = ['artikelen', 'voorraad', 'inkoop', 'magazijn', 'rapportages']
@@ -174,6 +177,8 @@ describe('AppHeader', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'Uitloggen')?.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('login')
+    // The mobile app on this phone gets no notifications for this user any more.
+    expect(pausePush).toHaveBeenCalledWith(owner.id)
   })
 
   it('stays and says so when signing out fails', async () => {

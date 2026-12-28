@@ -14,9 +14,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Mockery;
 use Mockery\MockInterface;
+use PDOException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -87,6 +89,27 @@ final class LogboekTest extends TestCase
         $this->assertStringNotContainsString('insert into', $text);
         $this->assertStringStartsWith('QueryException: databasefout (SQLSTATE', $text);
         $this->assertSame('RuntimeException: boom', AppLog::describe(new RuntimeException('boom')));
+    }
+
+    public function test_the_server_log_gets_a_database_error_without_its_values(): void
+    {
+        Log::spy();
+        $query = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new PDOException('Key (email)=(jan@example.nl) already exists'));
+
+        foreach ([$query, new RuntimeException('Wrapped: '.$query->getMessage(), 0, $query)] as $error) {
+            AppLog::reportError($error);
+        }
+        AppLog::reportError($plain = new RuntimeException('boom'));
+
+        Log::shouldHaveReceived('error')->withArgs(static function (string $message, array $context) use ($plain): bool {
+            if (($context['exception'] ?? null) === $plain) {
+                return true;
+            }
+            $text = $message.json_encode($context, JSON_THROW_ON_ERROR);
+
+            return ! isset($context['exception']) && str_contains($text, 'databasefout') && str_contains($text, 'LogboekTest.php')
+                && ! str_contains($text, 'Jan Jansen') && ! str_contains($text, 'jan@example.nl') && ! str_contains($text, 'insert into');
+        })->times(3);
     }
 
     public function test_a_failed_job_with_a_database_error_leaves_its_values_out(): void

@@ -8,8 +8,11 @@ use App\Domains\Klanten\PersonData\PersonDataSource;
 use App\Domains\Klanten\PersonData\PersonScrub;
 use App\Domains\Klanten\PersonData\PersonSheet;
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
 use App\Domains\Quotes\Quote;
 use App\Domains\Webshop\Orders\OrderDraft;
+use App\Domains\Webshop\Orders\OrderEditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderSlip;
 use App\Domains\Webshop\ProjectLists\ProjectList;
@@ -17,6 +20,7 @@ use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\SalesShipments\SalesShipment;
 use App\Domains\Webshop\SalesShipments\SalesShipmentMailLog;
 use App\Domains\Webshop\StockAlerts\StockAlert;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +37,7 @@ final class WebshopPersonData implements PersonDataSource
 
     public function tables(): array
     {
-        return ['web_orders', 'web_order_slips', 'web_order_shipments', 'web_returns', 'sales_shipments', 'sales_shipment_mails', 'shop_project_lists', 'order_drafts', 'shop_stock_alerts'];
+        return ['web_orders', 'web_order_slips', 'web_order_shipments', 'web_returns', 'web_order_changes', 'purchase_orders', 'shipment_transport_orders', 'sales_shipments', 'sales_shipment_mails', 'shop_project_lists', 'order_drafts', 'shop_stock_alerts'];
     }
 
     public function sheets(Customer $customer): array
@@ -50,7 +54,7 @@ final class WebshopPersonData implements PersonDataSource
         }
 
         return [
-            new PersonSheet('Webshopbestellingen', ['Nummer', 'Status', 'Besteld op', 'Naam', 'E-mailadres', 'Telefoon', 'Afleveradres', 'Factuuradres', 'Contactpersoon', 'Uw referentie', 'Opmerking', 'E-mail voor bewijs dropshipping', 'Totaal (EUR)'], $orders),
+            new PersonSheet('Webshopbestellingen', ['Nummer', 'Status', 'Besteld op', 'Naam', 'E-mailadres', 'Telefoon', 'Afleveradres', 'Factuuradres', 'Contactpersoon', 'Uw referentie', 'Opmerking', 'E-mail voor bewijs dropshipping', 'Totaal (EUR)', 'Btw-nummer', 'Interne notitie', 'Oorspronkelijk bericht', 'Toelichting bij retouren'], $orders),
             new PersonSheet('Leveringen', ['Nummer', 'Status', 'Afleveradres', 'Contactpersoon', 'Telefoon', 'Gepland op'], $shipments),
             new PersonSheet('Projectlijsten', ['Naam', 'Notitie', 'Status', 'Aangemaakt'], $lists),
             new PersonSheet('Voorraadmeldingen', ['E-mailadres', 'Aangemeld op'], $alerts),
@@ -87,13 +91,18 @@ final class WebshopPersonData implements PersonDataSource
      */
     public static function orderRows(Builder $orders): array
     {
+        $returns = [];
+        foreach (WebReturn::query()->whereIn('web_order_id', (clone $orders)->select('id'))->orderBy('created_at')->limit(self::EXPORT_LIMIT)->get(['id', 'web_order_id', 'note', 'decision_note']) as $return) {
+            $returns[$return->web_order_id] = array_merge($returns[$return->web_order_id] ?? [], array_filter([$return->note, $return->decision_note], static fn (string $text): bool => $text !== ''));
+        }
         $rows = [];
-        foreach ($orders->select(['id', 'number', 'status', 'created_at', 'name', 'email', 'phone', 'address', 'billing_address', 'contact_person', 'customer_reference', 'note', 'dropship_proof_email', 'total_incl_cents'])
+        foreach ($orders->select(['id', 'number', 'status', 'created_at', 'name', 'email', 'phone', 'address', 'billing_address', 'contact_person', 'customer_reference', 'note', 'dropship_proof_email', 'total_incl_cents', 'vat_number', 'internal_note', 'source_message'])
             ->orderBy('created_at')->limit(self::EXPORT_LIMIT)->get() as $order) {
             $rows[] = [
                 $order->number, $order->status, $order->created_at?->toIso8601String(), $order->name, $order->email, $order->phone,
                 self::addressText($order->address), self::addressText($order->billing_address), $order->contact_person, $order->customer_reference,
                 $order->note, $order->dropship_proof_email, $order->total_incl_cents / 100,
+                $order->vat_number, $order->internal_note, $order->source_message, implode("\n", $returns[$order->id] ?? []),
             ];
         }
 
@@ -116,7 +125,8 @@ final class WebshopPersonData implements PersonDataSource
     }
 
     /**
-     * Anonymises the orders, their packing slips, labels, returns and sales shipments (shared by customers and guests).
+     * Anonymises the orders, their packing slips, labels, returns, changes and sales shipments, and the purchase and transport orders
+     * that carry the delivery address of the order (shared by customers and guests).
      * Order lines and amounts stay; no personal data in them.
      *
      * @param  \Closure(): Builder<WebOrder>  $orders
@@ -129,7 +139,15 @@ final class WebshopPersonData implements PersonDataSource
         $counts = [
             'web_order_slips' => PersonScrub::count(WebOrderSlip::query()->whereIn('web_order_id', $orderIds)->delete()),
             'web_order_labels' => Shipment::query()->whereIn('web_order_id', $orderIds)->whereNotNull('label_pdf')->update(['label_pdf' => null]),
-            'web_returns' => WebReturn::query()->whereIn('web_order_id', $orderIds)->update(['note' => '', 'updated_at' => now()]),
+            'web_returns' => WebReturn::query()->whereIn('web_order_id', $orderIds)->update(['note' => '', 'decision_note' => '', 'updated_at' => now()]),
+            // Who of the staff changed an order stays; the customer's own name goes.
+            'web_order_changes' => DB::table('web_order_changes')->where('tenant_id', app(Tenancy::class)->id())->whereIn('web_order_id', $orderIds->toBase())
+                ->where('actor_kind', OrderEditor::CUSTOMER)->update(['actor_name' => CustomerRecordSource::ANONYMOUS_NAME, 'updated_at' => now()]),
+            // Delivered straight to the customer: the purchase order holds the address. Our own warehouse stays.
+            'purchase_orders' => PurchaseOrder::query()->whereIn('web_order_id', $orderIds)->whereNotNull('delivery_to')->where('delivery_kind', '!=', PurchaseOrder::TO_WAREHOUSE)
+                ->update(['delivery_to' => null, 'notes' => '', 'updated_at' => now()]),
+            'shipment_transport_orders' => TransportOrder::query()->whereIn('sales_shipment_id', $shipments()->select('id'))
+                ->update(['delivery_to' => '', 'notes' => '', 'carrier_label' => null, 'updated_at' => now()]),
             'sales_shipment_mails' => SalesShipmentMailLog::query()->whereIn('sales_shipment_id', $shipments()->select('id'))->update(['sent_to' => '']),
             'sales_shipments' => $shipments()->update([
                 'delivery_address' => '', 'contact_name' => '', 'contact_phone' => '', 'delivery_times' => '', 'notes' => '', 'updated_at' => now(),
@@ -145,7 +163,7 @@ final class WebshopPersonData implements PersonDataSource
                 'name' => CustomerRecordSource::ANONYMOUS_NAME, 'email' => PersonScrub::EMAIL, 'phone' => null,
                 'address' => PersonScrub::address($order->address),
                 'billing_address' => $order->billing_address === null ? null : PersonScrub::address($order->billing_address),
-                'contact_person' => null, 'customer_reference' => null, 'note' => null, 'source_message' => null,
+                'contact_person' => null, 'customer_reference' => null, 'note' => null, 'internal_note' => null, 'source_message' => null, 'vat_number' => null,
                 'dropship_proof_email' => $order->dropshipping ? PersonScrub::EMAIL : null, 'vat_check' => $check, 'guest_token_hash' => null, 'guest_token_sealed' => null,
             ])->save();
             $counts['web_orders']++;

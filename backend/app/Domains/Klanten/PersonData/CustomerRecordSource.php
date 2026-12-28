@@ -98,7 +98,8 @@ final class CustomerRecordSource implements PersonDataSource
             'company_name' => null, 'email' => null, 'phone' => null, 'address' => null, 'kvk_number' => null,
             'vat_number' => null, 'vat_status' => null, 'vat_checked_at' => null, 'vat_name' => null,
             'business_requested_at' => null, 'wholesale' => false, 'wholesale_discount_bp' => 0, 'payment_days' => null,
-            'reminders_off' => true, 'archived_at' => $customer->archived_at ?? now(), 'anonymized_at' => now(),
+            // Whether reminders go out stays as it was: a kept invoice that is still open must be paid (Melding: TAK-0531).
+            'archived_at' => $customer->archived_at ?? now(), 'anonymized_at' => now(),
         ])->save();
 
         if ($account !== null) {

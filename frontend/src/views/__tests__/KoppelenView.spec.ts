@@ -48,6 +48,19 @@ describe('KoppelenView', () => {
     expect(wrapper.findAll('.scopes li').map((item) => item.text())).toEqual(['Concept-offertes aanmaken', 'Klanten zoeken'])
   })
 
+  it('says "alleen concepten" only when the app cannot book or create directly', async () => {
+    const url = `GET /api/ai-connector/requests/${REQUEST}`
+    const concepts = await mountAt(`?aanvraag=${REQUEST}`, { [url]: [200, consent] })
+    expect(concepts.wrapper.text()).toContain('De app maakt alleen concepten')
+
+    for (const key of ['werkregistratie.boeken', 'klanten.aanmaken']) {
+      const data = { ...consent.data, scopes: [...consent.data.scopes, { key, label: key }] }
+      const { wrapper } = await mountAt(`?aanvraag=${REQUEST}`, { [url]: [200, { data }] })
+      expect(wrapper.text()).not.toContain('alleen concepten')
+      expect(wrapper.text()).toContain('staat meteen in AquaTech')
+    }
+  })
+
   it('allows and sends the browser back to the app', async () => {
     const target = 'https://claude.ai/api/mcp/auth_callback?code=c&state=s'
     const { wrapper, calls } = await mountAt(`?aanvraag=${REQUEST}`, {

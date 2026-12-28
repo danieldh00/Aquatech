@@ -6,6 +6,7 @@ use App\Domains\AiConnector\Endpoints;
 use App\Domains\Mcp\ArticleCatalogue;
 use App\Domains\Mcp\McpCall;
 use App\Domains\Mcp\McpLookups;
+use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteDrafts;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
@@ -69,6 +70,7 @@ final class CreateQuoteTool implements McpTool
                         'additionalProperties' => false,
                     ],
                     'ookMetOpenPunten' => ['type' => 'boolean', 'description' => 'Alleen true nadat de gebruiker de vragen uit een eerder antwoord (status "terugvragen") heeft beantwoord of bewust wil doorgaan met open punten.'],
+                    'ookAlsHetDubbelLijkt' => ['type' => 'boolean', 'description' => 'Alleen true nadat de gebruiker heeft bevestigd dat er echt een tweede offerte moet komen.'],
                     'titel' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Bijv. "Beregening achtertuin".'],
                     'inleiding' => ['type' => 'string', 'maxLength' => 2000, 'description' => 'Korte inleiding voor de klant (optioneel; anders de standaardtekst).'],
                     'regels' => [
@@ -169,12 +171,17 @@ final class CreateQuoteTool implements McpTool
 
         $name = $customer === null ? ($loose['name'] ?? '') : ($customer->company_name ?? $customer->name);
         $title = ToolInput::text($arguments['titel'] ?? null, 200);
+        $title = $title !== '' ? $title : ($name !== '' ? "Beregening {$name}" : 'Beregening');
         $intro = ToolInput::text($arguments['inleiding'] ?? null, 2000);
         try {
-            $quote = $this->drafts->concept($customer, $loose, $title !== '' ? $title : ($name !== '' ? "Beregening {$name}" : 'Beregening'),
-                $intro === '' ? null : $intro, $lines, $call->user, 'ai-koppeling');
+            $made = DuplicateDraft::guard($call, Quote::query()->whereNull('deleted_at'), $title, $customer?->id, $name, ($arguments['ookAlsHetDubbelLijkt'] ?? false) === true,
+                fn (): Quote => $this->drafts->concept($customer, $loose, $title, $intro === '' ? null : $intro, $lines, $call->user, 'ai-koppeling'));
         } catch (QuoteRefused $refused) {
             return ToolResult::error($refused->getMessage());
+        }
+        $quote = $made['record'];
+        if ($made['duplicate']) {
+            return DuplicateDraft::askBack('offerte', (string) $quote->number);
         }
 
         return ToolResult::ok([

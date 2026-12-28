@@ -160,6 +160,20 @@ final class DebtorsTest extends TestCase
         $this->assertSame($customers[1][0], $second?->customer_id);
     }
 
+    public function test_a_name_alone_never_points_at_the_debtor_of_a_customer(): void
+    {
+        $registry = app(DebtorRegistry::class);
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jansen'])->save();
+        $own = $registry->ensure(['name' => 'Jansen', 'address' => 'Dorpsstraat 1'], $customer->id);
+
+        // An invoice without a customer card and without e-mail: somebody else can have this name.
+        $loose = $registry->ensure(['name' => 'Jansen', 'address' => 'Kerkweg 2']);
+        $this->assertNotSame($own?->id, $loose?->id);
+        $this->assertSame('Dorpsstraat 1', $own?->refresh()->address);
+        $this->assertSame($loose?->id, $registry->ensure(['name' => 'Jansen'])?->id);
+    }
+
     /**
      * @param  array<string, mixed>  $fields
      */

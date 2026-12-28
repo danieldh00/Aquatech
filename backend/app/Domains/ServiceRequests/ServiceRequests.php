@@ -2,6 +2,7 @@
 
 namespace App\Domains\ServiceRequests;
 
+use App\Domains\Logboek\AppLog;
 use App\Domains\Articles\Media\ImageCleaner;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
@@ -396,7 +397,7 @@ final class ServiceRequests
         try {
             Mail::to($to)->queue(new ServiceRequestMail($subject, implode("\n\n", array_values(array_filter($paragraphs, static fn (string $text): bool => trim($text) !== '')))));
         } catch (Throwable $exception) {
-            Log::warning('Mail about a melding not queued: '.$exception->getMessage());
+            Log::warning('Mail about a melding not queued: '.AppLog::describe($exception));
         }
     }
 }

@@ -32,6 +32,7 @@ final class InvoiceText
         'no_email' => 'Vul een e-mailadres in.',
         'web_order_line' => 'Verzendkosten (:method)',
         'deposit_deducted' => 'Af: aanbetaling offerte :number (:rate% btw)',
+        'erase_open_invoice' => 'Factuur :number: nog :amount open.',
         'shipping_pickup' => 'afhalen',
     ];
 

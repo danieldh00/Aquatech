@@ -28,7 +28,7 @@ final class GuestOrderData implements GuestDataSource
         }
 
         return [
-            new PersonSheet('Gastbestellingen', ['Nummer', 'Status', 'Besteld op', 'Naam', 'E-mailadres', 'Telefoon', 'Afleveradres', 'Factuuradres', 'Contactpersoon', 'Uw referentie', 'Opmerking', 'E-mail voor bewijs dropshipping', 'Totaal (EUR)'], WebshopPersonData::orderRows($this->orders($email))),
+            new PersonSheet('Gastbestellingen', ['Nummer', 'Status', 'Besteld op', 'Naam', 'E-mailadres', 'Telefoon', 'Afleveradres', 'Factuuradres', 'Contactpersoon', 'Uw referentie', 'Opmerking', 'E-mail voor bewijs dropshipping', 'Totaal (EUR)', 'Btw-nummer', 'Interne notitie', 'Oorspronkelijk bericht', 'Toelichting bij retouren'], WebshopPersonData::orderRows($this->orders($email))),
             new PersonSheet('Gastleveringen', ['Nummer', 'Status', 'Afleveradres', 'Contactpersoon', 'Telefoon', 'Gepland op'], WebshopPersonData::shipmentRows($this->shipments($this->orders($email)))),
             new PersonSheet('Gastvoorraadmeldingen', ['E-mailadres', 'Aangemeld op'], $alerts),
         ];
