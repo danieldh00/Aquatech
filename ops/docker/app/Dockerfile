@@ -1,7 +1,7 @@
 # syntax=mirror.gcr.io/docker/dockerfile:1
 # Laravel API image: PHP-FPM for `app`, and the same image runs `queue`, `scheduler`, `migrate` and `ssr` (shop pages, ADR 0154).
 # Build from the repo root: docker build -f ops/docker/app/Dockerfile .
-# Base images pinned by digest (refresh via Renovate or by hand in a PR).
+# Base images pinned by digest (refresh by hand in a PR).
 
 FROM mirror.gcr.io/library/php:8.5-fpm-alpine@sha256:63f9ff562ce08e04f67ea19cf55d278e27a2995d0b452528f339627a74af2c7f AS base
 # OPcache is built into PHP 8.5; only the other extensions are compiled here.

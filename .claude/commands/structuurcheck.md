@@ -20,7 +20,7 @@ Goal: spot structural engineering gaps yourself before the user asks. Reply to D
    - CI gates: lint, typecheck, CodeQL, dependency audit, required reviews.
    - Security: secrets, secret scanning, authentication/authorization, input validation.
    - Management: logging, error reporting, monitoring, backup with restore test, deploy and rollback.
-   - Dependencies: Renovate/Dependabot, outdated packages.
+   - Dependencies: daily advisory check (.github/workflows/pakketten.yml), outdated packages.
    - Documentation: README, architecture notes, runbooks.
 3. Follow the decision ladder and the decisions in `CLAUDE.md`: must it exist, does it exist already, can the standard library or the platform do it, can an existing dependency do it? Only then something new. No rewrites or framework switches if a stepwise approach suffices. Do not propose rejected choices again: look in `docs/adr/` first.
 

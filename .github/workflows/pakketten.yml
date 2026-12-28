@@ -1,0 +1,111 @@
+name: Pakketten
+
+# Every day: are there security advisories for the packages of the backend, the frontend or the smoke tests? If so, one PR
+# to develop that updates only those packages, with the usual checks and reviews (Melding: TAK-0547). A run turns red when
+# an advisory has no update within the version limits; the summary of the run names the package.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: pakketten
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Without secrets: this job talks to the package registries. It only hands over a patch of the lock files.
+  zoeken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      # Compressed and in base64: a patch of a few packages is a few kilobytes.
+      patch: ${{ steps.zoeken.outputs.patch }}
+      verslag: ${{ steps.zoeken.outputs.verslag }}
+      code: ${{ steps.zoeken.outputs.code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: develop
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, intl, mbstring
+          coverage: none
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - name: Adviezen zoeken en pakketten bijwerken
+        id: zoeken
+        run: |
+          code=0
+          .github/scripts/pakketten.sh backend frontend tests/smoke >"$RUNNER_TEMP/verslag.md" || code=$?
+          tee -a "$GITHUB_STEP_SUMMARY" <"$RUNNER_TEMP/verslag.md"
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+          echo "verslag=$(base64 -w0 <"$RUNNER_TEMP/verslag.md")" >>"$GITHUB_OUTPUT"
+          git diff --binary -- backend/composer.lock frontend/package-lock.json tests/smoke/package-lock.json >"$RUNNER_TEMP/pakketten.patch"
+          if [ -s "$RUNNER_TEMP/pakketten.patch" ]; then echo "patch=$(gzip -9c "$RUNNER_TEMP/pakketten.patch" | base64 -w0)" >>"$GITHUB_OUTPUT"; fi
+
+  # RELEASE_PUSH_TOKEN, because a PR opened with GITHUB_TOKEN starts no checks. It needs "Pull requests: write" as well.
+  voorstel:
+    needs: zoeken
+    if: needs.zoeken.outputs.patch != ''
+    runs-on: ubuntu-latest # holds a secret: never on the self-hosted VM (ADR 0159)
+    environment: release
+    timeout-minutes: 10
+    env:
+      BRANCH: pakketten/beveiliging
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: develop
+          persist-credentials: false
+      - name: Tak en pull request bijwerken
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
+          PATCH: ${{ needs.zoeken.outputs.patch }}
+          VERSLAG: ${{ needs.zoeken.outputs.verslag }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::RELEASE_PUSH_TOKEN ontbreekt; zonder dat token starten de controles van de pull request niet."; exit 1; }
+          base64 -d <<<"$PATCH" | gzip -d >"$RUNNER_TEMP/pakketten.patch"
+          git apply --index --include=backend/composer.lock --include=frontend/package-lock.json --include=tests/smoke/package-lock.json "$RUNNER_TEMP/pakketten.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          remote() { git -c "http.https://github.com/.extraheader=$auth_header" "$@"; }
+          # Never a pull request from a fork with the same branch name.
+          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base develop --state open --limit 100 --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
+          # The open PR already holds exactly these lock files: leave it alone, so its reviews stay valid.
+          if [ -n "$number" ] && remote fetch --quiet --depth=1 origin "$BRANCH" \
+            && git diff --cached --quiet FETCH_HEAD -- backend/composer.lock frontend/package-lock.json tests/smoke/package-lock.json; then
+            echo "Pull request $number heeft deze update al."; exit 0
+          fi
+          git checkout --quiet -B "$BRANCH"
+          git commit --quiet -m "Update packages with a security advisory"
+          remote push --force origin "HEAD:refs/heads/$BRANCH" # this workflow is the only writer of this branch
+          { echo "Beveiligingsadvies voor een of meer pakketten. Alleen de lock-bestanden zijn bijgewerkt:"; echo; base64 -d <<<"$VERSLAG"; } >"$RUNNER_TEMP/tekst.md"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/tekst.md"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$BRANCH" --title "Pakketten met een beveiligingsadvies bijwerken" \
+              --body-file "$RUNNER_TEMP/tekst.md" --label geen-releasenotes
+          fi
+
+  # Last, so an advisory without an update never holds back the updates that do exist.
+  uitkomst:
+    needs: [zoeken, voorstel]
+    if: ${{ !cancelled() && needs.zoeken.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Elk advies heeft een update
+        env:
+          CODE: ${{ needs.zoeken.outputs.code }}
+          VERSLAG: ${{ needs.zoeken.outputs.verslag }}
+        run: |
+          base64 -d <<<"$VERSLAG"
+          [ "$CODE" = 0 ] || { echo "::error::Niet elk advies heeft een passende update; zie het verslag."; exit 1; }
