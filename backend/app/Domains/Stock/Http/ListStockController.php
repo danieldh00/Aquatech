@@ -7,7 +7,9 @@ use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockOnDate;
 use App\Domains\Stock\StockReservation;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -16,8 +18,11 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListStockController
 {
-    public function __invoke(ListStockRequest $request, ArticleDirectory $articles, StockDirectory $stock, StockLedger $ledger, CostLayers $layers): JsonResponse
+    public function __invoke(ListStockRequest $request, ArticleDirectory $articles, StockDirectory $stock, StockLedger $ledger, CostLayers $layers, StockOnDate $onDate): JsonResponse
     {
+        if ($request->day() !== null) {
+            return $this->atEndOf($request->day(), $request, $articles, $onDate);
+        }
         $onlyIds = match ($request->show()) {
             ListStockRequest::IN_STOCK => $stock->withStock(),
             ListStockRequest::BELOW_MINIMUM => $stock->belowMinimum(),
@@ -55,5 +60,27 @@ final class ListStockController
                 'unknown_articles' => $total['unknown_articles'],
             ],
         ]);
+    }
+
+    /**
+     * The articles that had stock at the end of a day, archived ones included, with their value then.
+     */
+    private function atEndOf(CarbonImmutable $day, ListStockRequest $request, ArticleDirectory $articles, StockOnDate $onDate): JsonResponse
+    {
+        $until = StockOnDate::endOf($day);
+        $page = $articles->stockPage($request->search(), $onDate->withStock($until), true, $request->pageNumber(), $request->perPage());
+        $quantities = $onDate->quantities(array_column($page['data'], 'id'), $until);
+        $values = $onDate->values($until);
+        $data = [];
+        foreach ($page['data'] as $article) {
+            $data[] = StockData::then($article, $quantities[$article['id']] ?? 0, $values[$article['id']] ?? null);
+        }
+
+        // With a search the value is of the articles found, as in the Excel file and as the number of articles next to it.
+        if ($request->search() !== '') {
+            $values = array_intersect_key($values, array_flip($articles->stockIds($request->search(), $onDate->withStock($until), true)));
+        }
+
+        return new JsonResponse(['data' => $data, 'total' => $page['total'], 'page' => $request->pageNumber(), 'per_page' => $request->perPage(), 'date' => $day->format('Y-m-d'), 'kpis' => StockOnDate::total($values)]);
     }
 }

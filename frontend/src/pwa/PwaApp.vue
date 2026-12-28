@@ -7,6 +7,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
+import PendingWork from '@/offline/PendingWork.vue'
 import { moduleOn, refreshSession, session, signOut } from '@/session'
 
 import { loginAddress, pwaAccess } from './access'
@@ -242,6 +243,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <PwaUpdateBanner />
         <PwaInstallTip />
+        <PendingWork />
         <RouterView />
       </template>
     </div>

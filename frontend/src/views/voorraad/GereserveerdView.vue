@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { fetchReservations, reservationsPreload, type Reservation } from '@/api/stock'
+import ReservationOwner from '@/components/stock/ReservationOwner.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatQuantity } from '@/utils/quantity'
 
 /**
- * Artikelen > Gereserveerd: what work orders and webshop orders hold of the stock. Work orders and orders come to the
- * new app in a later wave; until then the holder shows by kind only.
+ * Artikelen > Gereserveerd: what work orders and orders hold of the stock, with a link to them and their customer, and a
+ * search on the article (Melding: TAK-0543).
  */
 
 const reservations = ref<Reservation[]>([])
@@ -21,6 +23,8 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const page = ref(1)
 const pageSize = ref(50)
+const search = ref('')
+const SEARCH_DELAY_MS = 300
 
 const columns = [
   { key: 'code', label: 'Code' },
@@ -40,7 +44,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchReservations(page.value)
+    const result = await fetchReservations(page.value, search.value)
     if (current !== requestNumber) return
     reservations.value = result.data
     total.value = result.total
@@ -55,6 +59,18 @@ async function load(): Promise<void> {
 
 watch(page, () => {
   void load()
+})
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    if (page.value === 1) void load()
+    else page.value = 1
+  }, SEARCH_DELAY_MS)
+})
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
 })
 
 onMounted(async () => {
@@ -79,7 +95,7 @@ function date(value: string | null): string {
 <template>
   <UiPageHeader
     title="Gereserveerd"
-    subtitle="Voorraad die werkorders en webshopbestellingen vasthouden."
+    subtitle="Voorraad die werkorders en orders vasthouden."
   />
 
   <div class="stack">
@@ -90,6 +106,17 @@ function date(value: string | null): string {
       De reserveringen konden niet worden geladen: {{ loadError }}
     </UiAlert>
 
+    <div class="art-filters">
+      <UiInput
+        v-model="search"
+        class="grow"
+        type="search"
+        aria-label="Zoeken op artikel"
+        placeholder="Code, omschrijving, EAN of oud nummer"
+        autocomplete="off"
+      />
+    </div>
+
     <UiCard>
       <div :aria-busy="loading ? 'true' : 'false'">
         <UiTable
@@ -97,7 +124,7 @@ function date(value: string | null): string {
           :rows="reservations"
           :row-key="(reservation) => reservation.id"
           caption="Reserveringen"
-          :empty="loading ? 'Reserveringen laden…' : 'Er is niets gereserveerd.'"
+          :empty="loading ? 'Reserveringen laden…' : search.trim() === '' ? 'Er is niets gereserveerd.' : 'Van dit artikel is niets gereserveerd.'"
         >
           <template #cell-code="{ row }">
             {{ row.code ?? '–' }}
@@ -106,10 +133,7 @@ function date(value: string | null): string {
             {{ row.name ?? '–' }}
           </template>
           <template #cell-owner="{ row }">
-            {{ row.owner === 'werkorder' ? 'Werkorder' : 'Webshopbestelling' }}
-            <template v-if="row.part_of">
-              (onderdeel van {{ row.part_of }})
-            </template>
+            <ReservationOwner :reservation="row" />
           </template>
           <template #cell-quantity="{ row }">
             {{ formatQuantity(row.quantity) }} {{ row.unit ?? '' }}

@@ -516,6 +516,17 @@ final class ArticleDirectory
         return ['data' => $data, 'total' => $result->total()];
     }
 
+    /**
+     * The ids of all articles of stockPage().
+     *
+     * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder|null  $onlyIds
+     * @return list<string>
+     */
+    public function stockIds(string $search, Builder|QueryBuilder|null $onlyIds, bool $withArchived): array
+    {
+        return array_values(array_filter($this->stockArticles($search, $onlyIds, $withArchived)->pluck('id')->all(), is_string(...)));
+    }
+
     /** The number of active articles (no article groups), stock-managed or not: the "artikelen op voorraad" tile, like the old list. */
     public function trackedCount(): int
     {
@@ -646,6 +657,16 @@ final class ArticleDirectory
             ArticleCostHistory::note($id, is_int($old) ? $old : null, $cents, $source, $actorId);
             $this->prices->reprice($actorId, $source, [$id]);
         }
+    }
+
+    /**
+     * Ids of the articles that match a search in a stock list (code, name, EAN, old number), archived ones included, as a subquery.
+     *
+     * @return Builder<Article>
+     */
+    public function stockSearch(string $search): Builder
+    {
+        return $this->stockArticles($search, null, true)->select('id');
     }
 
     /**

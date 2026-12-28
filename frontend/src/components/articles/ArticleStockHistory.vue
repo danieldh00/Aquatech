@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { MOVEMENT_KINDS, setLayerCost, type StockArticle } from '@/api/stock'
+import ReservationOwner from '@/components/stock/ReservationOwner.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity } from '@/utils/quantity'
 
@@ -116,7 +119,7 @@ function dateTime(value: string): string {
       {{ priceError ?? pricing.error.value }}
     </p>
   </UiCard>
-  <UiCard title="Gereserveerd op werkorders">
+  <UiCard title="Gereserveerd">
     <UiTable
       :columns="reservationColumns"
       :rows="stock.reservations"
@@ -125,9 +128,7 @@ function dateTime(value: string): string {
       empty="Niet gereserveerd."
     >
       <template #cell-owner="{ row }">
-        {{ row.owner }}<template v-if="row.part_of">
-          (onderdeel van {{ row.part_of }})
-        </template>
+        <ReservationOwner :reservation="row" />
       </template>
       <template #cell-quantity="{ row }">
         {{ formatQuantity(row.quantity) }}
@@ -155,6 +156,12 @@ function dateTime(value: string): string {
         {{ formatQuantity(row.balance) }}
       </template>
     </UiTable>
+    <RouterLink
+      v-if="can('voorraad.inzien') && stock.movements.length > 0"
+      :to="{ name: 'stock-movements', query: { artikel: stock.article_id } }"
+    >
+      Alle mutaties van dit artikel
+    </RouterLink>
   </UiCard>
 </template>
 

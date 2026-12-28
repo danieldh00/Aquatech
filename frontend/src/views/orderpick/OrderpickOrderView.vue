@@ -19,7 +19,8 @@ import {
   type PickResult,
   type Shipment,
 } from '@/api/orderpick'
-import { cachedPickOrder, enqueueWork, isOffline, queuedWork, rememberPickOrder } from '@/offline/orderpick-offline'
+import { cachedPickOrder, isOffline, queuedWork, rememberPickOrder } from '@/offline/orderpick-offline'
+import { keepWork, pending, userId } from '@/offline/pending'
 import { can } from '@/session'
 import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -36,7 +37,6 @@ import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
 import { clearPickProgress, restorePickProgress, savePickProgress, type LineState } from './pick-progress'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
-import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { inputToInt } from '@/utils/number-input'
 import './orderpick.css'
@@ -233,7 +233,7 @@ watch(
 )
 
 /** The pick that waited for a connection was sent while this order is open: show the order as it is now. */
-watch(() => queueState.tick, () => {
+watch(() => pending.tick, () => {
   const id = route.params.id
   if (typeof id === 'string' && queuedPick.value && !waitsInQueue(id)) void load(id)
 })
@@ -368,17 +368,15 @@ async function finish(): Promise<void> {
     camera.stop()
     if (current.go !== undefined) void refreshGo()
   } catch (error) {
-    if (isOffline(error) && userId() !== '') {
-      // No connection: the pick waits in the queue and is sent when the browser is online again (packing slip and label need the server).
-      enqueueWork(userId(), {
-        kind: 'pick', clientId, orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
-        shipmentCount: current.shipment_count, backorder: backorderChoices.value, queuedAt: new Date().toISOString(),
-        ...(goReference.value ? { trackingCode: goReference.value } : {}),
-        ...(picker === null ? {} : { takeOver: true }),
-      })
+    // No connection: the pick waits in the queue and is sent when the browser is online again (packing slip and label need the server).
+    if (keepWork(error, {
+      kind: 'pick', clientId, orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
+      shipmentCount: current.shipment_count, backorder: backorderChoices.value,
+      ...(goReference.value ? { trackingCode: goReference.value } : {}),
+      ...(picker === null ? {} : { takeOver: true }),
+    })) {
       pickKey = null
       clearPickProgress(userId(), current.id)
-      refreshQueue()
       queuedPick.value = true
       camera.stop()
       return

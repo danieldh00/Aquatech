@@ -10,7 +10,9 @@ import {
   lookupDirectArticle,
   type DirectArticle,
   type DirectSupplier,
+  type ReadyOrder,
 } from '@/api/receipts'
+import ReadyOrders from '@/components/stock/ReadyOrders.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -42,6 +44,7 @@ const scanText = ref('')
 const feedback = ref<{ ok: boolean; text: string } | null>(null)
 const error = ref<string | null>(null)
 const done = ref<string | null>(null)
+const ready = ref<ReadyOrder[]>([])
 const busy = ref(false)
 /** One key per receipt: a retry or a double tap returns the first answer instead of booking again. */
 let attemptKey = crypto.randomUUID()
@@ -99,6 +102,7 @@ async function book(): Promise<void> {
   busy.value = true
   error.value = null
   done.value = null
+  ready.value = []
   try {
     const result = await createDirectReceipt({
       supplier_id: supplierId.value,
@@ -107,6 +111,7 @@ async function book(): Promise<void> {
     }, attemptKey)
     attemptKey = crypto.randomUUID()
     done.value = `Ontvangen als ${result.number}: ${String(result.lines)} regels, ${result.pieces} stuks.`
+    ready.value = result.ready_orders ?? []
     takeOff(lines)
     if (reference.value === sentReference) reference.value = ''
   } catch (failure) {
@@ -158,6 +163,7 @@ onMounted(async () => {
       >
         {{ done }}
       </UiAlert>
+      <ReadyOrders :orders="ready" />
       <UiCard>
         <div class="op-stack">
           <UiSelect

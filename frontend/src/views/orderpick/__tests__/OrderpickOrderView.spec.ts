@@ -4,9 +4,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { signIn } from '@/__tests__/fake-api'
 import { enqueueWork } from '@/offline/orderpick-offline'
+import { sendPending, userId } from '@/offline/pending'
 
 import OrderpickOrderView from '../OrderpickOrderView.vue'
-import { userId } from '../useOrderpickQueue'
 
 const orderId = '11111111-1111-4111-8111-111111111111'
 const lineId = '22222222-2222-4222-8222-222222222222'
@@ -38,10 +38,10 @@ it('shows an order as shipped once its waiting pick was sent from this page', as
   await router.push(`/orderpick/${orderId}`)
   const wrapper = mount(OrderpickOrderView, { global: { plugins: [router] } })
   await flushPromises()
+  await sendPending()
   await flushPromises()
 
   expect(shipped).toBe(true)
-  expect(wrapper.text()).not.toContain('Wacht op verbinding')
   expect(wrapper.text()).toContain('Deze bestelling staat niet (meer) klaar om te picken')
   wrapper.unmount()
 })

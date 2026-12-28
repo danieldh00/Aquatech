@@ -25,7 +25,8 @@ final class StartCountRequest extends FormRequest
             'kind' => ['required', 'string', Rule::in([StockCount::YEAR, StockCount::INTERIM])],
             'reference_date' => ['required', 'date_format:Y-m-d'],
             'locations' => ['nullable', 'array', 'max:'.StockCounts::MAX_LOCATIONS],
-            'locations.*' => ['string', 'max:60'],
+            // An empty text is the choice "Zonder locatie"; the framework turns it into null.
+            'locations.*' => ['nullable', 'string', 'max:60'],
             'categories' => ['nullable', 'array', 'max:50'],
             'categories.*' => ['uuid', 'distinct', Rule::exists('item_categories', 'id')],
             'supplier' => ['nullable', 'uuid', Rule::exists('suppliers', 'id')],
@@ -75,8 +76,8 @@ final class StartCountRequest extends FormRequest
     {
         $locations = [];
         foreach ((array) $this->input('locations', []) as $location) {
-            if (is_string($location)) {
-                $locations[] = trim($location);
+            if ($location === null || is_string($location)) {
+                $locations[] = trim((string) $location);
             }
         }
 

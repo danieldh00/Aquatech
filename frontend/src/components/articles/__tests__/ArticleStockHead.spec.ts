@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
 import { signIn, stubFetch } from '@/__tests__/fake-api'
@@ -19,7 +19,7 @@ function stock(overrides: Partial<StockArticle> = {}): StockArticle {
       { id: uuid(2), received_at: '2026-12-12T09:00:00Z', quantity: '5', remaining: '0', unit_cost_cents: null, source: 'inkoop:IO1' },
     ],
     movements: [{ id: uuid(3), article_id: articleId, code: null, name: null, unit: null, kind: 'ontvangst', quantity: '12', balance: '12', source: 'x', note: null, user_name: 'Beheer', created_at: '2026-12-13T19:36:00Z' }],
-    reservations: [{ id: uuid(4), article_id: articleId, code: null, name: null, unit: null, owner: 'WO-2026-0001', owner_id: null, quantity: '2', updated_at: null }],
+    reservations: [{ id: uuid(4), article_id: articleId, code: null, name: null, unit: null, owner: 'werkorder', owner_id: uuid(5), owner_number: 'WO-2026-0001', customer: 'Testklant', quantity: '2', updated_at: null }],
     ...overrides,
   } as unknown as StockArticle
 }
@@ -158,7 +158,7 @@ describe('ArticleStockHead', () => {
 
 describe('ArticleStockHistory', () => {
   it('lists layers, reservations and movements', () => {
-    const wrapper = mount(ArticleStockHistory, { props: { stock: stock() } })
+    const wrapper = mount(ArticleStockHistory, { global: { stubs: { RouterLink: RouterLinkStub } }, props: { stock: stock() } })
     const text = wrapper.text()
     expect(text).toContain('Beginvoorraad')
     expect(text).toContain('onbekend')
@@ -169,7 +169,7 @@ describe('ArticleStockHistory', () => {
 
   it('fills in an unknown layer price and tells the screen to reload', async () => {
     const calls = stubFetch({ [`PUT /api/stock/articles/${articleId}/layers/${uuid(2)}`]: [200, { layer_id: uuid(2), unit_cost_cents: 275 }] })
-    const wrapper = mount(ArticleStockHistory, { props: { stock: stock() } })
+    const wrapper = mount(ArticleStockHistory, { global: { stubs: { RouterLink: RouterLinkStub } }, props: { stock: stock() } })
     // Only the unknown layer gets a price field: the receipt price is fixed.
     expect(wrapper.findAll('.layer-price')).toHaveLength(1)
     await wrapper.get('.layer-price input').setValue('2,75')
@@ -181,7 +181,7 @@ describe('ArticleStockHistory', () => {
 
   it('refuses an unreadable layer price without asking the server', async () => {
     const calls = stubFetch({})
-    const wrapper = mount(ArticleStockHistory, { props: { stock: stock() } })
+    const wrapper = mount(ArticleStockHistory, { global: { stubs: { RouterLink: RouterLinkStub } }, props: { stock: stock() } })
     await wrapper.get('.layer-price input').setValue('abc')
     await wrapper.get('.layer-price button').trigger('click')
     await flushPromises()
@@ -190,14 +190,24 @@ describe('ArticleStockHistory', () => {
   })
 
   it('says so when there is nothing yet', () => {
-    const wrapper = mount(ArticleStockHistory, { props: { stock: stock({ layers: [], reservations: [], movements: [] }) } })
+    const wrapper = mount(ArticleStockHistory, { global: { stubs: { RouterLink: RouterLinkStub } }, props: { stock: stock({ layers: [], reservations: [], movements: [] }) } })
     expect(wrapper.text()).toContain('Nog geen voorraadlagen.')
     expect(wrapper.text()).toContain('Niet gereserveerd.')
     expect(wrapper.text()).toContain('Nog geen mutaties.')
   })
 
   it('shows an unknown kind as it is', () => {
-    const wrapper = mount(ArticleStockHistory, { props: { stock: stock({ movements: [{ ...stock().movements[0] as StockArticle['movements'][number], kind: 'afboeking-x' }] }) } })
+    const wrapper = mount(ArticleStockHistory, { global: { stubs: { RouterLink: RouterLinkStub } }, props: { stock: stock({ movements: [{ ...stock().movements[0] as StockArticle['movements'][number], kind: 'afboeking-x' }] }) } })
     expect(wrapper.text()).toContain('afboeking-x')
+  })
+  it('links a reservation to its work order and the log to every movement of the article (Melding: TAK-0543)', async () => {
+    await signIn()
+    const wrapper = mount(ArticleStockHistory, { global: { stubs: { RouterLink: RouterLinkStub } }, props: { stock: stock() } })
+    const links = wrapper.findAllComponents(RouterLinkStub).map((link) => [link.text(), link.props('to') as unknown])
+    expect(links).toEqual([
+      ['Werkorder WO-2026-0001', { name: 'workorder', params: { id: uuid(5) } }],
+      ['Alle mutaties van dit artikel', { name: 'stock-movements', query: { artikel: articleId } }],
+    ])
+    expect(wrapper.text()).toContain('Testklant')
   })
 })

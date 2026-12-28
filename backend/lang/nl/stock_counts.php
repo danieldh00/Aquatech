@@ -6,6 +6,8 @@ return [
     'year_all_locations' => 'Een jaartelling omvat alle locaties.',
     'year_all_articles' => 'Een jaartelling omvat alle artikelen; kies een tussentelling om op categorie of leverancier te beperken.',
     'future' => 'De peildatum mag niet in de toekomst liggen.',
+    'unknown_locations' => 'Op deze locaties ligt geen artikel om te tellen: :locations. Kies de locaties opnieuw.',
+    'no_location' => 'Zonder locatie',
     'empty' => 'Er zijn geen artikelen om te tellen.',
     'too_large' => 'Een telling omvat hoogstens :max artikelen; kies minder locaties.',
     'not_running' => 'Deze telling loopt niet meer.',

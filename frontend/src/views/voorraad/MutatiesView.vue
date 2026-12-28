@@ -3,6 +3,8 @@ import { onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { downloadMovements, fetchMovements, MOVEMENT_KINDS, movementsPreload, STOCK_PER_PAGE, type Movement } from '@/api/stock'
+import ArticlePicker from '@/components/articles/ArticlePicker.vue'
+import DocumentLink from '@/components/stock/DocumentLink.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -17,7 +19,8 @@ import { formatQuantity } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
 
 /**
- * Artikelen > Mutaties: the stock log, newest first, filtered on kind and period and paged on the server.
+ * Artikelen > Mutaties: the stock log, newest first, filtered on article, kind and period and paged on the
+ * server. The article card and Voorraad link here with ?artikel=<id> (Melding: TAK-0543).
  */
 
 const movements = ref<Movement[]>([])
@@ -25,6 +28,9 @@ const total = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 
+/** The article of ?artikel=; its code and name come with the first answer. */
+const article = ref(new URLSearchParams(window.location.search).get('artikel') ?? '')
+const articleName = ref('')
 const kind = ref('')
 const from = ref('')
 const to = ref('')
@@ -54,10 +60,11 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchMovements({ kind: kind.value, from: from.value, to: to.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchMovements({ article: article.value, kind: kind.value, from: from.value, to: to.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     movements.value = result.data
     total.value = result.total
+    if (article.value !== '') articleName.value = result.article ? `${result.article.code} ${result.article.name}` : 'Onbekend artikel'
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -67,7 +74,7 @@ async function load(): Promise<void> {
   }
 }
 
-watch([kind, from, to], () => {
+watch([article, kind, from, to], () => {
   if (page.value !== 1) {
     page.value = 1
     return
@@ -78,7 +85,17 @@ watch([page, pageSize], () => {
   void load()
 })
 
+function choose(id: string, name = ''): void {
+  article.value = id
+  articleName.value = name
+}
+
 onMounted(async () => {
+  if (article.value !== '') {
+    // The preloaded first page is the unfiltered list.
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const first = await movementsPreload.take()
@@ -95,7 +112,7 @@ onMounted(async () => {
 /** Excel with every movement of the current filters, like the export of the old screen. */
 async function exportExcel(): Promise<void> {
   try {
-    const result = await downloadMovements({ kind: kind.value, from: from.value, to: to.value })
+    const result = await downloadMovements({ article: article.value, kind: kind.value, from: from.value, to: to.value })
     saveFile(result.blob, result.filename)
   } catch (error) {
     loadError.value = errorText(error)
@@ -122,6 +139,23 @@ function dateTime(value: string): string {
     </UiAlert>
 
     <UiCard>
+      <div class="article">
+        <p v-if="article !== ''">
+          Artikel <strong>{{ articleName }}</strong>
+          <UiButton
+            variant="ghost"
+            @click="choose('')"
+          >
+            Alle artikelen
+          </UiButton>
+        </p>
+        <ArticlePicker
+          v-else
+          kind="any"
+          label="Artikel (leeg = alle)"
+          @pick="choose($event.id, `${$event.code} ${$event.name}`)"
+        />
+      </div>
       <UiFormGrid :columns="3">
         <UiField
           v-slot="{ id, describedBy }"
@@ -195,6 +229,15 @@ function dateTime(value: string): string {
           <template #cell-balance="{ row }">
             {{ formatQuantity(row.balance) }}
           </template>
+          <template #cell-source="{ row }">
+            <DocumentLink
+              v-if="row.document"
+              :document="row.document"
+            />
+            <template v-else>
+              {{ row.source }}
+            </template>
+          </template>
           <template #cell-user_name="{ row }">
             {{ row.user_name ?? '–' }}
           </template>
@@ -211,6 +254,14 @@ function dateTime(value: string): string {
 </template>
 
 <style scoped>
+.article {
+  margin-bottom: 16px;
+}
+
+.article p {
+  margin: 0;
+}
+
 .stack {
   display: grid;
   gap: 16px;

@@ -527,17 +527,6 @@
 }
 
 /* Offline queue (ADR 0082) */
-.wo-queued {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-}
-
-.wo-error {
-  color: var(--color-danger);
-}
-
 /* Nacalculatie: kosten, opbrengst en marge als korte lijst onder de tabel. */
 .wo-costing {
   display: grid;

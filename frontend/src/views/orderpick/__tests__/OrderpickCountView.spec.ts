@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { signIn } from '@/__tests__/fake-api'
+import { pending, sendPending } from '@/offline/pending'
 
 import OrderpickCountView from '../OrderpickCountView.vue'
 
@@ -76,15 +77,15 @@ describe('OrderpickCountView inside a location (TAK-0426)', () => {
     await save()?.trigger('click')
     await flushPromises()
     expect(sent).toEqual([])
-    expect(wrapper.text()).toContain('Geteld: Artikel A (5)')
+    expect(pending.work).toEqual([expect.objectContaining({ lineName: 'Artikel A', quantity: '5' })])
 
     await quantity().setValue('7')
     online = true
-    window.dispatchEvent(new Event('online'))
+    void sendPending()
     await flushPromises()
 
     expect(sent).toEqual([expect.objectContaining({ quantity: '5' })])
-    expect(wrapper.text()).not.toContain('Wacht op verbinding')
+    expect(pending.work).toHaveLength(0)
     expect(wrapper.text()).toContain('Artikel B')
     expect(quantity().element.value).toBe('7')
     wrapper.unmount()
@@ -100,7 +101,7 @@ describe('OrderpickCountView inside a location (TAK-0426)', () => {
     let release: (() => void) | undefined
     hold = (letThrough) => { release = letThrough }
     online = true
-    window.dispatchEvent(new Event('online'))
+    void sendPending()
     await flushPromises()
     expect(release).toBeDefined()
     await quantity().setValue('7')

@@ -5,8 +5,7 @@ import { ApiError } from '@/api/errors'
 import { pickedByColleague, setPickingStatus, type PickingStatus } from '@/api/orderpick'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-
-import { userId } from './useOrderpickQueue'
+import { userId } from '@/offline/pending'
 
 /**
  * The picking status of an order (TAK-0042): "Picken starten" locks the order for edits, "Picken annuleren" unlocks

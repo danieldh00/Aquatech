@@ -32,6 +32,7 @@ import OrderFreightPanel from '@/components/purchasing/OrderFreightPanel.vue'
 import OrderShipmentsBlock from '@/components/purchasing/OrderShipmentsBlock.vue'
 import OrderInvoiceCard from '@/components/purchasing/OrderInvoiceCard.vue'
 import SupplierOrderPanel from '@/components/purchasing/SupplierOrderPanel.vue'
+import ReadyOrders from '@/components/stock/ReadyOrders.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -75,6 +76,8 @@ useRecordLabel(() => order.value?.number)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
+/** Waiting orders that the last receipt made complete. */
+const readyOrders = ref<Order['ready_orders']>()
 
 const supplierId = ref('')
 const expectedOn = ref('')
@@ -386,6 +389,7 @@ async function onSave(): Promise<void> {
   if (saved === null) return
   show(saved)
   notice.value = !wasNew ? 'De inkooporder is opgeslagen.' : direct.value ? `Ontvangst ${saved.number} is geboekt.` : `Inkooporder ${saved.number} is aangemaakt.`
+  readyOrders.value = saved.ready_orders
   if (wasNew) await openCreated(saved.id)
 }
 
@@ -480,6 +484,7 @@ async function onReceive(allowOver = false): Promise<void> {
     const received = await receiveOrder(current.id, entries, allowOver)
     show(received)
     notice.value = received.status === 'ontvangen' ? `Inkooporder ${received.number} is volledig ontvangen.` : 'De ontvangst is geboekt.'
+    readyOrders.value = received.ready_orders
   } catch (error) {
     if (error instanceof ApiError && error.code === 'over_received') {
       overReceived.value = error.userMessage
@@ -527,6 +532,7 @@ onMounted(() => {
     >
       {{ notice }}
     </UiAlert>
+    <ReadyOrders :orders="readyOrders" />
 
     <template v-if="isNew || order">
       <UiEditArea right="inkoop.bewerken" note>

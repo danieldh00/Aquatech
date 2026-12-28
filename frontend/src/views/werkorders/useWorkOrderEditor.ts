@@ -1,4 +1,4 @@
-import { computed, inject, type InjectionKey, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, type InjectionKey, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { fetchCustomers, lookupAddress, type Customer } from '@/api/klanten'
@@ -46,23 +46,13 @@ import type { SortState } from '@/components/ui/sort'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
-import {
-  cachedWorkOrder,
-  dropBooking,
-  enqueueBooking,
-  flushBookings,
-  isOffline,
-  queuedBookings,
-  rememberWorkOrder,
-  type QueuedBooking,
-} from '@/offline/werkorders-offline'
+import { keepBooking, pending, userId } from '@/offline/pending'
+import { cachedWorkOrder, isOffline, rememberWorkOrder } from '@/offline/werkorders-offline'
 import { attemptKeys } from '@/pwa/attempt-keys'
-import { can, moduleOn, session } from '@/session'
+import { can, moduleOn } from '@/session'
 import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
 import { readNumber } from '@/utils/number-input'
 import { saveFile } from '@/utils/save-file'
-
-import { describeBooking } from './booking-text'
 
 /**
  * One work order (ADR 0080): its details and planning, the steps to tick off, the planned material, booked hours and
@@ -109,8 +99,6 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
   const planWarnings = ref<string[]>([])
   /** Set while the screen shows the last saved copy because the server cannot be reached (ADR 0082). */
   const offlineSince = ref<string | null>(null)
-  const queued = ref<QueuedBooking[]>([])
-  const userId = (): string => session.user?.id ?? ''
 
   const form = reactive({
     title: '',
@@ -626,45 +614,18 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
       }
     } finally {
       loading.value = false
-      refreshQueue()
     }
   }
 
-  /** Reads the bookings of this work order that wait for a connection. */
-  function refreshQueue(): void {
-    queued.value = isNew.value || userId() === '' ? [] : queuedBookings(userId(), id.value)
-  }
-
-  /** Sends waiting bookings (all work orders of this user); reloads the work order when something went through. */
-  async function sendQueued(): Promise<void> {
-    if (userId() === '' || queuedBookings(userId()).length === 0) return
-    const result = await flushBookings(userId(), { hours: (workOrderId, input) => addHours(workOrderId, input), material: (workOrderId, input) => addMaterial(workOrderId, input) })
-    refreshQueue()
-    if (result.sent === 0 || isNew.value) return
+  /** A booking that waited for a connection was sent by the shell: show it, and keep what is typed and not yet saved. */
+  watch(() => pending.bookings.filter((booking) => booking.workOrderId === id.value).length, async (now, before) => {
     const current = workOrder.value
-    // What is typed and not yet saved stays; without that the whole work order is read again.
-    if (current !== null && (changed.value || unreadableFields.size > 0)) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
+    if (now >= before || current === null) return
+    if (changed.value || unreadableFields.size > 0) await Promise.all([refreshBookings(current.id).catch(() => undefined), loadStock(current.id)])
     else await load()
-  }
-
-  /** Throws away a booking that the server refused. */
-  function discard(clientId: string): void {
-    dropBooking(userId(), clientId)
-    refreshQueue()
-  }
-
-  const onOnline = (): void => {
-    void sendQueued()
-  }
-
-  onMounted(async () => {
-    window.addEventListener('online', onOnline)
-    await load()
-    await sendQueued()
   })
-  onBeforeUnmount(() => {
-    window.removeEventListener('online', onOnline)
-  })
+
+  onMounted(load)
   watch(id, () => {
     saved.value = null
     openParts.clear()
@@ -828,10 +789,8 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
         await addHours(current.id, { ...input, client_id: clientId })
         bookingKeys.done(attempt)
       } catch (error) {
-        if (!isOffline(error) || userId() === '') throw error
-        enqueueBooking(userId(), { kind: 'hours', clientId, workOrderId: current.id, workOrderNumber: current.number, input, queuedAt: new Date().toISOString() })
+        if (!keepBooking(error, { kind: 'hours', clientId, workOrderId: current.id, workOrderNumber: current.number, input })) throw error
         bookingKeys.done(attempt)
-        refreshQueue()
         return
       }
       await showBookings(current.id)
@@ -926,10 +885,8 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
         await addMaterial(current.id, { ...input, client_id: clientId })
         bookingKeys.done(attempt)
       } catch (error) {
-        if (!isOffline(error) || userId() === '') throw error
-        enqueueBooking(userId(), { kind: 'material', clientId, workOrderId: current.id, workOrderNumber: current.number, input, queuedAt: new Date().toISOString() })
+        if (!keepBooking(error, { kind: 'material', clientId, workOrderId: current.id, workOrderNumber: current.number, input })) throw error
         bookingKeys.done(attempt)
-        refreshQueue()
         return
       }
       await showBookings(current.id)
@@ -1089,8 +1046,6 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
     confirmMaterials,
     planWarnings,
     offlineSince,
-    queued,
-    userId,
     form,
     customerId,
     customerSearch,
@@ -1161,10 +1116,6 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
     stockState,
     stockSummary,
     load,
-    refreshQueue,
-    sendQueued,
-    discard,
-    onOnline,
     input,
     save,
     toggleDone,
@@ -1183,7 +1134,6 @@ export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
     wipe,
     remove,
     offlineText,
-    describe: describeBooking,
     bookingTyped,
     isConflict,
     reloadNotice,

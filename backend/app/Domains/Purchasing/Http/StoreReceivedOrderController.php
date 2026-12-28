@@ -5,6 +5,7 @@ namespace App\Domains\Purchasing\Http;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrders;
+use App\Domains\Purchasing\ReceiptTurns;
 use App\Domains\Stock\Freight\FreightInvoices;
 use App\Models\User;
 use App\Support\Http\Idempotency;
@@ -19,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class StoreReceivedOrderController
 {
+    public function __construct(private readonly ReceiptTurns $turns) {}
+
     public function __invoke(OrderRequest $request, PurchaseOrders $orders, FreightInvoices $freightInvoices, OrderData $data, AuditLog $audit): JsonResponse
     {
         /** @var User $actor */
@@ -46,6 +49,6 @@ final class StoreReceivedOrderController
         });
         $audit->record('purchasing.order_received', $actor->id, ['order' => $order->number, 'direct' => true, 'freight_cents' => $freight['cents']]);
 
-        return new JsonResponse($data->detail($order), 201);
+        return new JsonResponse([...$data->detail($order), 'ready_orders' => $this->turns->after($order)], 201);
     }
 }

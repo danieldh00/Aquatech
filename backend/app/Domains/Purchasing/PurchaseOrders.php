@@ -30,6 +30,22 @@ final class PurchaseOrders
     ) {}
 
     /**
+     * The purchase orders behind the sources of stock movements (Melding: TAK-0543).
+     *
+     * @param  list<string>  $numbers
+     * @return array<string, string> id by number
+     */
+    public function idsByNumber(array $numbers): array
+    {
+        $ids = [];
+        foreach ($numbers === [] ? [] : PurchaseOrder::query()->select(['id', 'number'])->whereIn('number', $numbers)->get() as $order) {
+            $ids[$order->number] = $order->id;
+        }
+
+        return $ids;
+    }
+
+    /**
      * Creates an order with its lines.
      *
      * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>}  $input

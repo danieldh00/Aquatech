@@ -128,10 +128,12 @@ final class FulfilmentOrders implements OrderSource
     }
 
     /**
+     * Keeps the orders that can be picked.
+     *
      * @param  Builder<WebOrder>  $query
      * @return Builder<WebOrder>
      */
-    private static function pickableQuery(Builder $query): Builder
+    public static function pickableQuery(Builder $query): Builder
     {
         return PaidBack::without($query)->where('status', WebOrder::NEW)->where(function (Builder $query): void {
             $query->where('payment_method', WebOrder::ON_ACCOUNT)->orWhere('pay_status', WebOrder::PAY_PAID);
