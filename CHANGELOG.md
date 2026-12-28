@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.117.3
+
+- `taak 0024 --installeren` probeert nu ook nginx uit voordat er iets wordt vervangen. Wordt het commando afgebroken, dan blijven de laatste werkende bestanden bewaard. Lukt het na `--stoppen` niet met de nieuwe instellingen, dan start de shop op de oude.
+
+## 1.117.2
+
+Melding: TAK-0540, TAK-0539 en TAK-0547.
+- Facturen: `Invoice::undelivered()` bepaalt welke facturen de klant nog niet heeft (filter `status=niet_verstuurd`); `handed_over_at` en `no_reminder_until` via `PUT /api/invoices/{id}/follow-up` (migratie 0675). Mislukte mails als open taak met `POST /api/tasks/mail/{kind}/{id}`. Betaalherinnering voor verkooporders die vooraf betaald worden (mailtekst `reminder_prepaid`).
+- Livegang en herstel: servertaak 0025 (`aquatech-servertaken controle`) en `bijwerken` op de VPS; `back-ups:sleutelproef` en 0022 `--app-sleutel-zetten` bewijzen de app-sleutel; `RestoreLoss` vergelijkt na een terugzetting; 0002 stopt eerst alleen `queue` en `scheduler` en meet de stilstand; controles `database-grootte` en `serverbestanden`.
+- Tests: rechten op zoeken, AI-tools en pushberichten; elke tekstkolom rond een klant na het wissen; lijsten achter vaste regels; twee met de hand uitgerekende tuinen; `FakePayments`; `stubFetch(...).sent()` controleert wat een scherm verstuurt.
+- AVG: `PriceAgreementPersonData` (blad Prijsafspraken in de export); `users.username`, notities bij terugbetalingen en vervoerdersteksten worden gewist.
+- Beveiligingsupdate van `egulias/email-validator` naar 4.0.7 (twee adviezen van 2026-12-28).
+
+## 1.117.1
+
+- `taak 0024 --installeren` start WordPress met de nieuwe instellingen eerst in een proefcontainer. Werkt dat niet, dan komen de oude bestanden terug en merken bezoekers er niets van. Een gestopte container van een eerdere poging start niet meer met oude instellingen.
+
+## 1.117.0
+
+- Melding: TAK-0541. Quote states (`QuoteStates`) in the list and on the dashboard, bulk extension, today's prices on a concept, undo of a removed line, reminder per quote, restore of a deleted quote, renewal request by the customer. The margin comes with the preview; `POST /api/quotes/margin` is removed.
+- Melding: TAK-0544. Sales orders: details can be corrected (`PUT /orders/{order}/details`), a change shows its prices first (`changes/preview`), mails for a cancelled and a lapsed order, confirmation again, order again, filters on period and payment (also in the Excel export).
+
+## 1.116.5
+
+- `taak 0024 --installeren` vervangt de containers van de WordPress-shop zonder dat bezoekers er iets van merken. Antwoordt de server of de tunnel niet, dan toont een Cloudflare Worker onze eigen wachtpagina in plaats van een foutmelding van Cloudflare.
+
+## 1.116.4
+
+- De paginacache van de WordPress-shop bewaart pagina's 8 uur en leegt zichzelf bij een wijziging van prijs, voorraad, tekst, menu, thema, plugin of instelling. Tijdens een voorraadsync hooguit eens per 5 minuten. Toepassen zonder terugzetten: `taak 0024 --installeren`.
+
+## 1.116.3
+
+- nginx voor de WordPress-shop bewaart pagina's voor bezoekers zonder winkelwagen, offertelijst of login (30 minuten, op schijf). Winkelwagen, afrekenen, account, beheer en API's komen nooit uit de cache. Toepassen zonder terugzetten: `taak 0024 --installeren`.
+
+## 1.116.2
+
+- De WordPress-container krijgt geheugen en Apache-workers naar de grootte van de server (4 GB: 1400 MB en 6, vanaf 8 GB: 2600 MB en 12), alle processorkernen met voorrang voor de Hub, en een grotere opcache. Toepassen zonder terugzetten: `taak 0024 --installeren`.
+
 ## 1.116.1
 
 Melding: TAK-0534 en TAK-0551 (auditbevindingen).
