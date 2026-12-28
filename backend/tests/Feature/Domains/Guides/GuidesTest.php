@@ -43,7 +43,7 @@ final class GuidesTest extends TestCase
         $delivered = $this->indexOf('TAK-0532');
 
         app(Modules::class)->update(['voorraad' => false]);
-        $answer = $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$delivered}.modules", [['label' => 'Voorraad', 'ok' => false]]);
+        $answer = $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$delivered}.modules", [['label' => 'Artikelen en voorraad', 'ok' => false]]);
         $this->assertNotContains(true, (array) $answer->json("data.{$delivered}.rights.*.ok"));
 
         app(Modules::class)->update(['voorraad' => true]);
