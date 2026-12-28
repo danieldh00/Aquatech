@@ -75,6 +75,31 @@ final class OrderConfirmations
         }
     }
 
+    /**
+     * Sends the customer the confirmation once more, as the order is now, without the notice to the company. A shop order
+     * that waits for its online payment has none yet: its confirmation says that the money came in.
+     *
+     * @throws OrderRefused when it cannot be sent, or when nothing was queued
+     */
+    public function resend(WebOrder $order): void
+    {
+        $paid = $order->pay_status === WebOrder::PAY_PAID;
+        $reason = match (true) {
+            $order->status === WebOrder::CANCELLED => 'confirmation_cancelled',
+            ! $paid && $order->source === WebOrder::SOURCE_SHOP && $order->payment_method === WebOrder::ONLINE => 'confirmation_unpaid',
+            trim($order->email) === '' => 'confirmation_no_email',
+            $this->mail->source() === 'none' => 'confirmation_no_mail',
+            default => null,
+        };
+        if ($reason !== null) {
+            throw new OrderRefused(409, $reason);
+        }
+        $quote = $order->quote_id === null || $paid ? null : Quote::query()->whereKey($order->quote_id)->value('number');
+        if (! (is_string($quote) ? $this->sendForQuote($order->id, $quote, notice: false) : $this->send($order->id, $paid, notice: false))) {
+            throw new OrderRefused(503, 'confirmation_failed');
+        }
+    }
+
     private function queue(string $orderId, bool $paid, ?string $quoteNumber = null, bool $online = true, bool $notice = true): bool
     {
         if ($this->mail->source() === 'none') {

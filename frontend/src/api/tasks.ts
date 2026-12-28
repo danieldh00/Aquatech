@@ -13,6 +13,8 @@ const itemSchema = z.object({
   route: z.string(),
   /** Only on an undelivered mail: what resendMail sends again (`factuur/<id>`). */
   resend: z.optional(z.string()),
+  /** The address that mail goes to; empty when the server picks it (the supplier). */
+  to: z.optional(z.string()),
 })
 const taskSchema = z.object({
   key: z.string(),

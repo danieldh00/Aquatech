@@ -179,6 +179,11 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
+// A link to a filtered list while this list is already open (the bell) only changes the address.
+watch(() => route.query.status, (value) => {
+  const linked = STATUS_FILTERS.find((option) => option.value === value)
+  if (linked !== undefined) status.value = linked.value
+})
 watch([status, salesKind, from, to, sort], () => {
   if (page.value === 1) void load()
   else page.value = 1

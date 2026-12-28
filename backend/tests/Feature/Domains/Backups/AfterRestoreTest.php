@@ -111,6 +111,13 @@ final class AfterRestoreTest extends TestCase
         Crypt::swap(new Encrypter(str_repeat('x', 32), 'AES-256-CBC'));
         $this->assertSame(1, Artisan::call('back-ups:sleutelproef', ['--controleren' => true]));
         $this->assertSame('dicht', trim(Artisan::output()));
+
+        // Pasted without "base64:": the wrong length, so there is not even an encrypter.
+        config(['app.key' => base64_encode(str_repeat('k', 32))]);
+        $this->app->forgetInstance('encrypter');
+        Crypt::clearResolvedInstance('encrypter');
+        $this->assertSame(1, Artisan::call('back-ups:sleutelproef', ['--controleren' => true]));
+        $this->assertSame('dicht', trim(Artisan::output()));
     }
 
     public function test_the_overview_shows_both_fingerprints_and_never_a_key(): void

@@ -491,6 +491,20 @@ describe('Facturen', () => {
     expect(wrapper.get('select').element.value).toBe('niet_verstuurd')
   })
 
+  it('takes over the filter of the address when the list is already open', async () => {
+    const calls = stubFetch({
+      [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }],
+      [`GET ${invoicesPath({ status: 'niet_verstuurd' })}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }],
+    })
+    const routes = await router('/facturen')
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [routes] } })
+    await flushPromises()
+    await routes.push('/facturen?status=niet_verstuurd')
+    await flushPromises()
+    expect(calls).toContain(`GET ${invoicesPath({ status: 'niet_verstuurd' })}`)
+    expect(wrapper.get('select').element.value).toBe('niet_verstuurd')
+  })
+
   it('marks the open invoices of the selection as paid on one date and reports what was skipped', async () => {
     const second = '0193a1c2-7d4e-7f00-8a00-0000000a0002'
     const credit = '0193a1c2-7d4e-7f00-8a00-0000000a0003'

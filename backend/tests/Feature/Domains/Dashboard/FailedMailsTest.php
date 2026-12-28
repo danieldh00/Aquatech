@@ -14,6 +14,7 @@ use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
+use App\Domains\Webshop\Orders\OrderNoticeMail;
 use App\Domains\WorkOrders\Mail\AppointmentMail;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
@@ -23,6 +24,7 @@ use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -52,7 +54,7 @@ final class FailedMailsTest extends TestCase
         (new InvoiceMail($id, 'Factuur', 'Tekst'))->failed(null);
         $tasks = $this->mailTasks();
         $this->assertSame(['mail-factuur'], array_keys($tasks));
-        $this->assertSame([['label' => 'F2026-0001 · Jan Tuin', 'meta' => 'De mail kon niet worden verstuurd', 'route' => '/facturen/'.$id, 'resend' => 'factuur/'.$id]], $tasks['mail-factuur']);
+        $this->assertSame([['label' => 'F2026-0001 · Jan Tuin', 'meta' => 'De mail kon niet worden verstuurd', 'route' => '/facturen/'.$id, 'resend' => 'factuur/'.$id, 'to' => 'klant@example.nl']], $tasks['mail-factuur']);
 
         $this->postJson("/api/tasks/mail/factuur/{$id}")->assertNoContent();
         Mail::assertQueued(InvoiceMail::class, static fn (InvoiceMail $mail): bool => $mail->hasTo('klant@example.nl'));
@@ -87,6 +89,7 @@ final class FailedMailsTest extends TestCase
 
         $this->postJson("/api/tasks/mail/bestelling/{$id}")->assertNoContent();
         Mail::assertQueued(OrderConfirmationMail::class, static fn (OrderConfirmationMail $sent): bool => $sent->number === 'WEB-2026-0001' && $sent->hasTo('jan@example.com'));
+        Mail::assertNotQueued(OrderNoticeMail::class);
         $this->assertSame([], $this->mailTasks());
 
         $mail->failed(null);
@@ -97,6 +100,29 @@ final class FailedMailsTest extends TestCase
         $invoice = Invoice::query()->findOrFail($deposit);
         $this->assertNotNull($invoice->sent_at, 'the customer has the invoice that was attached');
         $this->assertSame('jan@example.com', $invoice->sent_to);
+    }
+
+    public function test_a_confirmation_that_could_not_be_queued_stays_a_task(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->order('WEB-2026-0001');
+        (new OrderConfirmationMail('WEB-2026-0001', false, 'Bevestiging', ['Tekst']))->failed(null);
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('queue down'));
+
+        $this->postJson("/api/tasks/mail/bestelling/{$id}")->assertServiceUnavailable()->assertJsonPath('code', 'confirmation_failed');
+        $this->assertArrayHasKey('mail-bestelling', $this->mailTasks());
+        $this->assertDatabaseMissing('audit_log', ['event' => 'mail_opnieuw_verstuurd']);
+    }
+
+    public function test_the_task_names_the_address_a_new_mail_goes_to(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        // Sent to A before, then to B, which failed: the invoice falls back to A, and so does a new mail.
+        $id = $this->invoice(['sent_to' => 'b@example.nl']);
+        (new InvoiceMail($id, 'Factuur', 'Tekst', now()->subDay()->getTimestamp(), 'a@example.nl'))->failed(null);
+        $this->assertSame(['a@example.nl'], array_column($this->mailTasks()['mail-factuur'], 'to'));
+        $this->postJson("/api/tasks/mail/factuur/{$id}")->assertNoContent();
+        Mail::assertQueued(InvoiceMail::class, static fn (InvoiceMail $mail): bool => $mail->hasTo('a@example.nl'));
     }
 
     public function test_an_appointment_and_a_purchase_order_can_be_sent_again(): void

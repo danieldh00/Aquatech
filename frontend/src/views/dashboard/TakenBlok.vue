@@ -14,13 +14,13 @@ import './dashboard.css'
 onMounted(() => void refreshTasks())
 
 /** The undelivered mail that is about to be sent again; the dialog asks first, because a customer gets it. */
-const asking = ref<{ label: string; resend: string } | null>(null)
+const asking = ref<{ label: string; resend: string; to: string } | null>(null)
 const askOpen = ref(false)
 const sending = useSubmit()
 
-function ask(label: string, resend: string): void {
+function ask(label: string, resend: string, to: string): void {
   sending.error.value = null
-  asking.value = { label, resend }
+  asking.value = { label, resend, to }
   askOpen.value = true
 }
 
@@ -66,7 +66,7 @@ async function sendAgain(): Promise<void> {
               v-if="item.resend"
               class="task-resend"
               :aria-label="`${item.label} opnieuw versturen`"
-              @click="ask(item.label, item.resend)"
+              @click="ask(item.label, item.resend, item.to ?? '')"
             >
               Opnieuw versturen
             </UiButton>
@@ -88,7 +88,7 @@ async function sendAgain(): Promise<void> {
     v-model:open="askOpen"
     title="E-mail opnieuw versturen?"
   >
-    <p>{{ asking?.label }} gaat opnieuw naar hetzelfde e-mailadres, met de standaardtekst. Klopt het adres niet? Pas het dan eerst aan via de regel in de lijst.</p>
+    <p>{{ asking?.label }} gaat opnieuw naar {{ asking?.to || 'hetzelfde e-mailadres' }}, met de standaardtekst. Klopt het adres niet? Pas het dan eerst aan via de regel in de lijst.</p>
     <UiAlert
       v-if="sending.error.value"
       tone="error"

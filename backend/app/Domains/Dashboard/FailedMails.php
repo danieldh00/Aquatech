@@ -13,7 +13,8 @@ use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteSender;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\OrderConfirmations;
-use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\OrderData;
+use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\WorkOrders\AppointmentMailer;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
@@ -28,20 +29,23 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * Documents whose mail never left (Melding: TAK-0540): the queue gave up and wrote that on the document. They are open
  * tasks for whoever may send that document, and one button sends it again to the same address with the standard text.
  *
- * @phpstan-type Kind array{title: string, table: string, error: string, screen: string, module: string, rights: list<string>, name: string}
- * @phpstan-type FailedTask array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string, resend: string}>}
+ * @phpstan-type Kind array{title: string, table: string, error: string, screen: string, module: string, rights: list<string>, name: string, to: string}
+ * @phpstan-type FailedTask array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string, resend: string, to: string}>}
  */
 final class FailedMails
 {
     private const int LINES = 5;
 
+    /** The address a new mail goes to, as in address() below; the screen names it, because it can differ from the one that failed. */
+    private const string SENT_TO = "COALESCE(NULLIF(TRIM(sent_to), ''), customer->>'email', '')";
+
     /** @var array<string, Kind> */
     private const array KINDS = [
-        'offerte' => ['title' => 'Offertes waarvan de mail niet is verstuurd', 'table' => 'quotes', 'error' => 'send_error', 'screen' => '/offertes', 'module' => 'offertes', 'rights' => ['offertes.bewerken', 'offertes.versturen'], 'name' => 'customer_name'],
-        'factuur' => ['title' => 'Facturen waarvan de mail niet is verstuurd', 'table' => 'invoices', 'error' => 'send_error', 'screen' => '/facturen', 'module' => 'facturen', 'rights' => ['facturen.bewerken'], 'name' => 'customer_name'],
-        'bestelling' => ['title' => 'Orderbevestigingen die niet zijn verstuurd', 'table' => 'web_orders', 'error' => 'mail_error', 'screen' => '/bestellingen', 'module' => 'webshop', 'rights' => ['verkooporders.bewerken'], 'name' => 'name'],
-        'inkooporder' => ['title' => 'Inkooporders waarvan de mail niet is verstuurd', 'table' => 'purchase_orders', 'error' => 'mail_error', 'screen' => '/inkooporders', 'module' => 'voorraad', 'rights' => ['inkoop.versturen', 'gegevens.inkoopprijzen'], 'name' => ''],
-        'werkorder' => ['title' => 'Afspraken waarvan de mail niet is verstuurd', 'table' => 'work_orders', 'error' => 'mail_error', 'screen' => '/werkorders', 'module' => 'werkorders', 'rights' => ['planning.bewerken'], 'name' => 'customer_name'],
+        'offerte' => ['title' => 'Offertes waarvan de mail niet is verstuurd', 'table' => 'quotes', 'error' => 'send_error', 'screen' => '/offertes', 'module' => 'offertes', 'rights' => ['offertes.bewerken', 'offertes.versturen'], 'name' => 'customer_name', 'to' => self::SENT_TO],
+        'factuur' => ['title' => 'Facturen waarvan de mail niet is verstuurd', 'table' => 'invoices', 'error' => 'send_error', 'screen' => '/facturen', 'module' => 'facturen', 'rights' => ['facturen.bewerken'], 'name' => 'customer_name', 'to' => self::SENT_TO],
+        'bestelling' => ['title' => 'Orderbevestigingen die niet zijn verstuurd', 'table' => 'web_orders', 'error' => 'mail_error', 'screen' => '/bestellingen', 'module' => 'webshop', 'rights' => ['verkooporders.bewerken'], 'name' => 'name', 'to' => 'email'],
+        'inkooporder' => ['title' => 'Inkooporders waarvan de mail niet is verstuurd', 'table' => 'purchase_orders', 'error' => 'mail_error', 'screen' => '/inkooporders', 'module' => 'voorraad', 'rights' => ['inkoop.versturen', 'gegevens.inkoopprijzen'], 'name' => '', 'to' => 'mail_sent_to'],
+        'werkorder' => ['title' => 'Afspraken waarvan de mail niet is verstuurd', 'table' => 'work_orders', 'error' => 'mail_error', 'screen' => '/werkorders', 'module' => 'werkorders', 'rights' => ['planning.bewerken'], 'name' => 'customer_name', 'to' => self::SENT_TO],
     ];
 
     public function __construct(
@@ -79,10 +83,10 @@ final class FailedMails
                 continue;
             }
             $items = [];
-            foreach ($query->orderByDesc('updated_at')->limit(self::LINES)->get(['id', 'number', ...($kind['name'] === '' ? [] : [$kind['name']])]) as $row) {
+            foreach ($query->orderByDesc('updated_at')->limit(self::LINES)->selectRaw($kind['to'].' AS mail_to')->addSelect(['id', 'number', ...($kind['name'] === '' ? [] : [$kind['name']])])->get() as $row) {
                 $id = Cells::text($row, 'id');
                 $name = $kind['name'] === '' ? '' : Cells::text($row, $kind['name']);
-                $items[] = ['label' => Cells::text($row, 'number').($name === '' ? '' : ' · '.$name), 'meta' => 'De mail kon niet worden verstuurd', 'route' => $kind['screen'].'/'.$id, 'resend' => $key.'/'.$id];
+                $items[] = ['label' => Cells::text($row, 'number').($name === '' ? '' : ' · '.$name), 'meta' => 'De mail kon niet worden verstuurd', 'route' => $kind['screen'].'/'.$id, 'resend' => $key.'/'.$id, 'to' => trim(Cells::text($row, 'mail_to'))];
             }
             $tasks[] = ['key' => 'mail-'.$key, 'title' => $kind['title'], 'count' => $count, 'route' => $kind['screen'].($key === 'factuur' ? '?status=niet_verstuurd' : ''), 'items' => $items];
         }
@@ -94,6 +98,7 @@ final class FailedMails
      * Sends the mail of one document again, to the address it went to and with the standard text.
      *
      * @throws NotFoundHttpException for a document without a failed mail, or one this user may not send
+     * @throws OrderRefused for an order confirmation that cannot be sent
      */
     public function resend(User $user, string $key, string $id): void
     {
@@ -112,7 +117,7 @@ final class FailedMails
             match ($key) {
                 'offerte' => $this->resendQuote($id, $user),
                 'factuur' => $this->resendInvoice($id, $user),
-                'bestelling' => $this->confirmations->send($id, WebOrder::query()->whereKey($id)->value('pay_status') === WebOrder::PAY_PAID),
+                'bestelling' => $this->confirmations->resend(OrderData::find($id) ?? throw new NotFoundHttpException),
                 'inkooporder' => $this->resendPurchaseOrder($id, $user),
                 default => $this->resendAppointment($id, $user),
             };

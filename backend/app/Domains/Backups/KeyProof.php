@@ -3,8 +3,8 @@
 namespace App\Domains\Backups;
 
 use App\Domains\Settings\Settings;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
+use RuntimeException;
 
 /**
  * Proof that the app key in the vault opens the data (Melding: TAK-0539). A small known value is stored encrypted with the
@@ -39,7 +39,8 @@ final class KeyProof
         $stored = $this->settings->array(self::SETTING)['enc'] ?? null;
         try {
             return is_string($stored) && Crypt::decryptString($stored) === self::VALUE;
-        } catch (DecryptException) {
+        } catch (RuntimeException) {
+            // A DecryptException for another key; a plain RuntimeException for a key of the wrong length (pasted badly).
             return false;
         }
     }
