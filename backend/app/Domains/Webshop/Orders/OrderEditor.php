@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type PricedLine from ShopPricer
  * @phpstan-import-type ChangeLine from OrderChangeTerms
+ * @phpstan-import-type Delivery from OrderChangeTerms
  *
  * @phpstan-type Op array{op: string, line_id?: string, code?: string, qty?: int, unit_excl_cents?: int|null}
  * @phpstan-type Actor array{kind: string, id: string|null, name: string}
@@ -328,8 +329,8 @@ final class OrderEditor
      * only when the change makes a difference: a new tariff alone changes nothing. Otherwise the cost stays: a customer is
      * refused when it would rise (the extra cost has no place on a paid or shipped order), staff find it in the log.
      *
-     * @param  array{possible: bool, excl_cents: int|null}  $before
-     * @param  array{possible: bool, excl_cents: int|null}  $after
+     * @param  Delivery  $before
+     * @param  Delivery  $after
      * @return array<string, int|string>|null a note for the change log
      *
      * @throws OrderRefused
@@ -344,16 +345,17 @@ final class OrderEditor
 
             return [...$note, 'op' => 'undeliverable'];
         }
-        if ($before['excl_cents'] === null || $after['excl_cents'] === null || $before['excl_cents'] === $after['excl_cents']) {
+        if ($before['excl_cents'] === null || $after['excl_cents'] === null || [$before['excl_cents'], $before['vat_cents']] === [$after['excl_cents'], $after['vat_cents']]) {
             return null;
         }
         if ($follows) {
             $from = $order->shipping_excl_cents;
             $order->shipping_excl_cents = $after['excl_cents'];
+            $order->shipping_vat_cents = $after['vat_cents'];
 
             return $from === $after['excl_cents'] ? null : [...$note, 'op' => 'shipping', 'from_cents' => $from, 'to_cents' => $after['excl_cents']];
         }
-        if ($after['excl_cents'] < $before['excl_cents']) {
+        if ($after['excl_cents'] <= $before['excl_cents']) {
             return null;
         }
         if ($customerRaises && $shopOrder) {
@@ -464,7 +466,7 @@ final class OrderEditor
         foreach ($added as $line) {
             $all[] = ['vat_rate' => $line['vat_rate'], 'line_excl_cents' => $line['line_excl_cents'], 'line_incl_cents' => $line['line_incl_cents']];
         }
-        $totals = ManualOrders::totals($all, $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted);
+        $totals = ManualOrders::totals($all, $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted, $order->shipping_vat_cents);
 
         return ['excl_cents' => $totals['excl_cents'], 'vat_cents' => $totals['vat_cents'], 'incl_cents' => $totals['incl_cents'], 'shipping_vat_cents' => $totals['shipping_vat_cents']];
     }

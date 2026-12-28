@@ -5,7 +5,6 @@ namespace App\Domains\Webshop\Checkout;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Webshop\Orders\ManualOrders;
 use App\Domains\Webshop\Orders\VatShift;
-use App\Support\Money;
 
 /**
  * The totals of a checkout with one shipping option (Melding: TAK-0181): the lines, the shipping cost incl. and excl.
@@ -42,16 +41,18 @@ final class CheckoutTotals
         if ($shifted) {
             $lines = array_map(static fn (array $line): array => [...$line, 'vat_rate' => 0, 'unit_incl' => $line['unit_excl'], 'line_total' => $line['line_excl'] ?? $line['line_total']], $lines);
         }
-        // The order keeps the shipping cost excl. VAT, so what the customer pays is worked out from there.
-        $shippingExcl = (int) round(ShippingQuote::round2($option['price'] / (1 + ShippingQuote::VAT_RATE / 100)) * 100);
+        // The price of the settings includes VAT: a private customer pays exactly that, a business customer the amount excl.
+        // VAT with the VAT over the whole order (Melding: TAK-0567).
+        $shippingExcl = ShippingQuote::exclCents($option['price']);
+        $shippingVat = $shifted ? 0 : self::cents($option['price']) - $shippingExcl;
         $totals = ManualOrders::totals(
             array_map(static fn (array $line): array => ['vat_rate' => $line['vat_rate'], 'line_excl_cents' => self::cents($line['line_excl'] ?? 0.0), 'line_incl_cents' => self::cents($line['line_total'])], $lines),
-            $business, $shippingExcl, $shifted,
+            $business, $shippingExcl, $shifted, $shippingVat,
         );
 
         return [
             'lines' => $lines,
-            'shipping' => ['price' => $shifted ? $shippingExcl / 100 : Money::incl($shippingExcl, ShippingQuote::VAT_RATE) / 100, 'price_excl' => $shippingExcl / 100, 'vat_rate' => $shifted ? 0 : ShippingQuote::VAT_RATE],
+            'shipping' => ['price' => ($shippingExcl + $shippingVat) / 100, 'price_excl' => $shippingExcl / 100, 'vat_rate' => $shifted ? 0 : ShippingQuote::VAT_RATE],
             'shifted' => $shifted,
             // Shifting could, but not with this number: the visitor gets an explanation at the total.
             'other_number' => ! $shifted && $possible,

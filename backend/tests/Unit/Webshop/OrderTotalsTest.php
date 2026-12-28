@@ -4,7 +4,6 @@ namespace Tests\Unit\Webshop;
 
 use App\Domains\Invoices\InvoiceMath;
 use App\Domains\Webshop\Checkout\CheckoutTotals;
-use App\Domains\Webshop\Checkout\ShippingQuote;
 use App\Domains\Webshop\Orders\ManualOrders;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Storefront\Models\OrderPageModel;
@@ -68,7 +67,7 @@ final class OrderTotalsTest extends TestCase
 
     public function test_the_checkout_shows_the_amount_the_order_charges(): void
     {
-        // Every shipping price of 3 to 20 euros, for a private and a business buyer (Melding: TAK-0546).
+        // Every shipping price of 3 to 20 euros, for a private and a business buyer (Melding: TAK-0546, TAK-0567).
         foreach ([true, false] as $business) {
             foreach (range(300, 2000) as $shippingIncl) {
                 $lines = [self::line(1001 + $shippingIncl % 97, 21, $business), self::line(333, 9, $business)];
@@ -79,14 +78,19 @@ final class OrderTotalsTest extends TestCase
                 ], $lines), 'missing' => [], 'ok' => true, 'prices_excl' => $business, 'total' => 0.0, 'by_rate' => [], 'blocked' => [], 'shipping_class' => null];
                 $shown = CheckoutTotals::of($cart, $option, $business, 'NL', '', '');
                 // What the order gets from this checkout (CheckoutFormController::newOrder, OrderPlacer::place).
-                $order = ManualOrders::totals($lines, $business, (int) round($shown['shipping']['price_excl'] * 100), false);
+                $order = ManualOrders::totals($lines, $business, (int) round($shown['shipping']['price_excl'] * 100), false, (int) round(($shown['shipping']['price'] - $shown['shipping']['price_excl']) * 100));
 
                 $this->assertSame($order['incl_cents'], (int) round($shown['total'] * 100), "total, business={$business}, shipping {$shippingIncl}");
-                $this->assertSame(ShippingQuote::charged($shippingIncl), (int) round($shown['shipping']['price'] * 100));
+                if (! $business) {
+                    $this->assertSame($shippingIncl, (int) round($shown['shipping']['price'] * 100), 'the price of the settings');
+                    $this->assertSame($shippingIncl, $order['shipping_excl_cents'] + $order['shipping_vat_cents']);
+                    $this->assertSame(array_sum(array_column($lines, 'line_incl_cents')) + $shippingIncl, $order['incl_cents']);
+                }
             }
         }
-        $this->assertSame(999, ShippingQuote::charged(1000));
-        $this->assertSame(695, ShippingQuote::charged(695));
+        // An order from before keeps what was charged: its own shipping VAT stays (Melding: TAK-0567).
+        $this->assertSame(999, ManualOrders::totals([], false, 826, false, 173)['incl_cents']);
+        $this->assertSame(1000, ManualOrders::totals([], false, 826, false, 174)['incl_cents']);
     }
 
     public function test_the_vat_rows_of_the_order_page_are_those_of_the_order(): void

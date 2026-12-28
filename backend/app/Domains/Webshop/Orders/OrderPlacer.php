@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
  * @phpstan-type Eta array{text: string, min: int|null, max: int|null, day_type: string|null}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null, ordered_as_business?: bool, terms_version_id?: string|null}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, shipping_vat_cents?: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, vat_number?: string|null, eta?: Eta|null, ordered_as_business?: bool, terms_version_id?: string|null}
  */
 final class OrderPlacer
 {
@@ -133,12 +133,12 @@ final class OrderPlacer
         }
         $evidence = $shift ?? $typed ?? $this->vatShift->recordOnly($input['customer_id']);
 
-        $shippingExcl = $this->classShippingOr($input, $cart, $buyer);
+        [$shippingExcl, $askedVat] = $this->classShippingOr($input, $cart, $buyer);
         $totals = $cart['totals'];
         // VAT once per rate over the lines and the shipping together, as the invoice computes it (Melding: TAK-0332);
         // with the VAT shifted every line counts at 0%.
         $totalLines = $shift === null ? $cart['lines'] : array_map(static fn (array $line): array => [...$line, 'vat_rate' => 0, 'line_incl_cents' => $line['line_excl_cents']], $cart['lines']);
-        $orderTotals = ManualOrders::totals($totalLines, $totals['prices_excl'], $shippingExcl, $shift !== null);
+        $orderTotals = ManualOrders::totals($totalLines, $totals['prices_excl'], $shippingExcl, $shift !== null, $askedVat);
         $shippingVat = $orderTotals['shipping_vat_cents'];
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
@@ -299,7 +299,8 @@ final class OrderPlacer
      */
     private static function requestHash(array $input): string
     {
-        unset($input['terms_version_id']);
+        // The VAT inside the shipping price follows from the settings, as the amount excl. VAT that is in the hash.
+        unset($input['terms_version_id'], $input['shipping_vat_cents']);
 
         return hash('sha256', (string) json_encode(self::sortKeys($input), JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
     }
@@ -370,27 +371,29 @@ final class OrderPlacer
     /**
      * The shipping cost of a delivery (Melding: TAK-0080, ADR 0152): with shipping classes in the cart (delivery in the
      * Netherlands) the API calculates it itself and the amount the shop sent is replaced; a cart whose classes rule out
-     * delivery (pickup only, or an island address with "niet") is refused. Without classes the shop's amount stays.
+     * delivery (pickup only, or an island address with "niet") is refused. Without classes the shop's amount stays, with
+     * the VAT inside it when the shop sent that (a price incl. VAT, Melding: TAK-0567).
      *
      * @param  NewOrder  $input
      * @param  array{lines: list<array{article_id: string, name: string, qty: int, packaging: array{code: string, name: string, factor: int}|null}>, totals: array{excl_cents: int}}  $cart
+     * @return array{int, int|null} the amount excl. VAT and the VAT inside the price (null = 21% of the amount)
      *
      * @throws OrderRefused
      */
-    private function classShippingOr(array $input, array $cart, Buyer $buyer): int
+    private function classShippingOr(array $input, array $cart, Buyer $buyer): array
     {
         if ($input['shipping_method'] === 'ophalen') {
-            return $input['shipping_excl_cents'];
+            return [$input['shipping_excl_cents'], $input['shipping_vat_cents'] ?? null];
         }
         $quote = $this->classShipping->quote($cart['lines'], CartShipping::typeOf($buyer), $cart['totals']['excl_cents'], $input['address']['country'], $input['address']['postcode']);
         if (! $quote['active']) {
-            return $input['shipping_excl_cents'];
+            return [$input['shipping_excl_cents'], $input['shipping_vat_cents'] ?? null];
         }
         if (! $quote['delivery_possible']) {
             throw new OrderRefused(409, 'shipping_class_blocked', ['reason' => $quote['blocked_reason'], 'articles' => $quote['blocked_articles']]);
         }
 
-        return $quote['total_excl_cents'];
+        return [$quote['total_excl_cents'], null];
     }
 
     /** Next number WEB-<year>-0001 of the tenant, for an order placed in the shop. */
