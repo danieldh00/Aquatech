@@ -135,19 +135,27 @@ echo "ok - memory and workers follow the size of the server"
 # shellcheck disable=SC1090 # the functions alone, from the task itself
 (
   source <(echo 'log() { :; }'; sed -n '/^replace() {/,/^}/p' "$TASK")
-  dc() { case "$*" in 'ps -q wordpress') cat "$WORK/running" ;; *scale*) echo "start $*" >>"$FAKE_CALLS"; echo new >>"$WORK/running" ;; *) echo "other $*" >>"$FAKE_CALLS" ;; esac; }
+  dc() { case "$*" in 'ps -q wordpress' | 'ps -aq wordpress') cat "$WORK/running" ;; *scale*) grep -q '^other rm -f wordpress' "$FAKE_CALLS" || fail "stopped containers go first"; echo "start $*" >>"$FAKE_CALLS"; echo new >>"$WORK/running" ;; *) echo "other $*" >>"$FAKE_CALLS" ;; esac; }
   docker() { echo "$*" >>"$FAKE_CALLS"; [ "$1" != exec ] || [ "$ANSWERS" = 1 ]; }
   for ANSWERS in 1 0; do
     echo old >"$WORK/running"; : >"$FAKE_CALLS"
     REPLACE_TRIES=2 replace wordpress check >/dev/null && ok=1 || ok=0
     [ "$ok" = "$ANSWERS" ] || fail "result of the replacement ($ANSWERS)"
     grep -q 'start .*--no-recreate --scale wordpress=2 wordpress' "$FAKE_CALLS" || fail "starts next to the old one"
-    if [ "$ANSWERS" = 1 ]; then expected='exec new check|stop -t 60 old|rm old'; else expected='exec new check|exec new check|logs --tail 20 new|rm -f new'; fi
-    [ "$(tail -n +2 "$FAKE_CALLS" | paste -sd'|')" = "$expected" ] || fail "order of the replacement: $(cat "$FAKE_CALLS")"
+    if [ "$ANSWERS" = 1 ]; then expected='exec new check|stop -t 60 old|rm old'; else expected='exec new check|exec new check|logs --tail 20 new|stop -t 60 new|rm -f new'; fi
+    [ "$(tail -n +3 "$FAKE_CALLS" | paste -sd'|')" = "$expected" ] || fail "order of the replacement: $(cat "$FAKE_CALLS")"
   done
   : >"$WORK/running"; : >"$FAKE_CALLS"; replace wordpress check
   grep -q 'other up .*--force-recreate wordpress' "$FAKE_CALLS" || fail "a stopped shop starts with the new settings"
 ) || exit 1
+# WordPress that does not work with the new settings never gets a visitor.
+mkdir -p "$SHOP_DIR/site"
+sed -i 's/^case "\$\*" in/case "$*" in "exec wpshop-proef "*) exit "${FAKE_TRIAL:-0}" ;;/' "$WORK/bin/docker"
+echo '# works' >>"$SHOP_DIR/stack/compose.yaml"; before="$(stat -c %i "$SHOP_DIR/stack/wordpress/php.ini")"
+if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work"; fi
+refused 'draait door op de oude'
+if grep -qE 'up .* wordpress$' "$FAKE_CALLS"; then fail "a broken WordPress was started for visitors"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ "$(stat -c %i "$SHOP_DIR/stack/wordpress/php.ini")" = "$before" ] || fail "the files that work come back, and a running container never sees other ones"
 echo "ok - replaces a container only after the new one answers"
 # WordPress can write in its own folder, so nothing there is made or changed as root.
 mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
