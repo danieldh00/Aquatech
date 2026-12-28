@@ -7,12 +7,12 @@ import { ApiError } from '@/api/errors'
 import {
   cachedCountLines,
   cachedOpenCount,
-  enqueueWork,
   isOffline,
   queuedCounts,
   rememberCountLines,
   rememberOpenCount,
 } from '@/offline/orderpick-offline'
+import { keepWork, pending, userId } from '@/offline/pending'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -23,7 +23,6 @@ import UiPill from '@/components/ui/UiPill.vue'
 
 import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, parseQuantity } from './counting-core'
 import OrderpickModes from './OrderpickModes.vue'
-import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import { inPwa } from '@/pwa/in-pwa'
 
@@ -185,7 +184,7 @@ async function show(): Promise<void> {
 }
 
 watch(() => route.query.locatie, () => { void show() })
-watch(() => queueState.tick, () => { void refreshAfterSending() })
+watch(() => pending.tick, () => { void refreshAfterSending() })
 /** In the mobile app: the count refreshes itself on return to the foreground instead of a Vernieuwen button. */
 const appPage = inPwa()
 
@@ -257,21 +256,19 @@ async function save(fixed: number | null): Promise<void> {
     return
   }
   const key = `${line.id}:${String(quantity)}`
-  const pending = pendingKeys.get(key) ?? { clientId: newClientId(), at: new Date().toISOString() }
-  pendingKeys.set(key, pending)
+  const attempt = pendingKeys.get(key) ?? { clientId: newClientId(), at: new Date().toISOString() }
+  pendingKeys.set(key, attempt)
   saving.value = true
   saveError.value = null
   try {
-    const saved = await recordBlindCount(found.id, line.id, String(quantity), pending.clientId, pending.at)
+    const saved = await recordBlindCount(found.id, line.id, String(quantity), attempt.clientId, attempt.at)
     pendingKeys.delete(key)
     lines.value = lines.value.map((entry) => (entry.id === line.id ? { ...saved, packagings: entry.packagings } : entry))
     signalScan(true)
     moveOn(line.id)
   } catch (error) {
-    if (isOffline(error) && userId() !== '') {
-      // No connection: the count waits in the queue (with its own key) and the line counts as counted for now.
-      enqueueWork(userId(), { kind: 'count', clientId: pending.clientId, countId: found.id, lineId: line.id, lineName: line.name, quantity: String(quantity), countedAt: pending.at, queuedAt: new Date().toISOString() })
-      refreshQueue()
+    // No connection: the count waits in the queue (with its own key) and the line counts as counted for now.
+    if (keepWork(error, { kind: 'count', clientId: attempt.clientId, countId: found.id, lineId: line.id, lineName: line.name, quantity: String(quantity), countedAt: attempt.at })) {
       pendingKeys.delete(key)
       lines.value = lines.value.map((entry) => (entry.id === line.id ? { ...entry, status: 'geteld', counted_qty: String(quantity) } : entry))
       moveOn(line.id)

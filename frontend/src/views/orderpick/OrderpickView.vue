@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { fetchPickList, fetchPickOrder, pickListPreload, shippingLabel, type PickListItem } from '@/api/orderpick'
 import { cachedPickList, cachedPickOrder, isOffline, queuedPickOrderIds, rememberPickList, rememberPickOrder } from '@/offline/orderpick-offline'
+import { pending, userId } from '@/offline/pending'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -14,7 +15,6 @@ import UiPill from '@/components/ui/UiPill.vue'
 import { AUTO_REFRESH_MS, inPwa } from '@/pwa/in-pwa'
 
 import OrderpickModes from './OrderpickModes.vue'
-import { queueState, userId } from './useOrderpickQueue'
 import './orderpick.css'
 
 /**
@@ -105,7 +105,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible)
   window.clearInterval(refreshTimer)
 })
-watch(() => queueState.tick, () => { void load(true) })
+watch(() => pending.tick, () => { void load(true) })
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -13,6 +13,9 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { askConfirm } from '@/components/ui/ask-confirm'
+import DraftNotice from '@/offline/DraftNotice.vue'
+import { useDraft } from '@/offline/useDraft'
 import { can, moduleOn } from '@/session'
 
 import { REASON_LABELS, recognize, saveConversation, type Channel, type SupplierCandidate } from '../api/conversations'
@@ -67,6 +70,43 @@ const order = computed(() => supplier.value?.orders.find((entry) => entry.id ===
 const topicOptions = TOPICS.map((value) => ({ value, label: TOPIC_LABELS[value] }))
 const fieldOptions = [...DATE_FIELDS.map((field) => ({ value: field, label: DATE_LABELS[field] })), { value: SKIP, label: 'Niet gebruiken' }]
 const canSave = computed(() => supplierId.value !== '' && text.value.trim() !== '' && !saving.value)
+
+/** The message this conversation was shared with; the same address opened again is the same conversation. */
+let shared = ''
+const kept = useDraft({
+  read: () => (text.value === '' ? null : {
+    shared, text: text.value, channel: channel.value, supplierId: supplierId.value, supplierChosen: supplierChosen.value, orderId: orderId.value, orderChosen: orderChosen.value,
+    topic: topic.value, topicTouched: topicTouched.value, occurredAt: occurredAt.value, fields: fields.value,
+  }),
+  restore(value) {
+    text.value = value.text
+    channel.value = value.channel
+    supplierId.value = value.supplierId
+    supplierChosen.value = value.supplierChosen
+    orderId.value = value.orderId
+    orderChosen.value = value.orderChosen
+    topicTouched.value = value.topicTouched
+    // The text proposes these again; what was chosen wins.
+    void nextTick(() => {
+      topic.value = value.topic
+      occurredAt.value = value.occurredAt
+      if (value.fields.length === found.value.length) fields.value = value.fields
+    })
+  },
+})
+
+/** Empties the screen for another conversation. */
+function startOver(): void {
+  text.value = ''
+  candidates.value = []
+  supplierId.value = ''
+  supplierChosen.value = false
+  orderId.value = NO_ORDER
+  orderChosen.value = false
+  channel.value = 'handmatig'
+  topicTouched.value = false
+  kept.clear()
+}
 
 /** Now as a value for a datetime-local field, in the time of the phone. */
 function localNow(): string {
@@ -195,18 +235,13 @@ async function save(): Promise<void> {
       dates: chosenDates(),
     })
     if (answer.purchase_order_id !== null) {
+      kept.clear()
       typedText.markClean()
       await router.push({ name: 'pwa-order', params: { id: answer.purchase_order_id } })
       return
     }
     saved.value = `Vastgelegd bij ${supplier.value?.name ?? 'de leverancier'}.`
-    text.value = ''
-    candidates.value = []
-    supplierId.value = ''
-    supplierChosen.value = false
-    orderId.value = NO_ORDER
-    orderChosen.value = false
-    channel.value = 'handmatig'
+    startOver()
   } catch (error) {
     failure.value = errorText(error)
   }
@@ -231,14 +266,29 @@ watch(text, () => {
   if (stamp !== null) occurredAt.value = stamp
 })
 
+/** A newly shared message does not push away a conversation that was still being typed: the user chooses. */
+async function keepsDraft(name: string): Promise<boolean> {
+  const draft = kept.peek(name)
+  if (draft === null || shared === '' || draft.value.shared === shared) return true
+  const replace = await askConfirm({ title: 'Nog een gesprek niet opgeslagen', text: 'Je was nog bezig met een ander gesprek. Dat vervangen door het gedeelde bericht?', confirm: 'Vervangen', cancel: 'Eerste gesprek houden' })
+  if (replace) kept.remove(name)
+  return !replace
+}
+
 onMounted(async () => {
   if (!allowed.value) return
-  const shared = [queryText('title'), queryText('text'), queryText('url')].filter((part) => part.trim() !== '').join('\n')
+  shared = [queryText('title'), queryText('text'), queryText('url')].filter((part) => part.trim() !== '').join('\n')
+  const fromOrder = queryText('order')
+  const name = fromOrder === '' ? 'gesprek' : `gesprek:${fromOrder}`
+  if (await keepsDraft(name) && kept.open(name)) {
+    await runRecognize(supplierChosen.value ? supplierId.value : '')
+    return
+  }
   if (shared !== '') {
     text.value = shared.slice(0, MAX_BODY)
     channel.value = 'whatsapp'
   }
-  const fromOrder = queryText('order')
+  kept.open(name)
   if (fromOrder !== '') {
     try {
       const loaded = await fetchOrder(fromOrder)
@@ -285,6 +335,10 @@ onBeforeUnmount(() => {
       >
         {{ failure }}
       </UiAlert>
+      <DraftNotice
+        :at="kept.restoredAt.value"
+        @clear="startOver"
+      />
 
       <UiCard
         title="Gesprek"

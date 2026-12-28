@@ -467,10 +467,6 @@
 }
 
 /* The waiting work stands between the head (or the tabs) and the content of every screen. */
-.op-queue {
-  margin-bottom: 16px;
-}
-
 /* A muted line under the head of a list screen. */
 .op-note {
   margin: 0 0 12px;

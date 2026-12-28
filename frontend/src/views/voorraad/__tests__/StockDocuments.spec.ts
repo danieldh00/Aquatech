@@ -76,7 +76,7 @@ describe('stock that adds up', () => {
     expect(saveFile).toHaveBeenCalledTimes(1)
     await button(wrapper, 'Alle artikelen')?.trigger('click')
     await flushPromises()
-    expect(calls.at(-1)).toBe('GET /api/stock/movements?per_page=50')
+    expect(calls[calls.length - 1]).toBe('GET /api/stock/movements?per_page=50')
     expect(wrapper.text()).toContain('Geen mutaties gevonden.')
   })
 

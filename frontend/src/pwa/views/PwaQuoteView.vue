@@ -24,6 +24,8 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import DraftNotice from '@/offline/DraftNotice.vue'
+import { useDraft } from '@/offline/useDraft'
 import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 import { inputToPositiveQuantity } from '@/utils/quantity'
@@ -222,6 +224,22 @@ typedQuote.markClean()
 // One key per quote: a retry after a lost answer gets the first answer back instead of a second concept.
 let attemptKey = crypto.randomUUID()
 
+// Closing the app keeps the quote, with its key: a quote that did arrive then never becomes a second concept.
+const kept = useDraft({
+  read: () => (saved.value !== null || (title.value === '' && lines.value.length === 0 && hours.value === '')
+    ? null
+    : { customer: customer.value, kind: kind.value, title: title.value, lines: lines.value, hours: hours.value, key: attemptKey }),
+  restore(value) {
+    customer.value = value.customer
+    kind.value = value.kind
+    title.value = value.title
+    lines.value = value.lines
+    hours.value = value.hours
+    attemptKey = value.key
+    void refreshPrices()
+  },
+})
+
 async function save(): Promise<void> {
   // A second tap while the first request runs would store the concept twice.
   if (saving.value) return
@@ -245,6 +263,7 @@ async function save(): Promise<void> {
     attemptKey = crypto.randomUUID()
     saved.value = { number: quote.number, total: quote.total_cents }
     typedQuote.markClean()
+    kept.clear()
     failure.value = ''
   } catch (error) {
     failure.value = messageOf(error, 'De offerte kon niet worden opgeslagen.')
@@ -252,7 +271,7 @@ async function save(): Promise<void> {
   saving.value = false
 }
 
-/** Starts a new quote after saving one. */
+/** Starts a new quote, after saving one or instead of the kept one. */
 function again(): void {
   saved.value = null
   customer.value = null
@@ -260,6 +279,8 @@ function again(): void {
   title.value = ''
   lines.value = []
   hours.value = ''
+  attemptKey = crypto.randomUUID()
+  kept.clear()
   typedQuote.markClean()
 }
 
@@ -269,10 +290,12 @@ usePwaActions(() => (saved.value === null
 
 onMounted(async () => {
   if (!allowed.value) return
-  settings.value = await fetchQuoteSettings().catch(() => null)
+  // A quote started from a customer is kept apart, so it never turns up at another customer.
   const id = typeof route.query.klant === 'string' ? route.query.klant : ''
+  const restored = kept.open(id === '' ? 'offerte' : `offerte:${id}`)
+  settings.value = await fetchQuoteSettings().catch(() => null)
   const name = typeof route.query.naam === 'string' ? route.query.naam : ''
-  if (id === '' || name.length < 2) return
+  if (restored || id === '' || name.length < 2) return
   // The customer screen passes id and name; the quote search finds the customer by name, the id picks the right one.
   const hit = (await searchQuoteCustomers(name).catch(() => [])).find((found) => found.id === id)
   if (hit !== undefined) chooseCustomer(hit)
@@ -309,6 +332,10 @@ onBeforeUnmount(() => {
       >
         {{ failure }}
       </UiAlert>
+      <DraftNotice
+        :at="kept.restoredAt.value"
+        @clear="again"
+      />
       <UiCard title="Klant">
         <div
           v-if="customer !== null"
