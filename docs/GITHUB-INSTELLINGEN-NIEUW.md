@@ -46,4 +46,3 @@ De workflows hebben geen padfilter: ze starten altijd en slaan zelf over als de 
 
 - [ ] *Claude code review* en *Claude security review* blijven verplicht (ADR 0018).
 - [ ] De bestaande controles voor `hub/` blijven verplicht.
-- [ ] Renovate blijft aan.

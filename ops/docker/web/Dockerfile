@@ -2,7 +2,7 @@
 # Web image: nginx serves the built Vue SPA and the webshop's files and forwards /api, /sanctum/csrf-cookie, /up
 # and the shop pages to PHP-FPM (`app`), see nginx.conf.
 # Build from the repo root: docker build -f ops/docker/web/Dockerfile .
-# Base images pinned by digest (refresh via Renovate or by hand in a PR).
+# Base images pinned by digest (refresh by hand in a PR).
 
 FROM mirror.gcr.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS build
 WORKDIR /build

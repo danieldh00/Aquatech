@@ -1,6 +1,6 @@
 # PostgreSQL major version change (H-22)
 
-Production runs PostgreSQL 17 in its own container on apps01 (`aquatech-postgres`, `deploy/apps01/compose.localdb.yml`, WAL archive via `compose.wal.yml`). Renovate keeps the major version below 18. A major version change is a planned operation, preferably combined with the move to the VPS. The old app and its schema `aquatech` are gone (Melding: TAK-0201, TAK-0205); only the schema `hub` of the new stack matters.
+Production runs PostgreSQL 17 in its own container on apps01 (`aquatech-postgres`, `deploy/apps01/compose.localdb.yml`, WAL archive via `compose.wal.yml`). The images in `ops/` pin the major version 17. A major version change is a planned operation, preferably combined with the move to the VPS. The old app and its schema `aquatech` are gone (Melding: TAK-0201, TAK-0205); only the schema `hub` of the new stack matters.
 
 ## Preparation (every change)
 1. Read the release notes of the new version; check extensions, `COLLATE "C"` and the RLS settings.
