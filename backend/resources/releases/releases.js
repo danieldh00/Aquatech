@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.119.0',
+      date: '2026-12-28',
+      title: 'Makkelijker bestellen in de webshop',
+      items: [
+        { text: '"In winkelwagen" laat je op de pagina staan. Je ziet "Toegevoegd" en een link naar de winkelwagen.' },
+        { text: 'Prijs en specificaties filter je samen met één knop, die in beeld blijft.' },
+        { text: 'Een aanbieding staat ook op de productkaart, met de oude prijs en de laatste dag.' },
+        { text: '"Meest verkocht" op de startpagina toont wat echt het meest besteld is en op voorraad ligt.' },
+        { text: 'Afrekenen en de bestelling tonen altijd precies hetzelfde bedrag en dezelfde btw.' },
+        { text: 'Bij een bestelling stel je met één klik een vraag. Het bestelnummer staat dan al in het contactformulier.' },
+        { text: 'Zoeken en pagina\'s openen gaat sneller.' },
+        { text: '"Bewerken in beheer" op een productpagina opent meteen dat artikel.', for: ['artikelen.inzien'] },
+        { text: 'Grote foto\'s voor de webshop worden bij het uploaden vanzelf kleiner gemaakt.', for: ['beheer'] },
+        { text: 'Het EAN-nummer van een artikel gaat mee in de productfeed voor Google.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.118.0',
       date: '2026-12-28',
       title: 'Werkbon zonder verbinding en voorraad die klopt',

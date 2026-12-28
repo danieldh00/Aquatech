@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.119.0
+
+- Melding: TAK-0546. Cart forms post in the background (`in-winkelwagen.js`, JSON answer of `ShopCartFormController`), with the ordinary form as fallback. One filter form for price and specifications. Offer line on product cards. Best sellers from the orders of the last 180 days. `ManualOrders::totals` is the one calculation for checkout and order; a shipping price incl. VAT that cannot be split exactly is shown as it is charged (for example € 9,99 for a setting of € 10,00).
+- Content cache per organisation with a version, prepared search index in the catalogue cache, `g:gtin` in the product feed, prefilled contact form from an order, pictures resized in the browser, edit link only with the right `artikelen.inzien`.
+
 ## 1.118.0
 
 - One offline queue (`frontend/src/offline/queue.ts`) for work orders and the orderpick app, sent and shown by the shell. Bookings on the Werkbon in the mobile app go through it. Drafts on the phone per user (Melding: TAK-0542).
