@@ -19,8 +19,9 @@ use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -101,7 +102,7 @@ final class FailedMails
             throw new NotFoundHttpException;
         }
         if (! $this->mail->credentials()->complete()) {
-            throw new ConflictHttpException('E-mail is nog niet ingesteld. Vul eerst de gegevens in bij Beheer > Koppelingen.');
+            throw self::refusal('mail_not_configured', 'E-mail is nog niet ingesteld. Vul eerst de gegevens in bij Beheer > Koppelingen.');
         }
         DB::transaction(function () use ($user, $key, $kind, $id): void {
             // Taking the error first keeps a double click from mailing twice; a refusal below puts it back.
@@ -143,11 +144,17 @@ final class FailedMails
         $this->appointments->send($workOrder, explode(', ', $this->address($workOrder->sent_to, $workOrder->customer['email'] ?? null)), null, null, $user);
     }
 
+    /** The screen shows the message of a refusal only when it has a code. */
+    private static function refusal(string $code, string $message): HttpResponseException
+    {
+        return new HttpResponseException(new JsonResponse(['code' => $code, 'message' => $message], 409));
+    }
+
     private function address(?string $sentTo, mixed $customerEmail): string
     {
         $address = trim((string) $sentTo) !== '' ? trim((string) $sentTo) : trim(is_string($customerEmail) ? $customerEmail : '');
         if ($address === '') {
-            throw new ConflictHttpException('Er is geen e-mailadres bekend. Open het document en vul het adres in.');
+            throw self::refusal('no_address', 'Er is geen e-mailadres bekend. Open het document en vul het adres in.');
         }
 
         return $address;

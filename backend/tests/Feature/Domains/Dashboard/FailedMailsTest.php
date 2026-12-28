@@ -68,11 +68,11 @@ final class FailedMailsTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->invoice(['sent_to' => null, 'customer' => ['name' => 'Jan Tuin']]);
         (new InvoiceMail($id, 'Factuur', 'Tekst'))->failed(null);
-        $this->postJson("/api/tasks/mail/factuur/{$id}")->assertConflict();
+        $this->postJson("/api/tasks/mail/factuur/{$id}")->assertConflict()->assertJsonPath('code', 'no_address');
         $this->assertArrayHasKey('mail-factuur', $this->mailTasks());
 
         config(['services.microsoft_graph.client_secret' => '']);
-        $this->postJson("/api/tasks/mail/factuur/{$id}")->assertConflict();
+        $this->postJson("/api/tasks/mail/factuur/{$id}")->assertConflict()->assertJsonPath('code', 'mail_not_configured');
         Mail::assertNothingQueued();
     }
 
