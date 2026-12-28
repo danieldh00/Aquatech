@@ -13,6 +13,20 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.118.0',
+      date: '2026-12-28',
+      title: 'Werkbon zonder verbinding en voorraad die klopt',
+      items: [
+        { text: 'Uren en materiaal boeken in de mobiele app kan nu ook zonder verbinding. De boeking wacht op je telefoon en wordt vanzelf één keer geboekt.', for: ['werkorders.inzien'] },
+        { text: 'Je werkrapport, snelle offerte en gesprek zijn terug nadat de app dicht was.', for: ['werkorders.inzien'] },
+        { text: 'Op de werkbon vul je je uren in met "Volgens planning" en haal je een eigen boeking weg.', for: ['werkorders.inzien'] },
+        { text: 'De voorraad en de waarde zijn te bekijken op een datum die je kiest, ook in Excel.', for: ['voorraad.inzien'] },
+        { text: 'Gereserveerd laat zien voor welke order en klant iets vaststaat, en Mutaties linkt naar het document erachter.', for: ['voorraad.inzien'] },
+        { text: 'Na een ontvangst zie je welke orders op deze goederen wachtten. De oudste order is het eerst aan de beurt.', for: ['voorraad.inzien'] },
+        { text: 'Een telling kan alleen de locaties bevatten die je kiest.', for: ['voorraad.inzien'] },
+      ],
+    },
+    {
       version: '1.117.3',
       date: '2026-12-28',
       title: 'WordPress-shop houdt altijd de laatste werkende instellingen',

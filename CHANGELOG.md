@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.118.0
+
+- One offline queue (`frontend/src/offline/queue.ts`) for work orders and the orderpick app, sent and shown by the shell. Bookings on the Werkbon in the mobile app go through it. Drafts on the phone per user (Melding: TAK-0542).
+- Stock on a date, owners of reservations, documents behind movements, waiting orders in turn after a receipt, counting per location and a daily check of stock against movements, layers and reservations (Melding: TAK-0543).
+
 ## 1.117.3
 
 - `taak 0024 --installeren` probeert nu ook nginx uit voordat er iets wordt vervangen. Wordt het commando afgebroken, dan blijven de laatste werkende bestanden bewaard. Lukt het na `--stoppen` niet met de nieuwe instellingen, dan start de shop op de oude.
