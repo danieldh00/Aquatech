@@ -112,6 +112,31 @@ describe('booking without a connection', () => {
     expect(calls.some((call) => call.method === 'PATCH' || call.method === 'PUT')).toBe(false)
   })
 
+  it('keeps a closed work order closed when an older answer arrives late', async () => {
+    serve({ ...base, [`POST ${one}/hours`]: noConnection })
+    const wrapper = await openWorkOrder()
+    await bookPlannedHours(wrapper)
+    // The booking is sent while closing: the screen reads the work order again and the photos of that take long.
+    let answerPhotos = (): void => undefined
+    let photoCalls = 0
+    serve({
+      ...base,
+      [`POST ${one}/hours`]: () => hour,
+      [`PUT ${one}`]: () => workOrderDetail({ status: 'gereed', revision: workOrderDetail().revision + 1 }),
+      [`GET ${one}/photos`]: () => {
+        const list = { data: [], max: 60, kinds: {} }
+        return ++photoCalls > 1 ? list : new Promise((resolve) => { answerPhotos = () => { resolve(list) } })
+      },
+    })
+    await formOf(wrapper, 'Werkbon afmelden').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Werkbon afgemeld.')
+    answerPhotos()
+    await flushPromises()
+    expect(photoCalls).toBe(2)
+    expect(wrapper.findAll('form').some((form) => form.text().includes('Werkbon afmelden'))).toBe(false)
+  })
+
   it('shows the last copy of a work order that is opened without a connection', async () => {
     serve(base)
     await openWorkOrder()

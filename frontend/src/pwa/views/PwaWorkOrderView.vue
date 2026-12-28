@@ -83,6 +83,8 @@ async function load(): Promise<void> {
     if (userId() !== '') rememberWorkOrder(userId(), found)
     // Another work order was opened meanwhile: this answer is stale.
     if (id !== props.id) return
+    // The same work order was saved meanwhile (afgemeld): this older version must not come back over it.
+    if (order.value !== null && found.revision < order.value.revision) return
     offlineSince.value = null
     photos.value = list?.data ?? []
     show(found)

@@ -22,6 +22,10 @@ export const pending = reactive<{
   tick: number
 }>({ bookings: [], work: [], tick: 0 })
 
+// Whatever can put work in the queue has the list that sends it in memory before the connection goes: `/app/` has no
+// service worker, so PendingHost.vue could not fetch it at that moment.
+void import('./PendingWork.vue').catch(() => undefined)
+
 /** Id of the signed-in user, or '' without one. */
 export function userId(): string {
   return session.user?.id ?? ''

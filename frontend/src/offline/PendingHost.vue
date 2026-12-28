@@ -6,7 +6,11 @@ import { session } from '@/session'
 import { anythingQueued, QUEUE_EVENT } from './anything-queued'
 
 /** Place of "Wacht op verbinding" in the shell of the app: the list and the sending load only on a device where something waits. */
-const PendingWork = defineAsyncComponent(() => import('./PendingWork.vue'))
+const PendingWork = defineAsyncComponent({
+  loader: () => import('./PendingWork.vue'),
+  // Not fetched yet and no connection: again when there is one, so what waits is still sent.
+  onError: (_error, retry) => { window.addEventListener('online', retry, { once: true }) },
+})
 const queued = ref(anythingQueued())
 const onQueued = (): void => { queued.value = true }
 
