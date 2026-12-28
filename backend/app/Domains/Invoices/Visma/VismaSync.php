@@ -11,6 +11,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Sends final invoices to Visma (ADR 0051): the debtor first becomes a customer (customer number = debtor number;
@@ -109,10 +110,35 @@ final class VismaSync
     }
 
     /**
+     * Saves another app registration with what a change of environment brings, all or nothing and never during a round.
+     * Back to sandbox is refused once the real administration has invoices or customers of us: the way back to production
+     * lets go of all links, and then everything would be sent to the real books a second time. Says whether links went.
+     *
+     * @param  callable(): void  $save
+     */
+    public function changeApp(string $from, string $to, callable $save): bool
+    {
+        if ($from === $to) {
+            $save();
+
+            return false;
+        }
+
+        return $this->locked(fn (): bool => DB::transaction(function () use ($from, $save): bool {
+            if ($from === 'production' && (VismaInvoice::query()->whereNotNull('visma_invoice_id')->exists() || VismaCustomer::query()->exists())) {
+                throw new VismaError('production_in_use', 'Er staan al facturen of klanten in de echte administratie. Terug naar de testomgeving kan niet meer, want daarna zouden ze dubbel in Visma komen.', 409);
+            }
+            $save();
+
+            return $from === 'sandbox' && $this->forgetSandbox();
+        }));
+    }
+
+    /**
      * Lets go of the test administration: production does not know its invoices, customers, articles and terms, so what
      * was sent to it would count as sent for ever and never reach the real books. Says whether there was anything.
      */
-    public function forgetSandbox(): bool
+    private function forgetSandbox(): bool
     {
         $choices = $this->settings->get();
         $links = VismaInvoice::query()->exists() || VismaCustomer::query()->exists();

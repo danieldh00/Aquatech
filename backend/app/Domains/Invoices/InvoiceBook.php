@@ -109,7 +109,7 @@ final class InvoiceBook
         $content = $invoice->only(['customer_id', 'payment_days', 'language', 'reference', 'customer', 'intro', 'notes', 'prices_incl', 'vat_reverse_charge', 'discount_type', 'discount_bp', 'discount_cents', 'discount_note']);
         $lines = $invoice->lines->map(static fn (InvoiceLine $line): array => $line->only(['article_id', 'code', 'description', 'quantity_hundredths', 'unit', 'unit_price_cents', 'vat_rate', 'revenue_group', 'is_deposit']))->values()->all();
 
-        return md5((string) json_encode([$content, $invoice->invoice_date->toDateString(), $invoice->due_date->toDateString(), $lines]));
+        return hash_hmac('sha256', 'invoice-version:'.json_encode([$content, $invoice->invoice_date->toDateString(), $invoice->due_date->toDateString(), $lines]), config()->string('app.key'));
     }
 
     /**

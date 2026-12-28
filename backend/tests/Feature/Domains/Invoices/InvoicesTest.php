@@ -292,6 +292,25 @@ final class InvoicesTest extends TestCase
         $this->postJson('/api/invoices/'.$credit.'/finalize')->assertConflict()->assertJsonPath('code', 'credit_qty_too_much');
     }
 
+    public function test_a_credit_line_with_another_description_never_brings_back_more_than_was_sold(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10');
+        $goods = ['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity' => '10', 'unit_price_cents' => 100, 'vat_rate' => 21];
+        $id = $this->finalOf(['lines' => [$goods, ['description' => 'Montage', 'quantity' => '1', 'unit_price_cents' => 9000, 'vat_rate' => 21]]]);
+        $credit = $this->id($this->postJson('/api/invoices/'.$id.'/credit')->assertCreated());
+        $other = [...$goods, 'description' => 'Koppeling retour'];
+
+        $this->putJson('/api/invoices/'.$credit, [...$this->draft(), 'lines' => [[...$other, 'quantity' => '-50']]])->assertOk();
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertConflict()->assertJsonPath('code', 'credit_qty_too_much');
+        $this->assertSame(0, $this->onHand($article->id));
+
+        $this->putJson('/api/invoices/'.$credit, [...$this->draft(), 'lines' => [[...$other, 'quantity' => '-10']]])->assertOk();
+        $this->postJson('/api/invoices/'.$credit.'/finalize')->assertOk();
+        $this->assertSame(10 * Quantity::SCALE, $this->onHand($article->id));
+    }
+
     public function test_a_credit_note_follows_its_reverse_charge_invoice_whatever_the_customer_card_says_now(): void
     {
         $this->actingAs(User::factory()->admin()->create());

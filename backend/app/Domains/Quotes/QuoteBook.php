@@ -137,10 +137,13 @@ final class QuoteBook
         return $this->create($draft, $ownerId, $source->id);
     }
 
-    /** A fingerprint of everything the screen edits, internal notes and payment moments too; `version` is what the customer sees. */
+    /**
+     * A fingerprint of everything the screen edits, internal notes and payment moments too; `version` is what the
+     * customer sees. Keyed, so an amount that is hidden from the viewer cannot be guessed from it.
+     */
     public function draftVersion(Quote $quote): string
     {
-        return hash('sha256', (string) json_encode($this->draftOf($quote)));
+        return hash_hmac('sha256', 'quote-version:'.json_encode($this->draftOf($quote)), config()->string('app.key'));
     }
 
     /**

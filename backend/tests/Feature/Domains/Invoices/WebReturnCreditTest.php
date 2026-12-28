@@ -218,6 +218,22 @@ final class WebReturnCreditTest extends TestCase
         $this->assertSame(-1299, $this->creditOf($order, [$lines[0]->id => 1], 'R2026-0001')->total_cents);
     }
 
+    public function test_a_return_of_everything_after_a_goodwill_amount_leaves_the_credit_note_to_the_office(): void
+    {
+        [$order, $lines] = $this->paidOrder();
+        $invoice = Invoice::query()->where('kind', Invoice::INVOICE)->sole();
+        $goodwill = app(InvoiceBook::class)->create(['customer' => ['name' => 'Jan Tuin'], 'prices_incl' => true, 'lines' => [
+            ['description' => 'Tegemoetkoming', 'quantity_hundredths' => -100, 'unit_price_cents' => 500, 'vat_rate' => 21],
+        ]], ['kind' => Invoice::CREDIT, 'credit_of_id' => $invoice->id, 'source' => 'webshop']);
+        app(InvoiceLifecycle::class)->finalize($goodwill, null);
+
+        $return = $this->completedReturn($order, [$lines[0]->id => 3, $lines[1]->id => 2], 'R2026-0001');
+        WebReturnCompleted::dispatch($return->id, $order->id);
+
+        $credit = Invoice::query()->where('web_return_id', $return->id)->sole();
+        $this->assertSame([Invoice::DRAFT, null], [$credit->status, $credit->number]);
+    }
+
     public function test_the_log_names_the_codes_that_could_not_be_credited(): void
     {
         [$order, $lines] = $this->paidOrder();

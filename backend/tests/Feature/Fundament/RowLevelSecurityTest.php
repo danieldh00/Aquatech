@@ -80,7 +80,7 @@ final class RowLevelSecurityTest extends TestCase
         DB::statement('analyze quotes');
         $this->actAsRuntimeRole();
 
-        $plan = implode("\n", array_map(static fn (object $row): string => implode('', array_map(strval(...), get_object_vars($row))), DB::select('explain select '.DocumentKind::sql('invoices').' from invoices')));
+        $plan = json_encode(DB::select('explain select '.DocumentKind::sql('invoices').' from invoices'), JSON_THROW_ON_ERROR);
 
         // A subquery as the id may only filter behind the policy, so every invoice would read all quotes.
         $this->assertMatchesRegularExpression('/Index Cond: .*id = invoices\.quote_id/', $plan);

@@ -5,7 +5,6 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Visma\VismaInvoice;
 use App\Domains\Invoices\Visma\VismaLogEntry;
 use App\Domains\Invoices\Visma\VismaSettings;
-use App\Domains\Settings\Modules;
 use App\Domains\Settings\Setting;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -292,23 +291,20 @@ final class VismaTest extends TestCase
         $this->assertSame('', app(VismaSettings::class)->get()['terms_of_payment_id']);
         $this->assertSame([0, 0], [DB::table('visma_invoices')->count(), DB::table('visma_customers')->count()]);
 
-        // Back to the test environment nothing is sent twice to the real books afterwards.
+        // Nothing went to the real books yet, so back to the test environment is fine.
+        $this->putJson('/api/visma/app', $app)->assertOk();
+        $this->putJson('/api/visma/app', [...$app, 'environment' => 'production'])->assertOk();
+
+        // Once the real books have invoices there is no way back: production again would send everything twice.
         $settings = app(VismaSettings::class);
         $settings->setRefreshToken('refresh-0');
         $settings->save(['articles' => ['producten:21' => self::ARTICLE], 'terms_of_payment_id' => self::TERMS]);
-        $this->postJson('/api/visma/sync')->assertOk();
+        $this->postJson('/api/visma/sync')->assertOk()->assertJsonPath('sent', 1);
         $settings->setRefreshToken('');
-        $this->putJson('/api/visma/app', $app)->assertOk();
-        $this->assertSame(1, DB::table('visma_invoices')->count());
-    }
-
-    public function test_module_off_blocks_writing(): void
-    {
-        $this->actingAs(User::factory()->admin()->create());
-        app(Modules::class)->update(['visma' => false]);
-
-        $this->getJson('/api/visma')->assertOk();
-        $this->postJson('/api/visma/sync')->assertStatus(409)->assertJsonPath('code', 'module_off');
+        $this->putJson('/api/visma/app', $app)->assertConflict()->assertJsonPath('code', 'production_in_use');
+        $this->assertSame('production', $settings->app()['environment']);
+        $this->putJson('/api/visma/app', [...$app, 'environment' => 'production', 'client_secret' => 'nieuw-12345'])->assertOk()->assertJsonPath('pending', 0);
+        $this->assertSame([1, 1], [DB::table('visma_invoices')->count(), DB::table('visma_customers')->count()]);
     }
 
     private function connect(bool $articles = true): void

@@ -233,9 +233,21 @@ final class WebReturnCreditor
         return $wanted;
     }
 
-    /** Finalises a draft credit note when webshop invoices are finalised at once. */
+    /**
+     * Finalises a draft credit note when webshop invoices are finalised at once. When it comes above what is left (the
+     * office gave part back already by hand) it stays a draft: which amount is right is for the office.
+     */
     private function finish(Invoice $credit, bool $finalize): Invoice
     {
-        return $finalize && $credit->isDraft() ? $this->lifecycle->finalize($credit, null) : $credit;
+        if (! $finalize || ! $credit->isDraft()) {
+            return $credit;
+        }
+        try {
+            return $this->lifecycle->finalize($credit, null);
+        } catch (InvoiceRefused $refused) {
+            Log::warning('Creditnota van een retour blijft concept: '.$refused->getMessage(), ['credit' => $credit->id]);
+
+            return $credit;
+        }
     }
 }

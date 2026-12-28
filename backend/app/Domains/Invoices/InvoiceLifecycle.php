@@ -15,6 +15,7 @@ use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -388,6 +389,20 @@ final class InvoiceLifecycle
             [$key, $amount] = self::share($line, 1);
             $invoiced[$key] = ($invoiced[$key] ?? 0) + $amount;
         }
+        // Pieces of an article at the invoiced price go back on the shelf (bookStock), whatever the line is called now.
+        $pieces = [];
+        foreach ([$original->lines, $this->creditedLines($original->id, $credit->id), $credit->lines] as $lines) {
+            foreach ($lines as $line) {
+                $key = $line->article_id.'|'.$line->unit_price_cents;
+                $pieces[$key] = ($pieces[$key] ?? 0) + $line->quantity_hundredths;
+            }
+        }
+        foreach ($credit->lines as $line) {
+            $sold = $line->article_id !== null && $original->lines->contains(static fn (InvoiceLine $row): bool => $row->article_id === $line->article_id && $row->unit_price_cents === $line->unit_price_cents);
+            if ($sold && $line->quantity_hundredths < 0 && $pieces[$line->article_id.'|'.$line->unit_price_cents] < 0) {
+                throw InvoiceRefused::text('credit_qty_too_much', ['code' => $line->code ?? $line->description, 'number' => (string) $original->number]);
+            }
+        }
         $credited = $this->credited($original->id, $credit->id);
         foreach ($credit->lines as $line) {
             [$key, $amount] = self::share($line, -1);
@@ -406,17 +421,23 @@ final class InvoiceLifecycle
      */
     private function credited(string $originalId, ?string $exceptId = null): array
     {
-        $ids = $this->finalCredits($originalId, $exceptId)->pluck('id')->all();
         $sums = [];
-        if ($ids === []) {
-            return $sums;
-        }
-        foreach (InvoiceLine::query()->select(InvoiceLine::COLUMNS)->whereIn('invoice_id', $ids)->get() as $line) {
+        foreach ($this->creditedLines($originalId, $exceptId) as $line) {
             [$key, $amount] = self::share($line, -1);
             $sums[$key] = ($sums[$key] ?? 0) + $amount;
         }
 
         return $sums;
+    }
+
+    /**
+     * The lines of the final credit notes of an invoice.
+     *
+     * @return Collection<int, InvoiceLine>
+     */
+    private function creditedLines(string $originalId, ?string $exceptId = null): Collection
+    {
+        return InvoiceLine::query()->select(InvoiceLine::COLUMNS)->whereIn('invoice_id', $this->finalCredits($originalId, $exceptId)->select(['id']))->get();
     }
 
     /**

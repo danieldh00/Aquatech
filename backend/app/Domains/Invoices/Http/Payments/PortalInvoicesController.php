@@ -38,7 +38,7 @@ final class PortalInvoicesController
             'overdue' => $invoice->status === Invoice::FINAL && $invoice->credited_at === null && $invoice->due_date->endOfDay()->isPast(),
             'paid_at' => $invoice->paid_at?->toIso8601ZuluString(),
             'credited' => $invoice->credited_at !== null,
-            'payable' => $online && InvoicePayments::payable($invoice),
+            'payable' => $online && InvoicePayments::payable($invoice) && $this->payments->outstanding($invoice) > 0,
         ])->values()->all();
 
         return new JsonResponse(['invoices' => $invoices, 'online' => $online], 200, ['Cache-Control' => 'no-store']);
