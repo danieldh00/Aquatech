@@ -23,3 +23,4 @@ Melding: TAK-0532 en TAK-0533 (auditbevindingen).
 - Pagina-editor: concepten houden onaffe blokken en lange teksten; de winkel en het voorbeeld laten ze weg.
 - Mijn profiel: naam, telefoon en e-mailadres gaan ook naar de klantkaart; een adres dat bij een andere klant hoort, wordt geweigerd.
 - Toegankelijkheid: link "Naar de inhoud", menu met toetsenbord, kolomnamen in tabellen op de telefoon.
+- Beveiligingsupdate van `league/commonmark` naar 2.12.0.
