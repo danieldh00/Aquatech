@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * What a work order does to the stock (ADR 0170, through the domain Stock, ADR 0030):
  * - from the plan until the nacalculatie is final it reserves per article what it needs: the larger of planned and
- *   registered, plus Meerwerk, minus what it already took from stock; registered material that a sales order next to it
+ *   registered (planned minus the returns when only returns are registered), plus Meerwerk, minus what it already took from stock; registered material that a sales order next to it
  *   delivers (OrderSource::delivered) belongs to that order;
  * - registering material and Gereed move nothing;
  * - only settle(), called when the nacalculatie is made final, moves stock: the actual quantity minus everything this
@@ -131,7 +131,10 @@ final class WorkOrderStock
         $wanted = $this->planned($workOrder);
         $delivered = $this->orders->delivered([$workOrder])[$workOrder->id] ?? [];
         foreach ($this->registered($workOrder->id) as $articleId => $quantity) {
-            $wanted[$articleId] = max($wanted[$articleId] ?? 0, $quantity - ($delivered[$articleId] ?? 0) * self::PER_HUNDREDTH);
+            $wanted[$articleId] = $quantity < 0
+                // Only returns: what was planned is used, minus those.
+                ? ($wanted[$articleId] ?? 0) + $quantity
+                : max($wanted[$articleId] ?? 0, $quantity - ($delivered[$articleId] ?? 0) * self::PER_HUNDREDTH);
         }
         foreach (WorkOrderExtra::query()->where('work_order_id', $workOrder->id)->where('kind', WorkOrderExtra::ARTICLE)->whereNotNull('article_id')->get(['article_id', 'quantity_hundredths']) as $extra) {
             $wanted[(string) $extra->article_id] = ($wanted[(string) $extra->article_id] ?? 0) + $extra->quantity_hundredths * self::PER_HUNDREDTH;

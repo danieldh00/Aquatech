@@ -2,8 +2,11 @@
 
 namespace App\Domains\WorkOrders;
 
+use App\Domains\Stock\Reservations;
+use App\Domains\Stock\StockReservation;
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -148,6 +151,38 @@ final class WorkOrder extends Model
     public function isLocked(): bool
     {
         return in_array($this->status, self::LOCKED, true);
+    }
+
+    /**
+     * The finished and cancelled work orders that may go to the archive. Not a finished one that still reserves stock: its
+     * material is not booked off yet, and in the archive nobody sees that any more (heldBack).
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function archivable(Builder $query): void
+    {
+        $query->whereNull('archived_at')->where(static fn (Builder $closed): Builder => $closed->where('status', self::CANCELLED)
+            ->orWhere(static fn (Builder $done): Builder => $done->where('status', self::DONE)->whereNotIn('id', self::reserving())));
+    }
+
+    /**
+     * The finished work orders that stay out of the archive until their nacalculatie is final.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function heldBack(Builder $query): void
+    {
+        $query->whereNull('archived_at')->where('status', self::DONE)->whereIn('id', self::reserving());
+    }
+
+    /**
+     * @return Builder<StockReservation>
+     */
+    private static function reserving(): Builder
+    {
+        return StockReservation::query()->select(Reservations::WORK_ORDER)->whereNotNull(Reservations::WORK_ORDER);
     }
 
     /**

@@ -45,12 +45,12 @@ final class ArchiveController
         return new JsonResponse(['kinds' => $kinds], 200, ['Cache-Control' => 'no-store']);
     }
 
-    /** POST /api/admin/archive/preview: how many records the filter would archive. */
+    /** POST /api/admin/archive/preview: how many records the filter would archive, and how many it leaves because they are not settled. */
     public function preview(ArchiveFilterRequest $request): JsonResponse
     {
         $counts = [];
         foreach ($request->kinds() as $kind) {
-            $counts[] = ['kind' => $kind, 'label' => ArchiveKind::LABELS[$kind], 'count' => $request->narrow(ArchiveKind::archivable($kind), $kind)->count()];
+            $counts[] = ['kind' => $kind, 'label' => ArchiveKind::LABELS[$kind], 'count' => $request->narrow(ArchiveKind::archivable($kind), $kind)->count(), 'held_back' => self::heldBack($request, $kind)];
         }
 
         return new JsonResponse(['kinds' => $counts, 'total' => array_sum(array_column($counts, 'count'))], 200, ['Cache-Control' => 'no-store']);
@@ -61,12 +61,12 @@ final class ArchiveController
     {
         /** @var User $user */
         $user = $request->user();
-        /** @var list<array{kind: string, label: string, count: int}> $done */
+        /** @var list<array{kind: string, label: string, count: int, held_back: int}> $done */
         $done = [];
         $amounts = [];
         foreach ($request->kinds() as $kind) {
             $changed = $request->narrow(ArchiveKind::archivable($kind), $kind)->update(['archived_at' => now()]);
-            $done[] = ['kind' => $kind, 'label' => ArchiveKind::LABELS[$kind], 'count' => $changed];
+            $done[] = ['kind' => $kind, 'label' => ArchiveKind::LABELS[$kind], 'count' => $changed, 'held_back' => self::heldBack($request, $kind)];
             $amounts[$kind] = $changed;
         }
         $this->audit->record('archief_gearchiveerd', $user->id, $amounts);
@@ -151,6 +151,13 @@ final class ArchiveController
         $this->audit->record('archief_verwijderd', $user->id, ['soort' => $kind, 'aantal' => $removed, 'geblokkeerd' => $blocked]);
 
         return new JsonResponse(['removed' => $removed, 'blocked' => $blocked]);
+    }
+
+    private static function heldBack(ArchiveFilterRequest $request, string $kind): int
+    {
+        $query = ArchiveKind::heldBack($kind);
+
+        return $query === null ? 0 : $request->narrow($query, $kind)->count();
     }
 
     /**

@@ -303,6 +303,35 @@ final class WorkOrderExtrasTest extends TestCase
         $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.labour_cents', 3000)->assertJsonPath('revenue_cents', 0);
     }
 
+    public function test_extra_hours_are_part_of_the_booked_day(): void
+    {
+        $id = $this->workOrder();
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 600])->assertCreated();
+        $line = $this->lineOf($this->postJson($this->url($id), ['kind' => 'uren', 'quantity_hundredths' => 200, 'description' => 'Extra sleuf'])->assertCreated(), 'uren')['id'];
+        $this->decide($id, 'goedkeuren', [['id' => $line, 'unit_price_cents' => 6000]])->assertOk();
+
+        // 10 hours at 30, not 12; the invoice will be 10 hours at 60.
+        $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.labour_cents', 30000)->assertJsonPath('revenue_cents', 60000);
+        $this->assertSame(['uren' => 800, 'x:'.$line => 200], array_column($this->rows($costing->json('lines')), 'actual_hundredths', 'key'));
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertEqualsCanonicalizing([['Arbeid (geboekte uren)', 800], ['Meerwerk', 0], ['Extra sleuf', 200]],
+            DB::table('invoice_lines')->get()->map(static fn (object $row): array => [$row->description, $row->quantity_hundredths])->all());
+
+        // Somebody's own hours are all the hours of his day.
+        $this->putJson('/api/workorders-results/owner', ['user_id' => $this->admin->id])->assertOk();
+        $this->getJson('/api/workorders-results')->assertOk()->assertJsonPath('totals.own_hours_hundredths', 1000);
+    }
+
+    public function test_a_day_with_only_extra_hours_is_not_billed_as_the_planned_hours(): void
+    {
+        $id = $this->workOrder(['steps' => [['title' => 'Repareren', 'hours' => 5]]]);
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 120])->assertCreated();
+        $this->postJson($this->url($id), ['kind' => 'uren', 'quantity_hundredths' => 200, 'description' => 'Extra sleuf'])->assertCreated();
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.labour_cents', 6000);
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
+        $this->assertSame(0, DB::table('invoice_lines')->where('description', 'like', 'Arbeid%')->count());
+    }
+
     public function test_rights_organisation_and_input(): void
     {
         $id = $this->workOrder();
@@ -362,6 +391,16 @@ final class WorkOrderExtrasTest extends TestCase
     private function reserved(string $id): float
     {
         return (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity');
+    }
+
+    /**
+     * @return list<array<array-key, mixed>>
+     */
+    private function rows(mixed $value): array
+    {
+        $this->assertIsArray($value);
+
+        return array_values(array_filter($value, is_array(...)));
     }
 
     /**
