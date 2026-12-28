@@ -159,6 +159,24 @@ final class ManualOrdersTest extends TestCase
         $this->assertStringNotContainsString('internal_note', (string) json_encode(OrderData::full($order, $order->lines)));
     }
 
+    public function test_confirming_twice_makes_one_order(): void
+    {
+        // Melding: TAK-0529: a retry after a lost answer, and two colleagues with the same concept open.
+        $this->shopArticle('KOP-25', 400);
+        $customer = $this->customerCard();
+        $this->actingAs(User::factory()->admin()->create());
+        $body = $this->entry($customer, ['source' => 'telefoon', 'send_confirmation' => false]);
+        $key = ['Idempotency-Key' => (string) Str::uuid()];
+        $first = $this->postJson('/api/webshop/manual-orders', $body, $key)->assertCreated();
+        $this->postJson('/api/webshop/manual-orders', $body, $key)->assertCreated()->assertHeader('Idempotent-Replay', 'true')->assertJsonPath('id', $first->json('id'));
+        $this->assertSame(1, DB::table('web_orders')->count());
+
+        $draft = $this->idOf($this->postJson('/api/webshop/order-drafts', ['source' => 'telefoon', 'customer_id' => $customer, 'data' => ['x' => 1]])->assertCreated());
+        $this->postJson('/api/webshop/manual-orders', [...$body, 'draft_id' => $draft], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+        $this->postJson('/api/webshop/manual-orders', [...$body, 'draft_id' => $draft], ['Idempotency-Key' => (string) Str::uuid()])->assertConflict()->assertJsonPath('code', 'draft_gone');
+        $this->assertSame(2, DB::table('web_orders')->count());
+    }
+
     public function test_drafts_are_saved_listed_changed_and_discarded_in_the_own_organisation(): void
     {
         $customer = $this->customerCard();

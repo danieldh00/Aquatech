@@ -36,7 +36,7 @@ final class OnAccountTest extends TestCase
 
     private function stocked(string $code, string $quantity): void
     {
-        $article = $this->shopArticle($code, 1000);
+        $article = $this->shopArticle($code, 1000, ['weight_grams' => 100]);
         $this->actingAs(User::factory()->staff()->create());
         $this->receive($article, $quantity);
     }

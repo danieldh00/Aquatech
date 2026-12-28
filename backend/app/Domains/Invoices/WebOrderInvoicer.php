@@ -48,8 +48,7 @@ final class WebOrderInvoicer
             return null;
         }
         // On account with shipments: one invoice per shipment (TAK-0045), unless the whole order was invoiced before.
-        if ($order !== null && $order->paid_at === null && Shipment::query()->where('web_order_id', $orderId)->exists()
-            && ! Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_shipment_id')->whereNull('web_order_change_id')->exists()) {
+        if ($order !== null && self::perShipment($order)) {
             return $this->invoiceShipments($order, $settings);
         }
         $existing = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_change_id')->orderBy('created_at')->orderBy('id')->value('id');
@@ -85,6 +84,25 @@ final class WebOrderInvoicer
 
             return is_string($id) ? $this->book->fresh($id) : null;
         }
+    }
+
+    /** Whether every delivery of this order gets an invoice of its own. */
+    private static function perShipment(WebOrder $order): bool
+    {
+        return $order->paid_at === null && Shipment::query()->where('web_order_id', $order->id)->exists()
+            && ! Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->whereNull('web_order_shipment_id')->whereNull('web_order_change_id')->exists();
+    }
+
+    /** How many deliveries of an order on account wait for an invoice, after its job failed (Melding: TAK-0529). */
+    public function missingDeliveries(WebOrder $order): int
+    {
+        if ($order->status === WebOrder::WORK_ORDER || ! self::perShipment($order)) {
+            return 0;
+        }
+
+        return Shipment::query()->where('web_order_id', $order->id)
+            ->whereNotIn('id', Invoice::query()->select('web_order_shipment_id')->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->whereNotNull('web_order_shipment_id'))
+            ->count();
     }
 
     /**
