@@ -21,15 +21,25 @@ in front of `<?php` and a cut off last line itself. For anything else, take the 
 `wp-content/duplicator-backups/<name>_installer.php.bak` (the task accepts that name; remove the damaged `.php`).
 
 **White page at `/wp-admin/`** (HTTP 200 with 1 byte): a file of the shop prints a character before the page starts, so the redirect to the login page is
-lost. `output_buffering` in `ops/wpshop/wordpress/php.ini` catches this, as normal hosting does. `--diagnose` names the file; repair it (a blank line before
+lost. `output_buffering` in `ops/wpshop/wordpress/php.ini` catches this, as normal hosting does. A shop from before this setting gets it once with
+`aquatech-servertaken taak 0024 --installeren` (the shop restarts, the data stays). `--diagnose` names the file; repair it (a blank line before
 `<?php` or after `?>`), because it also damages downloads, such as `installer.php`.
 
 ## Going live (only after the owner's go)
-1. Mail: a mail plugin with an SMTP (port 587) or API account that does not depend on the old host.
-2. Old shop in maintenance mode, then a **fresh** backup: orders after the backup are lost otherwise. Upload it.
-3. `aquatech-servertaken taak 0024 --terugzetten --live`, confirm with `live`.
-4. Cloudflare: route the shop's hostnames to `http://wpshop-edge:8080` in the shop's tunnel. Mail records stay as they are.
-5. Check a real order: payment, mail, webhook. Roll back: put the old DNS records back and end the maintenance mode of the old shop.
+Before the day: mail works. `--diagnose` tells whether the mail server of WP Mail SMTP can be reached from the VPS. Some providers block port 25, 465 and
+587: have them opened, or use a mail service on another port (SMTP2GO: 2525) or a mailer that uses HTTPS. Never the mail server of the old host.
+
+1. Old shop in maintenance mode, and switch off there what writes to other systems (stock sync, shipping labels, feeds): two shops must never do that at once.
+2. A **fresh** backup of the old shop: orders after it are lost otherwise. Upload it to `~/wpshop`.
+3. `aquatech-servertaken taak 0024 --terugzetten --live`, confirm with `live`. Without a new upload it takes the archive of the last restore.
+   Visitors do not see the new shop yet; its warnings must be solved first.
+4. Cloudflare, tunnel of the shop: add the shop's hostnames (with and without `www`), service `http://wpshop-edge:8080`.
+5. DNS: names that follow the main name and are not proxied (`ftp`, `mail`, `smtp`) get the address of the old server, else they stop working. Then the main name
+   becomes a proxied CNAME to `<tunnel id>.cfargotunnel.com`. Works within a minute. MX, SPF and DKIM stay as they are.
+6. End the maintenance mode of the new shop if the backup was made with it on. Check a real order: payment, mail, stock.
+
+**Back to the old server:** put the old DNS value of the main name back and end the maintenance mode there. Orders placed on the VPS in the meantime are only
+in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hours.
 
 ## Daily use
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
