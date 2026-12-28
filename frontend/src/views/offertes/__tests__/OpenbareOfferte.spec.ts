@@ -99,6 +99,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve(structuredClone(quote)),
       preview: () => Promise.resolve(preview(24200)),
       respond: (input) => { sent.push(input); return Promise.resolve({ ...structuredClone(quote), can_respond: false }) },
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => Promise.reject(new Error('not expected')),
     }
