@@ -18,7 +18,9 @@ backup of the plugin Duplicator, with the database and WordPress in separate con
    whatever a plugin does), a password on every request (no incoming webhooks), noindex. The task checks both and stops the copy when one fails.
 5. **New next to old.** A restore gets a new database and folder; the previous shop comes back when the new one does not answer.
 6. **The Hub goes first.** Memory limits (on 4 GB together about 2 GB), 6 PHP requests at a time (12 from 8 GB), half the processor weight of the Hub, a higher `oom_score_adj`, and a refusal to start with
-   less than 1.8 GB available.
+   less than 1.8 GB available (3 GB from 8 GB).
+7. **Pages are cached in our own nginx, not in Cloudflare or a WordPress plugin.** It can tell phones from computers and look at cookies, is tested in CI, and costs no
+   PHP worker. Only what is known to be impersonal is cached; the visitor's cookies never reach WordPress for such a page, so they cannot end up in it.
 
 ## Consequences
 - The nightly backups stay on the VPS (newest 3). A copy elsewhere is still to be arranged before the shop goes live here.

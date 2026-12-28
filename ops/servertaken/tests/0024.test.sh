@@ -11,6 +11,8 @@ printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
 printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
 printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
+# CI is not root, so without the owner.
+printf '#!/usr/bin/env bash\nargs=()\nwhile [ $# -gt 0 ]; do case "$1" in -o | -g) shift 2 ;; *) args+=("$1"); shift ;; esac; done\nexec /usr/bin/install "${args[@]}"\n' >"$WORK/bin/install"
 chmod +x "$WORK"/bin/*
 export PATH="$WORK/bin:$PATH"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
@@ -120,7 +122,12 @@ size() { # <MB in the server> <memory/with swap/workers>
   grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
 }
 size 3862 1400/1656/6
+grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
+[ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
 size 7900 2600/2856/12
+printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
+if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
+refused 'nodig is 3000 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
 echo "ok - memory and workers follow the size of the server"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
