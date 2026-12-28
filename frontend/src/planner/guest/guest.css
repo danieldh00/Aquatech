@@ -1,0 +1,57 @@
+/* The steps for a visitor on a phone (Melding: TAK-0550). Only variables of the house style. */
+.guest-planner { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-surface); color: var(--color-text); font: 400 15px/1.45 var(--font-sans); }
+body:not(.guest-steps) .guest-planner { display: none; }
+.guest-top { display: flex; align-items: center; gap: 4px; flex: none; min-height: 56px; padding: env(safe-area-inset-top) 6px 0; background: var(--color-inverse-bg); color: var(--color-inverse-text); }
+.guest-top strong { font-size: 16px; }
+.guest-back-button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.guest-progress { display: flex; gap: 6px; flex: none; padding: 14px 20px 0; }
+.guest-progress span { flex: 1; height: 5px; border-radius: 3px; background: var(--color-border); }
+.guest-progress .is-done { background: var(--at-green); }
+
+.guest-step { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.guest-main { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; padding: 16px 20px; overflow-y: auto; }
+.guest-main > * { flex: none; }
+.guest-main h1 { margin: 0; font-size: 23px; line-height: 1.25; color: var(--color-accent); }
+.guest-main h1:focus { outline: none; }
+.guest-main p { margin: 0; color: var(--color-text-muted); }
+.guest-foot { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 12px 20px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); }
+.guest-foot form { display: contents; }
+
+.guest-button { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-accent); font: 600 16px var(--font-sans); cursor: pointer; }
+.guest-button--primary { border-color: var(--at-green); background: var(--at-green); color: var(--color-inverse-text); }
+.guest-button:disabled { opacity: 0.55; }
+.guest-link { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--color-accent); font: 600 15px var(--font-sans); text-decoration: underline; cursor: pointer; }
+
+.guest-choice { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--color-border-strong); border-radius: 12px; cursor: pointer; }
+.guest-choice:has(input:checked) { border-color: var(--at-green); background: var(--at-green-soft); box-shadow: inset 0 0 0 1px var(--at-green); }
+.guest-choice input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--at-green); }
+.guest-choice strong { display: block; font-size: 16px; color: var(--color-accent); }
+.guest-choice small { display: block; font-size: 14px; color: var(--color-text-muted); }
+.guest-choices { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+
+.guest-shapes { display: flex; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.guest-shape { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; border: 1px solid var(--color-border-strong); border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.guest-shape:has(input:checked) { border-color: var(--at-green); background: var(--at-green-soft); box-shadow: inset 0 0 0 1px var(--at-green); }
+.guest-shape svg { width: 36px; height: 28px; fill: var(--at-green-light); stroke: var(--at-green); stroke-width: 2; }
+.guest-shape input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.guest-shape:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.guest-fields { display: flex; gap: 12px; }
+.guest-fields > * { flex: 1; }
+.guest-fields .ui-input, .guest-main .ui-input { min-height: 48px; font-size: 17px; font-weight: 600; }
+.guest-extra { display: flex; align-items: flex-end; gap: 12px; }
+.guest-extra > :first-child { flex: 1; }
+.guest-extra .guest-link { min-width: 44px; min-height: 48px; }
+.guest-preview { display: block; width: 100%; height: 190px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg); }
+.guest-preview text { fill: var(--color-text); font: 600 13px var(--font-sans); text-anchor: middle; }
+.guest-note { padding: 12px 14px; border-radius: 12px; background: var(--at-green-soft); font-size: 14px; }
+
+.guest-drawing { display: block; flex: none; width: 100%; height: min(212px, 32dvh); border-bottom: 1px solid var(--color-border); }
+.guest-price { font-size: 30px; font-weight: 800; line-height: 1.15; color: var(--color-accent); }
+.guest-main .guest-small { font-size: 14px; }
+.guest-rows { display: flex; flex-direction: column; margin: 0; }
+.guest-rows > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--color-border); font-size: 14px; }
+.guest-rows dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.guest-links { display: flex; justify-content: space-between; gap: 12px; }
+.guest-main summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
+.guest-main ul { margin: 0; padding-left: 18px; font-size: 14px; }

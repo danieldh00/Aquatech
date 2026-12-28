@@ -40,14 +40,14 @@ final class GuidesTest extends TestCase
     public function test_a_guide_says_which_module_is_off_and_which_right_is_missing(): void
     {
         $this->actingAs(User::factory()->withRole('planner')->create());
-        $rest = $this->indexOf('TAK-0529');
+        $delivered = $this->indexOf('TAK-0532');
 
-        app(Modules::class)->update(['webshop' => false]);
-        $answer = $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$rest}.modules", [['label' => 'Webshop', 'ok' => false]]);
-        $this->assertNotContains(true, (array) $answer->json("data.{$rest}.rights.*.ok"));
+        app(Modules::class)->update(['voorraad' => false]);
+        $answer = $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$delivered}.modules", [['label' => 'Voorraad', 'ok' => false]]);
+        $this->assertNotContains(true, (array) $answer->json("data.{$delivered}.rights.*.ok"));
 
-        app(Modules::class)->update(['webshop' => true]);
-        $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$rest}.modules.0.ok", true);
+        app(Modules::class)->update(['voorraad' => true]);
+        $this->getJson('/api/guides')->assertOk()->assertJsonPath("data.{$delivered}.modules.0.ok", true);
     }
 
     public function test_me_lists_the_screens_of_each_guide_for_the_button_in_the_top_bar(): void
@@ -56,7 +56,7 @@ final class GuidesTest extends TestCase
 
         $this->assertIsArray($guides);
         $this->assertCount(count(app(GuideLibrary::class)->all()), $guides);
-        $this->assertContains(['/bestellingen'], $guides);
+        $this->assertContains(['/inkooporders'], $guides);
     }
 
     public function test_every_guide_is_complete_and_names_modules_and_rights_that_exist(): void

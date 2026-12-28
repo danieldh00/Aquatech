@@ -43,6 +43,8 @@ export function install(window) {
         if (!drawing) { bar.hidden = true; return; }
         bar.hidden = false;
         bar.className = 'review-bar anon';
+        $('#btn-submit-drawing').hidden = !drawing.enabled;
+        if (this.guest) this.guest.refresh();
         /**
          * Maakt een klein lijnicoon voor een knop.
          * @param {string} paths De svg-paden van het icoon.
@@ -57,7 +59,8 @@ export function install(window) {
           : '<div class="rv-text"><b>Teken je tuin</b><span>Je tekening blijft in deze browser. Je kunt hem exporteren of afdrukken in stap 6. <a href="#" class="rv-tour" id="rv-tour">Hoe werkt het?</a></span></div>';
         const tour = $('#rv-tour', bar);
         if (tour) tour.addEventListener('click', (event) => { event.preventDefault(); if (window.PlannerTour) window.PlannerTour.open(); });
-        if (window.PlannerTour && !window.PlannerTour.seen() && !this._tourShown) { this._tourShown = true; window.PlannerTour.open({ canSubmit: Boolean(drawing.enabled) }); }
+        // On a phone the steps for a visitor explain themselves (src/planner/guest).
+        if (window.PlannerTour && !this._isMobile() && !window.PlannerTour.seen() && !this._tourShown) { this._tourShown = true; window.PlannerTour.open({ canSubmit: Boolean(drawing.enabled) }); }
         return;
       }
       const review = this.review;

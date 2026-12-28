@@ -54,6 +54,9 @@ export function install(window) {
     { id: 'bom', title: 'Stuklijst & export' },
   ];
 
+  // Names of the areas for a visitor on a phone, in the order of the chips (Melding: TAK-0550).
+  const GUEST_AREAS = { lawn: 'Gazon', bed: 'Border', hedge: 'Haag', dry: 'Huis of terras', planter: 'Plantenbak' };
+
   const TYPE_PLURAL = { rotator: 'rotators', spray: 'sproeiers', rotor: 'turbines', strip: 'strooksproeiers' };
 
   /**
@@ -258,10 +261,11 @@ export function install(window) {
       }
       // Zonder account: assortiment en prijzen voor de prijsindicatie en het bestellen (api/public/planner-catalog).
       if (window.ShopCatalog && ANON) {
-        window.ShopCatalog.loadPublic(PARAMS.get('org') || '').then((info) => {
+        this.publicCatalog = window.ShopCatalog.loadPublic(PARAMS.get('org') || '').then((info) => {
           if (!info) return;
           this.recalc();
           if (['bom', 'sprinklers'].includes(STEPS[this.step].id)) this.renderStepPanel();
+          if (this.guest) this.guest.refresh();
         });
       }
       const draft = this._pendingDraft;
@@ -809,11 +813,12 @@ export function install(window) {
       if (STEPS[this.step].id === 'bom') this.renderStepPanel();
     },
     /**
-     * Heeft de gebruiker dit recht (zonder bekende rechten: ja, de server beslist)?
+     * Heeft de gebruiker dit recht (zonder bekende rechten: ja, de server beslist; een bezoeker zonder account: nee)?
      * @param {string} right het recht
      * @returns {boolean} true als het mag
      */
     _can(right) {
+      if (ANON) return false;
       return !this.rights || this.rights.includes(right);
     },
     /**
@@ -1013,8 +1018,13 @@ export function install(window) {
       const count = this.state.areas.filter((area) => area.type === type).length + 1;
       const area = { id: Geo.uid('a'), type, name: `${Catalog.areaTypes[type].label} ${count}`, pts: points.map((point) => ({ x: +point.x.toFixed(3), y: +point.y.toFixed(3) })), zone: null };
       this.state.areas.push(area);
-      this.editor.selection = { kind: 'area', id: area.id };
+      // On a phone the shape is done: back to the steps, without the card of the new area over the buttons (TAK-0550).
+      const phone = this._isMobile();
+      this.editor.selection = phone ? null : { kind: 'area', id: area.id };
       this.commit();
+      if (phone) this.editor.setTool('select');
+      // The panel is back: the whole garden in the part of the drawing that is left.
+      if (this.guest) requestAnimationFrame(() => { this.editor.resize(); this.editor.fit(); });
       this.toast(`${Catalog.areaTypes[type].label} toegevoegd (${formatNumber(Geo.netArea(area, this.state.areas))} m²)`);
     },
     /**
@@ -1318,7 +1328,7 @@ export function install(window) {
       this.checkpoint();
       Hydraulics.autoZones(this.state);
       this.commit();
-      this.toast(`${this.state.zones.length} zones ingedeeld`);
+      this.toast(`${this.state.zones.length} ${this.state.zones.length === 1 ? 'zone' : 'zones'} ingedeeld`);
     },
 
     /**
@@ -1404,7 +1414,7 @@ export function install(window) {
      * Laadt een plan (JPG/PNG/PDF) als ondergrond; met `concept` meteen automatisch herkennen.
      * @param {File} file het bestand
      * @param {{concept: boolean}} options meteen een concept maken
-     * @returns {Promise<void>} klaar na laden
+     * @returns {Promise<boolean|void>} klaar na laden; met `concept` true als er een concept is gemaakt
      */
     async loadBackground(file, { concept = false } = {}) {
       const planState = this.state;
@@ -1437,14 +1447,14 @@ export function install(window) {
       this.busy(null);
       this.renderStepPanel();
       if (loaded.pages > 1) this.toast(`PDF heeft ${loaded.pages} pagina's; de eerste pagina is geladen.`);
-      if (concept) await this.makeConcept();
-      else this.toast('Ondergrond geladen. Kalibreer de schaal of laat het concept automatisch maken.');
+      if (concept) return this.makeConcept();
+      this.toast('Ondergrond geladen. Kalibreer de schaal of laat het concept automatisch maken.');
     },
 
     /**
      * Plan laten herkennen en er een volledig, bewerkbaar concept van maken.
      * @param {{fresh: boolean}} options met `fresh` opnieuw door de AI laten herkennen
-     * @returns {Promise<void>} klaar na het concept of een melding
+     * @returns {Promise<boolean|void>} true na het concept, anders na een melding
      */
     async makeConcept({ fresh = false } = {}) {
       const planState = this.state;
@@ -1520,10 +1530,7 @@ export function install(window) {
       planState.sprinklers = [];
       planState.zones = [];
       this.editor.selection = null;
-      const lawns = planState.areas.filter((area) => area.type === 'lawn');
-      let count = lawns.length ? this._placeSprinklers(lawns, planState.settings.sprinklerType) : 0;
-      count += this._syncBedSprinklers(true);
-      if (Hydraulics.hasIrrigation(planState)) Hydraulics.autoZones(planState);
+      const count = this._layOut();
       this.conceptWarnings = result.warnings;
       this.busy(null);
       this.commit();
@@ -1531,8 +1538,103 @@ export function install(window) {
       this.showStep(3);
       const scaleInfo = result.scaleInfo;
       const scaleText = scaleInfo.estimated ? 'schaal niet gevonden' : `schaal via ${scaleInfo.method}${scaleInfo.confidence ? ` (${scaleInfo.confidence})` : ''}`;
-      this.toast(`Concept gemaakt${result.local ? ' (lokaal)' : ' (AI)'}: ${planState.areas.length} vlakken, ${count} sproeiers, ${planState.zones.length} zones; ${scaleText}. Pas aan waar nodig.`);
+      this.toast(`Concept gemaakt${result.local ? ' (lokaal)' : ' (AI)'}: ${planState.areas.length} vlakken, ${count} sproeiers, ${planState.zones.length} ${planState.zones.length === 1 ? 'zone' : 'zones'}; ${scaleText}. Pas aan waar nodig.`);
       this.refreshAiStatus();
+      return true;
+    },
+    /**
+     * Places the sprinklers for all areas of the plan and divides them into zones.
+     * @param {object[]} [lawns] only these lawns (all when left out)
+     * @returns {number} number of sprinklers placed
+     */
+    _layOut(lawns = this.state.areas.filter((area) => area.type === 'lawn')) {
+      const planState = this.state;
+      let count = lawns.length ? this._placeSprinklers(lawns, planState.settings.sprinklerType) : 0;
+      count += this._syncBedSprinklers(true);
+      if (Hydraulics.hasIrrigation(planState)) Hydraulics.autoZones(planState);
+      return count;
+    },
+
+    // ---------- Steps for a visitor on a phone (src/planner/guest, Melding: TAK-0550) ----------
+    /**
+     * Makes the whole plan from areas: tap, controller, valve box, sprinklers and zones. Replaces the plan on the screen.
+     * @param {Array<{type: string, name: string, pts: Array<{x: number, y: number}>}>} areas the areas in meters
+     * @param {number} flow water of the tap in m³ per hour
+     */
+    designGarden(areas, flow) {
+      this.checkpoint();
+      const planState = this.state;
+      planState.background = null;
+      this.editor.bgImg = null;
+      this._forgetRecognition();
+      planState.settings.flow = flow;
+      planState.areas = areas.map((area) => ({ id: Geo.uid('a'), zone: null, ...area }));
+      planState.elements = window.Concept.defaultElements(planState.areas, []);
+      planState.sprinklers = [];
+      planState.zones = [];
+      this.conceptWarnings = [];
+      this.editor.selection = null;
+      this._layOut();
+      this.commit();
+    },
+    /**
+     * Sets the water of the tap and adapts the plan to it.
+     * @param {number} flow water of the tap in m³ per hour
+     * @param {boolean} keepHeads only divide into zones again: the visitor changed the drawing himself
+     */
+    setWater(flow, keepHeads) {
+      this.checkpoint();
+      const planState = this.state;
+      planState.settings.flow = flow;
+      if (!planState.elements.some((element) => element.kind === 'source')) planState.elements = window.Concept.defaultElements(planState.areas, planState.elements);
+      if (!keepHeads || !planState.sprinklers.length) this._layOut();
+      else if (Hydraulics.hasIrrigation(planState)) Hydraulics.autoZones(planState);
+      this.commit();
+    },
+    /**
+     * Completes what the visitor left open in the drawing: a lawn without any sprinkler, a tap that is not there.
+     */
+    _completeGarden() {
+      const planState = this.state;
+      const bare = planState.areas.filter((area) => area.type === 'lawn' && !planState.sprinklers.some((sprinkler) => Geo.pointInPolygon(sprinkler, area.pts) || Geo.closestOnPolygon(sprinkler, area.pts).d < 0.1));
+      const loose = !planState.zones.length || planState.sprinklers.some((sprinkler) => !sprinkler.zone);
+      if (!bare.length && !loose) return;
+      this.checkpoint();
+      if (!planState.elements.some((element) => element.kind === 'source')) planState.elements = window.Concept.defaultElements(planState.areas, planState.elements);
+      if (bare.length) this._layOut(bare);
+      else if (Hydraulics.hasIrrigation(planState)) Hydraulics.autoZones(planState);
+      this.commit();
+    },
+    /**
+     * The plan in numbers for the last step: price, order lines, quantities and points of attention.
+     * @returns {object} see GuestPlan in src/planner/guest/planner-app.ts
+     */
+    guestPlan() {
+      const planState = this.state;
+      this._completeGarden();
+      // The drawing of the last step shows the rain map, also after the page was opened again.
+      if (!this.editor.layers.heatmap) {
+        this.editor.layers.heatmap = true;
+        $('#layer-heatmap').checked = true;
+        this.recalc();
+      }
+      const calc = planState.calc;
+      const rows = calc ? BOM.build(planState) : [];
+      const price = this._publicPrice(rows);
+      return {
+        price: price ? price.total : null,
+        partial: Boolean(price && price.partial),
+        order: price && price.ordering ? this._cartFields(rows) : [],
+        quote: Boolean(this.drawing && this.drawing.enabled),
+        heads: planState.sprinklers.length,
+        pipeM: calc ? calc.pipes.reduce((sum, pipe) => sum + pipe.len, 0) : 0,
+        zones: planState.zones.length,
+        minutes: calc ? BOM.schedule(planState).reduce((sum, entry) => sum + entry.minutesSession, 0) : 0,
+        rows: rows.map((row) => ({ code: row.code, name: row.name, qty: row.qty, unit: row.unit })),
+        flow: planState.settings.flow,
+        pressure: planState.settings.pressure,
+        warnings: this._warnings(),
+      };
     },
 
     /**
@@ -1676,6 +1778,7 @@ export function install(window) {
       this.showStep(0);
       this.commit();
       this.editor.fit();
+      if (this.guest) this.guest.restart();
     },
     /**
      * Exporteert stuklijst, zones en tekening naar Excel.
@@ -1769,10 +1872,11 @@ export function install(window) {
       // Legenda over de tekening: open/dicht onthouden per browser (op een
       // smal scherm standaard dicht, daar is de tekening klein)
       const legend = $('#plan-legend');
-      if (legend) {
+      if (legend && this._isMobile()) legend.open = false;
+      else if (legend) {
         let open = null;
         try { open = localStorage.getItem(LEGEND_KEY); } catch (error) { /* geen opslag */ }
-        legend.open = open != null ? open === '1' : !window.matchMedia('(max-width: 760px)').matches;
+        legend.open = open == null || open === '1';
         /** Onthoudt of de legenda open is. */
         legend.ontoggle = () =>{  { try { localStorage.setItem(LEGEND_KEY, legend.open ? '1' : '0'); } catch (error) { /* geen opslag */ } }; };
       }
@@ -1786,6 +1890,14 @@ export function install(window) {
           else this.editor.cancelDraw();
         };
       });
+      // A visitor without an account came from the webshop: always a way back (TAK-0550).
+      if (ANON) for (const link of document.querySelectorAll('[data-shop-link]')) link.hidden = false;
+      /** Goes back from the drawing to the steps for a visitor. */
+      $('#btn-guest-back').onclick = () => { if (this.guest) this.guest.back(); };
+      /** Opens the form to submit the drawing. */
+      $('#btn-submit-drawing').onclick = () => { this.openSubmit(); };
+      /** Folds the panel of the step in or out. */
+      $('#sheet-handle').onclick = () => { this._setSheet(document.body.classList.contains('sheet-collapsed')); };
       // Mobiel: projectmenu (hamburger) en uitklapmenu voor raster en lagen
       /** Opent of sluit het projectmenu. */
       $('#btn-menu').onclick = () => { this._setMenu(!document.body.classList.contains('menu-open')); };
@@ -1837,6 +1949,7 @@ export function install(window) {
       const button = $('#btn-sheet');
       button.textContent = open ? '▾ Paneel' : '▴ Paneel';
       button.setAttribute('aria-expanded', String(open));
+      $('#sheet-handle').setAttribute('aria-expanded', String(open));
     },
     /**
      * Is het scherm smal (mobiele weergave)?
@@ -1928,7 +2041,11 @@ export function install(window) {
     renderStepPanel() {
       const id = STEPS[this.step].id;
       const panel = $('#step-panel');
-      panel.innerHTML = `<h2>${this.step + 1}. ${escapeHtml(STEPS[this.step].title)}</h2>` + this[`_panel_${id}`]();
+      panel.innerHTML = `<h2><span class="step-no">${this.step + 1}. </span>${escapeHtml(STEPS[this.step].title)}<span class="step-of">Stap ${this.step + 1} van ${STEPS.length}</span></h2>` + this[`_panel_${id}`]() + this._panelWarnings();
+      if ($('#guest-plan', panel)) {
+        /** Lets the planner finish the drawing of a visitor. */
+        $('#guest-plan', panel).onclick = () => { this.guest.finish(); };
+      }
       const bind = this[`_bind_${id}`];
       if (bind) bind.call(this, panel);
     },
@@ -2057,6 +2174,7 @@ export function install(window) {
      * @returns {string} HTML van het paneel
      */
     _panel_areas() {
+      if (this.guest) return this._panelGuestAreas();
       const rows = this.state.areas.map((area) => `
         <tr data-id="${escapeHtml(area.id)}" class="${this.editor.selection && this.editor.selection.id === area.id ? 'sel' : ''}">
           <td><span class="swatch" data-bg="${Catalog.areaTypes[area.type].stroke}"></span>${escapeHtml(area.name)}</td>
@@ -2081,6 +2199,24 @@ export function install(window) {
       `;
     },
     /**
+     * Panel of step 2 for a visitor on a phone: choose a kind of area, then how to draw it.
+     * @returns {string} HTML of the panel
+     */
+    _panelGuestAreas() {
+      const chosen = this.guestArea || 'lawn';
+      const chips = Object.entries(GUEST_AREAS).map(([type, label]) => `<button class="chip" type="button" data-chip="${type}" aria-pressed="${type === chosen}"><span class="swatch" data-bg="${Catalog.areaTypes[type].stroke}"></span>${label}</button>`).join('');
+      const rows = this.state.areas.map((area) => `<tr data-id="${escapeHtml(area.id)}"><td><span class="swatch" data-bg="${Catalog.areaTypes[area.type].stroke}"></span>${escapeHtml(area.name)}</td><td class="num">${formatNumber(Geo.netArea(area, this.state.areas))} m²</td></tr>`).join('');
+      return `
+        <div class="chips" role="group" aria-label="Wat ga je tekenen?">${chips}</div>
+        <div class="row draw-row">
+          <button class="btn${rows ? '' : ' primary'}" data-tool="polygon" data-type="${chosen}">Hoeken aantikken</button>
+          <button class="btn" data-tool="rect" data-type="${chosen}">Rechthoek slepen</button>
+          ${this.state.background ? `<button class="btn" data-tool="wand" data-type="${chosen}">Toverstaf</button>` : ''}
+        </div>
+        ${rows ? `<button id="guest-plan" class="btn primary">Klaar met tekenen, maak mijn plan</button><table class="list">${rows}</table>` : '<p class="hint small">Begin met het gazon. Eén vakje op de tekening is 1 meter.</p>'}
+      `;
+    },
+    /**
      * Koppelt de knoppen en de vlakkenlijst van stap 2.
      * @param {HTMLElement} panel het paneel
      */
@@ -2092,6 +2228,10 @@ export function install(window) {
          */
         $('#wand-tol', panel).onchange = (event) =>{  { this.state.settings.wandTol = +event.target.value; this._save(); }; };
       }
+      panel.querySelectorAll('[data-chip]').forEach((chip) => {
+        /** Chooses the kind of area to draw. */
+        chip.onclick = () => { this.guestArea = chip.dataset.chip; this.renderStepPanel(); };
+      });
       panel.querySelectorAll('[data-tool]').forEach((button) => {
         /** Kiest het tekengereedschap voor dit vlaktype. */
         button.onclick = () => { this.editor.setTool(button.dataset.tool, { areaType: button.dataset.type }); };
@@ -2373,6 +2513,18 @@ export function install(window) {
     _cartForm(rows, { anonymous = false } = {}) {
       if (!anonymous && (!this.shop || !this.shop.ordering)) return '';
       if (!rows.length) return '';
+      const fields = this._cartFields(rows).map(({ code, qty, unit }) => `<input type="hidden" name="q:${escapeHtml(code)}" value="${escapeHtml(String(qty))}"><input type="hidden" name="u:${escapeHtml(code)}" value="${escapeHtml(unit)}">`).join('');
+      return `<form class="to-cart" method="post" action="../../winkelwagen/planner/">${fields}
+        <button type="submit" class="btn primary">${anonymous ? 'Materiaal bestellen' : 'Alles in winkelwagen'}</button>
+        <p class="hint small">${anonymous ? 'Het materiaal gaat in je winkelwagen. Je bestelt als gast of met een account en laat het bezorgen.' : 'Zet het materiaal uit deze stuklijst in je winkelwagen in de webshop. Prijzen en voorraad zie je daar.'}</p>
+      </form>`;
+    },
+    /**
+     * The order lines of the parts list for the cart of the webshop, one per article.
+     * @param {object[]} rows rows of the parts list
+     * @returns {Array<{code: string, qty: number, unit: string}>} the lines
+     */
+    _cartFields(rows) {
       // One article can stand for two parts: one field per article, because the shop skips a field that comes twice. In
       // another unit it cannot be added up; that line goes under the planner code, so the shop reports what it leaves out.
       const lines = new Map();
@@ -2382,11 +2534,7 @@ export function install(window) {
         if (known && known.unit === unit) known.qty += row.qty;
         else lines.set(known ? row.code : row.ownCode, { qty: row.qty, unit });
       }
-      const fields = [...lines].map(([code, line]) => `<input type="hidden" name="q:${escapeHtml(code)}" value="${escapeHtml(String(line.qty))}"><input type="hidden" name="u:${escapeHtml(code)}" value="${escapeHtml(line.unit)}">`).join('');
-      return `<form class="to-cart" method="post" action="../../winkelwagen/planner/">${fields}
-        <button type="submit" class="btn primary">${anonymous ? 'Materiaal bestellen' : 'Alles in winkelwagen'}</button>
-        <p class="hint small">${anonymous ? 'Het materiaal gaat in je winkelwagen. Je bestelt als gast of met een account en laat het bezorgen.' : 'Zet het materiaal uit deze stuklijst in je winkelwagen in de webshop. Prijzen en voorraad zie je daar.'}</p>
-      </form>`;
+      return [...lines].map(([code, line]) => ({ code, ...line }));
     },
     /**
      * Prijsindicatie voor een bezoeker zonder account: totaal incl. btw van de stuklijst met twee knoppen,
@@ -2395,18 +2543,27 @@ export function install(window) {
      * @returns {string} HTML, leeg als er geen openbare prijzen zijn of geen regels
      */
     _publicPriceCard(rows) {
-      const info = ANON && window.ShopCatalog && window.ShopCatalog.publicInfo;
-      if (!info || !rows.length) return '';
-      const priced = rows.filter((row) => row.shop);
-      if (!priced.length) return '';
-      const total = priced.reduce((sum, row) => sum + row.total * (1 + ((Catalog.articles[row.code] || {}).vatRate ?? 21) / 100), 0);
-      const partial = priced.length < rows.length ? ' Niet alle onderdelen hebben een prijs: het totaal is dan lager dan het materiaal dat je nodig hebt.' : '';
-      const order = info.ordering ? this._cartForm(rows, { anonymous: true }) : '';
+      const price = this._publicPrice(rows);
+      if (!price) return '';
+      const partial = price.partial ? ' Niet alle onderdelen hebben een prijs: het totaal is dan lager dan het materiaal dat je nodig hebt.' : '';
+      const order = price.ordering ? this._cartForm(rows, { anonymous: true }) : '';
       const quote = this.drawing && this.drawing.enabled ? '<button type="button" id="btn-public-quote" class="btn">Offerte voor aanleg aanvragen</button><p class="hint small">Een installateur controleert je tekening en stuurt een offerte. Geen verplichtingen.</p>' : '';
       return `<div class="public-price"><h3>Prijsindicatie voor jouw tuin</h3>
-        <div class="public-price-total">${formatEuro(total)}<small>incl. btw, materiaal voor je tekening · exclusief bezorgkosten</small></div>
+        <div class="public-price-total">${formatEuro(price.total)}<small>incl. btw, materiaal voor je tekening · exclusief bezorgkosten</small></div>
         ${order}${quote}
         <p class="hint small">Indicatie op basis van de webshopprijzen.${partial} Voorraad en bezorgkosten zie je in de winkelwagen.</p></div>`;
+    },
+    /**
+     * Total of the parts list incl. btw at the prices of the webshop, for a visitor without an account.
+     * @param {object[]} rows rows of the parts list (with `missing`: parts without an article)
+     * @returns {{total: number, partial: boolean, ordering: boolean}|null} null without public prices
+     */
+    _publicPrice(rows) {
+      const info = ANON && window.ShopCatalog && window.ShopCatalog.publicInfo;
+      const priced = info ? rows.filter((row) => row.shop) : [];
+      if (!priced.length) return null;
+      const total = priced.reduce((sum, row) => sum + row.total * (1 + ((Catalog.articles[row.code] || {}).vatRate ?? 21) / 100), 0);
+      return { total, partial: priced.length < rows.length || Boolean(rows.missing && rows.missing.length), ordering: info.ordering };
     },
     /**
      * Regel onder de stuklijst over het eigen assortiment en de webshopprijzen.
@@ -2740,16 +2897,32 @@ export function install(window) {
       });
     },
 
-    /** Toont de aandachtspunten van het concept, de berekening en de neerslagsimulatie. */
-    renderWarnings() {
-      const warningsBox = $('#warnings');
-      if (!warningsBox) return;
+    /**
+     * De aandachtspunten van het concept, de berekening en de neerslagsimulatie.
+     * @returns {string[]} de aandachtspunten
+     */
+    _warnings() {
       const calc = this.state.calc;
       const list = (this.conceptWarnings || []).concat(calc ? calc.warnings : []);
       const uncovered = this.sim && this.editor.layers.heatmap ? Sim.coverageWarnings(this.state) : [];
       list.push(...uncovered);
       if (!uncovered.length && this.sim && this.editor.layers.heatmap && this.sim.stats && this.sim.stats.dryPct > 6) list.push(`Droge plekken: ${formatNumber(this.sim.stats.dryPct)}% van het gazon krijgt te weinig water.`);
       if (this.sim && this.editor.layers.heatmap && this.sim.overspray > 0.5) list.push(`Er valt water op ${formatNumber(this.sim.overspray)} m² die droog moet blijven.`);
+      return list;
+    },
+    /**
+     * The points of attention inside the panel of the step: on the phone of a visitor there is no room for a card over the drawing.
+     * @returns {string} HTML, empty when there are none
+     */
+    _panelWarnings() {
+      const list = this.guest ? this._warnings() : [];
+      return list.length ? `<details class="panel-warnings"><summary>Aandachtspunten (${list.length})</summary><ul>${list.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul></details>` : '';
+    },
+    /** Toont de aandachtspunten in het paneel rechts. */
+    renderWarnings() {
+      const warningsBox = $('#warnings');
+      if (!warningsBox) return;
+      const list = this._warnings();
       document.body.classList.toggle('has-warnings', list.length > 0);
       warningsBox.innerHTML = list.length ? `<h3>Aandachtspunten</h3><ul>${list.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul>` : '';
     },
@@ -2762,9 +2935,9 @@ export function install(window) {
     onToolChanged(tool, opts) {
       const touch = this.editor && this.editor.touch;
       const touchHints = {
-        select: 'Tik om te selecteren · sleep om te verplaatsen · één vinger op een lege plek = verschuiven · knijpen = zoomen',
+        select: 'Tik om aan te passen · slepen = verschuiven · knijpen = zoomen',
         pan: 'Sleep om het plan te verschuiven · knijpen = zoomen',
-        polygon: `Tekenen: ${opts.areaType ? Catalog.areaTypes[opts.areaType].label : ''} – tik de hoekpunten aan; tik op het eerste punt of op Vorm sluiten · slepen of ✋ = verschuiven · knijpen = zoomen`,
+        polygon: `Tekenen: ${opts.areaType ? Catalog.areaTypes[opts.areaType].label : ''} – tik de hoeken aan en kies Vorm sluiten`,
         element: `Plaats: ${opts.kind ? Catalog.elementTypes[opts.kind].label : ''} – tik op het plan`,
         sprinkler: `Plaats: ${this._toolLabel(opts)} – tik in of op de rand van het gazon`,
         wand: `Toverstaf: ${opts.areaType ? Catalog.areaTypes[opts.areaType].label : ''} – tik midden in het vlak op het plan`,
@@ -2782,6 +2955,7 @@ export function install(window) {
       };
       const panHint = touch ? 'Schuiven: sleep het plan · knijpen = zoomen · tik ✋ om verder te tekenen' : 'Schuiven: sleep het plan · klik ✋ om verder te tekenen';
       $('#hint').textContent = this.editor && this.editor.panHold ? panHint : (touch && touchHints[tool]) || hints[tool] || '';
+      if (this._isMobile() && tool !== 'select') $('#plan-legend').open = false;
       // mobiel: bij tekenen het paneel inklappen voor meer ruimte, bij selecteren weer openen
       if (this._isMobile() && tool !== 'pan' && tool !== this._lastTool) this._setSheet(tool === 'select');
       this._lastTool = tool;
