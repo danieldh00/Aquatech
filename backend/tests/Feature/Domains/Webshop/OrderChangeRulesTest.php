@@ -8,6 +8,7 @@ use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingClasses\ShippingClasses;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -172,5 +173,18 @@ final class OrderChangeRulesTest extends TestCase
         $this->byStaff($id, [['op' => 'add', 'code' => 'ZWAAR', 'qty' => 1]])->assertOk();
         $this->assertSame(0, DB::table('web_orders')->where('id', $id)->value('shipping_excl_cents'));
         $this->getJson('/api/webshop/orders/'.$id)->assertJsonPath('edit.changes.0.summary.1.op', 'shipping_kept')->assertJsonPath('edit.changes.0.summary.1.to_cents', 740);
+    }
+
+    public function test_a_customer_waits_for_other_reservations_before_the_stock_is_read(): void
+    {
+        $id = $this->shopOrder(5);
+        $log = [];
+        DB::listen(static function (QueryExecuted $query) use (&$log): void {
+            $log[] = str_contains($query->sql, 'pg_advisory_xact_lock') && in_array(true, array_map(static fn (mixed $value): bool => is_string($value) && str_starts_with($value, 'stock_reserve:'), $query->bindings), true)
+                ? 'lock' : (str_contains($query->sql, 'stock_reservations') ? 'stock' : '');
+        });
+        $this->byCustomer($id, [$this->qty($id, 10)])->assertOk();
+
+        $this->assertSame('lock', array_values(array_filter($log))[0] ?? null);
     }
 }

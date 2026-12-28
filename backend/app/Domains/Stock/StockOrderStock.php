@@ -34,7 +34,7 @@ final class StockOrderStock implements OrderStock
     public function reserve(WebOrder $order, array $lines): void
     {
         $wanted = $this->perArticle(array_map(static fn (array $line): array => [$line['article_id'], $line['qty']], $lines));
-        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
+        $this->lock();
         $given = $this->stock->budget(array_keys($wanted))->takeAll($wanted);
         $short = array_keys(array_filter($wanted, static fn (int $qty, string $articleId): bool => $qty > ($given[$articleId] ?? 0), ARRAY_FILTER_USE_BOTH));
         if ($short !== []) {
@@ -43,10 +43,15 @@ final class StockOrderStock implements OrderStock
         $this->reservations->replace(Reservations::WEB_ORDER, $order->id, array_map(static fn (int $qty): int => $qty * Quantity::SCALE, $wanted));
     }
 
+    public function lock(): void
+    {
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
+    }
+
     public function reserveAvailable(WebOrder $order, array $lines): array
     {
         $wanted = $this->perArticle(array_map(static fn (array $line): array => [$line['article_id'], $line['qty']], $lines));
-        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
+        $this->lock();
         $given = $this->stock->budget(array_keys($wanted))->takeAll($wanted);
         $composed = $this->compositions->stockPartsOf(array_keys($wanted));
         $reserve = [];

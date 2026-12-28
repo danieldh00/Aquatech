@@ -57,12 +57,13 @@ final class OpenTasks
         }
         if ($user->hasRight('verkooporders.terugbetalen') && $this->modules->isOn('webshop')) {
             // The customer waits for this money (Melding: TAK-0529): refused by the provider, or not taken by it for a day (a wrong key). A refusal
-            // is off the list once the money was asked back again, and after a month: then it was settled another way.
+            // is off the list once the same money (or more) was asked back again, and after a month: then it was settled another way.
             $query = $this->base('web_order_refunds')->where(fn (Builder $either): Builder => $either
                 ->where(fn (Builder $late): Builder => $late->where('status', 'aangevraagd')->where('created_at', '<', now()->subHours(self::REFUND_HOURS)))
                 ->orWhere(fn (Builder $failed): Builder => $failed->where('status', 'mislukt')->where('created_at', '>', now()->subDays(self::REFUND_FAILED_DAYS))
                     ->whereNotExists(fn (Builder $again): Builder => $again->selectRaw('1')->from('web_order_refunds as later')->where('later.tenant_id', $this->tenancy->id())
-                        ->whereColumn('later.web_order_id', 'web_order_refunds.web_order_id')->whereColumn('later.created_at', '>', 'web_order_refunds.created_at')->where('later.status', '!=', 'mislukt'))));
+                        ->whereColumn('later.web_order_id', 'web_order_refunds.web_order_id')->whereColumn('later.created_at', '>', 'web_order_refunds.created_at')
+                        ->whereColumn('later.provider_payment_id', 'web_order_refunds.provider_payment_id')->whereColumn('later.amount_cents', '>=', 'web_order_refunds.amount_cents')->where('later.status', '!=', 'mislukt'))));
             $tasks[] = $this->task('terugbetaling-mislukt', 'Terugbetalingen die niet zijn gelukt', $query, '/bestellingen', ['web_order_id', 'status', 'created_at'],
                 function (object $row): array {
                     $number = $this->base('web_orders')->where('id', Cells::text($row, 'web_order_id'))->value('number');

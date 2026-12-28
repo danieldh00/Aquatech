@@ -160,6 +160,13 @@ final class PaidBackOrdersTest extends TestCase
         $this->assertSame(1, $this->tasks()['terugbetaling-mislukt'] ?? 0);
         $this->travel(1)->minutes();
 
+        // Another, smaller amount goes back: the failed one is still not paid.
+        $this->gateway->failNext = null;
+        $this->gateway->status = 'refunded';
+        $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 50])->assertCreated()->assertJsonPath('refund.status', WebOrderRefund::REFUNDED);
+        $this->assertArrayHasKey('terugbetaling-mislukt', $this->tasks());
+        $this->travel(1)->minutes();
+
         // Asked again, but the provider does not answer: only after a day somebody has to look.
         $this->gateway->failNext = false;
         $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 100])->assertCreated()->assertJsonPath('refund.status', WebOrderRefund::REQUESTED);

@@ -20,6 +20,12 @@ interface OrderStock
     public function reserve(WebOrder $order, array $lines): void;
 
     /**
+     * Holds back other reservations until this transaction ends, so free stock that was just read is still free when it is
+     * reserved. Reserving does this by itself.
+     */
+    public function lock(): void;
+
+    /**
      * Reserves what is free of a new order made from a quote (ADR 0129) and reports the rest: an accepted quote is
      * never refused for stock, the order waits for the missing part. Runs inside the transaction of the order.
      *

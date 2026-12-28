@@ -169,8 +169,12 @@ final class OrderEditor
             }
 
             // The order holds this stock itself: free it first (reserve() below takes it again), so a customer can use it.
-            if ($customer && $order->reservation_released_at === null) {
-                $this->stock->release($order);
+            // Two customers who raise their orders at the same moment wait for each other, so both never get the last pieces.
+            if ($customer) {
+                $this->stock->lock();
+                if ($order->reservation_released_at === null) {
+                    $this->stock->release($order);
+                }
             }
             $quantities = [];
             foreach ([...array_column($linesBefore, 'code'), ...array_column($added, 'code')] as $code) {
