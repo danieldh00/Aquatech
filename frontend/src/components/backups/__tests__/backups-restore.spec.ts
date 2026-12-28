@@ -1,13 +1,15 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fakeApi, routeFetcher, stubFetch } from '@/__tests__/fake-api'
+import { fakeApi, owner, routeFetcher, stubFetch } from '@/__tests__/fake-api'
 import { duration, uploadBackup, type BackupHostState, type RestoreSources } from '@/api/backupRestore'
 import { createApiClient } from '@/api/http'
+import { refreshSession, resetSessionForTests } from '@/session'
 
 import BackupRestoreCard from '../BackupRestoreCard.vue'
 import BackupScheduleCard from '../BackupScheduleCard.vue'
 import RecordRestoreCard from '../RecordRestoreCard.vue'
+import RestoreLossCard from '../RestoreLossCard.vue'
 
 const ID = '0193a1c2-7d4e-7f00-8a00-0000000000aa'
 
@@ -55,9 +57,35 @@ describe('back-up restore', () => {
   })
 
   afterEach(() => {
+    resetSessionForTests()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     document.body.innerHTML = ''
+  })
+
+  it('lists what was lost in a restore, with the number of lines and an Excel file', async () => {
+    const row = { id: ID, label: 'W-1007', detail: 'Testklant', amount_cents: 12_100, at: '2026-12-14T10:00:00Z' }
+    const calls = stubFetch({
+      'GET /api/admin/backups/restore/loss': [200, { report: { restored_at: '2026-12-14T12:00:00Z', backup: 'x', kinds: [
+        { key: 'bestellingen', title: 'Bestellingen', advice: 'Neem contact op.', count: 12, rows: [row] },
+        { key: 'facturen', title: 'Definitieve facturen', advice: 'Maak opnieuw.', count: 0, rows: [] },
+      ] } }],
+    })
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const restore = { state: 'geslaagd', step: 'klaar', request_id: ID, source: 'server', backup: 'x', started_at: '2026-12-14T11:58:00Z', finished_at: '2026-12-14T12:00:00Z', message: '', safety_backup: '', previous_schema: 'hub_voor_herstel_20261214_130000', steps: [] }
+    const wrapper = mount(RestoreLossCard, { props: { restore } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Bestellingen: 12')
+    expect(wrapper.text()).toContain('W-1007, Testklant')
+    expect(wrapper.text()).toContain('alle 12 staan in het Excel-bestand')
+    expect(wrapper.text()).not.toContain('Definitieve facturen')
+    expect(wrapper.text()).toContain('Exporteer naar Excel')
+
+    const before = calls.length
+    const none = mount(RestoreLossCard, { props: { restore: null } })
+    await flushPromises()
+    expect(none.text()).toBe('')
+    expect(calls).toHaveLength(before)
   })
 
   it('uploads a file in pieces and finishes with its hmac', async () => {

@@ -26,6 +26,10 @@ The old `legacy_master_key` was removed with the old app (servertaak 0013, Meldi
 - Check for every new backup method that it does not copy the key along with the data.
 - Access to the Proxmox host, apps01 and the vault only with two-factor authentication.
 
+## Half-yearly check
+Every half year, and after every change of a key: open Beheer > Systeem > Back-ups > Overzicht, card "Sleutels voor herstel", and compare both fingerprints (12 characters) with those noted in the vault next to the keys. The card shows how a key becomes a fingerprint; the keys themselves never leave the server or the vault.
+The weekly restore test at home (servertaak 0022) proves the app key for real: put the key from the vault on that VM once with `0022-hersteltest-proxmox.sh --app-sleutel-zetten`.
+
 ## On a suspected leak
 1. Establish what leaked (copy, data folder, laptop, backup) and record time and source.
 2. Treat it as a data breach: report within 72 hours, see `docs/incidentdraaiboek.md`.

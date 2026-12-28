@@ -30,6 +30,7 @@ ENV
 cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 case "$1" in
+  events) [ ! -e "$FAKE_STATE/events" ] || cat "$FAKE_STATE/events"; exec sleep 30 ;;
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1
     [[ "${@: -1}" != *aquatech:* ]] || exit 9; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
@@ -64,7 +65,7 @@ case "$1" in
   compose)
     echo "$*" >>"$FAKE_STATE/compose"
     if [[ " $* " == *" ps "* ]]; then cat "$FAKE_STATE/psout" 2>/dev/null; exit 0; fi
-    if [[ " $* " == *" up "* ]]; then echo up >>"$FAKE_STATE/ups"; [ ! -e "$FAKE_STATE/fail" ] || exit 1; fi
+    if [[ " $* " == *" up "* ]]; then sleep 0.2; echo up >>"$FAKE_STATE/ups"; [ ! -e "$FAKE_STATE/fail" ] || exit 1; fi
     exit 0 ;;
   *) exit 0 ;;
 esac
@@ -314,4 +315,23 @@ if run; then fail "the newer version fails"; fi
 grep -q "$NEW1" "$STACK_DIR/images.env" || fail "rolled back to the version that ran, not to the cut-off one"
 rm "$FAKE_STATE/fail" "$STACK_DIR/images.failed.env"
 pass "after a cut-off update the last good version is kept"
+# The queue stops before the site and the downtime is measured from Docker's events (Melding: TAK-0539).
+cat >"$FAKE_STATE/events" <<'EVENTS'
+100 queue die
+140 app die
+141 web die
+150 app health_status: healthy
+152 ssr die
+163 web health_status: healthy
+190 queue health_status: healthy
+EVENTS
+: >"$FAKE_STATE/compose"; printf '%064d' 8 >"$FAKE_STATE/digest"
+run || fail "update with events"
+[ "$(grep -nE ' stop queue scheduler$' "$FAKE_STATE/compose" | cut -d: -f1)" -lt "$(grep -nE ' up ' "$FAKE_STATE/compose" | head -n1 | cut -d: -f1)" ] || fail "queue and scheduler stop before up"
+grep -qE '^\{"seconds":23,"at":"[0-9TZ:-]+"\}$' "$STACK_DIR/update/status/stilstand.json" || fail "from the first stop of app or web until both are healthy"
+rm "$FAKE_STATE/events" "$STACK_DIR/update/status/stilstand.json"
+run --force || fail "update without events"
+[ ! -e "$STACK_DIR/update/status/stilstand.json" ] || fail "no figure when the site did not stop"
+if pgrep -f "docker events.*project=hub-test" >/dev/null; then fail "the listener is stopped"; fi
+pass "the queue stops first and the downtime of the site is measured"
 echo "all 0002 tests passed"

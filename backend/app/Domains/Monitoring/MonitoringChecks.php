@@ -69,6 +69,14 @@ final class MonitoringChecks
     /** The base backup next to the WAL archive is the weekly full backup. */
     private const int WAL_BASE_MAX_DAYS = 9;
 
+    /** The table sizes the growth is measured from, and after how many days they are replaced. */
+    private const string SIZES_CACHE_KEY = 'monitoring:table-sizes';
+
+    private const int SIZES_DAYS = 30;
+
+    /** Growth of a smaller table says nothing. */
+    private const int LARGE_TABLE_BYTES = 50 * 1024 * 1024;
+
     /** From this many days before the end of the Microsoft 365 secret Bewaking warns. */
     private const int SECRET_WARNING_DAYS = 30;
 
@@ -114,6 +122,7 @@ final class MonitoringChecks
     {
         return [
             ['key' => 'database', 'title' => 'Database bereikbaar', 'interval' => 5, 'run' => $this->database(...)],
+            ['key' => 'database-grootte', 'title' => 'Grootte van de database', 'interval' => 720, 'run' => $this->databaseSize(...)],
             ['key' => 'schijf', 'title' => 'Vrije schijfruimte', 'interval' => 15, 'run' => $this->disk(...)],
             ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
@@ -130,6 +139,7 @@ final class MonitoringChecks
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
             ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
             ['key' => 'containers', 'title' => 'Herstarts van de server-onderdelen', 'interval' => 15, 'run' => $this->containers(...)],
+            ['key' => 'serverbestanden', 'title' => 'Serverbestanden horen bij deze versie', 'interval' => 60, 'run' => $this->serverFiles(...)],
             ['key' => 'koppelingen-opgeruimd', 'title' => 'Opgeruimde koppelingen (databasesleutels)', 'interval' => 60, 'run' => $this->cleanedLinks(...)],
         ];
     }
@@ -153,6 +163,51 @@ final class MonitoringChecks
         }
 
         return self::ok();
+    }
+
+    /**
+     * The size of the database and its five largest tables (Melding: TAK-0539). A large table that grew by more than half
+     * in a month is a warning: a clean-up was forgotten or stopped. The figures to compare with are at most a month old.
+     *
+     * @return Result
+     */
+    private function databaseSize(): array
+    {
+        $sizes = [];
+        $found = DB::select("SELECT c.relname AS name, pg_total_relation_size(c.oid) AS bytes FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = current_schema()::regnamespace ORDER BY bytes DESC, name");
+        foreach ($found as $table) {
+            if (is_object($table) && isset($table->name, $table->bytes) && is_string($table->name) && is_numeric($table->bytes)) {
+                $sizes[$table->name] = (int) $table->bytes;
+            }
+        }
+        $now = CarbonImmutable::now();
+        $earlier = Cache::get(self::SIZES_CACHE_KEY);
+        $then = is_array($earlier) && is_array($earlier['tables'] ?? null) ? $earlier['tables'] : [];
+        $at = is_array($earlier) && is_string($earlier['at'] ?? null) ? $earlier['at'] : '';
+        if ($then === [] || $at === '' || CarbonImmutable::parse($at)->lessThan($now->subDays(self::SIZES_DAYS))) {
+            Cache::forever(self::SIZES_CACHE_KEY, ['at' => $now->toIso8601String(), 'tables' => $sizes]);
+        }
+        $grown = [];
+        foreach ($sizes as $name => $bytes) {
+            $before = $then[$name] ?? null;
+            if (is_int($before) && $bytes >= self::LARGE_TABLE_BYTES && $bytes * 2 > $before * 3) {
+                $grown[] = $name.' van '.self::megabytes($before).' naar '.self::megabytes($bytes);
+            }
+        }
+        $largest = [];
+        foreach (array_slice($sizes, 0, 5, true) as $name => $bytes) {
+            $largest[] = $name.' '.self::megabytes($bytes);
+        }
+        $info = 'De database is '.self::megabytes(array_sum($sizes)).'. Grootste tabellen: '.implode(', ', $largest).'.';
+
+        return $grown === []
+            ? ['ok' => true, 'info' => $info]
+            : self::problem('waarschuwing', 'Snel gegroeid sinds '.CarbonImmutable::parse($at)->timezone('Europe/Amsterdam')->format('d-m-Y').': '.implode(', ', $grown).'. Kijk of het opruimen van oude regels nog werkt. '.$info);
+    }
+
+    private static function megabytes(int $bytes): string
+    {
+        return $bytes >= 1024 ** 3 ? number_format($bytes / 1024 ** 3, 1, ',', '.').' GB' : number_format($bytes / 1024 ** 2, 0, ',', '.').' MB';
     }
 
     /**
@@ -736,6 +791,21 @@ final class MonitoringChecks
         $this->settings->saveState(['external' => $external]);
 
         return $result;
+    }
+
+    /**
+     * An update replaces the app but not the compose files and server tasks on the server. When this version came with newer
+     * ones, the server keeps working the old way until somebody brings them up to date (Melding: TAK-0539).
+     *
+     * @return Result
+     */
+    private function serverFiles(): array
+    {
+        return match ($this->systemUpdate->serverFilesBehind()) {
+            null => ['ok' => true, 'skip' => true, 'info' => 'De server meldt niet of zijn bestanden bij deze versie horen'],
+            false => ['ok' => true, 'info' => 'De serverbestanden horen bij deze versie'],
+            true => $this->problem('waarschuwing', 'De servertaken lopen achter op deze versie van de app. Draai op de server het vaste commando: aquatech-servertaken bijwerken. De app herstart daarbij één keer.'),
+        };
     }
 
     /**

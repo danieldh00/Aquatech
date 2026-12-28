@@ -32,7 +32,7 @@ SYSTEMCTL
 cat >"$WORK/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 # Fake docker: records calls; answers per sub-command from FAKE_* variables.
-echo "docker $*" >>"$FAKE_STATE/calls"
+tr '\n' ' ' <<<"docker $*" >>"$FAKE_STATE/calls"; echo >>"$FAKE_STATE/calls"
 all="$*"
 case "$1" in
   compose) case "$all" in *" up "*) [ -z "${FAKE_UP_FAIL:-}" ] || exit 1 ;; *" stop "*) ;; esac ;;
@@ -124,6 +124,7 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY" <"$first/data
 [ "$(stat -c %a "$REQUEST_DIR/herstelbestanden")" = 2770 ] || fail "upload folder writable for the app group"
 grep -q '"summarize_wal":true' "$STATUS_DIR/back-ups.json" || fail "status summarize_wal"
 grep -q '"kind":"volledig"' "$STATUS_DIR/back-ups.json" || fail "status lists the backup"
+grep -qE '"master_key":"[0-9a-f]{12}"' "$STATUS_DIR/back-ups.json" || fail "fingerprint of the master key"
 pass "--installeren turns on WAL summaries, installs the units and makes the first full backup"
 
 run hub-prod --timer || fail "timer"

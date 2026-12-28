@@ -285,6 +285,10 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
               <dt>Schijfruimte vrij</dt>
               <dd>{{ view.disk_free_pct }}%{{ view.disk_free_gb != null ? ` (${view.disk_free_gb} GB)` : '' }}{{ view.disk_free_gb != null && view.disk_free_gb < 8 ? ' te weinig: updates stoppen onder 8 GB' : '' }}</dd>
             </template>
+            <template v-if="view.downtime">
+              <dt>Niet bereikbaar bij de laatste update</dt>
+              <dd>{{ view.downtime.seconds }} seconden ({{ when(view.downtime.at) }})</dd>
+            </template>
           </dl>
           <p
             class="muted"

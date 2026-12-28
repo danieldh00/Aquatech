@@ -57,6 +57,8 @@ export const hostSchema = z.object({
   }),
   /** Only on a server with a WAL archive (ADR 0165): nightly dump + WAL + weekly full backup, no incremental chain. */
   wal: z.optional(z.nullable(z.object({ not_on_drive: z.int(), not_on_drive_oldest_minutes: z.int(), checked_at: z.string() }))),
+  /** Fingerprints of the master key and the app key, to compare with the vault; empty when the server does not report it. */
+  keys: z.optional(z.object({ master: z.string(), app: z.string() })),
   pending: pendingSchema,
   restore: z.nullable(fullRestoreSchema),
 })
@@ -218,4 +220,26 @@ export const ACTION_LABELS: Record<string, string> = {
   terugzetten: 'volledig terugzetten',
   'bron-openen': 'back-up openen voor records',
   'bron-sluiten': 'back-up sluiten',
+}
+
+const lossSchema = z.object({
+  restored_at: z.string(),
+  backup: z.string(),
+  kinds: z.array(z.object({
+    key: z.string(),
+    title: z.string(),
+    advice: z.string(),
+    count: z.int(),
+    rows: z.array(z.object({ id: z.string(), label: z.string(), detail: z.string(), amount_cents: z.nullable(z.int()), at: z.string() })),
+  })),
+})
+export type RestoreLoss = z.infer<typeof lossSchema>
+
+/** What exists only in the data from before the last full restore; null when that data is gone. */
+export async function fetchRestoreLoss(client: ApiClient = api): Promise<RestoreLoss | null> {
+  return (await client.request('/api/admin/backups/restore/loss', { schema: z.object({ report: z.nullable(lossSchema) }) })).report
+}
+
+export function downloadRestoreLoss(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/admin/backups/restore/loss/export')
 }

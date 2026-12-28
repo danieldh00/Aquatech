@@ -324,6 +324,7 @@ HOST_TASK_IDS=(
   042-kaartdienst-toestaan
   043-back-ups-en-bewaking-herstellen
   044-updates-zonder-wachttijd
+  045-servertaken-livegang
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -690,6 +691,14 @@ hosttask_043_back_ups_en_bewaking_herstellen() {
 # right. Puts hub-prod on the fixed commit and restarts the stack once with it: the same steps as task 036.
 hosttask_044_updates_zonder_wachttijd() {
   hosttask_036_queue_meer_geheugen
+}
+
+# Task 045 (Melding: TAK-0539): 0002 stops the queue before the site and measures the downtime, and 0009 reports the
+# fingerprint of the master key. Puts the servertaken of hub-prod on the fixed commit and writes the backup status once.
+# Restarts nothing.
+hosttask_045_servertaken_livegang() {
+  hosttask_039_servertaken_audit_herstel || return 1
+  OLD_APP_DIR="$APP_DIR" bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --timer
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

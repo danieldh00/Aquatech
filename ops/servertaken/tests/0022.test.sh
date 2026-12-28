@@ -74,7 +74,8 @@ case "$1" in
   # Enough log after the hit that a reader which stops early gives docker SIGPIPE (Melding: TAK-0527).
   logs) echo "LOG:  restored log file \"000000010000000000000004\" from archive"; seq -f 'LOG:  line %g' 20000 || exit 141 ;;
   inspect) echo true ;;
-  run) case "$all" in *"artisan migrate"*) [ -z "${FAKE_MIGRATE_FAIL:-}" ] || { echo "SQLSTATE[42P01]: kapot"; exit 1; } ;; esac ;;
+  run) case "$all" in *"artisan migrate"*) [ -z "${FAKE_MIGRATE_FAIL:-}" ] || { echo "SQLSTATE[42P01]: kapot"; exit 1; } ;;
+    *back-ups:sleutelproef*) env_file="${all#*--env-file }"; cat "${env_file%% *}" >"$FAKE_STATE/proof-env"; echo "${FAKE_PROOF:-open}" ;; esac ;;
   exec)
     case "$all" in
       *pg_isready*) ;;
@@ -209,6 +210,25 @@ rm "$FAKE_SERVER/latest-dump.json"
 run --nu && fail "missing dump"
 grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1 | grep -q 'niet worden opgehaald' || fail "missing dump reported"
 pass "a dump the app cannot hand out is reported"
+
+# The app key from the vault (Melding: TAK-0539): proven on the restored dump, never on a command line.
+printf '{"kind":"dump","file":{"name":"hub-20261221-013000.dump.enc","size":15,"made_at":"2026-12-21T00:30:00+00:00"},"wal":[],"production":{"tables":40,"migrations":120,"build":"%s"}}' "$BUILD" >"$FAKE_SERVER/latest-dump.json"
+last_dump() { grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1; }
+run --nu || true
+last_dump | grep -q '"state":"geslaagd".*0022 --app-sleutel-zetten' || fail "without the app key the test passes and says it was not tested"
+APP_KEY="base64:$(printf 'k%.0s' $(seq 1 44))"
+input "$APP_KEY"; run --app-sleutel-zetten || fail "store the app key"; STDIN_FILE=/dev/null
+[ "$(stat -c %a "$CONFIG_DIR/app-key")" = 400 ] || fail "app key 0400"
+grep -q "$(printf %s "$APP_KEY" | sha256sum | cut -c1-12)" "$WORK/out" || fail "fingerprint as the app shows it"
+run --nu || true
+last_dump | grep -q '"state":"geslaagd".*app-sleutel uit de kluis","ok":true' || fail "the app key opens the settings"
+[ "$(cat "$FAKE_STATE/proof-env")" = "APP_KEY=$APP_KEY" ] || fail "the key goes in through a file"
+if grep -rqF "$APP_KEY" "$FAKE_STATE/calls" "$FAKE_STATE/reports" "$WORK/out"; then fail "app key on a command line, in a report or in the log"; fi
+FAKE_PROOF=dicht run --nu && fail "another app key must fail the run"
+last_dump | grep -q '"state":"mislukt".*app-sleutel uit de kluis","ok":false' || fail "a wrong app key is reported"
+FAKE_PROOF=ontbreekt run --nu || true
+last_dump | grep -q '"state":"geslaagd".*nog geen proefwaarde' || fail "a backup without the value is a note"
+pass "the app key from the vault is proven on the restored dump; a wrong one fails the test"
 
 run --installeren || true
 grep -q 'OnCalendar=Sun' "$SYSTEMD_DIR/hub-hersteltest-proxmox.timer" || fail "weekly timer"
