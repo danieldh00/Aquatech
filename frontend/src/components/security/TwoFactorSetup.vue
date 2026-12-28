@@ -8,7 +8,7 @@ import {
   fetchRecoveryCodes,
   fetchTwoFactorQrCode,
   isPasswordConfirmed,
-  regenerateRecoveryCodes,
+  renewRecoveryCodes,
   secretFromOtpauthUrl,
   type TwoFactorQrCode,
 } from '@/api/auth'
@@ -22,14 +22,14 @@ import RecoveryCodes from './RecoveryCodes.vue'
 /**
  * Two-factor authentication, laid out like the old Mijn profiel: set it up (QR code, confirm with a code, save recovery
  * codes) or, when it is on, the AAN badge, the number of recovery codes left and the "Uitzetten" form (password + code).
- * New recovery codes stay available as a secondary action. A lost authenticator without recovery codes is handled by
+ * New recovery codes are a secondary action of that form, with the password and a code from the app. A lost authenticator without recovery codes is handled by
  * the server-side emergency brake (ADR 0013).
  */
 const props = defineProps<{ enabled: boolean, recoveryLeft?: number | null }>()
 const emit = defineEmits<{ changed: [] }>()
 const { busy, error, fieldError, run } = useSubmit()
 
-type Step = 'idle' | 'confirm-password' | 'scan' | 'codes' | 'codes-failed'
+type Step = 'idle' | 'confirm-password' | 'scan' | 'codes'
 const step = ref<Step>('idle')
 const qr = ref<TwoFactorQrCode | null>(null)
 const code = ref('')
@@ -67,6 +67,8 @@ async function startSetup(): Promise<void> {
   const ok = await run(async () => {
     await enableTwoFactor()
     qr.value = await fetchTwoFactorQrCode()
+    // Read now: once 2FA is confirmed the server no longer shows them. They come on screen after the confirmation.
+    recoveryCodes.value = await fetchRecoveryCodes()
   })
   if (ok) step.value = 'scan'
 }
@@ -75,18 +77,9 @@ async function submitCode(): Promise<void> {
   const ok = await run(() => confirmTwoFactor(code.value.replace(/\s/g, '')))
   code.value = ''
   if (!ok) return
-  // 2FA is on at the server now: tell the parent right away, then fetch the codes as a separate step.
+  step.value = 'codes'
+  qr.value = null
   emit('changed')
-  await loadRecoveryCodes()
-}
-
-/** Shows the recovery codes; a failure offers a retry instead of sending the owner back to the scan step. */
-async function loadRecoveryCodes(): Promise<void> {
-  const ok = await run(async () => {
-    recoveryCodes.value = await fetchRecoveryCodes()
-  })
-  step.value = ok ? 'codes' : 'codes-failed'
-  qr.value = null // only after leaving the scan step, so it never shows an empty image
 }
 
 /** Stops halfway through the setup. 2FA stays unconfirmed, so it does not count as enabled. */
@@ -94,12 +87,18 @@ function cancelSetup(): void {
   step.value = 'idle'
   qr.value = null
   code.value = ''
+  recoveryCodes.value = []
 }
 
+/** New recovery codes (password + code from the app); the old ones stop working. */
 async function newRecoveryCodes(): Promise<void> {
-  const ok = await run(() => regenerateRecoveryCodes())
+  const ok = await run(async () => {
+    recoveryCodes.value = await renewRecoveryCodes({ password: offPassword.value, code: offCode.value.replace(/\s/g, '') })
+  })
+  offPassword.value = ''
+  offCode.value = ''
   if (!ok) return
-  await loadRecoveryCodes()
+  step.value = 'codes'
   emit('changed')
 }
 
@@ -182,18 +181,6 @@ function finish(): void {
       </form>
     </div>
 
-    <div v-else-if="step === 'codes-failed'">
-      <p>Tweestapsverificatie staat aan, maar de herstelcodes konden niet worden opgehaald.</p>
-      <button
-        class="btn btn-primary"
-        type="button"
-        :disabled="busy"
-        @click="loadRecoveryCodes"
-      >
-        Opnieuw proberen
-      </button>
-    </div>
-
     <RecoveryCodes
       v-else-if="step === 'codes'"
       :codes="recoveryCodes"
@@ -213,7 +200,8 @@ function finish(): void {
         Nog {{ props.recoveryLeft }} herstelcode{{ props.recoveryLeft === 1 ? '' : 's' }} over.
       </p>
       <p class="hint">
-        Uitzetten kan met je wachtwoord en een code uit de app (of een herstelcode). Telefoon en herstelcodes kwijt?
+        Uitzetten kan met je wachtwoord en een code uit de app (of een herstelcode). Nieuwe herstelcodes maken kan alleen
+        met je wachtwoord en een code uit de app. Telefoon en herstelcodes kwijt?
         Vraag een beheerder om het uit te zetten.
       </p>
       <label for="off-password">Wachtwoord</label>
@@ -242,7 +230,7 @@ function finish(): void {
         </UiButton>
         <UiButton
           :disabled="busy"
-          @click="withConfirmedPassword(newRecoveryCodes)"
+          @click="newRecoveryCodes"
         >
           Nieuwe herstelcodes maken
         </UiButton>

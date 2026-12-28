@@ -2,17 +2,18 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import { addHours, addMaterial, fetchMyDay, type MyDay, type MyDayItem } from '@/api/workorders'
-import { cachedMyDay, flushBookings, isOffline, queuedBookings, rememberMyDay } from '@/offline/werkorders-offline'
+import { fetchMyDay, type MyDay, type MyDayItem } from '@/api/workorders'
+import { cachedMyDay, isOffline, rememberMyDay } from '@/offline/werkorders-offline'
 import { session } from '@/session'
 
+import QueuedBookings from './QueuedBookings.vue'
 import '../dashboard/dashboard.css'
 
 /**
  * Block Vandaag on the start screen (ADR 0081), laid out like the old app: a card per job of the chosen day with
  * time, status, address with route, contact, notes, progress and buttons, browsing per day and "Hele ploeg" for
- * the whole crew. Without a connection it shows the last fetched day (ADR 0082); opening it also sends bookings that
- * wait for a connection.
+ * the whole crew. Without a connection it shows the last fetched day (ADR 0082); QueuedBookings sends the bookings
+ * that wait for a connection and names the refused ones.
  */
 const ALL_KEY = 'aquatech_today_all'
 const STATUSES: Readonly<Record<string, string>> = { open: 'Nieuw', gepland: 'Gepland', bezig: 'In uitvoering', gereed: 'Gereed', geannuleerd: 'Geannuleerd' }
@@ -135,17 +136,14 @@ function toggleAll(event: Event): void {
   void load()
 }
 
-onMounted(async () => {
-  await load()
-  const userId = session.user?.id ?? ''
-  if (userId !== '' && offlineSince.value === null && queuedBookings(userId).length > 0) {
-    await flushBookings(userId, { hours: (workOrderId, input) => addHours(workOrderId, input), material: (workOrderId, input) => addMaterial(workOrderId, input) })
-  }
+onMounted(() => {
+  void load()
 })
 </script>
 
 <template>
   <section class="today">
+    <QueuedBookings work-order-route="workorder" />
     <p
       v-if="offlineSince"
       class="muted"

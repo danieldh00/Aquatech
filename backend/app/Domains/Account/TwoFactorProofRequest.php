@@ -5,9 +5,9 @@ namespace App\Domains\Account;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Input rules of DisableTwoFactorController.
+ * The proof for a change of the own two-step verification: the current password and a code.
  */
-final class DisableTwoFactorRequest extends FormRequest
+final class TwoFactorProofRequest extends FormRequest
 {
     /**
      * @return array<string, mixed>

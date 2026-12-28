@@ -23,6 +23,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 import { inputToPositiveQuantity } from '@/utils/quantity'
@@ -76,9 +77,14 @@ function onCustomerInput(): void {
   }, PAUSE_MS)
 }
 
+/** The lines still have the article prices of another customer or kind. The concept is not saved like that. */
+let pricesStale = false
+
 /** The customer and the kind both decide the price of an article: the lines follow. */
 async function refreshPrices(): Promise<void> {
   const ids = lines.value.flatMap((line) => (line.article_id ? [line.article_id] : []))
+  pricesStale = ids.length > 0
+  if (!pricesStale) return
   const wanted = `${kind.value} ${customer.value?.id ?? ''}`
   try {
     const facts = await fetchArticleFacts(ids, customer.value?.id ?? null, kind.value)
@@ -87,6 +93,7 @@ async function refreshPrices(): Promise<void> {
       const fact = line.article_id ? facts.get(line.article_id) : undefined
       if (fact !== undefined) line.unit_price_cents = fact.unit_price_cents
     }
+    pricesStale = false
   } catch (error) {
     failure.value = messageOf(error, 'De prijzen konden niet worden bijgewerkt.')
   }
@@ -208,6 +215,10 @@ watch(draft, () => {
   }, PAUSE_MS)
 }, { deep: true })
 
+// The customer alone is picked again in one tap; what was put together is asked about before leaving.
+const typedQuote = useDirtyBlock('Snelle offerte', () => [title.value, lines.value, hours.value])
+typedQuote.markClean()
+
 // One key per quote: a retry after a lost answer gets the first answer back instead of a second concept.
 let attemptKey = crypto.randomUUID()
 
@@ -223,10 +234,17 @@ async function save(): Promise<void> {
     return
   }
   saving.value = true
+  if (pricesStale) await refreshPrices()
+  if (pricesStale) {
+    // refreshPrices shows why.
+    saving.value = false
+    return
+  }
   try {
     const quote = await createQuote(draft.value, undefined, attemptKey)
     attemptKey = crypto.randomUUID()
     saved.value = { number: quote.number, total: quote.total_cents }
+    typedQuote.markClean()
     failure.value = ''
   } catch (error) {
     failure.value = messageOf(error, 'De offerte kon niet worden opgeslagen.')
@@ -241,6 +259,8 @@ function again(): void {
   kind.value = DEFAULT_KIND
   title.value = ''
   lines.value = []
+  hours.value = ''
+  typedQuote.markClean()
 }
 
 usePwaActions(() => (saved.value === null

@@ -131,7 +131,8 @@ async function load(): Promise<void> {
 
 /** Sends the answer of the customer ("bevestigd" or "ander_moment") with the name and the wish. */
 async function answer(kind: 'bevestigd' | 'ander_moment'): Promise<void> {
-  if (token === null) return
+  const shown = appointment.value
+  if (token === null || shown === null) return
   const name = form.name.trim()
   const reason = form.reason.trim()
   if (name.length < 2) {
@@ -144,7 +145,13 @@ async function answer(kind: 'bevestigd' | 'ander_moment'): Promise<void> {
   }
   formError.value = null
   const done = await run(async () => {
-    appointment.value = await answerAppointment(token, { answer: kind, name, reason })
+    try {
+      appointment.value = await answerAppointment(token, shown, { answer: kind, name, reason })
+    } catch (error) {
+      // Moved, cancelled or answered in the meantime: the page shows the appointment as it is now, next to the reason.
+      if (error instanceof ApiError && error.status === 409) await load()
+      throw error
+    }
   })
   if (done) window.scrollTo(0, 0)
 }

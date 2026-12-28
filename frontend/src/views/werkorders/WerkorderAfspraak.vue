@@ -17,6 +17,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 /**
  * The appointment with the customer (ADR 0081): a link where the customer confirms the planned moment or asks
@@ -38,6 +39,8 @@ const composing = ref(false)
 const copied = ref(false)
 const notice = ref<string | null>(null)
 const mail = reactive({ to: '', subject: '', message: '' })
+const typedMail = useDirtyBlock('Bericht aan de klant', () => mail)
+typedMail.markClean()
 
 const state = computed(() => props.workOrder.appointment?.state ?? 'geen')
 const share = computed(() => props.workOrder.share ?? null)
@@ -85,9 +88,16 @@ async function compose(): Promise<void> {
     mail.to = draft.to
     mail.subject = draft.subject
     mail.message = draft.text
+    typedMail.markClean()
     mailMoment.value = currentMoment.value
     composing.value = true
   })
+}
+
+/** Closes the message; what was typed in it is sent or not wanted any more. */
+function closeMail(): void {
+  composing.value = false
+  typedMail.markClean()
 }
 
 async function send(): Promise<void> {
@@ -101,7 +111,7 @@ async function send(): Promise<void> {
     emit('updated', await sendAppointment(props.workOrder.id, { to: mail.to, subject: mail.subject, message: mail.message }))
   })
   if (ok) {
-    composing.value = false
+    closeMail()
     notice.value = `De afspraak is verstuurd naar ${mail.to}.`
   }
 }
@@ -291,7 +301,7 @@ async function copy(url: string): Promise<void> {
           >
             Versturen
           </UiButton>
-          <UiButton @click="composing = false">
+          <UiButton @click="closeMail">
             Annuleren
           </UiButton>
         </div>

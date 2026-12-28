@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { WorkOrderItem } from '@/api/workorders'
 
-import { fitHours, layoutBlocks, minuteAt, timeRange, toMinutes, toTime, weekNumber } from '../planningGrid'
+import { fitHours, layoutBlocks, minuteAt, movedStart, timeRange, toMinutes, toTime, weekNumber } from '../planningGrid'
 
 function item(start: string | null, end: string | null, hours = 0): WorkOrderItem {
   return {
@@ -30,6 +30,16 @@ describe('planning grid', () => {
   it('widens the visible hours around work outside 07-18', () => {
     expect(timeRange([item('08:00', '12:00')])).toEqual({ start: 420, end: 1080 })
     expect(timeRange([item('05:30', '20:15')])).toEqual({ start: 300, end: 1260 })
+  })
+
+  it('moves a job of several days by the day it was picked up on', () => {
+    // Thursday, Friday, Monday.
+    const job = { planned_date: '2026-12-17', days: 3 }
+    expect(movedStart(job, '2026-12-18', '2026-12-18')).toBe('2026-12-17')
+    expect(movedStart(job, '2026-12-21', '2026-12-22')).toBe('2026-12-18')
+    expect(movedStart(job, '2026-12-17', '2026-12-22')).toBe('2026-12-22')
+    expect(movedStart(job, null, '2026-12-22')).toBe('2026-12-22')
+    expect(movedStart({ planned_date: null, days: 1 }, null, '2026-12-22')).toBe('2026-12-22')
   })
 
   it('puts overlapping blocks side by side', () => {

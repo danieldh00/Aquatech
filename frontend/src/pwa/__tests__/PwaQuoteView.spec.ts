@@ -134,4 +134,34 @@ describe('Snelle offerte', () => {
     expect(calls).not.toContain('POST /api/quotes')
     expect(previews[previews.length - 1]?.lines).toHaveLength(1)
   })
+
+  it('does not save prices of the other kind when they could not be updated', async () => {
+    const { wrapper, calls } = await mountQuote('handel')
+    await wrapper.get('input[placeholder="Code of naam"]').setValue('RB1804')
+    await pause()
+    await wrapper.findAll('button').find((button) => button.text().includes('Pop-up 1804'))?.trigger('click')
+    const inner = globalThis.fetch
+    let reachable = false
+    const saved: Draft[] = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : ''
+      if (url.endsWith('/article-facts') && !reachable) return Promise.reject(new TypeError('Failed to fetch'))
+      if (url === '/api/quotes' && typeof init?.body === 'string') saved.push(JSON.parse(init.body) as Draft)
+      return inner(input, init)
+    })
+    const save = async (): Promise<void> => {
+      pwaActions.value.find((action) => action.label === 'Concept opslaan')?.run?.()
+      await flushPromises()
+    }
+    await wrapper.get('select').setValue('installatie')
+    await flushPromises()
+    await save()
+    expect(saved).toHaveLength(0)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+
+    reachable = true
+    await save()
+    expect(saved).toMatchObject([{ kind: 'installatie', lines: [{ unit_price_cents: 1200 }] }])
+    expect(calls).toContain('POST /api/quotes')
+  })
 })

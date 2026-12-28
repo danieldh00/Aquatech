@@ -7,6 +7,7 @@ import NavIcon from '@/components/NavIcon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import { can, moduleOn } from '@/session'
+import QueuedBookings from '@/views/werkorders/QueuedBookings.vue'
 
 import { fetchAttention, type AttentionOverview, type RecentItem } from '../api/attention'
 import { fetchPushState } from '../api/push'
@@ -134,6 +135,7 @@ onBeforeUnmount(() => {
     </h1>
     <!-- Reading at the top; the buttons and the search in the lower half, within thumb reach (option B). -->
     <div class="pwa-start-read">
+      <QueuedBookings work-order-route="pwa-workorder" />
       <UiCard
         v-if="pushCard"
         title="Meldingen op je telefoon?"

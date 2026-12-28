@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { owner, signIn } from '@/__tests__/fake-api'
-import { serve } from '@/__tests__/json-server'
+import { noConnection, serve } from '@/__tests__/json-server'
 import { WORK_ORDER_ID as ID, workOrderDetail } from '@/__tests__/work-order-fixtures'
 import { enqueueBooking } from '@/offline/werkorders-offline'
 
@@ -206,5 +206,113 @@ describe('typed input on a work order', () => {
     await menu(wrapper, 'Zones en afstelling opnieuw uit het plan')
     const top = wrapper.findAll('.wo-stack')[0]?.element.firstElementChild
     expect(top?.textContent).toContain('Niet gevonden.')
+  })
+
+  it('saves what is typed before the invoice is made, and passes the warnings on', async () => {
+    const server = workOrderServer({ status: 'gereed', status_label: 'Gereed' })
+    const calls = serve({ ...server.routes, [`POST ${one}/invoice`]: () => ({ invoice_id: PLAN, warnings: ['Geen uurtarief ingesteld.'] }) })
+    const wrapper = await mountView()
+    const push = vi.spyOn(wrapper.vm.$router, 'push')
+    await instructions(wrapper).setValue('Extra put')
+    const make = wrapper.findAll('button').find((candidate) => /factuur maken/i.test(candidate.text()))
+    await make?.trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call.method !== 'GET').map((call) => `${call.method} ${call.path}`)).toEqual([`PUT ${one}`, `POST ${one}/invoice`])
+    expect(push).toHaveBeenCalledWith({ name: 'invoice', params: { id: PLAN }, state: { warnings: ['Geen uurtarief ingesteld.'] } })
+  })
+
+  it('makes no invoice when saving fails', async () => {
+    const calls = serve({ ...workOrderServer({ status: 'gereed', status_label: 'Gereed' }).routes, [`PUT ${one}`]: noConnection })
+    const wrapper = await mountView()
+    await instructions(wrapper).setValue('Extra put')
+    await wrapper.findAll('button').find((candidate) => /factuur maken/i.test(candidate.text()))?.trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+    expect(wrapper.text()).toContain('Je wijzigingen zijn niet opgeslagen')
+  })
+
+  it('saves what is typed before the page is printed', async () => {
+    const server = workOrderServer()
+    serve(server.routes)
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    const wrapper = await mountView()
+    await instructions(wrapper).setValue('Hek op slot')
+    await click(wrapper, 'Werkbon / PDF')
+    expect(server.state.order.instructions).toBe('Hek op slot')
+    expect(print).toHaveBeenCalledOnce()
+  })
+
+  it('books hours once when the first answer is lost at the server', async () => {
+    let attempts = 0
+    const calls = serve({ ...workOrderServer().routes, [`POST ${one}/hours`]: () => (++attempts === 1 ? new Response('{}', { status: 502 }) : workOrderDetail().hours[0]) })
+    const wrapper = await mountView()
+    const time = wrapper.get('#wo-panel-hours').findAll('input[type="time"]')
+    await time[0]?.setValue('08:00')
+    await time[1]?.setValue('12:00')
+    await click(wrapper, 'Uren boeken')
+    await click(wrapper, 'Uren boeken')
+    const ids = calls.filter((call) => call.method === 'POST').map((call) => (call.body as { client_id: string }).client_id)
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
+  })
+
+  it('says that hours are booked when only the refresh of the screen fails', async () => {
+    const server = workOrderServer()
+    let booked = false
+    serve({ ...server.routes, [`GET ${one}`]: () => (booked ? noConnection() : server.state.order), [`POST ${one}/hours`]: () => { booked = true; return workOrderDetail().hours[0] } })
+    const wrapper = await mountView()
+    const time = wrapper.get('#wo-panel-hours').findAll<HTMLInputElement>('input[type="time"]')
+    await time[0]?.setValue('08:00')
+    await time[1]?.setValue('12:00')
+    await click(wrapper, 'Uren boeken')
+    expect(wrapper.text()).toContain('Verwerkt, maar het scherm kon niet worden ververst.')
+    expect(time[0]?.element.value).toBe('')
+  })
+
+  it('keeps what is typed when the work order is loaded again after a conflict', async () => {
+    const server = workOrderServer()
+    let refuse = true
+    serve({ ...server.routes, [`PUT ${one}`]: (call) => (refuse ? new Response(JSON.stringify({ message: 'Deze werkorder is intussen door iemand anders gewijzigd.', code: 'conflict' }), { status: 409 }) : server.save(call.body as Record<string, unknown>)) })
+    const wrapper = await mountView()
+    await instructions(wrapper).setValue('Mijn tekst')
+    await editPlanning(wrapper)
+    await plannedDate(wrapper).setValue('2026-12-21')
+    const time = wrapper.get('#wo-panel-hours').findAll<HTMLInputElement>('input[type="time"]')
+    await time[0]?.setValue('08:00')
+    await wrapper.get('.wo-save button').trigger('click')
+    await flushPromises()
+    // The colleague changed another part.
+    server.save({ site_notes: 'Hond los' })
+    await click(wrapper, 'Opnieuw laden')
+    expect(instructions(wrapper).element.value).toBe('Mijn tekst')
+    expect(plannedDate(wrapper).element.value).toBe('2026-12-21')
+    expect(time[0]?.element.value).toBe('08:00')
+    expect(wrapper.get<HTMLTextAreaElement>('#locatie textarea').element.value).toBe('Hond los')
+    expect(wrapper.text()).toContain('Wat je had ingevuld staat er nog.')
+
+    refuse = false
+    await wrapper.get('.wo-save button').trigger('click')
+    await flushPromises()
+    expect(server.state.order).toMatchObject({ instructions: 'Mijn tekst', planned_date: '2026-12-21', site_notes: 'Hond los' })
+    expect(wrapper.text()).not.toContain('Wat je had ingevuld staat er nog.')
+  })
+
+  it('asks before leaving with hours that are typed but not booked, not after deleting', async () => {
+    serve({ ...workOrderServer().routes, [`DELETE ${one}`]: () => ({ deleted: true }) })
+    const wrapper = await mountView()
+    await wrapper.get('#wo-panel-hours input[type="time"]').setValue('08:00')
+    const left = wrapper.vm.$router.push('/werkorders')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Uren en materiaalverbruik')
+    await click(wrapper, 'Blijven')
+    await left
+    expect(wrapper.vm.$route.name).toBe('workorder')
+
+    await menu(wrapper, 'Verwijderen')
+    const confirm = wrapper.findAll('dialog[open] button').find((candidate) => /verwijderen/i.test(candidate.text()))
+    await confirm?.trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$route.name).toBe('workorders')
   })
 })

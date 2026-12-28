@@ -1,4 +1,4 @@
-import { computed, inject, type InjectionKey, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, type InjectionKey, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { fetchCustomers, lookupAddress, type Customer } from '@/api/klanten'
@@ -12,7 +12,6 @@ import {
   fetchStockPanel,
   fetchWorkOrder,
   formatHundredths,
-  formatMinutes,
   HOUR_KINDS,
   invoiceWorkOrder,
   KIND_LABELS,
@@ -29,7 +28,6 @@ import {
   today,
   updateWorkOrder,
   WORK_ORDER_STATUSES,
-  workOrderDate,
   type CrewMember,
   type OtherCost,
   type PlannedMaterial,
@@ -58,10 +56,13 @@ import {
   rememberWorkOrder,
   type QueuedBooking,
 } from '@/offline/werkorders-offline'
+import { attemptKeys } from '@/pwa/attempt-keys'
 import { can, moduleOn, session } from '@/session'
 import { centsToInput, inputToCents, numberToInput } from '@/utils/money'
 import { readNumber } from '@/utils/number-input'
 import { saveFile } from '@/utils/save-file'
+
+import { describeBooking } from './booking-text'
 
 /**
  * One work order (ADR 0080): its details and planning, the steps to tick off, the planned material, booked hours and
@@ -201,8 +202,11 @@ export function useWorkOrderEditor() {
     if (planId) window.location.assign(`/app/beregening/?plan=${encodeURIComponent(planId)}`)
   }
 
-  /** Werkbon: the browser prints the page (print or save as PDF). */
-  function printWorkOrder(): void {
+  /** Werkbon: the browser prints the page (print or save as PDF), with what is on the screen. */
+  async function printWorkOrder(): Promise<void> {
+    acting.error.value = await saveTyped()
+    if (acting.error.value !== null) return
+    await nextTick()
     window.print()
   }
 
@@ -333,6 +337,40 @@ export function useWorkOrderEditor() {
   function markClean(): void {
     for (const block of Object.values(typed)) block.markClean()
   }
+
+  /** The fields of the form per part, to put typed input back after the work order was read again. */
+  const PART_FIELDS: Partial<Record<keyof typeof typed, readonly (keyof typeof form)[]>> = {
+    status: ['status'],
+    klant: ['customerName', 'customerContact', 'customerEmail', 'customerAddress', 'customerPhone'],
+    planning: ['title', 'plannedDate', 'startTime', 'endTime', 'days', 'assigneeId', 'crew'],
+    werkinstructies: ['instructions'],
+    locatie: ['siteNotes'],
+    notitie: ['internalNote'],
+  }
+
+  /** Remembers the input of the parts that are not saved; the answer puts it back over what the server has now. */
+  function keepTyped(): () => void {
+    const kept = Object.entries(typed).filter(([, block]) => block.dirty.value).map(([part]) => part as keyof typeof typed)
+    const fields = { ...form }
+    const report = { ...reportForm }
+    // Filling the form replaces these lists, so the typed ones stay as they are.
+    const [customer, steps, materials, posts, crew, costs, workshop] = [customerId.value, stepList.value, materialList.value, postList.value, crewList.value, otherCostList.value, workshopHours.value]
+    return () => {
+      for (const part of kept) {
+        for (const field of PART_FIELDS[part] ?? []) form[field] = fields[field]
+        if (part === 'klant') customerId.value = customer
+        if (part === 'klant' || part === 'planning') editing[part] = true
+        if (part === 'werkstappen') stepList.value = steps
+        if (part === 'materialen') materialList.value = materials
+        if (part === 'posten') postList.value = posts
+        if (part === 'ploeg') crewList.value = crew
+        if (part === 'kosten') otherCostList.value = costs
+        if (part === 'oplevering') Object.assign(reportForm, report)
+        if (part === 'tijd') workshopHours.value = workshop
+      }
+    }
+  }
+
   /** Whether something was typed since the last load or save. */
   const changed = computed(() => Object.values(typed).some((block) => block.dirty.value))
 
@@ -666,6 +704,7 @@ export function useWorkOrderEditor() {
 
   async function save(): Promise<void> {
     saved.value = null
+    reloadNotice.value = null
     if (hasUnreadable()) return
     if (isNew.value) {
       const created = ref<WorkOrder | null>(null)
@@ -714,9 +753,46 @@ export function useWorkOrderEditor() {
     })
   }
 
+  /** What happened to the typed input after "Opnieuw laden". */
+  const reloadNotice = ref<string | null>(null)
+  /** Counts "Opnieuw laden", for the parts that read their own data. */
+  const reloads = ref(0)
+
+  /** After a conflict: reads the work order again. What this user typed stays, so it can still be saved. */
   async function reload(): Promise<void> {
-    saving.error.value = null
-    await load()
+    const current = workOrder.value
+    if (current === null || saving.busy.value) return
+    const failed = ' Opnieuw laden is niet gelukt: '
+    const conflict = saving.error.value?.split(failed)[0] ?? ''
+    const reading = await saving.run(async () => {
+      const fresh = await fetchWorkOrder(current.id, undefined, leaveSignal)
+      const putBack = keepTyped()
+      fill(fresh)
+      putBack()
+    })
+    if (!reading) {
+      saving.error.value = `${conflict}${failed}${saving.error.value ?? ''}`.trim()
+      return
+    }
+    reloads.value++
+    extrasVersion.value++
+    if (changed.value) reloadNotice.value = 'Opnieuw geladen. Wat je had ingevuld staat er nog. Controleer de onderdelen met ‘Niet opgeslagen’ en sla dan op.'
+    await loadStock(current.id)
+  }
+
+  /** One key per booking, so a retry after a lost answer never books twice; other input is another booking. */
+  const bookingKeys = attemptKeys()
+  /** The booking is on the server, only the screen could not show it. */
+  const bookingNotice = ref<string | null>(null)
+
+  /** Shows the work order after a booking. The booking itself went well, so a failure here never looks like a failed booking. */
+  async function showBookings(workOrderId: string): Promise<void> {
+    try {
+      await refreshBookings(workOrderId)
+      bookingNotice.value = null
+    } catch {
+      bookingNotice.value = 'Verwerkt, maar het scherm kon niet worden ververst. Doe het niet opnieuw; de regels kloppen weer zodra je de werkorder opnieuw opent.'
+    }
   }
 
   async function bookHours(): Promise<void> {
@@ -728,7 +804,6 @@ export function useWorkOrderEditor() {
       return
     }
     const typed = Math.round(Number(hours) * 60)
-    const clientId = crypto.randomUUID()
     const input = {
       work_date: hoursForm.date,
       start_time: hoursForm.start || null,
@@ -740,22 +815,26 @@ export function useWorkOrderEditor() {
       note: hoursForm.note,
       ...(canPlan && hoursForm.userId !== '' ? { user_id: hoursForm.userId } : {}),
     }
+    const attempt = ['hours', current.id, input]
+    const clientId = bookingKeys.of(attempt)
     const changing = editingHours.value
     const done = await booking.run(async () => {
       if (changing) {
         await updateHours(current.id, changing, input)
-        await refreshBookings(current.id)
+        await showBookings(current.id)
         return
       }
       try {
         await addHours(current.id, { ...input, client_id: clientId })
+        bookingKeys.done(attempt)
       } catch (error) {
         if (!isOffline(error) || userId() === '') throw error
         enqueueBooking(userId(), { kind: 'hours', clientId, workOrderId: current.id, workOrderNumber: current.number, input, queuedAt: new Date().toISOString() })
+        bookingKeys.done(attempt)
         refreshQueue()
         return
       }
-      await refreshBookings(current.id)
+      await showBookings(current.id)
     })
     if (done) cancelHours()
   }
@@ -824,7 +903,6 @@ export function useWorkOrderEditor() {
       booking.error.value = 'Vul een geldig bedrag in, bijvoorbeeld 12,50.'
       return
     }
-    const clientId = crypto.randomUUID()
     const input = {
       used_on: materialForm.date,
       code: materialForm.code,
@@ -835,22 +913,26 @@ export function useWorkOrderEditor() {
       ...(canPrice ? { unit_price_cents: materialForm.code.trim() === '' ? price : null } : {}),
       note: materialForm.note,
     }
+    const attempt = ['material', current.id, input]
+    const clientId = bookingKeys.of(attempt)
     const changing = editingMaterial.value
     const done = await booking.run(async () => {
       if (changing) {
         await updateMaterial(current.id, changing, input)
-        await refreshBookings(current.id)
+        await showBookings(current.id)
         return
       }
       try {
         await addMaterial(current.id, { ...input, client_id: clientId })
+        bookingKeys.done(attempt)
       } catch (error) {
         if (!isOffline(error) || userId() === '') throw error
         enqueueBooking(userId(), { kind: 'material', clientId, workOrderId: current.id, workOrderNumber: current.number, input, queuedAt: new Date().toISOString() })
+        bookingKeys.done(attempt)
         refreshQueue()
         return
       }
-      await refreshBookings(current.id)
+      await showBookings(current.id)
     })
     if (done) cancelMaterial()
   }
@@ -860,7 +942,7 @@ export function useWorkOrderEditor() {
     if (!current) return
     await booking.run(async () => {
       await removeHours(current.id, entryId)
-      await refreshBookings(current.id)
+      await showBookings(current.id)
     })
   }
 
@@ -869,7 +951,7 @@ export function useWorkOrderEditor() {
     if (!current) return
     await booking.run(async () => {
       await removeMaterial(current.id, entryId)
-      await refreshBookings(current.id)
+      await showBookings(current.id)
     })
   }
 
@@ -877,11 +959,16 @@ export function useWorkOrderEditor() {
   async function makeInvoice(state = acting): Promise<void> {
     const current = workOrder.value
     if (!current) return
-    let invoiceId = ''
+    // The invoice is made from what is saved.
+    state.error.value = await saveTyped()
+    if (state.error.value !== null) return
+    const made = { id: '', warnings: [] as string[] }
     const done = await state.run(async () => {
-      invoiceId = (await invoiceWorkOrder(current.id)).invoice_id
+      const result = await invoiceWorkOrder(current.id)
+      made.id = result.invoice_id
+      made.warnings = result.warnings
     })
-    if (done) await router.push({ name: 'invoice', params: { id: invoiceId } })
+    if (done) await router.push({ name: 'invoice', params: { id: made.id }, state: { warnings: made.warnings } })
   }
 
   /** Takes over zones, design and nozzle settings from the plan again. */
@@ -912,15 +999,24 @@ export function useWorkOrderEditor() {
     if (done) saved.value = 'Materialen bijgewerkt uit de offerte.'
   }
 
+  /** Back to the overview after deleting: nothing typed on this work order can be saved any more. */
+  async function leaveDeleted(): Promise<void> {
+    markClean()
+    cancelHours()
+    cancelMaterial()
+    // Takes the parts with input of their own (nacalculatie, Meerwerk, mail) off the screen.
+    workOrder.value = null
+    await nextTick()
+    await router.push({ name: 'workorders' })
+  }
+
   /** Wipes the work order for good and goes back to the overview. */
   async function wipe(): Promise<void> {
     const current = workOrder.value
     if (!current) return
     const done = await acting.run(() => purgeWorkOrder(current.id))
     confirmWipe.value = false
-    if (!done) return
-    markClean()
-    await router.push({ name: 'workorders' })
+    if (done) await leaveDeleted()
   }
 
   async function remove(): Promise<void> {
@@ -939,24 +1035,15 @@ export function useWorkOrderEditor() {
     })
     if (!result.deleted) return
     confirmDelete.value = false
-    markClean()
-    await router.push({ name: 'workorders' })
+    await leaveDeleted()
   }
 
   const offlineText = computed(() => (offlineSince.value === null ? '' : new Date(offlineSince.value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })))
 
-  /** One line describing a waiting booking. */
-  function describe(booking: QueuedBooking): string {
-    if (booking.kind === 'hours') {
-      const time = booking.input.start_time && booking.input.end_time ? `${booking.input.start_time}-${booking.input.end_time}` : formatMinutes(booking.input.minutes ?? 0)
-      return `Uren ${workOrderDate(booking.input.work_date)} · ${time}`
-    }
-    return `Materiaal ${workOrderDate(booking.input.used_on)} · ${formatHundredths(booking.input.quantity_hundredths)} × ${booking.input.code || booking.input.description || ''}`
-  }
-
   /** A booking that was typed but not booked: every field that starts empty. */
   const bookingTyped = computed(() => editingHours.value !== null || editingMaterial.value !== null
     || [hoursForm.start, hoursForm.end, hoursForm.minutes, hoursForm.stepId, hoursForm.note, hoursForm.userId, materialForm.code, materialForm.description, materialForm.quantity, materialForm.price].some((text) => text !== ''))
+  useDirtyBlock('Uren en materiaalverbruik', () => bookingTyped.value).markClean()
 
   const isConflict = computed(() => saving.error.value !== null && saving.error.value.includes('gewijzigd'))
 
@@ -1090,9 +1177,12 @@ export function useWorkOrderEditor() {
     wipe,
     remove,
     offlineText,
-    describe,
+    describe: describeBooking,
     bookingTyped,
     isConflict,
+    reloadNotice,
+    reloads,
+    bookingNotice,
   }
 }
 

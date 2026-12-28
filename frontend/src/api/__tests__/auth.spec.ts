@@ -16,7 +16,7 @@ import {
   isPasswordConfirmed,
   login,
   logout,
-  regenerateRecoveryCodes,
+  renewRecoveryCodes,
   secretFromOtpauthUrl,
   updatePassword,
 } from '../auth'
@@ -69,7 +69,7 @@ describe('auth api', () => {
           'POST /api/auth/user/confirm-password': ok,
           'POST /api/auth/user/two-factor-authentication': ok,
           'POST /api/auth/user/confirmed-two-factor-authentication': ok,
-          'POST /api/auth/user/two-factor-recovery-codes': ok,
+          'POST /api/account/two-factor/recovery-codes': [200, { codes: ['aaaa-1111'] }],
           'PUT /api/auth/user/password': ok,
         },
         calls,
@@ -80,7 +80,7 @@ describe('auth api', () => {
     await confirmPassword('x', client)
     await enableTwoFactor(client)
     await confirmTwoFactor('123456', client)
-    await regenerateRecoveryCodes(client)
+    expect(await renewRecoveryCodes({ password: 'x', code: '123456' }, client)).toEqual(['aaaa-1111'])
     await updatePassword({ current_password: 'a', password: 'b', password_confirmation: 'b' }, client)
     expect(calls).toEqual([
       'POST /api/auth/two-factor-challenge',
@@ -88,7 +88,7 @@ describe('auth api', () => {
       'POST /api/auth/user/confirm-password',
       'POST /api/auth/user/two-factor-authentication',
       'POST /api/auth/user/confirmed-two-factor-authentication',
-      'POST /api/auth/user/two-factor-recovery-codes',
+      'POST /api/account/two-factor/recovery-codes',
       'PUT /api/auth/user/password',
     ])
   })

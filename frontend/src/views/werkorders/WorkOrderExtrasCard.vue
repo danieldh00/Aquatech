@@ -22,6 +22,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can } from '@/session'
 import { centsToInput, formatCents, inputToCents, numberToInput } from '@/utils/money'
 
@@ -33,7 +34,7 @@ import './workorders.css'
  * them to the office, and the decision of the administrator. An installer never sees an hourly rate or project amounts;
  * the server leaves those out. A changed quantity or price is saved when the field is left.
  */
-const props = defineProps<{ workOrder: WorkOrder; scan?: boolean }>()
+const props = defineProps<{ workOrder: WorkOrder; scan?: boolean; reloads?: number }>()
 const emit = defineEmits<{ changed: []; judge: [count: number] }>()
 
 const block = ref<WorkOrderExtras | null>(null)
@@ -44,6 +45,8 @@ const quantities = ref<Record<string, string>>({})
 const prices = ref<Record<string, string>>({})
 const ticked = ref<Set<string>>(new Set())
 const hours = ref({ quantity: '', description: '' })
+const typedHours = useDirtyBlock('Meerwerk', () => hours.value)
+typedHours.markClean()
 const inputError = ref<string | null>(null)
 
 const TONES: Record<WorkOrderExtra['status'], 'neutral' | 'warning' | 'success'> = { concept: 'neutral', verstuurd: 'warning', goedgekeurd: 'success', niet_doorberekend: 'neutral' }
@@ -101,8 +104,8 @@ watch(() => props.workOrder.id, () => {
   block.value = null
   void load()
 }, { immediate: true })
-// A final nacalculatie closes the block.
-watch(() => props.workOrder.costing_final, () => void load())
+// A final nacalculatie closes the block; "Opnieuw laden" shows what colleagues did.
+watch(() => [props.workOrder.costing_final, props.reloads], () => void load())
 
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -205,7 +208,7 @@ function open(line: WorkOrderExtra): boolean {
     part="meerwerk"
     title="Meerwerk"
     :summary="summary"
-    :changed="hours.quantity !== '' || hours.description !== ''"
+    :changed="typedHours.dirty.value"
     :error="(loading.error.value ?? inputError ?? working.error.value) !== null"
     right="werkorders.bewerken"
   >
