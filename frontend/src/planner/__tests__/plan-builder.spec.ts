@@ -176,7 +176,8 @@ describe('design around and inside areas (TAK-0526)', () => {
 describe('own articles (TAK-0526)', () => {
   it('reports every part as missing when no own article has a code the planner knows', () => {
     for (const catalog of [{ articles: {}, assortment: ['KOP-123'] }, { articles: {}, assortment: [], unknownCodes: 1 }]) {
-      const report = buildPlan(garden, { catalog }).report
+      const { report, state } = buildPlan(garden, { catalog })
+      expect((state?.sprinklers as unknown[] | undefined)?.length, 'the design is still made').toBeGreaterThan(0)
       expect(report?.totaalMateriaalExclBtw).toBe(0)
       expect(report?.aandachtspunten.join(' ')).toContain('Niet in het eigen assortiment')
     }

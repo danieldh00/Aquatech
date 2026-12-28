@@ -332,11 +332,13 @@ export function install(window) {
 
   /**
    * Sproeiertype bruikbaar: het kenmerkende artikel (kop) is er.
+   * With own articles of which the planner knows none, every type can be chosen: the design is still made and the parts
+   * list reports what is missing.
    * @param {string} type sproeiertype (spray, rotator, rotor, strip)
    * @returns {boolean} true als het type gekozen mag worden
    */
   Catalog.typeAvailable = (type) => {
-    if (!Catalog.assortment) return true;
+    if (!Catalog.assortment || !Catalog.assortment.size) return true;
     if (type === 'spray') return Catalog.available('SPR-VAN') || Catalog.nozzlesFor('spray').some((nozzle) => nozzle.code);
     if (type === 'rotator') return Object.values(Catalog.rotatorModels).some((model) => Catalog.available(model.code));
     if (type === 'rotor') return Catalog.available('TURB-10') || Catalog.available('TURB-10-PRO') || Catalog.bodiesFor('rotor').some((body) => body.code);

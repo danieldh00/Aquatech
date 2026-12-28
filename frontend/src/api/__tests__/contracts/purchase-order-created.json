@@ -21,6 +21,7 @@
     "tracking_mailed_at": null,
     "mail_sent_at": null,
     "mail_sent_to": "",
+    "mail_error": null,
     "notes": "",
     "document": null,
     "lines": [
