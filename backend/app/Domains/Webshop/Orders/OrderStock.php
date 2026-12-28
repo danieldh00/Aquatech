@@ -35,6 +35,26 @@ interface OrderStock
     public function reserveAvailable(WebOrder $order, array $lines): array;
 
     /**
+     * Gives an order that waits what is free of the articles it still needs, on top of what it holds; never takes anything
+     * away (Melding: TAK-0543). Runs under lock(), oldest order first.
+     *
+     * @param  array<string, int>  $open  article id => pieces still to ship, in the base unit
+     * @param  list<string>|null  $articleIds  only these articles; null = all, for an order that holds nothing any more
+     * @return bool whether the order holds more than before
+     */
+    public function topUp(WebOrder $order, array $open, ?array $articleIds): bool;
+
+    /**
+     * The orders that can be shipped in full and could not before these goods came in.
+     *
+     * @param  array<string, array<string, int>>  $open  order id => article id => pieces still to ship, in the base unit
+     * @param  list<string>  $served  the orders topUp() gave something
+     * @param  array<string, string>  $received  article id => received quantity, as decimal text
+     * @return list<string>
+     */
+    public function completedBy(array $open, array $served, array $received): array;
+
+    /**
      * Books off at once the quantities of an order made from a quote that are not whole units (2,5 m): such a line has
      * no article on the order, so nothing else would ever take it from stock (Melding: TAK-0331).
      * Runs inside the transaction of the order; never refuses for stock.

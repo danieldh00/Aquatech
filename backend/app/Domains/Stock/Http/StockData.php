@@ -48,6 +48,23 @@ final class StockData
     }
 
     /**
+     * One article with its stock and value at the end of an earlier day.
+     *
+     * @param  ArticleBrief  $article
+     * @param  array{value_cents: int, unknown: int}|null  $value
+     * @return array<string, mixed>
+     */
+    public static function then(array $article, int $onHand, ?array $value): array
+    {
+        return [
+            'article_id' => $article['id'], 'code' => $article['code'], 'name' => $article['name'], 'unit' => $article['unit'], 'archived' => $article['archived'],
+            'on_hand' => Quantity::format($onHand),
+            'value_cents' => $value['value_cents'] ?? 0,
+            'value_complete' => ($value['unknown'] ?? 0) === 0,
+        ];
+    }
+
+    /**
      * One movement; with the article code and name when given.
      *
      * @param  ArticleBrief|null  $article

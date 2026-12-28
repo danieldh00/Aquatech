@@ -70,6 +70,74 @@ final class StockOrderStock implements OrderStock
         return $short;
     }
 
+    public function topUp(WebOrder $order, array $open, ?array $articleIds): bool
+    {
+        $wanted = array_diff_key($open, array_flip($this->ledger->untracked(array_keys($open))));
+        $composed = $this->compositions->stockPartsOf(array_keys($wanted));
+        $wanted = $articleIds === null ? $wanted : array_diff_key(array_intersect_key($wanted, array_flip($articleIds)), $composed);
+        if ($wanted === []) {
+            return false;
+        }
+        $held = $this->reservations->totalsFor(Reservations::WEB_ORDER, $order->id, array_keys($wanted));
+        $free = $this->stock->free(array_keys($wanted));
+        $more = [];
+        foreach (array_diff_key($wanted, $composed) as $articleId => $pieces) {
+            $given = min($pieces - intdiv($held[$articleId] ?? 0, Quantity::SCALE), intdiv(max(0, $free[$articleId] ?? 0), Quantity::SCALE));
+            if ($given > 0) {
+                $more[$articleId] = $given * Quantity::SCALE;
+            }
+        }
+        if ($more === []) {
+            return false;
+        }
+        // An order that holds nothing any more asks for its composed products again, in full (as in reserveAvailable).
+        foreach (array_intersect_key($wanted, $composed) as $articleId => $pieces) {
+            $more[$articleId] = $pieces * Quantity::SCALE - ($held[$articleId] ?? 0);
+        }
+        $this->reservations->add(Reservations::WEB_ORDER, $order->id, $more);
+
+        return true;
+    }
+
+    public function completedBy(array $open, array $served, array $received): array
+    {
+        $articleIds = array_values(array_unique(array_merge(...array_values(array_map(array_keys(...), $open)))));
+        $untracked = array_flip($this->ledger->untracked($articleIds));
+        $parts = $this->compositions->stockPartsOf($articleIds);
+        $free = $this->stock->free(array_values(array_unique([...$articleIds, ...array_column(array_merge(...array_values($parts)), 'article_id')])));
+        $held = $this->reservations->perOwner(Reservations::WEB_ORDER, array_keys($open));
+        $completed = [];
+        foreach ($open as $orderId => $articles) {
+            $new = in_array($orderId, $served, true);
+            foreach (array_diff_key($articles, $untracked) as $articleId => $pieces) {
+                $missing = $pieces * Quantity::SCALE - ($held[$orderId][$articleId] ?? 0);
+                if (! isset($parts[$articleId])) {
+                    if ($missing > max(0, $free[$articleId] ?? 0)) {
+                        continue 2;
+                    }
+
+                    continue;
+                }
+                if ($missing > 0) {
+                    continue 2;
+                }
+                foreach ($parts[$articleId] as $part) {
+                    $left = $free[$part['article_id']] ?? 0;
+                    if ($left < 0) {
+                        // Somebody comes short on this part; who that is, is not known here, so nothing is promised.
+                        continue 3;
+                    }
+                    $new = $new || $left < Quantity::parse($received[$part['article_id']] ?? '0');
+                }
+            }
+            if ($new) {
+                $completed[] = $orderId;
+            }
+        }
+
+        return $completed;
+    }
+
     public function issueFractions(WebOrder $order, array $lines): void
     {
         $wanted = $this->perArticle(array_map(static fn (array $line): array => [$line['article_id'], $line['hundredths']], $lines));

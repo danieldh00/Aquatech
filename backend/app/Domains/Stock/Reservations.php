@@ -35,6 +35,21 @@ final class Reservations
     }
 
     /**
+     * Adds to what an owner reserves. A reservation that exists keeps its place in the line (ComponentDemand).
+     *
+     * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn
+     * @param  array<string, int>  $quantities  article id => ten-thousandths
+     */
+    public function add(string $ownerColumn, string $ownerId, array $quantities): void
+    {
+        foreach (array_filter($quantities, static fn (int $quantity): bool => $quantity > 0) as $articleId => $quantity) {
+            $reservation = StockReservation::query()->firstOrNew(['article_id' => $articleId, $ownerColumn => $ownerId]);
+            $reservation->quantity = Quantity::forDatabase($quantity + ($reservation->exists ? Quantity::parse($reservation->quantity) : 0));
+            $reservation->save();
+        }
+    }
+
+    /**
      * Releases everything an owner reserves.
      *
      * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn

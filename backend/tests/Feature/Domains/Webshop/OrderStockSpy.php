@@ -36,6 +36,16 @@ final class OrderStockSpy implements OrderStock
         return [];
     }
 
+    public function topUp(WebOrder $order, array $open, ?array $articleIds): bool
+    {
+        return false;
+    }
+
+    public function completedBy(array $open, array $served, array $received): array
+    {
+        return [];
+    }
+
     public function issueFractions(WebOrder $order, array $lines): void {}
 
     public function returnFractions(WebOrder $order): void {}
