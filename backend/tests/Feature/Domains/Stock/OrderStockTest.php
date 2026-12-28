@@ -6,14 +6,13 @@ use App\Domains\Articles\Article;
 use App\Domains\Stock\StockOrderStock;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\OrderRefused;
-use App\Domains\Webshop\Orders\PaymentGateway;
-use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\FakePayments;
 use Tests\Support\OrderRows;
 use Tests\TestCase;
 
@@ -29,23 +28,7 @@ final class OrderStockTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->app->instance(PaymentGateway::class, new class implements PaymentGateway
-        {
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                throw new \LogicException('No payment is started in these tests.');
-            }
-
-            public function fetch(string $providerId): ?ProviderPayment
-            {
-                return null;
-            }
-        });
+        FakePayments::use();
     }
 
     /**

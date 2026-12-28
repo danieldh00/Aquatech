@@ -77,7 +77,7 @@ describe('VrachtView', () => {
     expect(wrapper.text()).toContain('3% (standaardpercentage)')
     await wrapper.findAll('form')[1]?.trigger('submit')
     await flushPromises()
-    expect(calls).toContain('POST /api/stock/freight/invoices')
+    expect(calls.sent('POST /api/stock/freight/invoices')).toEqual({ amount_cents: 9000, carrier: '', invoice_date: '', invoice_number: 'VF-1', layer_ids: [layerId], note: '' })
     expect(wrapper.text()).toContain('Vrachtfactuur VF-1 geboekt.')
   })
 

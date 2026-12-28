@@ -72,6 +72,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * @property CarbonImmutable|null $updated_at
  * @property array<int, int>|null $deposit_deduction the quote deposit that comes off this prepaid order: cents incl. VAT per VAT rate
  * @property CarbonImmutable|null $archived_at
+ * @property string|null $mail_error why the last confirmation mail never left
  */
 final class WebOrder extends Model
 {
@@ -197,7 +198,8 @@ final class WebOrder extends Model
 
     /**
      * A sales order (entered by hand or from a quote) that is paid up front because the customer may not order on account
-     * (Melding: TAK-0371). It waits for its payment: it never lapses by itself and gets no reminder, unlike an online order.
+     * (Melding: TAK-0371). It waits for its payment: unlike an online order it never lapses by itself, and its one reminder
+     * comes after days instead of an hour (OrderPaymentReminders).
      */
     public function isPrepaidSale(): bool
     {

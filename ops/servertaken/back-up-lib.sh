@@ -91,6 +91,15 @@ check_mac() { # <file>
   [ "$(mac_of "$1")" = "$(tr -d '[:space:]' <"$mac_file" | head -c 64)" ]
 }
 
+# The first 12 characters of the SHA-256 of a key, to compare the copy in the vault with the one in use without showing it
+# (Melding: TAK-0539). The master key is hashed byte for byte (mac_of), the app key without white space, as the app does
+# (KeyProof::fingerprint). Empty when the file is missing or empty.
+key_fingerprint() { [ ! -s "${1:-$KEY_FILE}" ] || sha256sum "${1:-$KEY_FILE}" | cut -c1-12; }
+app_key_fingerprint() { # [file]
+  local file="${1:-$STACK_DIR/secrets/app_key}"
+  [ ! -s "$file" ] || tr -d '[:space:]' <"$file" | sha256sum | cut -c1-12
+}
+
 prod_psql() { docker exec -i "$PROD_DB_CONTAINER" psql -U postgres -d "$PROD_DB_NAME" -X -q -A -t -v ON_ERROR_STOP=1 "$@"; }
 pg_image() { docker inspect -f '{{.Config.Image}}' "$PROD_DB_CONTAINER" 2>/dev/null || echo postgres:17; }
 prod_healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$PROD_DB_CONTAINER" 2>/dev/null || true)" = healthy ]; }
@@ -720,4 +729,36 @@ write_wal_status() { # [error message]
   done
   newest_base="$(find "$BASE_OUT_DIR" -maxdepth 1 -type f -name 'base-*.tar.enc' -printf '%f\n' 2>/dev/null | sort | tail -n1)"
   write_status wal.json "{\"archive_mode\":\"$(prod_psql -c 'SHOW archive_mode' 2>/dev/null | head -n1 | tr -cd 'a-z')\",\"archived_count\":$archived_count,\"failed_count\":$failed_count,\"last_archived_at\":\"$last_archived\",\"last_failed_at\":\"$last_failed\",\"spool_files\":${spool:-0},\"spool_oldest_minutes\":$spool_age,\"newest_shipped_at\":\"$( (( newest_epoch > 0 )) && date -u -d "@$newest_epoch" +%Y-%m-%dT%H:%M:%SZ)\",\"newest_base\":\"$newest_base\",\"not_on_drive\":$pending,\"not_on_drive_oldest_minutes\":$pending_age,\"error\":\"$(json_text "${1:-}")\",\"checked_at\":\"$(now_utc)\"}"
+}
+
+# ---------- replaying WAL onto a base backup ----------
+# Shared by the emergency restore (0009 --noodherstel-wal) and the weekly restore test at home (0022), so the test proves
+# the code of the emergency (Melding: TAK-0539).
+
+# Lines for postgresql.auto.conf: every WAL file comes from /wal, to the end, then promote; no archiving in the copy.
+WAL_REPLAY_SETTINGS="restore_command = 'cp /wal/%f %p'
+recovery_target_action = 'promote'
+archive_mode = off
+summarize_wal = off"
+
+# Waits until PostgreSQL in <container> has replayed everything and accepts writes. 1 = it stopped or took too long; then
+# REPLAY_ERROR holds its last error line.
+wait_wal_replay() { # <container> <seconds>
+  local deadline=$(( $(date +%s) + $2 )) recovering
+  REPLAY_ERROR=""
+  while (( $(date +%s) <= deadline )); do
+    recovering="$(docker exec "$1" psql -U postgres -X -A -t -c 'SELECT pg_is_in_recovery()' 2>/dev/null | head -n1)"
+    [ "$recovering" != f ] || return 0
+    docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null | grep -q true || break
+    sleep "${READY_POLL_SEC:-2}"
+  done
+  # shellcheck disable=SC2034
+  REPLAY_ERROR="$(docker logs "$1" 2>&1 | grep -E 'FATAL|PANIC|ERROR' | tail -n1 | tr -cd '[:print:]' | head -c 200)"
+  return 1
+}
+
+# Whether PostgreSQL in <container> really replayed this WAL file. `grep -c` reads the log to the end; `grep -q` stops at
+# the first hit, docker then gets SIGPIPE and pipefail turns a good restore into a failure.
+wal_replayed() { # <container> <segment>
+  docker logs "$1" 2>&1 | grep -c "restored log file \"$2\"" >/dev/null
 }

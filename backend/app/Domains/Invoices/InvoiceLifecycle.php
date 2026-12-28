@@ -366,6 +366,33 @@ final class InvoiceLifecycle
         return $this->book->fresh($invoice->id);
     }
 
+    /**
+     * Notes on an open invoice that say when the customer may be reminded (Melding: TAK-0540).
+     *
+     * @param  array{handed_over_at?: CarbonImmutable|null, no_reminder_until?: CarbonImmutable|null}  $changes
+     *
+     * @throws InvoiceRefused
+     */
+    public function followUp(Invoice $invoice, array $changes, ?User $actor): Invoice
+    {
+        if ($invoice->isDraft()) {
+            throw InvoiceRefused::text('draft_first');
+        }
+        if ($invoice->status !== Invoice::FINAL || $invoice->isCredit()) {
+            throw InvoiceRefused::text('nothing_to_remind');
+        }
+        $invoice->forceFill($changes);
+        if ($invoice->isDirty()) {
+            $invoice->save();
+            $this->audit->record('factuur_opvolging', $actor?->id, [
+                'invoice' => $invoice->id, 'number' => (string) $invoice->number,
+                'on_paper' => $invoice->handed_over_at !== null, 'no_reminder_until' => $invoice->no_reminder_until?->toDateString(),
+            ]);
+        }
+
+        return $this->book->fresh($invoice->id);
+    }
+
     /** What the final credit notes of an invoice add up to, as a positive amount. */
     public function creditedSoFar(string $originalId, ?string $exceptId = null): int
     {

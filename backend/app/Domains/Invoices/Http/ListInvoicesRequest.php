@@ -8,7 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Filters of the invoice list: search (number, customer, reference), status (also "open" and "te_laat"), kind,
+ * Filters of the invoice list: search (number, customer, reference), status (also "open", "te_laat" and "niet_verstuurd"), kind,
  * period, customer or debtor, the sort and the page.
  */
 final class ListInvoicesRequest extends FormRequest
@@ -26,7 +26,7 @@ final class ListInvoicesRequest extends FormRequest
     {
         return [
             'q' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in([...array_keys(Invoice::STATUSES), 'open', 'te_laat'])],
+            'status' => ['nullable', Rule::in([...array_keys(Invoice::STATUSES), 'open', 'te_laat', 'niet_verstuurd'])],
             'kind' => ['nullable', Rule::in(array_keys(Invoice::KINDS))],
             'sales_kind' => ['nullable', Rule::in(array_keys(Quote::KINDS))],
             'from' => ['nullable', 'date_format:Y-m-d'],

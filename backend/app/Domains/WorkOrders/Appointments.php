@@ -174,7 +174,7 @@ final class Appointments
 
     public function markSent(WorkOrder $workOrder, string $to): void
     {
-        $workOrder->forceFill(['sent_at' => CarbonImmutable::now(), 'sent_to' => mb_substr($to, 0, 400)])->save();
+        $workOrder->forceFill(['sent_at' => CarbonImmutable::now(), 'sent_to' => mb_substr($to, 0, 400), 'mail_error' => null])->save();
     }
 
     /**

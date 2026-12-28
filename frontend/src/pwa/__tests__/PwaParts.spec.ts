@@ -142,7 +142,7 @@ describe('PwaInvoicesView', () => {
     const row = {
       id: orderId, number: 'F2026-0101', status: 'definitief', status_label: 'Definitief', kind: 'factuur', kind_label: 'Factuur', credit_of_id: null, customer_id: null, debtor_id: null,
       source: '', invoice_date: '2026-11-01', due_date: '2026-11-15', customer_name: 'Jansen', reference: null, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, overdue: true,
-      paid_at: null, credited_at: null, sent_at: null, exported_at: null, created_at: null, send_error: null, reminder: null, visma: null,
+      paid_at: null, credited_at: null, sent_at: null, handed_over_at: null, open_cents: 12100, exported_at: null, created_at: null, send_error: null, reminder: null, visma: null,
     }
     const stats = { open_cents: 12100, open_count: 1, overdue_cents: 12100, overdue_count: 1, month_excl_cents: 0, draft_count: 0 }
     const page = { data: [row], total: 1, page: 1, per_page: 300, open_cents: 12100, stats }
@@ -162,7 +162,7 @@ describe('PwaInvoiceView', () => {
     const invoice = {
       id: orderId, number: 'F2026-0101', status: 'definitief', status_label: 'Definitief', kind: 'factuur', kind_label: 'Factuur', credit_of_id: null, customer_id: null, debtor_id: null,
       source: '', invoice_date: '2026-11-01', due_date: '2026-11-15', customer_name: 'Jansen', reference: null, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, overdue: false,
-      paid_at: null, credited_at: null, sent_at: null, exported_at: null, created_at: null, payment_days: 14, language: 'nl', customer: {}, intro: null, notes: null, prices_incl: false,
+      paid_at: null, credited_at: null, sent_at: null, handed_over_at: null, no_reminder_until: null, exported_at: null, created_at: null, payment_days: 14, language: 'nl', customer: {}, intro: null, notes: null, prices_incl: false,
       vat_reverse_charge: false, discount_type: null, discount_bp: 0, discount_cents: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, vat: [], paid_via: null,
       sent_to: null, send_error: null, credit_of_number: null, credits: [],
       lines: [{ id: noteId, article_id: null, code: null, description: 'Sproeier', quantity: '2', unit: 'st', unit_price_cents: 5000, amount_cents: 10000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false }],

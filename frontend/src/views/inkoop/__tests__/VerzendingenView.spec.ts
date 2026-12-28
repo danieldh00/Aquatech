@@ -151,9 +151,11 @@ describe('Zendingen', () => {
     expect(wrapper.text()).toContain('Nog geen transportopdrachten.')
     const select = wrapper.findAll('select').find((element) => element.find(`option[value="${carrierId}"]`).exists())
     await select?.setValue(carrierId)
+    const amount = wrapper.findAll('label').filter((label) => label.text().startsWith('Prijs excl. btw')).pop()
+    await wrapper.get(`[id="${amount?.attributes('for') ?? ''}"]`).setValue('450,00')
     await wrapper.findAll('button').find((button) => button.text() === 'Transportopdracht maken')?.trigger('click')
     await flushPromises()
-    expect(calls).toContain(`POST /api/purchasing/shipments/${shipmentId}/transport-orders`)
+    expect(calls.sent(`POST /api/purchasing/shipments/${shipmentId}/transport-orders`)).toMatchObject({ supplier_id: carrierId, amount_cents: 45000 })
     expect(wrapper.text()).toContain('TO2026-0001')
     expect(wrapper.text()).toContain(`Totaal vracht: ${formatCents(45000)}`)
   })
@@ -185,7 +187,7 @@ describe('Zendingen', () => {
 
     await wrapper.find('input[type="checkbox"]').setValue(true)
     await flushPromises()
-    expect(calls).toContain(`PUT /api/purchasing/shipment-documents/${documentId}`)
+    expect(calls.sent(`PUT /api/purchasing/shipment-documents/${documentId}`)).toEqual({ with_transport_order: true })
 
     await wrapper.findAll('button').find((button) => button.text() === 'Mailtekst aanpassen')?.trigger('click')
     await flushPromises()
@@ -194,7 +196,7 @@ describe('Zendingen', () => {
     await text?.setValue('Beste Kees, graag vrijdag laden.')
     await wrapper.findAll('button').find((button) => button.text() === 'Versturen')?.trigger('click')
     await flushPromises()
-    expect(calls).toContain(`POST /api/purchasing/transport-orders/${transportOrder.id}/send`)
+    expect(calls.sent(`POST /api/purchasing/transport-orders/${transportOrder.id}/send`)).toEqual({ to: 'planning@westland.test', subject: 'Transportopdracht TO2026-0001', text: 'Beste Kees, graag vrijdag laden.', resend: false })
   })
 
   it('reads a weight of "24.000" as twenty-four thousand kilos', async () => {

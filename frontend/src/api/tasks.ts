@@ -7,7 +7,15 @@ import { api, type ApiClient } from './http'
 
 /** Open tasks of the signed-in user (`/api/tasks`): the dashboard block and the bell show the same list. */
 
-const itemSchema = z.object({ label: z.string(), meta: z.string(), route: z.string() })
+const itemSchema = z.object({
+  label: z.string(),
+  meta: z.string(),
+  route: z.string(),
+  /** Only on an undelivered mail: what resendMail sends again (`factuur/<id>`). */
+  resend: z.optional(z.string()),
+  /** The address that mail goes to; empty when the server picks it (the supplier). */
+  to: z.optional(z.string()),
+})
 const taskSchema = z.object({
   key: z.string(),
   title: z.string(),
@@ -20,6 +28,11 @@ export type OpenTask = z.infer<typeof taskSchema>
 
 export async function fetchTasks(client: ApiClient = api): Promise<OpenTask[]> {
   return (await client.request('/api/tasks', { schema: z.object({ tasks: z.array(taskSchema) }) })).tasks
+}
+
+/** Sends an undelivered mail again to the same address, with the standard text (Melding: TAK-0540). */
+export function resendMail(document: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/tasks/mail/${document}`, { method: 'POST' })
 }
 
 /** Shared state: one request feeds the bell and the block. */

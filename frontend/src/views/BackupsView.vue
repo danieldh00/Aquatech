@@ -20,6 +20,7 @@ import BackupRestoreCard from '@/components/backups/BackupRestoreCard.vue'
 import BackupScheduleCard from '@/components/backups/BackupScheduleCard.vue'
 import DriveSection from '@/components/backups/DriveSection.vue'
 import RecordRestoreCard from '@/components/backups/RecordRestoreCard.vue'
+import RestoreLossCard from '@/components/backups/RestoreLossCard.vue'
 import PullTokenCard from '@/components/backups/PullTokenCard.vue'
 import RestoreTestCard from '@/components/backups/RestoreTestCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -422,6 +423,21 @@ function fileNotes(run: CheckRun): string[] {
             Nog geen meting. Een beheerder van de server zet de dagelijkse meting aan met servertaak 0008 (--installeren).
           </p>
         </UiCard>
+
+        <UiCard
+          v-if="host?.keys"
+          title="Sleutels voor herstel"
+        >
+          <p class="muted">
+            Zonder deze twee sleutels is een back-up onbruikbaar. Vergelijk de vingerafdruk met die in de wachtwoordkluis.
+          </p>
+          <dl class="keys">
+            <dt>Hoofdsleutel (opent de back-up)</dt>
+            <dd>{{ host.keys.master || 'Nog niet gemeld door de server' }}</dd>
+            <dt>App-sleutel (opent opgeslagen instellingen)</dt>
+            <dd>{{ host.keys.app || 'Ontbreekt' }}</dd>
+          </dl>
+        </UiCard>
       </div>
 
       <UiEditArea v-if="host !== null" right="systeem.bewerken" note>
@@ -466,6 +482,7 @@ function fileNotes(run: CheckRun): string[] {
         v-show="tab === 'terugzetten'"
         class="tab-panel"
       >
+      <RestoreLossCard :restore="host?.restore ?? null" />
       <UiEditArea right="beheer" note>
       <BackupRestoreCard
         @changed="reload"
@@ -648,6 +665,19 @@ function fileNotes(run: CheckRun): string[] {
   min-height: 24px;
   cursor: pointer;
   color: var(--color-accent);
+  font-weight: 600;
+}
+
+.keys {
+  margin: 0;
+}
+
+.keys dt {
+  color: var(--color-text-muted);
+}
+
+.keys dd {
+  margin: 0 0 8px;
   font-weight: 600;
 }
 

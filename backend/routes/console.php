@@ -71,6 +71,9 @@ Schedule::call(fn () => app(ExpiredCacheFiles::class)->prune())
 Schedule::call(fn () => app(ExpiredCacheRows::class)->prune())
     ->hourly()->name('cacheregels-opruimen')->withoutOverlapping(30);
 
+// The known value the restore test opens with the app key from the vault (Melding: TAK-0539): before the nightly dump.
+Schedule::command('back-ups:sleutelproef')->dailyAt('01:15')->timezone('Europe/Amsterdam')->withoutOverlapping(10);
+
 // Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
 Schedule::call(fn () => app(ShopSessions::class)->prune())
     ->name('webshop:sessies-opruimen')

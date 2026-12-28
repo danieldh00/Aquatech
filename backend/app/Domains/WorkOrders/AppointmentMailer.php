@@ -99,6 +99,7 @@ final class AppointmentMailer
             $pending->queue((new AppointmentMail(
                 mb_substr($subject ?? $draft['subject'], 0, 300), mb_substr($text ?? $draft['text'], 0, 5000),
                 self::TEXTS[$this->language($shared)]['button'], $url, $this->profile->get($kind)['email'],
+                $shared->id, $shared->sent_at?->getTimestamp(), $shared->sent_at === null ? null : $shared->sent_to,
             ))->forKind($kind));
         } catch (Throwable $exception) {
             if (! $hadLink) {

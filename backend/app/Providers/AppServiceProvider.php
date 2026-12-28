@@ -14,6 +14,7 @@ use App\Domains\Mail\MailAccount;
 use App\Domains\Mail\MailerSwitch;
 use App\Domains\Planner\Drawing\GuestDrawingData;
 use App\Domains\Planner\PlanPersonData;
+use App\Domains\PriceAgreements\PriceAgreementPersonData;
 use App\Domains\Quotes\QuotePersonData;
 use App\Domains\ServiceRequests\ServiceRequestPersonData;
 use App\Domains\Webshop\GuestOrderData;
@@ -59,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
         // Every domain that holds personal data of a customer joins the access export and erasure (AVG, Melding: TAK-0188).
         $this->app->tag([
             QuotePersonData::class, WorkOrderPersonData::class, ServiceRequestPersonData::class, PlanPersonData::class,
-            WebshopPersonData::class, InvoicePersonData::class, CustomerNotePersonData::class,
+            WebshopPersonData::class, InvoicePersonData::class, CustomerNotePersonData::class, PriceAgreementPersonData::class,
         ], PersonDataSource::TAG);
         // Guests without a customer card are found by e-mail address (Melding: TAK-0334).
         // In this order: invoices are also found through their work order and work orders through their order, by the e-mail

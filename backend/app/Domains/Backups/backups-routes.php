@@ -7,6 +7,7 @@ use App\Domains\Backups\Http\DriveCallbackController;
 use App\Domains\Backups\Http\ExportRestoreTestController;
 use App\Domains\Backups\Http\RecordRestoreController;
 use App\Domains\Backups\Http\RequireSingleOrganisation;
+use App\Domains\Backups\Http\RestoreLossController;
 use App\Domains\Backups\Http\RunCheckController;
 use App\Domains\Backups\Http\ShowBackupsController;
 use App\Domains\Backups\Http\ShowDriveController;
@@ -55,6 +56,8 @@ Route::middleware(['auth:sanctum', 'throttle:10,1,backups-drive', 'right:systeem
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:systeem'])->prefix('admin/backups')->group(function (): void {
     Route::put('/schedule', [BackupRestoreController::class, 'schedule'])->middleware(RequireSingleOrganisation::class)->name('backups.schedule');
     Route::get('/restore/sources', [BackupRestoreController::class, 'sources'])->middleware('right:beheer')->name('backups.restore.sources');
+    Route::get('/restore/loss', [RestoreLossController::class, 'show'])->middleware('right:beheer')->name('backups.restore.loss');
+    Route::get('/restore/loss/export', [RestoreLossController::class, 'export'])->middleware('right:beheer')->name('backups.restore.loss.export');
     Route::get('/records', [RecordRestoreController::class, 'show'])->middleware('right:beheer')->name('backups.records.show');
     Route::get('/records/{kind}', [RecordRestoreController::class, 'search'])->middleware('right:beheer')->name('backups.records.search');
     Route::get('/records/{kind}/{id}', [RecordRestoreController::class, 'compare'])->middleware('right:beheer')->name('backups.records.compare');

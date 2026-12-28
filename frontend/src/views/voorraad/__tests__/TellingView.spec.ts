@@ -99,8 +99,21 @@ describe('TellingView', () => {
     await form.get('input').setValue('11')
     await form.trigger('submit')
     await flushPromises()
-    expect(calls).toContain(post)
+    expect(calls.sent(post)).toEqual({ quantity: '11', client_id: expect.any(String) as string })
     expect(wrapper.text()).toContain('KBI.20.12: 11 geteld.')
+  })
+
+  it.each([['', null], ['ongewijzigd', 'ongewijzigd'], ['nul', 'nul']])('closes with the choice "%s" for lines nobody counted (TAK-0547)', async (choice, open) => {
+    const post = `POST /api/stock-counts/${countId}/close`
+    const { wrapper, calls } = await mountWith({ [post]: [409, { message: 'Niet gesloten.' }] })
+    await button(wrapper, 'Afsluiten').trigger('click')
+    await flushPromises()
+    const form = wrapper.get('#close-count-form')
+    if (choice !== '') await form.get('select').setValue(choice)
+    await form.get('input[type="password"]').setValue('geheim')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(calls.sent(post)).toEqual({ open, accept_recounts: false, password: 'geheim' })
   })
 
   it('shows what "Tellen als 0" writes off before closing, from fresh figures', async () => {

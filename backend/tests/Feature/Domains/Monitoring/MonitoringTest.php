@@ -15,6 +15,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -164,7 +165,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(18, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
+        $this->assertSame(20, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -184,8 +185,8 @@ final class MonitoringTest extends TestCase
             ->assertJsonPath('open_incidents.0.key', 'wachtrij')
             ->assertJsonPath('checks.0.key', 'database')
             ->assertJsonPath('checks.0.status', 'ok')
-            ->assertJsonPath('checks.8.key', 'wachtrij')
-            ->assertJsonPath('checks.8.status', 'open')
+            ->assertJsonPath('checks.9.key', 'wachtrij')
+            ->assertJsonPath('checks.9.status', 'open')
             ->assertJsonMissingPath('open_incidents.0.tenant_id');
 
         $this->getJson('/api/admin/monitoring/incidents?state=open')->assertOk()->assertJsonCount(1, 'incidents')->assertJsonPath('next', null);
@@ -226,7 +227,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 18);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 20);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)
@@ -383,6 +384,21 @@ final class MonitoringTest extends TestCase
         return $status;
     }
 
+    public function test_server_files_older_than_the_app_give_a_warning_with_the_fixed_command(): void
+    {
+        $status = $this->statusDirectory();
+        file_put_contents($status.'/status.json', '{"current":"aaaaaaa","opsBehind":true}');
+        $incident = $this->incident('serverbestanden');
+        $this->assertSame('waarschuwing', $incident?->severity);
+        $this->assertStringContainsString('aquatech-servertaken bijwerken', $incident->message);
+
+        // Up to date, or a server that cannot tell: no warning.
+        foreach (['false', 'null'] as $behind) {
+            file_put_contents($status.'/status.json', '{"current":"aaaaaaa","opsBehind":'.$behind.'}');
+            $this->assertNull($this->incident('serverbestanden'), $behind);
+        }
+    }
+
     public function test_a_container_restart_since_the_previous_round_is_reported_and_out_of_memory_is_an_error(): void
     {
         // Melding: TAK-0311 (audit T-09): the host writes restart counts into status.json; the app cannot see Docker.
@@ -490,6 +506,28 @@ final class MonitoringTest extends TestCase
         DB::table('jobs')->whereNotNull('reserved_at')->update(['reserved_at' => CarbonImmutable::now()->subMinutes(70)->getTimestamp()]);
         $monitor->runRound(force: true);
         $this->assertSame(1, MonitorIncident::query()->where('check_key', 'wachtrij')->where('state', 'open')->count());
+    }
+
+    public function test_the_size_of_the_database_is_shown_and_a_large_table_that_grew_by_half_is_a_warning(): void
+    {
+        $this->assertNull($this->incident('database-grootte'));
+        $sizes = Cache::get('monitoring:table-sizes');
+        $this->assertIsArray($sizes);
+        $message = data_get(collect(app(Monitor::class)->checkStates())->firstWhere('key', 'database-grootte'), 'message');
+        $this->assertIsString($message);
+        $this->assertStringContainsString('Grootste tabellen: ', $message);
+
+        // A real table of about 64 MB is too slow for a test: a stored wide column fills it in one statement.
+        DB::statement('CREATE TABLE proefgroei (inhoud text)');
+        DB::statement('ALTER TABLE proefgroei ALTER COLUMN inhoud SET STORAGE EXTERNAL');
+        DB::statement("INSERT INTO proefgroei SELECT repeat('x', 1000000) FROM generate_series(1, 56)");
+        Cache::forever('monitoring:table-sizes', ['at' => now()->subDays(10)->toIso8601String(), 'tables' => ['proefgroei' => 30 * 1024 * 1024]]);
+        $incident = $this->incident('database-grootte');
+        $this->assertSame('waarschuwing', $incident?->severity);
+        $this->assertStringContainsString('proefgroei van 30 MB naar', (string) $incident->message);
+
+        Cache::forever('monitoring:table-sizes', ['at' => now()->subDays(10)->toIso8601String(), 'tables' => ['proefgroei' => 50 * 1024 * 1024]]);
+        $this->assertNull($this->incident('database-grootte'));
     }
 
     /** A job that has waited 30 minutes: the queue worker is not running. */

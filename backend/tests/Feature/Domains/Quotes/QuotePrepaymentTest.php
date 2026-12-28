@@ -9,20 +9,18 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
 use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\OrderRefused;
-use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\PrepaymentInstructions;
-use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPayment;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use App\Models\User;
-use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\Support\FakePayments;
 use Tests\Support\FakesPdok;
 use Tests\Support\OrderRows;
 use Tests\TestCase;
@@ -38,10 +36,7 @@ final class QuotePrepaymentTest extends TestCase
     use RefreshDatabase;
     use WebshopTestHelpers;
 
-    private string $providerStatus = 'open';
-
-    /** What happens to the order while the provider is asked. */
-    private ?Closure $whileAsked = null;
+    private FakePayments $payments;
 
     protected function setUp(): void
     {
@@ -52,43 +47,9 @@ final class QuotePrepaymentTest extends TestCase
         foreach (['shopPublicUrl' => 'https://shop.example.test', 'mailGraphTenantId' => 'tuin.example', 'mailGraphClientId' => '0193a1c2-7d4e-7f00-8a00-00000000c009', 'mailSender' => 'winkel@example.nl', 'mailGraphSecret' => 'geheim-van-graph'] as $key => $value) {
             $settings->set($key, $value);
         }
-        $test = $this;
-        $this->app->instance(PaymentGateway::class, new class($test) implements PaymentGateway
-        {
-            private int $made = 0;
-
-            public function __construct(private readonly QuotePrepaymentTest $test) {}
-
-            public function available(): bool
-            {
-                return true;
-            }
-
-            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
-            {
-                $this->made++;
-
-                return new ProviderPayment('tr_'.$this->made, 'open', $order->total_incl_cents, 'https://pay.example.test/'.$this->made, $order->id);
-            }
-
-            public function fetch(string $providerId): ProviderPayment
-            {
-                $payment = WebOrderPayment::query()->where('provider_id', $providerId)->sole();
-
-                return new ProviderPayment($providerId, $this->test->providerStatus(), $payment->amount_cents, null, $payment->web_order_id);
-            }
-        });
+        $this->payments = FakePayments::use();
         $this->actingAs(User::factory()->admin()->create());
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'werkorder-automatisch' => false]);
-    }
-
-    public function providerStatus(): string
-    {
-        if ($this->whileAsked !== null) {
-            ($this->whileAsked)();
-        }
-
-        return $this->providerStatus;
     }
 
     public function test_quote_order_payment_and_invoice_of_a_private_customer_are_the_same_amount(): void
@@ -307,7 +268,7 @@ final class QuotePrepaymentTest extends TestCase
 
         // The deposit is credited while the customer is at the payment page: now the whole order is due.
         Invoice::query()->where('quote_id', $quote)->whereNotNull('deposit')->update(['credited_at' => now()]);
-        $this->providerStatus = 'paid';
+        $this->payments->status = 'paid';
         app(OrderPayments::class)->sync($order);
 
         $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
@@ -334,7 +295,7 @@ final class QuotePrepaymentTest extends TestCase
         app(Settings::class)->set('modules', ['webshop' => false, 'webshop-bestellen' => false]);
         $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 12100])->assertOk();
 
-        $this->providerStatus = 'paid';
+        $this->payments->status = 'paid';
         app(OrderPayments::class)->sync($order);
         $this->assertDatabaseHas('web_order_refunds', ['web_order_id' => $order->id, 'amount_cents' => 12100]);
         $this->assertDatabaseHas('audit_log', ['event' => 'webshop_payment_duplicate']);
@@ -345,7 +306,7 @@ final class QuotePrepaymentTest extends TestCase
     {
         $order = $this->order($this->accepted($this->lines(), null));
         app(OrderPayments::class)->start($order);
-        $this->whileAsked = static fn () => DB::table('web_orders')->where('id', $order->id)->update(['status' => WebOrder::WORK_ORDER]);
+        $this->payments->whileAsked = static fn () => DB::table('web_orders')->where('id', $order->id)->update(['status' => WebOrder::WORK_ORDER]);
 
         $this->postJson('/api/webshop/orders/'.$order->id.'/payment-received', ['due_cents' => 12100])->assertConflict()->assertJsonPath('code', 'not_registrable');
         $this->assertNotSame(WebOrder::PAY_PAID, $order->refresh()->pay_status);
@@ -477,7 +438,7 @@ final class QuotePrepaymentTest extends TestCase
     private function pay(WebOrder $order): void
     {
         app(OrderPayments::class)->start($order);
-        $this->providerStatus = 'paid';
+        $this->payments->status = 'paid';
         app(OrderPayments::class)->sync($order);
     }
 

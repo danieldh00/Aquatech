@@ -5,6 +5,7 @@ use App\Domains\Invoices\Http\CustomerProfileController;
 use App\Domains\Invoices\Http\DeleteInvoiceController;
 use App\Domains\Invoices\Http\ExportInvoicesController;
 use App\Domains\Invoices\Http\FinalizeInvoiceController;
+use App\Domains\Invoices\Http\InvoiceFollowUpController;
 use App\Domains\Invoices\Http\InvoiceMailDraftController;
 use App\Domains\Invoices\Http\InvoicePdfController;
 use App\Domains\Invoices\Http\ListInvoicesController;
@@ -41,6 +42,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:f
     Route::post('/{invoice}/finalize', FinalizeInvoiceController::class)->whereUuid('invoice')->name('invoices.finalize');
     Route::post('/{invoice}/credit', CreditInvoiceController::class)->whereUuid('invoice')->middleware('right:facturen.crediteren')->name('invoices.credit');
     Route::post('/{invoice}/paid', PaidInvoiceController::class)->whereUuid('invoice')->name('invoices.paid');
+    Route::put('/{invoice}/follow-up', InvoiceFollowUpController::class)->whereUuid('invoice')->name('invoices.follow-up');
     Route::get('/{invoice}/pdf', InvoicePdfController::class)->whereUuid('invoice')->name('invoices.pdf');
     Route::get('/{invoice}/mail', InvoiceMailDraftController::class)->whereUuid('invoice')->name('invoices.mail');
 });

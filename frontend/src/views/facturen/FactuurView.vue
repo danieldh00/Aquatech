@@ -17,6 +17,7 @@ import {
   invoiceDate,
   previewInvoice,
   saveFile,
+  saveFollowUp,
   sendInvoice,
   setInvoicePaid,
   today,
@@ -433,6 +434,16 @@ async function markPaid(paid: boolean, confirmed = false): Promise<void> {
   if (ok) notice.value = paid ? 'Gemarkeerd als betaald.' : 'Staat weer open.'
 }
 
+/** Given on paper, or no reminder before a date (Melding: TAK-0540). */
+async function followUp(changes: Parameters<typeof saveFollowUp>[1]): Promise<void> {
+  const current = invoice.value
+  if (current === null) return
+  const ok = await acting.run(async () => {
+    invoice.value = await saveFollowUp(current.id, changes)
+  })
+  if (ok) notice.value = 'Vastgelegd.'
+}
+
 // Mail
 const mailOpen = ref(false)
 const mail = reactive({ to: '', subject: '', text: '' })
@@ -726,6 +737,8 @@ async function send(): Promise<void> {
       v-else-if="invoice"
       v-model:paid-date="paidDate"
       :invoice="invoice"
+      :busy="acting.busy.value"
+      @follow-up="followUp"
     />
 
     <InvoiceTotalsCard

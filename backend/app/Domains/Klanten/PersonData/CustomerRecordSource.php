@@ -107,6 +107,7 @@ final class CustomerRecordSource implements PersonDataSource
             $account->forceFill([
                 'name' => self::ANONYMOUS_NAME,
                 // The address is the sign-in name and unique: an unreadable stand-in keeps the row valid.
+                'username' => null,
                 'email' => 'verwijderd-'.Str::lower(Str::random(12)).'@verwijderd.invalid',
                 'phone' => null,
                 'email_verified_at' => null,

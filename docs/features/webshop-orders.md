@@ -19,6 +19,7 @@ Order totals (`ManualOrders::totals`, used by `OrderPlacer`, manual orders and `
 - The confirmation mail and PDF show the VAT per rate, the same split as the invoice.
 - A paid order whose whole payment was paid back can be cancelled, leaves the pick list and is credited for what was not credited yet. While the refund is still on its way at Mollie the screen says so and cancelling waits (Melding: TAK-0529).
 - An order on account that is shipped in parts shows when a delivery has no invoice, with the button "Factuur maken" (`missing_deliveries` in `GET/POST /api/webshop/orders/{order}/invoice`).
+A sales order that is paid in advance by bank gets one reminder with the bank details after seven days, as long as it is not older than 30 days (`OrderPaymentReminders`, mail text `reminder_prepaid`, Melding: TAK-0540). A failed order confirmation shows in `mail_error` and as an open task.
 
 ## Orders at the office (Melding: TAK-0544)
 - The list filters on period (`from`, `to`: local days in Amsterdam) and on `payment=waiting`: prepaid orders of every source with status Nieuw that are not paid (`WebOrder::awaitingPayment`). Each row has `waiting_days`. The Excel export takes the same filters. The screen opens filtered with `/bestellingen?betaling=wacht`; the dashboard task "Verkooporders die wachten op betaling" links there and counts only orders entered by staff or made from a quote, because an unpaid shop order lapses by itself.

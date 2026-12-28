@@ -6,6 +6,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\PersonData\PersonDataService;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,6 +44,61 @@ final class PersonDataCoverageTest extends TestCase
         'supplier_contacts' => 'contact persons of suppliers, not of customers',
     ];
 
+    /** As short as a name can be, and nowhere else in the test data. */
+    private const string MARK = 'Zq7Merk';
+
+    /** Tables whose rows are about one customer. */
+    private const array RECORDS_OF_A_CUSTOMER = ['customers', 'web_orders', 'web_returns', 'quotes', 'work_orders', 'service_requests', 'plans', 'sales_shipments', 'invoices', 'debtors'];
+
+    /** @var array<string, string> Tables that only hold rows of a final invoice, which the retention duty keeps. */
+    private const array KEPT_TABLES = [
+        'invoice_payments' => 'payment of a final invoice', 'invoice_reminders' => 'reminder of a final invoice',
+        'visma_customers' => 'number of the debtor in the bookkeeping', 'visma_invoices' => 'number of a final invoice in the bookkeeping',
+    ];
+
+    /** @var array<string, list<string>> Columns that stay when a customer is erased, per reason. */
+    private const array KEPT_COLUMNS = [
+        'the staff member who did it, not the customer' => [
+            'service_requests.handled_by_name', 'stock_movements.user_name', 'web_order_backorder_log.actor_name', 'web_order_shipments.shipped_by_name', 'web_returns.entered_by_name', 'work_order_costings.finalized_by_name', 'work_order_extras.created_by_name', 'work_order_hours.user_name', 'work_order_materials.user_name', 'work_orders.crew',
+        ],
+        'what was sold or done; the sales figures need it' => [
+            'invoice_lines.code', 'invoice_lines.description', 'invoice_lines.unit', 'quote_lines.code', 'quote_lines.description', 'quote_lines.unit', 'web_order_lines.base_code', 'web_order_lines.code', 'web_order_lines.name', 'web_order_lines.unit', 'work_order_extras.code', 'work_order_extras.description', 'work_order_extras.unit', 'work_order_materials.code', 'work_order_materials.description', 'work_order_materials.unit', 'web_order_changes.summary', 'work_order_costings.lines', 'shipment_transport_orders.units', 'sales_shipments.size_weight',
+        ],
+        'number of a document or a parcel' => [
+            'invoices.number_prefix', 'purchase_orders.number', 'purchase_orders.supplier_reference', 'purchase_orders.tracking_code', 'purchase_orders.tracking_mailed_code', 'quotes.number', 'sales_shipments.number', 'sales_shipments.tracking_url', 'service_requests.number', 'shipment_transport_orders.number', 'shipment_transport_orders.carrier_reference', 'web_order_shipments.tracking_code', 'web_orders.number', 'web_returns.number', 'work_orders.number', 'work_orders.quote_number', 'work_orders.web_order_number',
+        ],
+        'kind, status or key from a fixed list in the code' => [
+            'plan_recognitions.model', 'plan_recognitions.version', 'plans.submitted_via', 'purchase_orders.milestone', 'quote_instalments.moment', 'quote_instalments.moment_name', 'quotes.payment_schedule', 'quotes.source', 'sales_shipment_mails.moment', 'sales_shipment_mails.planned_key', 'season_reminders_sent.reminder_key', 'shipment_transport_orders.carrier_service', 'shipment_transport_orders.carrier_status', 'web_order_changes.actor_kind', 'web_order_payments.status', 'web_order_shipments.carrier', 'web_orders.customer_group', 'web_orders.shipping_method', 'web_returns.reason', 'users.preferences', 'users.right_changes',
+        ],
+        'random key or hash' => [
+            'plan_recognitions.image_hash', 'web_orders.idempotency_key_hash', 'web_orders.idempotency_request_hash', 'work_order_extras.client_id', 'work_order_hours.client_id', 'work_order_hours.step_id', 'work_order_materials.client_id',
+        ],
+        'amounts, dates and references to other records' => [
+            'invoices.deposit', 'invoices.vat_breakdown', 'quote_instalments.events', 'quotes.vat_breakdown', 'web_orders.deposit_deduction', 'web_orders.eta',
+        ],
+        'payment at the provider, needed for the bookkeeping' => [
+            'web_order_payments.checkout_url', 'web_order_payments.provider_id', 'web_order_refunds.error', 'web_order_refunds.provider_payment_id', 'web_order_refunds.provider_refund_id',
+        ],
+        'about the supplier or carrier and our own warehouse' => [
+            'purchase_orders.freight_note', 'purchase_orders.mail_error', 'purchase_orders.mail_sent_to', 'sales_shipments.pickup_address', 'shipment_transport_orders.mail_error', 'shipment_transport_orders.mail_sent_to', 'shipment_transport_orders.pickup_location', 'shipment_transport_orders.pickup_times', 'shipment_transport_orders.service',
+        ],
+        'fixed sentence of the app, without an address' => [
+            'web_orders.mail_error', 'work_orders.mail_error',
+        ],
+        'written by the app: the number of the document' => [
+            'stock_movements.source', 'stock_movements.note',
+        ],
+        'terms of the organisation' => [
+            'quotes.terms',
+        ],
+        'coordinates and labels of a drawing' => [
+            'plan_recognitions.result', 'plan_recognitions.samples',
+        ],
+        'only the known personal keys are emptied; the test above fills those' => [
+            'plans.data', 'quote_lines.installation', 'quotes.acceptance', 'quotes.installation', 'web_orders.address', 'web_orders.billing_address', 'web_orders.vat_check',
+        ],
+    ];
+
     public function test_every_table_with_personal_data_columns_is_covered_by_a_source(): void
     {
         $tables = self::strings(DB::table('information_schema.columns')
@@ -78,7 +134,7 @@ final class PersonDataCoverageTest extends TestCase
         $zip->close();
         unlink($file);
 
-        foreach (['Klant', 'Offertes', 'Werkorders', 'Meldingen', 'Beregeningsplannen', 'Ingestuurde tekeningen', 'Webshopbestellingen', 'Leveringen', 'Projectlijsten', 'Voorraadmeldingen', 'Facturen', 'Klantnotities'] as $sheet) {
+        foreach (['Klant', 'Offertes', 'Werkorders', 'Meldingen', 'Beregeningsplannen', 'Ingestuurde tekeningen', 'Webshopbestellingen', 'Leveringen', 'Projectlijsten', 'Voorraadmeldingen', 'Facturen', 'Klantnotities', 'Prijsafspraken'] as $sheet) {
             $this->assertStringContainsString('name="'.$sheet.'"', $workbook, "sheet {$sheet} missing");
         }
         // The person's data of the other domains is in the file (shared strings or inline).
@@ -145,6 +201,31 @@ final class PersonDataCoverageTest extends TestCase
         $this->assertSame(0, DB::table('shop_project_lists')->count());
     }
 
+    /**
+     * The other way around (Melding: TAK-0547): every text and jsonb column around the customer gets a mark, whatever its name
+     * is, and after erasing the mark is gone or the column is in KEPT_COLUMNS with a reason. So a new column with personal
+     * data fails here the day it is added.
+     */
+    public function test_no_text_column_around_the_customer_is_forgotten_when_erasing(): void
+    {
+        [$customer, $kept] = $this->customerEverywhere();
+        $this->recordsWithoutPersonalData($customer);
+        // Without a final invoice behind it the debtor is erased as well.
+        DB::table('invoices')->update(['debtor_id' => null]);
+        $kept = array_values(array_diff($kept, self::strings(DB::table('debtors')->pluck('id')->all())));
+        $marked = $this->markEveryColumn($customer, $kept);
+
+        app(PersonDataService::class)->anonymize($customer->refresh());
+
+        $left = [];
+        foreach ($marked as [$table, $column]) {
+            if (DB::table($table)->whereNotIn('id', $kept)->pluck($column)->contains(static fn (mixed $value): bool => is_string($value) && str_contains($value, self::MARK))) {
+                $left[] = $table.'.'.$column;
+            }
+        }
+        $this->assertSame([], $left, 'Erase these in the PersonDataSource, or put them in KEPT_COLUMNS with the reason.');
+    }
+
     public function test_a_plan_that_is_also_behind_the_quote_of_another_customer_stays(): void
     {
         [$customer] = $this->customerEverywhere();
@@ -186,6 +267,83 @@ final class PersonDataCoverageTest extends TestCase
     private static function strings(array $values): array
     {
         return array_values(array_filter($values, is_string(...)));
+    }
+
+    /** One row in the tables around the customer that customerEverywhere() leaves empty: nothing personal is expected there. */
+    private function recordsWithoutPersonalData(Customer $customer): void
+    {
+        $add = static function (string $table, array $values): string {
+            $id = (string) Str::uuid();
+            DB::table($table)->insert([...$values, 'id' => $id, 'tenant_id' => app(Tenancy::class)->id()]);
+
+            return $id;
+        };
+        $of = static fn (string $table, string $column = 'id'): mixed => DB::table($table)->orderBy('id')->value($column);
+        $add('customer_price_agreements', ['customer_id' => $customer->id, 'kind' => 'netto', 'article_id' => $of('articles'), 'net_price_cents' => 100]);
+        $add('season_reminders_sent', ['customer_id' => $customer->id, 'reminder_key' => 'winter', 'year' => 2026, 'sent_at' => now()]);
+        $add('invoice_lines', ['invoice_id' => DB::table('invoices')->where('status', 'concept')->value('id'), 'position' => 1, 'description' => 'Sproeier', 'quantity_hundredths' => 100, 'unit_price_cents' => 0, 'amount_cents' => 0, 'vat_rate' => 21]);
+        $line = $add('web_order_lines', ['web_order_id' => $of('web_orders'), 'position' => 1, 'code' => 'A', 'base_code' => 'A', 'name' => 'Sproeier', 'unit' => 'st', 'qty' => 1, 'vat_rate' => 21, 'unit_excl_cents' => 0, 'unit_incl_cents' => 0, 'line_excl_cents' => 0, 'line_incl_cents' => 0]);
+        $add('web_order_backorder_log', ['web_order_id' => $of('web_orders'), 'web_order_line_id' => $line, 'qty' => 1, 'reason' => 'onvoldoende_voorraad']);
+        $add('web_order_payments', ['web_order_id' => $of('web_orders'), 'provider_id' => 'tr_1', 'status' => 'paid', 'amount_cents' => 1210]);
+        $add('web_order_refunds', ['web_order_id' => $of('web_orders'), 'provider_payment_id' => 'tr_1', 'amount_cents' => 100, 'status' => 'terugbetaald']);
+        $add('work_order_costings', ['work_order_id' => $of('work_orders')]);
+        $add('work_order_extras', ['work_order_id' => $of('work_orders'), 'kind' => 'uren', 'description' => 'Graven', 'quantity_hundredths' => 100]);
+        $add('stock_movements', ['work_order_id' => $of('work_orders'), 'article_id' => $of('articles'), 'kind' => 'afboeking', 'quantity' => 1, 'balance' => 0, 'created_at' => now()]);
+    }
+
+    /**
+     * Puts the mark in every text and jsonb column of the tables around the customer, one column at a time. A column that
+     * refuses it (a fixed list of values, or too short for a name) cannot hold personal data.
+     *
+     * @param  list<string>  $kept
+     * @return list<array{string, string}>
+     */
+    private function markEveryColumn(Customer $customer, array $kept): array
+    {
+        $stay = array_merge(...array_values(self::KEPT_COLUMNS));
+        $marked = [];
+        $known = [];
+        $empty = [];
+        $columns = DB::table('information_schema.columns')->where('table_schema', DB::raw('current_schema()'))->whereIn('table_name', $this->tablesAround())
+            ->whereIn('data_type', ['text', 'character varying', 'jsonb'])->orderBy('table_name')->orderBy('column_name')->get(['table_name', 'column_name', 'data_type']);
+        foreach ($columns as $found) {
+            assert(is_string($found->table_name) && is_string($found->column_name));
+            [$table, $column] = [$found->table_name, $found->column_name];
+            $known[] = $table.'.'.$column;
+            if (in_array($table.'.'.$column, $stay, true) || isset(self::KEPT_TABLES[$table])) {
+                continue;
+            }
+            $rows = DB::table($table)->whereNotIn('id', $kept);
+            if ($rows->doesntExist()) {
+                $empty[$table] = $table;
+
+                continue;
+            }
+            try {
+                DB::transaction(static fn (): int => $rows->update([$column => $found->data_type === 'jsonb' ? json_encode([['merk' => self::MARK]]) : self::MARK]));
+                $marked[] = [$table, $column];
+            } catch (QueryException) {
+                // Not a column that can hold a name.
+            }
+        }
+        $this->assertSame([], array_values(array_diff($stay, $known)), 'These columns are gone: remove them from KEPT_COLUMNS.');
+        $this->assertSame([], array_values($empty), 'customerEverywhere() needs a row in these tables.');
+
+        return $marked;
+    }
+
+    /**
+     * The tables that point to a customer, or to a record of a customer, and those the sources cover.
+     *
+     * @return list<string>
+     */
+    private function tablesAround(): array
+    {
+        $pointing = self::strings(DB::table('pg_constraint')->join('pg_class as child', 'child.oid', '=', 'conrelid')->join('pg_class as parent', 'parent.oid', '=', 'confrelid')
+            ->where('contype', 'f')->whereRaw('child.relnamespace = current_schema()::regnamespace')->whereIn('parent.relname', self::RECORDS_OF_A_CUSTOMER)->distinct()->pluck('child.relname')->all());
+
+        // Without the tables of a sign-in token: those have no id, hold a hash and go with the account.
+        return array_values(array_intersect($this->tablesWithId(), [...$pointing, ...app(PersonDataService::class)->coveredTables()]));
     }
 
     /**

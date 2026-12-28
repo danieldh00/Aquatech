@@ -94,7 +94,7 @@ describe('VoorraadView', () => {
     await inputs[1]?.setValue('1,25')
     await form.trigger('submit')
     await flushPromises()
-    expect(calls).toContain(post)
+    expect(calls.sent(post)).toEqual({ kind: 'ontvangst', quantity: '4', unit_cost_cents: 125, note: null, client_id: expect.any(String) as string })
     expect(wrapper.text()).toContain('Ontvangst van KBI.20.12 is geboekt.')
   })
 

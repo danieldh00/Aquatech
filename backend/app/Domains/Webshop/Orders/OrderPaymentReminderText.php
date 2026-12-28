@@ -25,6 +25,9 @@ final class OrderPaymentReminderText
 
     public const string BODY_FAILED = "Beste {klant},\n\nDe betaling van je bestelling {nummer} is niet gelukt, dus we hebben hem nog niet kunnen verwerken.\n\n".self::TAIL;
 
+    /** A sales order that is paid up front (Melding: TAK-0540): it does not lapse by itself, so the mail does not say so. */
+    public const string BODY_PREPAID = "Beste {klant},\n\nWe hebben de betaling van bestelling {nummer} nog niet ontvangen. Zodra het bedrag van {bedrag} binnen is, gaan we ermee aan de slag.\n\n{betaalwijze}\n\nHeb je al betaald? Dan hoef je niets te doen. Wil je de bestelling niet meer of heb je een vraag, antwoord dan op deze mail. Je krijgt deze herinnering één keer.";
+
     /** Dutch month names, as Intl nl-NL writes them in a long date. */
     private const array MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 
@@ -54,6 +57,19 @@ final class OrderPaymentReminderText
             'subject' => MailTemplate::subject($text['subject'], $values),
             'paragraphs' => MailTemplate::paragraphs($text['body'], $values),
         ];
+    }
+
+    /**
+     * Subject and paragraphs of the reminder of a prepaid sales order; `how` is the same payment text as in its confirmation.
+     *
+     * @return array{subject: string, paragraphs: list<string>}
+     */
+    public static function prepaid(string $number, string $name, int $amountCents, string $how): array
+    {
+        $values = ['klant' => self::safeName($name), 'nummer' => $number, 'bedrag' => OrderConfirmationText::euro($amountCents), 'betaalwijze' => $how];
+        $text = MailTexts::resolve('reminder_prepaid', ['subject' => self::SUBJECT, 'body' => self::BODY_PREPAID]);
+
+        return ['subject' => MailTemplate::subject($text['subject'], $values), 'paragraphs' => MailTemplate::paragraphs($text['body'], $values)];
     }
 
     /**

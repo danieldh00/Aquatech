@@ -135,6 +135,32 @@ describe('Snelle offerte', () => {
     expect(previews[previews.length - 1]?.lines).toHaveLength(1)
   })
 
+  it('saves the changed quantity, and a retry after a lost answer has the same key (TAK-0547)', async () => {
+    const { wrapper } = await mountQuote('handel')
+    await wrapper.get('input[placeholder="Code of naam"]').setValue('RB1804')
+    await pause()
+    await wrapper.findAll('button').find((button) => button.text().includes('Pop-up 1804'))?.trigger('click')
+    const quantity = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '1')
+    await quantity?.setValue('25')
+    await quantity?.trigger('change')
+    await pause()
+    const inner = globalThis.fetch
+    const saved: { body: unknown; key: string | undefined }[] = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input !== '/api/quotes' || typeof init?.body !== 'string') return inner(input, init)
+      saved.push({ body: JSON.parse(init.body), key: (init.headers as Record<string, string>)['Idempotency-Key'] })
+      return Promise.reject(new TypeError('Failed to fetch'))
+    })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      pwaActions.value.find((action) => action.label === 'Concept opslaan')?.run?.()
+      await flushPromises()
+    }
+    expect(saved).toHaveLength(2)
+    expect(saved[0]?.body).toMatchObject({ customer_id: CUSTOMER, lines: [{ article_id: ARTICLE, quantity: '25' }] })
+    expect(saved[0]?.key).toMatch(/^[0-9a-f-]{36}$/)
+    expect(saved[1]?.key).toBe(saved[0]?.key)
+  })
+
   it('does not save prices of the other kind when they could not be updated', async () => {
     const { wrapper, calls } = await mountQuote('handel')
     await wrapper.get('input[placeholder="Code of naam"]').setValue('RB1804')
