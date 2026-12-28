@@ -2,9 +2,9 @@
 
 namespace App\Domains\Purchasing;
 
-use App\Domains\Logboek\AppLog;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Logboek\AppLog;
 use App\Support\LocalDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;

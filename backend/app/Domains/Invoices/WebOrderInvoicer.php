@@ -2,8 +2,8 @@
 
 namespace App\Domains\Invoices;
 
-use App\Domains\Logboek\AppLog;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Logboek\AppLog;
 use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\Orders\WebOrder;

@@ -124,7 +124,7 @@ final class PlanPersonData implements PersonDataSource
             if ($accountId !== null) {
                 $query->orWhere('owner_id', $accountId);
             }
-            $names = array_values(array_unique(array_map(mb_strtolower(...), array_filter([$customer->name, $customer->company_name], static fn (?string $name): bool => trim((string) $name) !== ''))));
+            $names = array_values(array_unique(array_map(static fn (?string $name): string => mb_strtolower((string) $name), array_filter([$customer->name, $customer->company_name], static fn (?string $name): bool => trim((string) $name) !== ''))));
             $query->orWhere(static fn (Builder $linked): Builder => $linked->whereNull('customer_id')
                 ->where(static fn (Builder $either): Builder => $either
                     ->whereIn('id', Quote::query()->where('customer_id', $customer->id)->whereNotNull('plan_id')->select('plan_id'))

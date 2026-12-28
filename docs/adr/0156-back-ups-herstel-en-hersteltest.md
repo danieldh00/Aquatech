@@ -39,6 +39,8 @@ USAGE + SELECT only), kept for 4 hours or until closed. The app compares and res
 (`RecordRestore::ENTITIES`: table, title, search columns, child tables, columns never restored, lock rule), always
 within the organization of the session, in one transaction, with the own password and an audit line. Password hashes,
 2FA secrets and tokens are never restored. A locked record (final invoice, accepted quote) is refused.
+Addendum 2026-12-28 (Melding: TAK-0531): a customer erased under the AVG never comes back, nor their quotes and work orders. An
+accepted quote in the bin only leaves the bin; one removed for good comes back with its acceptance.
 
 **Restore test: the whole system, bare, from the backup** (servertaak 0007, rewritten). Weekly by the app schedule
 (`restoreTestSchedule`), or *Nu testen*. Steps, each timed: free-memory check (skips with a warning below 2.5 GB) →

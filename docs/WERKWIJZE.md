@@ -58,7 +58,7 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - Default Opus (Daniël 2026-12-28); a lighter model (Haiku) for simple search, text and small fixes. Never Fable unless the user explicitly asks (Daniël 2026-12-16).
 - Use a scout (search, callers, tests) when the answer means reading many files or long output. A lookup of a few calls the main session does itself; it also writes the code and decides.
 - Locally run only the touched tests first, then push. Repeat only what failed.
-- Work in a draft PR and mark it ready only when it is done.
+- Work in a draft PR and mark it ready only when it is done. Both Claude review checks are red on a draft: that means "no review yet", not a finding.
 
 ## Code and PRs
 - Never directly on `develop` or `master`; branch fresh from `origin/develop`.

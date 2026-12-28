@@ -2,9 +2,9 @@
 
 namespace App\Domains\ServiceRequests\Season;
 
-use App\Domains\Logboek\AppLog;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
+use App\Domains\Logboek\AppLog;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Orders\ShopAddress;
