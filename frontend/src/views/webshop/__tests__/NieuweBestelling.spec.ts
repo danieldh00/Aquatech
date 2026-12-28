@@ -1,11 +1,16 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
+import { ApiError } from '@/api/errors'
 import type { ClassQuote } from '@/api/shippingClasses'
 
 import NieuweBestellingView from '../NieuweBestellingView.vue'
 
-const manual = vi.hoisted(() => ({ priceEntry: vi.fn(), confirmEntry: vi.fn(), fetchOrderDraft: vi.fn(), parseEntryForm: vi.fn() }))
+const manual = vi.hoisted(() => ({ priceEntry: vi.fn(), confirmEntry: vi.fn(), fetchOrderDraft: vi.fn(), parseEntryForm: vi.fn(), saveOrderDraft: vi.fn(), searchEntryCustomers: vi.fn() }))
+const push = vi.hoisted(() => vi.fn())
+/** The guard of the screen, as the router calls it on leaving. */
+const leave = vi.hoisted(() => ({ guard: null as null | (() => boolean | Promise<boolean>) }))
 const calculateClassShipping = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/manualOrders', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/manualOrders')>()), ...manual }))
@@ -13,11 +18,16 @@ vi.mock('@/api/shippingClasses', async (importOriginal) => ({ ...(await importOr
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => ({ query: { concept: 'draft' } }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({
+    push,
+    beforeEach: (guard: () => boolean | Promise<boolean>) => { leave.guard = guard; return () => {} },
+    afterEach: () => () => {},
+    onError: () => () => {},
+  }),
 }))
 
 const form = {
-  customer: { id: 'c1', name: 'Tuin BV', email: null, phone: null, contact: null, vat_number: null, vat_valid: false, payment_days: null, address: {} },
+  customer: { id: 'c1', name: 'Tuin BV', email: null, phone: null, contact: null, vat_number: null, vat_valid: false, payment_days: null, address: { street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL' } },
   source: 'whatsapp', customer_reference: '', contact_person: '', source_message: '', internal_note: '', desired_on: '', shipping_method: 'dpd', shipping_cost: '',
   vat_shift: false, send_confirmation: true, street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL',
   lines: [{ key: 1, code: 'KOP-25', name: 'Koppeling', qty: '1', price: '', vat_rate: '21' }],
@@ -83,5 +93,60 @@ describe('NieuweBestellingView', () => {
     calculateClassShipping.mockRejectedValue(new Error('offline'))
     const wrapper = await open()
     expect(confirmButton(wrapper).disabled).toBe(true)
+  })
+
+  function press(wrapper: VueWrapper, text: string): Promise<void> {
+    return wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click') ?? Promise.reject(new Error(`No button ${text}`))
+  }
+
+  it('sends the same key when confirming again after a lost answer (Melding: TAK-0529)', async () => {
+    calculateClassShipping.mockResolvedValue({ ...quote, active: false })
+    manual.confirmEntry.mockReset().mockRejectedValueOnce(new ApiError('offline', 0, 'Geen verbinding.')).mockResolvedValue({ id: 'o1', number: 'VO-1', shortages: [] })
+    const wrapper = await open()
+    await press(wrapper, 'Bestelling bevestigen')
+    await flushPromises()
+    await press(wrapper, 'Bestelling bevestigen')
+    await flushPromises()
+    const keys = manual.confirmEntry.mock.calls.map((call: unknown[]) => call[2])
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[1]).toBe(keys[0])
+    expect(push).toHaveBeenCalledWith({ name: 'order', params: { id: 'o1' } })
+  })
+
+  it('clears the contact person and the shifted VAT of the previous customer (Melding: TAK-0529)', async () => {
+    calculateClassShipping.mockResolvedValue({ ...quote, active: false })
+    manual.parseEntryForm.mockReturnValue(structuredClone({ ...form, customer: { ...form.customer, contact: 'Piet' }, contact_person: 'Piet', vat_shift: true }))
+    const second = { ...form.customer, id: 'c2', name: 'Jan Tuin', contact: 'Jan' }
+    manual.searchEntryCustomers.mockResolvedValue([second])
+    const wrapper = await open()
+    await press(wrapper, 'Andere klant')
+    await wrapper.get('input[type="search"]').setValue('jan')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    await wrapper.get('.ne-hits button').trigger('click')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(manual.priceEntry).toHaveBeenLastCalledWith(expect.objectContaining({ customer_id: 'c2', vat_shift: false }))
+    expect(wrapper.findAll('input').map((input) => input.element.value)).toContain('Jan')
+    expect(wrapper.findAll('input').map((input) => input.element.value)).not.toContain('Piet')
+  })
+
+  it('asks before leaving and can save the concept first (Melding: TAK-0529)', async () => {
+    const restore = stubDialogMethods()
+    calculateClassShipping.mockResolvedValue(quote)
+    manual.saveOrderDraft.mockResolvedValue({ id: 'draft' })
+    const wrapper = await open()
+    // The shipping cost the classes filled in is not something the employee typed.
+    expect(leave.guard?.()).toBe(true)
+    await wrapper.get('input[aria-label="Aantal"]').setValue('4')
+    const answer = leave.guard?.()
+    await flushPromises()
+    expect(wrapper.get('dialog').text()).toContain('Nieuwe bestelling')
+    await wrapper.findAll('dialog button').find((button) => button.text() === 'Opslaan als concept')?.trigger('click')
+    await flushPromises()
+    expect(manual.saveOrderDraft).toHaveBeenCalledOnce()
+    await expect(answer).resolves.toBe(true)
+    restore()
   })
 })

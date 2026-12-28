@@ -6,11 +6,13 @@ import {
   ARCHIVE_KINDS,
   fetchArchiveCounts,
   fetchArchiveList,
+  heldBackText,
   previewArchive,
   purgeArchived,
   restoreArchived,
   type ArchiveCounts,
   type ArchiveItem,
+  type ArchiveResult,
 } from '@/api/archief'
 import { moment } from '@/api/backups'
 import { ApiError } from '@/api/errors'
@@ -41,6 +43,7 @@ const selectedKinds = ref<string[]>([])
 const before = ref('')
 const query = ref('')
 const expected = ref<number | null>(null)
+const held = ref(0)
 const message = ref<string | null>(null)
 const archiving = useSubmit()
 
@@ -101,18 +104,26 @@ async function loadList(): Promise<void> {
   }
 }
 
+/** Finished work orders whose material is not booked off yet stay out of the archive. */
+function heldBack(result: ArchiveResult): number {
+  return result.kinds.reduce((sum, kind) => sum + (kind.held_back ?? 0), 0)
+}
+
 async function preview(): Promise<void> {
   message.value = null
   const asked = filter()
   await archiving.run(async () => {
-    const { total: found } = await previewArchive(asked)
-    if (JSON.stringify(asked) === JSON.stringify(filter())) expected.value = found
+    const found = await previewArchive(asked)
+    if (JSON.stringify(asked) !== JSON.stringify(filter())) return
+    expected.value = found.total
+    held.value = heldBack(found)
   })
 }
 
 // The number belongs to the filter it was counted for: another filter asks to look again before archiving.
 watch([selectedKinds, before, query], () => {
   expected.value = null
+  held.value = 0
 }, { deep: true })
 
 async function archive(): Promise<void> {
@@ -121,6 +132,7 @@ async function archive(): Promise<void> {
     const result = await applyArchive(filter())
     message.value = result.total === 0 ? 'Er was niets om te archiveren.' : `${String(result.total)} gearchiveerd.`
     expected.value = null
+    held.value = heldBack(result)
     await Promise.all([loadCounts(), loadList()])
   })
 }
@@ -245,7 +257,7 @@ onMounted(() => {
     <UiEditArea right="systeem.bewerken" note>
     <UiCard title="Archiveren">
       <p class="muted">
-        Kies wat naar het archief mag. Een offerte moet akkoord of afgewezen zijn, een werkorder gereed of geannuleerd, een klant zonder inlog.
+        Kies wat naar het archief mag. Een offerte moet akkoord of afgewezen zijn, een werkorder gereed (met het materiaal afgeboekt) of geannuleerd, een klant zonder inlog.
       </p>
       <form
         novalidate
@@ -310,6 +322,12 @@ onMounted(() => {
           </div>
         </UiFormGrid>
       </form>
+      <UiAlert
+        v-if="held > 0"
+        tone="warning"
+      >
+        {{ heldBackText(held) }}
+      </UiAlert>
       <UiAlert
         v-if="archiving.error.value"
         tone="error"

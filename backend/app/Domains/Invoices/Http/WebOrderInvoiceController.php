@@ -12,38 +12,48 @@ use Illuminate\Http\Request;
 
 /**
  * The invoice of a webshop order, for the order detail (right `facturen`): GET shows the invoice or null, POST makes it
- * by hand (when the automatic invoice failed or is off for now). An order that is neither paid nor shipped gets none.
+ * by hand (when the automatic invoice failed or is off for now), also for a later delivery that has none yet. An order that is neither paid nor shipped gets none.
  */
 final class WebOrderInvoiceController
 {
-    public function show(string $order): JsonResponse
+    public function show(string $order, WebOrderInvoicer $invoicer): JsonResponse
     {
-        $found = self::order($order);
-
-        return new JsonResponse(['invoice' => self::summary($found->id), 'invoices' => self::summaries($found->id)]);
+        return new JsonResponse(self::answer(self::order($order), $invoicer));
     }
 
     public function store(Request $request, string $order, WebOrderInvoicer $invoicer, AuditLog $audit): JsonResponse
     {
         $found = self::order($order);
-        $existing = self::summary($found->id);
-        if ($existing !== null) {
-            return new JsonResponse(['invoice' => $existing], 200);
-        }
-        $invoice = $invoicer->invoice($found->id);
-        if ($invoice === null) {
-            return new JsonResponse(['message' => __('webshop.invoice_not_possible'), 'code' => 'invoice_not_possible'], 409);
+        $before = array_column(self::summaries($found->id), 'id');
+        // Also with an invoice there already: a later delivery can still miss its own. The invoicer makes only what is missing.
+        $invoicer->invoice($found->id);
+        $answer = self::answer($found, $invoicer);
+        $made = array_values(array_filter($answer['invoices'], static fn (array $row): bool => ! in_array($row['id'], $before, true)));
+        if ($made === []) {
+            return $before === [] || $answer['missing_deliveries'] > 0
+                ? new JsonResponse(['message' => __('webshop.invoice_not_possible'), 'code' => 'invoice_not_possible'], 409)
+                : new JsonResponse($answer, 200);
         }
         /** @var User $actor */
         $actor = $request->user();
-        $audit->record('webshop.order_invoiced', $actor->id, ['order' => $found->number, 'invoice' => $invoice->number]);
+        foreach ($made as $row) {
+            $audit->record('webshop.order_invoiced', $actor->id, ['order' => $found->number, 'invoice' => is_string($row['number'] ?? null) ? $row['number'] : null]);
+        }
 
-        return new JsonResponse(['invoice' => InvoiceData::summary($invoice)], 201);
+        return new JsonResponse($answer, 201);
+    }
+
+    /**
+     * @return array{invoice: array<string, mixed>|null, invoices: list<array<string, mixed>>, missing_deliveries: int}
+     */
+    private static function answer(WebOrder $order, WebOrderInvoicer $invoicer): array
+    {
+        return ['invoice' => self::summary($order->id), 'invoices' => self::summaries($order->id), 'missing_deliveries' => $invoicer->missingDeliveries($order)];
     }
 
     private static function order(string $id): WebOrder
     {
-        return WebOrder::query()->select(['id', 'number'])->findOrFail($id);
+        return WebOrder::query()->select(['id', 'number', 'status', 'paid_at'])->findOrFail($id);
     }
 
     /**

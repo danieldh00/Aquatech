@@ -49,6 +49,14 @@ describe('ArchiefView', () => {
     expect((fetchSpy.mock.calls as [string, RequestInit | undefined][]).some(([url, init]) => url.endsWith('/archive/apply') && init?.method === 'POST')).toBe(true)
   })
 
+  it('says which finished work orders stay because their stock is not booked off (Melding: TAK-0528)', async () => {
+    const { wrapper } = await mountWith({ 'POST /api/admin/archive/preview': [200, { kinds: [{ kind: 'werkorders', label: 'Werkorders', count: 0, held_back: 2 }], total: 0 }] })
+    await wrapper.findAll('fieldset input[type="checkbox"]')[2]?.setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('2 werkorders blijven staan: hun materiaal is nog niet van de voorraad afgeboekt.')
+  })
+
   it('restores the chosen records', async () => {
     const { wrapper } = await mountWith({ 'POST /api/admin/archive/restore': [200, { changed: 1 }] })
     await wrapper.get('input[aria-label="Kies Tuin Jansen"]').setValue(true)

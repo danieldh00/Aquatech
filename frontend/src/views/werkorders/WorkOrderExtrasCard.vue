@@ -380,6 +380,7 @@ function open(line: WorkOrderExtra): boolean {
             <UiField
               v-slot="{ id, describedBy }"
               label="+ Extra uren"
+              hint="Horen bij je gewerkte dag: boek de hele dag bij Uren."
             >
               <UiInput
                 :id="id"

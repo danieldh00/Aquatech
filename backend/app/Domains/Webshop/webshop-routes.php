@@ -12,6 +12,7 @@ use App\Domains\Webshop\Http\Insights\ShowFunnelController;
 use App\Domains\Webshop\Http\KeywordListsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\ChangeOrderController;
+use App\Domains\Webshop\Http\Orders\DropRemainderController;
 use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\OrderDraftsController;
@@ -74,6 +75,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:verkooporders'])->pre
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/changes', ChangeOrderController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.changes');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->middleware('right:verkooporders.volledig')->name('webshop.orders.cancel');
+    Route::post('/orders/{order}/drop-rest', DropRemainderController::class)->whereUuid('order')->middleware(['right:verkooporders.volledig', 'throttle:30,1'])->name('webshop.orders.drop-rest');
     Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
     Route::put('/orders/{order}/customer-edit', UpdateOrderCustomerEditController::class)->whereUuid('order')->middleware('throttle:60,1')->name('webshop.orders.customer-edit');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');

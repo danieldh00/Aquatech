@@ -239,6 +239,10 @@ const headSchema = z.object({
   y: z.number(),
 })
 
+/** What was booked after the invoice of booked hours and material was made; Meerwerk hours may be on it already. */
+const invoiceLaterSchema = z.object({ hours_hundredths: z.int(), materials: z.int(), extra_hours_hundredths: z.int() })
+export type InvoiceLater = z.infer<typeof invoiceLaterSchema>
+
 export const workOrderSchema = z.extend(itemSchema, {
   owner_id: z.nullable(z.guid()),
   plan_id: z.nullable(z.guid()),
@@ -272,7 +276,7 @@ export const workOrderSchema = z.extend(itemSchema, {
   work_days: z.array(z.string()),
   hours: z.array(hourSchema),
   materials: z.array(materialSchema),
-  invoices: z.nullable(z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), credited: z.boolean() }))),
+  invoices: z.nullable(z.array(z.object({ id: z.guid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), credited: z.boolean(), later: z.optional(z.nullable(invoiceLaterSchema)) }))),
   created_at: z.nullable(z.string()),
   appointment: z.optional(appointmentSchema),
   share: z.optional(shareSchema),
@@ -427,7 +431,7 @@ export function downloadPlanning(from: string, to: string, assignee = '', client
   return client.download(`/api/planning.xlsx?${query.toString()}`)
 }
 
-const archiveResultSchema = z.object({ changed: z.int(), skipped: z.int() })
+const archiveResultSchema = z.object({ changed: z.int(), skipped: z.int(), held_back: z.optional(z.int()) })
 
 /** Puts finished work orders in the archive, or brings them back (right beheer). */
 export function archiveWorkOrders(ids: readonly string[], restore: boolean, client: ApiClient = api): Promise<z.infer<typeof archiveResultSchema>> {

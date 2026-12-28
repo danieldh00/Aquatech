@@ -129,14 +129,16 @@ final class Picking
     }
 
     /**
-     * The backorders (TAK-0023): open lines of orders that had a partial shipment or stayed behind at a pick, with the
+     * The backorders (TAK-0023): open lines of orders that had a partial shipment or stayed behind at a pick, and
+     * lines of other orders that neither their reservation nor the free stock covers (Melding: TAK-0529), with the
      * pieces still to ship, what is ready now and the last reason. No prices, no customer data.
      *
      * @return array{data: list<array<string, mixed>>, truncated: bool}
      */
     public function backorders(): array
     {
-        $orders = $this->orders->withBackorders(self::LIST_LIMIT + 1);
+        $short = $this->stock->short($this->orders->untouched());
+        $orders = $this->orders->withBackorders(self::LIST_LIMIT + 1, array_keys($short));
         $truncated = count($orders) > self::LIST_LIMIT;
         $orders = array_slice($orders, 0, self::LIST_LIMIT);
         $shipped = Shipments::shippedPerLine(self::lineIds($orders));
@@ -153,6 +155,10 @@ final class Picking
                     continue;
                 }
                 $line = $order->lines[$index];
+                if (isset($short[$order->id]) && ! in_array($line->articleId, $short[$order->id], true)) {
+                    // Nobody picked this order yet: only the lines it cannot deliver are on backorder (Melding: TAK-0529).
+                    continue;
+                }
                 $data[] = [
                     'order_id' => $order->id, 'order_number' => $order->number, 'ordered_at' => $order->createdAt->toIso8601String(),
                     'code' => $line->code, 'name' => $line->name, 'unit' => $line->unit,

@@ -80,8 +80,8 @@ final class ProposalsTest extends TestCase
             public function perArticle(): array
             {
                 return [
-                    $this->below => ['units' => 40000, 'orders' => ['WEB-2026-0003']],
-                    $this->above => ['units' => 100000, 'orders' => ['WEB-2026-0004', 'WEB-2026-0005']],
+                    $this->below => ['units' => 40000, 'reserved' => 40000, 'orders' => ['WEB-2026-0003']],
+                    $this->above => ['units' => 100000, 'reserved' => 100000, 'orders' => ['WEB-2026-0004', 'WEB-2026-0005']],
                 ];
             }
         });

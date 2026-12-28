@@ -54,6 +54,12 @@ final class WorkOrderCosting
     /** Where the revenue comes from. */
     public const array REVENUE_LABELS = ['factuur' => 'gefactureerd', 'offerte' => 'volgens offerte', 'bestelling' => 'volgens bestelling', 'schatting' => 'verwacht'];
 
+    /** Key of the line with the hours of the lead installer and everybody without a line of his own. */
+    private const string WORK = 'uren';
+
+    /** Key of the line with the travel time. */
+    private const string TRAVEL = 't:uren';
+
     /** Prefix of the key of a line the administrator added. */
     public const string MANUAL = 'm:';
 
@@ -295,7 +301,7 @@ final class WorkOrderCosting
 
         /** @var array<string, array<string, CostingLine>> $out */
         $out = array_fill_keys($ids, []);
-        /** @var array<string, array<string, true>> $registered */
+        /** @var array<string, array<string, int>> $registered what is registered per line, returns subtracted */
         $registered = [];
         foreach ($materials as $index => $line) {
             $article = $articles[$index] ?? null;
@@ -317,18 +323,25 @@ final class WorkOrderCosting
             if ($line['used'] === null) {
                 $row['actual_hundredths'] += $line['planned'];
             } else {
-                // The first registration replaces the planned quantity as the actual one, the next ones add up.
-                $row['actual_hundredths'] = (isset($registered[$line['work_order_id']][$key]) ? $row['actual_hundredths'] : 0) + $line['used'];
-                $registered[$line['work_order_id']][$key] = true;
+                $registered[$line['work_order_id']][$key] = ($registered[$line['work_order_id']][$key] ?? 0) + $line['used'];
             }
             $out[$line['work_order_id']][$key] = $row;
+        }
+        foreach ($registered as $id => $sums) {
+            foreach ($sums as $key => $sum) {
+                // What is registered replaces the planned quantity; with only returns the planned quantity was used, minus those.
+                $row = $out[$id][$key] ?? null;
+                if ($row !== null) {
+                    $out[$id][$key] = [...$row, 'actual_hundredths' => $sum < 0 ? max(0, $row['planned_hundredths'] + $sum) : $sum];
+                }
+            }
         }
         // What a sales order next to the work order delivers has its cost and its revenue there; only what goes beyond it counts here.
         foreach ($this->orders->delivered($workOrders) as $id => $articleIds) {
             foreach ($articleIds as $articleId => $hundredths) {
                 $key = 'a:'.$articleId;
                 $row = $out[$id][$key] ?? null;
-                if ($row === null || ! isset($registered[$id][$key])) {
+                if ($row === null || ($registered[$id][$key] ?? -1) < 0) {
                     continue;
                 }
                 $row['actual_hundredths'] = max(0, $row['actual_hundredths'] - $hundredths);
@@ -346,21 +359,35 @@ final class WorkOrderCosting
             $data = WorkOrderData::clean($workOrder->data);
             $rows = array_map(static fn (array $row): array => [...$row, 'actual_hundredths' => max(0, $row['actual_hundredths'])], array_values($out[$workOrder->id]));
             $job = InstallationWork::planned($data, $workOrder->days);
+            // Without booked hours the 'Werkelijke uren' of the steps are the actual ones, as on the invoice.
+            $steps = array_map(static fn (array $step): array => [...$step, 'hours' => $step['actual_hours'] ?? $step['hours']], $data['steps']);
+            $worked = InstallationWork::planned([...$data, 'steps' => $steps], $workOrder->days);
             // Booked minutes per line.
             $booked = [];
             foreach ($minutes[$workOrder->id] ?? [] as $entry) {
                 $key = self::hoursKey($job, $entry['name'], $entry['travel']);
                 $booked[$key] = ($booked[$key] ?? 0) + $entry['minutes'];
             }
-            $hours = static function (string $key, string $description, int $planned, ?int $cost) use (&$rows, $booked, $line): void {
-                $actual = isset($booked[$key]) ? intdiv($booked[$key] * 100 + 30, 60) : null;
-                if ($planned > 0 || $actual !== null) {
-                    $rows[] = $line($key, self::HOURS, $actual === null ? 'opdracht' : 'registratie', $description, 'uur', $planned, $actual ?? $planned, $cost);
+            // Meerwerk hours are part of the booked day and have a line of their own: they come off the booked hours, never off travel.
+            $extraMinutes = intdiv(WorkOrderExtra::hours($extras->get($workOrder->id, new Collection)) * 60, 100);
+            uksort($booked, static fn (string $left, string $right): int => ($left !== self::WORK) <=> ($right !== self::WORK));
+            foreach ($booked as $key => $sum) {
+                $off = $key === self::TRAVEL ? 0 : min($sum, $extraMinutes);
+                $booked[$key] = $sum - $off;
+                $extraMinutes -= $off;
+            }
+            $hours = static function (string $key, string $description, int $planned, ?int $cost, ?int $unbooked = null) use (&$rows, $booked, $line): void {
+                // Once somebody booked hours, a planned line without bookings was not worked: those hours are on the line of
+                // somebody else (another account name, or travel booked as work). result() warns about it.
+                $actual = isset($booked[$key]) ? intdiv($booked[$key] * 100 + 30, 60) : ($booked === [] ? null : 0);
+                if ($planned > 0 || isset($booked[$key])) {
+                    $rows[] = $line($key, self::HOURS, isset($booked[$key]) ? 'registratie' : 'opdracht', $description, 'uur', $planned, $actual ?? $unbooked ?? $planned, $cost);
                 }
             };
-            $hours('uren', 'Uren', $job['lead_hundredths'] ?? (int) round(array_sum(array_map(static fn (array $step): float => $step['hours'], $data['steps'])) * 100), $hourCost);
+            $total = static fn (array $steps): int => (int) round(array_sum(array_column($steps, 'hours')) * 100);
+            $hours(self::WORK, 'Uren', $job['lead_hundredths'] ?? $total($data['steps']), $hourCost, $worked['lead_hundredths'] ?? $total($steps));
             if ($job !== null) {
-                $hours('t:uren', 'Reistijd', $job['travel_hundredths'], $hourCost);
+                $hours(self::TRAVEL, 'Reistijd', $job['travel_hundredths'], $hourCost);
                 foreach ($job['helpers'] as $helper) {
                     $hours('h:'.$helper['id'], 'Uren '.$helper['name'], $helper['hundredths'], $helper['cost_rate_cents']);
                 }
@@ -589,6 +616,10 @@ final class WorkOrderCosting
         if ($missing !== []) {
             $warnings[] = 'Geen kostprijs voor '.implode(', ', array_map(static fn (array $line): string => $line['code'] !== '' ? $line['code'] : $line['description'], $missing)).'; die kosten tellen niet mee.';
         }
+        $notBooked = array_filter($lines, static fn (array $line): bool => $line['kind'] === self::HOURS && $line['origin'] === 'opdracht' && ! $line['edited'] && $line['planned_hundredths'] > 0 && $line['actual_hundredths'] === 0);
+        if ($notBooked !== []) {
+            $warnings[] = 'Niet apart geboekt, dus niet meegeteld: '.implode(', ', array_map(static fn (array $line): string => $line['description'].' ('.Quantity::format($line['planned_hundredths'] * self::PER_HUNDREDTH).' uur gepland)', $notBooked)).'. Pas het aantal aan als die uren nog niet bij Uren staan.';
+        }
         $loose = array_filter($lines, static fn (array $line): bool => $line['kind'] === self::MATERIAL && $line['article_id'] === null && $line['actual_hundredths'] !== 0);
         if ($loose !== []) {
             $warnings[] = 'Materiaal zonder artikel wordt niet van de voorraad afgeboekt. Kies een artikel als dat wel moet.';
@@ -772,10 +803,21 @@ final class WorkOrderCosting
                 $booked[$key]['own'] = ($booked[$key]['own'] ?? 0) + (is_numeric($own) ? (int) $own : 0);
             }
             $hours = ['hundredths' => 0, 'cost_cents' => 0];
-            foreach ($costings[$workOrder->id]['lines'] ?? [] as $line) {
+            $all = ['all' => array_sum(array_column($booked, 'all')), 'own' => array_sum(array_column($booked, 'own'))];
+            $lines = $costings[$workOrder->id]['lines'] ?? [];
+            // The Meerwerk hours that were taken off the booked hours are his too, for his share of everything booked. A nacalculatie
+            // made final before that rule still holds all of them on the booked lines.
+            $extra = max(0, intdiv($all['all'] * 100, 60) - array_sum(array_column(array_filter($lines, static fn (array $line): bool => isset($booked[$line['key']])), 'actual_hundredths')));
+            foreach ($lines as $line) {
                 $share = $booked[$line['key']] ?? null;
+                $quantity = $line['actual_hundredths'];
+                if ($line['kind'] === self::HOURS && $line['origin'] === 'meerwerk') {
+                    $share = $all;
+                    $quantity = min($quantity, $extra);
+                    $extra -= $quantity;
+                }
                 if ($line['kind'] === self::HOURS && $share !== null && $share['all'] > 0) {
-                    $own = (int) round($line['actual_hundredths'] * $share['own'] / $share['all']);
+                    $own = (int) round($quantity * $share['own'] / $share['all']);
                     $hours['hundredths'] += $own;
                     $hours['cost_cents'] += self::times($own, $line['unit_cost_cents'] ?? 0);
                 }
@@ -803,7 +845,7 @@ final class WorkOrderCosting
             }
         }
 
-        return $travel && $job !== null ? 't:uren' : 'uren';
+        return $travel && $job !== null ? self::TRAVEL : self::WORK;
     }
 
     private function hourCost(): int

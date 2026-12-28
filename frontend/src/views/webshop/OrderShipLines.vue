@@ -38,11 +38,17 @@ const openLines = computed(() => props.order.lines.filter((line) => line.remaini
 
 watch(
   () => props.order,
-  () => {
-    quantities.value = Object.fromEntries(openLines.value.map((line) => [line.id, String(Math.min(line.ready, line.remaining))]))
-    reasons.value = {}
-    actualStock.value = {}
-    trackingCode.value = ''
+  (order, before) => {
+    // Something else on the screen changed (a tracking code, partial delivery): what was typed for a line stays as long as
+    // that line has the same open and available pieces (Melding: TAK-0529).
+    const known = new Map(before?.id === order.id ? before.lines.map((line) => [line.id, line]) : [])
+    const same = openLines.value.filter((line) => known.get(line.id)?.remaining === line.remaining && known.get(line.id)?.ready === line.ready)
+    const kept = new Set(same.map((line) => line.id))
+    const keep = <T,>(typed: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(typed).filter(([id]) => kept.has(id)))
+    quantities.value = { ...Object.fromEntries(openLines.value.map((line) => [line.id, String(Math.min(line.ready, line.remaining))])), ...keep(quantities.value) }
+    reasons.value = keep(reasons.value)
+    actualStock.value = keep(actualStock.value)
+    if (before?.id !== order.id || before.shipment_count !== order.shipment_count) trackingCode.value = ''
   },
   { immediate: true },
 )

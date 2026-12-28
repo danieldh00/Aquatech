@@ -10,6 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
+import { inputToInt } from '@/utils/number-input'
 
 /**
  * Changing an open order afterwards (TAK-0041): staff add articles, change quantities or remove lines. Once picking has
@@ -69,15 +70,31 @@ const changes = computed<OrderChange[]>(() => {
       result.push({ op: 'remove', line_id: line.id })
       continue
     }
-    const wanted = Number.parseInt(quantities.value[line.id] ?? '', 10)
-    if (Number.isFinite(wanted) && wanted > 0 && wanted !== line.qty) result.push({ op: 'qty', line_id: line.id, qty: wanted })
+    const wanted = inputToInt(quantities.value[line.id] ?? '')
+    if (wanted && wanted !== line.qty) result.push({ op: 'qty', line_id: line.id, qty: wanted })
   }
   for (const line of added.value) {
-    const qty = Number.parseInt(line.qty, 10)
-    if (Number.isFinite(qty) && qty > 0) result.push({ op: 'add', code: line.code, qty })
+    const qty = inputToInt(line.qty)
+    if (qty) result.push({ op: 'add', code: line.code, qty })
   }
   return result
 })
+
+const WRONG_QUANTITY = 'Vul een heel aantal van 1 of meer in, bijvoorbeeld 1.250.'
+
+/** The message at a new quantity of a line of the order; an empty field leaves the line as it is. */
+function lineError(line: { id?: string | undefined }): string | undefined {
+  if (line.id === undefined || removed.value.has(line.id)) return undefined
+  const typed = inputToInt(quantities.value[line.id] ?? '')
+  return typed === undefined || typed === 0 ? WRONG_QUANTITY : undefined
+}
+
+/** The message at the quantity of an added article, which always needs one. */
+function addedError(line: { qty: string }): string | undefined {
+  return inputToInt(line.qty) ? undefined : WRONG_QUANTITY
+}
+
+const wrongQuantity = computed(() => order.value.lines.some((line) => lineError(line) !== undefined) || added.value.some((line) => addedError(line) !== undefined))
 
 function reset(): void {
   quantities.value = {}
@@ -98,9 +115,14 @@ async function toggleCustomer(): Promise<void> {
   if (ok) emit('changed')
 }
 
-const OP_LABELS: Record<string, string> = { add: 'toegevoegd', remove: 'verwijderd', qty: 'aantal gewijzigd' }
+const OP_LABELS: Record<string, string> = { add: 'toegevoegd', remove: 'verwijderd', qty: 'aantal gewijzigd', drop: 'vervallen' }
 
-function summaryText(item: { op: string; code: string; name: string; qty: number; from?: number | undefined }): string {
+type SummaryItem = NonNullable<OrderDetail['edit']>['changes'][number]['summary'][number]
+
+function summaryText(item: SummaryItem): string {
+  if (item.op === 'shipping') return `verzendkosten ${formatCents(item.from_cents)} naar ${formatCents(item.to_cents)}`
+  if (item.op === 'shipping_kept') return `let op: de verzendkosten blijven ${formatCents(item.from_cents)}, volgens de tarieven is het nu ${formatCents(item.to_cents)}`
+  if (item.op === 'undeliverable') return 'let op: deze artikelen kunnen niet worden bezorgd met de gekozen verzendmethode'
   const label = OP_LABELS[item.op] ?? item.op
   const amount = item.op === 'qty' ? `${String(item.from ?? '')} naar ${String(item.qty)}` : String(item.qty)
   return `${item.code} ${item.name}: ${label} (${amount})`
@@ -120,6 +142,9 @@ function momentOf(iso: string): string {
       <p class="oe-hint">
         {{ edit.paid === true ? 'De bestelling is betaald: je kunt alleen artikelen toevoegen. Het verschil gaat op een bijfactuur met onze bankgegevens.' : edit.full ? 'Je kunt artikelen toevoegen, aantallen wijzigen en regels verwijderen zolang het picken niet is begonnen.' : 'Het picken is begonnen: je kunt alleen nog artikelen toevoegen.' }}
         De voorraadreservering en de totalen worden bijgewerkt.
+        <template v-if="edit.full && order.source === 'webshop'">
+          Een ander aantal kan een andere staffelprijs en andere verzendkosten geven; je ziet het na het opslaan bij Wijzigingen.
+        </template>
       </p>
       <ul class="oe-lines">
         <li
@@ -131,10 +156,13 @@ function momentOf(iso: string): string {
             <input
               v-model="quantities[line.id]"
               class="oe-qty"
-              type="number"
-              min="1"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
               :placeholder="String(line.qty)"
               :aria-label="`Nieuw aantal ${line.code}`"
+              :aria-invalid="lineError(line) !== undefined"
+              :aria-describedby="lineError(line) ? `oe-error-${line.id}` : undefined"
               :disabled="removed.has(line.id)"
             >
             <UiButton
@@ -143,6 +171,14 @@ function momentOf(iso: string): string {
             >
               {{ removed.has(line.id) ? 'Terugzetten' : 'Verwijderen' }}
             </UiButton>
+            <p
+              v-if="lineError(line)"
+              :id="`oe-error-${line.id}`"
+              class="oe-error"
+              role="alert"
+            >
+              {{ lineError(line) }}
+            </p>
           </template>
           <span v-else>{{ line.qty }} {{ line.unit }}</span>
         </li>
@@ -154,13 +190,24 @@ function momentOf(iso: string): string {
           <input
             v-model="line.qty"
             class="oe-qty"
-            type="number"
-            min="1"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
             :aria-label="`Aantal ${line.code}`"
+            :aria-invalid="addedError(line) !== undefined"
+            :aria-describedby="addedError(line) ? `oe-error-new-${String(index)}` : undefined"
           >
           <UiButton @click="added.splice(index, 1)">
             Weghalen
           </UiButton>
+          <p
+            v-if="addedError(line)"
+            :id="`oe-error-new-${String(index)}`"
+            class="oe-error"
+            role="alert"
+          >
+            {{ addedError(line) }}
+          </p>
         </li>
       </ul>
       <UiField
@@ -205,7 +252,7 @@ function momentOf(iso: string): string {
       <div class="oe-actions">
         <UiButton
           variant="primary"
-          :disabled="changes.length === 0 || saving.busy.value"
+          :disabled="changes.length === 0 || wrongQuantity || saving.busy.value"
           @click="save"
         >
           Wijzigingen opslaan
@@ -272,6 +319,16 @@ function momentOf(iso: string): string {
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+.oe-qty[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.oe-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-danger);
 }
 
 .oe-struck {

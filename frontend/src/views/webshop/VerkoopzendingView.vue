@@ -33,7 +33,9 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { formatCents } from '@/utils/money'
 
 import SalesTransportCard from './SalesTransportCard.vue'
@@ -84,6 +86,9 @@ const form = reactive({
   notes: '',
 })
 
+const guard = provideUnsavedGuard()
+const typed = useDirtyBlock('Zending', () => form)
+
 /** Which form field switches the customer mail of a moment on or off. */
 const MAIL_KEYS = { ingepland: 'mailPlanned', onderweg: 'mailUnderway', datum_gewijzigd: 'mailRescheduled', afgeleverd: 'mailDelivered' } as const
 
@@ -117,6 +122,7 @@ function fill(loaded: SalesShipmentDetail): void {
     mailDelivered: loaded.mail_delivered,
     notes: loaded.notes,
   })
+  typed.markClean()
 }
 
 /** What the form sends; empty dates and times become null, own transport never sends a tracking link. */
@@ -162,6 +168,7 @@ async function save(extra: SalesShipmentInput = {}): Promise<void> {
     }
   })
   if (!ok || result.saved === null) return
+  typed.markClean()
   if (isNew.value) await router.replace({ name: 'shipment', params: { id: result.saved.id }, query: { soort: 'verkoop' } })
   fill(result.saved)
   notice.value = 'De zending is opgeslagen.'
@@ -175,6 +182,7 @@ function advance(): Promise<void> {
 async function remove(): Promise<void> {
   const ok = await submit.run(() => deleteSalesShipment(shipmentId.value))
   if (!ok) return
+  typed.markClean()
   const orderId = shipment.value?.web_order_id
   await (typeof orderId === 'string' ? router.push({ name: 'order', params: { id: orderId } }) : router.push({ name: 'orders' }))
 }
@@ -209,6 +217,7 @@ onMounted(async () => {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
     loading.value = false
+    typed.markClean()
   }
 })
 </script>
@@ -504,6 +513,12 @@ onMounted(async () => {
       </UiEditArea>
     </template>
   </div>
+
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  />
 </template>
 
 <style scoped>

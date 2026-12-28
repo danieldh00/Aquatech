@@ -47,6 +47,15 @@ describe('calm work order screen', () => {
     document.body.innerHTML = ''
   })
 
+  it('says what was booked after the draft invoice (Melding: TAK-0528)', async () => {
+    const draft = { id: ID, number: null, status: 'concept', kind: 'factuur', total_cents: 12100, credited: false, later: { hours_hundredths: 450, materials: 1, extra_hours_hundredths: 200 } }
+    const wrapper = await mountView({ status: 'gereed', costing_final: true, invoices: [draft] })
+    expect(line(wrapper, 'facturen').text()).toContain('controleer de uren en het materiaal')
+    expect(wrapper.text()).toContain('Na de conceptfactuur is nog geboekt: controleer het concept')
+    expect(wrapper.get('#facturen').text()).toContain('Na dit concept is nog geboekt of gewijzigd: 4,5 uur en 1 materiaalregel.')
+    expect(wrapper.get('#facturen').text()).toContain('Na dit concept is 2 uur meerwerk toegevoegd.')
+  })
+
   it('opens with every part closed as a line with a summary, and customer and planning to read', async () => {
     const wrapper = await mountView()
     expect(wrapper.get('h1').text()).toBe('Aanleg achtertuin')

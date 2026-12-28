@@ -42,7 +42,7 @@ final class ShowWorkOrderController
         return [...WorkOrderJson::detail(
             $workOrder,
             $log->forWorkOrder($workOrder->id),
-            $user->hasRight('facturen.inzien') ? $invoicer->forWorkOrder($workOrder->id) : null,
+            $user->hasRight('facturen.inzien') ? $invoicer->forWorkOrder($workOrder) : null,
             $assignee,
             $user->id,
             $user->hasRight('planning.bewerken'),

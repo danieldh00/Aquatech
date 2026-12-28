@@ -25,6 +25,24 @@ interface ShipmentStock
     public function snapshot(array $articleIds): array;
 
     /**
+     * The articles per order that neither the reservation of the order nor the free stock covers. The free stock is
+     * shared: with 1 free, two orders that each miss 1 are both in the answer. An article whose stock is not kept, or a
+     * composed product (its parts are held instead), is never short.
+     *
+     * @param  array<string, array<string, int>>  $open  order id => article id => whole base units
+     * @return array<string, list<string>>
+     */
+    public function short(array $open): array;
+
+    /**
+     * What these orders reserve together per article, in ten-thousandths.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, int>
+     */
+    public function reservedBy(array $orderIds): array;
+
+    /**
      * The walking route of the warehouse (Melding: TAK-0049): lower-case location code => place in the route. Codes that
      * are not in the route are not in the map.
      *

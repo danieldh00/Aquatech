@@ -167,6 +167,35 @@ final class InstallationWorkOrderTest extends TestCase
         $this->assertSame([800, 150, 500], [$lines['uren']['actual_hundredths'], $lines['t:uren']['actual_hundredths'], $lines['h:hulp']['actual_hundredths']]);
     }
 
+    public function test_hours_under_another_name_do_not_count_next_to_the_planned_helper(): void
+    {
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $this->accepted()])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 480])->assertCreated();
+        DB::table('work_order_hours')->insert([...(array) DB::table('work_order_hours')->first(), 'id' => (string) Str::uuid(), 'user_id' => null, 'user_name' => 'Piet Hulpmans', 'minutes' => 1200, 'client_id' => null]);
+
+        // 28 h were booked, so 28 h count: not the 20 h of the helper and the 10 h of travel on top.
+        $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()->assertJsonPath('cost.labour_cents', 2800 * 35);
+        $lines = array_column($this->rows($costing->json('lines')), null, 'key');
+        $this->assertSame([2800, 0, 0], [$lines['uren']['actual_hundredths'], $lines['h:hulp']['actual_hundredths'], $lines['t:uren']['actual_hundredths']]);
+        $this->assertSame([2000, 1000], [$lines['h:hulp']['planned_hundredths'], $lines['t:uren']['planned_hundredths']]);
+        $this->assertContains('Niet apart geboekt, dus niet meegeteld: Reistijd (10 uur gepland), Uren Hulp (20 uur gepland). Pas het aantal aan als die uren nog niet bij Uren staan.', (array) $costing->json('warnings'));
+    }
+
+    public function test_the_actual_hours_of_the_steps_count_when_nobody_booked_hours(): void
+    {
+        $plain = $this->idOf($this->postJson('/api/workorders', ['title' => 'Reparatie', 'data' => ['steps' => [['title' => 'Repareren', 'hours' => 4, 'actual_hours' => 7]]]])->assertCreated());
+        $this->getJson('/api/workorders/'.$plain.'/costing')->assertOk()->assertJsonPath('lines.0.planned_hundredths', 400)->assertJsonPath('lines.0.actual_hundredths', 700)->assertJsonPath('revenue_cents', 700 * 55);
+
+        // With a crew the helper keeps his part: 5 h more on the steps is 5 h more for the lead installer.
+        $id = $this->idOf($this->postJson('/api/workorders', ['quote_id' => $this->accepted()])->assertCreated());
+        $steps = $this->rows($this->getJson('/api/workorders/'.$id)->json('data.steps'));
+        $this->assertIsNumeric($steps[0]['hours']);
+        $steps[0]['actual_hours'] = $steps[0]['hours'] + 5;
+        $this->putJson('/api/workorders/'.$id, ['data' => ['steps' => $steps]])->assertOk();
+        $lines = array_column($this->rows($this->getJson('/api/workorders/'.$id.'/costing')->json('lines')), null, 'key');
+        $this->assertSame([4000, 4500, 2000], [$lines['uren']['planned_hundredths'], $lines['uren']['actual_hundredths'], $lines['h:hulp']['actual_hundredths']]);
+    }
+
     public function test_spread_travel_is_no_cost_of_the_other_lines(): void
     {
         $quote = $this->idOf($this->postJson('/api/quotes', [

@@ -56,15 +56,16 @@ final class Refunds
      * locked so two refunds never both take the same money.
      *
      * @param  string|null  $paymentId  the payment that must go back; null = the one with the most left
+     * @param  'dubbel'|'geannuleerd'|'bedrag'|null  $uncounted  why the payment never counted for the order (LatePayments)
      *
      * @throws ReturnRefused
      */
-    public function request(WebOrder $order, int $amountCents, ?string $returnId, string $note, ?User $actor, ?string $paymentId = null): WebOrderRefund
+    public function request(WebOrder $order, int $amountCents, ?string $returnId, string $note, ?User $actor, ?string $paymentId = null, ?string $uncounted = null): WebOrderRefund
     {
         if ($amountCents < 1) {
             throw new ReturnRefused(422, 'refund_amount_invalid');
         }
-        $refund = DB::transaction(function () use ($order, $amountCents, $returnId, $note, $actor, $paymentId): WebOrderRefund {
+        $refund = DB::transaction(function () use ($order, $amountCents, $returnId, $note, $actor, $paymentId, $uncounted): WebOrderRefund {
             WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('id');
             $remaining = $this->remaining($order);
             if ($paymentId !== null) {
@@ -82,6 +83,7 @@ final class Refunds
             $refund->forceFill([
                 'web_order_id' => $order->id,
                 'web_return_id' => $returnId,
+                'uncounted_reason' => $uncounted,
                 'provider_payment_id' => $paymentId,
                 'amount_cents' => $amountCents,
                 'status' => WebOrderRefund::REQUESTED,

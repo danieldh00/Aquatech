@@ -4,6 +4,7 @@ namespace App\Domains\Dashboard;
 
 use App\Domains\Settings\Modules;
 use App\Domains\Stock\StockDirectory;
+use App\Domains\Webshop\Refunds\PaidBack;
 use App\Models\User;
 use App\Support\LocalDay;
 use App\Support\Tenancy\Tenancy;
@@ -11,7 +12,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, new webshop orders, unsent deposit invoices,
+ * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, new webshop orders, refunds that did not go through or need a credit note, unsent deposit invoices,
  * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the module of its own screen and
  * the right to carry it out (not only to look); only tasks with at least one open point are returned, with at most five lines each.
  */
@@ -20,6 +21,10 @@ final class OpenTasks
     private const int LINES = 5;
 
     private const int NOT_INVOICED_DAYS = 30;
+
+    private const int REFUND_HOURS = 24;
+
+    private const int REFUND_FAILED_DAYS = 30;
 
     public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules, private readonly StockDirectory $stock) {}
 
@@ -50,7 +55,26 @@ final class OpenTasks
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => LocalDay::label(Cells::text($row, 'created_at')).($amounts ? ' · € '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.') : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
+        if ($user->hasRight('verkooporders.terugbetalen') && $this->modules->isOn('webshop')) {
+            // The customer waits for this money (Melding: TAK-0529): refused by the provider, or not taken by it for a day (a wrong key). A refusal
+            // is off the list once the same money (or more) was asked back again, and after a month: then it was settled another way.
+            $query = $this->base('web_order_refunds')->where(fn (Builder $either): Builder => $either
+                ->where(fn (Builder $late): Builder => $late->where('status', 'aangevraagd')->where('created_at', '<', now()->subHours(self::REFUND_HOURS)))
+                ->orWhere(fn (Builder $failed): Builder => $failed->where('status', 'mislukt')->where('created_at', '>', now()->subDays(self::REFUND_FAILED_DAYS))
+                    ->whereNotExists(fn (Builder $again): Builder => $again->selectRaw('1')->from('web_order_refunds as later')->where('later.tenant_id', $this->tenancy->id())
+                        ->whereColumn('later.web_order_id', 'web_order_refunds.web_order_id')->whereColumn('later.created_at', '>', 'web_order_refunds.created_at')
+                        ->whereColumn('later.provider_payment_id', 'web_order_refunds.provider_payment_id')->whereColumn('later.amount_cents', '>=', 'web_order_refunds.amount_cents')->where('later.status', '!=', 'mislukt'))));
+            $tasks[] = $this->task('terugbetaling-mislukt', 'Terugbetalingen die niet zijn gelukt', $query, '/bestellingen', ['web_order_id', 'status', 'created_at'],
+                function (object $row): array {
+                    $number = $this->base('web_orders')->where('id', Cells::text($row, 'web_order_id'))->value('number');
+
+                    return ['label' => is_string($number) ? $number : '', 'meta' => (Cells::text($row, 'status') === 'mislukt' ? 'Mislukt' : 'Nog niet verstuurd').', gevraagd op '.LocalDay::label(Cells::text($row, 'created_at')), 'route' => '/bestellingen/'.Cells::text($row, 'web_order_id')];
+                });
+        }
         if ($user->hasRight('facturen.bewerken') && $this->modules->isOn('webshop')) {
+            $query = PaidBack::uncredited($this->base('web_orders')->where('payment_method', 'online'));
+            $tasks[] = $this->task('terugbetaald-crediteren', 'Terugbetaald, nog niet gecrediteerd', $query, '/bestellingen', ['id', 'number', 'name', 'updated_at'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Maak een creditnota bij de factuur', 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
             // Orders on account (paid orders are invoiced at payment, so they are skipped) with a shipment older than 30 days that was never invoiced for real: still a concept or no invoice at all (TAK-0045).
             $query = $this->base('web_orders')->where('status', '!=', 'geannuleerd')->whereNull('paid_at')->whereExists(function (Builder $shipment): void {
                 $shipment->selectRaw('1')->from('web_order_shipments as s')->whereColumn('s.web_order_id', 'web_orders.id')->where('s.tenant_id', $this->tenancy->id())

@@ -30,19 +30,21 @@ final class ReorderProposal
     {
         $levels = $this->stock->levels(null);
         $partDemand = $this->stock->partDemand();
-        foreach ($partDemand as $articleId => $part) {
-            // A part that never had stock has no stock row yet, but an order already needs it.
-            $levels[$articleId] ??= ['on_hand' => '0', 'reserved' => Quantity::format($part['units']), 'min_qty' => '0', 'reorder_qty' => null];
+        $backorder = $this->demand($partDemand);
+        foreach ($backorder as $articleId => $open) {
+            // An article that never had stock has no stock row yet, but an order already needs it.
+            $levels[$articleId] ??= ['on_hand' => '0', 'reserved' => Quantity::format($open['reserved']), 'min_qty' => '0', 'reorder_qty' => null];
         }
         if ($levels === []) {
             return [];
         }
         $incoming = $this->orders->incomingUnits(null, $excludeProposals);
-        $backorder = $this->demand($partDemand);
 
         $below = [];
+        // What open orders need but do not hold comes off the free stock too (taken with too little stock, or a hold that passed).
+        $unheld = array_map(static fn (array $open): int => max(0, $open['units'] - $open['reserved']), $backorder);
         foreach ($levels as $articleId => $level) {
-            $available = Quantity::toUnits($level['on_hand']) - Quantity::toUnits($level['reserved']);
+            $available = Quantity::toUnits($level['on_hand']) - Quantity::toUnits($level['reserved']) - ($unheld[$articleId] ?? 0);
             $minimum = Quantity::toUnits($level['min_qty']);
             if ($minimum > 0 && $available + ($incoming[$articleId] ?? 0) < $minimum) {
                 $reorder = $level['reorder_qty'] === null ? null : Quantity::toUnits($level['reorder_qty']);
@@ -51,7 +53,7 @@ final class ReorderProposal
         }
         foreach ($backorder as $articleId => $open) {
             if (! isset($below[$articleId]) && isset($levels[$articleId]) && $open['units'] > 0) {
-                $available = Quantity::toUnits($levels[$articleId]['on_hand']) - Quantity::toUnits($levels[$articleId]['reserved']);
+                $available = Quantity::toUnits($levels[$articleId]['on_hand']) - Quantity::toUnits($levels[$articleId]['reserved']) - ($unheld[$articleId] ?? 0);
                 $below[$articleId] = ['available' => $available, 'minimum' => Quantity::toUnits($levels[$articleId]['min_qty']), 'target' => $available];
             }
         }
@@ -76,7 +78,7 @@ final class ReorderProposal
             $pack = $preferred['order_qty'] ?? 1;
             $orderUnits = max(
                 Quantity::roundUpToPack($numbers['target'] - $numbers['available'] - $onTheWay, $pack),
-                // The open backorder sits in the reservations, so only what the stock does not cover (negative available) is missing.
+                // Only what the stock does not cover (negative available, after what the orders need but do not hold) is missing.
                 $open > 0 ? Quantity::roundUpToPack(min($open, max(0, -$numbers['available'])) - $onTheWay, $pack) : 0,
             );
             if ($orderUnits <= 0) {
@@ -94,7 +96,7 @@ final class ReorderProposal
                 'code' => $article['code'],
                 'name' => $article['name'],
                 'unit' => $article['unit'],
-                'available_units' => $numbers['available'],
+                'available_units' => $numbers['available'] + ($unheld[$articleId] ?? 0),
                 'min_units' => $numbers['minimum'],
                 'target_units' => $numbers['target'],
                 'incoming_units' => $onTheWay,
@@ -117,7 +119,7 @@ final class ReorderProposal
      * What orders still need per article: the open backorder plus the parts of composed products that still have to be made.
      *
      * @param  array<string, array{units: int, web_order_ids: list<string>}>  $parts
-     * @return array<string, array{units: int, orders: list<string>}>
+     * @return array<string, array{units: int, reserved: int, orders: list<string>}>
      */
     private function demand(array $parts): array
     {
@@ -127,6 +129,8 @@ final class ReorderProposal
             $orders = array_values(array_filter(array_map(static fn (string $id): ?string => $numbers[$id] ?? null, $part['web_order_ids'])));
             $demand[$articleId] = [
                 'units' => ($demand[$articleId]['units'] ?? 0) + $part['units'],
+                // Parts held for pieces that still have to be made are in the reserved stock already.
+                'reserved' => ($demand[$articleId]['reserved'] ?? 0) + $part['units'],
                 'orders' => array_values(array_unique([...($demand[$articleId]['orders'] ?? []), ...$orders])),
             ];
         }
