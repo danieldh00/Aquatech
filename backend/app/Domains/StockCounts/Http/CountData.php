@@ -63,6 +63,7 @@ final class CountData
             'resolution' => $line['resolution'],
             'expected_at_count' => self::quantity($line['expected_at_count']),
             'moved_since' => self::quantity($line['moved_since']),
+            'corrected' => $line['corrected'],
             'off_shelf_qty' => Quantity::format($line['off_shelf_qty']),
             'off_shelf' => array_map(static fn (array $goods): array => [...$goods, 'quantity' => Quantity::format($goods['quantity'])], $line['off_shelf']),
             'difference' => self::quantity($line['difference']),

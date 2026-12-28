@@ -116,6 +116,8 @@ export const stockArticleSchema = z.extend(stockLineSchema, {
   layers: z.array(layerSchema),
   movements: z.array(movementSchema),
   reservations: z.array(reservationSchema),
+  /** Off the shelf for a job or an order but not booked off yet (Melding: TAK-0548). */
+  off_shelf: z.optional(z.array(z.object({ type: z.enum(['job', 'order']), id: z.guid(), number: z.string(), quantity: z.string() }))),
   /** Only for a composed product: pieces that can still be made from the free parts, the part that runs out first, and the total. */
   assembly: z.optional(z.nullable(z.object({ makeable: z.int(), total: z.int(), limited_by: z.nullable(z.string()) }))),
 })

@@ -145,6 +145,15 @@ describe('ArticleStockHead', () => {
     await wrapper.get('select').setValue('telling')
     expect(wrapper.text()).toContain('Geteld aantal')
   })
+
+  it('tells who counts what is off the shelf and not booked off yet (Melding: TAK-0548)', async () => {
+    const goods = [{ type: 'job' as const, id: uuid(8), number: 'WO-2026-0004', quantity: '4' }, { type: 'order' as const, id: uuid(9), number: 'W-7', quantity: '1.5' }]
+    const wrapper = mount(ArticleStockHead, { props: { stock: stock({ off_shelf: goods }) } })
+    expect(wrapper.text()).not.toContain('Uit het schap')
+    await wrapper.get('select').setValue('telling')
+    expect(wrapper.text()).toContain('Uit het schap maar nog niet afgeboekt: 4 bij werkorder WO-2026-0004. De app telt dit erbij.')
+    expect(wrapper.text()).toContain('hoogstens 1,5 bij bestelling W-7')
+  })
 })
 
 describe('ArticleStockHistory', () => {

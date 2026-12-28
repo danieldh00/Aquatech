@@ -7,9 +7,11 @@ import {
   downloadLabel,
   downloadPackingSlip,
   fetchPickOrder,
+  pickedByColleague,
   pickOrder,
   type BackorderChoice,
   type BackorderReason,
+  type GoState,
   scanMatches,
   type PickLine,
   type PickingStatus,
@@ -19,6 +21,7 @@ import {
 } from '@/api/orderpick'
 import { cachedPickOrder, enqueueWork, isOffline, queuedWork, rememberPickOrder } from '@/offline/orderpick-offline'
 import { can } from '@/session'
+import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -31,27 +34,19 @@ import OrderpickParts from './OrderpickParts.vue'
 import OrderpickGoLabel from './OrderpickGoLabel.vue'
 import OrderpickPickingBar from './OrderpickPickingBar.vue'
 import { newClientId } from './counting-core'
+import { clearPickProgress, restorePickProgress, savePickProgress, type LineState } from './pick-progress'
+import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
+import { inputToInt } from '@/utils/number-input'
 import './orderpick.css'
 
 /**
  * One order to pick (ADR 0055). Per line one scan (hand scanner with Enter, or the camera where the browser can read
  * barcodes), the quantity is prefilled with what is on hand, then OK or "Niet aanwezig" (that line stays on
  * backorder). "Order gepickt" sends one shipment; afterwards the packing slip and the DPD label open as links
- * (a new tab after a wait is blocked on phones).
+ * (a new tab after a wait is blocked on phones). What is done stays on the device for a day, so a reload costs nothing.
  */
-
-type LineState = 'open' | 'ok' | 'missing'
-
-/** The part of the Barcode Detection API this screen uses (not in the TypeScript DOM library yet). */
-interface DetectedBarcode {
-  rawValue: string
-}
-interface BarcodeDetectorLike {
-  detect(source: HTMLVideoElement): Promise<DetectedBarcode[]>
-}
-type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike
 
 const route = useRoute()
 
@@ -70,23 +65,18 @@ const result = ref<PickResult | null>(null)
 const links = ref<Record<string, { url: string; filename: string }>>({})
 const documentBusy = ref<string | null>(null)
 const documentError = ref<string | null>(null)
+/** The shipment for which DPD may already have made a parcel: only after a check there may the label be asked again. */
+const labelPendingId = ref<string | null>(null)
 const scanInput = ref<HTMLElement | null>(null)
 /** The GO! waybill of this order once its label is made; goes with the pick as the tracking code. */
 const goReference = ref('')
-
-const cameraSupported = typeof window !== 'undefined' && 'BarcodeDetector' in window && 'mediaDevices' in navigator
-const cameraOn = ref(false)
-const video = ref<HTMLVideoElement | null>(null)
-let stream: MediaStream | null = null
-let detectTimer: ReturnType<typeof setInterval> | undefined
-let lastCameraCode = ''
 
 const lines = computed<PickLine[]>(() => order.value?.lines ?? [])
 const openCount = computed(() => lines.value.filter((line) => states.value[line.id] === 'open').length)
 const pickedLines = computed(() =>
   lines.value.filter((line) => states.value[line.id] === 'ok').map((line) => ({ line_id: line.id, qty: quantityOf(line) })).filter((line) => line.qty > 0),
 )
-const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null && !queuedPick.value && reasonsComplete.value)
+const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null && !queuedPick.value && reasonsComplete.value && order.value.supplement_unpaid !== true)
 const scanned = ref<Record<string, boolean>>({})
 const selectedId = ref<string | null>(null)
 /** The line being picked: the one the picker opened or scanned, otherwise the first line still open. */
@@ -95,30 +85,82 @@ const current = computed<PickLine | null>(() => {
   return chosen ?? lines.value.find((line) => states.value[line.id] === 'open') ?? null
 })
 const currentId = computed(() => current.value?.id ?? null)
-const canConfirm = computed(() => current.value !== null && (scanned.value[current.value.id] === true || current.value.scan_codes.length === 0))
+const needsScan = computed(() => current.value !== null && scanned.value[current.value.id] !== true && current.value.scan_codes.length > 0)
+/** Something is typed that is no whole number: say so instead of only blocking OK. */
+const quantityUnclear = computed(() => {
+  const text = quantities.value[current.value?.id ?? ''] ?? ''
+  return text.trim() !== '' && typedInt(text) === null
+})
+const canConfirm = computed(() => current.value !== null && typedInt(quantities.value[current.value.id]) !== null && !needsScan.value)
 const totals = computed(() => ({
   pieces: pickedLines.value.reduce((sum, line) => sum + line.qty, 0),
   shortLines: lines.value.filter(staysBehind).length,
   shortPieces: lines.value.filter(staysBehind).reduce((sum, line) => sum + line.remaining - (states.value[line.id] === 'ok' ? quantityOf(line) : 0), 0),
 }))
 
+/** The colleague who is picking this order now, or null. */
+const colleague = computed(() => pickedByColleague(order.value?.picking, userId()))
+/** The GO! label is for a shipment that has left, or for the pieces that are being picked. */
+const goShipment = computed(() => order.value?.go?.shipment ?? null)
+const goVisible = computed(() => order.value?.go?.available === true && !queuedPick.value && (goShipment.value !== null || order.value.picking?.status === 'picked'))
+const goLines = computed(() => (goShipment.value === null ? pickedLines.value : (shipmentsToShow.value.find((shipment) => shipment.number === goShipment.value)?.lines ?? [])))
+/** A label can be made, but the order is about to leave without it. */
+const goMissing = computed(() => order.value?.go?.available === true && goReference.value === '')
+
+/** The waybill that goes with the pick; the one of a shipment that has left already is not for the next one. */
+function waybillOf(go: GoState | undefined): string {
+  return go?.registered === true && (go.shipment ?? null) === null ? (go.reference ?? '') : ''
+}
+
 /** The picking status changed (start, cancel, finish): keep it on the order shown. */
 function onPickingChanged(status: PickingStatus): void {
-  if (order.value !== null) order.value = { ...order.value, picking: status }
+  if (order.value === null) return
+  order.value = { ...order.value, picking: status }
+  void refreshGo()
+}
+
+/** Asks the GO! step again: which delivery the label is for changes when picking starts and when a shipment leaves. */
+async function refreshGo(): Promise<void> {
+  const id = order.value?.id
+  if (id === undefined) return
+  try {
+    const found = await fetchPickOrder(id)
+    if (order.value?.id !== id) return
+    order.value = { ...order.value, go: found.go }
+    goReference.value = waybillOf(found.go)
+  } catch {
+    // The label can still be made after opening the order again.
+  }
+}
+
+/** The label is made: the waybill goes with the pick, or is the tracking code of the shipment that has left. */
+function onGoRegistered(reference: string): void {
+  const number = goShipment.value
+  if (number === null) {
+    goReference.value = reference
+    return
+  }
+  const withCode = (shipment: Shipment): Shipment => (shipment.number === number ? { ...shipment, tracking_code: reference } : shipment)
+  if (order.value !== null) order.value = { ...order.value, shipments: order.value.shipments.map(withCode) }
+  if (result.value !== null) result.value = { ...result.value, shipment: withCode(result.value.shipment) }
 }
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
+/** A typed number of pieces, or null when it is empty or cannot be read. */
+function typedInt(text: string | undefined): number | null {
+  return inputToInt(text ?? '') ?? null
+}
+
 function quantityOf(line: PickLine): number {
-  const value = Number((quantities.value[line.id] ?? '').trim())
-  return Number.isInteger(value) && value >= 0 ? Math.min(value, line.remaining) : 0
+  return Math.min(typedInt(quantities.value[line.id]) ?? 0, line.remaining)
 }
 
 function reset(found: PickOrder): void {
   order.value = found
-  goReference.value = found.go?.registered === true ? (found.go.reference ?? '') : ''
+  goReference.value = waybillOf(found.go)
   const nextStates: Record<string, LineState> = {}
   const nextQuantities: Record<string, string> = {}
   for (const line of found.lines) {
@@ -126,12 +168,19 @@ function reset(found: PickOrder): void {
     nextStates[line.id] = line.ready > 0 ? 'open' : 'missing'
     nextQuantities[line.id] = String(line.ready)
   }
-  states.value = nextStates
-  quantities.value = nextQuantities
-  scanned.value = {}
+  const progress = restorePickProgress(userId(), found, { states: nextStates, quantities: nextQuantities, scanned: {}, reasons: {}, actualStock: {} })
+  states.value = progress.states
+  quantities.value = progress.quantities
+  scanned.value = progress.scanned
+  reasons.value = progress.reasons
+  actualStock.value = progress.actualStock
   selectedId.value = null
-  reasons.value = {}
-  actualStock.value = {}
+}
+
+/** Keeps the work on the device after every change, as long as the pick is not sent. */
+function saveProgress(): void {
+  if (order.value?.pickable !== true || result.value !== null || queuedPick.value) return
+  savePickProgress(userId(), order.value, { states: states.value, quantities: quantities.value, scanned: scanned.value, reasons: reasons.value, actualStock: actualStock.value })
 }
 
 /** Whether a pick of this order still waits for a connection; one the server refused does not wait any more. */
@@ -147,6 +196,7 @@ async function load(id: string): Promise<void> {
   loading.value = true
   result.value = null
   sendError.value = null
+  labelPendingId.value = null
   clearLinks()
   queuedPick.value = waitsInQueue(id)
   offlineSince.value = null
@@ -188,12 +238,9 @@ watch(() => queueState.tick, () => {
   if (typeof id === 'string' && queuedPick.value && !waitsInQueue(id)) void load(id)
 })
 
+/** Only with a mouse or hand scanner: on a phone the keyboard would cover the screen after every line. */
 function focusScan(): void {
-  scanInput.value?.querySelector('input')?.focus()
-}
-
-function signal(ok: boolean): void {
-  if (typeof navigator.vibrate === 'function') navigator.vibrate(ok ? 60 : [120, 60, 120])
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches) scanInput.value?.querySelector('input')?.focus()
 }
 
 /** Handles one scanned code: the first open line it belongs to becomes OK. */
@@ -204,13 +251,13 @@ function handleScan(raw: string): void {
   if (line === undefined) {
     const done = lines.value.some((entry) => scanMatches(entry, code))
     scanFeedback.value = { ok: false, text: done ? `${code}: deze regel is al behandeld.` : `${code} hoort niet bij deze bestelling.` }
-    signal(false)
+    signalScan(false)
     return
   }
   selectedId.value = line.id
   scanned.value = { ...scanned.value, [line.id]: true }
   scanFeedback.value = { ok: true, text: `${line.name}: ${String(quantityOf(line))} ${line.unit}`.trim() }
-  signal(true)
+  signalScan(true)
 }
 
 function submitScan(): void {
@@ -228,6 +275,7 @@ const reasonOptions = can('voorraad.correctie')
   : [{ value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' }]
 const reasons = ref<Record<string, BackorderReason>>({})
 const actualStock = ref<Record<string, string>>({})
+watch([states, quantities, scanned, reasons, actualStock], saveProgress)
 
 /** A line that does not get its full remaining quantity in this shipment stays on backorder and needs a reason. */
 function staysBehind(line: PickLine): boolean {
@@ -250,14 +298,14 @@ function setActual(line: PickLine, value: string): void {
 const backorderChoices = computed<BackorderChoice[]>(() =>
   lines.value.filter(staysBehind).map((line) => {
     const reason = reasonOf(line)
-    const actual = Number((actualStock.value[line.id] ?? '').trim())
-    return reason === 'voorraad_klopte_niet' && actualStock.value[line.id]?.trim() !== '' && Number.isInteger(actual) && actual >= 0
+    const actual = typedInt(actualStock.value[line.id])
+    return reason === 'voorraad_klopte_niet' && actual !== null
       ? { line_id: line.id, reason, actual_stock: actual }
       : { line_id: line.id, reason: 'onvoldoende_voorraad' as const }
   }),
 )
 const reasonsComplete = computed(() =>
-  lines.value.filter(staysBehind).every((line) => reasonOf(line) !== 'voorraad_klopte_niet' || /^\d+$/.test((actualStock.value[line.id] ?? '').trim())),
+  lines.value.filter(staysBehind).every((line) => reasonOf(line) !== 'voorraad_klopte_niet' || typedInt(actualStock.value[line.id]) !== null),
 )
 
 function mark(line: PickLine, state: LineState): void {
@@ -294,42 +342,7 @@ function setQuantity(line: PickLine, value: string): void {
   quantities.value = { ...quantities.value, [line.id]: value }
 }
 
-async function startCamera(): Promise<void> {
-  if (!cameraSupported) return
-  const Detector = (window as unknown as { BarcodeDetector: BarcodeDetectorConstructor }).BarcodeDetector
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-  } catch {
-    scanFeedback.value = { ok: false, text: 'De camera kon niet worden geopend. Geef toestemming of gebruik de scanner.' }
-    return
-  }
-  cameraOn.value = true
-  await nextTick()
-  if (video.value === null) return
-  video.value.srcObject = stream
-  await video.value.play().catch(() => undefined)
-  const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] })
-  detectTimer = setInterval(() => {
-    const element = video.value
-    if (element === null || element.readyState < 2) return
-    void detector.detect(element).then((codes) => {
-      const code = codes[0]?.rawValue ?? ''
-      // The same code stays in view for a while: handle it once until another code (or nothing) is seen.
-      if (code === lastCameraCode) return
-      lastCameraCode = code
-      if (code !== '') handleScan(code)
-    }).catch(() => undefined)
-  }, 250)
-}
-
-function stopCamera(): void {
-  clearInterval(detectTimer)
-  detectTimer = undefined
-  stream?.getTracks().forEach((track) => { track.stop() })
-  stream = null
-  lastCameraCode = ''
-  cameraOn.value = false
-}
+const camera = useBarcodeCamera(handleScan)
 
 /** Key of the pick being sent: a repeat of the same pick (lost answer, queue retry) carries the same key. */
 let pickKey: string | null = null
@@ -338,6 +351,8 @@ let pickSignature = ''
 async function finish(): Promise<void> {
   const current = order.value
   if (current === null || !canFinish.value || sending.value) return
+  const picker = colleague.value
+  if (picker !== null && !(await askConfirm({ title: 'Bestelling overnemen?', text: `${picker} is deze bestelling aan het picken. Overleg eerst, en meld de bestelling alleen af als jij de spullen hebt.`, confirm: 'Overnemen en afmelden' }))) return
   sending.value = true
   sendError.value = null
   // Other pieces or choices than the earlier attempt are another pick: they get their own key.
@@ -347,9 +362,11 @@ async function finish(): Promise<void> {
   pickKey ??= newClientId()
   const clientId = pickKey
   try {
-    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value, clientId, undefined, goReference.value)
+    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value, clientId, undefined, goReference.value, picker !== null)
     pickKey = null
-    stopCamera()
+    clearPickProgress(userId(), current.id)
+    camera.stop()
+    if (current.go !== undefined) void refreshGo()
   } catch (error) {
     if (isOffline(error) && userId() !== '') {
       // No connection: the pick waits in the queue and is sent when the browser is online again (packing slip and label need the server).
@@ -357,11 +374,13 @@ async function finish(): Promise<void> {
         kind: 'pick', clientId, orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
         shipmentCount: current.shipment_count, backorder: backorderChoices.value, queuedAt: new Date().toISOString(),
         ...(goReference.value ? { trackingCode: goReference.value } : {}),
+        ...(picker === null ? {} : { takeOver: true }),
       })
       pickKey = null
+      clearPickProgress(userId(), current.id)
       refreshQueue()
       queuedPick.value = true
-      stopCamera()
+      camera.stop()
       return
     }
     sendError.value = errorText(error)
@@ -381,17 +400,19 @@ function clearLinks(): void {
   links.value = {}
 }
 
-async function fetchDocument(kind: 'slip' | 'label', shipment: Pick<Shipment, 'id' | 'number'>): Promise<void> {
+async function fetchDocument(kind: 'slip' | 'label', shipment: Pick<Shipment, 'id' | 'number'>, confirmPending = false): Promise<void> {
   const current = order.value
   if (current === null) return
   const key = `${kind}:${shipment.id}`
   documentBusy.value = key
   documentError.value = null
+  labelPendingId.value = null
   try {
-    const file = kind === 'slip' ? await downloadPackingSlip(current.id, shipment.id) : await downloadLabel(current.id, shipment.id)
+    const file = kind === 'slip' ? await downloadPackingSlip(current.id, shipment.id) : await downloadLabel(current.id, shipment.id, confirmPending)
     links.value = { ...links.value, [key]: { url: URL.createObjectURL(file.blob), filename: file.filename } }
   } catch (error) {
     documentError.value = errorText(error)
+    if (error instanceof ApiError && error.code === 'label_pending') labelPendingId.value = shipment.id
   } finally {
     documentBusy.value = null
   }
@@ -415,7 +436,7 @@ const shipmentsToShow = computed<Shipment[]>(() => {
 })
 
 onBeforeUnmount(() => {
-  stopCamera()
+  camera.stop()
   clearLinks()
 })
 </script>
@@ -467,13 +488,22 @@ onBeforeUnmount(() => {
           />
         </UiEditArea>
 
-        <UiEditArea v-if="order.go?.available === true && order.picking?.status === 'picked' && !queuedPick" right="magazijn.labels">
+        <UiAlert
+          v-if="order.pickable && order.supplement_unpaid && result === null && !queuedPick"
+          tone="warning"
+        >
+          Er staat nog een bijfactuur open bij deze bestelling. Verstuur hem pas als die is betaald.
+        </UiAlert>
+
+        <UiEditArea v-if="goVisible && order.go" right="magazijn.labels">
           <OrderpickGoLabel
+            :key="goShipment ?? 'picking'"
             :order-id="order.id"
             :go="order.go"
-            :picked="pickedLines"
-            :ready="openCount === 0 && pickedLines.length > 0"
-            @registered="(reference: string) => (goReference = reference)"
+            :picked="goLines"
+            :ready="goShipment !== null || (openCount === 0 && pickedLines.length > 0)"
+            :shipment="goShipment"
+            @registered="onGoRegistered"
           />
         </UiEditArea>
 
@@ -505,28 +535,28 @@ onBeforeUnmount(() => {
             />
             </form>
             <div
-              v-if="cameraSupported"
+              v-if="camera.supported"
               class="op-camera"
             >
-              <UiButton
-                v-if="!cameraOn"
-                @click="startCamera"
-              >
-                Camera gebruiken
+              <UiButton @click="camera.on.value ? camera.stop() : camera.start()">
+                {{ camera.on.value ? 'Camera stoppen' : 'Camera gebruiken' }}
               </UiButton>
-              <template v-else>
-                <video
-                  ref="video"
-                  class="op-video"
-                  muted
-                  playsinline
-                  aria-label="Camerabeeld om streepjescodes te scannen"
-                />
-                <UiButton @click="stopCamera">
-                  Camera stoppen
-                </UiButton>
-              </template>
+              <video
+                v-if="camera.on.value"
+                :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
+                class="op-video"
+                muted
+                playsinline
+                aria-label="Camerabeeld om streepjescodes te scannen"
+              />
             </div>
+            <p
+              v-if="camera.error.value"
+              class="op-scan-result op-scan-result--wrong"
+              role="alert"
+            >
+              {{ camera.error.value }}
+            </p>
             <p
               v-if="scanFeedback && !scanFeedback.ok"
               class="op-scan-result"
@@ -566,11 +596,12 @@ onBeforeUnmount(() => {
               <input
                 class="op-stepper-input"
                 :value="quantities[current.id] ?? ''"
-                type="number"
+                type="text"
                 inputmode="numeric"
-                min="0"
-                :max="current.ready"
+                autocomplete="off"
                 aria-label="Gepickt aantal"
+                :aria-invalid="quantityUnclear"
+                :aria-describedby="quantityUnclear ? 'pick-quantity-error' : undefined"
                 @input="setQuantity(current, ($event.target as HTMLInputElement).value)"
               >
               <UiButton
@@ -581,6 +612,14 @@ onBeforeUnmount(() => {
               </UiButton>
               <span class="op-sub">van {{ current.ready }} {{ current.unit }}</span>
             </div>
+            <p
+              v-if="quantityUnclear"
+              id="pick-quantity-error"
+              class="op-error"
+              role="alert"
+            >
+              Vul een heel aantal in.
+            </p>
             <div class="op-actions-block">
               <UiButton
                 variant="primary"
@@ -596,7 +635,7 @@ onBeforeUnmount(() => {
                 Niet aanwezig
               </UiButton>
               <UiButton
-                v-if="!canConfirm"
+                v-if="needsScan"
                 @click="scanned = { ...scanned, [current.id]: true }"
               >
                 Barcode werkt niet? Bevestig zonder scan
@@ -608,7 +647,10 @@ onBeforeUnmount(() => {
           <span class="op-sub">Alle regels zijn behandeld. Controleer hieronder en meld de order af.</span>
         </UiCard>
 
-        <div v-if="order.pickable && result === null && lines.length > 0 && openCount === 0">
+        <div
+          v-if="order.pickable && result === null && lines.length > 0 && openCount === 0"
+          class="op-stack"
+        >
           <p class="op-summary">
             <strong>{{ totals.pieces }} stuks</strong> gepickt{{ totals.shortLines > 0 ? `, ${String(totals.shortPieces)} stuks gaan op backorder (${String(totals.shortLines)} ${totals.shortLines === 1 ? 'regel' : 'regels'}).` : '.' }}
           </p>
@@ -616,7 +658,7 @@ onBeforeUnmount(() => {
             <div
               v-for="line in lines.filter(staysBehind)"
               :key="line.id"
-              class="op-line-actions"
+              class="op-line-actions op-line-actions--top"
             >
               <UiField
                 v-slot="{ id, describedBy }"
@@ -632,7 +674,8 @@ onBeforeUnmount(() => {
               </UiField>
               <UiField
                 v-if="reasonOf(line) === 'voorraad_klopte_niet'"
-                v-slot="{ id, describedBy }"
+                v-slot="{ id, describedBy, invalid }"
+                :error="(actualStock[line.id] ?? '').trim() !== '' && typedInt(actualStock[line.id]) === null ? 'Vul een heel aantal in.' : ''"
                 label="Werkelijke voorraad"
                 hint="De voorraad wordt hierop gecorrigeerd."
               >
@@ -641,7 +684,7 @@ onBeforeUnmount(() => {
                   class="op-qty"
                   :model-value="actualStock[line.id] ?? ''"
                   :described-by="describedBy"
-                  type="number"
+                  :invalid="invalid"
                   inputmode="numeric"
                   @update:model-value="setActual(line, $event)"
                 />
@@ -653,6 +696,12 @@ onBeforeUnmount(() => {
             tone="warning"
           >
             Deellevering is niet toegestaan voor deze bestelling. Pick alle regels volledig of vraag het kantoor.
+          </UiAlert>
+          <UiAlert
+            v-if="goMissing"
+            tone="info"
+          >
+            Er is nog geen GO!-label. Maak het na "Picken afronden", of meteen na "Order gepickt" op dit scherm.
           </UiAlert>
           <div class="op-finish">
             <UiButton
@@ -767,6 +816,13 @@ onBeforeUnmount(() => {
                     @click="fetchDocument('label', shipment)"
                   >
                     {{ shipment.has_label ? 'Label opnieuw' : 'DPD-label' }}
+                  </UiButton>
+                  <UiButton
+                    v-if="labelPendingId === shipment.id"
+                    variant="danger"
+                    @click="fetchDocument('label', shipment, true)"
+                  >
+                    Staat niet bij DPD: maak nieuw label
                   </UiButton>
                 </template>
               </div>

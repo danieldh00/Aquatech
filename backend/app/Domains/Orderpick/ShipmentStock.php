@@ -63,11 +63,12 @@ interface ShipmentStock
 
     /**
      * Corrects the stock of an article to the quantity the picker counted (movement `correctie`, source
-     * `bestelling:<number>`), inside the caller's transaction. Returns the stock before and after, in whole base units.
+     * `bestelling:<number>`), inside the caller's transaction. What is off the shelf for a job or another order stays in the
+     * books (ADR 0180). Returns the stock before and after, in whole base units.
      *
      * @return array{before: int, after: int}
      *
      * @throws ShipmentRefused
      */
-    public function correct(string $articleId, int $actual, string $orderNumber, ?User $actor): array;
+    public function correct(string $articleId, int $actual, string $orderId, string $orderNumber, ?User $actor): array;
 }

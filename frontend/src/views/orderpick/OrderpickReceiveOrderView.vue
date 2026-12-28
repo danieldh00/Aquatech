@@ -29,6 +29,8 @@ import OrderPhotosCard from './OrderPhotosCard.vue'
 import OrderpickHead from './OrderpickHead.vue'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { shortDay } from '@/utils/day'
+import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
+import { quantityToInput } from '@/utils/quantity'
 import './orderpick.css'
 
 /**
@@ -57,7 +59,16 @@ const current = computed<ReceiptLine | null>(() => receivableLines(order.value ?
 const currentState = computed(() => (current.value === null ? null : (states.value[current.value.id] ?? null)))
 const totals = computed(() => (order.value === null ? null : summarize(order.value, states.value)))
 const finish = computed(() => (order.value === null ? { ok: false, reason: '' } : canFinish(order.value, states.value)))
-const canConfirm = computed(() => current.value !== null && currentState.value !== null && (currentState.value.scanned || current.value.scan_codes.length === 0))
+/** What is typed in the quantity field, kept as typed; null while the field shows the known quantity. */
+const typed = ref<string | null>(null)
+const quantityField = computed(() => typed.value ?? quantityToInput(String(currentState.value?.qty ?? '')))
+const quantityError = computed(() => {
+  const value = readNumber(quantityField.value)
+  return value === undefined || value?.startsWith('-') === true ? UNREADABLE_NUMBER : undefined
+})
+watch(currentId, () => { typed.value = null })
+const needsScan = computed(() => currentState.value?.scanned !== true && (current.value?.scan_codes.length ?? 0) > 0)
+const canConfirm = computed(() => current.value !== null && currentState.value !== null && quantityError.value === undefined && !needsScan.value)
 const overText = computed(() => {
   const line = current.value
   const state = currentState.value
@@ -194,12 +205,15 @@ function advance(): void {
   focusScan()
 }
 
-function setQuantity(value: unknown): void {
-  if (current.value !== null) setState(current.value.id, { qty: clampQuantity(value) })
+function typeQuantity(text: string): void {
+  typed.value = text
+  if (current.value !== null && quantityError.value === undefined) setState(current.value.id, { qty: clampQuantity(readNumber(text)) })
 }
 
 function step(delta: number): void {
-  if (currentState.value !== null) setQuantity(currentState.value.qty + delta)
+  if (current.value === null || currentState.value === null) return
+  typed.value = null
+  setState(current.value.id, { qty: clampQuantity(currentState.value.qty + delta) })
 }
 
 function confirmLine(): void {
@@ -224,6 +238,7 @@ function confirmWithoutScan(): void {
 function openLine(line: ReceiptLine): void {
   const state = states.value[line.id]
   if (state === undefined) return
+  typed.value = null
   currentId.value = line.id
   if (state.status !== 'pending') setState(line.id, { status: 'pending', qty: state.qty > 0 ? state.qty : Number(line.open) })
   scanFeedback.value = null
@@ -387,7 +402,7 @@ onBeforeUnmount(() => { camera.stop() })
             >
               {{ currentState.scanned ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
             </p>
-            <div class="op-line-actions">
+            <div class="op-line-actions op-quantity-row">
               <UiButton
                 aria-label="Eén minder"
                 @click="step(-1)"
@@ -395,18 +410,19 @@ onBeforeUnmount(() => { camera.stop() })
                 −
               </UiButton>
               <UiField
-                v-slot="{ id, describedBy }"
+                v-slot="{ id, describedBy, invalid }"
+                :error="quantityError"
                 label="Ontvangen aantal"
                 :hint="`van ${quantityText(current, current.open)} open`"
               >
                 <UiInput
                   :id="id"
                   class="op-qty"
-                  :model-value="String(currentState.qty)"
+                  :model-value="quantityField"
                   :described-by="describedBy"
-                  type="number"
+                  :invalid="invalid"
                   inputmode="decimal"
-                  @update:model-value="setQuantity"
+                  @update:model-value="typeQuantity"
                 />
               </UiField>
               <UiButton
@@ -434,7 +450,7 @@ onBeforeUnmount(() => { camera.stop() })
                 Niet geleverd
               </UiButton>
               <UiButton
-                v-if="!canConfirm"
+                v-if="needsScan"
                 @click="confirmWithoutScan"
               >
                 Bevestig zonder scan

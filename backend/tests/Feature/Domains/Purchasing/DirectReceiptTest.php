@@ -92,7 +92,7 @@ final class DirectReceiptTest extends TestCase
         $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '1']]])->assertUnprocessable();
     }
 
-    public function test_the_same_key_with_other_lines_is_refused(): void
+    public function test_the_same_key_with_other_lines_says_which_receipt_was_booked(): void
     {
         $this->actingAs(User::factory()->withRole('picker')->withRightChanges(added: ['voorraad.bewerken'])->create());
         $supplier = Supplier::query()->create(['name' => 'Bosta']);
@@ -100,7 +100,11 @@ final class DirectReceiptTest extends TestCase
         $headers = ['Idempotency-Key' => 'key-abcdef-1'];
 
         $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '2']]], $headers)->assertCreated();
-        $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '3']]], $headers)->assertUnprocessable();
+        $number = PurchaseOrder::query()->sole()->number;
+        $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article->id, 'quantity' => '3']]], $headers)->assertConflict()
+            ->assertJsonPath('code', 'already_booked')->assertJsonPath('number', $number)->assertJsonPath('message', 'De vorige ontvangst is al geboekt als '.$number.'.')
+            ->assertJsonPath('lines', [['article_id' => $article->id, 'quantity' => '2']]);
+        $this->assertSame(1, PurchaseOrder::query()->count());
     }
 
     public function test_the_received_slip_shows_freight_and_cost_per_line(): void

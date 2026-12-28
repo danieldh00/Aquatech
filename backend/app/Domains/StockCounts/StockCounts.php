@@ -23,12 +23,13 @@ use Illuminate\Support\Str;
  * quantity and the price per unit (FIFO average, else the purchase price, else unknown: never guessed). Counters count
  * blind. The difference is counted − the stock at the moment of counting (expected + movements since freezing up to
  * then), so a pick or receipt during counting never gives a false difference. Goods that were off the shelf for a job or an
- * order but not booked yet (OffShelf) count as present. Closing books every difference as a `telling` movement in one
+ * order but not booked yet (OffShelf) count as present. An article whose stock was set right in another way after it was
+ * counted has no difference left. Closing books every difference as a `telling` movement in one
  * transaction and locks the count.
  *
  * @phpstan-import-type Goods from OffShelf
  *
- * @phpstan-type Line array{id: string, article_id: string, code: string, name: string, unit: string, ean: string, location: string, expected_qty: int, unit_cost_cents: int|null, cost_source: string, counted_qty: int|null, counted_at: CarbonImmutable|null, counted_by: string, status: string, resolution: string|null, expected_at_count: int|null, moved_since: int|null, off_shelf: list<Goods>, off_shelf_qty: int, difference: int|null, difference_cents: int, value_before_cents: int, value_counted_cents: int, recount_needed: bool}
+ * @phpstan-type Line array{id: string, article_id: string, code: string, name: string, unit: string, ean: string, location: string, expected_qty: int, unit_cost_cents: int|null, cost_source: string, counted_qty: int|null, counted_at: CarbonImmutable|null, counted_by: string, status: string, resolution: string|null, expected_at_count: int|null, moved_since: int|null, off_shelf: list<Goods>, off_shelf_qty: int, corrected: bool, difference: int|null, difference_cents: int, value_before_cents: int, value_counted_cents: int, recount_needed: bool}
  */
 final class StockCounts
 {
@@ -38,6 +39,9 @@ final class StockCounts
 
     /** How many uncounted lines the closing window names. */
     private const int LARGEST = 10;
+
+    /** Resolution of a line whose stock was set right in another way after it was counted (Melding: TAK-0530, D-051). */
+    private const string CORRECTED = 'nageteld';
 
     private const string UNIQUE_VIOLATION = '23505';
 
@@ -147,12 +151,12 @@ final class StockCounts
     public function compute(StockCount $count, Collection $rows): array
     {
         $running = $count->status === StockCount::COUNTING;
-        /** @var array<string, list<array{quantity: int, created_at: CarbonImmutable}>> $moved */
+        /** @var array<string, list<array{quantity: int, created_at: CarbonImmutable, corrects: bool}>> $moved */
         $moved = [];
         if ($running) {
             $countedIds = $rows->filter(static fn (StockCountLine $line): bool => $line->counted_at !== null)->map(static fn (StockCountLine $line): string => $line->article_id)->all();
             foreach ($this->ledger->movementsSince(array_values($countedIds), $count->frozen_at) as $movement) {
-                $moved[$movement['article_id']][] = ['quantity' => $movement['quantity'], 'created_at' => $movement['created_at']];
+                $moved[$movement['article_id']][] = ['quantity' => $movement['quantity'], 'created_at' => $movement['created_at'], 'corrects' => self::setsStock($movement['kind'], $movement['source'])];
             }
         }
         $offShelf = $running ? $this->offShelfNow($count, $rows) : [];
@@ -164,6 +168,7 @@ final class StockCounts
             $movedSince = Quantity::fromDatabase($row->moved_since);
             $difference = Quantity::fromDatabase($row->difference);
             $goods = $running ? ($offShelf[$row->article_id] ?? []) : ($row->off_shelf ?? []);
+            $corrected = ! $running && $row->resolution === self::CORRECTED;
             if ($running) {
                 $expectedAtCount = $movedSince = $difference = null;
                 if ($counted !== null && $row->counted_at !== null) {
@@ -174,7 +179,8 @@ final class StockCounts
                     ));
                     $expectedAtCount = $expected + $movedSince;
                     $goods = OffShelf::applied($goods, $counted, $expectedAtCount);
-                    $difference = $counted + OffShelf::total($goods) - $expectedAtCount;
+                    $corrected = array_any($moved[$row->article_id] ?? [], static fn (array $movement): bool => $movement['corrects'] && $movement['created_at']->greaterThan($countedAt));
+                    $difference = $corrected ? 0 : $counted + OffShelf::total($goods) - $expectedAtCount;
                 }
             }
             $offShelfQty = OffShelf::total($goods);
@@ -200,6 +206,7 @@ final class StockCounts
                 'moved_since' => $movedSince,
                 'off_shelf' => $goods,
                 'off_shelf_qty' => $offShelfQty,
+                'corrected' => $corrected,
                 'difference' => $difference,
                 'difference_cents' => $differenceCents,
                 'value_before_cents' => $cost === null ? 0 : Quantity::valueCents($expected, $cost),
@@ -209,6 +216,15 @@ final class StockCounts
         }
 
         return $lines;
+    }
+
+    /**
+     * Whether a movement set the stock to what lay on the shelf: a count outside this screen, or a picker who chose "Voorraad
+     * klopte niet". It booked the difference of an earlier count already. An ordinary correction (breakage) is a movement.
+     */
+    private static function setsStock(string $kind, string $source): bool
+    {
+        return $kind === StockMovement::COUNT || ($kind === StockMovement::CORRECTION && str_starts_with($source, StockMovement::PICKER_SOURCE));
     }
 
     /**
@@ -378,7 +394,7 @@ final class StockCounts
                 $bookedCents = 0;
                 foreach ($computed as $line) {
                     $counted = $line['counted_qty'];
-                    $resolution = 'geteld';
+                    $resolution = $line['corrected'] ? self::CORRECTED : 'geteld';
                     $expectedAtCount = $line['expected_at_count'];
                     $movedSince = $line['moved_since'];
                     $difference = $line['difference'];

@@ -61,6 +61,8 @@ export class ApiError extends Error {
     readonly code: string | null = null,
     /** After how many seconds the server wants to be asked again (header Retry-After of a 429); null without. */
     readonly retryAfter: number | null = null,
+    /** The whole body of a refusal with a code, for a screen that needs more than the message; check it before use. */
+    readonly details: unknown = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -138,6 +140,8 @@ export function errorFromResponse(path: string, status: number, body: unknown, r
         status,
         conflict.message,
         conflict.code,
+        null,
+        body,
       )
     }
   }

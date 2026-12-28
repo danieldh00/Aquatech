@@ -53,6 +53,20 @@ const stats = computed(() => [
   ] : []),
 ])
 
+/** What a count must not leave out: goods of a job are added by the app, goods of an order explain why there is less. */
+const offShelf = (type: 'job' | 'order'): string => (props.stock.off_shelf ?? []).filter((goods) => goods.type === type)
+  .map((goods) => `${formatQuantity(goods.quantity)} bij ${type === 'job' ? 'werkorder' : 'bestelling'} ${goods.number}`).join(', ')
+const countNotes = computed(() => {
+  if (kind.value !== 'telling') return []
+  const jobs = offShelf('job')
+  const orders = offShelf('order')
+  return [
+    'Tel alleen wat er ligt; de telling geldt op het moment van boeken.',
+    ...(jobs === '' ? [] : [`Uit het schap maar nog niet afgeboekt: ${jobs}. De app telt dit erbij.`]),
+    ...(orders === '' ? [] : [`Wordt nu gepickt: hoogstens ${orders}. Kom je tekort, dan telt de app dat mee.`]),
+  ]
+})
+
 const quantityLabel = computed(() => (kind.value === 'telling' ? 'Geteld aantal' : kind.value === 'correctie' ? 'Aantal (+ of −)' : 'Aantal'))
 
 function errorOf(field: string): string | undefined {
@@ -132,6 +146,18 @@ const failure = computed(() => saving.error.value)
       >
         {{ failure }}
       </UiAlert>
+      <UiAlert
+        v-if="countNotes.length > 0"
+        tone="info"
+      >
+        <p
+          v-for="text in countNotes"
+          :key="text"
+          class="stock-note"
+        >
+          {{ text }}
+        </p>
+      </UiAlert>
       <UiFormGrid :columns="4">
         <UiField
           v-slot="{ id, describedBy }"
@@ -203,3 +229,13 @@ const failure = computed(() => saving.error.value)
     </form>
   </UiCard>
 </template>
+
+<style scoped>
+.stock-note {
+  margin: 0;
+}
+
+.stock-note + .stock-note {
+  margin-top: 8px;
+}
+</style>

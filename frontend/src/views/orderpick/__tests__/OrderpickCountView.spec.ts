@@ -65,7 +65,7 @@ describe('OrderpickCountView inside a location (TAK-0426)', () => {
     await flushPromises()
     const quantity = () => wrapper.find<HTMLInputElement>('input.op-qty')
     const save = () => wrapper.findAll('button').find((button) => button.text().startsWith('Opslaan'))
-    return { wrapper, quantity, save }
+    return { wrapper, router, quantity, save }
   }
 
   it('sends a waiting count as soon as there is a connection, and keeps what the counter is typing', async () => {
@@ -111,6 +111,56 @@ describe('OrderpickCountView inside a location (TAK-0426)', () => {
 
     expect(sent.map((count) => count.quantity)).toEqual(['5', '7'])
     expect(wrapper.text()).toContain('2 van 2 geteld')
+    wrapper.unmount()
+  })
+
+  it('reads "1.250" as a thousand and refuses what is no number (TAK-0530)', async () => {
+    const { wrapper, quantity, save } = await open()
+    expect(quantity().attributes('type')).toBe('text')
+    await quantity().setValue('12a')
+    await save()?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Geen geldig getal.')
+    expect(sent).toEqual([])
+    await quantity().setValue('1.250')
+    await save()?.trigger('click')
+    await flushPromises()
+    expect(sent).toEqual([expect.objectContaining({ quantity: '1250' })])
+    wrapper.unmount()
+  })
+
+  it('leaves the article the counter chose while the answer was on its way (TAK-0530)', async () => {
+    const { wrapper, quantity, save } = await open()
+    const answer = globalThis.fetch
+    let release: (() => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') await new Promise<void>((resolve) => { release = resolve })
+      return answer(url, init)
+    }))
+    await quantity().setValue('5')
+    await save()?.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.op-row')[1]?.trigger('click')
+    await quantity().setValue('128')
+    release?.()
+    await flushPromises()
+    expect(quantity().element.value).toBe('128')
+    expect(wrapper.get('.op-current').text()).toContain('Artikel B')
+    wrapper.unmount()
+  })
+
+  it('throws away a slow list of another location (TAK-0530)', async () => {
+    let release: (() => void) | undefined
+    const { wrapper, router } = await open()
+    hold = (letThrough) => { release = letThrough }
+    await router.push('/orderpick-count?locatie=B-01')
+    await flushPromises()
+    await router.push('/orderpick-count?locatie=A-01')
+    await flushPromises()
+    await wrapper.get('input.op-qty').setValue('12')
+    release?.()
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('input.op-qty').element.value).toBe('12')
     wrapper.unmount()
   })
 })

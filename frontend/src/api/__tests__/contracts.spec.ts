@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { fetchArticle } from '../articles'
 import { createApiClient, type ApiClient } from '../http'
 import { fetchCustomer } from '../klanten'
-import { prepareGoLabel, registerGoLabel } from '../orderpick'
+import { fetchPickList, fetchPickOrder, prepareGoLabel, registerGoLabel } from '../orderpick'
 import { fetchProjectResults } from '../project-results'
 import { checkCustomerPrices, fetchCustomerPriceCard, fetchSignUps } from '../price-agreements'
 import { createOrder, createReceivedOrder } from '../purchasing'
@@ -35,6 +35,8 @@ const readers: Record<string, (client: ApiClient) => Promise<unknown>> = {
   'customer-price-check-no-amounts': (client) => checkCustomerPrices(id, [], client),
   'go-label-prepared': (client) => prepareGoLabel(id, [], client),
   'go-label-registered': (client) => registerGoLabel(id, [], {}, client),
+  'orderpick-list': (client) => fetchPickList(client),
+  'orderpick-order': (client) => fetchPickOrder(id, client),
   'purchase-order-created': (client) => createOrder(order, client),
   'purchase-order-received': (client) => createReceivedOrder(order, client),
   'quote-installation-created': (client) => fetchQuote(id, client),

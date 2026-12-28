@@ -24,6 +24,9 @@ final class ShippingLabels
     /** Parked copies of made labels on local disk (not the database or cache, which can fail together). */
     private const string KEPT_DIR = 'orderpick-labels/';
 
+    /** Marks (empty files) of shipments whose label was asked at DPD without a usable answer yet (Melding: TAK-0530). */
+    private const string ASKED_DIR = 'orderpick-labels-asked/';
+
     /** A parked label that still cannot be stored is removed after this many days (it holds an address). */
     private const int KEPT_DAYS = 7;
 
@@ -49,13 +52,14 @@ final class ShippingLabels
     }
 
     /**
-     * The label of a shipment as PDF; made at DPD the first time.
+     * The label of a shipment as PDF; made at DPD the first time. When DPD gave no usable answer the parcel may exist: then
+     * only `$confirmPending` (the picker looked in the portal of DPD) asks for another one, else 409 `label_pending`.
      *
      * @return array{pdf: string, file_name: string}
      *
      * @throws ShipmentRefused
      */
-    public function label(PickOrder $order, string $shipmentId, User $actor): array
+    public function label(PickOrder $order, string $shipmentId, User $actor, bool $confirmPending = false): array
     {
         $shipment = Shipment::query()->select([...Shipment::COLUMNS, 'label_pdf'])->where('web_order_id', $order->id)->find($shipmentId)
             ?? throw new ShipmentRefused(404, 'shipment_not_found');
@@ -87,16 +91,26 @@ final class ShippingLabels
 
                 return ['pdf' => $kept['pdf'], 'file_name' => $fileName];
             }
+            $reference = DpdClient::reference($order, $shipment->number);
+            if (! $confirmPending && self::asked($shipment->id)) {
+                throw new ShipmentRefused(409, 'label_pending', ['reference' => $reference], ['reference' => $reference]);
+            }
+            self::markAsked($shipment, true);
             try {
                 $made = $this->dpd->create($order, $shipment->number, $this->grams($order, $shipment->id));
             } catch (DpdError $error) {
-                Log::warning('DPD label refused', ['order' => $order->number, 'status' => $error->httpStatus]);
+                Log::warning($error->maybeMade ? 'DPD label without a usable answer' : 'DPD label refused', ['order' => $order->number, 'status' => $error->httpStatus]);
+                if ($error->maybeMade) {
+                    throw new ShipmentRefused(409, 'label_pending', ['reference' => $reference], ['reference' => $reference]);
+                }
+                self::markAsked($shipment, false);
 
                 throw new ShipmentRefused(502, 'label_failed', message: $error->getMessage());
             }
             // The parcel exists at DPD now: park it outside the database first, so a failed save never orders a second one.
             Log::info('DPD label made', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
             self::park($shipment, $order, $made);
+            self::markAsked($shipment, false);
             if (! $this->keep($shipment, $order->number, $made)) {
                 return ['pdf' => $made['pdf'], 'file_name' => $fileName];
             }
@@ -138,6 +152,25 @@ final class ShippingLabels
         }
 
         return $removed;
+    }
+
+    private static function asked(string $shipmentId): bool
+    {
+        try {
+            return Storage::disk('local')->exists(self::ASKED_DIR.$shipmentId);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Sets or clears the mark that DPD was asked for this label; a failing disk never stops the picker. */
+    private static function markAsked(Shipment $shipment, bool $asked): void
+    {
+        try {
+            $asked ? Storage::disk('local')->put(self::ASKED_DIR.$shipment->id, '') : Storage::disk('local')->delete(self::ASKED_DIR.$shipment->id);
+        } catch (\Throwable $error) {
+            Log::error('DPD label request not marked', ['shipment' => $shipment->number, 'error' => $error::class]);
+        }
     }
 
     /**
