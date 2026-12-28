@@ -68,8 +68,10 @@ for front in '' '\xEF\xBB\xBF' '\n\n'; do
   repair_installer "$WORK/half.php"
   cmp -s "$WORK/half.php" "$WORK/whole.php" || fail "installer repaired ($front)"
 done
-printf '<?php\necho 1;\nif (' >"$WORK/half.php"; cp "$WORK/half.php" "$WORK/same.php"; repair_installer "$WORK/half.php"
-cmp -s "$WORK/half.php" "$WORK/same.php" || fail "a file cut off in the code is not touched"
+for end in 'if (' '/*' '/**' '/* note'; do
+  printf '<?php\necho 1;\n%s' "$end" >"$WORK/half.php"; cp "$WORK/half.php" "$WORK/same.php"; repair_installer "$WORK/half.php"
+  cmp -s "$WORK/half.php" "$WORK/same.php" || fail "a file cut off in the code is not touched ($end)"
+done
 echo "ok - repairs an installer with characters in front and a cut off end"
 mkdir "$SHOP_DIR/back-ups/20260101T000000Z"
 printf 'MODE=live\nSITE_URL=https://shop.example\n' >"$SHOP_DIR/back-ups/20260101T000000Z/instellingen"

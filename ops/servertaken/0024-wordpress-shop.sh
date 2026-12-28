@@ -262,14 +262,16 @@ find_archive() { # newest archive in the upload folders, else the one of the las
 # Some shops print a few characters (a BOM of a theme or plugin) in front of every download through WordPress. The file then
 # starts with them and misses as many at the end, where only the end marker of Duplicator stands. Anything worse stays as it is.
 repair_installer() { # <file>
-  local start
+  local start last marker='/* DUPLICATOR_INSTALLER_EOF */'
   start="$(LC_ALL=C grep -abo -m1 '<?php' "$1" | head -n1 | cut -d: -f1 || true)"
   if [ "${start:-0}" -gt 0 ] && [ "$start" -lt 100 ]; then
     tail -c "+$((start + 1))" "$1" >"$1.heel"; cat "$1.heel" >"$1"; rm -f "$1.heel"
     log "installer.php: $start tekens vóór het begin verwijderd"
   fi
-  if [[ "$(tail -n 1 "$1" | tr -d '\0')" =~ ^/\*[\ A-Z_]*\*?$ ]]; then
-    sed -i '$s|.*|/* DUPLICATOR_INSTALLER_EOF */|' "$1"
+  # Only a beginning of the marker itself; any other comment there means that code is missing.
+  last="$(tail -n 1 "$1" | tr -d '\0')"
+  if [ "${#last}" -ge 4 ] && [ "$last" != "$marker" ] && [[ "$marker" == "$last"* ]]; then
+    sed -i "\$s|.*|$marker|" "$1"
     log "installer.php: het afgekapte einde hersteld"
   fi
 }
