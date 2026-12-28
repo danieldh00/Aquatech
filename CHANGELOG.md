@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.115.0
+
+Melding: TAK-0532 en TAK-0533 (auditbevindingen).
+- Inkoop: `ReceivedPrices` zet de prijs van de leverancier (los of per verpakking) na ontvangst en toegepaste factuur; een nieuwere prijslijst gaat voor. Verpakkingsnamen tot 60 tekens (migratie). `POST /api/purchasing/orders/{order}/delivered` rondt een rechtstreekse levering af. Documentregels in verpakkingen worden omgerekend naar stuks. AIS-ETA telt alleen bij een herkende loshaven. Leveranciers: kortingen gaan mee met Opslaan, een laat VIES-antwoord wordt genegeerd.
+- Winkelwagen en afrekenen: artikelcodes in kleine letters en oude nummers vinden het artikel; "Niet leverbaar" geldt ook voor de verpakking, projectlijsten, opnieuw bestellen en een bestelling wijzigen; wat niet mee kan, staat op de winkelwagen; dubbel klikken op bestellen geeft één order.
+- Adressen: 301 van een oud productadres en van een kennisbankartikel met een andere rubriek.
+- Snelheid: de cache van de catalogus staat in delen, productkaarten gebruiken de kleine foto (`/artikelfoto/<id>/miniatuur`), groothandel zoekt en bladert op de server boven 200 artikelen.
+- Pagina-editor: concepten houden onaffe blokken en lange teksten; de winkel en het voorbeeld laten ze weg.
+- Mijn profiel: naam, telefoon en e-mailadres gaan ook naar de klantkaart; een adres dat bij een andere klant hoort, wordt geweigerd.
+- Toegankelijkheid: link "Naar de inhoud", menu met toetsenbord, kolomnamen in tabellen op de telefoon.
+- Beveiligingsupdate van `league/commonmark` naar 2.12.0.
+
+## 1.114.9
+
+- Persoonsgegevens: extra velden in `QuotePersonData`, `ServiceRequestPersonData`, `WebshopPersonData`, `InvoicePersonData`, `GuestInvoiceData` en `PlanPersonData`; nieuw `GuestDrawingData` en `PersonDataWarnings`.
+- `DebtorRegistry` koppelt op naam alleen nooit aan een debiteur met klantkaart; `UpdateCustomerController` bewaart de gegevens van een open zakelijke aanvraag.
+- `RecordRestore`: `never_new`, `undelete` en `customer` per soort record.
+- Inloggen: vertraging per account op de tweede stap (`LoginDelay`), mail `WrongCodesMail`, `GuardTwoFactorRoutes` op de Fortify-routes, `AdminGuard::workingAdmins`, `PushDevices::forgetAll`.
+- Seizoensherinneringen: getekende afmeldlink `/account/seizoensherinneringen/`.
+- MCP: `DuplicateDraft` voor offerte, werkorder en plan omzetten (`ookAlsHetDubbelLijkt`).
+- `AppLog`: een databasefout komt zonder query, waarden en argumenten in het serverlog.
+- Melding: TAK-0531
+
+## 1.114.8
+
+Melding: TAK-0530 en TAK-0548 (auditbevindingen).
+- Tellen buiten het telscherm (Voorraad boeken, Mutatie boeken, Excel-telling, 'Voorraad klopte niet') telt mee wat uit het schap is maar nog niet is afgeboekt (`ShelfGoods`). De controle en de mutatie noemen de werkorder of order.
+- Een regel die na het tellen al is gecorrigeerd, wordt bij het afsluiten van de telling niet nog een keer geboekt.
+- Order gepickt weigert bij een open bijfactuur (een gecrediteerde bijfactuur telt niet als open) en bij een order die een collega pickt, tenzij die bewust wordt overgenomen.
+- GO!: label per levering, ook na Order gepickt; de vragen over te groot en opnieuw aanmelden werken op de telefoon; op de pc eerst de zendingseenheden opslaan.
+- DPD: na een verloren antwoord vraagt AquaTech eerst om een controle in het DPD-portaal, zodat er geen tweede betaald pakket komt.
+- Ontvangen zonder inkooporder: gescand tijdens het boeken blijft staan, en een verloren antwoord leidt niet meer tot dubbel boeken.
+- Tellen op de telefoon: een traag antwoord wist niet meer wat je bij een ander artikel typt.
+
 ## 1.114.7
 
 Melding: TAK-0528 en TAK-0529 (auditbevindingen).
