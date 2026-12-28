@@ -137,9 +137,9 @@ export function priceEntry(input: EntryInput, client: ApiClient = api): Promise<
   return client.request(`${base}/order-entry/price`, { method: 'POST', body: input, schema: entrySchema })
 }
 
-/** Confirms the order: a normal order VO-<year>-<number>, on account or paid up front, that reserves the free stock. */
-export function confirmEntry(input: EntryInput, details: EntryDetails, client: ApiClient = api): Promise<MadeOrder> {
-  return client.request(`${base}/manual-orders`, { method: 'POST', body: { ...input, ...details }, schema: madeSchema })
+/** Confirms the order: a normal order VO-<year>-<number>, on account or paid up front, that reserves the free stock. With the same `idempotencyKey` a retry never makes a second order. */
+export function confirmEntry(input: EntryInput, details: EntryDetails, idempotencyKey: string, client: ApiClient = api): Promise<MadeOrder> {
+  return client.request(`${base}/manual-orders`, { method: 'POST', body: { ...input, ...details }, schema: madeSchema, headers: { 'Idempotency-Key': idempotencyKey } })
 }
 
 export function fetchOrderDrafts(client: ApiClient = api): Promise<OrderDraftSummary[]> {

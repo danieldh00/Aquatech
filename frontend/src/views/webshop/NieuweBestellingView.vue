@@ -31,8 +31,10 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import UnsavedChangesDialog from '@/components/ui/UnsavedChangesDialog.vue'
 import ClassShippingHint from '@/components/webshop/ClassShippingHint.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 import { inputToInt } from '@/utils/number-input'
 
@@ -97,6 +99,11 @@ const priceError = ref<string | null>(null)
 const pricing = ref(false)
 const saving = useSubmit()
 const confirming = useSubmit()
+/** One key per opened form: confirming again after a lost answer gives the same order (Melding: TAK-0529). */
+const requestKey = crypto.randomUUID()
+const guard = provideUnsavedGuard()
+// The shipping cost is left out while the classes filled it in: nobody typed that.
+const typed = useDirtyBlock('Nieuwe bestelling', () => ({ ...form, shipping_cost: shippingCents.value !== null && shippingCents.value === lastClassCents ? '' : form.shipping_cost }))
 
 const customerSearch = ref('')
 const customerHits = ref<EntryCustomer[]>([])
@@ -146,6 +153,13 @@ function pickCustomer(customer: EntryCustomer): void {
   if (form.contact_person === '' && customer.contact !== null) form.contact_person = customer.contact
   customerSearch.value = ''
   customerHits.value = []
+}
+
+/** Another customer: what came from the card of the previous one goes too (Melding: TAK-0529). */
+function changeCustomer(): void {
+  if (form.contact_person === form.customer?.contact) form.contact_person = ''
+  form.vat_shift = false
+  form.customer = null
 }
 
 function addArticle(code: string, name: string): void {
@@ -328,14 +342,15 @@ async function confirm(): Promise<void> {
       send_confirmation: form.send_confirmation,
       address: addressInput(),
       draft_id: draftId.value,
-    })
+    }, requestKey)
+    typed.markClean()
     await router.push({ name: 'order', params: { id: made.id } })
   })
 }
 
-async function saveDraft(): Promise<void> {
+async function saveDraft(): Promise<boolean> {
   notice.value = null
-  await saving.run(async () => {
+  return saving.run(async () => {
     const saved = await saveOrderDraft({
       source: form.source,
       customer_id: form.customer?.id ?? null,
@@ -343,16 +358,25 @@ async function saveDraft(): Promise<void> {
       data: JSON.parse(JSON.stringify(form)) as Record<string, unknown>,
     }, draftId.value)
     draftId.value = saved.id
+    typed.markClean()
     notice.value = 'Het concept is opgeslagen.'
   })
 }
 
+/** From the question on leaving: the concept is saved first; when that fails the screen stays, with the message. */
+async function saveAndLeave(): Promise<void> {
+  if (await saveDraft()) guard.leave()
+  else guard.stay()
+}
+
 async function discardDraft(): Promise<void> {
   if (draftId.value !== null) await deleteOrderDraft(draftId.value)
+  typed.markClean()
   await router.push({ name: 'orders' })
 }
 
 onMounted(async () => {
+  typed.markClean()
   const wanted = route.query.concept
   if (typeof wanted !== 'string') return
   try {
@@ -363,6 +387,7 @@ onMounted(async () => {
       Object.assign(form, restored)
       lineKey = Math.max(0, ...restored.lines.map((line) => line.key))
     }
+    typed.markClean()
   } catch (error) {
     loadError.value = errorText(error)
   }
@@ -413,7 +438,7 @@ onBeforeUnmount(() => {
             class="wo-sub"
           >Betaaltermijn {{ form.customer.payment_days }} dagen</span>
         </div>
-        <UiButton @click="form.customer = null">
+        <UiButton @click="changeCustomer">
           Andere klant
         </UiButton>
       </div>
@@ -789,4 +814,19 @@ onBeforeUnmount(() => {
       </UiButton>
     </div>
   </div>
+
+  <UnsavedChangesDialog
+    :labels="guard.asking.value"
+    @stay="guard.stay"
+    @leave="guard.leave"
+  >
+    <template #save>
+      <UiButton
+        :busy="saving.busy.value"
+        @click="saveAndLeave"
+      >
+        Opslaan als concept
+      </UiButton>
+    </template>
+  </UnsavedChangesDialog>
 </template>

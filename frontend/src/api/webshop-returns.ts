@@ -96,6 +96,10 @@ export type ReturnDetail = z.infer<typeof returnDetailSchema>
 const orderRefundsSchema = z.object({
   refundable_cents: sensitiveNumber(),
   refunds: z.array(refundSchema),
+  /** The whole payment went back, or is on its way; null when (part of) it is still here. */
+  paid_back: z._default(z.nullable(z.enum(['terugbetaald', 'onderweg'])), null),
+  /** Paid back without a return and not on a final credit note yet. */
+  uncredited_cents: z._default(z.int(), 0),
 })
 export type OrderRefunds = z.infer<typeof orderRefundsSchema>
 
@@ -157,10 +161,12 @@ export function fetchOrderRefunds(orderId: string, client: ApiClient = api): Pro
   return client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/refunds`, { schema: orderRefundsSchema })
 }
 
-export function refundOrder(orderId: string, refund: { amount_cents: number; note: string }, client: ApiClient = api): Promise<{ refund: Refund; refundable_cents: number }> {
+/** Pays back; with `idempotencyKey` a retry after a lost answer never pays back a second time. */
+export function refundOrder(orderId: string, refund: { amount_cents: number; note: string }, idempotencyKey: string, client: ApiClient = api): Promise<{ refund: Refund; refundable_cents: number }> {
   return client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/refunds`, {
     method: 'POST',
     body: refund,
+    headers: { 'Idempotency-Key': idempotencyKey },
     schema: z.object({ refund: refundSchema, refundable_cents: sensitiveNumber() }),
   })
 }

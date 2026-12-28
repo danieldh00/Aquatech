@@ -24,6 +24,8 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
+import { inputToInt } from '@/utils/number-input'
 
 /**
  * Beheer > Webshop > Verzenden (ADR 0123): the delivery methods (DPD, pallet, own transport) with rates per country and
@@ -68,6 +70,7 @@ const formError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
 let nextKey = 1
+const { markClean } = useDirtyBlock('Verzending', () => form.value)
 
 function leadForm(lead: { min: number; max: number } | null, dayType: string): LeadForm {
   return { leadMin: lead === null ? '' : String(lead.min), leadMax: lead === null ? '' : String(lead.max), dayType }
@@ -95,6 +98,7 @@ function fill(shipping: ShippingSettings): void {
     defaultWeight: String(shipping.default_weight_grams),
     carriers: { dpd: carrierForm(shipping.carriers.dpd), pallet: carrierForm(shipping.carriers.pallet), eigen: carrierForm(shipping.carriers.eigen) },
   }
+  markClean()
 }
 
 onMounted(async () => {
@@ -108,9 +112,9 @@ onMounted(async () => {
 /** A lead time from the form; an empty "from" means "on request". Throws a readable message when it cannot be read. */
 function leadOf(lead: LeadForm, title: string): { min: number; max: number } | null {
   if (lead.leadMin.trim() === '') return null
-  const min = Number(lead.leadMin)
-  const max = lead.leadMax.trim() === '' ? min : Number(lead.leadMax)
-  if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < min || max > 365) {
+  const min = inputToInt(lead.leadMin)
+  const max = lead.leadMax.trim() === '' ? min : inputToInt(lead.leadMax)
+  if (min === null || min === undefined || max === null || max === undefined || max < min || max > 365) {
     throw new Error(`${title}: vul de levertijd in hele dagen in (van 0 tot 365, tot niet kleiner dan van).`)
   }
   return { min, max }
@@ -158,8 +162,8 @@ async function submit(): Promise<void> {
   formError.value = null
   let payload: ShippingSettings
   try {
-    const weight = Number(current.defaultWeight)
-    if (!Number.isInteger(weight) || weight < 0 || weight > 100000) throw new Error('Vul het standaardgewicht in hele grammen in (0 tot 100.000).')
+    const weight = inputToInt(current.defaultWeight)
+    if (weight === null || weight === undefined || weight > 100000) throw new Error('Vul het standaardgewicht in hele grammen in (0 tot 100.000).')
     payload = {
       pickup: { enabled: current.pickup.enabled, label: current.pickup.label.trim(), note: current.pickup.note.trim(), lead_days: leadOf(current.pickup, 'Afhalen'), day_type: current.pickup.dayType },
       default_weight_grams: weight,

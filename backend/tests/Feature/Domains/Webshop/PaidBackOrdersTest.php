@@ -222,7 +222,17 @@ final class PaidBackOrdersTest extends TestCase
         $status = $this->postJson('/api/webshop/orders/'.$order.'/drop-rest')->status();
 
         $this->assertSame(403, $status);
-        $this->assertSame(5, (int) DB::table('web_order_lines')->where('web_order_id', $order)->value('qty'));
+        $this->assertSame(5, DB::table('web_order_lines')->where('web_order_id', $order)->value('qty'));
+    }
+
+    public function test_a_repeated_refund_after_a_lost_answer_pays_back_once(): void
+    {
+        $order = $this->paidOrder();
+        $key = ['Idempotency-Key' => '7b0c5f8e-refund-window'];
+        $first = $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 500, 'note' => ''], $key)->assertCreated()->json('refund.id');
+        $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 500, 'note' => ''], $key)->assertCreated()->assertJsonPath('refund.id', $first);
+        $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 700, 'note' => ''], $key)->assertConflict();
+        $this->assertSame(500, WebOrderRefund::query()->where('web_order_id', $order)->sum('amount_cents') + 0);
     }
 
     public function test_a_line_without_an_article_stays_when_the_rest_is_dropped(): void

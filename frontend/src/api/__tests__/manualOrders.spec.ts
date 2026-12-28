@@ -56,8 +56,8 @@ describe('manualOrders requests', () => {
     await priceEntry({ lines: [] } as never, priced.client)
     expect(priced.request.mock.calls[0]?.[0]).toBe('/api/webshop/order-entry/price')
     const made = fakeClient({ id: 'x', number: 'VO-1', shortages: [] })
-    await confirmEntry({ lines: [] } as never, { internal_note: 'n' } as never, made.client)
-    expect(made.request.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: { lines: [], internal_note: 'n' } })
+    await confirmEntry({ lines: [] } as never, { internal_note: 'n' } as never, 'one-form-key', made.client)
+    expect(made.request.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', headers: { 'Idempotency-Key': 'one-form-key' }, body: { lines: [], internal_note: 'n' } })
   })
 
   it('lists, reads, saves and deletes concepts', async () => {

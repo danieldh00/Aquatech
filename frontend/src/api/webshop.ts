@@ -136,7 +136,9 @@ const orderDetailSchema = z.object({
     changes: z.array(z.object({
       by: z.string(),
       name: z.string(),
-      summary: z.array(z.object({ op: z.string(), code: z.string(), name: z.string(), qty: z.int(), from: z.optional(z.int()) })),
+      summary: z.array(z.object({ op: z.string(), code: z.string(), name: z.string(), qty: z.int(), from: z.optional(z.int()),
+        /** Shipping cost before and after (or by the rates), only on the shipping entries. */
+        from_cents: z.optional(z.int()), to_cents: z.optional(z.int()) })),
       total_before_cents: sensitiveNumber(),
       total_after_cents: sensitiveNumber(),
       at: z.string(),
@@ -221,6 +223,8 @@ const orderInvoiceSchema = z.object({
   invoice: z.nullable(orderInvoiceItemSchema),
   // Every invoice of the order, oldest first (one per shipment for an order on account); absent on the create answer.
   invoices: z.optional(z.array(orderInvoiceItemSchema)),
+  // Deliveries of an order on account that still have no invoice.
+  missing_deliveries: z._default(z.int(), 0),
 })
 export type OrderInvoice = NonNullable<z.infer<typeof orderInvoiceSchema>['invoice']>
 
@@ -235,16 +239,34 @@ export async function fetchOrderInvoice(id: string, client: ApiClient = api): Pr
   return result.invoice
 }
 
-/** All invoices of an order, oldest first; empty while there is none. */
-export async function fetchOrderInvoices(id: string, client: ApiClient = api): Promise<OrderInvoice[]> {
-  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { schema: orderInvoiceSchema })
-  return result.invoices ?? (result.invoice === null ? [] : [result.invoice])
+export interface OrderInvoices {
+  /** Oldest first; empty while there is none. */
+  invoices: OrderInvoice[]
+  /** How many deliveries still have no invoice of their own. */
+  missing: number
 }
 
-/** Makes the invoice of an order by hand (when it is paid or shipped and none exists yet). */
-export async function makeOrderInvoice(id: string, client: ApiClient = api): Promise<OrderInvoice | null> {
-  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { method: 'POST', body: {}, schema: orderInvoiceSchema })
-  return result.invoice
+function invoicesOf(result: z.infer<typeof orderInvoiceSchema>): OrderInvoices {
+  return { invoices: result.invoices ?? (result.invoice === null ? [] : [result.invoice]), missing: result.missing_deliveries }
+}
+
+/** All invoices of an order. */
+export async function fetchOrderInvoices(id: string, client: ApiClient = api): Promise<OrderInvoices> {
+  return invoicesOf(await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { schema: orderInvoiceSchema }))
+}
+
+/** Makes the missing invoice(s) of an order by hand: of a paid or shipped order, or of a delivery that has none yet. */
+export async function makeOrderInvoice(id: string, client: ApiClient = api): Promise<OrderInvoices> {
+  return invoicesOf(await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { method: 'POST', body: {}, schema: orderInvoiceSchema }))
+}
+
+/** What goes back to the customer after dropping the rest of an order: online, and what staff pay back themselves. */
+const droppedSchema = z.object({ refund_cents: sensitiveNumber(), by_hand_cents: sensitiveNumber() })
+export type DroppedRest = z.infer<typeof droppedSchema>
+
+/** Drops what a partly shipped order still has open; the order ends with what was delivered. */
+export function dropOrderRest(id: string, client: ApiClient = api): Promise<DroppedRest> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(id)}/drop-rest`, { method: 'POST', body: {}, schema: droppedSchema })
 }
 
 /** Checks the VAT number of the order with VIES again; only the evidence changes. */

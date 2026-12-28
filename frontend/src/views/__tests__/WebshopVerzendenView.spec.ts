@@ -1,8 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { signIn, stubFetch } from '@/__tests__/fake-api'
 import { eurosToCents, parseTiersText, tiersText } from '@/api/webshop-settings'
+import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 
 import VerzendenView from '../webshop/VerzendenView.vue'
 import ZoekmachinesView from '../webshop/ZoekmachinesView.vue'
@@ -72,6 +75,48 @@ describe('VerzendenView', () => {
 
     expect(putBody(fetchSpy)).toBeUndefined()
     expect(wrapper.text()).toContain('2000=6,95; 5000=8,95')
+  })
+})
+
+describe('VerzendenView numbers (Melding: TAK-0529)', () => {
+  it('reads a weight of 1.500 as fifteen hundred grams and refuses an empty one', async () => {
+    stubFetch({ 'GET /api/webshop/shipping': [200, { shipping }], 'PUT /api/webshop/shipping': [200, { shipping }] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(VerzendenView, { attachTo: document.body })
+    await flushPromises()
+    const label = wrapper.findAll('label').find((candidate) => candidate.text().startsWith('Gewicht per artikel'))
+    const weight = wrapper.get(`[id="${label?.attributes('for') ?? ''}"]`)
+
+    await weight.setValue('')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(putBody(fetchSpy)).toBeUndefined()
+    expect(wrapper.text()).toContain('Vul het standaardgewicht in hele grammen in')
+
+    await weight.setValue('1.500')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect((putBody(fetchSpy) as typeof shipping).default_weight_grams).toBe(1500)
+  })
+
+  it('asks before leaving with typed tariffs or classes', async () => {
+    const shippingClass = { id: '0193a1c2-7d4e-7f00-8a00-0000000000f1', name: 'Doos', sort: 1, rate_cents: 740, free_private_cents: null, free_business_cents: null, free_wholesale_cents: null, pickup_only: false, island_rule: 'normaal', island_surcharge_cents: 0, max_weight_grams: null, max_girth_mm: null, max_length_mm: null }
+    stubFetch({ 'GET /api/webshop/shipping': [200, { shipping }], 'GET /api/webshop/shipping-classes': [200, { data: { classes: [shippingClass], islands: [], categories: [] } }] })
+    let labels: () => string[] = () => []
+    const Screen = defineComponent({
+      setup() {
+        labels = provideUnsavedGuard().dirtyLabels
+        return () => h(VerzendenView)
+      },
+    })
+    const routes = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+    const wrapper = mount(Screen, { attachTo: document.body, global: { plugins: [routes] } })
+    await flushPromises()
+    expect(labels()).toEqual([])
+    await wrapper.findAll('input').find((input) => input.element.value === '2000=6,95')?.setValue('2000=7,95')
+    expect(labels()).toEqual(['Verzending'])
+    await wrapper.findAll('input').find((input) => input.element.value === 'Doos')?.setValue('Pakket')
+    expect(labels()).toEqual(['Verzending', 'Verzendklassen'])
   })
 })
 
