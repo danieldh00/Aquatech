@@ -77,6 +77,9 @@ export const countLineSchema = z.object({
   resolution: z.nullable(z.string()),
   expected_at_count: z.nullable(z.string()),
   moved_since: z.nullable(z.string()),
+  /** Off the shelf for a job or an order when it was counted, and not booked yet: counts as present. */
+  off_shelf_qty: z.string(),
+  off_shelf: z.array(z.object({ type: z.enum(['job', 'order']), id: z.guid(), number: z.string(), quantity: z.string() })),
   difference: z.nullable(z.string()),
   difference_cents: sensitiveNumber(),
   value_before_cents: sensitiveNumber(),

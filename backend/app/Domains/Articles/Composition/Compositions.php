@@ -213,6 +213,17 @@ final class Compositions
     }
 
     /**
+     * The ids of the composed products that have one of these articles as a part.
+     *
+     * @param  list<string>  $articleIds
+     * @return list<string>
+     */
+    public function composedOf(array $articleIds): array
+    {
+        return $articleIds === [] ? [] : array_values(array_unique(ArticleComponent::query()->whereIn('component_id', $articleIds)->get(['article_id'])->map(static fn (ArticleComponent $row): string => $row->article_id)->all()));
+    }
+
+    /**
      * The block Samenstelling: every part with its prices and the totals. The same rounding as the database (per part to
      * cents); a part without a price makes that total unknown.
      *
