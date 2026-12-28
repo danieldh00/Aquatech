@@ -6,6 +6,7 @@
 #            database come from the backup itself.
 # Gebruik:   sudo ops/servertaken/0024-wordpress-shop.sh <option>        (or: aquatech-servertaken taak 0024 <option>)
 #              --installeren      folders, passwords, tunnel token and the nightly backup; starts the shop again after --stoppen
+#                                 and applies new settings (restart of about a minute, the data stays)
 #              --terugzetten      newest Duplicator backup from the folder `wpshop` in a home directory -> test copy: password
 #                                 in front, not indexed, no way out to the internet (no mail, payments or webhooks)
 #              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
@@ -14,7 +15,7 @@
 #              --tunnel-token     (re)place the token of the tunnel
 #              --diagnose         containers, address, memory, backups, plugins that need attention; changes nothing
 #              --stoppen          stops the containers; the data stays
-# Vereist:   root, Docker with compose (0015), 1.2 GB free memory, disk: 8 GB + 4x the archive. The archive (.zip or .daf) and
+# Vereist:   root, Docker with compose (0015), 1.8 GB free memory, disk: 8 GB + 4x the archive. The archive (.zip or .daf) and
 #            its installer.php from Duplicator 5.2.0 or newer (older installers have no command line).
 #            Asks on the terminal; without one: WPSHOP_URL=https://<host>, TUNNEL_TOKEN_FILE=<file>, YES=1.
 # Duur:      a few minutes, depending on the size of the shop.
@@ -30,9 +31,13 @@ source "$HERE/lib.sh"
 SHOP_DIR="${SHOP_DIR:-/opt/aquatech-wpshop}"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
-MIN_MEM_MB="${MIN_MEM_MB:-1200}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
+# Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
+if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=12; else WP_MEM_MB=1400 WP_WORKERS=6; fi
+WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
+export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
+MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
@@ -90,7 +95,7 @@ db_sql() { dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)"
 require_memory() {
   local free
   if [ -n "$(docker ps -q --filter label=com.docker.compose.project=wpshop 2>/dev/null)" ]; then return 0; fi
-  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")"
   [ "$free" -ge "$MIN_MEM_MB" ] || die "maar $free MB geheugen vrij, nodig is $MIN_MEM_MB MB: de shop zou de Hub in de weg zitten. Neem eerst een grotere VPS"
 }
 
@@ -104,8 +109,11 @@ sync_files() {
     install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
     install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
   fi
+  page_cache
   [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
 }
+
+page_cache() { install -d -m 0700 -o 101 -g 101 "$SHOP_DIR/cache"; } # 101 = nginx in the container
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
 
@@ -148,11 +156,12 @@ wait_db() {
 }
 
 # A front-page request the way a visitor makes it: through nginx, with the password on the test copy. Prints the HTTP status.
+# The cookie makes it a personal visit: the page cache would also answer for a shop that is broken.
 request() { # [without password: -] [path]
   local host auth=""
   host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
   if [ "${1:-}" != - ] && [ "$(env_get MODE "$ENV_FILE")" = test ]; then auth="user = \"test:$(cat "$SHOP_DIR/secrets/toegang")\""; fi
-  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
+  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -b controle=1 -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
 }
 shop_answers() {
   local _ code=""
@@ -183,7 +192,8 @@ activate() { # <database> <image> <mode> <url>
   local old_db old_site=0
   RESTORING=0
   old_db="$(env_get DB_NAME "$ENV_FILE")"
-  dc stop wordpress >/dev/null 2>&1 || true
+  dc stop wordpress wpshop-edge >/dev/null 2>&1 || true
+  rm -rf "$SHOP_DIR/cache"; page_cache
   rm -rf "$SHOP_DIR/vorig"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
   if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
@@ -195,6 +205,7 @@ activate() { # <database> <image> <mode> <url>
     dc stop wordpress >/dev/null 2>&1 || true
     rm -rf "$SHOP_DIR/site"; mv "$SHOP_DIR/vorig" "$SHOP_DIR/site"
     mv -f "$SHOP_DIR/.env.vorig" "$ENV_FILE"
+    rm -rf "$SHOP_DIR/cache"; page_cache
     dc up -d --force-recreate wordpress wpshop-edge
     db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
     die "de nieuwe shop start niet goed; de vorige shop draait weer"
@@ -398,7 +409,7 @@ mail_reachable() {
     $o = WPMailSMTP\Options::init(); fwrite(STDERR, "\nMAILER " . ($o->get("mail", "mailer") ?: "mail") . " " . $o->get("smtp", "host") . " " . $o->get("smtp", "port") . "\n");' 2>&1 >/dev/null | sed -n 's/^MAILER //p') || true
   case "${mailer:-}" in
     '') log "LET OP: de instellingen van WP Mail SMTP zijn niet te lezen; verstuur zelf een testmail" ;;
-    uit) log "LET OP: de plugin WP Mail SMTP staat uit, dus de shop kan geen mail versturen" ;;
+    uit) log "LET OP: de plugin WP Mail SMTP staat uit; zonder een andere mailplugin kan de shop geen mail versturen" ;;
     mail) log "LET OP: WP Mail SMTP staat op de standaardmailer van PHP en die werkt hier niet; kies een andere mailer vóór de shop live gaat" ;;
     smtp)
       if ! [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$port" =~ ^[0-9]+$ ]]; then log "LET OP: in WP Mail SMTP ontbreekt de mailserver of de poort"
