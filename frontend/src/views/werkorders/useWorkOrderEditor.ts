@@ -80,7 +80,7 @@ const FIELD_PARTS: readonly (readonly [string, string])[] = [
 ]
 
 /** All state and actions of the work order screen: load, save with revision, planning, steps, material, stock, bookings and dialogs. */
-export function useWorkOrderEditor() {
+export function useWorkOrderEditor(typedParts: () => string[] = () => []) {
   const route = useRoute()
   /** Aborts the loads of this screen when the user leaves it. */
   const leaveSignal = useLeaveSignal()
@@ -962,6 +962,12 @@ export function useWorkOrderEditor() {
     // The invoice is made from what is saved.
     state.error.value = await saveTyped()
     if (state.error.value !== null) return
+    // Parts with a button of their own (hours, material, Meerwerk, nacalculatie, mail) are not saved with it. Asked now, not after the draft is there without them.
+    const left = typedParts()
+    if (left.length > 0) {
+      state.error.value = `Nog niet verwerkt: ${left.join(', ')}. Boek of bewaar dit eerst, of maak de velden leeg.`
+      return
+    }
     const made = { id: '', warnings: [] as string[] }
     const done = await state.run(async () => {
       const result = await invoiceWorkOrder(current.id)

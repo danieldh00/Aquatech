@@ -328,4 +328,14 @@ describe('typed input on a work order', () => {
     expect(server.state.order.instructions).toBe('Hek op slot')
     expect(reads()).toBe(1)
   })
+
+  it('makes no invoice while typed hours are not booked', async () => {
+    const calls = serve({ ...workOrderServer({ status: 'gereed', status_label: 'Gereed' }).routes, [`POST ${one}/invoice`]: () => ({ invoice_id: PLAN, warnings: [] }) })
+    const wrapper = await mountView()
+    await wrapper.get('#wo-panel-hours input[type="time"]').setValue('08:00')
+    await wrapper.findAll('button').find((candidate) => /factuur maken/i.test(candidate.text()))?.trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+    expect(wrapper.text()).toContain('Nog niet verwerkt: Uren en materiaalverbruik.')
+  })
 })
