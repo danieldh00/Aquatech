@@ -78,7 +78,9 @@ final class PaidBack
      */
     public static function uncredited(Builder $orders): Builder
     {
-        $orders->whereRaw(self::UNCREDITED.' > 0');
+        // Only an order with such a refund can qualify; asking that first keeps the sums off every other order (every bell asks this).
+        $orders->whereRaw("exists (select 1 from web_order_refunds x where x.tenant_id = web_orders.tenant_id and x.web_order_id = web_orders.id and x.status = 'terugbetaald' and x.web_return_id is null)")
+            ->whereRaw(self::UNCREDITED.' > 0');
 
         return $orders;
     }
