@@ -65,6 +65,7 @@ const columns = computed(() => [
   { key: 'location', label: 'Locatie' },
   { key: 'expected', label: 'Verwacht', sortKey: 'expected_qty', align: 'right' as const },
   { key: 'counted', label: 'Geteld', align: 'right' as const },
+  { key: 'off_shelf', label: 'Uit schap', align: 'right' as const },
   { key: 'difference', label: 'Verschil', align: 'right' as const },
   { key: 'value', label: 'Waarde verschil', right: 'gegevens.inkoopprijzen', align: 'right' as const },
   ...(running.value ? [{ key: 'actions', label: 'Acties', align: 'right' as const }] : []),
@@ -382,6 +383,10 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
         </UiField>
       </UiFormGrid>
 
+      <p class="muted">
+        Uit schap: ligt bij een werkorder zonder definitieve nacalculatie of bij een order in picking en is nog niet afgeboekt. Dit telt mee als aanwezig.
+      </p>
+
       <div
         class="list"
         :aria-busy="loading ? 'true' : 'false'"
@@ -393,6 +398,9 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
           caption="Telregels"
           :empty="loading ? 'Regels laden…' : 'Geen regels gevonden.'"
         >
+          <template #cell-name="{ row }">
+            <span class="name">{{ row.name }}</span>
+          </template>
           <template #cell-location="{ row }">
             {{ row.location === '' ? '–' : row.location }}
           </template>
@@ -407,6 +415,17 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
             >
               Hertellen
             </UiPill>
+          </template>
+          <template #cell-off_shelf="{ row }">
+            <template v-if="row.off_shelf.length > 0">
+              {{ formatQuantity(row.off_shelf_qty) }}
+              <span
+                v-for="goods in row.off_shelf"
+                :key="goods.id"
+                class="sub"
+              >{{ goods.type === 'job' ? 'Werkorder' : 'Order' }} {{ goods.number }}: {{ formatQuantity(goods.quantity) }}</span>
+            </template>
+            <span v-else>–</span>
           </template>
           <template #cell-difference="{ row }">
             <UiPill
@@ -513,6 +532,9 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
         <p class="full muted">
           Afsluiten boekt elk verschil als voorraadmutatie en zet de telling vast. Dat kan niet ongedaan worden gemaakt.
         </p>
+        <p class="full muted">
+          Registreer eerst al het materiaal dat al bij een werkorder ligt. Wat na het afsluiten wordt geregistreerd, telt niet meer mee.
+        </p>
         <UiField
           v-if="(count?.totals.open ?? 0) > 0"
           v-slot="{ id, describedBy }"
@@ -589,6 +611,13 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
 
 .muted {
   color: var(--color-text-muted);
+}
+
+/* A long description wraps, so every column fits next to the off-shelf one. */
+.name {
+  display: block;
+  min-width: 12rem;
+  white-space: normal;
 }
 
 .row-actions {

@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
  * One article on the frozen list of a count: expected quantity and price per unit at freezing, the last counted
  * quantity and, after closing, the difference that was booked. Quantities are decimal text.
  *
+ * @phpstan-import-type Goods from OffShelf
+ *
  * @property string $id
  * @property string $tenant_id
  * @property string $count_id
@@ -31,6 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $resolution
  * @property string|null $expected_at_count
  * @property string|null $moved_since
+ * @property list<Goods>|null $off_shelf
  * @property string|null $difference
  * @property string|null $movement_id
  */
@@ -54,6 +57,6 @@ final class StockCountLine extends Model
      */
     protected function casts(): array
     {
-        return ['unit_cost_cents' => 'integer', 'counted_at' => 'immutable_datetime'];
+        return ['unit_cost_cents' => 'integer', 'counted_at' => 'immutable_datetime', 'off_shelf' => 'array'];
     }
 }

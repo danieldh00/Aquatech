@@ -712,7 +712,7 @@ const count = {
 const countLine = {
   id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
   expected_qty: '12', unit_cost_cents: 120, cost_source: 'fifo', counted_qty: '11', counted_at: '2026-12-12T09:00:00+01:00', counted_by: 'Daan Beheer', status: 'geteld',
-  resolution: null, expected_at_count: '12', moved_since: '0', difference: '-1', difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
+  resolution: null, expected_at_count: '12', moved_since: '0', off_shelf_qty: '0', off_shelf: [], difference: '-1', difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
 }
 
 /** Voorraad, Mutaties, Gereserveerd and Telling. */

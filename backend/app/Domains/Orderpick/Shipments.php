@@ -67,6 +67,30 @@ final class Shipments
     }
 
     /**
+     * The shipments of each order, oldest first, with the pieces per order line.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, list<array{at: CarbonImmutable, lines: array<string, int>}>>
+     */
+    public static function perOrder(array $orderIds): array
+    {
+        $perOrder = [];
+        $shipments = $orderIds === [] ? [] : Shipment::query()->select(['id', 'web_order_id', 'created_at'])->whereIn('web_order_id', $orderIds)->whereNotNull('created_at')
+            ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])->orderBy('created_at')->get();
+        foreach ($shipments as $shipment) {
+            if ($shipment->created_at !== null) {
+                $lines = [];
+                foreach ($shipment->lines as $line) {
+                    $lines[$line->web_order_line_id] = ($lines[$line->web_order_line_id] ?? 0) + $line->qty;
+                }
+                $perOrder[$shipment->web_order_id][] = ['at' => $shipment->created_at, 'lines' => $lines];
+            }
+        }
+
+        return $perOrder;
+    }
+
+    /**
      * Shipments whose shipping mail is due (ADR 0059): not mailed, shipped in the last days, and with their track &
      * trace code, or without one after a while (no DPD label made, or a carrier without codes).
      *
