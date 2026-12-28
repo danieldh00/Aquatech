@@ -114,13 +114,28 @@ store_token() {
   if [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then token="$(tr -d '[:space:]' <"$TUNNEL_TOKEN_FILE")"
   else token="$(ask 'Token van de Cloudflare-tunnel voor de WordPress-shop (niet die van de Hub; Enter = later; je ziet niets tijdens het plakken): ' secret || true)"; fi
   if [ -z "$token" ]; then log "geen token: de shop is nog niet van buiten bereikbaar (later: --tunnel-token)"; return 0; fi
-  [[ "$token" =~ ^[A-Za-z0-9+/=_-]{50,}$ ]] || die "dat is geen geldig tunnel-token; niets opgeslagen"
+  # Cloudflare shows the token at the end of an install command; with the whole line pasted only the token counts.
+  if [[ "$token" =~ (eyJ[A-Za-z0-9+/=_-]{50,})$ ]]; then token="${BASH_REMATCH[1]}"; else token=""; fi
+  # A token is base64 of JSON with the id of the tunnel in "t".
+  grep -qs '"t":"' <<<"$(base64 -d <<<"$token" 2>/dev/null | tr -d '\0' || true)" \
+    || die "dat is geen geldig tunnel-token (het begint met eyJ); niets opgeslagen"
   # A second connector on the tunnel of the Hub would get part of the Hub's visitors and answer them with an error.
   if grep -qsF -- "$token" "$HUB_ROOT"/hub-*/secrets/tunnel_token; then
     die "dit is het token van de Hub-tunnel; maak voor de shop een eigen tunnel"
   fi
   printf '%s' "$token" >"$file.nieuw"; chmod 0444 "$file.nieuw"; mv -f "$file.nieuw" "$file"
   log "tunnel-token opgeslagen"
+}
+
+tunnel_connected() { # a wrong token does not stop the container, so look for the connection itself
+  local _
+  [ -s "$SHOP_DIR/secrets/tunnel_token" ] || return 0
+  for _ in $(seq 1 "${TUNNEL_TRIES:-15}"); do
+    if dc exec -T tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready >/dev/null 2>&1; then log "de tunnel is verbonden"; return 0; fi
+    sleep 2
+  done
+  dc logs --no-log-prefix --tail 5 tunnel 2>&1 | cut -c1-300 || true
+  log "LET OP: de tunnel krijgt geen verbinding met Cloudflare, dus de shop is van buiten niet bereikbaar. Zet het token opnieuw met: aquatech-servertaken taak 0024 --tunnel-token"
 }
 
 wait_db() {
@@ -133,11 +148,11 @@ wait_db() {
 }
 
 # A front-page request the way a visitor makes it: through nginx, with the password on the test copy. Prints the HTTP status.
-request() { # [without password: -]
+request() { # [without password: -] [path]
   local host auth=""
   host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
   if [ "${1:-}" != - ] && [ "$(env_get MODE "$ENV_FILE")" = test ]; then auth="user = \"test:$(cat "$SHOP_DIR/secrets/toegang")\""; fi
-  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" http://wpshop-edge:8080/ 2>/dev/null || true
+  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
 }
 shop_answers() {
   local _ code=""
@@ -234,6 +249,8 @@ restore_backup() { # <stamp>
   # The backup decides whether this becomes a closed test copy or the open shop, whatever runs now.
   if [ "$(env_get MODE "$dir/instellingen")" = live ]; then
     confirm "Deze back-up is van de ECHTE shop op $(env_get SITE_URL "$dir/instellingen"): na het terugzetten is die open voor bezoekers, met echte mail en betalingen. Wijzigingen en bestellingen van na $1 verdwijnen uit de shop." live
+  elif [ "$(env_get MODE "$ENV_FILE")" = live ] && [ -d "$SHOP_DIR/site" ]; then
+    confirm "Hier draait de ECHTE shop. De testkopie van $1 vervangt hem en neemt hem offline." vervangen
   else
     confirm "De shop wordt vervangen door de testkopie van $1; wijzigingen en bestellingen van daarna verdwijnen uit de shop." ja
   fi
@@ -249,12 +266,30 @@ restore_backup() { # <stamp>
   sed -i "s/$(env_get DB_NAME "$dir/instellingen")/$NEW_DB/" "$config"
   grep -q "$NEW_DB" "$config" || die "wp-config.php wijst niet naar de nieuwe database; de huidige shop is niet gewijzigd"
   activate "$NEW_DB" "$(env_get WP_IMAGE "$dir/instellingen")" "$(env_get MODE "$dir/instellingen")" "$(env_get SITE_URL "$dir/instellingen")"
+  tunnel_connected
   log "back-up $1 staat terug"
 }
 
 find_archive() { # newest archive in the upload folders, else the one of the last restore
   # shellcheck disable=SC2086 # HOME_DIRS is a list of patterns
   { find $HOME_DIRS -maxdepth 1 -type f \( -name '*_archive.zip' -o -name '*_archive.daf' \) -printf '%T@ %p\n' 2>/dev/null || true; } | sort -rn | head -n1 | cut -d' ' -f2-
+}
+
+# Some shops print a few characters (a BOM of a theme or plugin) in front of every download through WordPress. The file then
+# starts with them and misses as many at the end, where only the end marker of Duplicator stands. Anything worse stays as it is.
+repair_installer() { # <file>
+  local start last marker='/* DUPLICATOR_INSTALLER_EOF */'
+  start="$(LC_ALL=C grep -abo -m1 '<?php' "$1" | head -n1 | cut -d: -f1 || true)"
+  if [ "${start:-0}" -gt 0 ] && [ "$start" -lt 100 ]; then
+    tail -c "+$((start + 1))" "$1" >"$1.heel"; cat "$1.heel" >"$1"; rm -f "$1.heel"
+    log "installer.php: $start tekens vóór het begin verwijderd"
+  fi
+  # Only a beginning of the marker itself; any other comment there means that code is missing.
+  last="$(tail -n 1 "$1" | tr -d '\0')"
+  if [ "${#last}" -ge 4 ] && [ "$last" != "$marker" ] && [[ "$marker" == "$last"* ]]; then
+    sed -i "\$s|.*|$marker|" "$1"
+    log "installer.php: het afgekapte einde hersteld"
+  fi
 }
 
 restore_archive() { # [--live]
@@ -276,6 +311,7 @@ restore_archive() { # [--live]
 
   RESTORING=1; work="$SHOP_DIR/nieuw"; rm -rf "$work"; install -d -m 0755 -o 33 -g 33 "$work"
   install -m 0644 -o 33 -g 33 "$installer" "$work/installer.php"
+  repair_installer "$work/installer.php"
   dc up -d db; wait_db
   # The installer in a container that only reaches the database. The archive is read as www-data, so the folder is opened by the mount.
   chmod a+r "$archive"
@@ -292,7 +328,7 @@ restore_archive() { # [--live]
   info="$(docker run --rm -i --network none "$(php_image 8.3)" php -r '$b = json_decode(stream_get_contents(STDIN), true)["backup"] ?? null;
     if (!$b) exit(1);
     foreach (["php", "url", "database", "wordpress", "site", "database only", "no database"] as $k) echo str_replace(" ", "_", $k), "=", preg_replace("/[^\w.:\/ -]/", "", is_bool($b[$k]) ? ($b[$k] ? "ja" : "nee") : (string) $b[$k]), "\n";' <<<"$raw")" \
-    || { tail -n 5 <<<"$raw" | cut -c1-300 >&2; die "installer.php kan deze back-up niet lezen. Hoort hij bij dit archief, is de back-up zonder wachtwoord gemaakt en is Duplicator 5.2.0 of nieuwer?"; }
+    || { tail -n 5 <<<"$raw" | cut -c1-300 >&2; die "installer.php kan deze back-up niet lezen. Is hij volledig gedownload, hoort hij bij dit archief, is de back-up zonder wachtwoord gemaakt en is Duplicator 5.2.0 of nieuwer?"; }
   printf '%s\n' "$info" | sed 's/^/    /'
   get() { sed -n "s/^$1=//p" <<<"$info"; }
   [ "$(get site)" = 'single site' ] || die "dit is een WordPress-netwerk (multisite); dat ondersteunt deze taak niet"
@@ -342,6 +378,7 @@ JSON
     rm -f "$SHOP_DIR"/archief/*; mv "$archive" "$installer" "$SHOP_DIR/archief/"; chmod 0600 "$SHOP_DIR"/archief/*
     log "de back-up is verplaatst naar $SHOP_DIR/archief"
   fi
+  tunnel_connected
   attention
   log "klaar: $url"
   if [ "$mode" = test ]; then log "inloggen op de testkopie: gebruiker test, wachtwoord $(cat "$SHOP_DIR/secrets/toegang"); daarna je gewone WordPress-account"; fi
@@ -359,6 +396,10 @@ attention() {
   if [ -z "$(find "$plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -iE 'smtp|mailer|mailgun|sendgrid|postmark|brevo|microsoft|office365' || true)" ]; then
     log "LET OP: geen mailplugin gevonden. De container kan zelf geen mail versturen; regel dat vóór de shop live gaat"
   fi
+  # Text before the first header breaks redirects, cookies and downloads. PHP knows which line printed it.
+  hits="$(dc exec -T wordpress php -d output_buffering=0 -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php"; if (headers_sent($file, $line)) fwrite(STDERR, "TEKST-VOORAF $file:$line\n");' 2>&1 >/dev/null | sed -n 's#^TEKST-VOORAF /var/www/html/##p' || true)"
+  [ -z "$hits" ] || log "LET OP: dit bestand stuurt al tekst mee vóór de pagina begint (vaak een lege regel vóór <?php of na ?>): $hits"
+  [ "$(request '' /wp-admin/)" != 200 ] || log "LET OP: /wp-admin/ stuurt niet door naar het inlogscherm; het beheerdeel blijft dan wit"
 }
 
 # Part of the fixed command, where a failing task holds up every later one. So without a shop this only prepares: no memory
@@ -403,7 +444,7 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
-  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed
+  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed; tunnel_connected
   elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }
@@ -417,6 +458,7 @@ diagnose() {
   log "schijf: $(disk_free_gb "$SHOP_DIR") GB vrij; back-ups:"; du -sh "$SHOP_DIR"/back-ups/20* 2>/dev/null || echo "  geen"
   if [ -d "$SHOP_DIR/site" ]; then log "antwoord van de shop: HTTP $(request)"; log "plugins: $(find "$SHOP_DIR/site/wp-content/plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"; attention; fi
   dc logs --tail 15 wordpress 2>&1 || true
+  if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then dc logs --tail 10 tunnel 2>&1 || true; fi
 }
 
 if [ "$MODE_ARG" = --diagnose ]; then need_install; diagnose; exit 0; fi
@@ -430,6 +472,6 @@ case "$MODE_ARG" in
   --terugzetten) sync_files; restore_archive "$EXTRA" ;;
   --back-up) make_backup; prune_backups ;;
   --back-up-terugzetten) sync_files; restore_backup "$EXTRA" ;;
-  --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; fi ;;
+  --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; tunnel_connected; fi ;;
   --stoppen) dc --profile tunnel down; log "gestopt; de gegevens blijven staan. Weer starten: --installeren" ;;
 esac
