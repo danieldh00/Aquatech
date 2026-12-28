@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Visma\VismaInvoice;
 use App\Domains\Invoices\Visma\VismaLogEntry;
 use App\Domains\Invoices\Visma\VismaSettings;
+use App\Domains\Settings\Modules;
 use App\Domains\Settings\Setting;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -305,6 +306,15 @@ final class VismaTest extends TestCase
         $this->assertSame('production', $settings->app()['environment']);
         $this->putJson('/api/visma/app', [...$app, 'environment' => 'production', 'client_secret' => 'nieuw-12345'])->assertOk()->assertJsonPath('pending', 0);
         $this->assertSame([1, 1], [DB::table('visma_invoices')->count(), DB::table('visma_customers')->count()]);
+    }
+
+    public function test_module_off_blocks_writing(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['visma' => false]);
+
+        $this->getJson('/api/visma')->assertOk();
+        $this->postJson('/api/visma/sync')->assertStatus(409)->assertJsonPath('code', 'module_off');
     }
 
     private function connect(bool $articles = true): void

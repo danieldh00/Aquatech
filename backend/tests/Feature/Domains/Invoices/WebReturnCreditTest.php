@@ -19,6 +19,7 @@ use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Log;
@@ -109,15 +110,7 @@ final class WebReturnCreditTest extends TestCase
     public function test_a_return_over_two_deliveries_credits_both_invoices_and_the_shipping_once(): void
     {
         [$order, $lines] = $this->paidOrder(invoiced: false);
-        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null, 'paid_at' => null])->save();
-        foreach ([[1, $lines[0], 3], [2, $lines[1], 2]] as [$number, $line, $qty]) {
-            $shipment = new Shipment;
-            $shipment->forceFill(['web_order_id' => $order->id, 'number' => $number, 'shipped_by_name' => 'Picker', 'carrier' => 'dpd'])->save();
-            $row = new ShipmentLine;
-            $row->forceFill(['shipment_id' => $shipment->id, 'web_order_line_id' => $line->id, 'qty' => $qty])->save();
-            $this->travel(1)->minutes();
-            ShipmentCreated::dispatch($order->id);
-        }
+        $this->shipApart($order, [[[$lines[0], 3]], [[$lines[1], 2]]]);
         $this->assertSame(2, Invoice::query()->where('kind', Invoice::INVOICE)->count());
 
         $first = $this->completedReturn($order, [$lines[1]->id => 1], 'R2026-0001');
@@ -162,6 +155,24 @@ final class WebReturnCreditTest extends TestCase
         $this->creditOf($order, [$lines[0]->id => 2, $lines[1]->id => 1], 'R2026-0003');
         $this->assertSame(-(3897 - 1000 + 900 + 720), (int) Invoice::query()->where('kind', Invoice::CREDIT)->sum('total_cents'));
         $this->assertNotNull(Invoice::query()->where('kind', Invoice::INVOICE)->sole()->credited_at);
+    }
+
+    public function test_a_return_of_another_delivery_leaves_the_discount_that_a_credit_by_hand_left_out(): void
+    {
+        [$order, $lines] = $this->paidOrder(invoiced: false, discount: 300);
+        $discount = WebOrderLine::query()->where('web_order_id', $order->id)->where('line_incl_cents', '<', 0)->sole();
+        $this->shipApart($order, [[[$lines[0], 3], [$discount, 1]], [[$lines[1], 2]]]);
+        $discounted = Invoice::query()->whereHas('lines', fn (Builder $query) => $query->where('amount_cents', '<', 0))->sole();
+        $this->assertContains('C0', $discounted->lines->pluck('code')->all());
+        $byHand = app(InvoiceBook::class)->create(['customer' => ['name' => 'Jan Tuin'], 'prices_incl' => true, 'lines' => [
+            ['code' => 'C0', 'description' => 'Sproeier', 'quantity_hundredths' => -100, 'unit_price_cents' => 1299, 'vat_rate' => 21],
+        ]], ['kind' => Invoice::CREDIT, 'credit_of_id' => $discounted->id, 'source' => 'webshop']);
+        app(InvoiceLifecycle::class)->finalize($byHand, null);
+
+        // creditOf() expects one credit note: none for the delivery that nothing comes back of.
+        $credit = $this->creditOf($order, [$lines[1]->id => 1], 'R2026-0001');
+        $this->assertNotSame($discounted->id, $credit->credit_of_id);
+        $this->assertSame(-450, $credit->total_cents);
     }
 
     public function test_what_a_deposit_paid_of_the_returned_pieces_goes_back_to_the_deposit(): void
@@ -325,6 +336,26 @@ final class WebReturnCreditTest extends TestCase
         }
 
         return $return;
+    }
+
+    /**
+     * Ships an order on account in these deliveries, each with its own invoice.
+     *
+     * @param  list<list<array{WebOrderLine, int}>>  $deliveries
+     */
+    private function shipApart(WebOrder $order, array $deliveries): void
+    {
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null, 'paid_at' => null])->save();
+        foreach ($deliveries as $index => $rows) {
+            $shipment = new Shipment;
+            $shipment->forceFill(['web_order_id' => $order->id, 'number' => $index + 1, 'shipped_by_name' => 'Picker', 'carrier' => 'dpd'])->save();
+            foreach ($rows as [$line, $qty]) {
+                $row = new ShipmentLine;
+                $row->forceFill(['shipment_id' => $shipment->id, 'web_order_line_id' => $line->id, 'qty' => $qty])->save();
+            }
+            $this->travel(1)->minutes();
+            ShipmentCreated::dispatch($order->id);
+        }
     }
 
     /**

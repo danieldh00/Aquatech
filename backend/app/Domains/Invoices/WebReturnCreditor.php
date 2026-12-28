@@ -168,6 +168,8 @@ final class WebReturnCreditor
             }
             $piecesLeft = array_any($open, static fn (array $entry, int $index): bool => $isPiece($entry['line']) && $take[$index] < $entry['left']);
             $keepsPieces = $keepsPieces || $piecesLeft;
+            // Nothing of this invoice comes back: a discount that an earlier credit by hand left out is not for this return.
+            $returned = array_sum($take) > 0;
             foreach ($open as $index => ['line' => $line, 'left' => $left]) {
                 if ($isPiece($line)) {
                     continue;
@@ -175,7 +177,7 @@ final class WebReturnCreditor
                 $shipping = $line->amount_cents >= 0 && $private && ! $keepsPieces && $line->revenue_group === 'overig';
                 if (! $piecesLeft && ($line->is_deposit || $shipping)) {
                     $take[$index] = $left;
-                } elseif ($line->amount_cents < 0 && ! $line->is_deposit) {
+                } elseif ($returned && $line->amount_cents < 0 && ! $line->is_deposit) {
                     $take[$index] = self::discountShare($open, $take, $index, $piecesLeft);
                 }
             }
