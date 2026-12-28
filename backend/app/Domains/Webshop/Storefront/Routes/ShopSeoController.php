@@ -42,7 +42,8 @@ final class ShopSeoController
         $query = JsValue::slice(JsValue::trim(ShopGate::queryText($request, 'q')), self::MAX_QUERY);
         $items = [];
         if (mb_strlen($query) >= 2) {
-            $products = ShopSearch::search(self::list(app(ShopModelSource::class)->catalogue()['products'] ?? null), $query, false, self::SUGGESTION_COUNT)['products'];
+            $source = app(ShopModelSource::class);
+            $products = ShopSearch::search(self::list($source->catalogue()['products'] ?? null), $query, false, self::SUGGESTION_COUNT, $source->searchIndex())['products'];
             foreach ($products as $product) {
                 $items[] = ['name' => $product['name'] ?? null, 'code' => $product['code'] ?? null, 'category' => JsValue::text($product['categoryName'] ?? null), 'url' => 'product/'.JsValue::string($product['slug'] ?? null).'/'];
             }
@@ -98,7 +99,7 @@ final class ShopSeoController
             $catalogue = app(ShopModelSource::class)->catalogue();
             $feed = app(CatalogueFeed::class)->build();
 
-            return ShopSeoFiles::merchantFeedXml($baseUrl, self::list($catalogue['products'] ?? null), self::list($catalogue['groups'] ?? null), ShopSeoFiles::descriptions($feed), ShopSeoFiles::brands($feed));
+            return ShopSeoFiles::merchantFeedXml($baseUrl, self::list($catalogue['products'] ?? null), self::list($catalogue['groups'] ?? null), ShopSeoFiles::descriptions($feed), ShopSeoFiles::brands($feed), ShopSeoFiles::gtins($feed));
         });
     }
 

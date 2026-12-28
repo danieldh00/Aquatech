@@ -91,6 +91,11 @@ describe('Checkout and order page behaviour', () => {
     expect(order).toContain('action="../../../bestelling/6a3e9d1c-1f2b-4c3d-8e4f-5a6b7c8d9e0f/opnieuw/"')
   })
 
+  it('has a link to the contact form with the order number (TAK-0546)', async () => {
+    const html = await newDocument(orderModelOf(orderPages['returns with history and form'] as OrderScenario))
+    expect(html).toContain('href="../../contact/?bestelnummer=WEB2026-0042#bericht">Vraag over deze bestelling</a>')
+  })
+
   it('never shows order data on the guest pages', () => {
     const json = JSON.stringify(orderModelOf(orderPages['guest without access'] as OrderScenario))
     expect(json).not.toContain('WEB2026-0042')

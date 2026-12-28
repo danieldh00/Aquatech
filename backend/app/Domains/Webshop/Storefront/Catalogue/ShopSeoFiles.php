@@ -177,6 +177,40 @@ final class ShopSeoFiles
     }
 
     /**
+     * The barcode per article code: only a real GTIN (8, 12, 13 or 14 digits with the right check digit), because Google
+     * refuses an article with a wrong one.
+     *
+     * @param  array<string, mixed>  $feed  The catalogue feed.
+     * @return array<string, string>
+     */
+    public static function gtins(array $feed): array
+    {
+        $result = [];
+        foreach (self::maps($feed['articles'] ?? null) as $article) {
+            $ean = JsValue::trim(JsValue::text($article['ean'] ?? null));
+            if (self::isGtin($ean)) {
+                $result[JsValue::string($article['code'] ?? null)] = $ean;
+            }
+        }
+
+        return $result;
+    }
+
+    /** Whether a barcode is a GTIN: from the right the digits count three times and once in turn, up to a multiple of ten. */
+    private static function isGtin(string $ean): bool
+    {
+        if (preg_match('/^(\d{8}|\d{12,14})$/D', $ean) !== 1 || (int) $ean === 0) {
+            return false;
+        }
+        $sum = 0;
+        foreach (str_split(strrev($ean)) as $position => $digit) {
+            $sum += (int) $digit * ($position % 2 === 1 ? 3 : 1);
+        }
+
+        return $sum % 10 === 0;
+    }
+
+    /**
      * All pages for the sitemap: start page, main categories, categories with products, the fixed pages, products and
      * subartikelen (with their packagings for everyone).
      *
@@ -284,15 +318,16 @@ final class ShopSeoFiles
      * @param  list<array<string, mixed>>  $groups  The main categories (for product_type).
      * @param  array<string, string>  $descriptions  The description per article code (descriptions).
      * @param  array<string, string>  $brands  The brand per article code (brands).
+     * @param  array<string, string>  $gtins  The barcode per article code (gtins).
      */
-    public static function merchantFeedXml(string $baseUrl, array $products, array $groups, array $descriptions, array $brands = []): string
+    public static function merchantFeedXml(string $baseUrl, array $products, array $groups, array $descriptions, array $brands = [], array $gtins = []): string
     {
         $groupName = [];
         foreach ($groups as $group) {
             $groupName[JsValue::string($group['slug'] ?? null)] = $group['name'] ?? null;
         }
         $items = [];
-        $add = static function (string $id, string $title, mixed $slug, mixed $image, mixed $priceIncl, bool $inStock, array $product, ?string $groupId) use ($baseUrl, $groupName, $descriptions, $brands, &$items): void {
+        $add = static function (string $id, string $title, mixed $slug, mixed $image, mixed $priceIncl, bool $inStock, array $product, ?string $groupId) use ($baseUrl, $groupName, $descriptions, $brands, $gtins, &$items): void {
             $imageUrl = self::imageUrlOf($baseUrl, $image);
             if ($imageUrl === '') {
                 return;
@@ -303,7 +338,7 @@ final class ShopSeoFiles
                 .self::escapeXml(self::feedDescription($description, $title.' (artikelnummer '.$id.') van '.self::SHOP_NAME.'.'))."</description>\n      <link>"
                 .self::escapeXml(ShopLayout::absoluteUrl($baseUrl, 'product/'.JsValue::string($slug).'/'))."</link>\n      <g:image_link>".self::escapeXml($imageUrl)
                 ."</g:image_link>\n      <g:availability>".($inStock ? 'in_stock' : 'out_of_stock')."</g:availability>\n      <g:price>".self::fixed2($priceIncl)
-                ." EUR</g:price>\n      <g:condition>new</g:condition>\n      <g:identifier_exists>no</g:identifier_exists>"
+                ." EUR</g:price>\n      <g:condition>new</g:condition>\n      ".(isset($gtins[$id]) ? '<g:gtin>'.$gtins[$id].'</g:gtin>' : '<g:identifier_exists>no</g:identifier_exists>')
                 .(isset($brands[$id]) ? "\n      <g:brand>".self::escapeXml($brands[$id]).'</g:brand>' : '')
                 .($type !== '' ? "\n      <g:product_type>".self::escapeXml($type).'</g:product_type>' : '')
                 .($groupId !== null && $groupId !== '' ? "\n      <g:item_group_id>".self::escapeXml($groupId).'</g:item_group_id>' : '')."\n    </item>";

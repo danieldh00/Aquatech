@@ -11,6 +11,7 @@ use App\Domains\Webshop\Storefront\Catalogue\ShopSearch;
  *
  * @phpstan-import-type Input from CmsPageModel
  * @phpstan-import-type Pair from ShopSpecFilters
+ * @phpstan-import-type Entry from ShopSearch as SearchEntry
  */
 final class SearchPageModel
 {
@@ -38,7 +39,7 @@ final class SearchPageModel
      *
      * @param  array<int|string, mixed>  $query  The parsed query (ShopQuery).
      * @param  Input  $input  The page inputs.
-     * @param  array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>|null, vatChoice: string}  $feed  The feed articles by code, the feed specs and the visitor's VAT choice.
+     * @param  array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>|null, vatChoice: string, index?: list<SearchEntry>}  $feed  The feed articles by code, the feed specs, the kept search texts and the visitor's VAT choice.
      * @return array{model: array<string, mixed>, text: string, found: int, onlyInStock: bool} The model, the search text, the number of matches and the stock filter.
      */
     public static function of(array $query, array $input, array $feed): array
@@ -48,7 +49,7 @@ final class SearchPageModel
         $onlyInStock = ($query['voorraad'] ?? null) === '1';
         $catalogue = ShopKnowledge::listOf($input['catalogue']['products'] ?? null);
         // All matches: the filters and the number of results are about every match, the page is cut after them (Melding: TAK-0533).
-        $search = ShopSearch::search($catalogue, $text, $onlyInStock, count($catalogue));
+        $search = ShopSearch::search($catalogue, $text, $onlyInStock, count($catalogue), $feed['index'] ?? null);
         $found = $search['products'];
         $articleOf = static fn (string $code): ?array => $feed['articles'][$code] ?? null;
         $spec = $text !== '' && ShopKnowledge::listOf($feed['specs']['attributes'] ?? null) !== []

@@ -15,6 +15,12 @@ function showChosenSubItem(row) {
   row.querySelector('[data-sub-item-price]').textContent = option.dataset.price;
   const inclusive = row.querySelector('[data-sub-item-incl]');
   if (inclusive) inclusive.textContent = `incl. btw ${option.dataset.priceIncl}`;
+  const promo = row.querySelector('[data-promo]');
+  if (promo) {
+    promo.hidden = !option.dataset.promoBadge;
+    promo.querySelector('[data-promo-old]').textContent = option.dataset.promoOld || '';
+    promo.querySelector('[data-promo-badge]').textContent = option.dataset.promoBadge || '';
+  }
   const stock = row.querySelector('[data-sub-item-stock]');
   stock.className = `stock ${option.dataset.stockState || option.dataset.stock}`;
   stock.textContent = option.dataset.stockLabel || (option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad');
@@ -36,6 +42,9 @@ function showChosenPackaging(row) {
   const select = row.querySelector('[data-pack-select]');
   const option = select.options[select.selectedIndex];
   row.querySelector('[data-pack-price]').textContent = option.dataset.price;
+  // The offer is on the price per piece; a packaging has its own price.
+  const promo = row.querySelector('[data-promo]');
+  if (promo) promo.hidden = option.value !== '';
   const note = row.querySelector('[data-pack-note]');
   note.hidden = !option.dataset.per;
   row.querySelector('[data-pack-per]').textContent = option.dataset.per || '';

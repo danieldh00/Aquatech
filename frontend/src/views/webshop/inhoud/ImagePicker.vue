@@ -4,8 +4,12 @@ import { computed, ref } from 'vue'
 import { ApiError } from '@/api/errors'
 import { uploadContentImage, type ContentImage } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
+import { resizedImage } from '@/utils/resize-image'
 
 import { imageUrl } from './content-model'
+
+/** A picture on a page is sent at most this wide or high: sharp on a wide screen, and a phone photo stays below the 4 MB limit. */
+const PAGE_IMAGE_SIDE = 2000
 
 /**
  * Picture choice of the old screen: the shop's own pictures and the uploaded ones in one list, a small preview and
@@ -42,7 +46,7 @@ async function upload(event: Event): Promise<void> {
   if (file === undefined) return
   uploading.value = true
   try {
-    const result = await uploadContentImage(file)
+    const result = await uploadContentImage(await resizedImage(file, PAGE_IMAGE_SIDE))
     emit('images', result.images)
     emit('update:modelValue', `media:${result.image.id}`)
   } catch (error) {

@@ -31,6 +31,9 @@ final class ShopCatalogue
     /** Number of featured products on the start page. */
     private const int FEATURED_COUNT = 8;
 
+    /** Number of best sellers on the start page. */
+    private const int BESTSELLER_COUNT = 10;
+
     /**
      * Main categories of the shop: a loose category goes into the first one whose pattern fits its name (order counts),
      * else into Overig.
@@ -121,6 +124,7 @@ final class ShopCatalogue
 
         // Only now: the featured products need a picture, and the pictures come from the feed.
         $catalogue['featured'] = self::pickFeatured($catalogue['products']);
+        $catalogue['bestsellers'] = self::pickBestsellers($catalogue['products'], is_array($feed['sales'] ?? null) ? $feed['sales'] : []);
 
         $discounts = [];
         foreach ([...$catalogue['products'], ...$catalogue['subItemProducts']] as $product) {
@@ -406,7 +410,6 @@ final class ShopCatalogue
             'groups' => $groups,
             // Chosen in assemble(), once the products have their pictures.
             'featured' => [],
-            // Without sales figures in the feed there are no bestsellers (the old API mode passes an empty map).
             'bestsellers' => [],
             'discountByCode' => [],
         ];
@@ -504,7 +507,9 @@ final class ShopCatalogue
         foreach ($catalogue['products'] as $product) {
             $byKey[self::text($product['slug'])] = $product;
         }
-        $catalogue['featured'] = array_map(static fn (array $product): array => $byKey[self::text($product['slug'])] ?? $product, $catalogue['featured']);
+        foreach (['featured', 'bestsellers'] as $list) {
+            $catalogue[$list] = array_map(static fn (array $product): array => $byKey[self::text($product['slug'])] ?? $product, $catalogue[$list]);
+        }
 
         return $catalogue;
     }
@@ -557,6 +562,7 @@ final class ShopCatalogue
         $product['promo'] = $regularIncl === null ? null : [
             'percent' => $price['promo_percent'] ?? null, 'regularIncl' => self::euros($regularIncl), 'saveIncl' => self::euros(self::number($regularIncl) - self::number($price['incl_cents'] ?? 0)),
             'regularExcl' => self::euros($price['regular_excl_cents'] ?? 0), 'saveExcl' => self::euros(self::number($price['regular_excl_cents'] ?? 0) - self::number($price['excl_cents'] ?? 0)),
+            ...(is_string($price['promo_until'] ?? null) ? ['until' => $price['promo_until']] : []),
         ];
         $product = self::applyBusiness($product, $business);
         $product['image'] = self::imageValueOf($article['id'] ?? '', $article['image'] ?? null);
@@ -823,6 +829,35 @@ final class ShopCatalogue
         }
 
         return $featured;
+    }
+
+    /**
+     * The best sellers of the start page: the products in stock that were in the most orders, an artikelgroep with the orders
+     * of all its sub-articles together. Without sales figures in the feed there are none.
+     *
+     * @param  list<Product>  $products
+     * @param  array<mixed>  $sales  The number of orders by article id (CatalogueFeed).
+     * @return list<Product>
+     */
+    private static function pickBestsellers(array $products, array $sales): array
+    {
+        $orders = [];
+        foreach ($products as $key => $product) {
+            if (! self::truthy($product['inStock'])) {
+                continue;
+            }
+            $count = 0;
+            foreach (self::listOf($product['subItems'] ?? null) ?: [$product] as $item) {
+                $count += self::number($sales[self::text($item['itemId'] ?? '')] ?? 0);
+            }
+            if ($count > 0) {
+                $orders[$key] = $count;
+            }
+        }
+        // A stable sort: products with as many orders stay in the order of their names.
+        arsort($orders);
+
+        return array_map(static fn (int $key): array => $products[$key], array_slice(array_keys($orders), 0, self::BESTSELLER_COUNT));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Checkout;
 
 use App\Domains\Webshop\ShippingSettings;
+use App\Support\Money;
 
 /**
  * The shipping options of a checkout cart (Melding: TAK-0181): per delivery method of Beheer > Webshop > Verzenden the
@@ -140,6 +141,16 @@ final class ShippingQuote
     }
 
     /**
+     * The amount incl. VAT a customer really pays for a shipping price incl. VAT. An order keeps the price excl. VAT in
+     * whole cents, and one in six prices has no such amount: € 10,00 is € 8,26 excl. VAT, so € 9,99 is charged. The shop
+     * shows what is charged (Melding: TAK-0546).
+     */
+    public static function charged(int $inclCents): int
+    {
+        return Money::incl($inclCents - Money::vatInside($inclCents, self::VAT_RATE), self::VAT_RATE);
+    }
+
+    /**
      * A price as the shop writes it: € 1.234,56.
      */
     public static function formatPrice(float $euros): string
@@ -202,7 +213,7 @@ final class ShippingQuote
         $option['available'] = true;
         $option['free_from'] = $freeFrom > 0 ? $freeFrom : 0.0;
         $option['free'] = $freeFrom > 0 && $subtotal >= $freeFrom;
-        $option['price'] = $option['free'] ? 0.0 : $price / 100;
+        $option['price'] = $option['free'] ? 0.0 : self::charged($price) / 100;
         if ($freeFrom > 0 && ! $option['free']) {
             // As Intl.NumberFormat('nl-NL', currency EUR) writes it: a non-breaking space after the euro sign.
             $option['note'] = 'Gratis bezorging vanaf €'."\u{a0}".number_format($freeFrom, 2, ',', '.').'.';

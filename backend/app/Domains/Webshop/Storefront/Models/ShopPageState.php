@@ -64,7 +64,11 @@ final class ShopPageState
         $customer = $user !== null ? $this->customers->ofUser($user->id) : null;
         $business = $customer !== null && $customer['group'] === Customer::BUSINESS;
         // Someone signed in to the shop is judged by that account alone; otherwise an app session may make them staff (TAK-0170).
-        $staff = $user !== null ? ! $this->customers->isCustomerAccount($user) : $this->appStaff->isStaff($request);
+        $staff = match (true) {
+            $user === null => $this->appStaff->staffUser($request),
+            $this->customers->isCustomerAccount($user) => null,
+            default => $user,
+        };
         $measurement = app(MeasurementSettings::class)->forShop();
         $choice = ShopVisitor::cookie($request, self::VAT_COOKIE);
         $answer = $request->query('aanvraag');
@@ -83,9 +87,9 @@ final class ShopPageState
             'cartCount' => $ordering ? array_sum(array_column(ShopCart::read($request), 'qty')) : 0,
             'business' => $business,
             'exclVat' => $choice === 'incl' || $choice === 'excl' ? $choice === 'excl' : $business,
-            'staff' => $staff,
-            // The stock button of the old app's own accounts; shop accounts of this app never have it (API mode).
-            'canStock' => false,
+            'staff' => $staff !== null,
+            // The button "Bewerken in beheer" on the product page: only for staff who may open the article (Melding: TAK-0546).
+            'canStock' => $staff !== null && $staff->hasRight('artikelen.inzien'),
             'wholesale' => $ordering && $business && $customer['wholesale'],
             // The request form for a business account mails from the old app; in API mode it was never there.
             'businessForm' => false,

@@ -63,6 +63,7 @@ final class ZoekenEnSeoTest extends TestCase
         $checked = 0;
         foreach ($this->golden['cases'] as $number => $case) {
             [$catalogue] = $this->built($case);
+            $index = ShopSearch::index(self::products($catalogue, 'products'));
             foreach ($case['searches'] as $search) {
                 $found = ShopSearch::search(self::products($catalogue, 'products'), $search['query'], $search['onlyInStock'], $search['limit']);
                 $this->assertSame(
@@ -70,10 +71,25 @@ final class ZoekenEnSeoTest extends TestCase
                     ['codes' => array_map(static fn (array $product): mixed => $product['code'] ?? null, $found['products']), 'widened' => $found['widened']],
                     "case {$number}, query '{$search['query']}'",
                 );
+                // With the search texts kept with the catalogue the answer is the same (Melding: TAK-0546).
+                $this->assertSame($found, ShopSearch::search(self::products($catalogue, 'products'), $search['query'], $search['onlyInStock'], $search['limit'], $index));
                 $checked++;
             }
         }
         $this->assertGreaterThan(100, $checked);
+    }
+
+    public function test_kept_search_texts_are_used_and_those_of_other_products_are_not(): void
+    {
+        $products = [['slug' => 'pomp', 'code' => 'P1', 'name' => 'Pomp'], ['slug' => 'slang', 'code' => 'S1', 'name' => 'Slang']];
+        $index = array_map(static fn (array $entry): array => [...$entry, 'candidates' => array_map(
+            static fn (array $candidate): array => [...$candidate, 'haystack' => str_replace('slang', 'waterslang', $candidate['haystack'])],
+            $entry['candidates'],
+        )], ShopSearch::index($products));
+        $this->assertSame([$products[1]], ShopSearch::search($products, 'waterslang', index: $index)['products']);
+
+        $this->assertSame([$products[0]], ShopSearch::search([$products[0]], 'pomp', index: $index)['products']);
+        $this->assertSame([$products[1]], ShopSearch::search(array_reverse($products), 'slang', index: $index)['products']);
     }
 
     public function test_sitemap_llms_and_product_feed_are_byte_equal(): void

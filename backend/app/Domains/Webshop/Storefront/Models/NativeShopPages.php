@@ -97,6 +97,7 @@ final class NativeShopPages
             'sent' => $request->query('verstuurd') === '1',
             // The start of the fill time the form handler checks: never from a cache (Cache-Control no-store).
             'openedAt' => (int) floor(microtime(true) * 1000),
+            'values' => self::orderQuestion($request),
         ]);
         // A sent form that was refused (Melding: TAK-0184): its error and the values that may go back into the form.
         if ($form !== []) {
@@ -104,6 +105,19 @@ final class NativeShopPages
         }
 
         return $this->draw($request, $model, 'Shop/ContactPage', $rootPrefix, $flags, 'no-store', $started);
+    }
+
+    /**
+     * The fields the link "Vraag over deze bestelling" on the order page fills in (?bestelnummer=, Melding: TAK-0546).
+     *
+     * @return array<string, string>
+     */
+    private static function orderQuestion(Request $request): array
+    {
+        $number = $request->query('bestelnummer');
+        $number = is_string($number) ? mb_substr(trim(mb_scrub($number, 'UTF-8')), 0, 40) : '';
+
+        return $number === '' ? [] : ['subject' => 'bestelling', 'orderNumber' => $number];
     }
 
     /**
@@ -207,7 +221,7 @@ final class NativeShopPages
         $feed = app(ShopModelSource::class)->listFeed();
         $choice = ShopVisitor::cookie($request, ShopPageState::VAT_COOKIE);
         $search = SearchPageModel::of(ShopQuery::parse(ShopPageRenderer::rawQuery($request)), $input, [
-            'articles' => CustomerShopPrices::onArticles($feed['articles'], $this->customerPrices($request, $input['shop'])), 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '',
+            'articles' => CustomerShopPrices::onArticles($feed['articles'], $this->customerPrices($request, $input['shop'])), 'specs' => $feed['specs'], 'vatChoice' => $choice ?? '', 'index' => app(ShopModelSource::class)->searchIndex(),
         ]);
         if ($search['text'] !== '' && $search['found'] === 0 && ! $search['onlyInStock'] && $rootPrefix === '') {
             app(SearchMisses::class)->record($search['text']);

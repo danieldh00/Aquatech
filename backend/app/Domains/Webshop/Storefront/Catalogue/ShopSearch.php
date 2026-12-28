@@ -12,7 +12,8 @@ use Normalizer;
  * related words and small typing errors. Pure functions over the catalogue the shop pages read (ShopCatalogue::build);
  * the parity test compares them with the old code on generated catalogues (tests/Unit/Pariteit/ZoekenEnSeoTest).
  *
- * @phpstan-type Candidate array{code: string, compactCode: string, haystack: string, tokens: list<string>, inStock: bool}
+ * @phpstan-type Candidate array{code: string, compactCode: string, haystack: string, inStock: bool}
+ * @phpstan-type Entry array{slug: string, productName: string, candidates: list<Candidate>}
  */
 final class ShopSearch
 {
@@ -50,39 +51,64 @@ final class ShopSearch
      * @param  string  $query  What the visitor typed.
      * @param  bool  $onlyInStock  Only products (or subartikelen) in stock.
      * @param  int  $limit  At most this many products.
+     * @param  list<Entry>|null  $index  The search texts kept with these products (index()); made here when absent or of other products.
      * @return array{products: list<array<string, mixed>>, widened: bool} The products, best first, and whether the
      *                                                                    search had to widen.
      */
-    public static function search(array $products, string $query, bool $onlyInStock = false, int $limit = self::MAX_RESULTS): array
+    public static function search(array $products, string $query, bool $onlyInStock = false, int $limit = self::MAX_RESULTS, ?array $index = null): array
     {
         $phrase = self::normalize($query);
         $words = array_values(array_filter(explode(' ', $phrase), static fn (string $word): bool => $word !== ''));
         if ($words === []) {
             return ['products' => [], 'widened' => false];
         }
-        $index = array_map(static function (array $product): array {
-            $subItems = self::maps($product['subItems'] ?? null);
-
-            return [
-                'product' => $product,
-                'productName' => self::normalize(JsValue::string($product['name'] ?? null)),
-                'candidates' => $subItems !== [] ? array_map(static fn (array $subItem): array => self::candidateOf($product, $subItem), $subItems) : [self::candidateOf($product, null)],
-            ];
-        }, $products);
+        if ($index === null || array_column($index, 'slug') !== array_map(self::slugOf(...), $products)) {
+            $index = self::index($products);
+        }
         $formsByWord = [];
         foreach ($words as $word) {
             $formsByWord[$word] = self::stemsOf($word);
         }
         $widened = false;
-        $found = self::searchTier($index, $words, $phrase, $onlyInStock, false, $formsByWord);
+        $found = self::searchTier($products, $index, $words, $phrase, $onlyInStock, false, $formsByWord);
         if ($found === []) {
             $widened = true;
-            $found = self::searchTier($index, $words, $phrase, $onlyInStock, true, $formsByWord);
+            $found = self::searchTier($products, $index, $words, $phrase, $onlyInStock, true, $formsByWord);
         }
         usort($found, static fn (array $left, array $right): int => ($right['score'] <=> $left['score'])
             ?: JsValue::compare(JsValue::string($left['product']['name'] ?? null), JsValue::string($right['product']['name'] ?? null)));
 
         return ['products' => array_map(static fn (array $entry): array => $entry['product'], array_slice($found, 0, max(0, $limit))), 'widened' => $widened];
+    }
+
+    /**
+     * The texts each product is searched in. Normalising them takes most of the time of a search, so the shop keeps them with
+     * the catalogue (ShopModelSource, Melding: TAK-0546).
+     *
+     * @param  list<array<string, mixed>>  $products  The products of the catalogue.
+     * @return list<Entry> One entry per product, in the same order.
+     */
+    public static function index(array $products): array
+    {
+        return array_map(static function (array $product): array {
+            $subItems = self::maps($product['subItems'] ?? null);
+
+            return [
+                'slug' => self::slugOf($product),
+                'productName' => self::normalize(JsValue::string($product['name'] ?? null)),
+                'candidates' => $subItems !== [] ? array_map(static fn (array $subItem): array => self::candidateOf($product, $subItem), $subItems) : [self::candidateOf($product, null)],
+            ];
+        }, $products);
+    }
+
+    /**
+     * The address of a product, by which an entry of the index belongs to it.
+     *
+     * @param  array<string, mixed>  $product
+     */
+    private static function slugOf(array $product): string
+    {
+        return JsValue::text($product['slug'] ?? null);
     }
 
     /**
@@ -215,7 +241,6 @@ final class ShopSearch
             'code' => $code,
             'compactCode' => $compactCode,
             'haystack' => $haystack,
-            'tokens' => array_values(array_filter(explode(' ', $haystack), static fn (string $token): bool => $token !== '')),
             'inStock' => JsValue::truthy($subItem !== null ? ($subItem['inStock'] ?? null) : ($product['inStock'] ?? null)),
         ];
     }
@@ -231,13 +256,12 @@ final class ShopSearch
         if ($candidate['code'] === $word || $candidate['compactCode'] === $word) {
             return 100;
         }
-        if (in_array($word, $candidate['tokens'], true)) {
+        // The words of the text are split by one space: a space before (and after) it is the start of (or a whole) word.
+        if (str_contains(' '.$candidate['haystack'].' ', ' '.$word.' ')) {
             return 40;
         }
-        foreach ($candidate['tokens'] as $token) {
-            if (str_starts_with($token, $word)) {
-                return 30;
-            }
+        if (self::startsAnyWord($candidate['haystack'], $word)) {
+            return 30;
         }
         if (str_contains($candidate['haystack'], $word)) {
             return 20;
@@ -247,7 +271,7 @@ final class ShopSearch
         }
         // A form of three characters (koppen -> kop) only counts as the start of a word, else kop also finds Koppeling.
         foreach ($forms as $form) {
-            if (strlen($form) > 3 ? str_contains($candidate['haystack'], $form) : self::startsAnyToken($candidate['tokens'], $form)) {
+            if (strlen($form) > 3 ? str_contains($candidate['haystack'], $form) : self::startsAnyWord($candidate['haystack'], $form)) {
                 return 18;
             }
         }
@@ -261,7 +285,7 @@ final class ShopSearch
         }
         $limit = self::typoLimit(strlen($word));
         if ($limit > 0) {
-            foreach ($candidate['tokens'] as $token) {
+            foreach (explode(' ', $candidate['haystack']) as $token) {
                 if (self::withinDistance($word, $token, $limit) || (strlen($token) > strlen($word) && self::withinDistance($word, substr($token, 0, strlen($word)), $limit))) {
                     return 8;
                 }
@@ -271,36 +295,27 @@ final class ShopSearch
         return 0;
     }
 
-    /**
-     * Whether one of the tokens starts with the text.
-     *
-     * @param  list<string>  $tokens
-     */
-    private static function startsAnyToken(array $tokens, string $start): bool
+    /** Whether a word of the text (words split by one space) starts with this. */
+    private static function startsAnyWord(string $haystack, string $start): bool
     {
-        foreach ($tokens as $token) {
-            if (str_starts_with($token, $start)) {
-                return true;
-            }
-        }
-
-        return false;
+        return str_contains(' '.$haystack, ' '.$start);
     }
 
     /**
      * One round of searching: every product whose candidate has all words, with its best score.
      *
-     * @param  list<array{product: array<string, mixed>, productName: string, candidates: list<Candidate>}>  $index
+     * @param  list<array<string, mixed>>  $products
+     * @param  list<Entry>  $index  The search texts of these products, in the same order.
      * @param  list<string>  $words
      * @param  array<string, list<string>>  $formsByWord
      * @return list<array{product: array<string, mixed>, score: int}>
      */
-    private static function searchTier(array $index, array $words, string $phrase, bool $onlyInStock, bool $wide, array $formsByWord): array
+    private static function searchTier(array $products, array $index, array $words, string $phrase, bool $onlyInStock, bool $wide, array $formsByWord): array
     {
         // A code with dashes or spaces (MP-2000, mp 2000) is split after normalising; joined, it is compared with the code.
         $compact = implode('', $words);
         $found = [];
-        foreach ($index as ['product' => $product, 'productName' => $productName, 'candidates' => $candidates]) {
+        foreach ($index as $position => ['productName' => $productName, 'candidates' => $candidates]) {
             $best = 0;
             foreach ($candidates as $candidate) {
                 if ($onlyInStock && ! $candidate['inStock']) {
@@ -337,7 +352,7 @@ final class ShopSearch
                 $best = max($best, $total);
             }
             if ($best > 0) {
-                $found[] = ['product' => $product, 'score' => $best];
+                $found[] = ['product' => $products[$position], 'score' => $best];
             }
         }
 

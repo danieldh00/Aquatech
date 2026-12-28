@@ -282,13 +282,28 @@ final class ManualOrders
      */
     public static function vatRows(WebOrder $order, array $lines): array
     {
-        $amounts = array_map(static fn (WebOrderLine $line): array => ['vat_rate' => $line->vat_rate, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents], $lines);
-        $totals = self::totals($amounts, $order->prices_excl, $order->shipping_excl_cents, $order->vat_shifted);
-        if ($totals['vat_cents'] === $order->vat_cents && $totals['excl_cents'] === $order->excl_cents) {
+        return self::vatRowsOf(
+            array_map(static fn (WebOrderLine $line): array => ['vat_rate' => $line->vat_rate, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents], $lines),
+            ['prices_excl' => $order->prices_excl, 'shipping_excl_cents' => $order->shipping_excl_cents, 'shipping_vat_cents' => $order->shipping_vat_cents, 'vat_shifted' => $order->vat_shifted, 'excl_cents' => $order->excl_cents, 'vat_cents' => $order->vat_cents],
+        );
+    }
+
+    /**
+     * The VAT per rate (vatRows) from the stored amounts themselves: the order page of the shop has the order as the API
+     * gives it, not the model.
+     *
+     * @param  list<array{vat_rate: int, line_excl_cents: int, line_incl_cents: int}>  $amounts  The lines.
+     * @param  array{prices_excl: bool, shipping_excl_cents: int, shipping_vat_cents: int, vat_shifted: bool, excl_cents: int, vat_cents: int}  $order
+     * @return list<array{rate: int, excl_cents: int, vat_cents: int}>
+     */
+    public static function vatRowsOf(array $amounts, array $order): array
+    {
+        $totals = self::totals($amounts, $order['prices_excl'], $order['shipping_excl_cents'], $order['vat_shifted']);
+        if ($totals['vat_cents'] === $order['vat_cents'] && $totals['excl_cents'] === $order['excl_cents']) {
             return $totals['by_rate'];
         }
-        if ($order->shipping_excl_cents > 0) {
-            $amounts[] = ['vat_rate' => $order->vat_shifted ? 0 : WebOrder::SHIPPING_VAT_RATE, 'line_excl_cents' => $order->shipping_excl_cents, 'line_incl_cents' => $order->shipping_excl_cents + $order->shipping_vat_cents];
+        if ($order['shipping_excl_cents'] > 0) {
+            $amounts[] = ['vat_rate' => $order['vat_shifted'] ? 0 : WebOrder::SHIPPING_VAT_RATE, 'line_excl_cents' => $order['shipping_excl_cents'], 'line_incl_cents' => $order['shipping_excl_cents'] + $order['shipping_vat_cents']];
         }
         $rows = [];
         foreach ($amounts as $amount) {
