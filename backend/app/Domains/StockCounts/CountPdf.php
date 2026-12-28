@@ -7,7 +7,7 @@ use App\Domains\Stock\Quantity;
 
 /**
  * A count as PDF (Dutch, internal documents): the statement (summary and per line the expected quantity at the
- * moment of counting, the counted quantity, the difference and its value) and the blank count form (per location a
+ * moment of counting, the counted quantity, what was off the shelf for a job or order, the difference and its value) and the blank count form (per location a
  * sheet with article, unit and an empty box; never an expected quantity or a price, so it also works for blind
  * counting on paper). Header and footer come from the layout of the organisation.
  *
@@ -75,11 +75,15 @@ final class CountPdf
             $pdf->text('Alleen regels met een verschil.', $left, $top, 9, false, $palette['muted']);
             $top += 12;
         }
+        if (array_filter($lines, static fn (array $line): bool => $line['off_shelf_qty'] !== 0) !== []) {
+            $pdf->text('Uit schap: ligt bij een werkorder of order en is nog niet afgeboekt. Dit telt mee als aanwezig.', $left, $top, 9, false, $palette['muted']);
+            $top += 12;
+        }
         $top += 8;
 
-        $columns = ['name' => $left + 4, 'expected' => 380.0, 'counted' => 435.0, 'difference' => 485.0, 'value' => $right - 4];
-        $nameWidth = 330 - $columns['name'];
-        $labels = ['expected' => 'Verwacht', 'counted' => 'Geteld', 'difference' => 'Verschil', ...($withPrices ? ['value' => 'Waarde'] : [])];
+        $columns = ['name' => $left + 4, 'expected' => 345.0, 'counted' => 390.0, 'off_shelf' => 440.0, 'difference' => 485.0, 'value' => $right - 4];
+        $nameWidth = 295 - $columns['name'];
+        $labels = ['expected' => 'Verwacht', 'counted' => 'Geteld', 'off_shelf' => 'Uit schap', 'difference' => 'Verschil', ...($withPrices ? ['value' => 'Waarde'] : [])];
         $tableHead = static function () use ($pdf, $palette, $left, $right, $columns, $labels, &$top): void {
             $pdf->rect($left, $top, $right - $left, 18, fill: $palette['greenSoft']);
             $pdf->text('Artikel', $columns['name'], $top + 5, 8.5, true, $palette['navy']);
@@ -114,6 +118,7 @@ final class CountPdf
             $pdf->text(self::quantity($expected).($line['unit'] !== '' ? ' '.$line['unit'] : ''), $columns['expected'], $top, 9, false, '#1d2733', 'right');
             $counted = $line['counted_qty'] !== null ? self::quantity($line['counted_qty']) : ($line['status'] === StockCountLine::RECOUNT ? 'hertellen' : '—');
             $pdf->text($counted, $columns['counted'], $top, 9, false, '#1d2733', 'right');
+            $pdf->text($line['off_shelf_qty'] === 0 ? '' : self::quantity($line['off_shelf_qty']), $columns['off_shelf'], $top, 9, false, '#1d2733', 'right');
             $hasDifference = $line['difference'] !== null && $line['difference'] !== 0;
             $pdf->text($line['difference'] === null ? '' : self::signed($line['difference']), $columns['difference'], $top, 9, $hasDifference, '#1d2733', 'right');
             $pdf->text($hasDifference && $withPrices ? self::money($line['difference_cents']) : '', $columns['value'], $top, 9, false, '#1d2733', 'right');

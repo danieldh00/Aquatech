@@ -50,6 +50,20 @@ final class FulfilmentOrders implements OrderSource
         return array_values(array_map(self::brief(...), $orders->all()));
     }
 
+    public function inPicking(array $articleIds, CarbonImmutable $since): array
+    {
+        $orders = WebOrder::query()->whereNotNull('picking_started_at')
+            ->where(static fn (Builder $query): Builder => $query->where('status', WebOrder::NEW)->orWhere(static fn (Builder $shipped): Builder => $shipped->where('status', WebOrder::SHIPPED)
+                ->whereExists(static fn (QueryBuilder $sub): QueryBuilder => $sub->selectRaw('1')->from('web_order_shipments')->whereColumn('web_order_shipments.web_order_id', 'web_orders.id')->where('web_order_shipments.created_at', '>', $since))))
+            ->whereHas('lines', static fn (Builder $query): Builder => $query->whereIn('article_id', $articleIds))
+            ->select(self::COLUMNS)->withExists('slip')
+            ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])
+            ->orderBy('picking_started_at')->orderBy('number')
+            ->get();
+
+        return array_values(array_map(self::brief(...), $orders->all()));
+    }
+
     public function find(string $id): ?PickOrder
     {
         $order = WebOrder::query()->select(self::COLUMNS)->withExists('slip')->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])->find($id);
