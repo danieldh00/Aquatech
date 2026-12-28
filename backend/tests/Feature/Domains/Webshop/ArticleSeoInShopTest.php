@@ -146,4 +146,23 @@ final class ArticleSeoInShopTest extends TestCase
         $this->assertSame(1, substr_count($xml, '<g:brand>'));
         $this->assertStringContainsString('<g:brand>Hunter &amp; Co</g:brand>', $xml);
     }
+
+    /** Melding: TAK-0546. */
+    public function test_a_real_barcode_is_in_the_product_feed_and_a_wrong_one_is_not(): void
+    {
+        $this->shopArticle('GOED', 100, ['ean' => '8712345678906']);
+        $this->shopArticle('KORT', 100, ['ean' => '96385074']);
+        $this->shopArticle('FOUT', 100, ['ean' => '8712345678901']);
+        $this->shopArticle('LEEG', 100);
+        $gtins = ShopSeoFiles::gtins(app(CatalogueFeed::class)->build());
+        ksort($gtins);
+        $this->assertSame(['GOED' => '8712345678906', 'KORT' => '96385074'], $gtins);
+
+        $product = static fn (string $code): array => ['code' => $code, 'name' => $code, 'slug' => $code, 'image' => 'https://img.test/a.png', 'priceIncl' => 1, 'inStock' => true];
+        $items = explode('<item>', ShopSeoFiles::merchantFeedXml('https://www.aquatechshop.nl/', [$product('GOED'), $product('FOUT')], [], [], [], $gtins));
+        $this->assertStringContainsString('<g:gtin>8712345678906</g:gtin>', $items[1]);
+        $this->assertStringNotContainsString('identifier_exists', $items[1]);
+        $this->assertStringNotContainsString('g:gtin', $items[2]);
+        $this->assertStringContainsString('<g:identifier_exists>no</g:identifier_exists>', $items[2]);
+    }
 }

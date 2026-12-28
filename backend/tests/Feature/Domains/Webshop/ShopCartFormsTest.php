@@ -97,6 +97,18 @@ final class ShopCartFormsTest extends TestCase
         return is_array($list) ? $list : [];
     }
 
+    /** The script that keeps the visitor on the page asks JSON (Melding: TAK-0546); without it nothing changes. */
+    public function test_the_script_gets_the_new_number_of_articles_and_a_full_cart_still_redirects(): void
+    {
+        $cookie = self::cartCookie([['UD.KBI', 3]]);
+        $json = ['HTTP_ACCEPT' => 'application/json'];
+        $added = $this->send('/winkelwagen/', 'action=add&code=PIJP&qty=2', [$cookie], $json)->assertOk()->assertExactJson(['count' => 5]);
+        $this->assertStringContainsString('no-store', (string) $added->headers->get('Cache-Control'));
+        $this->assertSame([['UD.KBI', 3], ['PIJP', 2]], self::cartOf($added));
+        $this->send('/winkelwagen/', 'action=add&code=UD.KBI&qty=9999', [$cookie], $json)->assertStatus(303)->assertHeader('Location', './?vol=1');
+        $this->send('/winkelwagen/', 'action=add&code=PIJP&qty=2', [$cookie], ['HTTP_ACCEPT' => 'text/html,*/*;q=0.8'])->assertStatus(303)->assertHeader('Location', './');
+    }
+
     public function test_cart_actions_change_the_cookie_as_the_storefront_did(): void
     {
         $added = $this->send('/winkelwagen/', 'action=add&code=ud.kbi&qty=3')->assertStatus(303)->assertHeader('Location', './');

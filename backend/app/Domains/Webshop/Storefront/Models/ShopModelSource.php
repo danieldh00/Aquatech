@@ -3,6 +3,8 @@
 namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Webshop\CatalogueFeed;
+use App\Domains\Webshop\Storefront\Catalogue\ShopSearch;
+use App\Support\Tenancy\Tenancy;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
  *
  * @phpstan-import-type Content from ShopPublicContent
  * @phpstan-import-type ProductFeed from ShopProductFeed
+ * @phpstan-import-type Entry from ShopSearch as SearchEntry
  */
 final class ShopModelSource
 {
@@ -31,6 +34,9 @@ final class ShopModelSource
     private const string PART_MENU = 'menu';
 
     private const string PART_CATALOGUE = 'catalogue';
+
+    /** The part with the texts the products are searched in (ShopSearch::index). */
+    private const string PART_SEARCH = 'search';
 
     /** The part with the fields of all articles for the list pages, and the specification filters. */
     private const string PART_LIST = 'list';
@@ -85,6 +91,17 @@ final class ShopModelSource
     {
         /** @var array<string, mixed> */
         return $this->part(self::PART_CATALOGUE);
+    }
+
+    /**
+     * The normalised search texts of the products in catalogue(), for ShopSearch::search.
+     *
+     * @return list<SearchEntry>
+     */
+    public function searchIndex(): array
+    {
+        /** @var list<SearchEntry> */
+        return $this->part(self::PART_SEARCH);
     }
 
     /**
@@ -179,7 +196,7 @@ final class ShopModelSource
     public static function store(array $tree, array $feed): array
     {
         $catalogue = ShopCatalogue::build($feed, $tree);
-        $parts = [self::PART_MENU => $catalogue['groups'], self::PART_CATALOGUE => $catalogue, ...self::listParts($feed)];
+        $parts = [self::PART_MENU => $catalogue['groups'], self::PART_CATALOGUE => $catalogue, self::PART_SEARCH => ShopSearch::index($catalogue['products']), ...self::listParts($feed)];
         foreach ($parts as $name => $part) {
             Cache::store('file')->put(self::cacheKey($tree).':'.$name, $part, self::CACHE_SECONDS);
         }
@@ -188,13 +205,13 @@ final class ShopModelSource
     }
 
     /**
-     * The start of the file cache keys of the catalogue built for a menu tree (each part adds its name).
+     * The start of the file cache keys of the catalogue of this organisation for a menu tree (each part adds its name).
      *
      * @param  array<mixed>  $tree  The published menu tree.
      */
     public static function cacheKey(array $tree): string
     {
-        return 'shop-model-catalogue-4:'.hash('xxh128', (string) json_encode($tree));
+        return 'shop-model-catalogue-5:'.app(Tenancy::class)->id().':'.hash('xxh128', (string) json_encode($tree));
     }
 
     /**

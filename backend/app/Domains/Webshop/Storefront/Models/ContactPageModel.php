@@ -23,7 +23,7 @@ final class ContactPageModel
      * @param  Content  $content  The published content.
      * @param  Flags  $shop  The shop flags of this visitor.
      * @param  list<array<string, mixed>>  $groups  The main categories of the catalogue.
-     * @param  array{plannerOn: bool, version: string, today: string, formOn: bool, sent: bool, openedAt: int}  $input  The page inputs.
+     * @param  array{plannerOn: bool, version: string, today: string, formOn: bool, sent: bool, openedAt: int, values?: array<string, string>}  $input  The page inputs.
      * @return array<string, mixed>
      */
     public static function of(array $content, array $shop, array $groups, array $input): array
@@ -46,7 +46,7 @@ final class ContactPageModel
                 'formOn' => $input['formOn'],
                 'sent' => $input['sent'],
                 'error' => '',
-                'values' => (object) [],
+                'values' => (object) ($input['values'] ?? []),
                 'openedAt' => $input['openedAt'],
                 'subjects' => array_map(static fn (string $key, string $label): array => ['key' => $key, 'label' => $label], array_keys(ContactSubjects::ALL), array_values(ContactSubjects::ALL)),
             ],

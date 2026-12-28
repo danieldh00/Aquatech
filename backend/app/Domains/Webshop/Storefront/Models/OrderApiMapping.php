@@ -2,7 +2,7 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
-use App\Domains\Webshop\Checkout\CheckoutTotals;
+use App\Domains\Webshop\Orders\ManualOrders;
 use App\Domains\Webshop\Returns\ReturnOptions;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -39,11 +39,17 @@ trait OrderApiMapping
         $shippingExcl = self::euros($order['shipping_excl_cents'] ?? null);
         $shippingVat = self::euros($order['shipping_vat_cents'] ?? null);
         $shifted = JsValue::truthy($order['vat_shifted'] ?? null);
-        $rows = array_map(static fn (array $line): array => ['rate' => $line['vatRate'], 'total' => $line['lineTotal'], 'excl' => $line['lineExcl'] ?? null], $lines);
-        if ($shippingExcl > 0) {
-            $rows[] = ['rate' => $shifted ? 0 : self::SHIPPING_VAT_RATE, 'total' => round(($shippingExcl + $shippingVat) * 100) / 100, 'excl' => $business ? $shippingExcl : null];
+        $cents = static fn (mixed $value): int => is_numeric($value) ? (int) $value : 0;
+        $amounts = [];
+        foreach (is_array($order['lines'] ?? null) ? $order['lines'] : [] as $line) {
+            $line = is_array($line) ? $line : [];
+            $amounts[] = ['vat_rate' => $cents($line['vat_rate'] ?? null), 'line_excl_cents' => $cents($line['line_excl_cents'] ?? null), 'line_incl_cents' => $cents($line['line_incl_cents'] ?? null)];
         }
-        $totals = CheckoutTotals::totalsOf($rows);
+        // The same VAT rows as the confirmation mail and the invoice (Melding: TAK-0546), not worked out again here.
+        $vatRows = ManualOrders::vatRowsOf($amounts, [
+            'prices_excl' => JsValue::truthy($order['prices_excl'] ?? $business), 'shipping_excl_cents' => $cents($order['shipping_excl_cents'] ?? null), 'shipping_vat_cents' => $cents($order['shipping_vat_cents'] ?? null),
+            'vat_shifted' => $shifted, 'excl_cents' => $cents($order['excl_cents'] ?? null), 'vat_cents' => $cents($order['vat_cents'] ?? null),
+        ]);
         $pickup = ($order['shipping_method'] ?? null) === 'ophalen';
         $address = $pickup ? ['street' => '', 'postcode' => '', 'city' => '', 'country' => ''] : self::address($order['address'] ?? null);
         $billing = is_array($order['billing_address'] ?? null) && $order['billing_address'] !== [] ? self::address($order['billing_address']) : null;
@@ -58,7 +64,7 @@ trait OrderApiMapping
             'email' => $order['email'] ?? null, 'createdAt' => $order['created_at'] ?? null, 'lines' => $lines,
             'customer' => ['name' => $order['name'] ?? null, 'company' => JsValue::truthy($companyOf) ? JsValue::string($companyOf) : ''],
             'address' => $address, 'billingAddress' => $pickup ? null : ($billing ?? $address), 'deliverySame' => $pickup || $billing === null || $billing === $address,
-            'totals' => ['total' => self::euros($order['total_incl_cents'] ?? null), 'byRate' => array_map(static fn (array $row): array => ['rate' => $row['rate'], 'excl' => $row['excl'], 'vat' => $row['vat'], 'incl' => $row['incl']], $totals['by_rate'])],
+            'totals' => ['total' => self::euros($order['total_incl_cents'] ?? null), 'byRate' => array_map(static fn (array $row): array => ['rate' => $row['rate'], 'excl' => $row['excl_cents'] / 100, 'vat' => $row['vat_cents'] / 100, 'incl' => ($row['excl_cents'] + $row['vat_cents']) / 100], $vatRows)],
             'shipping' => ['method' => $order['shipping_method'] ?? null, 'label' => $pickup ? 'Ophalen' : 'Verzending', 'price' => round(($shippingExcl + $shippingVat) * 100) / 100, 'priceExcl' => $shippingExcl, 'tracking' => null, 'eta' => self::eta($order['eta'] ?? null)],
             'customerGroup' => JsValue::truthy($order['customer_group'] ?? null) ? JsValue::string($order['customer_group']) : '',
             'vat' => $business ? ['number' => JsValue::truthy($order['vat_number'] ?? null) ? JsValue::string($order['vat_number']) : '', 'shifted' => $shifted] : null,

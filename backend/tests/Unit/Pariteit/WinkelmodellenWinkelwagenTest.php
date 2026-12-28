@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Pariteit;
 
+use App\Domains\Webshop\Checkout\ShippingQuote;
 use App\Domains\Webshop\Storefront\Models\CartPageModel;
 use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
@@ -107,6 +108,12 @@ final class WinkelmodellenWinkelwagenTest extends TestCase
             $this->assertIsArray($cases);
             $this->assertInstanceOf(\stdClass::class, $cases[$index]);
             $expected = $cases[$index]->model;
+            $shipping = data_get($expected, 'page.shipping');
+            if ($shipping instanceof \stdClass && $shipping->excl === false && is_numeric($shipping->price)) {
+                // Deliberately different: the price is the amount that is charged, at most a cent off (Melding: TAK-0546).
+                $charged = ShippingQuote::charged((int) round((float) $shipping->price * 100));
+                $shipping->price = $charged % 100 === 0 ? intdiv($charged, 100) : $charged / 100;
+            }
             foreach ((array) $expected as $key => $value) {
                 $this->assertSame(self::canonical($value), self::canonical($model[$key] ?? null), "{$label} {$key}");
             }

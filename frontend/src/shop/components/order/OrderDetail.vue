@@ -50,5 +50,5 @@ const page = props.page
 <CaptchaFields action="register" />
 <button class="button secondary" type="submit">Account maken</button>
 </form></section>
-<div class="cart-actions"><a class="button" :href="root">Verder winkelen</a><template v-if="!page.guest">{{ ' ' }}<a class="button secondary" :href="`${root}bestellingen/`">Al mijn bestellingen</a></template><form v-if="page.reorder" class="inline" method="post" :action="`${here}opnieuw/`"><button class="button secondary" type="submit">Opnieuw bestellen</button></form></div></section>
+<div class="cart-actions"><a class="button" :href="root">Verder winkelen</a><template v-if="!page.guest">{{ ' ' }}<a class="button secondary" :href="`${root}bestellingen/`">Al mijn bestellingen</a></template><form v-if="page.reorder" class="inline" method="post" :action="`${here}opnieuw/`"><button class="button secondary" type="submit">Opnieuw bestellen</button></form>{{ ' ' }}<a class="button secondary order-question" :href="`${root}contact/?bestelnummer=${encodeURIComponent(page.number)}#bericht`">Vraag over deze bestelling</a></div></section>
 </template>

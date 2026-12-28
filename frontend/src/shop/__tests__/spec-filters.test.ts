@@ -27,10 +27,26 @@ describe('category page with specification filters', () => {
   it('draws the blocks in the side bar with the price-filter style', async () => {
     const model = browseModel({ 'f-diameter-van': '21' })
     const html = stripVueMarkers(await renderToString(createSSRApp(BrowsePage, { model })))
-    expect(html).toContain('<h2>Diameter (mm)</h2><form class="price-filter spec-filter" action="./" method="get">')
+    expect(html).toContain('<h2>Diameter (mm)</h2><div class="price-filter spec-filter" role="group" aria-label="Diameter">')
     expect(html).toContain('name="f-diameter-van" inputmode="decimal" value="21"')
     expect(html).toContain('Diameter vanaf 21 mm ✕')
     expect(html).toContain('<span id="filters"></span>')
+  })
+
+  it('sends the price and every specification in one form with one button (TAK-0546)', async () => {
+    const model = browseModel({ 'f-kleur': 'Bruin', 'f-diameter-tot': '20' })
+    if (!model.specFilters) throw new Error('the golden has no filters')
+    // A choice without a group on this page and the other filters stay in the form; the shown price does not come twice.
+    model.specFilters.params.push({ name: 'f-merk', value: 'Eigen' })
+    model.specFilters.hidden = [{ name: 'min', value: '1' }, { name: 'sorteer', value: 'prijs-laag' }]
+    if (model.priceForm) model.priceForm.min = '1'
+    document.body.innerHTML = await renderToString(createSSRApp(BrowsePage, { model }))
+    const forms = document.querySelectorAll<HTMLFormElement>('.browse-side form')
+    expect(forms).toHaveLength(1)
+    const form = forms[0] as HTMLFormElement
+    expect(form.querySelectorAll('button')).toHaveLength(1)
+    const filled = [...new FormData(form).entries()].filter(([, value]) => value !== '')
+    expect(filled).toEqual([['min', '1'], ['f-kleur', 'Bruin'], ['f-diameter-tot', '20'], ['sorteer', 'prijs-laag'], ['f-merk', 'Eigen']])
   })
 
   it('shows each fitting subartikel as the ordinary product card, linking to ?v=<code> (TAK-0340)', async () => {

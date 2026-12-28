@@ -1,6 +1,6 @@
 // Formatting helpers of the shop pages: the same texts as storefront-pages.js in the old storefront (ADR 0154).
 // Only formatting and choosing between amounts the view model gives; never a calculation of money (ADR 0016).
-import type { ShopFlags, ShopItem } from './model'
+import type { Promo, ShopFlags, ShopItem } from './model'
 
 /**
  * An amount in Dutch notation: € 1.234,50.
@@ -77,4 +77,18 @@ export function shownPrice(shop: ShopFlags, item: ShopItem): number {
 export function stockText(inStock: boolean, quantity: number | null = null): string {
   if (!inStock) return 'Niet op voorraad'
   return quantity !== null && quantity >= 1 ? `${String(quantity)} op voorraad` : 'Op voorraad'
+}
+
+/**
+ * The aanbieding a private customer sees next to a lowered price (TAK-0013): the old price and the badge, with the last day.
+ * @param shop The flags of the visitor.
+ * @param promo The aanbieding of the item.
+ * @param withSaving Whether the badge also names the amount saved.
+ * @returns The two texts, or null when there is no aanbieding to show.
+ */
+export function promoText(shop: ShopFlags, promo: Promo | null | undefined, withSaving = false): { old: string; badge: string } | null {
+  if (shop.business || !promo || !(promo.percent >= 1)) return null
+  const saving = withSaving ? ` (${formatPrice(shop.exclVat ? promo.saveExcl : promo.saveIncl)})` : ''
+  const until = promo.until ? ` t/m ${new Date(promo.until).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''
+  return { old: formatPrice(shop.exclVat ? promo.regularExcl : promo.regularIncl), badge: `Aanbieding -${String(promo.percent)}%${saving}${until}` }
 }

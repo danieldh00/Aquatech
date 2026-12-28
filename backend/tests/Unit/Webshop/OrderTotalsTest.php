@@ -3,8 +3,11 @@
 namespace Tests\Unit\Webshop;
 
 use App\Domains\Invoices\InvoiceMath;
+use App\Domains\Webshop\Checkout\CheckoutTotals;
+use App\Domains\Webshop\Checkout\ShippingQuote;
 use App\Domains\Webshop\Orders\ManualOrders;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Storefront\Models\OrderPageModel;
 use App\Support\Money;
 use PHPUnit\Framework\TestCase;
 
@@ -61,6 +64,42 @@ final class OrderTotalsTest extends TestCase
         $pickup = ManualOrders::totals([self::line(1001, 21, true)], true, 0, false);
         $this->assertSame(210, $pickup['vat_cents']);
         $this->assertSame(0, $pickup['shipping_vat_cents']);
+    }
+
+    public function test_the_checkout_shows_the_amount_the_order_charges(): void
+    {
+        // Every shipping price of 3 to 20 euros, for a private and a business buyer (Melding: TAK-0546).
+        foreach ([true, false] as $business) {
+            foreach (range(300, 2000) as $shippingIncl) {
+                $lines = [self::line(1001 + $shippingIncl % 97, 21, $business), self::line(333, 9, $business)];
+                $option = ['method' => 'dpd', 'label' => 'DPD', 'price' => $shippingIncl / 100, 'free' => false, 'free_from' => 0.0, 'available' => true, 'reason' => '', 'note' => '', 'lead' => null, 'lead_text' => '', 'shipping_class' => null];
+                $cart = ['lines' => array_map(static fn (array $line): array => [
+                    'article_id' => '', 'code' => 'A', 'name' => 'A', 'qty' => 1, 'stock_per' => 1, 'weight_grams' => null, 'vat_rate' => $line['vat_rate'], 'unit_excl' => 0.0, 'unit_incl' => 0.0,
+                    'line_total' => $line['line_incl_cents'] / 100, 'line_excl' => $business ? $line['line_excl_cents'] / 100 : null, 'enough' => true, 'pack_problem' => null, 'lead_override' => null,
+                ], $lines), 'missing' => [], 'ok' => true, 'prices_excl' => $business, 'total' => 0.0, 'by_rate' => [], 'blocked' => [], 'shipping_class' => null];
+                $shown = CheckoutTotals::of($cart, $option, $business, 'NL', '', '');
+                // What the order gets from this checkout (CheckoutFormController::newOrder, OrderPlacer::place).
+                $order = ManualOrders::totals($lines, $business, (int) round($shown['shipping']['price_excl'] * 100), false);
+
+                $this->assertSame($order['incl_cents'], (int) round($shown['total'] * 100), "total, business={$business}, shipping {$shippingIncl}");
+                $this->assertSame(ShippingQuote::charged($shippingIncl), (int) round($shown['shipping']['price'] * 100));
+            }
+        }
+        $this->assertSame(999, ShippingQuote::charged(1000));
+        $this->assertSame(695, ShippingQuote::charged(695));
+    }
+
+    public function test_the_vat_rows_of_the_order_page_are_those_of_the_order(): void
+    {
+        $line = self::line(1001, 21, true);
+        $rows = ManualOrders::vatRowsOf([$line], ['prices_excl' => true, 'shipping_excl_cents' => 502, 'shipping_vat_cents' => 106, 'vat_shifted' => false, 'excl_cents' => 1503, 'vat_cents' => 316]);
+        $order = OrderPageModel::fromApi([
+            'customer_group' => 'zakelijk', 'prices_excl' => true, 'shipping_excl_cents' => 502, 'shipping_vat_cents' => 106, 'vat_shifted' => false,
+            'excl_cents' => 1503, 'vat_cents' => 316, 'total_incl_cents' => 1819, 'lines' => [$line],
+        ], false);
+
+        $this->assertSame([['rate' => 21, 'excl_cents' => 1503, 'vat_cents' => 316]], $rows);
+        $this->assertEquals(['total' => 18.19, 'byRate' => [['rate' => 21, 'excl' => 15.03, 'vat' => 3.16, 'incl' => 18.19]]], $order['totals']);
     }
 
     /**

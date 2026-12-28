@@ -390,7 +390,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .faq-topics { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .faq-topics a { border: 1px solid var(--at-line); border-radius: 99px; padding: 7px 14px; font-size: 0.9rem; color: var(--at-shop-navy); text-decoration: none; background: var(--at-white); }
 .faq-topics a:hover { background: var(--at-shop-navy); border-color: var(--at-shop-navy); color: var(--at-white); }
-.faq-group, .cms-text h2[id] { scroll-margin-top: 80px; }
+.faq-group, .cms-text h2[id], .contact-card { scroll-margin-top: 80px; }
 .faq-group h3 { color: var(--at-shop-navy); font-size: 1.15rem; margin: 22px 0 10px; }
 .faq-group details, .cms-faq:has(.faq-group) details { border-radius: 10px; padding: 0; }
 .faq-group summary { list-style: none; position: relative; padding: 14px 44px 14px 16px; }
@@ -560,7 +560,7 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .crumbs-band .crumbs { margin: 0 auto; }
 .browse { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; align-items: start; padding-top: 24px; padding-bottom: 40px; }
 .browse-side h2 { margin: 0 0 10px; color: var(--at-shop-green); font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.02em; }
-.browse-side h2 ~ h2 { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--at-line); }
+.browse-side h2 ~ h2, .browse-side h2 ~ .filter-form h2 { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--at-line); }
 .browse-side ul { list-style: none; margin: 0; padding: 0; }
 .browse-side ul ul { padding-left: 14px; }
 .browse-side li a { display: block; padding: 5px 0; color: var(--at-ink); text-decoration: none; font-size: 0.92rem; }
@@ -783,8 +783,13 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .browse-side li a { padding: 7px 0; }
 .browse-side li a[aria-current] { color: var(--at-shop-navy); }
 .browse .price-filter input { height: 42px; padding: 0 12px; border-radius: 10px; border-width: 1.5px; }
-.browse .price-filter .button { padding: 0 20px; height: 42px; background: var(--at-white); color: var(--at-shop-navy); border: 2px solid var(--at-shop-navy); border-radius: 10px; }
-.browse .price-filter .button:hover { background: var(--at-band); }
+.browse :is(.price-filter, .filter-apply) .button { padding: 0 20px; height: 42px; background: var(--at-white); color: var(--at-shop-navy); border: 2px solid var(--at-shop-navy); border-radius: 10px; }
+.browse :is(.price-filter, .filter-apply) .button:hover { background: var(--at-band); }
+/* One form for all filters (TAK-0546): the button stays in view while its form is on the screen. */
+.filter-apply { position: sticky; bottom: 0; margin-top: 18px; padding: 12px 0; background: var(--at-white); border-top: 1px solid var(--at-line); }
+/* Keyboard focus scrolls a field to above that button, not behind it. */
+.filter-form :is(input, select) { scroll-margin-bottom: 90px; }
+.browse .filter-apply .button { width: 100%; font: inherit; font-weight: 700; cursor: pointer; }
 .browse-main h1 { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 10px; }
 .browse-intro { color: var(--at-muted); line-height: 1.7; }
 .browse-main .cat-blocks { gap: 14px; padding: 0; margin: 20px 0 28px; background: transparent; border: 0; border-radius: 0; }
@@ -904,6 +909,11 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
   .product-card .product-price strong { font-size: 1.15rem; }
   .product-card .card-order input { width: 46px; }
 }
+
+/* "Toegevoegd" below the cart button (in-winkelwagen.js) and the offer on a card (TAK-0546). */
+.cart-added { margin: 0; color: var(--at-notice-green); font-size: 0.85rem; font-weight: 600; }
+.cart-added:not(:empty) { margin-top: 8px; }
+.product-card .product-promo { margin: 0; font-size: 0.8rem; }
 
 /* Aantalknoppen op de productkaart (door kaartaantal.js; zonder script blijft het een invoerveld) */
 .product-card .qty-group { display: flex; flex: none; align-items: stretch; height: 42px; border: 1.5px solid var(--at-line); border-radius: 10px; overflow: hidden; background: var(--at-white); }
