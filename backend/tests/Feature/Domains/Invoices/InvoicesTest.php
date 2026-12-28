@@ -311,6 +311,22 @@ final class InvoicesTest extends TestCase
         }
     }
 
+    public function test_a_draft_that_changed_meanwhile_is_not_overwritten(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/invoices', $this->draft())->assertCreated());
+        $loaded = $this->getJson('/api/invoices/'.$id)->assertOk()->json('version');
+        $this->assertIsString($loaded);
+        // Meerwerk approved by a colleague comes on the same draft.
+        app(InvoiceBook::class)->addLines(Invoice::query()->findOrFail($id), [['description' => 'Extra sleuf', 'quantity_hundredths' => 100, 'unit_price_cents' => 5000, 'vat_rate' => 21]]);
+
+        $this->putJson('/api/invoices/'.$id, [...$this->draft(), 'version' => $loaded])->assertConflict()->assertJsonPath('code', 'changed_elsewhere');
+        $now = $this->getJson('/api/invoices/'.$id)->assertOk()->assertJsonCount(2, 'lines')->json('version');
+        $saved = $this->putJson('/api/invoices/'.$id, [...$this->draft(), 'reference' => 'Tuin', 'version' => $now])->assertOk()->json('version');
+        // The answer of a save has the version for the next one.
+        $this->putJson('/api/invoices/'.$id, [...$this->draft(), 'version' => $saved])->assertOk();
+    }
+
     public function test_saving_a_draft_keeps_the_settled_deposit_outside_the_discount(): void
     {
         $this->actingAs(User::factory()->admin()->create());

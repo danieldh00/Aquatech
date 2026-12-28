@@ -177,8 +177,8 @@ final class DashboardKpisTest extends TestCase
 
         $tiles = $this->tiles();
         $this->assertSame(['openstaand', 'vervallen', 'omzet', 'offertes', 'winst', 'marge'], array_keys($tiles));
-        // The credit counts in the open amount (as in the old application); the draft and the paid invoices do not.
-        $this->assertSame(['value' => 30250, 'unit' => 'cents'], ['value' => $tiles['openstaand']['value'], 'unit' => $tiles['openstaand']['unit']]);
+        // The two final invoices; a credit note only lowers its own invoice, the draft and the paid invoices do not count.
+        $this->assertSame(['value' => 36300, 'unit' => 'cents'], ['value' => $tiles['openstaand']['value'], 'unit' => $tiles['openstaand']['unit']]);
         $this->assertSame('2 open facturen (incl. btw)', $tiles['openstaand']['detail']);
         $this->assertSame(1, $tiles['vervallen']['value']);
         $this->assertSame('€ 121,00 voorbij de vervaldatum', $tiles['vervallen']['detail']);

@@ -109,6 +109,21 @@ final class VismaSync
     }
 
     /**
+     * Lets go of the test administration: production does not know its invoices, customers, articles and terms, so what
+     * was sent to it would count as sent for ever and never reach the real books. Says whether there was anything.
+     */
+    public function forgetSandbox(): bool
+    {
+        $choices = $this->settings->get();
+        $links = VismaInvoice::query()->exists() || VismaCustomer::query()->exists();
+        VismaInvoice::query()->delete();
+        VismaCustomer::query()->delete();
+        $this->settings->save(['articles' => [], 'terms_of_payment_id' => '']);
+
+        return $links || $choices['articles'] !== [] || $choices['terms_of_payment_id'] !== '';
+    }
+
+    /**
      * The state for Beheer > Visma.
      *
      * @return array{configured: bool, environment: string, connected: bool, settings: VismaChoices, pending: int, held: int, failed: int}

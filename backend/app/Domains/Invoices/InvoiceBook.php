@@ -65,18 +65,22 @@ final class InvoiceBook
 
     /**
      * Replaces the content of a draft. A line stays a deposit settlement only when the draft already had one (one flag per
-     * existing line): a new one is made from the quote or the order.
+     * existing line): a new one is made from the quote or the order. With the version of what the screen loaded, content
+     * that changed since is never overwritten: Meerwerk that was added meanwhile would be lost and never billed.
      *
      * @param  Draft  $draft
      *
      * @throws InvoiceRefused
      */
-    public function update(Invoice $invoice, array $draft): Invoice
+    public function update(Invoice $invoice, array $draft, ?string $version = null): Invoice
     {
-        return DB::transaction(function () use ($invoice, $draft): Invoice {
+        return DB::transaction(function () use ($invoice, $draft, $version): Invoice {
             $locked = Invoice::query()->select(Invoice::COLUMNS)->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             if (! $locked->isDraft()) {
                 throw InvoiceRefused::text('not_draft', reason: 'locked');
+            }
+            if ($version !== null && $version !== self::version($locked)) {
+                throw InvoiceRefused::text('changed_elsewhere');
             }
             $deposits = InvoiceLine::query()->where('invoice_id', $locked->id)->where('is_deposit', true)->count();
             $lines = [];
@@ -97,6 +101,15 @@ final class InvoiceBook
 
             return $this->fresh($locked->id);
         });
+    }
+
+    /** A fingerprint of what the screen edits of an invoice: it changes when somebody changes the content. */
+    public static function version(Invoice $invoice): string
+    {
+        $content = $invoice->only(['customer_id', 'payment_days', 'language', 'reference', 'customer', 'intro', 'notes', 'prices_incl', 'vat_reverse_charge', 'discount_type', 'discount_bp', 'discount_cents', 'discount_note']);
+        $lines = $invoice->lines->map(static fn (InvoiceLine $line): array => $line->only(['article_id', 'code', 'description', 'quantity_hundredths', 'unit', 'unit_price_cents', 'vat_rate', 'revenue_group', 'is_deposit']))->values()->all();
+
+        return md5((string) json_encode([$content, $invoice->invoice_date->toDateString(), $invoice->due_date->toDateString(), $lines]));
     }
 
     /**

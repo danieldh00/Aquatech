@@ -152,7 +152,7 @@ describe('Facturen', () => {
   })
 
   it('edits a draft with totals from the server and makes it final', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: new Date('2026-12-01T10:00:00Z') })
     const calls = stubFetch({
       [`GET /api/invoices/${ID}`]: [200, draft],
       'POST /api/invoices/preview': [200, preview],
@@ -199,6 +199,57 @@ describe('Facturen', () => {
     await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()
     expect(bodies[bodies.length - 1]?.vat_reverse_charge).toBe(!on)
+  })
+
+  /** Opens the draft and records the JSON body of every PUT. */
+  async function openDraft(routes: Parameters<typeof stubFetch>[0]) {
+    const calls = stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview], ...routes })
+    const bodies: Record<string, unknown>[] = []
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT' && typeof init.body === 'string') bodies.push(JSON.parse(init.body) as Record<string, unknown>)
+      return realFetch(input, init)
+    })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    const press = async (text: string) => {
+      await wrapper.findAll('button').find((button) => button.text() === text)?.trigger('click')
+      await flushPromises()
+    }
+    return { wrapper, calls, bodies, press }
+  }
+
+  it.each([
+    ['Op vandaag zetten', '2026-12-20', null],
+    ['Datum houden', '2026-12-01', '2026-12-15'],
+  ])('asks what to do with an older invoice date when making it final: %s', async (choice, invoiceDay, due) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00Z') })
+    const { calls, bodies, press } = await openDraft({ [`PUT /api/invoices/${ID}`]: [200, draft], [`POST /api/invoices/${ID}/finalize`]: [200, final] })
+    await press('Definitief maken')
+    expect(calls).not.toContain(`POST /api/invoices/${ID}/finalize`)
+    await press(choice)
+    expect(bodies[0]).toMatchObject({ invoice_date: invoiceDay, due_date: due })
+    expect(calls).toContain(`POST /api/invoices/${ID}/finalize`)
+  })
+
+  it('keeps the phone number of the customer when saving', async () => {
+    const withPhone = { ...draft, customer: { ...draft.customer, phone: '0341 123456' } }
+    const { bodies, press } = await openDraft({ [`GET /api/invoices/${ID}`]: [200, withPhone], [`PUT /api/invoices/${ID}`]: [200, withPhone] })
+    await press('Opslaan')
+    expect(bodies[0]?.customer).toMatchObject({ phone: '0341 123456' })
+  })
+
+  it('sends the version back and offers to load a draft again that somebody else changed', async () => {
+    const { wrapper, calls, bodies, press } = await openDraft({
+      [`GET /api/invoices/${ID}`]: [200, { ...draft, version: 'v1' }],
+      [`PUT /api/invoices/${ID}`]: [409, { message: 'Deze factuur is intussen gewijzigd.', code: 'changed_elsewhere' }],
+    })
+    await press('Opslaan')
+    expect(bodies[0]?.version).toBe('v1')
+    expect(wrapper.text()).toContain('Deze factuur is intussen gewijzigd.')
+    await press('Opnieuw laden')
+    expect(calls.filter((call) => call === `GET /api/invoices/${ID}`)).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('intussen gewijzigd')
   })
 
   it('turns a found article into a line with code, unit and price', async () => {

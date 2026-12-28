@@ -66,6 +66,19 @@ describe('Verkoopzending', () => {
     expect(text).toContain('Status: Onderweg')
   })
 
+  it('shows a dash, not "Nog geen prijs", for a freight price the user may not see', async () => {
+    stubFetch({
+      [`GET /api/webshop/sales-shipments/${shipmentId}`]: [200, { ...detail, transport_orders: [{ ...quoteRequest, amount_cents: undefined }] }],
+      'GET /api/suppliers?status=actief&per_page=200': [200, carriers],
+    })
+    const router = makeRouter()
+    await router.push(`/zendingen/${shipmentId}?soort=verkoop`)
+    const wrapper = mount(VerkoopzendingView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.get('.transport-list .facts').text()).toContain('–')
+    expect(wrapper.text()).not.toContain('Nog geen prijs')
+  })
+
   it('refuses to start without an order or quote', async () => {
     stubFetch({})
     const router = makeRouter()

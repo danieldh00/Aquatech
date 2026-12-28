@@ -4,10 +4,12 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
 use App\Domains\Stock\StockMovement;
+use App\Domains\Webshop\Report\SalesReport;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -97,6 +99,29 @@ final class SalesReportTest extends TestCase
         $this->getJson('/api/webshop/report?from=2020-01-01&to=2020-02-01')->assertOk()
             ->assertJsonPath('totals.revenue_cents', 0)
             ->assertJsonPath('totals.margin_pct', null);
+    }
+
+    public function test_a_long_period_adds_up_without_keeping_every_line_in_memory(): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->receive($article, '10', 400);
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $copy = static fn (string $table, string $fresh): string => 'INSERT INTO '.$table.' SELECT (jsonb_populate_record(original, '.$fresh.')).* FROM '.$table.' AS original';
+        // The same order 2,500 times, each shipped on its own: more than one round of reading.
+        DB::statement($copy('web_orders', "jsonb_build_object('id', md5('o' || n)::uuid, 'number', 'KOPIE-' || n)").', generate_series(1, 2500) AS n WHERE original.id = ?', [$order]);
+        DB::statement($copy('web_order_lines', "jsonb_build_object('id', md5('l' || n)::uuid, 'web_order_id', md5('o' || n)::uuid)").', generate_series(1, 2500) AS n WHERE original.web_order_id = ?', [$order]);
+        DB::statement("INSERT INTO web_order_shipments (id, tenant_id, web_order_id, number, shipped_by_name, carrier, created_at, updated_at) SELECT md5('s' || n)::uuid, tenant_id, md5('o' || n)::uuid, 1, 'Picker', 'dpd', now(), now() FROM web_orders, generate_series(1, 2500) AS n WHERE web_orders.id = ?", [$order]);
+        DB::statement("INSERT INTO web_order_shipment_lines (id, tenant_id, shipment_id, web_order_line_id, qty) SELECT md5('r' || n)::uuid, tenant_id, md5('s' || n)::uuid, md5('l' || n)::uuid, 2 FROM web_orders, generate_series(1, 2500) AS n WHERE web_orders.id = ?", [$order]);
+
+        $today = $this->today();
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $report = app(SalesReport::class)->build($today, $today, null);
+
+        $this->assertSame([2500, 5000000, 5000.0], [$report['totals']['orders'], $report['totals']['revenue_cents'], $report['totals']['qty']]);
+        $this->assertSame(5000000, $report['categories'][0]['revenue_cents']);
+        $this->assertLessThan(12 * 1024 * 1024, memory_get_peak_usage() - $before);
     }
 
     /**

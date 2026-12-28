@@ -12,7 +12,7 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * Saves the app registration. The tokens belong to the old registration: another app, environment or secret only
- * after disconnecting. The log names the changed fields, never a value or the secret.
+ * after disconnecting. From sandbox to production everything that points to the test administration goes. The log names the changed fields, never a value or the secret.
  */
 final class UpdateVismaAppController
 {
@@ -35,6 +35,9 @@ final class UpdateVismaAppController
         } elseif ($clear) {
             $settings->setClientSecret('');
             $changed[] = 'client_secret (gewist)';
+        }
+        if ($current['environment'] === 'sandbox' && $next['environment'] === 'production' && $sync->forgetSandbox()) {
+            $log->record('instelling', true, 'Testadministratie losgelaten: koppelingen van facturen en klanten, gekozen artikelen en betalingstermijn gewist', '', '', Origin::of($request));
         }
         if ($changed !== []) {
             $log->record('instelling', true, 'App-gegevens bij Visma gewijzigd: '.implode(', ', $changed), '', '', Origin::of($request));

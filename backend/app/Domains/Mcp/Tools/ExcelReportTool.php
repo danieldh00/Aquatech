@@ -134,10 +134,11 @@ final class ExcelReportTool implements McpTool
         $total = 0.0;
         foreach ($result['rows'] as $invoice) {
             $amount = is_numeric($invoice['bedragInclBtw'] ?? null) ? (float) $invoice['bedragInclBtw'] : 0.0;
-            $total += $amount;
+            $open = is_numeric($invoice['openstaand'] ?? null) ? (float) $invoice['openstaand'] : 0.0;
+            $total += $open;
             $rows[] = [
                 self::scalar($invoice['klant'] ?? ''), self::scalar($invoice['nummer'] ?? ''), self::scalar($invoice['soort'] ?? ''),
-                self::scalar($invoice['datum'] ?? null), self::scalar($invoice['vervaldatum'] ?? null), self::scalar($invoice['dagenTeLaat'] ?? 0), $amount,
+                self::scalar($invoice['datum'] ?? null), self::scalar($invoice['vervaldatum'] ?? null), self::scalar($invoice['dagenTeLaat'] ?? 0), $amount, $open,
             ];
         }
         $summary = ['aantalFacturen' => count($rows), 'totaalOpenstaand' => $result['truncated']
@@ -145,7 +146,7 @@ final class ExcelReportTool implements McpTool
             : round($total, 2)];
 
         return [
-            ['name' => 'Openstaand', 'header' => ['Klant', 'Nummer', 'Soort', 'Datum', 'Vervaldatum', 'Dagen te laat', 'Bedrag incl. btw'], 'rows' => $rows],
+            ['name' => 'Openstaand', 'header' => ['Klant', 'Nummer', 'Soort', 'Datum', 'Vervaldatum', 'Dagen te laat', 'Bedrag incl. btw', 'Openstaand incl. btw'], 'rows' => $rows],
             'openstaande-facturen-'.$day, $summary, $result['truncated'],
         ];
     }
