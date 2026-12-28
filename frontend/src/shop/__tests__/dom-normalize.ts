@@ -34,7 +34,8 @@ function linesOf(node: Node, depth: number): string[] {
 export function normalizeDocument(html: string): string {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   // btw-wissel.js exists only in the new shop (price switch without reload); the old page has no such script.
-  parsed.querySelectorAll('script[src*="btw-wissel.js"]').forEach((script) => {
+  // menu.js was only there for a menu with a third level; now it also serves the keyboard (Melding: TAK-0533).
+  parsed.querySelectorAll('script[src*="btw-wissel.js"], script[src*="menu.js"]').forEach((script) => {
     script.remove()
   })
   // Also new here: the skip link to the content and the column names in the cells of a table on a phone (Melding: TAK-0533).

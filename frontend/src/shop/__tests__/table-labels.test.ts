@@ -16,7 +16,7 @@ describe('tables of the shop on a phone', () => {
       for (const cell of row.split('<td').slice(2)) {
         const tag = cell.slice(0, cell.indexOf('>') + 1)
         // A cell with only a button explains itself.
-        if (!/data-label/.test(tag)) expect(cell).toMatch(/<(button|form)/)
+        expect(tag.includes('data-label') || /<(button|form)/.test(cell)).toBe(true)
       }
     }
   })

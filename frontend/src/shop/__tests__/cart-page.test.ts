@@ -86,4 +86,11 @@ describe('Cart page behaviour', () => {
     if (model.page.notices) model.page.notices.leftOut = ['SPR-1', 'SPR-2']
     expect(await renderToString(createSSRApp(CartPage, { model }))).toContain('Niet toegevoegd, want nu niet te bestellen: SPR-1, SPR-2.')
   })
+
+  it('loads the menu script for every menu with groups, for the keyboard (TAK-0533)', () => {
+    const model = modelOf(scenarios['one consumer cart'] as CartScenario)
+    const headWith = (groups: CartPageModel['layout']['groups']): string => cartPageHead({ ...model, layout: { ...model.layout, groups } }).head
+    expect(headWith([{ slug: 'pompen', name: 'Pompen', categories: [{ slug: 'tuin', name: 'Tuin', hidden: false, children: [] }] }])).toContain('assets/menu.js')
+    expect(headWith([])).not.toContain('assets/menu.js')
+  })
 })
