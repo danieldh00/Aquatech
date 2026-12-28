@@ -60,6 +60,15 @@ describe('manualOrders requests', () => {
     expect(made.request.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', headers: { 'Idempotency-Key': 'one-form-key' }, body: { lines: [], internal_note: 'n' } })
   })
 
+  it('opens a concept whose empty fields the server stored as null (Melding: TAK-0529)', () => {
+    const stored = {
+      customer: null, source: 'telefoon', customer_reference: null, contact_person: null, source_message: null, internal_note: null, desired_on: null, shipping_method: 'ophalen',
+      shipping_cost: null, vat_shift: false, send_confirmation: true, street: null, house_number: null, postcode: null, city: null, country: 'NL',
+      lines: [{ key: 1, code: 'SPR-1', name: 'Sproeier', qty: '60', price: null, vat_rate: '21' }],
+    }
+    expect(parseEntryForm(stored)).toMatchObject({ contact_person: '', desired_on: '', lines: [{ qty: '60', price: '' }] })
+  })
+
   it('lists, reads, saves and deletes concepts', async () => {
     const list = fakeClient({ data: [] })
     expect(await fetchOrderDrafts(list.client)).toEqual([])

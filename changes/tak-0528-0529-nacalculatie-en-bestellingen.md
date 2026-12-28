@@ -8,7 +8,7 @@ titel: Nacalculatie en bestellingen betrouwbaarder
 - [verkooporders.volledig] Wordt de rest van een bestelling niet meer geleverd, dan sluit je hem af met "Rest laten vervallen". Wat al betaald was, wordt gecrediteerd en terugbetaald.
 - [verkooporders.volledig] Een bestelling die helemaal is terugbetaald, kun je nu annuleren.
 - [verkooporders.inzien] Wijzig je een webshopbestelling, dan volgen staffelprijs en verzendkosten dezelfde regels als bij het afrekenen. Een aantal als "1.250" wordt gelezen als 1250.
-- [verkooporders.bewerken] Een nieuwe bestelling verlaten vraagt eerst of je hem als concept wilt opslaan.
+- [verkooporders.bewerken] Een nieuwe bestelling verlaten vraagt eerst of je hem als concept wilt opslaan. Een concept opent weer met alles wat was ingevuld; voorheen kon het leeg openen.
 - [facturen.inzien] Ontbreekt de factuur van een levering, dan zie je dat op de bestelling en maak je hem met één klik. Terugbetalingen die mislukken of nog niet gecrediteerd zijn, staan bij de openstaande punten.
 
 ## Changelog

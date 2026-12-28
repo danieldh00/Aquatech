@@ -170,13 +170,16 @@ export function deleteOrderDraft(id: string, client: ApiClient = api): Promise<v
   return client.request(`${base}/order-drafts/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
+/** An empty field of the form: the server stores it as null (Melding: TAK-0529). */
+const formText = z.pipe(z.nullable(z.string()), z.transform((value) => value ?? ''))
+
 const formLineSchema = z.object({
   key: z.int(),
   code: z.nullable(z.string()),
-  name: z.string(),
-  qty: z.string(),
-  price: z.string(),
-  vat_rate: z.string(),
+  name: formText,
+  qty: formText,
+  price: formText,
+  vat_rate: formText,
 })
 export type EntryFormLine = z.infer<typeof formLineSchema>
 
@@ -184,20 +187,20 @@ export type EntryFormLine = z.infer<typeof formLineSchema>
 const entryFormSchema = z.object({
   customer: z.nullable(customerHitSchema),
   source: z.enum(ENTRY_SOURCES),
-  customer_reference: z.string(),
-  contact_person: z.string(),
-  source_message: z.string(),
-  internal_note: z.string(),
-  desired_on: z.string(),
-  shipping_method: z.string(),
-  shipping_cost: z.string(),
+  customer_reference: formText,
+  contact_person: formText,
+  source_message: formText,
+  internal_note: formText,
+  desired_on: formText,
+  shipping_method: formText,
+  shipping_cost: formText,
   vat_shift: z.boolean(),
   send_confirmation: z.boolean(),
-  street: z.string(),
-  house_number: z.string(),
-  postcode: z.string(),
-  city: z.string(),
-  country: z.string(),
+  street: formText,
+  house_number: formText,
+  postcode: formText,
+  city: formText,
+  country: formText,
   lines: z.array(formLineSchema),
 })
 export type EntryForm = z.infer<typeof entryFormSchema>
