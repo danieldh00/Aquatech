@@ -5,13 +5,14 @@ namespace App\Domains\Webshop\Http\Orders;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Webshop\Orders\OrderCancellation;
+use App\Domains\Webshop\Orders\OrderCancelledNotices;
+use App\Domains\Webshop\Orders\OrderCancelledText;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Refunds\PaidBack;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Cancels a new order and frees its stock. A paid order is cancelled only once its whole payment went back
@@ -20,7 +21,7 @@ use Illuminate\Http\Request;
  */
 final class CancelOrderController
 {
-    public function __invoke(Request $request, string $order, OrderCancellation $cancellation, OrderPayments $payments, WebOrderInvoicer $invoicer, AuditLog $audit): JsonResponse
+    public function __invoke(CancelOrderRequest $request, string $order, OrderCancellation $cancellation, OrderPayments $payments, WebOrderInvoicer $invoicer, OrderCancelledNotices $notices, AuditLog $audit): JsonResponse
     {
         $found = OrderData::find($order);
         if ($found === null) {
@@ -58,10 +59,11 @@ final class CancelOrderController
             return new JsonResponse(['message' => __('webshop.not_cancellable'), 'code' => 'not_cancellable'], 409);
         }
 
-        $audit->record('webshop.order_cancelled', $actor->id, ['order' => $found->number]);
+        $mailed = $request->boolean('send_mail') && $notices->send($found->id, OrderCancelledText::CANCELLED, $request->string('reason')->value());
+        $audit->record('webshop.order_cancelled', $actor->id, ['order' => $found->number, 'mailed' => $mailed]);
         $fresh = OrderData::find($found->id);
         abort_if($fresh === null, 404);
 
-        return new JsonResponse(['order' => OrderData::full($fresh, $fresh->lines)]);
+        return new JsonResponse(['order' => OrderData::full($fresh, $fresh->lines), 'mailed' => $mailed]);
     }
 }

@@ -12,7 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The webshop orders in the app, newest first, searched on number, name, e-mail or quote number and filtered on source and status.
+ * The webshop orders in the app, newest first, searched on number, name, e-mail or quote number and filtered on source, status, payment and period.
  */
 final class ListOrdersController
 {
@@ -24,7 +24,7 @@ final class ListOrdersController
 
         $data = [];
         foreach ($page->items() as $order) {
-            $data[] = [...OrderData::summary($order), ...DocumentKind::of($order)];
+            $data[] = [...OrderData::summary($order), ...DocumentKind::of($order), 'waiting_days' => $order->waitingDays()];
         }
 
         return new JsonResponse([
@@ -37,7 +37,7 @@ final class ListOrdersController
     }
 
     /**
-     * The search and status filter of the list, shared with the Excel export.
+     * The search and the filters of the list, shared with the Excel export.
      *
      * @param  Builder<WebOrder>  $query
      * @return Builder<WebOrder>
@@ -63,6 +63,17 @@ final class ListOrdersController
         $status = $request->status();
         if ($status !== null) {
             $query->where('status', $status);
+        }
+        if ($request->waiting()) {
+            WebOrder::awaitingPayment($query);
+        }
+        $from = $request->from();
+        if ($from !== null) {
+            $query->where('created_at', '>=', $from);
+        }
+        $until = $request->until();
+        if ($until !== null) {
+            $query->where('created_at', '<', $until);
         }
 
         return DocumentKind::filter($query, 'web_orders', $request->salesKind());

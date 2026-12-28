@@ -46,6 +46,8 @@ const orderSummarySchema = z.object({
   source: z.enum(ORDER_SOURCES),
   /** Handel or Installatie, only in the list (ADR 0172). */
   sales_kind: z.optional(z.enum(QUOTE_KINDS)),
+  /** For how many days the order waits for its payment, only in the list; null when it waits for none. */
+  waiting_days: z.optional(z.nullable(z.int())),
 })
 export type OrderSummary = z.infer<typeof orderSummarySchema>
 
@@ -166,6 +168,11 @@ export interface OrderQuery {
   status?: OrderStatus | ''
   source?: OrderSource | ''
   salesKind?: QuoteKind | ''
+  /** Only the orders that wait for their payment. */
+  waiting?: boolean
+  /** First and last day of the period (Y-m-d), in Amsterdam time. */
+  from?: string
+  to?: string
   page?: number
   perPage?: number
 }
@@ -177,6 +184,9 @@ export function ordersPath(query: OrderQuery = {}): string {
   if (query.status) params.set('status', query.status)
   if (query.source) params.set('source', query.source)
   if (query.salesKind) params.set('sales_kind', query.salesKind)
+  if (query.waiting) params.set('payment', 'waiting')
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `/api/webshop/orders?${params.toString()}`
@@ -195,12 +205,24 @@ export function fetchOrder(id: string, client: ApiClient = api): Promise<OrderDe
   return client.request(`/api/webshop/orders/${encodeURIComponent(id)}`, { schema: orderDetailSchema })
 }
 
-export async function cancelOrder(id: string, client: ApiClient = api): Promise<Order> {
-  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/cancel`, {
-    method: 'POST',
-    schema: z.object({ order: orderSchema }),
-  })
-  return result.order
+/** Cancels an order; `mailed` says whether the customer gets a mail about it, with the reason when there is one. */
+export function cancelOrder(id: string, notice: { send_mail: boolean; reason?: string }, client: ApiClient = api): Promise<{ order: Order; mailed: boolean }> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: notice, schema: z.object({ order: orderSchema, mailed: z.boolean() }) })
+}
+
+/** What was made with the old address and does not follow a change by itself. */
+const staleSchema = z.object({ labels: z.array(z.int()), slip: z.boolean(), shipments: z.array(z.string()), purchase_orders: z.array(z.string()) })
+export type StaleAddress = z.infer<typeof staleSchema>
+
+/** Corrects the delivery address and contact details of an order that is not shipped yet. */
+export async function updateOrderDetails(id: string, details: { address: OrderAddress; email: string; phone: string }, client: ApiClient = api): Promise<StaleAddress> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/details`, { method: 'PUT', body: details, schema: z.object({ stale: staleSchema }) })
+  return result.stale
+}
+
+/** Mails the confirmation to the customer once more. */
+export async function resendConfirmation(id: string, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/confirmation`, { method: 'POST', body: {}, schema: z.object({}) })
 }
 
 /** Registers that a bank transfer for a prepaid order came in: the order is paid and can be picked. */
@@ -288,6 +310,19 @@ export async function changeOrder(id: string, changes: OrderChange[], sendConfir
     schema: z.object({ order: orderSchema }),
   })
   return result.order
+}
+
+const changePreviewSchema = z.object({
+  prices_excl: z.boolean(),
+  total_before_cents: z.int(),
+  total_after_cents: z.int(),
+  lines: z.array(z.object({ id: z.string(), new: z.boolean(), code: z.string(), qty: z.int(), unit_excl_cents: z.int(), unit_incl_cents: z.int(), line_excl_cents: z.int(), line_incl_cents: z.int() })),
+})
+export type ChangePreview = z.infer<typeof changePreviewSchema>
+
+/** The prices and the total an order would get with these changes; nothing is saved. */
+export function previewOrderChange(id: string, changes: OrderChange[], client: ApiClient = api): Promise<ChangePreview> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(id)}/changes/preview`, { method: 'POST', body: { changes }, schema: changePreviewSchema })
 }
 
 /** Lets staff lock an open order for changes by the customer, or allow them again. */

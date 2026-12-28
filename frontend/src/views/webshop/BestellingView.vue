@@ -5,11 +5,11 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { momentDate } from '@/api/invoices'
 import {
-  cancelOrder,
   fetchOrderInvoices,
   makeOrderInvoice,
   openInvoiceCents,
   recheckOrderVat,
+  resendConfirmation,
   type OrderInvoice,
   setAllowPartial,
   fetchOrder,
@@ -28,6 +28,7 @@ import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue
 /** The document chain loads on its own, so its chunk stays out of the main bundle's preload map. */
 const PaymentPlanCard = defineAsyncComponent(() => import('@/components/payment-plan/PaymentPlanCard.vue'))
 const DocumentChain = defineAsyncComponent(() => import('@/components/sales/DocumentChain.vue'))
+import { askConfirm } from '@/components/ui/ask-confirm'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -43,6 +44,8 @@ import { can, moduleOn } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 import { saveFile } from '@/utils/save-file'
 
+import OrderCancelDialog from './OrderCancelDialog.vue'
+import OrderDetailsDialog from './OrderDetailsDialog.vue'
 import OrderDropRest from './OrderDropRest.vue'
 import OrderEditBlock from './OrderEditBlock.vue'
 import OrderPrepayment from './OrderPrepayment.vue'
@@ -90,6 +93,8 @@ const cancelWaits = computed(() => can('verkooporders.volledig') && order.value?
   && refunds.value?.paid_back === 'onderweg' && (pick.value?.shipments.length ?? 0) === 0)
 /** What happened with the order just now, shown above the cards. */
 const notice = ref<string | null>(null)
+/** What still carries the old address after a change of the order's details. */
+const warnings = ref<string[]>([])
 /** The invoice a credit note for a refund without a return is made on. */
 const creditableInvoice = computed(() => invoices.value.find((invoice) => invoice.status !== 'concept' && (invoice.credited_at ?? null) === null))
 
@@ -113,6 +118,10 @@ const lineColumns = [
   { key: 'price', label: 'Prijs', right: 'gegevens.projectbedragen', align: 'right' as const },
   { key: 'total', label: 'Bedrag', right: 'gegevens.projectbedragen', align: 'right' as const },
 ]
+
+/** An order that was cancelled, or that waits for its online payment, has no confirmation to send again. */
+const canResend = computed(() => order.value !== null && order.value.email !== '' && order.value.status !== 'geannuleerd'
+  && (order.value.source !== 'webshop' || order.value.payment_method !== 'online' || order.value.pay_status === 'betaald'))
 
 const refundColumns = [
   { key: 'created', label: 'Datum' },
@@ -181,6 +190,7 @@ watch(
   () => route.params.id,
   (id) => {
     notice.value = null
+    warnings.value = []
     if (typeof id === 'string') void load(id)
   },
   { immediate: true },
@@ -199,20 +209,31 @@ function addressLines(address: OrderAddress): string[] {
 
 // Cancel: asked once, because the stock is freed and the order cannot be placed again.
 const confirmOpen = ref(false)
-const cancelling = useSubmit()
 
-async function confirmCancel(): Promise<void> {
-  const current = order.value
-  if (current === null || detail.value === null) return
-  const result: { order: OrderDetail['order'] | null } = { order: null }
-  const ok = await cancelling.run(async () => {
-    result.order = await cancelOrder(current.id)
-  })
-  if (!ok || result.order === null) return
-  detail.value = { ...detail.value, order: result.order }
-  confirmOpen.value = false
+async function cancelled(current: OrderDetail['order'], message: string): Promise<void> {
+  if (detail.value === null) return
+  detail.value = { ...detail.value, order: current }
+  notice.value = message
   // A cancelled order has nothing left to ship and its open invoices are credited: both cards follow without a reload.
   await Promise.all([loadPick(current.id), loadInvoice(current.id), loadRefunds(current.id)])
+}
+
+async function detailsChanged(found: string[]): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  await load(current.id)
+  notice.value = 'De gegevens zijn gewijzigd.'
+  warnings.value = found
+}
+
+// The confirmation once more: after a correction, or when the customer lost it.
+const confirmationSending = useSubmit()
+
+async function sendConfirmation(): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  if (!await askConfirm({ title: 'Bevestiging opnieuw versturen', text: `De klant krijgt de bevestiging opnieuw op ${current.email}, met de bestelling zoals die nu is.`, confirm: 'Versturen' })) return
+  if (await confirmationSending.run(() => resendConfirmation(current.id))) notice.value = `De bevestiging wordt opnieuw gemaild naar ${current.email}.`
 }
 
 async function restDropped(message: string): Promise<void> {
@@ -364,11 +385,22 @@ async function confirmRefund(): Promise<void> {
     :title="order ? `Bestelling ${order.number}` : 'Bestelling'"
     :subtitle="order ? orderMoment(order.created_at) : undefined"
   >
-    <template
-      v-if="detail?.picking && detail.picking.status !== 'none'"
-      #actions
-    >
-      <UiPill :tone="detail.picking.status === 'picked' ? 'success' : 'warning'">
+    <template #actions>
+      <template v-if="order && can('verkooporders.bewerken')">
+        <UiButton
+          v-if="canResend"
+          :busy="confirmationSending.busy.value"
+          @click="sendConfirmation"
+        >
+          Bevestiging opnieuw versturen
+        </UiButton>
+        <UiButton @click="router.push({ name: 'order-new', query: { van: order.id } })">
+          Opnieuw bestellen
+        </UiButton>
+      </template>
+      <UiPill
+        v-if="detail?.picking && detail.picking.status !== 'none'"
+        :tone="detail.picking.status === 'picked' ? 'success' : 'warning'">
         {{ detail.picking.status === 'picked' ? 'Gepickt' : `In picking${detail.picking.started_by ? ` (${detail.picking.started_by})` : ''}` }}
       </UiPill>
     </template>
@@ -407,6 +439,23 @@ async function confirmRefund(): Promise<void> {
       tone="success"
     >
       {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="warnings.length > 0"
+      tone="warning"
+    >
+      <p
+        v-for="warning in warnings"
+        :key="warning"
+      >
+        {{ warning }}
+      </p>
+    </UiAlert>
+    <UiAlert
+      v-if="confirmationSending.error.value"
+      tone="error"
+    >
+      {{ confirmationSending.error.value }}
     </UiAlert>
     <div class="wo-cards">
       <UiCard title="Klant">
@@ -476,6 +525,11 @@ async function confirmRefund(): Promise<void> {
         <p class="wo-muted">
           {{ shippingLabel(order.shipping_method) }}
         </p>
+        <OrderDetailsDialog
+          v-if="order.status === 'nieuw' && can('verkooporders.bewerken')"
+          :order="order"
+          @changed="detailsChanged"
+        />
       </UiCard>
       <UiCard title="Factuuradres">
         <template v-if="order.billing_address">
@@ -903,30 +957,12 @@ async function confirmRefund(): Promise<void> {
     </UiCard>
   </div>
 
-  <UiDialog
+  <OrderCancelDialog
+    v-if="order"
     v-model:open="confirmOpen"
-    title="Bestelling annuleren"
-  >
-    <p>De voorraad komt weer vrij. Een geannuleerde bestelling kan niet terug.</p>
-    <UiAlert
-      v-if="cancelling.error.value"
-      tone="error"
-    >
-      {{ cancelling.error.value }}
-    </UiAlert>
-    <template #actions>
-      <UiButton @click="confirmOpen = false">
-        Niet annuleren
-      </UiButton>
-      <UiButton
-        variant="danger"
-        :busy="cancelling.busy.value"
-        @click="confirmCancel"
-      >
-        Annuleren
-      </UiButton>
-    </template>
-  </UiDialog>
+    :order="order"
+    @cancelled="cancelled"
+  />
 
   <UiDialog
     v-model:open="refundOpen"

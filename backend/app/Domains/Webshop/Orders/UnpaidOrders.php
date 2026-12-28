@@ -10,7 +10,7 @@ use Throwable;
 /**
  * Online orders that were never paid lapse (ADR 0046, hourly from the scheduler): after the hold hours of the payment
  * options (24 by default) the provider is
- * asked once more, and an order that is still unpaid and has no payment running is cancelled and frees its stock.
+ * asked once more, and an order that is still unpaid and has no payment running is cancelled and frees its stock; the customer gets a mail about it.
  * Also cleans up an order that holds stock without any payment row (a database failure after the provider was asked).
  */
 final class UnpaidOrders
@@ -22,6 +22,7 @@ final class UnpaidOrders
         private readonly OrderCancellation $cancellation,
         private readonly AuditLog $audit,
         private readonly PaymentOptions $options,
+        private readonly OrderCancelledNotices $notices,
     ) {}
 
     /**
@@ -77,6 +78,7 @@ final class UnpaidOrders
             return false;
         }
         $this->audit->record('webshop.order_lapsed', null, ['order' => $order->number]);
+        $this->notices->send($order->id, OrderCancelledText::LAPSED);
 
         return true;
     }

@@ -3,9 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Audit\AuditLog;
-use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Orderpick\ShipmentLine;
-use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Tenancy\Tenancy;
@@ -41,7 +39,6 @@ final class OrderEditor
 
     public function __construct(
         private readonly OrderChangeTerms $terms,
-        private readonly CustomerDirectory $customers,
         private readonly OrderStock $stock,
         private readonly AuditLog $audit,
         private readonly Tenancy $tenancy,
@@ -106,7 +103,7 @@ final class OrderEditor
             $summary = [];
             $added = [];
             $position = $lines === [] ? 0 : max(array_map(static fn (WebOrderLine $line): int => $line->position, array_values($lines)));
-            $buyer = $this->buyerOf($order);
+            $buyer = $this->terms->buyerOf($order);
             $customer = $actor['kind'] === self::CUSTOMER;
             $shopOrder = $order->source === WebOrder::SOURCE_SHOP;
             $linesBefore = array_map(self::changeLine(...), array_values($lines));
@@ -369,7 +366,7 @@ final class OrderEditor
     /**
      * @return ChangeLine
      */
-    private static function changeLine(WebOrderLine $line): array
+    public static function changeLine(WebOrderLine $line): array
     {
         return [
             'article_id' => $line->article_id, 'code' => $line->code, 'base_code' => $line->base_code, 'name' => $line->name, 'qty' => $line->qty,
@@ -508,12 +505,5 @@ final class OrderEditor
         }
 
         return $sums;
-    }
-
-    private function buyerOf(WebOrder $order): Buyer
-    {
-        $profile = $order->customer_id === null ? null : $this->customers->pricingProfile($order->customer_id);
-
-        return $profile === null ? Buyer::guest() : Buyer::fromProfile($profile);
     }
 }

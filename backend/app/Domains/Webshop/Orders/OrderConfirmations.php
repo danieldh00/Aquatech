@@ -42,11 +42,12 @@ final class OrderConfirmations
         private readonly ReturnOptions $returns,
     ) {}
 
-    public function send(string $orderId, bool $paid): void
+    /** @param bool $notice also tell the company about the order; not when the customer only gets the mail once more */
+    public function send(string $orderId, bool $paid, bool $notice = true): void
     {
         // A confirmation never blocks an order or a payment: a failure here is logged and the order stands.
         try {
-            $this->queue($orderId, $paid);
+            $this->queue($orderId, $paid, notice: $notice);
         } catch (Throwable $exception) {
             Log::error('Webshop confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
         }
@@ -58,16 +59,16 @@ final class OrderConfirmations
      * the separate order confirmation. `online` = the customer accepted online and the order followed by itself;
      * otherwise an employee converted the quote (TAK-0144).
      */
-    public function sendForQuote(string $orderId, string $quoteNumber, bool $online = true): void
+    public function sendForQuote(string $orderId, string $quoteNumber, bool $online = true, bool $notice = true): void
     {
         try {
-            $this->queue($orderId, false, $quoteNumber, $online);
+            $this->queue($orderId, false, $quoteNumber, $online, $notice);
         } catch (Throwable $exception) {
             Log::error('Quote order confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
         }
     }
 
-    private function queue(string $orderId, bool $paid, ?string $quoteNumber = null, bool $online = true): void
+    private function queue(string $orderId, bool $paid, ?string $quoteNumber = null, bool $online = true, bool $notice = true): void
     {
         if ($this->mail->source() === 'none') {
             Log::warning('Webshop confirmation not sent: mail is not set up', ['order' => $orderId]);
@@ -121,13 +122,13 @@ final class OrderConfirmations
             pdfOrderId: $fromShop ? null : $order->id,
             depositInvoiceIds: $deposits,
         ))->forKind($kind));
-        if ($replyTo !== null) {
-            $notice = OrderConfirmationText::company($confirmed);
+        if ($notice && $replyTo !== null) {
+            $message = OrderConfirmationText::company($confirmed);
             if ($quoteNumber !== null) {
-                $notice['subject'] = $online ? 'Offerte '.$quoteNumber.' geaccepteerd, verkooporder '.$order->number.' aangemaakt' : 'Offerte '.$quoteNumber.' omgezet naar verkooporder '.$order->number;
-                array_unshift($notice['paragraphs'], $online ? 'Offerte '.$quoteNumber.' is online geaccepteerd en verkooporder '.$order->number.' is aangemaakt.' : 'Offerte '.$quoteNumber.' is omgezet naar verkooporder '.$order->number.'.');
+                $message['subject'] = $online ? 'Offerte '.$quoteNumber.' geaccepteerd, verkooporder '.$order->number.' aangemaakt' : 'Offerte '.$quoteNumber.' omgezet naar verkooporder '.$order->number;
+                array_unshift($message['paragraphs'], $online ? 'Offerte '.$quoteNumber.' is online geaccepteerd en verkooporder '.$order->number.' is aangemaakt.' : 'Offerte '.$quoteNumber.' is omgezet naar verkooporder '.$order->number.'.');
             }
-            Mail::to($replyTo)->queue(new OrderNoticeMail($order->number, $notice['subject'], $notice['paragraphs']));
+            Mail::to($replyTo)->queue(new OrderNoticeMail($order->number, $message['subject'], $message['paragraphs']));
         }
     }
 
