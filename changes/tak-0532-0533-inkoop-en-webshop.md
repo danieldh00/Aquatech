@@ -17,7 +17,7 @@ titel: Inkoopprijzen kloppen en de webshop is sneller en vollediger
 ## Changelog
 Melding: TAK-0532 en TAK-0533 (auditbevindingen).
 - Inkoop: `ReceivedPrices` zet de prijs van de leverancier (los of per verpakking) na ontvangst en toegepaste factuur; een nieuwere prijslijst gaat voor. Verpakkingsnamen tot 60 tekens (migratie). `POST /api/purchasing/orders/{order}/delivered` rondt een rechtstreekse levering af. Documentregels in verpakkingen worden omgerekend naar stuks. AIS-ETA telt alleen bij een herkende loshaven. Leveranciers: kortingen gaan mee met Opslaan, een laat VIES-antwoord wordt genegeerd.
-- Winkelwagen en afrekenen: artikelcodes in kleine letters en oude nummers vinden het artikel; "Niet leverbaar" geldt ook voor de verpakking, projectlijsten en opnieuw bestellen; wat niet mee kan, staat op de winkelwagen; dubbel klikken op bestellen geeft één order.
+- Winkelwagen en afrekenen: artikelcodes in kleine letters en oude nummers vinden het artikel; "Niet leverbaar" geldt ook voor de verpakking, projectlijsten, opnieuw bestellen en een bestelling wijzigen; wat niet mee kan, staat op de winkelwagen; dubbel klikken op bestellen geeft één order.
 - Adressen: 301 van een oud productadres en van een kennisbankartikel met een andere rubriek.
 - Snelheid: de cache van de catalogus staat in delen, productkaarten gebruiken de kleine foto (`/artikelfoto/<id>/miniatuur`), groothandel zoekt en bladert op de server boven 200 artikelen.
 - Pagina-editor: concepten houden onaffe blokken en lange teksten; de winkel en het voorbeeld laten ze weg.

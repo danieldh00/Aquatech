@@ -149,11 +149,15 @@ final class ShopWholesaleFormController
     private function resolve(array $wanted, Buyer $buyer): array
     {
         $byCode = [];
+        $gone = [];
+        $pricer = app(ShopPricer::class);
         // The pricer reads at most MAX_LINES codes at a time; what does not fit in the cart is named by ShopCart::add.
         foreach (array_chunk($wanted, ShopPricer::MAX_LINES) as $chunk) {
-            foreach (app(ShopPricer::class)->price(array_map(static fn (array $want): array => ['code' => $want['code'], 'qty' => 1], $chunk), $buyer)['lines'] as $line) {
+            $priced = $pricer->price(array_map(static fn (array $want): array => ['code' => $want['code'], 'qty' => 1], $chunk), $buyer)['lines'];
+            foreach ($priced as $line) {
                 $byCode[mb_strtoupper((string) $line['code'])] = $line;
             }
+            $gone = [...$gone, ...$pricer->undeliverable($priced)];
         }
         $entries = [];
         $adjusted = [];
@@ -162,6 +166,11 @@ final class ShopWholesaleFormController
             $line = $byCode[$want['code']] ?? null;
             if ($line === null) {
                 $problems[] = ['text' => $want['code'], 'message' => 'Onbekende artikelcode, of niet meer te koop.'];
+
+                continue;
+            }
+            if (in_array($line['code'], $gone, true)) {
+                $problems[] = ['text' => $want['code'], 'message' => 'Nu niet leverbaar.'];
 
                 continue;
             }

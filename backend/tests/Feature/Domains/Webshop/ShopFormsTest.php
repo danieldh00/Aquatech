@@ -422,4 +422,15 @@ final class ShopFormsTest extends TestCase
         $this->assertSame('Villa', DB::table('shop_project_lists')->value('name'));
         $this->send('/test/winkelwagen/projectlijst/', 'POST', ['name' => 'Tuin'], [$login, $cart])->assertStatus(303)->assertHeader('Location', '../?projectlijst=opgeslagen');
     }
+
+    public function test_ordering_again_leaves_out_what_is_shown_as_not_deliverable(): void
+    {
+        $session = $this->account('jan@example.nl', 'particulier');
+        $id = $this->order($session);
+        DB::table('articles')->where('code', 'PIJP-32')->update(['stock_display' => 'niet_leverbaar']);
+
+        $again = $this->send('/bestelling/'.$id.'/opnieuw/', 'POST', [], ['aquatech_shopsessie='.$session]);
+        $again->assertStatus(303)->assertHeader('Location', '../../../winkelwagen/?opnieuw=1&niet=PIJP-32');
+        $this->assertSame([['SPR-1', 1]], self::cartOf($again));
+    }
 }

@@ -282,15 +282,29 @@ final class ShopPricer
      */
     private function withoutUndeliverable(array $lines): array
     {
-        $displays = $this->articles->stockDisplays(array_values(array_unique(array_column($lines, 'article_id'))));
+        $gone = $this->undeliverable($lines);
         foreach ($lines as $index => $line) {
-            if (($displays[$line['article_id']]['display'] ?? '') === 'niet_leverbaar') {
+            if (in_array($line['code'], $gone, true)) {
                 $lines[$index]['available'] = 0;
                 $lines[$index]['enough'] = false;
             }
         }
 
         return $lines;
+    }
+
+    /**
+     * The codes of priced lines whose article the shop shows as "Niet leverbaar" (Melding: TAK-0533). A customer can never
+     * order these; an article that is only out of stock is not among them.
+     *
+     * @param  list<PricedLine>  $lines
+     * @return list<string>
+     */
+    public function undeliverable(array $lines): array
+    {
+        $displays = $this->articles->stockDisplays(array_values(array_unique(array_column($lines, 'article_id'))));
+
+        return array_column(array_filter($lines, static fn (array $line): bool => ($displays[$line['article_id']]['display'] ?? '') === 'niet_leverbaar'), 'code');
     }
 
     /**

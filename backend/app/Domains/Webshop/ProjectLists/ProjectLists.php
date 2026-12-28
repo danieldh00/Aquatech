@@ -45,8 +45,11 @@ final class ProjectLists
         $unit = [];
         // The pricer takes at most MAX_LINES codes at a time.
         foreach (array_chunk($wanted, ShopPricer::MAX_LINES) as $chunk) {
-            foreach ($this->pricer->price($chunk, $buyer)['lines'] as $priced) {
-                $unit[$priced['code']] = $priced['unit_excl_cents'];
+            $current = $this->pricer->price($chunk, $buyer)['lines'];
+            $gone = $this->pricer->undeliverable($current);
+            foreach ($current as $priced) {
+                // The same sum as inside the list, where an article that cannot be ordered has no price.
+                $unit[$priced['code']] = in_array($priced['code'], $gone, true) ? 0 : $priced['unit_excl_cents'];
             }
         }
         $count = [];
@@ -84,9 +87,15 @@ final class ProjectLists
         foreach ($stored as $line) {
             $wanted[] = ['code' => $line->code, 'qty' => $line->qty];
         }
+        $current = $wanted === [] ? [] : $this->pricer->price($wanted, $buyer)['lines'];
+        $gone = $this->pricer->undeliverable($current);
         $priced = [];
-        foreach ($wanted === [] ? [] : $this->pricer->price($wanted, $buyer)['lines'] as $line) {
-            $priced[$line['code']] = $line;
+        $names = [];
+        foreach ($current as $line) {
+            $names[$line['code']] = $line['name'];
+            if (! in_array($line['code'], $gone, true)) {
+                $priced[$line['code']] = $line;
+            }
         }
 
         $lines = [];
@@ -95,7 +104,7 @@ final class ProjectLists
             $found = $priced[$line->code] ?? null;
             $total += $found['line_excl_cents'] ?? 0;
             $lines[] = $found === null
-                ? ['code' => $line->code, 'qty' => $line->qty, 'available' => false, 'name' => $line->code, 'unit' => '', 'unit_excl_cents' => null, 'line_excl_cents' => null, 'in_stock' => null]
+                ? ['code' => $line->code, 'qty' => $line->qty, 'available' => false, 'name' => $names[$line->code] ?? $line->code, 'unit' => '', 'unit_excl_cents' => null, 'line_excl_cents' => null, 'in_stock' => null]
                 : ['code' => $line->code, 'qty' => $line->qty, 'available' => true, 'name' => $found['name'], 'unit' => $found['unit'], 'unit_excl_cents' => $found['unit_excl_cents'], 'line_excl_cents' => $found['line_excl_cents'], 'in_stock' => $found['enough']];
         }
 
