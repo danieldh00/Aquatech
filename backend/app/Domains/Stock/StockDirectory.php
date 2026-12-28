@@ -110,6 +110,17 @@ final class StockDirectory
     }
 
     /**
+     * Free stock (on hand − reserved) per article, in ten-thousandths; an article without a stock row is left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, int>
+     */
+    public function free(array $articleIds): array
+    {
+        return $this->freeUnits($articleIds, []);
+    }
+
+    /**
      * Free stock (on hand − reserved) of these articles and the given parts, in ten-thousandths.
      *
      * @param  list<string>  $articleIds

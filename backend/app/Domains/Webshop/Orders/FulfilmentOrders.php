@@ -34,13 +34,10 @@ final class FulfilmentOrders implements OrderSource
         return array_values(array_map(self::brief(...), $orders->all()));
     }
 
-    public function withBackorders(int $limit): array
+    public function withBackorders(int $limit, array $shortIds = []): array
     {
         $orders = self::pickableQuery(WebOrder::query())
-            ->where(function (Builder $query): void {
-                $query->whereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_shipments')->whereColumn('web_order_shipments.web_order_id', 'web_orders.id'))
-                    ->orWhereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_backorder_log')->whereColumn('web_order_backorder_log.web_order_id', 'web_orders.id'));
-            })
+            ->where(static fn (Builder $query): Builder => self::touched($query)->when($shortIds !== [], static fn (Builder $or): Builder => $or->orWhereIn('id', $shortIds)))
             ->select(self::COLUMNS)->withExists('slip')
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])
             ->orderBy('created_at')->orderBy('number')
@@ -48,6 +45,21 @@ final class FulfilmentOrders implements OrderSource
             ->get();
 
         return array_values(array_map(self::brief(...), $orders->all()));
+    }
+
+    public function untouched(): array
+    {
+        $rows = WebOrderLine::query()->toBase()->selectRaw('web_order_id, article_id, sum(qty * greatest(1, stock_per)) as pieces')
+            ->whereNotNull('article_id')
+            ->whereIn('web_order_id', self::pickableQuery(WebOrder::query())->whereNot(self::touched(...))->select('id'))
+            ->groupBy('web_order_id', 'article_id')->get();
+        $open = [];
+        foreach ($rows as $row) {
+            /** @var object{web_order_id: string, article_id: string, pieces: int|string} $row */
+            $open[$row->web_order_id][$row->article_id] = (int) $row->pieces;
+        }
+
+        return $open;
     }
 
     public function inPicking(array $articleIds, CarbonImmutable $since): array
@@ -124,6 +136,18 @@ final class FulfilmentOrders implements OrderSource
         })->where(function (Builder $query): void {
             $query->where('dropshipping', false)->orWhereHas('slip');
         });
+    }
+
+    /**
+     * Orders that had a shipment or stayed behind at a pick.
+     *
+     * @param  Builder<WebOrder>  $query
+     * @return Builder<WebOrder>
+     */
+    private static function touched(Builder $query): Builder
+    {
+        return $query->whereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_shipments')->whereColumn('web_order_shipments.web_order_id', 'web_orders.id'))
+            ->orWhereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_backorder_log')->whereColumn('web_order_backorder_log.web_order_id', 'web_orders.id'));
     }
 
     private static function brief(WebOrder $order): PickOrder
