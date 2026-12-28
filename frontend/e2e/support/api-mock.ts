@@ -726,7 +726,7 @@ async function mockStock(page: Page): Promise<void> {
   )
   await page.route((url) => url.pathname.endsWith('/api/stock-counts'), (route) => route.fulfill({ json: { data: [{ ...count, totals: null }], total: 1, page: 1, per_page: 25 } }))
   await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}`), (route) =>
-    route.fulfill({ json: { ...count, totals: { lines: 1, counted: 1, open: 0, recount: 0, with_difference: 1, recount_needed: 0, value_before_cents: 1440, value_counted_cents: 1320, difference_cents: -120, no_cost_lines: 0 }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 0 }] } }),
+    route.fulfill({ json: { ...count, totals: { lines: 1, counted: 1, open: 0, recount: 0, with_difference: 1, recount_needed: 0, value_before_cents: 1440, value_counted_cents: 1320, difference_cents: -120, no_cost_lines: 0 }, write_off: { lines: 0, no_cost_lines: 0, value_cents: 0, largest: [] }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 0 }] } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/lines`), (route) => route.fulfill({ json: { data: [countLine], total: 1, page: 1, per_page: 100 } }))
 }

@@ -74,6 +74,17 @@ final class CountData
     }
 
     /**
+     * What "Tellen als 0" would write off.
+     *
+     * @param  array{lines: int, no_cost_lines: int, value_cents: int, largest: list<array{code: string, name: string, unit: string, quantity: int, value_cents: int|null}>}  $writeOff
+     * @return array<string, mixed>
+     */
+    public static function writeOff(array $writeOff): array
+    {
+        return [...$writeOff, 'largest' => array_map(static fn (array $line): array => [...$line, 'quantity' => Quantity::format($line['quantity'])], $writeOff['largest'])];
+    }
+
+    /**
      * A line for blind counting: what to count and whether it is counted, nothing more.
      *
      * @param  Line  $line
