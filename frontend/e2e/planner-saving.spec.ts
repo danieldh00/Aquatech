@@ -494,6 +494,7 @@ test('a drawing made before signing in is kept next to the plan that was open', 
   await rename(page, 'Plan A2')
   await page.evaluate((data) => { localStorage.setItem('aquatech-beregeningsplanner-v1-tekenen', JSON.stringify(data)) }, drawing('Zonder account', 'Nieuwe tuin'))
   await page.goto('./beregening/')
+  await expect(page.locator('#steps')).not.toBeEmpty()
   await expect.poll(async () => (await state(page)).areas).toEqual(['Nieuwe tuin'])
   expect(server.plans[planA]?.data.meta.name).toBe('Plan A2')
   await expect.poll(() => server.plans[created]?.data.meta.name, { timeout: 8000 }).toBe('Zonder account')
