@@ -2,8 +2,11 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Invoices\Invoice;
+use App\Domains\Quotes\QuoteStates;
 use App\Domains\Settings\Modules;
 use App\Domains\Stock\StockDirectory;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Refunds\PaidBack;
 use App\Models\User;
 use App\Support\LocalDay;
@@ -12,7 +15,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, new webshop orders, refunds that did not go through or need a credit note, unsent deposit invoices,
+ * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, finished ones without a final nacalculatie, accepted quotes nothing was done with, customers who ask for a new quote, new webshop orders, refunds that did not go through or need a credit note, unsent invoices,
  * purchase proposals to approve, articles below minimum without preferred supplier and articles without a category. Every task needs the module of its own screen and
  * the right to carry it out (not only to look); only tasks with at least one open point are returned, with at most five lines each.
  */
@@ -49,11 +52,24 @@ final class OpenTasks
             $tasks[] = $this->task('nacalculatie', 'Nacalculaties definitief maken', $query, '/werkorders?status=gereed', ['id', 'number', 'customer_name', 'title'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : Cells::text($row, 'title')), 'meta' => 'Voorraad nog niet afgeboekt', 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
+        if ($user->hasRight('offertes.bewerken') && $this->modules->isOn('offertes')) {
+            $quotes = fn (): Builder => $this->base('quotes')->whereNull('deleted_at')->whereNull('archived_at')
+                ->when(! $user->hasRight('offertes.alle'), static fn (Builder $own): Builder => $own->where('owner_id', $user->id));
+            $label = static fn (object $row): string => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : Cells::text($row, 'title'));
+            // The customer said yes and is waiting, so the one waiting longest comes first (Melding: TAK-0541).
+            $tasks[] = $this->task('offerte-opvolgen', 'Akkoord, nog niets mee gedaan', QuoteStates::only($quotes(), QuoteStates::UNSTARTED), '/offertes?status='.QuoteStates::UNSTARTED, ['id', 'number', 'customer_name', 'title', 'responded_at'],
+                static fn (object $row): array => ['label' => $label($row), 'meta' => 'Akkoord op '.LocalDay::label(Cells::text($row, 'responded_at')), 'route' => '/offertes/'.Cells::text($row, 'id')], 'responded_at');
+            $tasks[] = $this->task('offerte-vernieuwen', 'Klant vraagt een nieuwe offerte', QuoteStates::renewalRequested($quotes()), '/offertes?status='.QuoteStates::EXPIRED, ['id', 'number', 'customer_name', 'title', 'renewal_requested_at'],
+                static fn (object $row): array => ['label' => $label($row), 'meta' => 'Gevraagd op '.LocalDay::label(Cells::text($row, 'renewal_requested_at')), 'route' => '/offertes/'.Cells::text($row, 'id')], 'renewal_requested_at');
+        }
         if ($user->hasRight('verkooporders.bewerken') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');
             $amounts = $user->hasRight('gegevens.projectbedragen');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => LocalDay::label(Cells::text($row, 'created_at')).($amounts ? ' · € '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.') : ''), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+            // Phone and mail orders that are paid in advance; an unpaid order of the shop lapses by itself (Melding: TAK-0544).
+            $tasks[] = $this->task('wacht-op-betaling', 'Verkooporders die wachten op betaling', WebOrder::awaitingPayment($this->base('web_orders'))->whereNull('archived_at')->where('source', '!=', WebOrder::SOURCE_SHOP), '/bestellingen?betaling=wacht', ['id', 'number', 'name', 'created_at'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Besteld op '.LocalDay::label(Cells::text($row, 'created_at')), 'route' => '/bestellingen/'.Cells::text($row, 'id')], 'created_at');
         }
         if ($user->hasRight('verkooporders.terugbetalen') && $this->modules->isOn('webshop')) {
             // The customer waits for this money (Melding: TAK-0529): refused by the provider, or not taken by it for a day (a wrong key). A refusal
@@ -95,11 +111,10 @@ final class OpenTasks
                 ->orWhere(fn (Builder $final): Builder => $final->where('source', '!=', 'meerwerk')->whereIn('quote_id', $this->base('quote_instalments')->select('quote_id'))));
             $tasks[] = $this->task('termijn-controleren', 'Termijnfacturen controleren en versturen', $query, '/facturen', ['id', 'customer_name', 'reference'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'reference').' · '.Cells::text($row, 'customer_name'), 'meta' => 'Staat klaar als concept', 'route' => '/facturen/'.Cells::text($row, 'id')]);
-            // Deposit invoices that went final but never reached the customer (no mail server or address, or sending failed), as the old app (TAK-0129).
-            $query = $this->base('invoices')->where('kind', 'factuur')->where('status', 'definitief')->whereNotNull('deposit')
-                ->whereNull('sent_at')->whereNull('paid_at')->whereNull('credited_at');
-            $tasks[] = $this->task('aanbetaling-versturen', 'Aanbetalingsfacturen versturen', $query, '/facturen', ['id', 'number', 'customer_name', 'send_error'],
-                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => Cells::text($row, 'send_error') !== '' ? Cells::text($row, 'send_error') : 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
+            // Final invoices the customer does not have yet, deposit invoices included. One whose mail failed is a task of its own (FailedMails).
+            $query = Invoice::undelivered($this->base('invoices'))->whereNull('archived_at')->whereNull('send_error');
+            $tasks[] = $this->task('facturen-versturen', 'Facturen versturen', $query, '/facturen?status=niet_verstuurd', ['id', 'number', 'customer_name'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'customer_name'), 'meta' => 'Nog niet naar de klant gestuurd', 'route' => '/facturen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('inkoop.bewerken') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
@@ -127,14 +142,15 @@ final class OpenTasks
     /**
      * @param  list<string>  $columns  Empty for a task that is only a number.
      * @param  (\Closure(object): array{label: string, meta: string, route: string})|null  $line
+     * @param  string|null  $oldestBy  The column to show the oldest first by; null shows the newest rows.
      * @return array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string}>}
      */
-    private function task(string $key, string $title, Builder $query, string $route, array $columns, ?\Closure $line): array
+    private function task(string $key, string $title, Builder $query, string $route, array $columns, ?\Closure $line, ?string $oldestBy = null): array
     {
         $count = (clone $query)->count();
         $items = [];
         if ($line !== null && $count > 0) {
-            foreach ((clone $query)->orderByDesc('created_at')->limit(self::LINES)->get($columns) as $row) {
+            foreach ((clone $query)->orderBy($oldestBy ?? 'created_at', $oldestBy === null ? 'desc' : 'asc')->limit(self::LINES)->get($columns) as $row) {
                 $items[] = $line($row);
             }
         }

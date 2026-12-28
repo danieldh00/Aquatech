@@ -3,7 +3,7 @@ titel: Facturen op tijd betaald en klaar voor livegang
 ---
 
 ## Nieuws
-- [facturen.inzien] Een klant krijgt alleen nog een herinnering voor een factuur die hij echt heeft. Bij Facturen kies je de status "Nog niet verstuurd" om te zien welke nog weg moeten.
+- [facturen.inzien] Een klant krijgt alleen nog een herinnering voor een factuur die hij echt heeft. Bij Facturen kies je de status "Nog niet verstuurd" om te zien welke nog weg moeten. Ze staan ook op het overzicht bij Openstaande taken.
 - [facturen.bewerken] Geef je een factuur op papier mee, vink dat dan aan op de factuur. Met "Geen herinnering tot" pauzeer je de herinneringen van één factuur.
 - [facturen.bewerken] Vink meerdere facturen aan en zet ze met "Betaald op …" in één keer op betaald.
 - Kwam een mail over een offerte, factuur, bestelling, inkooporder of afspraak niet aan, dan staat hij op het overzicht bij Openstaande taken. Met "Opnieuw versturen" probeer je het nog een keer.

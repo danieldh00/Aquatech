@@ -38,7 +38,7 @@ const DocumentChain = defineAsyncComponent(() => import('@/components/sales/Docu
 /** One quote (ADR 0070); the state lives in useQuoteEditor, the big blocks are their own components. */
 const editor = useQuoteEditor()
 provide(QUOTE_EDITOR, editor)
-const { STATUS_NAMES, acting, archive, canInvoice, changedElsewhere, chooseStatus, copy, copyLink, deleteOpen, excel, form, formatBp, guard, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, quote, reload, requestFacts, revokeLink, saveState, saving, statusActions, title, totals } = editor
+const { STATUS_NAMES, acting, archive, askStatus, canInvoice, changedElsewhere, chooseStatus, copy, copyLink, deleteOpen, excel, form, formatBp, guard, invoice, isNew, loadError, loading, locked, makeLink, margin, marginOn, notice, openMail, pdf, priceChanges, quote, reload, requestFacts, revokeLink, saveState, saving, setFollowUpOff, statusActions, title, totals, updatePrices } = editor
 const { customerView, isInstallation, result: installationResult } = editor.installation
 </script>
 
@@ -169,6 +169,49 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
     >
       Deze offerte is akkoord en ligt vast. Je kunt hem niet meer wijzigen.
     </UiAlert>
+    <UiAlert
+      v-if="quote?.renewal_requested_at"
+      tone="warning"
+    >
+      <div class="qt-notice">
+        <span>De klant vraagt een nieuwe offerte (gevraagd op {{ quoteMoment(quote.renewal_requested_at) }}). Maak een nieuwe met dezelfde inhoud, of zet “Geldig t/m” verder als deze nog klopt.</span>
+        <UiButton
+          v-if="can('offertes.bewerken')"
+          :busy="acting.busy.value"
+          @click="copy"
+        >
+          Nieuwe offerte maken
+        </UiButton>
+      </div>
+    </UiAlert>
+    <UiAlert
+      v-if="quote?.status === 'verzonden' && quote.share.active && !quote.archived_at && can('offertes.bewerken')"
+      tone="info"
+    >
+      <div class="qt-notice">
+        <span>De klant ziet wijzigingen meteen. Zet de offerte terug naar concept om rustig aan te passen; de klant kan hem dan niet openen tot je hem opnieuw verstuurt.</span>
+        <UiButton
+          :busy="acting.busy.value"
+          @click="askStatus('concept')"
+        >
+          Terug naar concept
+        </UiButton>
+      </div>
+    </UiAlert>
+    <UiAlert
+      v-if="priceChanges"
+      tone="info"
+    >
+      <div class="qt-notice">
+        <span>{{ priceChanges.changed }} {{ priceChanges.changed === 1 ? 'artikelprijs is' : 'artikelprijzen zijn' }} gewijzigd<template v-if="!Number.isNaN(priceChanges.difference_cents) && priceChanges.difference_cents !== 0"> ({{ priceChanges.difference_cents > 0 ? '+' : '' }}{{ formatCents(priceChanges.difference_cents) }} excl. btw)</template>.</span>
+        <UiButton
+          :busy="acting.busy.value"
+          @click="updatePrices"
+        >
+          Prijzen bijwerken
+        </UiButton>
+      </div>
+    </UiAlert>
 
     <UiAlert
       v-if="quote?.source === 'webshop' && quote.status === 'concept'"
@@ -241,6 +284,28 @@ const { customerView, isInstallation, result: installationResult } = editor.inst
               · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
             </template>
           </p>
+        </template>
+        <template v-if="quote.follow_up && quote.status !== 'akkoord' && quote.status !== 'afgewezen'">
+          <p
+            v-if="quote.follow_up.last_at || quote.follow_up.next_on"
+            class="qt-sub"
+          >
+            <template v-if="quote.follow_up.last_at">
+              Laatste herinnering: {{ quoteMoment(quote.follow_up.last_at) }}.
+            </template>
+            <template v-if="quote.follow_up.next_on">
+              Volgende herinnering: {{ quoteDate(quote.follow_up.next_on) }}.
+            </template>
+          </p>
+          <label class="qt-check">
+            <input
+              type="checkbox"
+              :checked="quote.follow_up.off"
+              :disabled="acting.busy.value || !can('offertes.bewerken')"
+              @change="setFollowUpOff(($event.target as HTMLInputElement).checked)"
+            >
+            Geen herinnering voor deze offerte
+          </label>
         </template>
       </UiCard>
 

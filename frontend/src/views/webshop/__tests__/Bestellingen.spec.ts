@@ -30,6 +30,7 @@ const summary = {
   paid_at: null,
   created_at: '2026-12-12T10:00:00+00:00',
   source: 'webshop',
+  waiting_days: 3,
 }
 
 const order = {
@@ -113,7 +114,7 @@ describe('Bestellingen', () => {
     await flushPromises()
     const row = wrapper.get('tbody tr')
     expect(row.get('a').attributes('href')).toBe(`/bestellingen/${ORDER_ID}`)
-    expect(row.text()).toContain('Online: Open')
+    expect(row.text()).toContain('Online: Open, 3 dagen')
     expect(row.text()).toContain('jan@example.nl')
     expect(row.text()).toContain('31,40')
   })
@@ -141,10 +142,84 @@ describe('Bestellingen', () => {
     expect(wrapper.text()).toContain('Geen bestellingen.')
   })
 
+  it('opens on what waits for its payment and keeps the period in the export (Melding: TAK-0544)', async () => {
+    const waiting = { waiting: true, from: '2026-12-01' }
+    const page = { data: [{ ...summary, source: 'telefoon' }], total: 1, page: 1, per_page: 50 }
+    const calls = stubFetch({
+      [`GET ${ordersPath({ waiting: true })}`]: [200, page],
+      [`GET ${ordersPath(waiting)}`]: [200, page],
+      [`GET ${ordersPath(waiting).replace('orders?', 'orders.xlsx?')}`]: [200, {}],
+    })
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/bestellingen?betaling=wacht')] } })
+    await flushPromises()
+    expect(calls.filter((call) => call.includes('/api/webshop/orders?'))).toEqual([`GET ${ordersPath({ waiting: true })}`])
+    expect(wrapper.get('tbody tr').text()).toContain('Vooraf betalen: Open, 3 dagen')
+    await wrapper.get('#wo-from').setValue('2026-12-01')
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Exporteer naar Excel')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/webshop/orders.xlsx?payment=waiting&from=2026-12-01&page=1&per_page=50')
+  })
+
+  it('mails the customer about a cancelled order only when staff want that (Melding: TAK-0544)', async () => {
+    stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' }, mailed: true }],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await wrapper.get('dialog[open] textarea').setValue(' Niet meer leverbaar ')
+    await wrapper.findAll('dialog[open] button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+    await flushPromises()
+    const body = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([url]) => url.endsWith('/cancel'))?.[1]?.body
+    expect(body).toBe(JSON.stringify({ send_mail: true, reason: 'Niet meer leverbaar' }))
+    expect(wrapper.text()).toContain('De klant krijgt een mail op jan@example.nl')
+  })
+
+  it('changes the address and says what still carries the old one (Melding: TAK-0544)', async () => {
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`PUT /api/webshop/orders/${ORDER_ID}/details`]: [200, { order, stale: { labels: [2], slip: true, shipments: ['VZ-1'], purchase_orders: ['IO-7'] } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Gegevens wijzigen')?.trigger('click')
+    expect(wrapper.get('dialog[open]').text()).toContain('Het factuuradres is gelijk aan het afleveradres en verandert mee.')
+    await wrapper.get('dialog[open] form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/webshop/orders/${ORDER_ID}/details`)
+    for (const text of ['De gegevens zijn gewijzigd.', 'Zending 2 heeft al een verzendlabel met het oude adres', 'De pakbon is al geprint', 'Verkoopzending VZ-1', 'Inkooporder IO-7']) expect(wrapper.text()).toContain(text)
+  })
+
+  it('sends the confirmation again after asking, not for an unpaid online order (Melding: TAK-0544)', async () => {
+    const paid = { ...order, pay_status: 'betaald' }
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: paid, payments: [] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/confirmation`]: [200, { email: 'jan@example.nl' }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Bevestiging opnieuw versturen')?.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('De klant krijgt de bevestiging opnieuw op jan@example.nl')
+    ;[...document.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find((button) => button.textContent.trim() === 'Versturen')?.click()
+    await flushPromises()
+    expect(calls).toContain(`POST /api/webshop/orders/${ORDER_ID}/confirmation`)
+    expect(wrapper.text()).toContain('De bevestiging wordt opnieuw gemaild naar jan@example.nl.')
+
+    stubFetch({ [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }] })
+    const unpaid = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(unpaid.text()).not.toContain('Bevestiging opnieuw versturen')
+    expect(unpaid.text()).toContain('Opnieuw bestellen')
+  })
+
   it('shows an order and cancels it after asking', async () => {
     stubFetch({
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
-      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' }, mailed: true }],
     })
     const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
     await flushPromises()
@@ -180,7 +255,7 @@ describe('Bestellingen', () => {
     const routes: Record<string, [number, unknown]> = {
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, pay_status: 'betaald' }, payments: [], prepayment: { due_cents: 1325, covered: true, registered_by: null } }],
       [`GET /api/webshop/orders/${ORDER_ID}/invoice`]: [200, { invoice: addition, invoices: [addition] }],
-      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' }, mailed: true }],
     }
     stubFetch(routes)
     const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
@@ -205,7 +280,7 @@ describe('Bestellingen', () => {
     const routes: Routes = {
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
       [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
-      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' }, mailed: true }],
     }
     stubFetch(routes)
     const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
@@ -232,7 +307,7 @@ describe('Bestellingen', () => {
     const routes: Routes = {
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
       [`GET /api/webshop/sales-shipments?web_order_id=${ORDER_ID}`]: [200, { shipments: [shipment] }],
-      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: cancelled }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: cancelled, mailed: false }],
     }
     stubFetch(routes)
     const show = async () => {

@@ -11,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 /**
  * The searches of Nieuwe bestelling (TAK-0040): customers with their delivery address and payment term, and the
  * articles that can be ordered (published in the shop, as the price preview needs), at most 20 each.
+ *
+ * @phpstan-import-type FoundCustomer from CustomerFinder
  */
 final class OrderEntryLookupController
 {
@@ -20,21 +22,33 @@ final class OrderEntryLookupController
     {
         $data = [];
         foreach ($finder->search($request->search(), self::LIMIT, $request->user()) as $customer) {
-            $company = $customer['company_name'];
-            $data[] = [
-                'id' => $customer['id'],
-                'name' => $company ?? $customer['name'],
-                'contact' => $company !== null ? $customer['name'] : null,
-                'email' => $customer['email'],
-                'phone' => $customer['phone'],
-                'payment_days' => $customer['payment_days'],
-                'address' => AddressParser::parse((string) $customer['address'], $customer['name'], $company),
-                'vat_number' => $customer['vat_number'],
-                'vat_valid' => $customer['vat_valid'],
-            ];
+            $data[] = self::customer($customer);
         }
 
         return new JsonResponse(['data' => $data]);
+    }
+
+    /**
+     * A customer as the form of Nieuwe bestelling takes it.
+     *
+     * @param  FoundCustomer  $customer
+     * @return array<string, mixed>
+     */
+    public static function customer(array $customer): array
+    {
+        $company = $customer['company_name'];
+
+        return [
+            'id' => $customer['id'],
+            'name' => $company ?? $customer['name'],
+            'contact' => $company !== null ? $customer['name'] : null,
+            'email' => $customer['email'],
+            'phone' => $customer['phone'],
+            'payment_days' => $customer['payment_days'],
+            'address' => AddressParser::parse((string) $customer['address'], $customer['name'], $company),
+            'vat_number' => $customer['vat_number'],
+            'vat_valid' => $customer['vat_valid'],
+        ];
     }
 
     public function articles(EntrySearchRequest $request, ArticleDirectory $articles, ShopPricer $pricer): JsonResponse

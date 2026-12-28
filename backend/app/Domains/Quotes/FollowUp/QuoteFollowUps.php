@@ -54,7 +54,7 @@ final class QuoteFollowUps
     public function run(?CarbonImmutable $now = null): array
     {
         $result = ['sent' => 0, 'skipped' => 0, 'failed' => 0];
-        if (! $this->modules->isOn(QuoteFollowUpSettings::MODULE) || ! $this->modules->isOn('offertes') || $this->mail->source() === 'none' || $this->link->base() === '') {
+        if (! $this->active()) {
             return $result;
         }
         $config = $this->settings->get();
@@ -66,7 +66,7 @@ final class QuoteFollowUps
 
         $due = Quote::query()->select(Quote::COLUMNS)
             ->where('status', Quote::SENT)->whereNull('deleted_at')->whereNull('acceptance')->whereNull('archived_at')
-            ->whereNotNull('sent_at')->whereNotNull('sent_to')->whereNull('send_error')->where('followup_count', '<', $config['max_reminders'])
+            ->whereNotNull('sent_at')->whereNotNull('sent_to')->whereNull('send_error')->where('followup_off', false)->where('followup_count', '<', $config['max_reminders'])
             ->where('sent_at', '>=', $oldest)
             ->whereRaw('COALESCE(followup_at, sent_at) <= ?', [$cutoff])
             ->orderByRaw('COALESCE(followup_at, sent_at)')->limit(self::MAILS_PER_RUN)->get();
@@ -102,6 +102,40 @@ final class QuoteFollowUps
     }
 
     /**
+     * What the quote page tells about the reminders: the last one that went out, the day of the next one (null when
+     * run() will not send any) and whether they are off for this quote. Null while the function itself is off.
+     *
+     * @return array{last_at: string|null, next_on: string|null, off: bool}|null
+     */
+    public function view(Quote $quote): ?array
+    {
+        if (! $this->active()) {
+            return null;
+        }
+
+        return ['last_at' => $quote->followup_at?->toIso8601ZuluString(), 'next_on' => $this->nextOn($quote), 'off' => $quote->followup_off];
+    }
+
+    private function active(): bool
+    {
+        return $this->modules->isOn(QuoteFollowUpSettings::MODULE) && $this->modules->isOn('offertes') && $this->mail->source() !== 'none' && $this->link->base() !== '';
+    }
+
+    /** The same conditions as the selection in run(). */
+    private function nextOn(Quote $quote): ?string
+    {
+        $config = $this->settings->get();
+        if ($quote->status !== Quote::SENT || $quote->deleted_at !== null || $quote->acceptance !== null || $quote->archived_at !== null || $quote->sent_at === null
+            || $quote->sent_to === null || $quote->send_error !== null || $quote->followup_off || $quote->share_hash === null || $quote->followup_count >= $config['max_reminders']) {
+            return null;
+        }
+        $due = ($quote->followup_at ?? $quote->sent_at)->addDays($config['after_days'])->max(CarbonImmutable::now());
+        $day = $due->setTimezone('Europe/Amsterdam')->toDateString();
+
+        return $day > $quote->valid_until->toDateString() || $quote->sent_at->lessThan($due->subDays($config['after_days'] * ($config['max_reminders'] + 1))) ? null : $day;
+    }
+
+    /**
      * The reminder as it goes out, in the language of the quote.
      *
      * @return array{subject: string, text: string}
@@ -129,8 +163,9 @@ final class QuoteFollowUps
     private function claim(Quote $quote, CarbonImmutable $at, ?int $finalCount = null): bool
     {
         return Quote::query()->whereKey($quote->id)->where('followup_count', $quote->followup_count)
-            ->where('status', Quote::SENT)->whereNull('acceptance')
-            ->update(['followup_count' => $finalCount ?? $quote->followup_count + 1, 'followup_at' => $at]) === 1;
+            ->where('status', Quote::SENT)->whereNull('acceptance')->where('followup_off', false)
+            // Settled without a mail: the moment stays that of the last reminder that really went out.
+            ->update($finalCount !== null ? ['followup_count' => $finalCount] : ['followup_count' => $quote->followup_count + 1, 'followup_at' => $at]) === 1;
     }
 
     /** Gives a claimed reminder back after a failed attempt. */

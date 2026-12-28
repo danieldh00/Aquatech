@@ -6,7 +6,7 @@
 #            database come from the backup itself.
 # Gebruik:   sudo ops/servertaken/0024-wordpress-shop.sh <option>        (or: aquatech-servertaken taak 0024 <option>)
 #              --installeren      folders, passwords, tunnel token and the nightly backup; starts the shop again after --stoppen
-#                                 and applies new settings (restart of about a minute, the data stays)
+#                                 and applies new settings: visitors keep the old containers until the new ones answer (database: after --stoppen)
 #              --terugzetten      newest Duplicator backup from the folder `wpshop` in a home directory -> test copy: password
 #                                 in front, not indexed, no way out to the internet (no mail, payments or webhooks)
 #              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
@@ -46,7 +46,7 @@ case "$MODE_ARG $EXTRA" in
   *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --diagnose of --stoppen" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
-require_cmd docker openssl flock tar gzip
+require_cmd docker openssl flock tar gzip setpriv
 
 # ---------- helpers ----------
 # Official WordPress images (Apache + PHP) per PHP version; a version in between or newer gets the nearest one that exists.
@@ -113,7 +113,15 @@ sync_files() {
   [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
 }
 
-page_cache() { install -d -m 0700 -o 101 -g 101 "$SHOP_DIR/cache"; } # 101 = nginx in the container
+# The folder of the page cache, and in the shop the one where Docker mounts wpshop-paginacache.php. 33 = www-data in both containers.
+page_cache() {
+  install -d -m 0700 -o 33 -g 33 "$SHOP_DIR/cache"
+  # WordPress can write in site/, so never as root in there: a symlink would lead to any folder of the server.
+  local plugins="$SHOP_DIR/site/wp-content/mu-plugins"
+  if [ -d "$SHOP_DIR/site/wp-content" ] && [ ! -e "$plugins" ] && [ ! -L "$plugins" ]; then
+    setpriv --reuid=33 --regid=33 --clear-groups mkdir -m 0755 "$plugins" || log "LET OP: de map mu-plugins is niet aangemaakt; de paginacache leegt zich dan niet vanzelf"
+  fi
+}
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
 
@@ -186,6 +194,42 @@ check_closed() {
   log "gecontroleerd: wachtwoord ervoor en geen uitgaand verkeer"
 }
 
+# ---------- new settings without closing the shop ----------
+# Starts a new container next to the running one. The old one stops only after the new one answers, and after it finished what it
+# was doing (an order, for example). When the new one does not answer, the old one just stays.
+replace() { # <service> <command in the new container that succeeds when it is ready>
+  local service="$1" old new _; shift
+  old="$(dc ps -q "$service")"
+  if [ -z "$old" ]; then dc up -d --no-deps --force-recreate "$service"; return 0; fi
+  dc up -d --no-deps --no-recreate --scale "$service=$(($(wc -w <<<"$old") + 1))" "$service"
+  new="$(dc ps -q "$service" | grep -vxF -- "$old" | head -n 1 || true)"
+  for _ in $(seq 1 "${REPLACE_TRIES:-30}"); do
+    # shellcheck disable=SC2086 # a list of container ids
+    if [ -n "$new" ] && docker exec "$new" "$@" >/dev/null 2>&1; then
+      # nginx remembers the addresses of a name for 10 seconds, so it has to see the new one first.
+      sleep 12
+      docker stop -t 60 $old >/dev/null; docker rm $old >/dev/null
+      log "$service vervangen"; return 0
+    fi
+    sleep 2
+  done
+  if [ -n "$new" ]; then docker logs --tail 20 "$new" 2>&1 | cut -c1-300 || true; docker rm -f "$new" >/dev/null; fi
+  return 1
+}
+apply_settings() {
+  local host; host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
+  # A database cannot run twice on the same files, so its own settings only change after --stoppen.
+  dc up -d --no-recreate db; wait_db
+  # The login page also answers in maintenance mode.
+  # shellcheck disable=SC2016 # expanded in the container
+  replace wordpress sh -c 'for p in / /wp-login.php; do curl -sSf -m 60 -o /dev/null -H "Host: $0" -H "X-Forwarded-Proto: https" "http://127.0.0.1$p" && exit 0; done; exit 1' "${host%%/*}" \
+    || die "WordPress start niet met de nieuwe instellingen; de shop draait door op de oude"
+  replace wpshop-edge wget -qO /dev/null http://127.0.0.1:8080/edge-healthz || die "nginx start niet met de nieuwe instellingen; de shop draait door op de oude"
+  if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then
+    replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
+  fi
+}
+
 # ---------- switching to a new shop ----------
 # Expects the files in <shop>/nieuw and the tables in database $1. The previous shop stays until the new one answers.
 activate() { # <database> <image> <mode> <url>
@@ -193,10 +237,10 @@ activate() { # <database> <image> <mode> <url>
   RESTORING=0
   old_db="$(env_get DB_NAME "$ENV_FILE")"
   dc stop wordpress wpshop-edge >/dev/null 2>&1 || true
-  rm -rf "$SHOP_DIR/cache"; page_cache
-  rm -rf "$SHOP_DIR/vorig"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
+  rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/cache"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
   if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
+  page_cache
   set_env DB_NAME "$1"; set_env WP_IMAGE "$2"; set_env MODE "$3"; set_env SITE_URL "$4"
   if ! { dc up -d --force-recreate wordpress wpshop-edge && dc up -d && shop_answers; }; then
     # The PHP and Apache errors, not the visits.
@@ -481,7 +525,7 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
-  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed; tunnel_connected
+  if [ -d "$SHOP_DIR/site" ]; then apply_settings; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed; tunnel_connected
   elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }

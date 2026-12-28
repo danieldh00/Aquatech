@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\ShippingQuote;
@@ -30,7 +31,16 @@ final class OrderChangeTerms
         private readonly DeliveryTerms $delivery,
         private readonly CartShipping $classes,
         private readonly ShippingSettings $shipping,
+        private readonly CustomerDirectory $customers,
     ) {}
+
+    /** Who buys this order, with today's price profile; an order without a customer card counts as a guest. */
+    public function buyerOf(WebOrder $order): Buyer
+    {
+        $profile = $order->customer_id === null ? null : $this->customers->pricingProfile($order->customer_id);
+
+        return $profile === null ? Buyer::guest() : Buyer::fromProfile($profile);
+    }
 
     /**
      * What this buyer pays today for these codes at these quantities; a code that is no longer for sale is left out.

@@ -9,8 +9,9 @@ export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *Health.Status*) printf healthy ;; *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
 printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
+printf '#!/usr/bin/env bash\necho "setpriv $*" >>"$FAKE_CALLS"\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
 # CI is not root, so without the owner.
 printf '#!/usr/bin/env bash\nargs=()\nwhile [ $# -gt 0 ]; do case "$1" in -o | -g) shift 2 ;; *) args+=("$1"); shift ;; esac; done\nexec /usr/bin/install "${args[@]}"\n' >"$WORK/bin/install"
 chmod +x "$WORK"/bin/*
@@ -130,6 +131,33 @@ if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB fr
 refused 'nodig is 3000 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
 echo "ok - memory and workers follow the size of the server"
+# New settings on a shop with visitors: the old container goes only after the new one answers, and stays when it does not.
+# shellcheck disable=SC1090 # the functions alone, from the task itself
+(
+  source <(echo 'log() { :; }'; sed -n '/^replace() {/,/^}/p' "$TASK")
+  dc() { case "$*" in 'ps -q wordpress') cat "$WORK/running" ;; *scale*) echo "start $*" >>"$FAKE_CALLS"; echo new >>"$WORK/running" ;; *) echo "other $*" >>"$FAKE_CALLS" ;; esac; }
+  docker() { echo "$*" >>"$FAKE_CALLS"; [ "$1" != exec ] || [ "$ANSWERS" = 1 ]; }
+  for ANSWERS in 1 0; do
+    echo old >"$WORK/running"; : >"$FAKE_CALLS"
+    REPLACE_TRIES=2 replace wordpress check >/dev/null && ok=1 || ok=0
+    [ "$ok" = "$ANSWERS" ] || fail "result of the replacement ($ANSWERS)"
+    grep -q 'start .*--no-recreate --scale wordpress=2 wordpress' "$FAKE_CALLS" || fail "starts next to the old one"
+    if [ "$ANSWERS" = 1 ]; then expected='exec new check|stop -t 60 old|rm old'; else expected='exec new check|exec new check|logs --tail 20 new|rm -f new'; fi
+    [ "$(tail -n +2 "$FAKE_CALLS" | paste -sd'|')" = "$expected" ] || fail "order of the replacement: $(cat "$FAKE_CALLS")"
+  done
+  : >"$WORK/running"; : >"$FAKE_CALLS"; replace wordpress check
+  grep -q 'other up .*--force-recreate wordpress' "$FAKE_CALLS" || fail "a stopped shop starts with the new settings"
+) || exit 1
+echo "ok - replaces a container only after the new one answers"
+# WordPress can write in its own folder, so nothing there is made or changed as root.
+mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
+run --installeren || fail "folder for the plugin"
+grep -q 'setpriv --reuid=33 .*mkdir' "$FAKE_CALLS" && [ -d "$SHOP_DIR/site/wp-content/mu-plugins" ] || fail "the folder for the plugin is made as the user of WordPress"
+rmdir "$SHOP_DIR/site/wp-content/mu-plugins"; ln -s "$WORK/geheim" "$SHOP_DIR/site/wp-content/mu-plugins"
+run --installeren || fail "a symlink in place of the folder"
+[ "$(stat -c %a "$WORK/geheim")" = 700 ] || fail "a symlink of WordPress changed a folder outside the shop"
+rm -r "$SHOP_DIR/site/wp-content"
+echo "ok - does nothing as root in the folder of WordPress"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"

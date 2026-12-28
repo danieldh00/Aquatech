@@ -46,6 +46,7 @@ const summarySchema = z.object({
   viewed_at: z.nullable(z.string()),
   responded_at: z.nullable(z.string()),
   archived_at: z.nullable(z.string()),
+  deleted_at: z._default(z.nullable(z.string()), null),
   invoiced: z.boolean(),
   created_at: z.nullable(z.string()),
   updated_at: z.nullable(z.string()),
@@ -149,6 +150,10 @@ export const quoteSchema = z.extend(summarySchema, {
   share: shareSchema,
   sent_to: sensitiveNullable(z.string()),
   send_error: z.nullable(z.string()),
+  /** The customer asked for a new quote after this one expired. */
+  renewal_requested_at: z._default(z.nullable(z.string()), null),
+  /** The reminders of this quote; null while the function is off. */
+  follow_up: z._default(z.nullable(z.object({ last_at: z.nullable(z.string()), next_on: z.nullable(z.string()), off: z.boolean() })), null),
   acceptance: z.nullable(acceptanceSchema),
   /** Whether this kind of quote has general terms (PDF); without them the send dialog warns. */
   terms_file_set: z._default(z.boolean(), true),
@@ -174,6 +179,23 @@ const pageSchema = z.object({
 })
 export type QuotePage = z.infer<typeof pageSchema>
 
+const marginLineSchema = z.object({
+  counted: z.boolean(),
+  margin: z.nullable(z.object({ cost_cents: sensitiveNumber(), margin_cents: sensitiveNumber(), margin_bp: sensitiveNullable(z.int()), low: z.boolean() })),
+})
+const marginSchema = z.object({
+  lines: z.array(marginLineSchema),
+  unknown: z.array(z.string()),
+  revenue_cents: sensitiveNumber(),
+  cost_cents: sensitiveNumber(),
+  margin_cents: sensitiveNumber(),
+  margin_bp: sensitiveNullable(z.int()),
+  min_margin_bp: sensitiveNumber(),
+  low: z.boolean(),
+  known_lines: z.int(),
+})
+export type QuoteMargin = z.infer<typeof marginSchema>
+
 const previewSchema = z.object({
   subtotal_cents: sensitiveNumber(),
   discount_total_cents: sensitiveNumber(),
@@ -186,6 +208,8 @@ const previewSchema = z.object({
   instalments: z._default(z.array(z.object({ amount_cents: sensitiveNumber() })), []),
   lines: z.array(z.object({ amount_cents: sensitiveNumber(), travel_share_cents: z.optional(z.int()), calc: z.optional(z.nullable(postCalcSchema)), contents: z._default(z.array(postContentSchema), []) })),
   installation: z.optional(z.nullable(installationSchema)),
+  /** Internal, never part of a quote; only with the right to margins and the module Nacalculatie. */
+  margin: z.optional(marginSchema),
 })
 export type QuotePreview = z.infer<typeof previewSchema>
 
@@ -310,11 +334,15 @@ export interface Draft {
   lines: DraftLine[]
 }
 
-export type ArchiveMode = 'verberg' | 'toon' | 'alleen'
+/** `verwijderd` shows the deleted quotes only (right `offertes.volledig`). */
+export type ArchiveMode = 'verberg' | 'toon' | 'alleen' | 'verwijderd'
+
+/** A status, or a state that follows from the dates and from what was made of the quote (server: QuoteStates). */
+export type QuoteStatusFilter = QuoteStatus | 'verloopt' | 'verlopen' | 'opvolgen' | ''
 
 export interface QuoteQuery {
   search?: string
-  status?: QuoteStatus | ''
+  status?: QuoteStatusFilter
   /** Only the quote requests from the webshop. */
   source?: 'webshop' | ''
   kind?: QuoteKind | ''
@@ -386,6 +414,34 @@ export function previewQuote(draft: Draft, client: ApiClient = api): Promise<Quo
 /** Takes the changes of the plan over ("Bijwerken uit plan"); a sent quote goes back to concept. */
 export function applyPlanChanges(id: string, client: ApiClient = api): Promise<Quote> {
   return client.request(`${one(id)}/plan-update`, { method: 'POST', schema: quoteSchema })
+}
+
+const priceChangesSchema = z.object({ changed: z.int(), difference_cents: sensitiveNumber() })
+export type PriceChanges = z.infer<typeof priceChangesSchema>
+
+/** How many article prices of a concept differ from today's, and what that does to the total. */
+export function fetchPriceChanges(id: string, client: ApiClient = api, signal?: AbortSignal): Promise<PriceChanges> {
+  return client.request(`${one(id)}/prices`, { schema: priceChangesSchema, signal })
+}
+
+/** Puts today's article prices on a concept; typed prices stay. */
+export function applyPriceChanges(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/prices`, { method: 'POST', schema: quoteSchema })
+}
+
+/** No reminder for this quote, or the usual ones again. */
+export function muteFollowUp(id: string, off: boolean, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/follow-up`, { method: 'PUT', body: { off }, schema: quoteSchema })
+}
+
+/** Brings a deleted quote back; its link has to be made again. */
+export function restoreQuote(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/restore`, { method: 'POST', schema: quoteSchema })
+}
+
+/** Makes quotes valid for the usual number of days from today; answers the numbers that were answered already. */
+export function extendQuotes(ids: string[], client: ApiClient = api): Promise<{ extended: number; skipped: string[] }> {
+  return client.request(`${base}/extend`, { method: 'POST', body: { ids }, schema: z.object({ extended: z.int(), skipped: z.array(z.string()) }) })
 }
 
 export function setQuoteStatus(id: string, status: QuoteStatus, reason?: string, client: ApiClient = api): Promise<Quote> {
@@ -494,28 +550,6 @@ export async function deleteQuoteTemplate(id: string, client: ApiClient = api): 
   return (await client.request(`${base}/templates/${encodeURIComponent(id)}`, { method: 'DELETE', schema: templatesSchema })).templates
 }
 
-const marginLineSchema = z.object({
-  counted: z.boolean(),
-  margin: z.nullable(z.object({ cost_cents: sensitiveNumber(), margin_cents: sensitiveNumber(), margin_bp: sensitiveNullable(z.int()), low: z.boolean() })),
-})
-const marginSchema = z.object({
-  lines: z.array(marginLineSchema),
-  unknown: z.array(z.string()),
-  revenue_cents: sensitiveNumber(),
-  cost_cents: sensitiveNumber(),
-  margin_cents: sensitiveNumber(),
-  margin_bp: sensitiveNullable(z.int()),
-  min_margin_bp: sensitiveNumber(),
-  low: z.boolean(),
-  known_lines: z.int(),
-})
-export type QuoteMargin = z.infer<typeof marginSchema>
-
-/** The margin of the editor content (right `nacalculatie`, module Nacalculatie): internal, never part of a quote. */
-export function fetchQuoteMargin(draft: Draft, client: ApiClient = api): Promise<QuoteMargin> {
-  return client.request(`${base}/margin`, { method: 'POST', body: draft, schema: marginSchema })
-}
-
 export const quotesPreload = preloaded(() => fetchQuotes({ all: false }))
 
 /** The source filter of the overview. */
@@ -524,12 +558,15 @@ export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [
   { value: 'webshop', label: 'Webshop-aanvraag' },
 ]
 
-export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
+export const STATUS_FILTERS: { value: QuoteStatusFilter; label: string }[] = [
   { value: '', label: 'Alle statussen' },
   { value: 'concept', label: 'Concept' },
   { value: 'verzonden', label: 'Verzonden' },
   { value: 'akkoord', label: 'Akkoord' },
   { value: 'afgewezen', label: 'Afgewezen' },
+  { value: 'verloopt', label: 'Verloopt binnen 7 dagen' },
+  { value: 'verlopen', label: 'Verlopen' },
+  { value: 'opvolgen', label: 'Akkoord, nog niets mee gedaan' },
 ]
 
 /** Tone of the status pill. */
@@ -692,6 +729,8 @@ export const publicQuoteSchema = z.object({
   payment_days: z.nullable(z.int()),
   version: z.string(),
   can_respond: z.boolean(),
+  can_request_renewal: z._default(z.boolean(), false),
+  renewal_requested: z._default(z.boolean(), false),
   acceptance: z.nullable(z.object({ answer: z.string(), name: z.string(), at: z.string(), reason: z.nullable(z.string()), total_cents: sensitiveNumber() })),
 })
 export type PublicQuote = z.infer<typeof publicQuoteSchema>
@@ -711,6 +750,8 @@ export interface QuoteSource {
   load(): Promise<PublicQuote>
   preview(options: string[]): Promise<PublicQuotePreview>
   respond(input: RespondInput): Promise<PublicQuote>
+  /** Asks for a new quote after this one expired. */
+  renew(): Promise<PublicQuote>
   pdf(): Promise<{ blob: Blob; filename: string }>
   /** The general terms (PDF) that go with the quote. */
   terms(): Promise<{ blob: Blob; filename: string }>
@@ -735,6 +776,10 @@ export function respondPublicQuote(token: string, input: RespondInput, client: A
   return client.request('/api/public/quote/respond', { method: 'POST', body: input, schema: publicQuoteSchema, headers: tokenHeader(token) })
 }
 
+export function renewPublicQuote(token: string, client: ApiClient = api): Promise<PublicQuote> {
+  return client.request('/api/public/quote/renewal', { method: 'POST', schema: publicQuoteSchema, headers: tokenHeader(token) })
+}
+
 export function downloadPublicQuotePdf(token: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/public/quote/pdf', undefined, 'GET', tokenHeader(token))
 }
@@ -750,6 +795,7 @@ export function portalQuoteSource(id: string, client: ApiClient = api): QuoteSou
     load: () => client.request(path, { schema: publicQuoteSchema }),
     preview: (options) => client.request(`${path}/preview`, { method: 'POST', body: { options }, schema: publicPreviewSchema }),
     respond: (input) => client.request(`${path}/respond`, { method: 'POST', body: input, schema: publicQuoteSchema }),
+    renew: () => client.request(`${path}/renewal`, { method: 'POST', schema: publicQuoteSchema }),
     pdf: () => client.download(`${path}/pdf`),
     terms: () => client.download(`${path}/terms`),
   }

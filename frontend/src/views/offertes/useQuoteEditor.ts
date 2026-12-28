@@ -2,6 +2,7 @@ import { computed, inject, type InjectionKey, onBeforeUnmount, reactive, ref, wa
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
+  applyPriceChanges,
   archiveQuote,
   copyQuote,
   createQuote,
@@ -11,10 +12,11 @@ import {
   draftOf,
   fetchMailDraft,
   fetchQuote,
-  fetchQuoteMargin,
+  fetchPriceChanges,
   fetchQuoteTemplates,
   makeDepositInvoice,
   makeInvoice,
+  muteFollowUp,
   previewQuote,
   revokeQuoteShare,
   saveQuoteTemplate,
@@ -31,8 +33,8 @@ import {
   type CustomerHit,
   type Draft,
   type DraftLine,
+  type PriceChanges,
   type Quote,
-  type QuoteMargin,
   type QuotePreview,
   type QuoteTemplate,
   type QuoteSection,
@@ -89,6 +91,11 @@ export interface LineForm {
   prefab: boolean
   /** A labour or installation post with what is behind it; null for an ordinary line. */
   post: PostForm | null
+}
+
+/** Whether a line has a calculated article price, itself or in the contents of its post. */
+function hasArticlePrice(item: { article_id?: string | null; price_manual?: boolean; post?: { parts: { article_id: string | null; price_manual: boolean }[] } | null }): boolean {
+  return (item.article_id != null && item.price_manual === false) || (item.post?.parts.some(hasArticlePrice) ?? false)
 }
 
 /** All state and actions of the quote screen: load, autosave, totals preview, shipping classes, search, status and dialogs. */
@@ -394,7 +401,7 @@ export function useQuoteEditor() {
       previewNumber++
       clearTimeout(previewTimer)
       preview.value = null
-      margin.value = null
+      removed.value = null
       saveState.value = ''
       resetClassShipping()
       fill(quote.value)
@@ -416,8 +423,8 @@ export function useQuoteEditor() {
     { immediate: true },
   )
 
-  // Margin (ADR 0112): internal, calculated by the server in cents; only with right and module Nacalculatie.
-  const margin = ref<QuoteMargin | null>(null)
+  // Margin (ADR 0112): internal, calculated by the server in cents; it comes with the totals, only with right and module Nacalculatie.
+  const margin = computed(() => preview.value?.margin ?? null)
   const marginOn = computed(() => can('gegevens.marges') && moduleOn('nacalculatie'))
 
   /** Margin of a filled line as text: "marge 38%", or "geen kostprijs" when the cost is unknown. */
@@ -531,15 +538,6 @@ export function useQuoteEditor() {
         .catch(() => {
           if (current === previewNumber) preview.value = null
         })
-      if (marginOn.value) {
-        fetchQuoteMargin(draft())
-          .then((result) => {
-            if (current === previewNumber) margin.value = result
-          })
-          .catch(() => {
-            if (current === previewNumber) margin.value = null
-          })
-      }
     }, PREVIEW_DELAY_MS)
   }
 
@@ -909,8 +907,33 @@ export function useQuoteEditor() {
   }
 
   function removeLine(id: number): void {
+    const index = lines.value.findIndex((line) => line.id === id)
+    const line = lines.value[index]
+    if (line === undefined) return
     if (shippingLine.value?.id === id) shippingRemovedOn = quote.value?.id ?? null
-    lines.value = lines.value.filter((line) => line.id !== id)
+    lines.value = lines.value.filter((other) => other.id !== id)
+    // An empty line is no loss, so it asks for no undo and leaves the one before it.
+    if (line.description.trim() !== '' || line.post !== null) removed.value = { line, index }
+  }
+
+  /** The line that was removed last, with its place, so it can come back (Melding: TAK-0541). */
+  const removed = ref<{ line: LineForm; index: number } | null>(null)
+
+  // On another kind of quote the line may not fit any more.
+  watch(() => form.kind, () => {
+    removed.value = null
+  })
+
+  function restoreLine(): void {
+    if (removed.value === null) return
+    const { line, index } = removed.value
+    if (line.code === SHIPPING_CODE) {
+      shippingRemovedOn = null
+      // It may have been calculated again meanwhile: never two lines with shipping costs.
+      lines.value = lines.value.filter((other) => other.code !== SHIPPING_CODE)
+    }
+    lines.value = [...lines.value.slice(0, index), line, ...lines.value.slice(index)]
+    removed.value = null
   }
 
   function linesOf(section: QuoteSection): LineForm[] {
@@ -958,6 +981,35 @@ export function useQuoteEditor() {
       notice.value = message
     }
     return ok
+  }
+
+  // Today's article prices against those of a concept (Melding: TAK-0541).
+  const priceChanges = ref<PriceChanges | null>(null)
+  let priceRequest = 0
+
+  function checkPrices(): void {
+    const mine = ++priceRequest
+    const current = quote.value
+    if (current?.status !== 'concept' || locked.value || !current.lines.some(hasArticlePrice) && !(current.installation?.unplaced.some(hasArticlePrice) ?? false)) {
+      priceChanges.value = null
+      return
+    }
+    fetchPriceChanges(current.id, undefined, leaveSignal).then((answer) => {
+      if (mine === priceRequest) priceChanges.value = answer.changed > 0 ? answer : null
+    }, () => {
+      if (mine === priceRequest) priceChanges.value = null
+    })
+  }
+
+  // Once per quote and customer; every save only while there is something to tell, so the number stays right.
+  watch(() => [quote.value?.id, quote.value?.status, quote.value?.kind, quote.value?.customer_id, priceChanges.value === null ? '' : quote.value?.draft_version].join('|'), checkPrices)
+
+  async function updatePrices(): Promise<void> {
+    await change((current) => applyPriceChanges(current.id), 'De prijzen zijn bijgewerkt naar die van vandaag.')
+  }
+
+  async function setFollowUpOff(off: boolean): Promise<void> {
+    await change((current) => muteFollowUp(current.id, off), off ? 'Deze offerte krijgt geen herinnering.' : 'Deze offerte krijgt weer een herinnering.')
   }
 
   async function pdf(): Promise<void> {
@@ -1198,6 +1250,11 @@ export function useQuoteEditor() {
     kindOf,
     setKind,
     removeLine,
+    removed,
+    restoreLine,
+    priceChanges,
+    updatePrices,
+    setFollowUpOff,
     linesOf,
     postsOf,
     lineError,

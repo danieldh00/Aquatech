@@ -20,7 +20,10 @@ backup of the plugin Duplicator, with the database and WordPress in separate con
 6. **The Hub goes first.** Memory limits (on 4 GB together about 2 GB), 6 PHP requests at a time (12 from 8 GB), half the processor weight of the Hub, a higher `oom_score_adj`, and a refusal to start with
    less than 1.8 GB available (3 GB from 8 GB).
 7. **Pages are cached in our own nginx, not in Cloudflare or a WordPress plugin.** It can tell phones from computers and look at cookies, is tested in CI, and costs no
-   PHP worker. Only what is known to be impersonal is cached; the visitor's cookies never reach WordPress for such a page, so they cannot end up in it.
+   PHP worker. Only what is known to be impersonal is cached; the visitor's cookies never reach WordPress for such a page, so they cannot end up in it. Pages stay for 8 hours; a small must-use plugin
+   of the stack removes them when something changes. It works on the files of nginx, so nginx runs as the user of WordPress.
+8. **Visitors never see an error page of Cloudflare.** New settings go live by a second container next to the first. For what the server cannot catch itself (tunnel or VPS down) a small Cloudflare Worker
+   shows our own page; the setting for own error pages is not in the free plan of Cloudflare.
 
 ## Consequences
 - The nightly backups stay on the VPS (newest 3). A copy elsewhere is still to be arranged before the shop goes live here.

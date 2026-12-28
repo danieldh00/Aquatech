@@ -13,6 +13,68 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.116.1',
+      date: '2026-12-28',
+      title: 'Werkorders en mobiele app raken geen invoer meer kwijt',
+      items: [
+        { text: 'Factuur maken en Werkbon / PDF slaan eerst op wat je hebt ingevuld. Waarschuwingen bij het maken van de factuur zie je op het concept.', for: ['werkorders.inzien'] },
+        { text: 'Heeft een collega de werkorder intussen gewijzigd, dan blijft bij Opnieuw laden staan wat je zelf had ingevuld.', for: ['werkorders.inzien'] },
+        { text: 'Verlaat je een werkorder met ingevulde uren, materiaal, meerwerk, nacalculatie of een bericht aan de klant, dan vraagt AquaTech dat eerst.', for: ['werkorders.inzien'] },
+        { text: 'Uren of materiaal die na het herstellen van de verbinding niet geboekt konden worden, staan met de reden op Vandaag en op het startscherm van de mobiele app.', for: ['werkorders.inzien'] },
+        { text: 'Een klus van meer dagen verschuift in zijn geheel, ook als je hem op de tweede dag oppakt. Staat de planning op één uitvoerder, dan krijgt een klus zonder uitvoerder die meteen.', for: ['planning.inzien'] },
+        { text: 'Een klant kan een afspraak alleen bevestigen voor het moment dat hij ziet. Is die verzet, dan ziet hij eerst het nieuwe moment.', for: ['planning.inzien'] },
+        { text: 'Op de werkbon kies je bij uren Werk, Reistijd of Meerwerk. De mobiele app vraagt het voordat ingevulde tekst verdwijnt, en zegt het als uitloggen niet lukt.', for: ['mobiel.app'] },
+        { text: 'Nieuwe herstelcodes maken vraagt je wachtwoord en een code uit je authenticator-app.' },
+      ],
+    },
+    {
+      version: '1.116.0',
+      date: '2026-12-28',
+      title: 'De planner werkt nu goed op de telefoon',
+      items: [
+        { text: 'Een bezoeker zonder account maakt op zijn telefoon in drie stappen een beregeningsplan met prijs: maten van de tuin, water uit de kraan, plan. Zelf tekenen of een foto gebruiken kan ook.', for: ['plannen.inzien', 'webshop.inzien'] },
+        { text: 'Het tekenscherm op de telefoon heeft meer ruimte: de knoppen staan niet meer over de stappen heen en na elk getekend vlak komt het paneel terug.', for: ['plannen.inzien'] },
+      ],
+    },
+    {
+      version: '1.115.6',
+      date: '2026-12-28',
+      title: 'WordPress-shop terugzetten in onderhoudsmodus',
+      items: [],
+    },
+    {
+      version: '1.115.5',
+      date: '2026-12-28',
+      title: 'WordPress-shop controleert de mailserver',
+      items: [],
+    },
+    {
+      version: '1.115.4',
+      date: '2026-12-28',
+      title: 'WordPress-shop met een wit beheerscherm',
+      items: [],
+    },
+    {
+      version: '1.115.3',
+      date: '2026-12-28',
+      title: 'WordPress-shop meldt een tunnel zonder verbinding',
+      items: [],
+    },
+    {
+      version: '1.115.2',
+      date: '2026-12-28',
+      title: 'WordPress-shop terugzetten gaat minder snel mis',
+      items: [],
+    },
+    {
+      version: '1.115.1',
+      date: '2026-12-28',
+      title: 'WordPress-shop in eigen containers op de VPS',
+      items: [
+        { text: 'In Beheer > Systeem > Updates staat een nieuwe servertaak voor de VPS. Die zet de huidige WordPress-shop vanuit een Duplicator-back-up klaar in eigen containers, los van AquaTech.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.115.0',
       date: '2026-12-28',
       title: 'Inkoopprijzen kloppen en de webshop is sneller en vollediger',

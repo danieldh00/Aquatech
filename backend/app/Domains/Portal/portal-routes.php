@@ -20,6 +20,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,portaal', 'right:portaal', 'm
 
 Route::middleware(['auth:sanctum', 'throttle:10,1,portaal-reactie', 'right:portaal', 'module:portaal', 'module:offertes'])->prefix('portal')->group(function (): void {
     Route::post('/quotes/{id}/respond', [PortalController::class, 'quoteRespond'])->whereUuid('id')->name('portal.quote.respond');
+    Route::post('/quotes/{id}/renewal', [PortalController::class, 'quoteRenewal'])->whereUuid('id')->name('portal.quote.renewal');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:600,1,portaal-foto', 'right:portaal', 'module:portaal'])->prefix('portal')->group(function (): void {

@@ -5,6 +5,7 @@ namespace App\Domains\Quotes\Http;
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteData;
+use App\Domains\Quotes\QuoteStates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -17,7 +18,7 @@ final class ListQuotesController
     public function __invoke(ListQuotesRequest $request, QuoteInvoices $invoices): JsonResponse
     {
         $user = QuoteAccess::user($request);
-        $query = Quote::query()->alive();
+        $query = $request->archiveMode() === ListQuotesRequest::DELETED ? Quote::query()->whereNotNull('deleted_at') : Quote::query()->alive();
         if (! QuoteAccess::seesAll($user) || ! $request->wantsAll()) {
             $query->where('owner_id', $user->id);
         }
@@ -28,8 +29,11 @@ final class ListQuotesController
                 $match->whereLike('number', $pattern)->orWhereLike('title', $pattern)->orWhereLike('customer_name', $pattern);
             });
         }
-        if ($request->filter('status') !== '') {
-            $query->where('status', $request->filter('status'));
+        $status = $request->filter('status');
+        if (in_array($status, QuoteStates::ALL, true)) {
+            QuoteStates::only($query->getQuery(), $status);
+        } elseif ($status !== '') {
+            $query->where('status', $status);
         }
         if ($request->filter('kind') !== '') {
             $query->where('kind', $request->filter('kind'));
@@ -39,7 +43,7 @@ final class ListQuotesController
         }
         match ($request->archiveMode()) {
             'alleen' => $query->whereNotNull('archived_at'),
-            'toon' => $query,
+            'toon', ListQuotesRequest::DELETED => $query,
             default => $query->whereNull('archived_at'),
         };
         $stats = $this->stats($query);

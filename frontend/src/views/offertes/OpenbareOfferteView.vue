@@ -9,6 +9,7 @@ import {
   previewPublicQuote,
   quoteDate,
   quoteMoment,
+  renewPublicQuote,
   respondPublicQuote,
   tokenFromHash,
   type PublicLine,
@@ -45,6 +46,7 @@ const source: QuoteSource = props.source ?? {
   load: () => fetchPublicQuote(token),
   preview: (options) => previewPublicQuote(token, options),
   respond: (input) => respondPublicQuote(token, input),
+  renew: () => renewPublicQuote(token),
   pdf: () => downloadPublicQuotePdf(token),
   terms: () => downloadPublicQuoteTerms(token),
 }
@@ -197,6 +199,20 @@ function toggle(key: string, on: boolean): void {
   selected.value = on ? [...selected.value, key] : selected.value.filter((existing) => existing !== key)
 }
 
+const renewing = ref(false)
+
+async function renew(): Promise<void> {
+  error.value = null
+  renewing.value = true
+  try {
+    show(await source.renew())
+  } catch (failure) {
+    error.value = messageOf(failure)
+  } finally {
+    renewing.value = false
+  }
+}
+
 async function pdf(): Promise<void> {
   error.value = null
   try {
@@ -343,7 +359,17 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
         v-if="quote.expired && quote.can_respond === false && !quote.acceptance"
         tone="info"
       >
-        Deze offerte is verlopen.
+        <div class="qt-notice">
+          <span>Deze offerte is verlopen.{{ quote.renewal_requested ? ' Uw aanvraag voor een nieuwe offerte is ontvangen. Wij nemen contact met u op.' : '' }}</span>
+          <UiButton
+            v-if="quote.can_request_renewal"
+            variant="primary"
+            :busy="renewing"
+            @click="renew"
+          >
+            Vraag een nieuwe offerte aan
+          </UiButton>
+        </div>
       </UiAlert>
 
       <article class="qt-doc">
