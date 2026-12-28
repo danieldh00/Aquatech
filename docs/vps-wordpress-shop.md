@@ -29,16 +29,19 @@ lost. `output_buffering` in `ops/wpshop/wordpress/php.ini` catches this, as norm
 Before the day: mail works. `--diagnose` tells whether the mail server of WP Mail SMTP can be reached from the VPS. Some providers block port 25, 465 and
 587: have them opened, or use a mail service on another port (SMTP2GO: 2525) or a mailer that uses HTTPS. Never the mail server of the old host.
 
-1. Old shop in maintenance mode, and switch off there what writes to other systems (stock sync, shipping labels, feeds): two shops must never do that at once.
-2. A **fresh** backup of the old shop: orders after it are lost otherwise. Upload it to `~/wpshop`.
+1. Old shop in maintenance mode, then a **fresh** backup: orders after it are lost otherwise. Upload it to `~/wpshop`.
+2. Right after the backup, switch off in the old shop what writes to other systems (stock sync, shipping labels, feeds): two shops must never do that at once.
+   In this order these plugins are on in the new shop.
 3. `aquatech-servertaken taak 0024 --terugzetten --live`, confirm with `live`. Without a new upload it takes the archive of the last restore.
    Visitors do not see the new shop yet; its warnings must be solved first.
 4. Cloudflare, tunnel of the shop: add the shop's hostnames (with and without `www`), service `http://wpshop-edge:8080`.
 5. DNS: names that follow the main name and are not proxied (`ftp`, `mail`, `smtp`) get the address of the old server, else they stop working. Then the main name
-   becomes a proxied CNAME to `<tunnel id>.cfargotunnel.com`. Works within a minute. MX, SPF and DKIM stay as they are.
-6. End the maintenance mode of the new shop if the backup was made with it on. Check a real order: payment, mail, stock.
+   becomes a proxied CNAME to `<tunnel id>.cfargotunnel.com`. Works within a minute. MX, SPF and DKIM stay as they are, as long as the MX does
+   not point to the main name and SPF does not use `a`. A new mail service needs its own SPF and DKIM records.
+6. End the maintenance mode of the new shop: it is in the backup (the restore accepts it and says so). Check a real order: payment, mail, stock.
 
-**Back to the old server:** put the old DNS value of the main name back and end the maintenance mode there. Orders placed on the VPS in the meantime are only
+**Back to the old server:** switch off the plugins of step 2 in the shop on the VPS, put the old DNS value of the main name back, switch them on in the old shop and end
+the maintenance mode there. Orders placed on the VPS in the meantime are only
 in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hours.
 
 ## Daily use
