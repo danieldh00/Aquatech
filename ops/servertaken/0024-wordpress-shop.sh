@@ -212,7 +212,8 @@ make_backup() {
   [ "${free:-0}" -ge $((used + 8)) ] || die "te weinig schijfruimte voor een back-up (${free:-?} GB vrij)"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"; out="$SHOP_DIR/back-ups/.bezig"
   rm -rf "$out"; install -d -m 0700 "$out"
-  dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)" exec mariadb-dump -uroot --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --max-allowed-packet=128M "$1"' sh "$name" | gzip >"$out/database.sql.gz"
+  dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)" exec mariadb-dump -uroot --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --max-allowed-packet=128M "$1"' sh "$name" | gzip >"$out/database.sql.gz" \
+    || die "de databasedump is mislukt; geen back-up gemaakt"
   # mariadb-dump writes this line last; without it the dump was cut off. The whole file is read, so gzip is checked too.
   [[ "$(gzip -dc "$out/database.sql.gz" | tail -n 1)" == '-- Dump completed'* ]] || die "de databasedump is niet compleet; geen back-up gemaakt"
   # 1 = a file changed while it was read, which is normal for a shop that is in use.
@@ -391,7 +392,7 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
-  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || true; check_closed
+  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed
   elif [ -n "$(find_archive)" ]; then restore_archive
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }
