@@ -196,6 +196,38 @@ final class PurchasePrices
     }
 
     /**
+     * Puts the price of a receipt or invoice on the link of this supplier, so the next order starts from it (Melding:
+     * TAK-0532). For a pack line whose pack has its own price that pack gets it (price per piece times its content) and
+     * the price of loose pieces stays; otherwise the link itself. Returns the new price, or null when the article is not
+     * linked to this supplier or the price was already right. Call inside the caller's transaction.
+     */
+    public function followSupplierPrice(string $articleId, string $supplierId, string $packName, ?int $packQty, int $costPriceCents): ?int
+    {
+        $link = ArticleSupplier::query()->where('article_id', $articleId)->where('supplier_id', $supplierId)->first(['id', 'cost_price_cents']);
+        if ($link === null) {
+            return null;
+        }
+        $pack = $packName === '' || $packQty === null ? null : ArticleSupplierPack::query()->where('article_supplier_id', $link->id)
+            ->where('qty', $packQty)->whereRaw('lower(name) = ?', [mb_strtolower($packName)])->whereNotNull('cost_price_cents')
+            ->orderByDesc('sort')->orderByDesc('id')->first(['id', 'qty', 'cost_price_cents']);
+        if ($pack !== null) {
+            // The order line has the pack price rounded per piece: the same rounded price is no change.
+            if ((int) round((int) $pack->cost_price_cents / $pack->qty) === $costPriceCents) {
+                return null;
+            }
+            ArticleSupplierPack::query()->whereKey($pack->id)->update(['cost_price_cents' => $costPriceCents * $pack->qty]);
+
+            return $costPriceCents;
+        }
+        if ($link->cost_price_cents === $costPriceCents) {
+            return null;
+        }
+        ArticleSupplier::query()->whereKey($link->id)->update(['cost_price_cents' => $costPriceCents]);
+
+        return $costPriceCents;
+    }
+
+    /**
      * Active, non-group article ids by code (compared without capitals), for codes typed by the user.
      *
      * @param  list<string>  $codes

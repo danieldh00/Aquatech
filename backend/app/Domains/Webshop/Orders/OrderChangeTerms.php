@@ -66,8 +66,14 @@ final class OrderChangeTerms
      */
     public function guard(array $priced, array $open, array $raised): void
     {
+        // What the shop shows as "Niet leverbaar" cannot be added, whatever the stock says.
+        $more = array_values(array_filter($priced, static fn (int|string $code): bool => in_array((string) $code, $raised, true), ARRAY_FILTER_USE_KEY));
+        $gone = $this->pricer->undeliverable($more);
         $articles = [];
         foreach ($priced as $code => $line) {
+            if (in_array($line['code'], $gone, true)) {
+                throw new OrderRefused(409, 'not_enough_stock', ['article' => $line['name']]);
+            }
             $problem = $line['wholesale']['problem'] ?? null;
             if ($problem !== null) {
                 throw new OrderRefused(409, 'quantity_terms', ['article' => $line['name'], 'reason' => $problem]);

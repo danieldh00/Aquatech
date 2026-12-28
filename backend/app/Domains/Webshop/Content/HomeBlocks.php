@@ -16,18 +16,20 @@ final class HomeBlocks
     /**
      * The start page, cleaned.
      *
+     * @param  bool  $draft  Keep what is not finished (BlockSanitizer::draft).
      * @return array{seoTitle: string, description: string, blocks: list<array<string, mixed>>}
      *
      * @throws ContentRefused
      */
-    public static function clean(mixed $input): array
+    public static function clean(mixed $input, bool $draft = false): array
     {
         $given = is_array($input) ? $input : [];
+        $blocks = is_array($given['blocks'] ?? null) ? $given['blocks'] : [];
 
         return [
             'seoTitle' => ContentSanitizer::seoText($given['seoTitle'] ?? null, 70),
             'description' => ContentSanitizer::text($given['description'] ?? null, 200),
-            'blocks' => BlockSanitizer::blocks(is_array($given['blocks'] ?? null) ? $given['blocks'] : []),
+            'blocks' => $draft ? BlockSanitizer::draft($blocks) : BlockSanitizer::blocks($blocks),
         ];
     }
 

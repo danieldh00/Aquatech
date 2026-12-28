@@ -107,7 +107,7 @@ final class OrderPlacer
             throw new OrderRefused(422, 'dropshipping_no_pickup');
         }
 
-        $cart = $this->pricer->price($input['lines'], $buyer);
+        $cart = $this->pricer->price($input['lines'], $buyer, inShop: true);
         if (! $cart['ok'] || $cart['missing'] !== [] || $cart['lines'] === []) {
             throw new OrderRefused(409, 'cart_not_orderable', ['cart' => $cart]);
         }
@@ -213,7 +213,8 @@ final class OrderPlacer
                     'web_order_id' => $order->id,
                     'position' => $position + 1,
                     'article_id' => $line['article_id'],
-                    'code' => $line['code'],
+                    // The present code, also when the cart still had an old number.
+                    'code' => mb_strtoupper($line['base_code']).($line['packaging'] === null ? '' : '@'.$line['packaging']['code']),
                     'base_code' => $line['base_code'],
                     'name' => mb_substr($line['name'], 0, 200),
                     'unit' => $line['unit'],
@@ -253,6 +254,14 @@ final class OrderPlacer
     public function isReplay(string $idempotencyKey): bool
     {
         return WebOrder::query()->where('idempotency_key_hash', hash('sha256', $idempotencyKey))->exists();
+    }
+
+    /** Whether this buyer already placed an order with this key; a guest is known by the e-mail address of the order. */
+    public function isReplayOf(string $idempotencyKey, ?string $customerId, string $email): bool
+    {
+        $order = WebOrder::query()->where('idempotency_key_hash', hash('sha256', $idempotencyKey))->first(['id', 'customer_id', 'email']);
+
+        return $order !== null && $order->customer_id === $customerId && ($customerId !== null || $order->email === $email);
     }
 
     /**

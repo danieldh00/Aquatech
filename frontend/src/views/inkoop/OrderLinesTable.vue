@@ -7,7 +7,7 @@ import { formatQuantity } from '@/api/purchasing'
 import { formatCents } from '@/utils/money'
 
 import { backupText } from './order-status'
-import { choosePack, packOptions, packText, type LineRow } from './order-lines'
+import { choosePack, documentText, packOptions, packText, type LineRow } from './order-lines'
 
 /** The lines of one purchase order: editable inputs for a concept, received columns for an ordered order. */
 defineProps<{ columns: { key: string; label: string; align?: 'right' }[] }>()
@@ -60,6 +60,18 @@ const rows = defineModel<LineRow[]>('rows', { required: true })
         class="pack"
       >
         {{ packText(row) }}
+      </p>
+      <p
+        v-else-if="row.price === '' && columns.some((column) => column.key === 'price')"
+        class="pack muted"
+      >
+        Lege prijs: de prijs van deze leverancier wordt ingevuld.
+      </p>
+      <p
+        v-if="documentText(row) !== ''"
+        class="pack"
+      >
+        {{ documentText(row) }}
       </p>
       <p
         v-if="row.line?.backup"

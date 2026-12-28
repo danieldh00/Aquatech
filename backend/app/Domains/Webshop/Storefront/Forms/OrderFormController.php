@@ -61,7 +61,8 @@ final class OrderFormController
             $wanted[] = ['code' => mb_strtoupper((string) $line->code), 'qty' => (int) $line->qty];
         }
         $buyer = $access['customer']['buyer'] ?? Buyer::guest();
-        $missing = $wanted === [] ? [] : array_map(static fn ($code): string => (string) $code, $this->pricer->price($wanted, $buyer)['missing']);
+        $priced = $wanted === [] ? ['lines' => [], 'missing' => []] : $this->pricer->price($wanted, $buyer);
+        $missing = array_map(static fn ($code): string => (string) $code, [...$priced['missing'], ...$this->pricer->undeliverable($priced['lines'])]);
         $missingUpper = array_map('mb_strtoupper', $missing);
         $known = array_values(array_filter($wanted, static fn (array $line): bool => ! in_array($line['code'], $missingUpper, true) && $line['qty'] >= 1));
         $merged = ShopCart::add(ShopCart::read($request), $known);

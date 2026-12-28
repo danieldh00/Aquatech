@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { handDocumentToNewOrder } from '@/api/purchasing'
 import { articleId, lineId, orderDetail, orderId, supplierId } from '@/__tests__/purchasing-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
@@ -156,12 +157,13 @@ describe('InkooporderView', () => {
     await flushPromises()
     expect(wrapper.text()).not.toContain('GROEP')
     await button(wrapper, 'Toevoegen').trigger('click')
+    expect(wrapper.text()).toContain('de prijs van deze leverancier wordt ingevuld')
     await wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').setValue('3')
     await button(wrapper, 'Ontvangst boeken').trigger('click')
     await flushPromises()
     expect(bodies[bodies.length - 1]).toEqual({
       supplier_id: supplierId, expected_on: null, notes: '', supplier_reference: '',
-      lines: [{ article_id: articleId, quantity: '3', unit_cost_cents: 120, supplier_sku: '' }],
+      lines: [{ article_id: articleId, quantity: '3', unit_cost_cents: null, supplier_sku: '' }],
     })
     expect(router.currentRoute.value.params.id).toBe(orderId)
   })
@@ -347,5 +349,89 @@ describe('InkooporderView', () => {
     await flushPromises()
     expect(router.currentRoute.value.params.id).toBe(orderId)
     expect(document.body.textContent).toContain('niet-opgeslagen wijzigingen in: Inkooporder.')
+  })
+
+  const value = (wrapper: ReturnType<typeof mount>, label: string) => (wrapper.get(`input[aria-label="${label}"]`).element as HTMLInputElement).value
+  const otherSupplier = '0193a1c2-7d4e-7f00-8a00-0000000f0009'
+  const twoSuppliers = { ...suppliers, data: [...suppliers.data, { ...suppliers.data[0], id: otherSupplier, name: 'Rain' }], total: 2 }
+
+  it('drops the price and number of the old supplier when another one is chosen (TAK-0532)', async () => {
+    const { wrapper, bodies } = await mountAt(orderId, {
+      'GET /api/suppliers?page=1&per_page=200': [200, twoSuppliers],
+      [show]: [200, orderDetail({ status: 'concept' }, { pack: { name: 'doos', qty: 10, count: '1' } })],
+      [`PUT /api/purchasing/orders/${orderId}`]: [200, orderDetail({ status: 'concept' })],
+    })
+    await wrapper.get('select').setValue(otherSupplier)
+    expect(value(wrapper, 'Prijs per eenheid UD.KBI.20.12')).toBe('')
+    await wrapper.get('select').setValue(supplierId)
+    expect(value(wrapper, 'Prijs per eenheid UD.KBI.20.12')).toBe('1,20')
+    expect(wrapper.text()).toContain('1 × doos van 10 st')
+
+    await wrapper.get('input[aria-label="Prijs per eenheid UD.KBI.20.12"]').setValue('1,50')
+    await wrapper.get('select').setValue(otherSupplier)
+    await button(wrapper, 'Opslaan').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toMatchObject({ supplier_id: otherSupplier })
+    expect((bodies[bodies.length - 1] as { lines: unknown[] }).lines).toEqual([{ article_id: articleId, quantity: '10', unit_cost_cents: 150, supplier_sku: '' }])
+  })
+
+  /** Reads a document with one line on a new order; `packs` as the server counted them. */
+  async function readLine(line: Record<string, unknown>, query: Record<string, string> = {}, freight: number | null = null) {
+    const proposal = {
+      kind: 'factuur', supplier_id: supplierId, supplier_name: 'Groothandel Noord', document_number: '', document_date: null, freight_cents: freight,
+      lines: [{ description: 'Koppeling', supplier_sku: 'K-1', ean: '', quantity: '2', unit: 'zak', unit_cost_cents: 1100, discount_pct: null, article_id: articleId, article_code: 'UD.KBI.20.12', article_name: 'Koppeling', article_unit: 'st', match: 'sure', ...line }],
+    }
+    if (query.direct === undefined) handDocumentToNewOrder(new File(['%PDF-1.4'], 'factuur.pdf', { type: 'application/pdf' }))
+    const mounted = await mountAt('nieuw', { 'POST /api/purchasing/documents/read': [200, { proposal }] }, query)
+    if (query.direct === undefined) return mounted
+    const input = mounted.wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'factuur.pdf', { type: 'application/pdf' })] })
+    await input.trigger('change')
+    await flushPromises()
+    return mounted
+  }
+
+  it('counts a document line in packs as pieces (TAK-0532)', async () => {
+    const pack = { name: 'Zak', qty: 10, supplier_sku: 'Z-10', cost_price_cents: 1100, quantity: '20', unit_cost_cents: 110 }
+    const { wrapper } = await readLine({ packs: [pack] }, { direct: '1' })
+    expect(value(wrapper, 'Aantal UD.KBI.20.12')).toBe('20')
+    expect(value(wrapper, 'Prijs per eenheid UD.KBI.20.12')).toBe('1,10')
+    expect(value(wrapper, 'Artikelnummer leverancier UD.KBI.20.12')).toBe('K-1')
+    expect(wrapper.text()).toContain('Document: 2 zak. Omgerekend naar st.')
+
+    await wrapper.get('select[aria-label="Verpakking UD.KBI.20.12"]').setValue('')
+    expect(value(wrapper, 'Aantal UD.KBI.20.12')).toBe('2')
+    expect(value(wrapper, 'Prijs per eenheid UD.KBI.20.12')).toBe('11,00')
+    expect(wrapper.text()).toContain('controleer het aantal en de prijs')
+  })
+
+  it('asks for a check when the document counts in a unit without a pack (TAK-0532)', async () => {
+    const { wrapper } = await readLine({ packs: [] }, { direct: '1' })
+    expect(value(wrapper, 'Aantal UD.KBI.20.12')).toBe('2')
+    expect(wrapper.text()).toContain('Document: 2 zak. Deze regel telt per st: controleer het aantal en de prijs.')
+  })
+
+  it('fills a quantity with three decimals the Dutch way and names the freight of an order (TAK-0532)', async () => {
+    const { wrapper } = await readLine({ quantity: '2.125', unit: 'stuks' }, {}, 8500)
+    expect(value(wrapper, 'Aantal UD.KBI.20.12')).toBe('2,125')
+    expect(wrapper.text()).not.toContain('Document: ')
+    expect(wrapper.text()).toMatch(/Op het document staat €\s85,00 vracht: vul die na de ontvangst in/)
+  })
+
+  it('finishes an order that the supplier delivered to the customer (TAK-0532)', async () => {
+    const direct = { ...forCustomer, delivery: { kind: 'klant', address: null, lines: [] } }
+    const deliver = `POST /api/purchasing/orders/${orderId}/delivered`
+    const { wrapper, calls } = await mountAt(orderId, {
+      [show]: [200, orderDetail(direct)],
+      [deliver]: [200, orderDetail({ ...direct, status: 'ontvangen' }, { received_quantity: '10', open_quantity: '0' })],
+    })
+    expect(wrapper.text()).not.toContain('Ontvangst boeken')
+    expect(wrapper.find('input[aria-label="Nu ontvangen UD.KBI.20.12"]').exists()).toBe(false)
+    await button(wrapper, 'Geleverd bij klant').trigger('click')
+    expect(calls).not.toContain(deliver)
+    await button(wrapper, 'Ja, geleverd').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(deliver)
+    expect(wrapper.text()).toContain('is afgerond als geleverd bij de klant')
   })
 })

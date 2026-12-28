@@ -131,4 +131,16 @@ final class ProjectListsTest extends TestCase
         }
         $this->postJson('/api/shop/account/project-lists', ['name' => 'Te veel', 'lines' => [['code' => 'SPR-1', 'qty' => 1]]], $headers)->assertStatus(409)->assertJsonPath('code', 'project_list_limit');
     }
+
+    public function test_an_article_shown_as_not_deliverable_is_not_available_on_the_list(): void
+    {
+        $headers = $this->account('zakelijk@example.nl', 'zakelijk');
+        $id = $this->postJson('/api/shop/account/project-lists', ['name' => 'Tuin', 'lines' => [['code' => 'SPR-1', 'qty' => 1]]], $headers)->assertCreated()->json('list.id');
+        $this->assertIsString($id);
+        DB::table('articles')->where('code', 'SPR-1')->update(['stock_display' => 'niet_leverbaar']);
+
+        $list = $this->getJson('/api/shop/account/project-lists/'.$id, $headers)->assertOk()
+            ->assertJsonPath('list.lines.0.available', false)->assertJsonPath('list.total_excl_cents', 0);
+        $this->assertNotSame('SPR-1', $list->json('list.lines.0.name'));
+    }
 }

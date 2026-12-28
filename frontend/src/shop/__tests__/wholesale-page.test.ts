@@ -112,4 +112,15 @@ describe('Wholesale window behaviour', () => {
     expect(await newPage(base, '../')).toContain('action="../../groothandel/"')
     expect(await newPage(base)).toContain('action="./"')
   })
+
+  it('searches a large catalogue on the server and links to its pages (TAK-0533)', async () => {
+    const model = modelOf(base)
+    const list = { search: 'buis', category: 'pompen', countText: '412 artikelen', pages: { links: [{ number: 1, href: './?zoek=buis', current: true }], nextHref: './?zoek=buis&pagina=2' } }
+    const html = stripVueMarkers(await renderToString(createSSRApp(WholesalePage, { model: { ...model, page: { ...model.page, list } } })))
+    expect(html).toMatch(/<form method="get"[^>]*>.*name="zoek"[^>]*value="buis".*name="categorie".*<option value="pompen" selected>/s)
+    expect(html).toContain('412 artikelen')
+    expect(html).toContain('data-wholesale-paged')
+    expect(html).not.toContain('data-wholesale-search')
+    expect(html).toContain('<a href="./?zoek=buis&amp;pagina=2">Volgende</a>')
+  })
 })

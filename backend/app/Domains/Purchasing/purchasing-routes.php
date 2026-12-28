@@ -6,6 +6,7 @@ use App\Domains\Purchasing\Http\ApproveProposalsController;
 use App\Domains\Purchasing\Http\CancelOrderController;
 use App\Domains\Purchasing\Http\CloseOrderController;
 use App\Domains\Purchasing\Http\DeleteOrderController;
+use App\Domains\Purchasing\Http\DeliverOrderController;
 use App\Domains\Purchasing\Http\DirectReceiptController;
 use App\Domains\Purchasing\Http\DismissProposalController;
 use App\Domains\Purchasing\Http\ExportOrdersController;
@@ -70,6 +71,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:inkoop'])
     Route::post('/orders/{order}/place', PlaceOrderController::class)->whereUuid('order')->name('purchasing.orders.place');
     Route::post('/orders/{order}/receive', ReceiveOrderController::class)->whereUuid('order')->name('purchasing.orders.receive');
     Route::post('/orders/{order}/close', CloseOrderController::class)->whereUuid('order')->name('purchasing.orders.close');
+    Route::post('/orders/{order}/delivered', DeliverOrderController::class)->whereUuid('order')->name('purchasing.orders.delivered');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('purchasing.orders.cancel');
 
     Route::get('/orders/{order}/excel', OrderExcelController::class)->whereUuid('order')->middleware('right:gegevens.inkoopprijzen')->name('purchasing.orders.excel');

@@ -42,7 +42,7 @@ final class ShopContentController
     /** PUT /api/webshop/content/home: draft of the start page (ADR 0177). */
     public function saveHome(SaveShopHomeRequest $request): JsonResponse
     {
-        $starts = $this->content->saveDraft(ShopContent::HOME, HomeBlocks::clean($request->validated()), $this->actor($request)->id, self::seen($request));
+        $starts = $this->content->saveDraft(ShopContent::HOME, HomeBlocks::clean($request->validated(), draft: true), $this->actor($request)->id, self::seen($request));
 
         return $this->saved($request, $starts, ['part' => 'startpagina']);
     }
@@ -63,7 +63,7 @@ final class ShopContentController
     public function savePage(SaveShopPageRequest $request, string $slug): JsonResponse
     {
         $slug = strtolower($slug);
-        $starts = $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->validated()), $this->actor($request)->id, self::seen($request));
+        $starts = $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->validated(), draft: true), $this->actor($request)->id, self::seen($request));
 
         return $this->saved($request, $starts, ['part' => 'pagina', 'page' => $slug]);
     }

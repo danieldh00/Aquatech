@@ -40,5 +40,6 @@ provideShop({ layout: page.layout, root: `${props.rootPrefix ?? ''}${page.root}`
     <div v-else class="product-grid">
       <ProductCard v-for="card in page.cards" :key="card.code" :product="card" />
     </div>
+    <nav v-if="page.pages" class="pager" aria-label="Pagina's"><a v-for="link in page.pages.links" :key="link.number" :href="link.href" :aria-current="link.current ? 'page' : undefined">{{ link.number }}</a><a v-if="page.pages.nextHref" :href="page.pages.nextHref">Volgende</a></nav>
   </ShopLayout>
 </template>

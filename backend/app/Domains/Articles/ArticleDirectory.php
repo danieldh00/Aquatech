@@ -160,6 +160,50 @@ final class ArticleDirectory
     }
 
     /**
+     * The articles behind old numbers (`article_aliases`), whatever the capitals.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, string> the article id by the old number in capitals
+     */
+    public function idsByOldNumber(array $codes): array
+    {
+        $ids = [];
+        foreach ($codes === [] ? [] : ArticleAlias::query()->select(['article_id', 'alias'])->whereIn(DB::raw('upper(alias)'), array_map(mb_strtoupper(...), $codes))->get() as $alias) {
+            $ids[mb_strtoupper($alias->alias)] = $alias->article_id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The article whose code or old number is the end of a shop address (`slang-16-mm-old-16` ends with `OLD.16`), also
+     * when the shop does not show it; the longest one wins, and a code of now wins from an old number.
+     *
+     * @return string|null the article id
+     */
+    public function idByAddressEnd(string $slug): ?string
+    {
+        $words = array_slice(explode('-', $slug), -40);
+        $ends = array_values(array_filter(array_map(static fn (int $from): string => implode('-', array_slice($words, $from)), array_keys($words)), static fn (string $end): bool => $end !== ''));
+        $code = "trim(both '-' from regexp_replace(lower(code), '[^a-z0-9]+', '-', 'g'))";
+        $alias = "trim(both '-' from regexp_replace(lower(alias), '[^a-z0-9]+', '-', 'g'))";
+        $candidates = [
+            Article::query()->select('id as article_id')->selectRaw('length('.$code.') as size')->whereIn(DB::raw($code), $ends)->orderByDesc('size')->orderBy('id')->toBase()->first(),
+            ArticleAlias::query()->select('article_id')->selectRaw('length('.$alias.') as size')->where('kind', 'oud')->whereIn(DB::raw($alias), $ends)->orderByDesc('size')->orderBy('id')->toBase()->first(),
+        ];
+        $found = null;
+        $longest = 0;
+        foreach ($candidates as $row) {
+            if ($row !== null && is_string($row->article_id) && is_int($row->size) && $row->size > $longest) {
+                $found = $row->article_id;
+                $longest = $row->size;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * How the shop shows the stock of the articles (Melding: TAK-0011): the own setting, or for `auto` that of the
      * article group the sub-article belongs to.
      *

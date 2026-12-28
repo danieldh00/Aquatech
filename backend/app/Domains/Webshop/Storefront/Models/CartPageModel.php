@@ -94,7 +94,11 @@ final class CartPageModel
             'scripts' => ['subItems' => false, 'productCards' => false, 'extra' => $empty ? '' : 'winkelwagen.js'],
         ];
         if ($empty) {
-            return self::finished([...$base, 'page' => ['kind' => 'cart', 'empty' => true, 'plan' => $fromPlan, 'continuePath' => $extras['continuePath']]]);
+            // Nothing could be added (Melding: TAK-0533): the empty cart says which articles.
+            $notices = self::notices($query, [], []);
+            $named = data_get($notices, 'reordered.notOrderable', []) !== [] || ($notices['leftOut'] ?? []) !== [];
+
+            return self::finished([...$base, 'page' => ['kind' => 'cart', 'empty' => true, 'plan' => $fromPlan, 'continuePath' => $extras['continuePath'], ...($named ? ['notices' => $notices] : [])]]);
         }
         $showExcl = $shop['exclVat'];
         $hint = $lines === [] ? null : self::shippingHint($priced, $shipping);
@@ -247,6 +251,8 @@ final class CartPageModel
             'quoteError' => is_string($quote) ? (self::QUOTE_ERRORS[$quote] ?? '') : '',
             'full' => ($query['vol'] ?? null) === '1' ? self::FULL : '',
             'missing' => $missing,
+            // After "Alles in winkelwagen" with an article that cannot be delivered; not in the model of an ordinary visit.
+            ...(array_key_exists('zonder', $query) ? ['leftOut' => self::codes($query['zonder'])] : []),
             // After a refused order (Melding: TAK-0420); not in the model of an ordinary visit.
             ...($short === [] ? [] : ['short' => $short]),
         ];

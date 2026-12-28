@@ -191,4 +191,19 @@ final class OrderChangeRulesTest extends TestCase
 
         $this->assertSame(['on-account', 'stock_reserve', 'read'], array_slice($log, 0, 3));
     }
+
+    public function test_a_customer_cannot_add_what_the_shop_shows_as_not_deliverable(): void
+    {
+        $this->stocked('WEG', '10', ['stock_display' => 'niet_leverbaar']);
+        $id = $this->shopOrder(100);
+        $this->byCustomer($id, [['op' => 'add', 'code' => 'WEG', 'qty' => 1]])->assertConflict()->assertJsonPath('code', 'not_enough_stock');
+
+        // An article that became undeliverable after the order can only go down.
+        DB::table('articles')->where('code', 'SPR-1')->update(['stock_display' => 'niet_leverbaar']);
+        $this->byCustomer($id, [$this->qty($id, 101)])->assertConflict()->assertJsonPath('code', 'not_enough_stock');
+        $this->byCustomer($id, [$this->qty($id, 90)])->assertOk();
+
+        // Staff still may.
+        $this->byStaff($id, [['op' => 'add', 'code' => 'WEG', 'qty' => 1]])->assertOk();
+    }
 }

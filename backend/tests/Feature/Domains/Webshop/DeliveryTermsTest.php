@@ -87,16 +87,21 @@ final class DeliveryTermsTest extends TestCase
         $own = $this->shopArticle('OWN', 1000, ['category_id' => $deep->id, 'delivery_rules' => [['method' => 'dpd', 'min_qty' => 1, 'max_qty' => 10]], 'lead_days_min' => 2, 'lead_days_max' => 4]);
         $this->shopArticle('SUB', 1000, ['group_id' => $group->id, 'category_id' => $deep->id]);
         $fromCategory = $this->shopArticle('CAT', 1000, ['category_id' => $deep->id]);
-        $this->shopArticle('NONE', 1000);
+        $late = $this->shopArticle('NONE', 1000);
 
         $supplier = new Supplier;
         $supplier->forceFill(['name' => 'Bosta'])->save();
         $link = new ArticleSupplier;
         $link->forceFill(['article_id' => $fromCategory->id, 'supplier_id' => $supplier->id, 'lead_days' => 7, 'preferred' => true])->save();
         $purchase = new PurchaseOrder;
-        $purchase->forceFill(['number' => 'IO2026-0001', 'supplier_id' => $supplier->id, 'status' => PurchaseOrder::ORDERED, 'expected_on' => '2026-12-20'])->save();
+        $purchase->forceFill(['number' => 'IO2026-0001', 'supplier_id' => $supplier->id, 'status' => PurchaseOrder::ORDERED, 'expected_on' => now()->addDays(10)->toDateString()])->save();
         $line = new PurchaseOrderLine;
         $line->forceFill(['order_id' => $purchase->id, 'article_id' => $fromCategory->id, 'code' => 'CAT', 'name' => 'Artikel CAT', 'quantity' => '5', 'received_quantity' => '0'])->save();
+        // The supplier is late: a date in the past says nothing about the delivery.
+        $overdue = new PurchaseOrder;
+        $overdue->forceFill(['number' => 'IO2026-0002', 'supplier_id' => $supplier->id, 'status' => PurchaseOrder::ORDERED, 'expected_on' => now()->subDays(3)->toDateString()])->save();
+        $overdueLine = new PurchaseOrderLine;
+        $overdueLine->forceFill(['order_id' => $overdue->id, 'article_id' => $late->id, 'code' => 'NONE', 'name' => 'Artikel NONE', 'quantity' => '5', 'received_quantity' => '0'])->save();
 
         $catalogue = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
         $delivery = function (string $code, string $field) use ($catalogue): mixed {
@@ -112,7 +117,7 @@ final class DeliveryTermsTest extends TestCase
         $this->assertSame('eigen', $delivery('SUB', 'rules.0.method'));
         $this->assertSame('pallet', $delivery('CAT', 'rules.0.method'));
         $this->assertSame(7, $delivery('CAT', 'supplier_lead_days'));
-        $this->assertSame('2026-12-20', $delivery('CAT', 'expected_on'));
+        $this->assertSame(now()->addDays(10)->toDateString(), $delivery('CAT', 'expected_on'));
         $this->assertSame([], $delivery('NONE', 'rules'));
         $this->assertNull($delivery('NONE', 'lead_days'));
         $this->assertNull($delivery('NONE', 'expected_on'));

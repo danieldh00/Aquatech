@@ -144,7 +144,10 @@ final class CheckoutFormController
         if ($update) {
             return $this->again($request, $who, $fields, '', 200);
         }
-        $refusal = app(ShopCaptcha::class)->refusal($request, 'checkout');
+        // A second click or a form sent again after a lost answer: its order exists, so the used captcha and the stock that
+        // order holds do not stand in the way (Melding: TAK-0533). OrderPlacer still refuses the key with other details.
+        $replay = self::isReplay($who, $fields);
+        $refusal = $replay ? null : app(ShopCaptcha::class)->refusal($request, 'checkout');
         if ($refusal !== null) {
             return $this->again($request, $who, $fields, $refusal['message'], $refusal['status']);
         }
@@ -156,7 +159,7 @@ final class CheckoutFormController
                 return $this->again($request, $who, $fields, self::TOTAL_CHANGED, 200);
             }
         }
-        $limit = $this->orderLimit($request, $who);
+        $limit = $replay ? null : $this->orderLimit($request, $who);
         if ($limit !== null) {
             return self::text($limit, 429);
         }
@@ -236,7 +239,7 @@ final class CheckoutFormController
             return $this->again($request, $who, $fields, 'Een bestelling als gast betaal je direct online.', 400);
         }
         $cart = CheckoutPage::cart($request, $who, $method === 'ophalen' ? null : ['country' => $country, 'postcode' => CheckoutPage::destination($placed)['postcode']]);
-        if ($cart['lines'] === [] || ! $cart['ok'] || in_array(true, array_column($cart['lines'], 'pack_problem'), true)) {
+        if ($cart['lines'] === [] || (! $cart['ok'] && ! self::isReplay($who, $fields)) || in_array(true, array_column($cart['lines'], 'pack_problem'), true)) {
             return self::backToCart($cart['lines']);
         }
         $option = null;
@@ -287,6 +290,20 @@ final class CheckoutFormController
         }
 
         return $this->placed($request, $who, $outcome['order'], $outcome['guest_token'], $outcome['replayed']);
+    }
+
+    /**
+     * Whether this buyer already has the order of this form.
+     *
+     * @param  Who  $who
+     * @param  array<string, string>  $fields
+     */
+    private static function isReplay(array $who, array $fields): bool
+    {
+        $key = $fields['orderKey'] ?? '';
+        $email = $who['user'] !== null ? (string) $who['user']->email : mb_strtolower(trim($fields['email'] ?? ''));
+
+        return preg_match(CheckoutView::ORDER_KEY, $key) === 1 && app(OrderPlacer::class)->isReplayOf($key, $who['customer']['id'] ?? null, $email);
     }
 
     /**

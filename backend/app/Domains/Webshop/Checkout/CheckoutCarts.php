@@ -41,7 +41,7 @@ final class CheckoutCarts
      */
     public function price(array $wanted, Buyer $buyer, ?string $country, ?string $postcode): array
     {
-        $priced = $this->pricer->price($wanted, $buyer);
+        $priced = $this->pricer->price($wanted, $buyer, inShop: true);
         $terms = $this->delivery->forArticles(array_values(array_unique(array_map(static fn (array $line): string => $line['article_id'], $priced['lines']))));
         $business = $priced['totals']['prices_excl'];
         $lines = [];

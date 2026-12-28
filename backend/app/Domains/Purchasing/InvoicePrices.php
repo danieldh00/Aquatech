@@ -3,7 +3,6 @@
 namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\Article;
-use App\Domains\Articles\PurchasePrices;
 use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Freight\FreightInvoices;
 use App\Domains\Stock\StockLayer;
@@ -12,15 +11,15 @@ use Illuminate\Support\Facades\DB;
 /**
  * Puts confirmed prices of a later invoice through on a received order (Melding: TAK-0021, as in the old application):
  * the price on the order line, the purchase price of the received layers (what was already issued keeps its cost) and,
- * when this is the newest receipt of the article and the supplier is no backup, the purchase price of the article (the
- * sale price follows in price mode factor). Quantities never change here; a difference is corrected with a count or a
+ * when this is the newest receipt of the article and the supplier is no backup, the purchase price of the article and the
+ * price at the supplier (`ReceivedPrices`; the sale price follows in price mode factor). Quantities never change here; a difference is corrected with a count or a
  * movement. All or nothing.
  */
 final class InvoicePrices
 {
     public function __construct(
         private readonly PurchaseOrders $orders,
-        private readonly PurchasePrices $articles,
+        private readonly ReceivedPrices $prices,
         private readonly CostLayers $layers,
         private readonly FreightInvoices $freight,
     ) {}
@@ -87,7 +86,7 @@ final class InvoicePrices
                     $newest = ($this->layers->reviseUnitCost($layerId, $entry['cents']) === true) || $newest;
                 }
                 if ($newest && ! isset($backups[$line->article_id])) {
-                    $this->articles->recordCostPrice($line->article_id, $entry['cents'], $actorId, $source);
+                    $this->prices->follow($order, $line, $actorId, $source);
                 }
             }
             if ($documentNumber !== '' && $order->supplier_reference === '') {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -247,6 +247,7 @@ const dialogOpen = ref(false)
 const editing = ref<Supplier | null>(null)
 const form = ref<SupplierForm>(emptyForm())
 const saving = useSubmit()
+const discountRules = useTemplateRef<InstanceType<typeof SupplierDiscountRules>>('discountRules')
 const localErrors = ref<Record<string, string>>({})
 /** Only an admin may choose or change the supplier code; everyone else gets the next free number (Melding: TAK-0054). */
 const canEditCode = computed(() => can('inkoop.volledig'))
@@ -272,26 +273,38 @@ const vatNote = computed(() => {
   return `VIES${when} was niet bereikbaar. Probeer het later opnieuw.`
 })
 
+/** Counts the opened forms: a late VIES answer for an earlier form is dropped (Melding: TAK-0532). */
+let formNumber = 0
+
+function resetVat(): void {
+  formNumber++
+  vatBusy.value = false
+  vatError.value = null
+  lookupNote.value = null
+}
+
 async function checkVat(): Promise<void> {
+  const current = formNumber
   vatBusy.value = true
   vatError.value = null
   lookupNote.value = null
   try {
     if (editing.value !== null && canCheckVat.value) {
-      editing.value = await checkSupplierVat(editing.value.id)
+      const { vat_status, vat_checked_at, vat_name } = await checkSupplierVat(editing.value.id)
+      if (current === formNumber) editing.value = { ...editing.value, vat_status, vat_checked_at, vat_name }
     } else {
-      await lookupVat()
+      const result = await lookupSupplierVat(form.value.text.vat_no)
+      if (current === formNumber) showLookup(result)
     }
   } catch (error) {
-    vatError.value = errorText(error)
+    if (current === formNumber) vatError.value = errorText(error)
   } finally {
-    vatBusy.value = false
+    if (current === formNumber) vatBusy.value = false
   }
 }
 
-/** Looks the typed number up and fills an empty name and address with what VIES knows; nothing is saved. */
-async function lookupVat(): Promise<void> {
-  const result = await lookupSupplierVat(form.value.text.vat_no)
+/** Fills an empty name and address with what VIES knows of the typed number; nothing is saved. */
+function showLookup(result: Awaited<ReturnType<typeof lookupSupplierVat>>): void {
   if (result.status === 'geldig') {
     if (form.value.text.name.trim() === '' && result.name !== null) form.value.text.name = result.name
     if (form.value.text.address.trim() === '' && result.address !== null) form.value.text.address = result.address
@@ -318,8 +331,7 @@ const generalError = computed(() => {
 function openNew(): void {
   editing.value = null
   codeChangeConfirmed.value = false
-  vatError.value = null
-  lookupNote.value = null
+  resetVat()
   form.value = emptyForm()
   resetErrors()
   dialogOpen.value = true
@@ -337,8 +349,7 @@ async function openEdit(summary: SupplierSummary): Promise<void> {
   }
   editing.value = result.supplier
   codeChangeConfirmed.value = false
-  vatError.value = null
-  lookupNote.value = null
+  resetVat()
   form.value = formOf(result.supplier)
   dialogOpen.value = true
 }
@@ -428,6 +439,11 @@ async function submit(): Promise<void> {
   if (current !== null && canEditCode.value && !codeChangeConfirmed.value && form.value.text.code.trim() !== '' && form.value.text.code.trim() !== (current.code ?? '')) {
     localErrors.value = { code: 'Een andere leverancierscode kan verwijzingen breken. Klik nogmaals op Opslaan om te bevestigen.' }
     codeChangeConfirmed.value = true
+    return
+  }
+  // Typed discounts below the form go along; when they are refused the dialog stays open and shows why.
+  if (discountRules.value?.dirty === true && !(await discountRules.value.save())) {
+    saving.error.value = 'De inkoopkortingen konden niet worden opgeslagen. Controleer de kortingsregels onder dit formulier.'
     return
   }
   const result: { saved: Supplier | null } = { saved: null }
@@ -920,6 +936,7 @@ async function onDelete(): Promise<void> {
     <UiEditArea v-if="editing && can('gegevens.inkoopprijzen')" right="inkoop.bewerken">
       <SupplierDiscountRules
         :key="editing.id"
+        ref="discountRules"
         :supplier-id="editing.id"
       />
     </UiEditArea>

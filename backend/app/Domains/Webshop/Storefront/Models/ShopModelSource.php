@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Cache;
  * What the shop page models read besides the visitor (Melding: TAK-0183): the published content, the main categories of
  * the catalogue for the menu, the shop version and today's date. The catalogue is built from the same feed the old
  * storefront read and kept briefly in the file cache, as the storefront kept it in memory (30 seconds): a shop page
- * never waits for the whole catalogue on every visit.
+ * never waits for the whole catalogue on every visit. It is kept in parts, and a page reads only the parts it uses
+ * (Melding: TAK-0533): with 10.000 articles the whole costs a request about 100 MB of memory.
  *
  * @phpstan-import-type Content from ShopPublicContent
  * @phpstan-import-type ProductFeed from ShopProductFeed
@@ -26,8 +27,22 @@ final class ShopModelSource
     /** @var Content|null */
     private ?array $content = null;
 
-    /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed}|null */
-    private ?array $built = null;
+    /** The part with only the main categories for the menu: all that a page without products needs. */
+    private const string PART_MENU = 'menu';
+
+    private const string PART_CATALOGUE = 'catalogue';
+
+    /** The part with the fields of all articles for the list pages, and the specification filters. */
+    private const string PART_LIST = 'list';
+
+    /** The part with the delivery methods and online payment for the product page. */
+    private const string PART_TERMS = 'terms';
+
+    /** The product page details are spread over this many parts by article code (partOf). */
+    private const int DETAIL_PARTS = 32;
+
+    /** @var array<string, array<mixed>> The parts this request read. */
+    private array $parts = [];
 
     /** The feed fields of an article that the list pages read (packagings, specification values, stock, prices). */
     private const array LIST_FIELDS = ['code', 'category_id', 'spec_category_id', 'spec_values', 'packagings', 'stock', 'price', 'business'];
@@ -57,7 +72,7 @@ final class ShopModelSource
     public function groups(): array
     {
         /** @var list<array<string, mixed>> */
-        return $this->catalogue()['groups'];
+        return $this->part(self::PART_MENU);
     }
 
     /**
@@ -68,7 +83,8 @@ final class ShopModelSource
      */
     public function catalogue(): array
     {
-        return $this->built()['catalogue'];
+        /** @var array<string, mixed> */
+        return $this->part(self::PART_CATALOGUE);
     }
 
     /**
@@ -80,84 +96,113 @@ final class ShopModelSource
      */
     public function listFeed(): array
     {
-        $built = $this->built();
-
-        return ['articles' => $built['articles'], 'specs' => $built['specs']];
+        /** @var array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>} */
+        return $this->part(self::PART_LIST);
     }
 
     /**
-     * What the product page reads from the same feed: the shown details, delivery terms and related articles per code,
-     * the delivery methods and online payment.
+     * What the product page reads from the same feed, only for the articles on that page: their list fields, the shown
+     * details, delivery terms and related articles per code, and the delivery methods and online payment.
      *
-     * @return ProductFeed
+     * @param  list<string>  $codes  The codes of the product and its sub-articles.
+     * @return array{articles: array<string, array<string, mixed>>, product: ProductFeed}
      */
-    public function productFeed(): array
+    public function productFeed(array $codes): array
     {
-        return $this->built()['product'];
+        $found = ['articles' => [], 'details' => [], 'lead' => [], 'related' => []];
+        foreach ($codes as $code) {
+            $part = $this->part(self::partOf($code));
+            foreach (array_keys($found) as $kind) {
+                if (is_array($part[$kind] ?? null) && array_key_exists($code, $part[$kind])) {
+                    $found[$kind][$code] = $part[$kind][$code];
+                }
+            }
+        }
+        $articles = $found['articles'];
+        unset($found['articles']);
+
+        /** @var array{articles: array<string, array<string, mixed>>, product: ProductFeed} */
+        return ['articles' => $articles, 'product' => [...$found, ...$this->part(self::PART_TERMS)]];
+    }
+
+    /** The part of the cache that holds the product page details of an article code. */
+    private static function partOf(string $code): string
+    {
+        return 'details-'.(crc32($code) % self::DETAIL_PARTS);
     }
 
     /**
-     * The catalogue with the list-page feed: once per request, built at most every 30 seconds (file cache).
+     * One part of the built catalogue: read once per request, built at most every 30 seconds (file cache).
      *
-     * @return array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed}
+     * @return array<mixed>
      */
-    private function built(): array
+    private function part(string $name): array
     {
-        if ($this->built !== null) {
-            return $this->built;
+        if (isset($this->parts[$name])) {
+            return $this->parts[$name];
         }
         $tree = $this->content()['tree'];
         $key = self::cacheKey($tree);
         $cache = Cache::store('file');
-        $cached = $cache->get($key);
+        $cached = $cache->get($key.':'.$name);
         if (is_array($cached)) {
-            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed} $cached */
-            return $this->built = $cached;
+            return $this->parts[$name] = $cached;
         }
-        $build = static function () use ($cache, $key, $tree): array {
+        $build = static function () use ($cache, $key, $name, $tree): array {
             // Another request may have built it while this one waited for the lock.
-            $fresh = $cache->get($key);
-            if (is_array($fresh)) {
-                /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed} $fresh */
-                return $fresh;
-            }
-            $feed = app(CatalogueFeed::class)->build();
-            $built = ['catalogue' => ShopCatalogue::build($feed, $tree), ...self::listParts($feed)];
-            $cache->put($key, $built, self::CACHE_SECONDS);
+            $fresh = $cache->get($key.':'.$name);
 
-            return $built;
+            return is_array($fresh) ? $fresh : self::store($tree, app(CatalogueFeed::class)->build())[$name] ?? [];
         };
         // Only one request rebuilds the catalogue after it expires; the others wait for it (at most a few seconds).
         $store = $cache->getStore();
         if (! $store instanceof LockProvider) {
-            return $this->built = $build();
+            return $this->parts[$name] = $build();
         }
         try {
-            /** @var array{catalogue: array<string, mixed>, articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed} $built */
+            /** @var array<mixed> $built */
             $built = $store->lock($key.':bouwen', 15)->block(5, $build);
         } catch (LockTimeoutException) {
             $built = $build();
         }
 
-        return $this->built = $built;
+        return $this->parts[$name] = $built;
     }
 
     /**
-     * The file cache key of the catalogue built for a menu tree.
+     * Builds every part from a feed and keeps them in the file cache.
+     *
+     * @param  list<array<string, mixed>>  $tree  The published menu tree.
+     * @param  array<string, mixed>  $feed  The catalogue feed.
+     * @return array<string, array<mixed>> The parts by name.
+     */
+    public static function store(array $tree, array $feed): array
+    {
+        $catalogue = ShopCatalogue::build($feed, $tree);
+        $parts = [self::PART_MENU => $catalogue['groups'], self::PART_CATALOGUE => $catalogue, ...self::listParts($feed)];
+        foreach ($parts as $name => $part) {
+            Cache::store('file')->put(self::cacheKey($tree).':'.$name, $part, self::CACHE_SECONDS);
+        }
+
+        return $parts;
+    }
+
+    /**
+     * The start of the file cache keys of the catalogue built for a menu tree (each part adds its name).
      *
      * @param  array<mixed>  $tree  The published menu tree.
      */
     public static function cacheKey(array $tree): string
     {
-        return 'shop-model-catalogue-3:'.hash('xxh128', (string) json_encode($tree));
+        return 'shop-model-catalogue-4:'.hash('xxh128', (string) json_encode($tree));
     }
 
     /**
-     * The list-page parts of a feed, as plain arrays (the feed carries objects: a JSON round trip, as the storefront
+     * The list-page and product-page parts of a feed, as plain arrays (the feed carries objects: a JSON round trip, as the storefront
      * read the feed).
      *
      * @param  array<string, mixed>  $feed  The catalogue feed.
-     * @return array{articles: array<string, array<string, mixed>>, specs: array<string, mixed>, product: ProductFeed}
+     * @return array<string, array<mixed>> The parts by name.
      */
     private static function listParts(array $feed): array
     {
@@ -174,8 +219,17 @@ final class ShopModelSource
         /** @var array<string, mixed> $plain */
         $product = ShopProductFeed::of($plain);
 
-        /** @var array<string, mixed> $specs */
-        return ['articles' => $articles, 'specs' => $specs, 'product' => $product];
+        $parts = [self::PART_LIST => ['articles' => $articles, 'specs' => $specs], self::PART_TERMS => ['shipping' => $product['shipping'], 'online' => $product['online']]];
+        for ($number = 0; $number < self::DETAIL_PARTS; $number++) {
+            $parts['details-'.$number] = [];
+        }
+        foreach (['articles' => $articles, 'details' => $product['details'], 'lead' => $product['lead'], 'related' => $product['related']] as $kind => $byCode) {
+            foreach ($byCode as $code => $value) {
+                $parts[self::partOf((string) $code)][$kind][$code] = $value;
+            }
+        }
+
+        return $parts;
     }
 
     /**

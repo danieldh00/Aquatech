@@ -649,6 +649,26 @@ final class ShopCatalogue
     }
 
     /**
+     * The present slug of an article (Melding: TAK-0533).
+     *
+     * @param  string  $articleId  The article.
+     * @param  array<string, mixed>  $catalogue  The catalogue (build).
+     * @return string|null The slug; null when the shop does not show the article.
+     */
+    public static function slugOfArticle(string $articleId, array $catalogue): ?string
+    {
+        foreach (['products', 'subItemProducts'] as $list) {
+            foreach (ShopKnowledge::listOf($catalogue[$list] ?? null) as $product) {
+                if (($product['itemId'] ?? null) === $articleId) {
+                    return self::text($product['slug'] ?? null);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Puts the products into categories and builds the tree (arrangeCategories): tree categories with their count
      * including subcategories (empty ones left out) and loose categories for what is not in the tree. Sets
      * `categorySlug` on every product and drops the temporary `categoryKey` and `treeSlug`.

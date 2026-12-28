@@ -54,6 +54,11 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .shop-notice.kleur-red { background: var(--at-notice-red); }
 .shop-notice.kleur-grey { background: var(--at-notice-grey); }
 
+/* Skip link: the first thing Tab reaches, only visible with the focus. */
+.skip-link { position: absolute; left: 12px; top: 8px; z-index: 40; padding: 10px 16px; border-radius: 8px; background: var(--at-shop-navy); color: var(--at-white); font-weight: 600; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+.shop-main:focus { outline: none; }
+
 /* Kopbalk: logo, zoeken, account en winkelwagen, daaronder de productgroepen. */
 .shop-head { background: var(--at-white); position: relative; z-index: 10; }
 .shop-bar { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -98,7 +103,8 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .nav-about:first-child > a:hover { background: var(--at-shop-navy); color: var(--at-white); }
 
 .nav-drop { display: none; position: absolute; left: 0; top: 100%; z-index: 20; min-width: 280px; margin: 0; padding: 8px 0; list-style: none; background: var(--at-white); border: 1px solid var(--at-line); border-top: 3px solid var(--at-shop-teal); border-radius: 0 0 8px 8px; box-shadow: 0 10px 24px var(--at-shadow); }
-.nav-group:hover > .nav-drop, .nav-group:focus-within > .nav-drop, .has-sub:hover > .nav-fly, .has-sub:focus-within > .nav-fly { display: block; }
+/* Without script a group opens on focus too; menu.js (.by-button) opens it by its heading and closes it with Escape. */
+.nav-group:hover:not(.dismissed) > .nav-drop, .nav-bar:not(.by-button) > .nav-group:focus-within > .nav-drop, .nav-group.open > .nav-drop, .has-sub:hover > .nav-fly, .has-sub:focus-within > .nav-fly { display: block; }
 .nav-drop li { position: relative; }
 .nav-drop a, .nav-drop .nav-heading { display: block; padding: 8px 18px; text-decoration: none; font-size: 0.92rem; }
 .nav-drop .nav-heading { color: var(--at-shop-navy); cursor: default; }
@@ -492,6 +498,7 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .wholesale-notice p, .wholesale-notice ul { margin: 4px 0; }
 .wholesale-toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .wholesale-toolbar .form-field { flex: 1; min-width: 200px; }
+.wholesale-toolbar .button { align-self: flex-end; }
 .wholesale-table input[type="number"] { width: 90px; font: inherit; padding: 8px; border: 1px solid var(--at-line); border-radius: 6px; }
 .wholesale-table .tier { display: block; color: var(--at-shop-green-dark); }
 .wholesale-bar { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 12px; padding: 12px 14px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 8px; box-shadow: 0 -4px 12px var(--at-shadow); }
@@ -658,6 +665,8 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
   .cart-table, .cart-table tbody, .cart-table tfoot { display: block; }
   .cart-table thead { display: none; }
   .cart-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px; margin-bottom: 10px; background: var(--at-white); border: 1px solid var(--at-line); border-radius: 10px; }
+  /* The wholesale list hides the rows that do not match (groothandel.js). */
+  .cart-table tbody tr[hidden] { display: none; }
   .cart-table tbody td { padding: 0; border: 0; }
   .cart-table tbody td:first-child { grid-column: 1 / -1; }
   .cart-table tbody td[data-label]::before { content: attr(data-label) ": "; color: var(--at-muted); font-size: 0.85rem; }

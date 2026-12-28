@@ -27,3 +27,6 @@ export function backupText(backup: OrderLine['backup'], withLineTotal = true): s
   if (withLineTotal && backup.extra_cents !== null) text += ` (${formatCents(backup.extra_cents)} op deze regel)`
   return `${text}.`
 }
+
+/** What a button of an order does after a second click. */
+export type OrderAction = 'delete' | 'cancel' | 'close' | 'delivered'

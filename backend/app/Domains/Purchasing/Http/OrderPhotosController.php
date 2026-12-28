@@ -70,8 +70,7 @@ final class OrderPhotosController
         if (! str_starts_with((string) $request->route()?->getName(), 'orderpick.')) {
             return;
         }
-        $atWarehouse = $order->web_order_id === null || $order->delivery_kind === PurchaseOrder::TO_WAREHOUSE;
-        if (! $atWarehouse || ! in_array($order->status, [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED, PurchaseOrder::RECEIVED], true)) {
+        if (! $order->toWarehouse() || ! in_array($order->status, [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED, PurchaseOrder::RECEIVED], true)) {
             throw new PurchasingConflict('not_receivable', PurchasingText::get('only_ordered_receive'));
         }
     }

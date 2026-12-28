@@ -179,4 +179,12 @@ final class ShopCartNativePageTest extends TestCase
 
         $this->assertSame(['pct' => '20', 'label' => 'actiekorting'], data_get(self::drawn()['model'], 'page.rows.0.discount'));
     }
+
+    public function test_an_empty_cart_still_names_what_could_not_be_added(): void
+    {
+        $this->visit('/winkelwagen/?zonder=WEG-1')->assertOk();
+        $model = self::drawn()['model'];
+        $this->assertTrue(data_get($model, 'page.empty'));
+        $this->assertSame(['WEG-1'], data_get($model, 'page.notices.leftOut'));
+    }
 }
