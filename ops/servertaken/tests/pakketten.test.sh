@@ -9,6 +9,7 @@ cat >"$T/bin/composer" <<'F'
 #!/usr/bin/env bash
 echo "composer $*" >>"$CALLS"
 if [ "$1" = audit ]; then cat audit.json; exit 1; fi
+if [ -f joint-fails ] && [ $# -gt 9 ]; then exit 2; fi
 cp after.json audit.json
 F
 sed 's/composer/npm/; s/\[ "$1" = audit \]/[ "$2" != fix ]/' "$T/bin/composer" >"$T/bin/npm"
@@ -39,4 +40,32 @@ for broken in '' '{"error":{"code":"ENOTFOUND"}}' 'Service Unavailable'; do
   set_up "$broken" "$broken" "$broken" "$broken"; run
   [ "$CODE" = 1 ] && [ "$(grep -c 'controle zelf is mislukt' <<<"$OUT")" = 2 ] || fail "a failed audit ('$broken') must be red: $OUT"
 done
+
+# One package without a safe version makes the joint update fail; the other one is still updated.
+BOTH='{"advisories":{"acme/mail":[{"advisoryId":"x"}],"acme/stuck":[{"advisoryId":"y"}]}}'
+STUCK='{"advisories":{"acme/stuck":[{"advisoryId":"y"}]}}'
+touch "$T/api/joint-fails"
+set_up "$BOTH" "$STUCK" "$CLEAN_N" "$CLEAN_N"; run
+rm "$T/api/joint-fails"
+grep -q '^composer update acme/mail --with' "$CALLS" || fail "after a failed joint update each package is tried on its own"
+[ "$CODE" = 1 ] && grep -q 'Nog zonder passende update: acme/stuck\.' <<<"$OUT" || fail "only the package without an update is left: $OUT"
+
+# --nieuw: only an advisory that the change adds is red. Here the audit answer is the lock file itself.
+sed -i 's/cat audit.json/cat composer.lock/' "$T/bin/composer"; sed -i 's/cat audit.json/cat package-lock.json/' "$T/bin/npm"
+git -C "$T" init -q; echo '{}' | tee "$T/api/composer.json" >"$T/web/package.json"
+npm_with() { printf '{"vulnerabilities":{"slug":{"via":["other",%s]}}}' "$1"; }
+OLD_N='{"name":"slug","severity":"high","url":"u1"}'; LOW_N='{"name":"tiny","severity":"low","url":"u2"}'; NEW_N='{"name":"slug","severity":"moderate","url":"u3"}'
+echo "$BOTH" >"$T/api/composer.lock"; npm_with "$OLD_N" >"$T/web/package-lock.json"
+git -C "$T" add api web; git -C "$T" -c user.name=t -c user.email=t@example.test -c commit.gpgsign=false commit -qm base
+new() { CODE=0; OUT="$(cd "$T/$1" && bash "$SCRIPT" --nieuw HEAD . 2>&1)" || CODE=$?; }
+echo "$STUCK" >"$T/api/composer.lock"; new api
+[ "$CODE" = 0 ] || fail "an update that solves one of two advisories must be green: $OUT"
+npm_with "$OLD_N,$LOW_N" >"$T/web/package-lock.json"; new web
+[ "$CODE" = 0 ] || fail "an old or a low advisory must be green: $OUT"
+echo '{"advisories":{"acme/new":[{"advisoryId":"z"}]}}' >"$T/api/composer.lock"; new api
+[ "$CODE" = 1 ] && grep -q 'acme/new z' <<<"$OUT" || fail "a new advisory must be red: $OUT"
+npm_with "$OLD_N,$NEW_N" >"$T/web/package-lock.json"; new web
+[ "$CODE" = 1 ] && grep -q 'slug u3' <<<"$OUT" || fail "a new npm advisory must be red: $OUT"
+echo 'Service Unavailable' >"$T/api/composer.lock"; new api
+[ "$CODE" = 1 ] || fail "a failed audit must be red: $OUT"
 echo "pakketten: ok"

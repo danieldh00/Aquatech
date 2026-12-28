@@ -66,7 +66,7 @@ jobs:
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
           deel claude .claude/hooks '^\.claude/'
-          deel ops ops '^ops/'
+          deel ops ops '^(ops/|\.github/scripts/)'
           deel deploy deploy/apps01/tests '^(deploy/|ops/servertaken/)'
           deel workflows .github/workflows '^\.github/(workflows|scripts)/'
           deel release scripts/release '^(scripts/release/|changes/|VERSION$|CHANGELOG\.md$|backend/resources/releases/|backend/app/Domains/Team/Rights\.php$)'

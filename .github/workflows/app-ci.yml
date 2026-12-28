@@ -105,12 +105,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Afhankelijkheden
         run: composer install --no-interaction --no-progress --prefer-dist
-      # Known security advisories in the locked packages fail the build, but only when this change touches the lock file: a new
-      # advisory must not block unrelated work. pakketten.yml looks every day and opens the update PR (Melding: TAK-0547).
+      # A security advisory that this change adds to the locked packages fails the build. One that was there already does not:
+      # it must not block unrelated work, nor an update that solves another advisory. pakketten.yml looks every day and opens the update PR (Melding: TAK-0547).
       - name: Composer audit (alleen bij een gewijzigde composer.lock)
         run: |
           if git diff --quiet HEAD^1 HEAD -- composer.lock; then echo "composer.lock is niet gewijzigd."; exit 0; fi
-          composer audit --locked --no-interaction --abandoned=report
+          ../.github/scripts/pakketten.sh --nieuw HEAD^1 .
       - name: Pint (codestijl)
         run: vendor/bin/pint --test --parallel
       - name: PHPStan / Larastan
@@ -142,7 +142,7 @@ jobs:
       - name: npm audit (alleen bij een gewijzigde package-lock.json)
         run: |
           if git diff --quiet HEAD^1 HEAD -- package-lock.json; then echo "package-lock.json is niet gewijzigd."; exit 0; fi
-          npm audit --audit-level=moderate
+          ../.github/scripts/pakketten.sh --nieuw HEAD^1 .
       - name: ESLint
         run: npm run lint
       - name: vue-tsc (strict)
