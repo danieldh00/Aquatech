@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.114.3
+
+Excel import and export (Melding: TAK-0522): `XlsxReader` reads numbers in 15 significant digits and texts up to 32,767 characters; count import checks headings and
+moved stock; price list up to 5000 rows and ambiguous text prices refused; cost price history and planned prices follow an import; `has_errors` and `useImportFile`.
+Articles and prices (Melding: TAK-0525): optimistic checks (409 `changed`) on the article, the price settings and the price groups; `keep-typed.ts` keeps typed fields;
+weight, options and specifications are no longer emptied; EAN of 12 and 13 digits match; article codes match without capitals; supplier filter finds groups;
+margin on the Kostprijs; freight units keep their key (migration 0670 repairs the rules for containers).
+
+## 1.114.2
+
+Stock count (ADR 0180, Melding: TAK-0520): difference = counted + goods off the shelf but not booked (registered material of work orders without a final nacalculatie,
+orders in picking) - expected. Stored per line in `stock_count_lines.off_shelf` (migration 0669), shown in the count screen, statement PDF and report.
+
+## 1.114.1
+
+`nesbot/carbon` 3.15.2 -> 3.17.0 (GHSA-5cvh-686p-h46c, GHSA-3hfg-7jjg-93f8), lock file only, so `composer audit --locked` passes again.
+
+## 1.114.0
+
+New AI models with prices (also a higher price for long prompts), new defaults for organisations without an own choice, rewritten prompt and
+schema of plan recognition (scale may be empty, ratio 1:N is passed on), effort set on every AI call, answers that do not follow the schema are
+refused with a readable message, more room for long answers. "Sleutel testen" now tests the chosen model instead of always the default.
+Instruction files for Claude (CLAUDE.md, AGENTS.md, skills, agents, working method) rewritten: outdated and double rules removed.
+Melding: TAK-0497.
+
+## 1.113.1
+
+Removed from Beheer: Zakelijke kortingen (screen, `/api/webshop/category-discounts` and the category discount in `ShopPricer`), Overname oude app
+(screen and `/api/admin/overname`) and the second entry Plannen; the old addresses redirect. The table `shop_category_discounts` stays and is read by nothing.
+The 13 part switches of the mobile app are gone from `ModuleRegistry`: screens, API and push kinds follow the module they are about.
+The Beheer menu has entries with tabs (`beheer-menu.ts`, `BeheerLayout.vue`), and `BeheerLayout` guards unsaved input of the forms in it.
+Melding: TAK-0469, TAK-0470, TAK-0471.
+
+## 1.113.0
+
+The work order screen opens as a summary: `WorkOrderNextStep` (rules in `next-step.ts`), read cards for customer and planning with their own
+edit mode, and all other parts as closed lines in three groups. New shared components `UiFoldGroup` and `UiFoldCard`; a closed part stays mounted and shows unsaved input or an error.
+Melding: TAK-0472.
+
+## 1.112.4
+
+Shop: the price fields of the category filter stay inside their form. `CatalogueFeed` also carries brand and texts for search engines of a main product;
+`ProductPageModel` uses them for title, description and JSON-LD `brand`, `ShopSeoFiles` writes `g:brand`. The article screen shows SEO suggestions
+by fixed rules (`article-seo.ts`) and the AI proposal covers title, brand and product text; a brand that is not in the facts is dropped. Place pages
+(ADR 0178): page kinds `plaats` and `sjabloon`, `PlacePages`, `/beregening/` and `/beregening/<place>/`, bulk add and bulk publish, noindex without 80 own words.
+Melding: TAK-0461, TAK-0462, TAK-0463, TAK-0464.
+
 ## 1.112.3
 
 The autosave of the live page editor looks at the open conflict question when it saves, not when the change is made. The browser hides that dialog

@@ -13,6 +13,77 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.114.3',
+      date: '2026-12-28',
+      title: 'Excel-import, artikelprijzen en vracht betrouwbaarder',
+      items: [
+        { text: 'Een Excel-bestand dat je in Excel hebt opgeslagen, wordt weer goed ingelezen. Prijzen worden niet meer geweigerd en lange teksten niet meer afgekapt.', for: ['artikelen.inzien', 'beheer'] },
+        { text: 'Wijzigt iemand anders of een ontvangst een prijs terwijl jij het artikel open hebt? Dan zie je de nieuwe prijs, blijft staan wat je typte, en wordt er niets ongemerkt teruggezet. Dit werkt ook zo bij Prijsfactor en Prijsafspraken.', for: ['artikelen.inzien', 'beheer'] },
+        { text: 'Het gewicht uit Verzendgegevens blijft staan als je daarna het artikel opslaat.', for: ['artikelen.inzien', 'beheer'] },
+        { text: 'Prijzen na te kijken werkt ook met meer dan 1.000 voorstellen.', for: ['artikelen.inzien', 'beheer'] },
+        { text: 'De tellijst uit Excel waarschuwt als er na het maken van de lijst voorraad is geboekt.', for: ['voorraad.inzien', 'beheer'] },
+        { text: 'Vrachtregels voor containers werken weer nadat je bij Vracht de instellingen hebt opgeslagen.', for: ['voorraad.inzien', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.114.2',
+      date: '2026-12-28',
+      title: 'Telling boekt materiaal van werkorders en orders niet meer dubbel af',
+      items: [
+        { text: 'Een telling houdt nu rekening met materiaal dat al bij een werkorder of order ligt maar nog niet is afgeboekt. In de telling zie je per artikel in de kolom "Uit schap" hoeveel dat is en bij welke werkorder of order.', for: ['voorraad.inzien', 'beheer'] },
+        { text: 'Registreer het materiaal van lopende werkorders voordat je de telling afsluit. Wat je pas daarna registreert, telt niet meer mee.', for: ['voorraad.inzien', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.114.1',
+      date: '2026-12-28',
+      title: 'Beveiligingsupdate van een onderdeel',
+      items: [],
+    },
+    {
+      version: '1.114.0',
+      date: '2026-12-28',
+      title: 'Nieuwste AI-modellen en betere planherkenning',
+      items: [
+        { text: 'Bij Beheer > Koppelingen > AI-sleutel kun je de nieuwste AI-modellen kiezen. Heb je zelf geen model gekozen, dan gebruikt de app voortaan het nieuwste standaardmodel. Een eigen keuze blijft staan.', for: ['beheer'] },
+        { text: 'Automatisch herkennen in de planner werkt met een nieuwe opdracht aan de AI: vlakken in vlakken, legenda\'s en maten worden beter uitgelegd. Staat er geen maat op de tekening, dan verzint de AI er geen en vraagt de planner erom.', for: ['plannen.bewerken'] },
+      ],
+    },
+    {
+      version: '1.113.1',
+      date: '2026-12-28',
+      title: 'Korter menu in Beheer en minder schakelaars',
+      items: [
+        { text: 'Beheer heeft minder menupunten. Kleuren, Documentopmaak en Mail-opmaak staan als tabbladen onder Huisstijl. Betalen en Mollie staan samen bij Koppelingen, onder Betalen (Mollie). Oude links en "Zoek instelling…" werken nog.', for: ['instellingen.inzien'] },
+        { text: 'Logboek en Auditlog staan samen onder Systeem, bij Logboeken.', for: ['systeem.inzien'] },
+        { text: 'Zakelijke kortingen is weg uit Beheer. Prijsafspraken bepaalt al langer de prijs van zakelijke klanten; er verandert geen prijs.', for: ['instellingen.inzien'] },
+        { text: 'Plannen staat alleen nog bij Installatie. Je ziet daar dezelfde plannen van iedereen.', for: ['plannen.alle'] },
+        { text: 'De mobiele app heeft nog drie schakelaars: Mobiele app, Pushmeldingen op de telefoon en Klantnotities. Een onderdeel staat aan als de module zelf aan staat. Wil je iets voor iemand verbergen, haal dan het recht uit de rol.', for: ['instellingen.inzien'] },
+        { text: 'Verlaat je Instellingen, Kleuren, Documentopmaak, Mail-opmaak, Betalen, Mollie, Microsoft 365 of AI-sleutel met wijzigingen die nog niet zijn opgeslagen, dan vraagt de app eerst of dat klopt.', for: ['instellingen.inzien'] },
+      ],
+    },
+    {
+      version: '1.113.0',
+      date: '2026-12-28',
+      title: 'Rustiger scherm voor een werkorder',
+      items: [
+        { text: 'Een werkorder opent nu met een samenvatting: bovenaan de volgende stap met één knop, daaronder klant en planning. De rest staat eronder als regels met een korte samenvatting; klik op een regel om hem te openen.', for: ['werkorders.inzien'] },
+        { text: 'Klant en planning wijzig je met "Bewerken". Heb je iets getypt, dan staat Opslaan onderaan in beeld en zie je op een dichte regel "Niet opgeslagen".', for: ['werkorders.bewerken'] },
+      ],
+    },
+    {
+      version: '1.112.4',
+      date: '2026-12-28',
+      title: 'Beter vindbaar in Google en plaatspagina\'s',
+      items: [
+        { text: 'Plaatspagina\'s: maak bij Beheer > Webshop-inhoud > Plaatsen in één keer een pagina voor elke plaats, met één sjabloon. Een plaats komt pas in Google met genoeg eigen tekst; de lijst laat zien wat er mist.', for: ['webshop.inzien'] },
+        { text: 'Elk artikel en elke artikelgroep laat zien wat er beter kan voor zoekmachines, met een voorbeeld van het zoekresultaat. "Voorstel van AI" doet nu ook een voorstel voor de titel, het merk en een ontbrekende productomschrijving; jij kiest wat je overneemt.', for: ['artikelen.inzien'] },
+        { text: 'De titel, omschrijving en het merk voor zoekmachines die je bij een artikel invult, staan nu echt op de artikelpagina. Het merk staat ook in de productfeed.', for: ['artikelen.inzien'] },
+        { text: 'Webshop: de prijsvelden in het filter van een categorie vallen niet meer buiten het kader.' },
+        { text: 'Webshop: de tekst op de knop in het blok "Knop met tekst" is weer leesbaar.' },
+      ],
+    },
+    {
       version: '1.112.3',
       date: '2026-12-24',
       title: 'Pagina bewerken slaat na een gesloten vraag altijd zelf op',
