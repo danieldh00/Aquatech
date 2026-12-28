@@ -261,7 +261,7 @@ export async function makeOrderInvoice(id: string, client: ApiClient = api): Pro
 }
 
 /** What goes back to the customer after dropping the rest of an order: online, and what staff pay back themselves. */
-const droppedSchema = z.object({ refund_cents: sensitiveNumber(), by_hand_cents: sensitiveNumber() })
+const droppedSchema = z.object({ refund_cents: sensitiveNumber(), by_hand_cents: sensitiveNumber(), already_cents: sensitiveNumber() })
 export type DroppedRest = z.infer<typeof droppedSchema>
 
 /** Drops what a partly shipped order still has open; the order ends with what was delivered. */

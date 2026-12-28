@@ -47,7 +47,8 @@ shipping and returns were explained on several pages.
 ## Consequences
 - After this change every customer pays up front until an administrator ticks the box. Existing orders keep their payment method.
 - Without online payment and without the permission a customer cannot order in the shop.
-- An order with a registered bank payment cannot be cancelled in the app, like any paid order; paying the money back by bank is not
+- A paid order can be cancelled once its whole payment was paid back through Mollie (Melding: TAK-0529, ADR 0058).
+- An order with a registered bank payment cannot be cancelled in the app; paying the money back by bank is not
   recorded here.
 - An order moved to a work order is billed by the work order, also when it was to be paid up front (unchanged).
 

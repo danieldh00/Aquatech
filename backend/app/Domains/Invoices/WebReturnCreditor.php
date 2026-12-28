@@ -118,7 +118,7 @@ final class WebReturnCreditor
      */
     public function creditDropped(WebOrder $order, array $dropped): ?int
     {
-        $originals = Invoice::query()->select(['id', 'web_order_change_id', 'status'])->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)
+        $originals = Invoice::query()->select(['id', 'web_order_change_id', 'status', 'total_cents'])->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)
             ->whereNull('web_order_shipment_id')->orderByDesc('created_at')->orderByDesc('id')->lockForUpdate()->get();
         if ($originals->isEmpty()) {
             return null;
@@ -136,9 +136,12 @@ final class WebReturnCreditor
         $paid = 0;
         $finalize = $this->settings->get()['web_orders_finalize'];
         foreach ($this->creditPieces($originals->all(), $wanted, false, [], 'het vervallen deel van bestelling '.$order->number) as $credit) {
+            $original = $originals->firstWhere('id', $credit->credit_of_id);
+            // The office may have given part back by hand: never more than what is left of the invoice.
+            $left = $original === null ? 0 : OpenAmount::of($original);
             $this->finish($credit, $finalize);
-            if ($originals->firstWhere('id', $credit->credit_of_id)?->status === Invoice::PAID) {
-                $paid -= $credit->total_cents;
+            if ($original?->status === Invoice::PAID) {
+                $paid += min(-$credit->total_cents, $left);
             }
         }
 

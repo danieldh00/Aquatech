@@ -63,7 +63,7 @@ final class OpenTasks
                 ->orWhere(fn (Builder $failed): Builder => $failed->where('status', 'mislukt')->where('created_at', '>', now()->subDays(self::REFUND_FAILED_DAYS))
                     ->whereNotExists(fn (Builder $again): Builder => $again->selectRaw('1')->from('web_order_refunds as later')->where('later.tenant_id', $this->tenancy->id())
                         ->whereColumn('later.web_order_id', 'web_order_refunds.web_order_id')->whereColumn('later.created_at', '>', 'web_order_refunds.created_at')->where('later.status', '!=', 'mislukt'))));
-            $tasks[] = $this->task('terugbetaling-mislukt', 'Terugbetalingen die niet zijn gelukt', $query, '/bestellingen', ['web_order_id', 'status', 'error', 'created_at'],
+            $tasks[] = $this->task('terugbetaling-mislukt', 'Terugbetalingen die niet zijn gelukt', $query, '/bestellingen', ['web_order_id', 'status', 'created_at'],
                 function (object $row): array {
                     $number = $this->base('web_orders')->where('id', Cells::text($row, 'web_order_id'))->value('number');
 

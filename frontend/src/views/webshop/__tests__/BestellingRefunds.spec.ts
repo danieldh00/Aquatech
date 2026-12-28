@@ -115,13 +115,13 @@ describe('Bestelling: refunds, the rest and invoices', () => {
 
   it('drops the rest of a partly shipped order after asking', async () => {
     routes[`GET /api/orderpick/orders/${ORDER_ID}`] = [200, { order: pickOrder }]
-    routes[`POST ${base}/drop-rest`] = [200, { order, refund_cents: 4840, by_hand_cents: 0 }]
+    routes[`POST ${base}/drop-rest`] = [200, { order, refund_cents: 4840, by_hand_cents: 0, already_cents: 500 }]
     const wrapper = await open()
     await press(wrapper, 'Rest laten vervallen')
     expect(wrapper.get('dialog[open]').text()).toContain('4 st Sproeier')
     await press(wrapper, 'Rest laten vervallen', true)
     expect(requests.some((request) => request.key === `POST ${base}/drop-rest`)).toBe(true)
-    expect(wrapper.text()).toMatch(/De rest van de bestelling is vervallen. €\s48,40 gaat terug naar de klant./)
+    expect(wrapper.text()).toMatch(/De rest van de bestelling is vervallen. €\s48,40 gaat terug naar de klant. €\s5,00 was al eerder terugbetaald/)
   })
 
   it('does not offer dropping the rest of a paid order to who may not pay back', async () => {

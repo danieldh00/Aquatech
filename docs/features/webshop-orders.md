@@ -17,3 +17,5 @@ Order totals (`ManualOrders::totals`, used by `OrderPlacer`, manual orders and `
 - An order with a shipment, also a partial one, cannot be cancelled: enter a return instead.
 - An order that the deposit of its quote paid completely can be cancelled without a refund, also after lines were added (Melding: TAK-0449). The unpaid invoice of the addition is credited with it (the credit note is not mailed by itself). When that invoice is paid, the answer is 409 `addition_paid` with its number: credit it and pay it back first. The screen shows *Annuleren* by `prepayment.covered` of the order, the same check as the API.
 - The confirmation mail and PDF show the VAT per rate, the same split as the invoice.
+- A paid order whose whole payment was paid back can be cancelled, leaves the pick list and is credited for what was not credited yet. While the refund is still on its way at Mollie the screen says so and cancelling waits (Melding: TAK-0529).
+- An order on account that is shipped in parts shows when a delivery has no invoice, with the button "Factuur maken" (`missing_deliveries` in `GET/POST /api/webshop/orders/{order}/invoice`).

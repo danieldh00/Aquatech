@@ -34,6 +34,7 @@ function resultText(result: DroppedRest): string {
   const parts = ['De rest van de bestelling is vervallen.']
   if (result.refund_cents > 0) parts.push(`${formatCents(result.refund_cents)} gaat terug naar de klant.`)
   if (result.by_hand_cents > 0) parts.push(`Betaal zelf nog ${formatCents(result.by_hand_cents)} terug: dat is niet online betaald.`)
+  if (result.already_cents > 0) parts.push(`${formatCents(result.already_cents)} was al eerder terugbetaald en is eraf gehaald.`)
   return parts.join(' ')
 }
 

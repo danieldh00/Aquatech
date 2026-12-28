@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Articles\Article;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceLifecycle;
+use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\LatePayments;
@@ -14,6 +15,7 @@ use App\Domains\Webshop\Refunds\RefundGateway;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\WebshopOn;
@@ -212,6 +214,66 @@ final class PaidBackOrdersTest extends TestCase
         $this->assertSame([-3630], $this->creditTotals($order));
         $this->assertSame(3630, WebOrderRefund::query()->where('web_order_id', $order)->sole()->amount_cents);
         $this->assertArrayNotHasKey('terugbetaald-crediteren', $this->tasks());
+    }
+
+    public function test_money_that_went_back_before_does_not_go_back_again_when_the_rest_is_dropped(): void
+    {
+        $order = $this->paidOrder();
+        $this->pick($order, 2);
+        $this->postJson('/api/webshop/orders/'.$order.'/refunds', ['amount_cents' => 3000])->assertCreated();
+
+        $this->postJson('/api/webshop/orders/'.$order.'/drop-rest')->assertOk()
+            ->assertJsonPath('refund_cents', 630)->assertJsonPath('by_hand_cents', 0)->assertJsonPath('already_cents', 3000);
+        $this->assertSame([-3630], $this->creditTotals($order));
+        $this->assertSame(3630, (int) WebOrderRefund::query()->where('web_order_id', $order)->sum('amount_cents'));
+    }
+
+    public function test_dropping_the_rest_pays_back_no_more_than_the_office_left_on_the_invoice(): void
+    {
+        $order = $this->paidOrder();
+        $this->pick($order, 2);
+        // The office credited 40,00 excl. VAT as goodwill, on a line of its own; 12,10 of the invoice is left.
+        $lifecycle = app(InvoiceLifecycle::class);
+        $original = Invoice::query()->where('web_order_id', $order)->sole();
+        $credit = $lifecycle->finalize($lifecycle->credit($original, null), null);
+        DB::table('invoice_lines')->where('invoice_id', $credit->id)->update(['code' => null, 'description' => 'Coulance']);
+        DB::table('invoices')->where('id', $credit->id)->update(['total_cents' => -4840]);
+        DB::table('invoices')->where('id', $original->id)->update(['credited_at' => null]);
+
+        $this->postJson('/api/webshop/orders/'.$order.'/drop-rest')->assertOk()->assertJsonPath('refund_cents', 1210);
+    }
+
+    public function test_an_unpaid_addition_is_not_paid_back_when_the_rest_is_dropped(): void
+    {
+        $order = $this->paidOrder();
+        // Without invoices the amount comes from the order itself.
+        Invoice::query()->where('web_order_id', $order)->delete();
+        $settings = app(InvoiceSettings::class);
+        $settings->save([...$settings->get(), 'web_orders' => false]);
+        $this->stocked('SPR-2', '10');
+        $this->travel(1)->minutes();
+        $this->postJson('/api/webshop/orders/'.$order.'/changes', ['changes' => [['op' => 'add', 'code' => 'SPR-2', 'qty' => 3]]])->assertOk();
+        $this->pick($order, 2);
+
+        $this->postJson('/api/webshop/orders/'.$order.'/drop-rest')->assertOk()->assertJsonPath('order.total_incl_cents', 2420)->assertJsonPath('refund_cents', 3630);
+    }
+
+    public function test_the_rest_of_an_order_paid_by_bank_is_paid_back_by_hand(): void
+    {
+        $order = $this->paidOrder();
+        WebOrderPayment::query()->where('web_order_id', $order)->delete();
+        $this->pick($order, 2);
+
+        $this->postJson('/api/webshop/orders/'.$order.'/drop-rest')->assertOk()->assertJsonPath('refund_cents', 0)->assertJsonPath('by_hand_cents', 3630);
+    }
+
+    public function test_the_rest_of_an_order_of_another_organisation_cannot_be_dropped(): void
+    {
+        $order = $this->paidOrder();
+        $this->pick($order, 2);
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $this->postJson('/api/webshop/orders/'.$order.'/drop-rest')->assertNotFound();
     }
 
     public function test_dropping_the_rest_of_a_paid_order_needs_the_right_to_refund(): void

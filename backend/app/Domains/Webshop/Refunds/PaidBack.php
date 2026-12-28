@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Refunds;
 
+use App\Domains\Invoices\Invoice;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -57,7 +59,7 @@ final class PaidBack
     public static function state(string $orderId): ?string
     {
         foreach (['terugbetaald' => false, 'onderweg' => true] as $state => $onTheirWay) {
-            if (DB::table('web_orders')->where('id', $orderId)->whereRaw(self::sql($onTheirWay))->exists()) {
+            if (DB::table('web_orders')->where('tenant_id', app(Tenancy::class)->id())->where('id', $orderId)->whereRaw(self::sql($onTheirWay))->exists()) {
                 return $state;
             }
         }
@@ -84,9 +86,23 @@ final class PaidBack
     /** What is refunded without a return and not on a final credit note yet, in cents. */
     public static function uncreditedCents(string $orderId): int
     {
-        $cents = DB::table('web_orders')->where('id', $orderId)->selectRaw(self::UNCREDITED.' as cents')->value('cents');
+        $cents = DB::table('web_orders')->where('tenant_id', app(Tenancy::class)->id())->where('id', $orderId)->selectRaw(self::UNCREDITED.' as cents')->value('cents');
 
         return is_numeric($cents) ? max(0, (int) $cents) : 0;
+    }
+
+    /**
+     * What went back or is on its way without a return, above what is credited for it, in cents. Unlike uncreditedCents it
+     * also counts refunds on their way, credit notes that are still a draft and an order without an invoice: the question
+     * here is what the customer already gets.
+     */
+    public static function aheadOfCredit(string $orderId): int
+    {
+        $refunded = WebOrderRefund::query()->where('web_order_id', $orderId)->whereIn('status', WebOrderRefund::HOLDING)
+            ->whereNull('web_return_id')->whereNull('uncounted_reason')->sum('amount_cents');
+        $credited = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::CREDIT)->whereNull('web_return_id')->sum('total_cents');
+
+        return max(0, (int) $refunded + (int) $credited);
     }
 
     private const string UNCREDITED = "(case when exists (select 1 from invoices i where i.tenant_id = web_orders.tenant_id and i.web_order_id = web_orders.id and i.kind = 'factuur' and i.status <> 'concept') then"

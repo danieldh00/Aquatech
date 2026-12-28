@@ -6,6 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\WebReturnCreditor;
 use App\Domains\Orderpick\OrderShipped;
 use App\Domains\Orderpick\Shipments;
+use App\Domains\Webshop\Refunds\PaidBack;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ final class OrderRemainder
     ) {}
 
     /**
-     * @return array{refund_cents: int, by_hand_cents: int} what goes back online, and what staff have to pay back themselves
+     * @return array{refund_cents: int, by_hand_cents: int, already_cents: int} what goes back online, what staff have to pay back themselves, and what went back before
      *
      * @throws OrderRefused
      */
@@ -69,6 +70,8 @@ final class OrderRemainder
                 throw new OrderRefused(409, 'no_remainder');
             }
             // The credit reads the lines as they were ordered, so it comes before they change.
+            $already = $paid ? PaidBack::aheadOfCredit($order->id) : 0;
+            $unpaid = $paid ? $this->addedAfterPayment($order, $dropped) : 0;
             $credited = $this->creditor->creditDropped($order, $dropped);
             $before = $order->total_incl_cents;
             foreach ($dropped as ['line' => $line, 'qty' => $left]) {
@@ -98,7 +101,10 @@ final class OrderRemainder
             ]);
             $this->audit->record('webshop.order_rest_dropped', $actor->id, ['order' => $order->number, 'lines' => count($dropped)]);
 
-            $back = $paid ? ($credited ?? max(0, $before - $order->total_incl_cents)) : 0;
+            $back = $paid ? ($credited ?? max(0, $before - $order->total_incl_cents - $unpaid)) : 0;
+            // Money that went back earlier for these pieces does not go back again.
+            $already = min($already, $back);
+            $back -= $already;
             $online = min($back, $this->refunds->refundable($order));
             if ($online > 0) {
                 $this->refunds->request($order, $online, null, 'Rest van de bestelling vervallen', $actor);
@@ -107,7 +113,29 @@ final class OrderRemainder
                 DB::afterCommit(static fn () => OrderShipped::dispatch($order->id));
             }
 
-            return ['refund_cents' => $online, 'by_hand_cents' => $back - $online];
+            return ['refund_cents' => $online, 'by_hand_cents' => $back - $online, 'already_cents' => $already];
         });
+    }
+
+    /**
+     * What drops out of lines that were added after the payment, in cents incl. VAT: they have an invoice of their own, so
+     * the payment never covered them.
+     *
+     * @param  non-empty-list<array{line: WebOrderLine, qty: int}>  $dropped
+     */
+    private function addedAfterPayment(WebOrder $order, array $dropped): int
+    {
+        if ($order->paid_at === null) {
+            return 0;
+        }
+        $changes = DB::table('web_order_changes')->where('tenant_id', $order->tenant_id)->where('web_order_id', $order->id)->where('created_at', '>=', $order->paid_at)->pluck('id')->all();
+        $cents = 0;
+        foreach ($dropped as ['line' => $line, 'qty' => $qty]) {
+            if (in_array($line->added_by_change_id, $changes, true)) {
+                $cents += $line->line_incl_cents - ManualOrders::amounts($line->unit_excl_cents, $line->qty - $qty, $line->vat_rate, $order->prices_excl)['line_incl_cents'];
+            }
+        }
+
+        return $cents;
     }
 }
