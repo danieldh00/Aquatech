@@ -153,10 +153,21 @@ final class WorkOrderStock
      */
     public function planned(WorkOrder $workOrder): array
     {
+        return $this->plannedOf([$workOrder])[$workOrder->id] ?? [];
+    }
+
+    /**
+     * planned() for several work orders at once, with their articles looked up in one go.
+     *
+     * @param  list<WorkOrder>  $workOrders
+     * @return array<string, array<string, int>> work order id => article id => ten-thousandths
+     */
+    public function plannedOf(array $workOrders): array
+    {
         $planned = [];
-        foreach ($this->plannedLines($workOrder) as [$material, $article]) {
+        foreach ($this->plannedLines($workOrders) as [$material, $article, $workOrderId]) {
             if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
-                $planned[$article['id']] = ($planned[$article['id']] ?? 0) + $material['quantity_hundredths'] * self::PER_HUNDREDTH;
+                $planned[$workOrderId][$article['id']] = ($planned[$workOrderId][$article['id']] ?? 0) + $material['quantity_hundredths'] * self::PER_HUNDREDTH;
             }
         }
 
@@ -233,7 +244,7 @@ final class WorkOrderStock
     public function unreserved(WorkOrder $workOrder): array
     {
         $result = ['not_in_stock' => [], 'choose_sub_item' => []];
-        foreach ($this->plannedLines($workOrder) as [$material, $article]) {
+        foreach ($this->plannedLines([$workOrder]) as [$material, $article]) {
             if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
                 continue;
             }
@@ -250,21 +261,25 @@ final class WorkOrderStock
     }
 
     /**
-     * The planned material lines with a quantity, each with its article (or null).
+     * The planned material lines with a quantity, each with its article (or null) and its work order.
      *
-     * @return list<array{0: array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int}, 1: ArticleBrief|null}>
+     * @param  list<WorkOrder>  $workOrders
+     * @return list<array{0: array{article_id: string|null, code: string, description: string, unit: string, quantity_hundredths: int}, 1: ArticleBrief|null, 2: string}>
      */
-    private function plannedLines(WorkOrder $workOrder): array
+    private function plannedLines(array $workOrders): array
     {
-        $lines = [];
-        foreach (is_array($workOrder->data['materials'] ?? null) ? $workOrder->data['materials'] : [] as $material) {
-            if (is_array($material) && ($line = WorkOrderData::material($material))['quantity_hundredths'] > 0) {
-                $lines[] = ['article_id' => $line['article_id'], 'code' => $line['code'], 'description' => $line['description'], 'unit' => $line['unit'], 'quantity_hundredths' => $line['quantity_hundredths']];
+        $lines = $owners = [];
+        foreach ($workOrders as $workOrder) {
+            foreach (is_array($workOrder->data['materials'] ?? null) ? $workOrder->data['materials'] : [] as $material) {
+                if (is_array($material) && ($line = WorkOrderData::material($material))['quantity_hundredths'] > 0) {
+                    $lines[] = ['article_id' => $line['article_id'], 'code' => $line['code'], 'description' => $line['description'], 'unit' => $line['unit'], 'quantity_hundredths' => $line['quantity_hundredths']];
+                    $owners[] = $workOrder->id;
+                }
             }
         }
         $articles = $this->lookup->of($lines);
 
-        return array_map(static fn (int $index): array => [$lines[$index], $articles[$index]], array_keys($lines));
+        return array_map(static fn (int $index): array => [$lines[$index], $articles[$index], $owners[$index]], array_keys($lines));
     }
 
     /**

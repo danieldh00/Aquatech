@@ -11,9 +11,12 @@ them off again. A closed year count cannot be done again for the same year.
 1. **Difference = counted + off the shelf - expected at the moment of counting.** The counter stays blind and counts what lies there.
 2. **Jobs are certain.** Per work order: registered material (or the plan, when the work order is Gereed and nothing was registered) minus what a
    sales order next to it delivers, plus Meerwerk, minus what it booked off already. A line counts when it was registered before the count, or later
-   with an earlier day of use. A line with the day of the count itself, registered after it, was still on the shelf.
+   with an earlier day of use. A line with the day of the count itself, registered after it, was still on the shelf, unless the work order
+   was already Gereed when the shelf was counted. Material brought back after the count was off the shelf at the count, so it still counts.
 3. **An order in picking only explains a shortage.** The server does not know how many pieces the picker has, so the ordered quantity is the most
-   that can be off the shelf, and it never makes the stock higher. After a first shipment the rest of the order is not off the shelf.
+   that can be off the shelf, and it never makes the stock higher. The first shipment after
+   "Picken starten" ends the round: the rest of the order is not off the shelf. What was shipped before "Picken starten" (an order opened again
+   for added lines) belongs to an earlier round and is left out of the quantity.
 4. **A composed product** that still has to be made counts for its parts (ADR 0174).
 5. **Stored per line** (`stock_count_lines.off_shelf`, per work order or order) when it is counted, and fixed at closing. A job that is cancelled or an order
    whose picking is cancelled between counting and closing keeps what was stored: the goods were gone when the shelf was counted.

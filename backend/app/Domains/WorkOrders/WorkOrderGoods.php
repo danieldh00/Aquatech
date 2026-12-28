@@ -20,7 +20,7 @@ final class WorkOrderGoods
 
     /**
      * The given articles on every work order that still holds them (it reserves them until the nacalculatie is final), or
-     * that booked them off after `$since`.
+     * that booked them off, or registered them (also as returned), after `$since`. What was returned in full is no longer reserved.
      *
      * @param  list<string>  $articleIds
      * @return list<JobGoods>
@@ -33,7 +33,9 @@ final class WorkOrderGoods
         $workOrders = array_values(WorkOrder::live()->select(['id', 'number', 'status', 'data', 'completed_at', 'web_order_id', 'quote_id'])
             ->where(static fn (Builder $query): Builder => $query
                 ->whereIn('id', StockReservation::query()->select('work_order_id')->whereNotNull('work_order_id')->whereIn('article_id', $articleIds))
-                ->orWhereIn('id', StockMovement::query()->select('work_order_id')->whereNotNull('work_order_id')->whereIn('article_id', $articleIds)->where('created_at', '>', $since)))
+                ->orWhereIn('id', StockMovement::query()->select('work_order_id')->whereNotNull('work_order_id')->whereIn('article_id', $articleIds)->where('created_at', '>', $since))
+                ->orWhereIn('id', WorkOrderMaterial::query()->select('work_order_id')->whereIn('article_id', $articleIds)->where('created_at', '>', $since))
+                ->orWhereIn('id', WorkOrderExtra::query()->select('work_order_id')->whereIn('article_id', $articleIds)->where('created_at', '>', $since)))
             ->orderBy('number')->get()->all());
         if ($workOrders === []) {
             return [];
@@ -54,10 +56,11 @@ final class WorkOrderGoods
             }
         }
         $delivered = $this->orders->delivered($workOrders);
+        $plans = $this->stock->plannedOf(array_values(array_filter($workOrders, static fn (WorkOrder $workOrder): bool => $workOrder->status === WorkOrder::DONE)));
         $goods = [];
         foreach ($workOrders as $workOrder) {
             $id = $workOrder->id;
-            $planned = $workOrder->status === WorkOrder::DONE ? array_intersect_key($this->stock->planned($workOrder), array_flip($articleIds)) : [];
+            $planned = array_intersect_key($plans[$id] ?? [], array_flip($articleIds));
             foreach (array_keys(($registered[$id] ?? []) + ($extras[$id] ?? []) + $planned) as $articleId) {
                 $goods[] = new JobGoods(
                     $id, $workOrder->number, $articleId, $registered[$id][$articleId] ?? [], $extras[$id][$articleId] ?? [], $booked[$id][$articleId] ?? [],

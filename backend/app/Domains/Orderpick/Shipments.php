@@ -67,21 +67,27 @@ final class Shipments
     }
 
     /**
-     * When the first shipment of each order left; an order without a shipment is left out.
+     * The shipments of each order, oldest first, with the pieces per order line.
      *
      * @param  list<string>  $orderIds
-     * @return array<string, CarbonImmutable>
+     * @return array<string, list<array{at: CarbonImmutable, lines: array<string, int>}>>
      */
-    public static function firstShippedAt(array $orderIds): array
+    public static function perOrder(array $orderIds): array
     {
-        $first = [];
-        foreach ($orderIds === [] ? [] : Shipment::query()->whereIn('web_order_id', $orderIds)->orderBy('created_at')->get(['web_order_id', 'created_at']) as $shipment) {
+        $perOrder = [];
+        $shipments = $orderIds === [] ? [] : Shipment::query()->select(['id', 'web_order_id', 'created_at'])->whereIn('web_order_id', $orderIds)->whereNotNull('created_at')
+            ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])->orderBy('created_at')->get();
+        foreach ($shipments as $shipment) {
             if ($shipment->created_at !== null) {
-                $first[$shipment->web_order_id] ??= $shipment->created_at;
+                $lines = [];
+                foreach ($shipment->lines as $line) {
+                    $lines[$line->web_order_line_id] = ($lines[$line->web_order_line_id] ?? 0) + $line->qty;
+                }
+                $perOrder[$shipment->web_order_id][] = ['at' => $shipment->created_at, 'lines' => $lines];
             }
         }
 
-        return $first;
+        return $perOrder;
     }
 
     /**

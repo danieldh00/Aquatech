@@ -152,6 +152,36 @@ final class OffShelfTest extends TestCase
         $this->assertSame(10.0, $this->onHand());
     }
 
+    public function test_material_returned_in_full_between_counting_and_closing_is_not_missing(): void
+    {
+        $job = $this->job();
+        $this->register($job, 400);
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '6')->assertJsonPath('difference', '0');
+        $this->later();
+        $this->register($job, -400);
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.off_shelf_qty', '4')->assertJsonPath('data.0.difference', '0');
+        $this->close($count);
+        $this->assertSame(10.0, $this->onHand());
+    }
+
+    public function test_a_finished_job_registered_after_the_count_keeps_counting(): void
+    {
+        $job = $this->job(400);
+        $this->putJson("/api/workorders/{$job}", ['status' => 'gereed'])->assertOk();
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '6')->assertJsonPath('off_shelf_qty', '4')->assertJsonPath('difference', '0');
+        $this->later();
+        $this->register($job, 400);
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.off_shelf_qty', '4')->assertJsonPath('data.0.difference', '0');
+        $this->close($count);
+        $this->later();
+        $this->postJson("/api/workorders/{$job}/costing/finalize", ['revision' => 0])->assertOk();
+        $this->assertSame(6.0, $this->onHand());
+    }
+
     public function test_an_order_in_picking_is_not_booked_off_twice(): void
     {
         $order = $this->placeOrder([['code' => 'KOP-25', 'qty' => 3]]);
@@ -206,6 +236,39 @@ final class OffShelfTest extends TestCase
         $count = $this->startCount();
         $this->later();
         $this->counted($count, '8')->assertJsonPath('off_shelf_qty', '0')->assertJsonPath('difference', '-1');
+    }
+
+    /** Lines added to a shipped order open it again; only the new round is off the shelf and unbooked. */
+    public function test_an_order_picked_in_a_new_round_after_a_shipment_is_not_booked_off_twice(): void
+    {
+        $order = $this->placeOrder([['code' => 'KOP-25', 'qty' => 2]]);
+        $this->postJson("/api/orderpick/orders/{$order}/picking/start")->assertOk();
+        $this->ship($order, 2);
+        $this->later();
+        $this->postJson("/api/webshop/orders/{$order}/changes", ['send_confirmation' => false, 'changes' => [['op' => 'add', 'code' => 'KOP-25', 'qty' => 3]]])->assertOk();
+        $this->later();
+        $this->postJson("/api/orderpick/orders/{$order}/picking/start")->assertOk();
+        $count = $this->startCount();
+        $this->later();
+        // 8 in the books after the first shipment, 3 with the picker, 1 really missing.
+        $this->counted($count, '4')->assertJsonPath('expected_at_count', '8')->assertJsonPath('off_shelf_qty', '3')->assertJsonPath('difference', '-1');
+        $this->later();
+        $this->close($count);
+        $this->later();
+        $added = DB::table('web_order_lines')->where('web_order_id', $order)->where('qty', 3)->value('id');
+        $this->postJson("/api/orderpick/orders/{$order}/pick", ['shipment_count' => 1, 'lines' => [['line_id' => $added, 'qty' => 3]]])->assertSuccessful();
+        $this->assertSame(4.0, $this->onHand());
+    }
+
+    public function test_the_rest_of_an_order_picked_after_a_part_shipped_without_picking_counts(): void
+    {
+        $order = $this->placeOrder([['code' => 'KOP-25', 'qty' => 5]]);
+        $this->ship($order, 2);
+        $this->later();
+        $this->postJson("/api/orderpick/orders/{$order}/picking/start")->assertOk();
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '4')->assertJsonPath('off_shelf_qty', '3')->assertJsonPath('difference', '-1');
     }
 
     public function test_an_uncounted_line_counted_as_zero_keeps_what_is_with_a_job(): void
