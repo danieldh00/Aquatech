@@ -315,7 +315,9 @@ final class SensitiveDataTest extends TestCase
     {
         $this->actingAs($this->admin);
         $article = self::first('articles');
-        $order = self::first('web_orders');
+        // By number: the first row without an order can be any order, also the cancelled TEST-W-0008.
+        $order = DB::table('web_orders')->where('number', 'TEST-W-0001')->value('id');
+        $this->assertIsString($order);
         $openOrder = DB::table('web_orders')->where('number', 'TEST-W-0002')->value('id');
         $this->assertIsString($openOrder);
         $location = $this->getJson('/api/locations')->assertOk()->json('items.0.key');
