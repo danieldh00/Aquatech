@@ -13,6 +13,20 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.114.7',
+      date: '2026-12-28',
+      title: 'Nacalculatie en bestellingen betrouwbaarder',
+      items: [
+        { text: 'De nacalculatie van een werkorder telt meerwerk en uren niet meer dubbel en laat zien wat er nog ontbreekt.', for: ['werkorders.inzien'] },
+        { text: 'Een bestelling waarvoor te weinig voorraad is, staat direct in Backorders en telt mee in het Bestelvoorstel.', for: ['verkooporders.inzien'] },
+        { text: 'Wordt de rest van een bestelling niet meer geleverd, dan sluit je hem af met "Rest laten vervallen". Wat al betaald was, wordt gecrediteerd en terugbetaald.', for: ['verkooporders.volledig'] },
+        { text: 'Een bestelling die helemaal is terugbetaald, kun je nu annuleren.', for: ['verkooporders.volledig'] },
+        { text: 'Wijzig je een webshopbestelling, dan volgen staffelprijs en verzendkosten dezelfde regels als bij het afrekenen. Een aantal als "1.250" wordt gelezen als 1250.', for: ['verkooporders.inzien'] },
+        { text: 'Een nieuwe bestelling verlaten vraagt eerst of je hem als concept wilt opslaan. Een concept opent weer met alles wat was ingevuld; voorheen kon het leeg openen.', for: ['verkooporders.bewerken'] },
+        { text: 'Ontbreekt de factuur van een levering, dan zie je dat op de bestelling en maak je hem met één klik. Terugbetalingen die mislukken of nog niet gecrediteerd zijn, staan bij de openstaande punten.', for: ['facturen.inzien'] },
+      ],
+    },
+    {
       version: '1.114.6',
       date: '2026-12-28',
       title: 'Betere planner, veiligere back-ups en snellere updates',
