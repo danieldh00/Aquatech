@@ -29,7 +29,7 @@ APPS01_DIR="${APPS01_DIR:-/opt/apps/aquatech}"
 LEDGER="host-tasks.json"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
 TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 "
-TAAK_WITHOUT_STACK=" 0011 0015 "
+TAAK_WITHOUT_STACK=" 0011 0015 0024 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
@@ -172,6 +172,10 @@ vpstask_009_back_ups_en_bewaking_herstellen() { vpstask_004_stack_starten; }
 # Melding: TAK-0527: an update no longer waits two minutes for containers that do not stop, and an update that was cut off
 # keeps a working previous version. The compose file changed, so the stack restarts once with the new checkout.
 vpstask_010_updates_zonder_wachttijd() { vpstask_004_stack_starten; }
+
+# The WordPress shop in its own containers (ADR 0181). The Hub does not restart. Restores at once when the Duplicator backup is
+# already in the folder `wpshop` of a home directory; otherwise only prepares (`taak 0024 --terugzetten` later).
+vpstask_011_wordpress_shop() { task 0024-wordpress-shop.sh --installeren; }
 
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"

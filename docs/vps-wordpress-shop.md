@@ -1,0 +1,32 @@
+# WordPress shop on the VPS
+
+Design: ADR 0181. Script: `ops/servertaken/0024-wordpress-shop.sh`, stack: `ops/wpshop`. `<host>` is a placeholder; the repository is public.
+All commands run as root on the VPS.
+
+## Test copy
+1. **Backup** in the old shop with Duplicator 5.2.0 or newer: all files and the database, no password on the archive. Download the archive
+   (`.zip` or `.daf`) and `installer.php`. They hold customer data and passwords: never in this repository or a chat.
+2. **Cloudflare**, after the owner's go: a new tunnel for the shop with public hostname `<test host>` → `http://wpshop-edge:8080`. Not the tunnel of the Hub.
+3. **Upload** both files to the folder `wpshop` in your home directory on the VPS (WinSCP).
+4. **Run the fixed command** `aquatech-servertaken`. It asks for the tunnel token and the test address and restores. When the files come later:
+   `aquatech-servertaken taak 0024 --terugzetten`.
+5. The task ends with the login for the test copy (user `test`); behind it is the normal WordPress login.
+
+The copy cannot send mail or start payments: checkout stops at the payment step. Updates and licence checks of plugins fail as well.
+
+## Going live (only after the owner's go)
+1. Mail: a mail plugin with an SMTP (port 587) or API account that does not depend on the old host.
+2. Old shop in maintenance mode, then a **fresh** backup: orders after the backup are lost otherwise. Upload it.
+3. `aquatech-servertaken taak 0024 --terugzetten --live`, confirm with `live`.
+4. Cloudflare: route the shop's hostnames to `http://wpshop-edge:8080` in the shop's tunnel. Mail records stay as they are.
+5. Check a real order: payment, mail, webhook. Roll back: put the old DNS records back and end the maintenance mode of the old shop.
+
+## Daily use
+- `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
+- Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`.
+- `--stoppen` when the Hub needs the memory; `--installeren` starts again.
+
+## Tested (2026-12-28, sandbox)
+A WooCommerce shop with a payment plugin, backed up with Duplicator 5.3.1: `.daf` from MariaDB as a test copy and `.zip` from MySQL 8 with `--live`. Checked:
+admin login and product list in a browser, addresses inside serialized data, no way out, password, backup and restore, a damaged
+archive and a shop that does not start (the previous one came back). Not tested: the real shop, the tunnel, a VPS of 4 GB.
