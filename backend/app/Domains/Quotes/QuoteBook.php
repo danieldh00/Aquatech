@@ -134,7 +134,11 @@ final class QuoteBook
             $draft['payment_plan']['rows'][$index] = [...$row, 'due_on' => null];
         }
 
-        return $this->create($draft, $ownerId, $source->id);
+        $copy = $this->create($draft, $ownerId, $source->id);
+        // The new quote is the answer to a customer who asked for one.
+        Quote::query()->whereKey($source->id)->whereNotNull('renewal_requested_at')->update(['renewal_requested_at' => null]);
+
+        return $copy;
     }
 
     /**
@@ -203,14 +207,13 @@ final class QuoteBook
      * The totals of a draft without saving it (ADR 0016: the SPA computes nothing). `lines` follows the lines of the
      * draft; for an Installatie quote every line also carries what the calculation says about it.
      *
+     * @param  array{quote: Quote, lines: list<WorkLine>}  $worked  as work() gives it
      * @param  Draft  $draft
      * @return array{subtotal_cents: int, discount_total_cents: int, excl_cents: int, vat_cents: int, total_cents: int, vat: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections: list<array{section: string, label: string, amount_cents: int}>, deposit_amount_cents: int, instalments: list<array{amount_cents: int}>, lines: list<array<string, mixed>>, installation: array<string, mixed>|null}
-     *
-     * @throws QuoteRefused
      */
-    public function preview(array $draft, ?Quote $stored = null): array
+    public static function preview(array $worked, array $draft): array
     {
-        ['quote' => $quote, 'lines' => $lines] = $this->work($draft, $stored);
+        ['quote' => $quote, 'lines' => $lines] = $worked;
 
         return [
             'subtotal_cents' => $quote->subtotal_cents,

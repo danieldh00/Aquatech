@@ -203,5 +203,24 @@
                 }
             ]
         }
+    },
+    "margin": {
+        "lines": [
+            {
+                "counted": true,
+                "margin": null
+            }
+        ],
+        "unknown": [
+            "Pomp plaatsen"
+        ],
+        "revenue_cents": 0,
+        "cost_cents": 0,
+        "travel_cost_cents": 0,
+        "margin_cents": 0,
+        "margin_bp": null,
+        "min_margin_bp": 0,
+        "low": false,
+        "known_lines": 0
     }
 }

@@ -5,6 +5,7 @@ namespace App\Domains\Quotes;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\MailTemplate;
 use App\Domains\Mail\MailTexts;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 
@@ -72,6 +73,21 @@ final class QuoteDecisionNotifier
             $link !== null ? 'Offerte bekijken: '.$link : '',
         ];
         Mail::to($company)->send(new QuoteDecisionMail("Offerte {$quote->number} afgewezen", $this->join($lines)));
+    }
+
+    /** The customer asked for a new quote after this one expired: notice to its owner, or to the company without one. */
+    public function renewalRequested(string $quoteId): void
+    {
+        $quote = $this->book->fresh($quoteId);
+        $owner = $quote->owner_id === null ? null : User::query()->select(['id', 'email', 'disabled_at'])->whereKey($quote->owner_id)->first();
+        $to = ($owner === null || $owner->isDisabled() ? null : $this->address($owner->email)) ?? $this->address($this->invoiceSettings->profile()['email']);
+        if ($to === null) {
+            return;
+        }
+        Mail::to($to)->send(new QuoteDecisionMail("Nieuwe offerte gevraagd voor {$quote->number}", $this->join([
+            "Offerte {$quote->number}".$this->forCustomer($quote).' is verlopen. De klant vraagt via de offertepagina om een nieuwe offerte.',
+            'Offerte openen: '.$this->link->base().'/app/offertes/'.$quote->id,
+        ])));
     }
 
     private function forCustomer(Quote $quote): string

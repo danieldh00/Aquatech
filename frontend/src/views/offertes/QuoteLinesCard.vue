@@ -16,7 +16,7 @@ import { useQuoteEditorContext, type LineForm } from './useQuoteEditor'
 import { formatHours, inputToNumber, numberError } from './installation-form'
 
 /** Block Regels of the quote: article search and the lines per section. */
-const { addLine, amountError, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, installation, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, postsOf, removeLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
+const { addLine, amountError, amountOf, applyClassCost, articleResults, articleSearch, articleSection, classBusy, classError, classQuote, discountError, discountOptions, form, installation, kindOf, kindOptions, lineError, linesOf, locked, marginLow, marginText, pickArticle, postsOf, removeLine, removed, restoreLine, saving, sectionAmount, sectionOptions, setKind, shippingLineCents, vatOptions } = useQuoteEditorContext()
 const { addFromTemplate, addLabourPost, addPost, canSaveTimes, isInstallation, lacksTime, looseLabour, saveTimeAsDefault, templateChoice, templateQuantity, templates, timeFieldId, typeTime, working } = installation
 
 onMounted(() => { if (!isInstallation.value) articleSection.value = 'materiaal' })
@@ -411,5 +411,18 @@ function heading(section: QuoteSection): string {
         />
       </UiField>
     </UiFormGrid>
+    <div
+      v-if="removed && !locked"
+      class="qt-undo"
+    >
+      <UiAlert tone="info">
+        <div class="qt-notice">
+          <span>Regel “{{ removed.line.description || 'zonder naam' }}” verwijderd.</span>
+          <UiButton @click="restoreLine">
+            Ongedaan maken
+          </UiButton>
+        </div>
+      </UiAlert>
+    </div>
   </UiCard>
 </template>

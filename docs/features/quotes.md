@@ -14,3 +14,11 @@ Safe saving (Melding: TAK-0524):
 - An answer of an action that comes in after another quote was opened is ignored by the screen.
 - Another customer on a quote with calculated article prices asks "Prijzen opnieuw berekenen?"; typed prices stay.
 - An option from a template starts switched off. Shipping costs keep following the lines after a link, mail or status change.
+Follow-through (Melding: TAK-0541):
+- `QuoteStates`: states that follow from dates and from what was made of the quote, as `status` of the list: `verloopt` (within 7 days), `verlopen`, `opvolgen` (accepted, no order, work order or invoice yet). `/app/offertes?status=opvolgen` opens the list on it, over all users. The dashboard tasks use the same class.
+- `QuotePriceUpdate`: `GET /api/quotes/{id}/prices` says how many article prices of a concept differ from today's, `POST` puts them on it. Typed prices and packaging prices stay. Nothing changes without the button.
+- `POST /api/quotes/extend`: selected quotes valid for the usual number of days from today; answered quotes are skipped and named.
+- Deleted quotes: archive filter "Verwijderd" (right `offertes.volledig`) with "Terughalen". The link stays withdrawn.
+- A removed line comes back in its place with "Ongedaan maken", until the next one is removed.
+- The margin comes with the preview answer (one request), only with `gegevens.marges` and the module Nacalculatie. `POST /api/quotes/margin` is gone.
+- A sent quote with a live link says that the customer sees every change, with "Terug naar concept".

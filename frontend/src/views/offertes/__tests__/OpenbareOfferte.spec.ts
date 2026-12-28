@@ -19,7 +19,7 @@ const quote: PublicQuote = {
     { ...line, key: 'k3', description: 'Extra zone', optional: true, selected: false },
   ],
   sections: [], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100,
-  vat: [], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
+  vat: [], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, can_request_renewal: false, renewal_requested: false, acceptance: null,
 }
 
 function preview(total: number): PublicQuotePreview {
@@ -36,6 +36,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve(structuredClone(quote)),
       preview: () => new Promise((resolve, reject) => { answers.push({ resolve, reject }) }),
       respond: () => Promise.reject(new Error('not expected')),
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => Promise.reject(new Error('not expected')),
     }
@@ -101,6 +102,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve(version === 1 ? structuredClone(quote) : { ...structuredClone(quote), version: 'v2', title: 'Beregening met pomp' }),
       preview: () => Promise.resolve(preview(24200)),
       respond: () => Promise.reject(new ApiError('HTTP 409', 409, 'Gewijzigd.', 'changed')),
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => Promise.reject(new Error('not expected')),
     }
@@ -126,6 +128,7 @@ describe('OpenbareOfferteView: what the customer reads and signs', () => {
       load: () => Promise.resolve({ ...structuredClone(quote), terms_file: { name: 'Voorwaarden.pdf' } }),
       preview: () => Promise.resolve(preview(12100)),
       respond: () => Promise.reject(new Error('not expected')),
+      renew: () => Promise.reject(new Error('not expected')),
       pdf: () => Promise.reject(new Error('not expected')),
       terms: () => { asked += 1; return Promise.reject(new ApiError('HTTP 404', 404, 'Niet gevonden.')) },
     }

@@ -46,6 +46,12 @@ final class PublicQuoteController
         return $this->json($this->view->of($done));
     }
 
+    /** "Vraag een nieuwe offerte aan" on an expired quote (Melding: TAK-0541). */
+    public function renewal(Request $request, QuoteFlow $flow): JsonResponse
+    {
+        return $this->json($this->view->of($flow->requestRenewal($this->quote($request))));
+    }
+
     public function pdf(Request $request, QuotePdf $pdf): Response
     {
         $response = QuotePdfController::response($pdf, $this->quote($request));
