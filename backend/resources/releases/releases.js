@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.114.4',
+      date: '2026-12-28',
+      title: 'Telling afsluiten laat zien wat "Tellen als 0" afboekt',
+      items: [
+        { text: 'Bij het afsluiten van een telling zie je nu hoeveel niet-getelde regels nog voorraad hebben, wat die samen waard zijn en welke tien de grootste zijn. Zo valt een vergeten stelling op voordat je "Tellen als 0" kiest.', for: ['voorraad.correctie', 'beheer'] },
+      ],
+    },
+    {
       version: '1.114.3',
       date: '2026-12-28',
       title: 'Excel-import, artikelprijzen en vracht betrouwbaarder',
