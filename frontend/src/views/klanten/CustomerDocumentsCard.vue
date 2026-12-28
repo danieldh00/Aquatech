@@ -22,7 +22,7 @@ const quoteColumns = [
 const orderColumns = [
   { key: 'number', label: 'Nummer' },
   { key: 'status_label', label: 'Status' },
-  { key: 'total_incl_cents', label: 'Totaal incl. btw', right: 'gegevens.projectbedragen', align: 'right' as const },
+  { key: 'total_incl_cents', label: 'Totaal', right: 'gegevens.projectbedragen', align: 'right' as const },
   { key: 'created_at', label: 'Besteld' },
 ]
 const workOrderColumns = [

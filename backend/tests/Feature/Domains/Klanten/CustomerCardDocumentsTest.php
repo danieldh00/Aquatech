@@ -72,7 +72,11 @@ final class CustomerCardDocumentsTest extends TestCase
         $response = $this->getJson('/api/customers/'.$customer->id)->assertOk();
         $this->assertSame(array_map(static fn (int $day): string => 'WEB-'.$day, range(20, 11)), $response->json('orders.*.number'));
         // The amounts of a job have their own right.
-        $this->assertNotSame(1210, $response->json('orders.0.total_incl_cents'));
+        $response->assertJsonMissingPath('orders.0.total_incl_cents');
+
+        // An archived order is not in the list Bestellingen either.
+        WebOrder::query()->where('number', 'WEB-20')->update(['archived_at' => now()]);
+        $this->getJson('/api/customers/'.$customer->id)->assertOk()->assertJsonPath('orders.0.number', 'WEB-19');
     }
 
     public function test_an_unknown_customer_is_404(): void

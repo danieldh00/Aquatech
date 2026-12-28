@@ -65,7 +65,7 @@ final class CustomerCard
         }
         if ($user->hasRight('verkooporders.inzien')) {
             $documents['orders'] = [];
-            $rows = WebOrder::query()->where('customer_id', $customer->id)
+            $rows = WebOrder::query()->whereNull('archived_at')->where('customer_id', $customer->id)
                 ->select(['id', 'number', 'status', 'total_incl_cents', 'created_at'])->orderByDesc('created_at')->orderByDesc('number')->limit(self::LATEST_ORDERS)->get();
             foreach ($rows as $order) {
                 $documents['orders'][] = ['id' => $order->id, 'number' => $order->number, 'status' => $order->status, 'status_label' => WebOrder::STATUS_LABELS[$order->status] ?? $order->status, 'total_incl_cents' => $order->total_incl_cents, 'created_at' => $order->created_at?->toIso8601ZuluString()];
