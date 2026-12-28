@@ -16,3 +16,4 @@ Numbering (Melding: TAK-0190): VT<year>-NN = highest number of the year + 1 unde
 Freezing (TAK-0389): a new count locks the stock of its articles, so a booking at the same moment falls before or after the freeze. A later entry on a line never moves its moment backwards. The Excel import takes up to 5000 rows, and choosing another file asks again whether wrong rows may be skipped.
 
 Goods off the shelf (TAK-0520, ADR 0180): material of a job without a final nacalculatie and goods of an order in picking are not booked off yet, so the count treats them as present (column "Uit schap", with the work order or order). Where: backend/app/Domains/StockCounts/OffShelf.php, WorkOrders/WorkOrderGoods.php, Orderpick/PickedGoods.php. The counter stays blind.
+Excel count import (TAK-0522): the check names the heading it does not know, and warns when stock moved after the sheet was made.

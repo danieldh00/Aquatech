@@ -13,7 +13,8 @@ use App\Support\Spreadsheet\XlsxWriter;
 /**
  * The sheet to count with (TAK-0029): the stock-kept articles, optionally of one category and the categories below it, of one supplier or brand, or only with stock on hand,
  * with the columns that `CountSheet` reads back in (Geteld aantal, Inkoopprijs, Inkoopdatum, Opmerking telling). Geteld
- * aantal starts empty, so an article that is not counted is skipped on import.
+ * aantal starts empty, so an article that is not counted is skipped on import. Inkoopprijs starts empty too: a price
+ * filled in here would put back an old price on import (Melding: TAK-0522).
  */
 final class CountSheetExport
 {
@@ -44,7 +45,7 @@ final class CountSheetExport
             $locations[(string) $level->article_id] = (string) $level->location;
         }
 
-        $query = Article::query()->select(['id', 'code', 'name', 'unit', 'category_id', 'cost_price_cents'])
+        $query = Article::query()->select(['id', 'code', 'name', 'unit', 'category_id'])
             ->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at');
         if ($wanted !== null) {
             $query->whereIn('category_id', $wanted);
@@ -64,8 +65,7 @@ final class CountSheetExport
             }
             $rows[] = [
                 (string) $article->code, (string) $article->name, $this->pathOf($article->category_id, $paths), (string) $article->unit, $locations[$article->id] ?? '',
-                $levels[$article->id] ?? 0.0, null,
-                $article->cost_price_cents === null ? null : round($article->cost_price_cents / 100, 2), null, null,
+                $levels[$article->id] ?? 0.0, null, null, null, null,
             ];
         }
 

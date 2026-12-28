@@ -12,7 +12,9 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { sortRows, type SortState } from '@/components/ui/sort'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 import { can } from '@/session'
@@ -32,16 +34,30 @@ const notice = ref<string | null>(null)
 const selected = ref<string[]>([])
 const acting = useSubmit()
 
+/** The server takes at most this many articles at once (PriceProposals::MAX_IDS). */
+const PORTION = 1000
+
 const columns = [
   { key: 'pick', label: 'Kies' },
-  { key: 'code', label: 'Code' },
-  { key: 'name', label: 'Omschrijving' },
-  { key: 'cost', label: 'Kostprijs', right: 'gegevens.inkoopprijzen', sortKey: 'cost_cents' },
-  { key: 'current', label: 'Verkoop nu', sortKey: 'current_cents' },
-  { key: 'proposed', label: 'Voorstel', sortKey: 'proposed_cents' },
-  { key: 'difference', label: 'Verschil', sortKey: 'difference_pct' },
+  { key: 'code', label: 'Code', sortable: true, sortKey: 'code' },
+  { key: 'name', label: 'Omschrijving', sortable: true, sortKey: 'name' },
+  { key: 'cost', label: 'Kostprijs', right: 'gegevens.inkoopprijzen', sortable: true, sortKey: 'cost_cents' },
+  { key: 'current', label: 'Verkoop nu', sortable: true, sortKey: 'current_cents' },
+  { key: 'proposed', label: 'Voorstel', sortable: true, sortKey: 'proposed_cents' },
+  { key: 'difference', label: 'Verschil', sortable: true, sortKey: 'difference_pct' },
   { key: 'actions', label: 'Actie' },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+const page = ref(1)
+const pageSize = ref(100)
+/** The page of the list, after sorting the whole list. */
+const shown = computed(() => {
+  const choice = sort.value
+  const field = columns.find((column) => column.key === choice?.key)?.sortKey as keyof PriceProposalRow | undefined
+  const sorted = choice === undefined || field === undefined ? rows.value : sortRows(rows.value, choice, (row) => row[field])
+  return sorted.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+})
 
 const allSelected = computed(() => rows.value.length > 0 && selected.value.length === rows.value.length)
 
@@ -52,7 +68,9 @@ async function load(): Promise<void> {
     const list = await fetchPriceProposals()
     rows.value = list.data
     truncated.value = list.truncated
-    selected.value = selected.value.filter((id) => rows.value.some((row) => row.id === id))
+    const known = new Set(rows.value.map((row) => row.id))
+    selected.value = selected.value.filter((id) => known.has(id))
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(rows.value.length / pageSize.value)))
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
@@ -62,13 +80,14 @@ async function load(): Promise<void> {
 
 onMounted(load)
 
-/** Selects every row, or clears the selection when all rows are selected already. */
+/** Selects every row of the whole list, or clears the selection when all rows are selected already. */
 function toggleAll(): void {
   selected.value = allSelected.value ? [] : rows.value.map((row) => row.id)
 }
 
 /**
- * Overnemen (take) or Negeren for these articles, then reloads the list.
+ * Overnemen (take) or Negeren for these articles, in portions the server takes, then reloads the list. When a portion
+ * fails the ones before it are done: the message says how many, and the rest stays selected.
  *
  * @param ids articles to decide on
  * @param take true sets the proposed price; false keeps the current price
@@ -77,12 +96,17 @@ async function decide(ids: readonly string[], take: boolean): Promise<void> {
   if (ids.length === 0) return
   notice.value = null
   const result = { changed: 0 }
+  const done = new Set<string>()
   const ok = await acting.run(async () => {
-    result.changed = await (take ? acceptPriceProposals(ids) : dismissPriceProposals(ids))
+    for (let start = 0; start < ids.length; start += PORTION) {
+      const portion = ids.slice(start, start + PORTION)
+      result.changed += await (take ? acceptPriceProposals(portion) : dismissPriceProposals(portion))
+      for (const id of portion) done.add(id)
+    }
   })
-  if (!ok) return
-  notice.value = take ? `${String(result.changed)} verkoopprijzen overgenomen.` : `${String(result.changed)} voorstellen genegeerd.`
-  selected.value = selected.value.filter((id) => !ids.includes(id))
+  if (done.size === 0) return
+  notice.value = `${take ? `${String(result.changed)} verkoopprijzen overgenomen.` : `${String(result.changed)} voorstellen genegeerd.`}${ok ? '' : ` ${String(ids.length - done.size)} niet verwerkt; die staan nog gekozen.`}`
+  selected.value = selected.value.filter((id) => !done.has(id))
   await load()
 }
 
@@ -166,8 +190,9 @@ function formatDifference(pct: number | null): string {
         </UiButton>
       </div>
       <UiTable
+        v-model:sort="sort"
         :columns="columns"
-        :rows="rows"
+        :rows="shown"
         :row-key="(row) => row.id"
         caption="Prijzen na te kijken"
         empty="Geen prijzen na te kijken."
@@ -219,6 +244,13 @@ function formatDifference(pct: number | null): string {
           </div>
         </template>
       </UiTable>
+      <UiPager
+        v-model:page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[100, 250, 500]"
+        :total="rows.length"
+        unit="voorstellen"
+      />
     </UiCard>
   </div>
 </template>

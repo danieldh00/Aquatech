@@ -20,6 +20,8 @@ return [
     'unit_unknown' => 'Kies een eenheid uit de lijst.',
     'category_required' => 'Kies een categorie (tweede of derde niveau); de hoofdcategorie volgt daaruit.',
     'category_invalid' => 'Kies een tweede of derde categorie die aan staat.',
+    'changed' => 'De prijzen of het gewicht van dit artikel zijn intussen ergens anders gewijzigd. Er is niets opgeslagen. Controleer de bedragen en sla opnieuw op.',
+    'price_settings_changed' => 'De factoren zijn intussen door iemand anders gewijzigd. Er is niets opgeslagen. Controleer de lijst en sla opnieuw op.',
     'factor_range' => 'Een factor is een getal van 0,1 tot en met 50.',
     'factor_needs_cost' => 'Prijs volgens factor heeft een inkoopprijs nodig.',
     'options_invalid' => 'Elke optie heeft een naam en minstens één waarde; namen en waarden komen niet twee keer voor.',

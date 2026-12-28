@@ -24,6 +24,7 @@ final class UpdatePriceSettingsRequest extends FormRequest
         $factor = ['required', 'numeric', 'min:'.PriceRounding::MIN_FACTOR, 'max:'.PriceRounding::MAX_FACTOR, 'decimal:0,4'];
 
         return [
+            'version' => ['nullable', 'string', 'max:64'],
             'default_factor' => ['nullable', 'numeric', 'min:'.PriceRounding::MIN_FACTOR, 'max:'.PriceRounding::MAX_FACTOR, 'decimal:0,4'],
             'rounding_mode' => ['required', 'string', Rule::in(array_keys(PriceRounding::MODES))],
             'rounding_direction' => ['required', 'string', Rule::in(array_keys(PriceRounding::DIRECTIONS))],

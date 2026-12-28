@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-type GroupRow array{id: string, name: string, sort: int, customer_count: int}
  * @phpstan-type RuleRow array{price_group_id: string, category_id: string, adjustment_bp: int}
- * @phpstan-type Overview array{groups: list<GroupRow>, rules: list<RuleRow>}
+ * @phpstan-type Overview array{groups: list<GroupRow>, rules: list<RuleRow>, version: string}
  */
 final class PriceGroups
 {
@@ -33,12 +33,37 @@ final class PriceGroups
             $count = $counts->get($group->id);
             $groups[] = ['id' => $group->id, 'name' => $group->name, 'sort' => $group->sort, 'customer_count' => is_numeric($count) ? (int) $count : 0];
         }
+        $rules = self::rules();
+
+        return ['groups' => $groups, 'rules' => $rules, 'version' => self::version($rules)];
+    }
+
+    /**
+     * Every rule of the matrix.
+     *
+     * @return list<RuleRow>
+     */
+    private static function rules(): array
+    {
         $rules = [];
         foreach (PriceGroupRule::query()->select(['price_group_id', 'category_id', 'adjustment_bp'])->orderBy('id')->get() as $rule) {
             $rules[] = ['price_group_id' => $rule->price_group_id, 'category_id' => $rule->category_id, 'adjustment_bp' => $rule->adjustment_bp];
         }
 
-        return ['groups' => $groups, 'rules' => $rules];
+        return $rules;
+    }
+
+    /**
+     * A mark of the matrix as it is: another value means that somebody changed it.
+     *
+     * @param  list<RuleRow>  $rules
+     */
+    private static function version(array $rules): string
+    {
+        $lines = array_map(static fn (array $rule): string => implode('|', $rule), $rules);
+        sort($lines);
+
+        return hash('sha256', implode("\n", $lines));
     }
 
     /** Whether another group already has this name (case-insensitive). */
@@ -109,19 +134,31 @@ final class PriceGroups
     }
 
     /**
-     * Replaces every rule of the matrix in one transaction.
+     * Replaces every rule of the matrix in one transaction. Returns false, and changes nothing, when the matrix is no longer
+     * the one the page loaded (Melding: TAK-0525); without a version it is not checked.
      *
      * @param  list<RuleRow>  $rules
      */
-    public function saveRules(array $rules, string $actorId): void
+    public function saveRules(array $rules, ?string $version, string $actorId): bool
     {
-        DB::transaction(function () use ($rules): void {
+        $saved = DB::transaction(function () use ($rules, $version): bool {
+            // One save at a time: a second one waits here and then sees the new matrix.
+            PriceGroup::query()->select('id')->orderBy('id')->lockForUpdate()->get();
+            if ($version !== null && $version !== self::version(self::rules())) {
+                return false;
+            }
             PriceGroupRule::query()->delete();
             foreach ($rules as $rule) {
                 $row = new PriceGroupRule;
                 $row->forceFill($rule)->save();
             }
+
+            return true;
         });
-        $this->audit->record('prijsafspraken.matrix_saved', $actorId, ['rules' => count($rules)]);
+        if ($saved) {
+            $this->audit->record('prijsafspraken.matrix_saved', $actorId, ['rules' => count($rules)]);
+        }
+
+        return $saved;
     }
 }

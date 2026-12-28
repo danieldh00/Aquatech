@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
-import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { fakeApi, owner, signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { cataloguePreload } from '@/api/articles'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
 
 import ArtikelView from '../ArtikelView.vue'
@@ -544,6 +545,45 @@ describe('ArtikelView', () => {
       expect(calls).not.toContain('POST /api/articles')
     })
 
+    it('saves with the code on the screen, also when that was changed just before Opslaan (Melding: TAK-0525)', async () => {
+      vi.useFakeTimers()
+      const draft = article({ id: newId, code: 'AB', name: 'Iets' })
+      const { wrapper, calls } = await mountWith({
+        'POST /api/articles': [201, draft],
+        [`POST /api/articles/${newId}/archive`]: [200, { ...draft, archived: true }],
+        [`DELETE /api/articles/${newId}`]: [204, null],
+      }, 'nieuw')
+      const fields = () => wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')
+      await fields()[0]?.setValue('AB')
+      await fields()[1]?.setValue('Iets')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(calls).toContain(`POST /api/articles/${newId}/archive`)
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      await fields()[0]?.setValue('AB-123')
+      await wrapper.findAll('form')[0]?.trigger('submit')
+      await vi.advanceTimersByTimeAsync(3000)
+      vi.useRealTimers()
+      await flushPromises()
+      const sent = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).filter(([, init]) => (init?.method ?? 'GET') !== 'GET').map(([url, init]) => `${init?.method ?? ''} ${url}`)
+      expect(sent).toEqual([`DELETE /api/articles/${newId}`, 'POST /api/articles'])
+      const post = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'POST')
+      expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ code: 'AB-123' })
+    })
+
+    it('makes no draft for who may not remove it, and Annuleren just leaves (Melding: TAK-0525)', async () => {
+      await signIn(['artikelen.inzien', 'artikelen.bewerken'])
+      vi.useFakeTimers()
+      const { wrapper, calls } = await mountWith({}, 'nieuw')
+      await wrapper.findAll('input').filter((input) => input.attributes('autocomplete') === 'off')[1]?.setValue('Iets')
+      await vi.advanceTimersByTimeAsync(2000)
+      vi.useRealTimers()
+      expect(calls).not.toContain('POST /api/articles')
+      expect(wrapper.text()).toContain('Sla het artikel eerst op')
+      await wrapper.findAll('button').find((button) => button.text() === 'Annuleren')?.trigger('click')
+      await flushPromises()
+      expect(wrapper.vm.$router.currentRoute.value.name).toBe('articles')
+    })
+
     it('creates the article in one go when Opslaan comes before the draft', async () => {
       const created = article({ id: newId, code: 'ABC', name: 'Iets' })
       const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] }, 'nieuw')
@@ -610,5 +650,53 @@ describe('ArtikelView', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).not.toBe('articles')
     expect(document.body.textContent).toContain('niet-opgeslagen wijzigingen in: Gegevens.')
+  })
+
+  /** The input with this label. */
+  function byLabel(wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper'], label: string) {
+    const element = wrapper.findAll('label').find((candidate) => candidate.text().startsWith(label))
+    return wrapper.get<HTMLInputElement>(`#${element?.attributes('for') ?? 'missing'}`)
+  }
+
+  it('sends the loaded prices and, when they changed meanwhile, shows the new ones and keeps what was typed (Melding: TAK-0525)', async () => {
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article({ cost_price_cents: 1000, sale_price_cents: 1500 })] })
+    await byLabel(wrapper, 'Naam').setValue('Betere naam')
+    stubFetch({
+      [`PUT /api/articles/${articleId}`]: [409, { message: 'De prijzen zijn intussen gewijzigd.', code: 'changed' }],
+      [`GET /api/articles/${articleId}`]: [200, article({ cost_price_cents: 1400, sale_price_cents: 2100 })],
+    })
+    await wrapper.findAll('form')[0]?.trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('intussen gewijzigd')
+    expect(byLabel(wrapper, 'Naam').element.value).toBe('Betere naam')
+
+    stubFetch({ [`PUT /api/articles/${articleId}`]: [200, article({ cost_price_cents: 1400, sale_price_cents: 2100 })] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await wrapper.findAll('form')[0]?.trigger('submit')
+    await flushPromises()
+    const put = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')
+    const body = JSON.parse(put?.[1]?.body as string) as Record<string, unknown>
+    expect(body).toMatchObject({ name: 'Betere naam', cost_price_cents: 1400, sale_price_cents: 2100, loaded: { cost_price_cents: 1400, sale_price_cents: 2100, price_mode: 'vast' } })
+    expect(body).not.toHaveProperty('specifications')
+    expect(body).not.toHaveProperty('options')
+  })
+
+  it('keeps the weight saved in Verzendgegevens when the article is saved after it (Melding: TAK-0525)', async () => {
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+    await byLabel(wrapper, 'Naam').setValue('Betere naam')
+    await byLabel(wrapper, 'Gewicht (gram)').setValue('10')
+    stubFetch({
+      [`GET /api/articles/${articleId}`]: [200, article({ weight_grams: 25000 })],
+      [`PUT /api/articles/${articleId}`]: [200, article({ weight_grams: 25000 })],
+    })
+    wrapper.getComponent(ArticleShipping).vm.$emit('saved', 25000)
+    await flushPromises()
+    expect(byLabel(wrapper, 'Gewicht (gram)').element.value).toBe('25000')
+    expect(byLabel(wrapper, 'Naam').element.value).toBe('Betere naam')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await wrapper.findAll('form')[0]?.trigger('submit')
+    await flushPromises()
+    const put = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ weight_grams: 25000 })
   })
 })

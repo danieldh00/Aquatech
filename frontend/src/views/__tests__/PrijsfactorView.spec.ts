@@ -149,4 +149,33 @@ describe('PrijsfactorView', () => {
     expect(wrapper.text()).toContain('Het overzicht kon niet worden geladen.')
     expect(wrapper.text()).not.toContain('Geen artikelen die de factor volgen.')
   })
+
+  it('names and marks the row with a wrong factor (Melding: TAK-0525)', async () => {
+    const { wrapper } = await mountWith({ 'PUT /api/articles/price-settings': [422, { message: 'x', errors: { 'categories.0.factor': ['Een factor is een getal van 0,1 tot en met 50.'] } }] })
+    await wrapper.get('input[aria-label^="Factor voor Beregening > Sproeiers"], input[aria-label*="Sproeiers"]').setValue('185')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('input[aria-label*="Sproeiers"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('input[aria-label="Factor voor Leverancier A"]').attributes('aria-invalid')).not.toBe('true')
+    expect(wrapper.text()).toMatch(/Sproeiers: Een factor is een getal/)
+  })
+
+  it('shows the factors somebody else saved meanwhile and keeps the typed ones (Melding: TAK-0525)', async () => {
+    const { wrapper } = await mountWith()
+    await wrapper.get('input[aria-label="Factor voor Leverancier A"]').setValue('1,6')
+    const theirs = { ...settings, version: 'v2', categories: [{ id: ids.sub, factor: '2.4000' }] }
+    stubFetch({ ...baseRoutes, 'PUT /api/articles/price-settings': [409, { message: 'De factoren zijn intussen gewijzigd.', code: 'changed' }], 'GET /api/articles/price-settings': [200, theirs] })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('intussen gewijzigd')
+    expect((wrapper.get('input[aria-label*="Sproeiers"]').element as HTMLInputElement).value).toBe('2,4')
+    expect((wrapper.get('input[aria-label="Factor voor Leverancier A"]').element as HTMLInputElement).value).toBe('1,6')
+
+    stubFetch({ ...baseRoutes, 'PUT /api/articles/price-settings': [200, theirs] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const put = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put?.[1]?.body as string)).toMatchObject({ version: 'v2', categories: [{ id: ids.sub, factor: '2.4' }], suppliers: [{ id: ids.supplier, factor: '1.6' }] })
+  })
 })

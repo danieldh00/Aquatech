@@ -11,6 +11,7 @@ use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Support\ExcelSaved;
 use Tests\TestCase;
 
 final class CountImportTest extends TestCase
@@ -194,7 +195,9 @@ final class CountImportTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->article('A.1', 100);
 
-        $this->post('/api/stock/count-import', ['file' => $this->sheet([['A.1', 'Artikel', '2.2999999999999998', '1.1200000000000001', '']])], ['Accept' => 'application/json'])
+        $bytes = ExcelSaved::again((new XlsxWriter)->build([['name' => 'V', 'header' => ['Artikelcode', 'Geteld aantal', 'Inkoopprijs'], 'rows' => [['A.1', 2.3, 1.12]]]]));
+
+        $this->post('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('telling.xlsx', $bytes)], ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('counts.fout', 0)->assertJsonPath('rows.0.changes.0.to', '2.3 (verschil +2.3)');
     }
 
@@ -208,5 +211,28 @@ final class CountImportTest extends TestCase
         $this->post('/api/stock/bulk-book', ['kind' => 'telling', 'file' => $this->sheet($rows)], ['Accept' => 'application/json'])->assertOk();
         $this->post('/api/stock/count-import', ['file' => $this->sheet(array_fill(0, 5001, ['A.1', 'Artikel', '', '', '']))], ['Accept' => 'application/json'])
             ->assertUnprocessable()->assertJsonValidationErrors('file');
+    }
+
+    public function test_the_outcome_of_a_formula_is_rounded(): void
+    {
+        $bytes = (new XlsxWriter)->build([['name' => 'V', 'header' => ['Artikelcode', 'Geteld aantal', 'Inkoopprijs'], 'rows' => [['A.1', 2, 10 / 3]]]]);
+
+        $this->assertSame('3.3333', app(CountSheet::class)->rows($bytes)[0]['cost_price']);
+    }
+
+    public function test_a_count_of_an_article_that_was_booked_since_the_list_was_made_gets_a_warning(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $moved = $this->article('A.1', 100);
+        $this->receive($moved, '2');
+        $quiet = $this->article('B.1', 100);
+        $this->receive($quiet, '5');
+        $bytes = (new XlsxWriter)->build([['name' => 'Telling', 'header' => ['Code', 'Voorraad nu', 'Geteld aantal'], 'rows' => [['A.1', 5, 5], ['B.1', 5, 4]]]]);
+
+        $this->post('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('telling.xlsx', $bytes)], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('rows.0.status', 'wijzigt')->assertJsonPath('rows.0.warnings.0', 'De voorraad was 5 toen de lijst werd gemaakt en is nu 2. Er is dus geboekt na het maken van de lijst: controleer of het getelde aantal nog klopt.')
+            ->assertJsonPath('rows.1.status', 'wijzigt')->assertJsonPath('rows.1.warnings', []);
+        $this->postJson('/api/stock/count-import', ['rows' => [['code' => 'A.1', 'counted' => '2', 'expected' => '5']]])->assertOk()->assertJsonPath('rows.0.warnings', []);
+        $this->postJson('/api/stock/count-import', ['rows' => [['code' => 'A.1', 'counted' => '1', 'expected' => 5]]])->assertOk()->assertJsonCount(1, 'rows.0.warnings');
     }
 }

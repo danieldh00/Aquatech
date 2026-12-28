@@ -121,4 +121,25 @@ describe('PrijsafsprakenView', () => {
     expect(bodyOf(fetchSpy, 'DELETE')).toEqual({ move_to: BASIS })
     expect(wrapper.find('input[aria-label="Installatieservice, Beregening"]').exists()).toBe(false)
   })
+
+  it('shows what somebody else saved meanwhile and keeps the typed cells (Melding: TAK-0525)', async () => {
+    const { wrapper } = await mountWith({})
+    await wrapper.get('input[aria-label="Installatieservice, Beregening"]').setValue('+10')
+    const theirs = { ...overview, version: 'v2', rules: [{ price_group_id: BASIS, category_id: BEREGENING, adjustment_bp: -2500 }] }
+    stubFetch({ 'PUT /api/price-agreements/rules': [409, { message: 'De prijsafspraken zijn intussen gewijzigd.', code: 'changed' }], 'GET /api/price-agreements': [200, theirs] })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('intussen gewijzigd')
+    expect((wrapper.get('input[aria-label="Basis, Beregening"]').element as HTMLInputElement).value).toBe('−25')
+    expect((wrapper.get('input[aria-label="Installatieservice, Beregening"]').element as HTMLInputElement).value).toBe('+10')
+
+    stubFetch({ 'PUT /api/price-agreements/rules': [200, theirs] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodyOf(fetchSpy, 'PUT')).toEqual({ version: 'v2', rules: [
+      { price_group_id: BASIS, category_id: BEREGENING, adjustment_bp: -2500 },
+      { price_group_id: SERVICE, category_id: BEREGENING, adjustment_bp: 1000 },
+    ] })
+  })
 })

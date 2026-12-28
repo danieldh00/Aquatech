@@ -17,6 +17,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { useImportFile } from '@/composables/useImportFile'
 import { saveFile } from '@/utils/save-file'
 
 /**
@@ -24,7 +25,7 @@ import { saveFile } from '@/utils/save-file'
  * then to write it. The server reads the .xlsx, so no spreadsheet library travels to the browser.
  */
 
-const file = ref<File | null>(null)
+const { file, checked, pick: pickFile, readForCheck } = useImportFile()
 const preview = ref<ImportPreview | null>(null)
 const done = ref<ImportDone | null>(null)
 const error = ref<string | null>(null)
@@ -62,7 +63,8 @@ async function run(action: () => Promise<void>): Promise<void> {
 }
 
 function pick(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  pickFile(event)
+  skipErrors.value = false
   preview.value = null
   done.value = null
   error.value = null
@@ -80,12 +82,13 @@ function check(): Promise<void> | undefined {
   if (chosen === null) return undefined
   return run(async () => {
     done.value = null
-    preview.value = await previewCustomerImport(chosen)
+    preview.value = null
+    preview.value = await previewCustomerImport(await readForCheck(chosen))
   })
 }
 
 function apply(): Promise<void> | undefined {
-  const chosen = file.value
+  const chosen = checked.value
   if (chosen === null) return undefined
   return run(async () => {
     done.value = await applyCustomerImport(chosen, skipErrors.value)
@@ -132,6 +135,7 @@ function apply(): Promise<void> | undefined {
           type="file"
           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           :aria-describedby="describedBy"
+          :disabled="busy"
           @change="pick"
         >
       </UiField>
