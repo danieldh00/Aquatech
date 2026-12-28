@@ -20,6 +20,10 @@ The copy cannot send mail or start payments: checkout stops at the payment step.
 in front of `<?php` and a cut off last line itself. For anything else, take the original from the old hosting:
 `wp-content/duplicator-backups/<name>_installer.php.bak` (the task accepts that name; remove the damaged `.php`).
 
+**White page at `/wp-admin/`** (HTTP 200 with 1 byte): a file of the shop prints a character before the page starts, so the redirect to the login page is
+lost. `output_buffering` in `ops/wpshop/wordpress/php.ini` catches this, as normal hosting does. `--diagnose` names the file; repair it (a blank line before
+`<?php` or after `?>`), because it also damages downloads, such as `installer.php`.
+
 ## Going live (only after the owner's go)
 1. Mail: a mail plugin with an SMTP (port 587) or API account that does not depend on the old host.
 2. Old shop in maintenance mode, then a **fresh** backup: orders after the backup are lost otherwise. Upload it.

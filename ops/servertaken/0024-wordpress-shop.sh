@@ -131,7 +131,7 @@ tunnel_connected() { # a wrong token does not stop the container, so look for th
   local _
   [ -s "$SHOP_DIR/secrets/tunnel_token" ] || return 0
   for _ in $(seq 1 "${TUNNEL_TRIES:-15}"); do
-    if dc logs --no-log-prefix tunnel 2>&1 | grep -c 'Registered tunnel connection' >/dev/null; then log "de tunnel is verbonden"; return 0; fi
+    if dc exec -T tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready >/dev/null 2>&1; then log "de tunnel is verbonden"; return 0; fi
     sleep 2
   done
   dc logs --no-log-prefix --tail 5 tunnel 2>&1 | cut -c1-300 || true
@@ -148,11 +148,11 @@ wait_db() {
 }
 
 # A front-page request the way a visitor makes it: through nginx, with the password on the test copy. Prints the HTTP status.
-request() { # [without password: -]
+request() { # [without password: -] [path]
   local host auth=""
   host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
   if [ "${1:-}" != - ] && [ "$(env_get MODE "$ENV_FILE")" = test ]; then auth="user = \"test:$(cat "$SHOP_DIR/secrets/toegang")\""; fi
-  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" http://wpshop-edge:8080/ 2>/dev/null || true
+  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
 }
 shop_answers() {
   local _ code=""
@@ -266,6 +266,7 @@ restore_backup() { # <stamp>
   sed -i "s/$(env_get DB_NAME "$dir/instellingen")/$NEW_DB/" "$config"
   grep -q "$NEW_DB" "$config" || die "wp-config.php wijst niet naar de nieuwe database; de huidige shop is niet gewijzigd"
   activate "$NEW_DB" "$(env_get WP_IMAGE "$dir/instellingen")" "$(env_get MODE "$dir/instellingen")" "$(env_get SITE_URL "$dir/instellingen")"
+  tunnel_connected
   log "back-up $1 staat terug"
 }
 
@@ -395,6 +396,10 @@ attention() {
   if [ -z "$(find "$plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -iE 'smtp|mailer|mailgun|sendgrid|postmark|brevo|microsoft|office365' || true)" ]; then
     log "LET OP: geen mailplugin gevonden. De container kan zelf geen mail versturen; regel dat vóór de shop live gaat"
   fi
+  # Text before the first header breaks redirects, cookies and downloads. PHP knows which line printed it.
+  hits="$(dc exec -T wordpress php -d output_buffering=0 -r '$_SERVER["HTTP_HOST"] = "localhost"; $_SERVER["REQUEST_URI"] = "/"; require "/var/www/html/wp-load.php"; if (headers_sent($file, $line)) fwrite(STDERR, "TEKST-VOORAF $file:$line\n");' 2>&1 >/dev/null | sed -n 's#^TEKST-VOORAF /var/www/html/##p' || true)"
+  [ -z "$hits" ] || log "LET OP: dit bestand stuurt al tekst mee vóór de pagina begint (vaak een lege regel vóór <?php of na ?>): $hits"
+  [ "$(request '' /wp-admin/)" != 200 ] || log "LET OP: /wp-admin/ stuurt niet door naar het inlogscherm; het beheerdeel blijft dan wit"
 }
 
 # Part of the fixed command, where a failing task holds up every later one. So without a shop this only prepares: no memory
@@ -439,7 +444,7 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
-  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed
+  if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed; tunnel_connected
   elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }

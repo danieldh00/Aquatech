@@ -9,7 +9,7 @@ export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; esac\n' >"$WORK/bin/docker"
 chmod +x "$WORK"/bin/*
 export PATH="$WORK/bin:$PATH"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
@@ -86,7 +86,7 @@ refused 'ECHTE shop.*Typ live'
 sed -i 's/^MODE=.*/MODE=test/' "$SHOP_DIR/back-ups/20260101T000000Z/instellingen"; sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"; mkdir "$SHOP_DIR/site"
 if run --back-up-terugzetten 20260101T000000Z; then fail "test copy over the live shop without confirmation"; fi
 refused 'neemt hem offline.*Typ vervangen'
-echo 'INF Registered tunnel connection connIndex=0' >"$FAKE_LOG"
+: >"$FAKE_LOG"
 TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "new token"
 refused 'de tunnel is verbonden'
 grep -q 'force-recreate tunnel' "$FAKE_CALLS" || fail "a new token restarts the tunnel"
@@ -95,6 +95,8 @@ TUNNEL_TRIES=1 TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "a tun
 refused 'Provided Tunnel token is not valid'
 refused 'de tunnel krijgt geen verbinding'
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
+
+grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"
 
 python3 - "$SHOP" <<'PY' || fail "compose rules"
 import re, sys
