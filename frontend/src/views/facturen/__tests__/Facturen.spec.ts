@@ -493,6 +493,23 @@ describe('Facturen', () => {
     expect(wrapper.get('select').element.value).toBe('niet_verstuurd')
   })
 
+  it('keeps the filters when switching to the export tab and back (Melding: TAK-0545)', async () => {
+    const answer = [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }] as [number, unknown]
+    const calls = stubFetch({ [`GET ${invoicesPath({ status: 'concept' })}`]: answer })
+    const instance = await router('/facturen?status=concept')
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    const listCalls = calls.length
+    const tab = (label: string) => wrapper.findAll('a').find((link) => link.text() === label)
+    await tab('Export boekhouding')?.trigger('click')
+    await flushPromises()
+    expect(instance.currentRoute.value.query).toEqual({ status: 'concept', tab: 'export' })
+    await tab('Facturen')?.trigger('click')
+    await flushPromises()
+    expect(instance.currentRoute.value.fullPath).toBe('/facturen?status=concept')
+    expect(calls.length).toBe(listCalls)
+  })
+
   it('takes over the filter of the address when the list is already open', async () => {
     const calls = stubFetch({
       [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }],

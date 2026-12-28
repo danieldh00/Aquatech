@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { downloadFunnel, fetchFunnel, type FunnelReport } from '@/api/webshop-insights'
@@ -17,6 +17,7 @@ import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 import '../sales/sales.css'
 import './web-orders.css'
 import { shortDay } from '@/utils/day'
+import { choiceField, useListAddress } from '@/composables/useListAddress'
 
 /** Webshopbestellingen > Funnel: how far visitors get, from product page to order, for a chosen period. */
 
@@ -74,7 +75,8 @@ async function exportExcel(): Promise<void> {
   })
 }
 
-watch(days, () => void load())
+useListAddress({ dagen: choiceField(days, periods) }, { load })
+
 onMounted(() => void load())
 </script>
 

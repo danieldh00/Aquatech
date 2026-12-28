@@ -27,6 +27,7 @@ function humanize(segment: string): string {
  * @param resolve turns a sidebar target into its path.
  * @param record name of the open record, when the screen set one.
  * @param hasParams whether the open route has parameters (a detail page).
+ * @param back turns the list above a detail page into the way back to it, with the filters it had.
  */
 export function crumbsFor(
   path: string,
@@ -34,6 +35,7 @@ export function crumbsFor(
   resolve: (to: RouteLocationRaw) => string,
   record: string | null,
   hasParams: boolean,
+  back: (to: RouteLocationRaw) => RouteLocationRaw = (to) => to,
 ): Crumb[] {
   let best: { group: NavGroup; item: NavItem; prefix: string } | null = null
   for (const group of groups) {
@@ -64,7 +66,7 @@ export function crumbsFor(
   if (item.section !== undefined && item.section !== item.label) {
     crumbs.push({ label: item.section, to: group.items.find((other) => other.section === item.section)?.to })
   }
-  crumbs.push({ label: item.title ?? item.label, to: rest.length ? item.to : undefined })
+  crumbs.push({ label: item.title ?? item.label, to: rest.length && item.to !== undefined ? back(item.to) : undefined })
   if (rest.length) {
     crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(rest[rest.length - 1] ?? '')) })
   }

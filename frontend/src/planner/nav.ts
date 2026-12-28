@@ -17,7 +17,7 @@ import { meets } from '@/session'
 const resolver = createRouter({ history: createMemoryHistory(), routes })
 
 const SEARCH_HTML = `<div class="at-nav-search" role="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input type="search" class="at-search-input" placeholder="Zoeken (Ctrl+K)" aria-label="Zoeken in klanten, offertes, werkorders, facturen en artikelen" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="at-search-results">
+    <input type="search" class="at-search-input" placeholder="Zoeken (Ctrl+K)" aria-label="Zoeken in klanten, offertes, bestellingen, werkorders, facturen, artikelen en inkoop" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="at-search-results">
     <div class="at-search-results" id="at-search-results" role="listbox" hidden></div></div>`
 const LOGO = '/app/logo-white.png'
 /** Address of the planner itself: its entry is the current page. */

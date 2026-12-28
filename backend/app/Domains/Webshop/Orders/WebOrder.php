@@ -89,6 +89,9 @@ final class WebOrder extends Model
 
     public const array STATUSES = [self::NEW, self::WORK_ORDER, self::SHIPPED, self::CANCELLED];
 
+    /** The status as the office reads it; the customer sees other words (OrderPageModel). */
+    public const array STATUS_LABELS = [self::NEW => 'Nieuw', self::WORK_ORDER => 'Via werkorder', self::SHIPPED => 'Verzonden', self::CANCELLED => 'Geannuleerd'];
+
     public const string SOURCE_SHOP = 'webshop';
 
     public const string SOURCE_QUOTE = 'offerte';

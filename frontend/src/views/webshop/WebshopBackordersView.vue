@@ -14,6 +14,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { can } from '@/session'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 import { saveFile } from '@/utils/save-file'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 import SalesTabs from '../sales/SalesTabs.vue'
 import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
@@ -41,6 +43,9 @@ const columns = [
   { key: 'remaining', label: 'Backorder', align: 'right' as const },
   { key: 'status', label: 'Status' },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({ sorteer: rowSortField(sort, () => columns) })
 
 const countLine = computed(() => (rows.value.length === 0 ? '' : `${String(new Set(rows.value.map((row) => row.order_id)).size)} bestellingen · ${String(rows.value.length)} regels`))
 
@@ -124,6 +129,7 @@ onMounted(async () => {
 
   <div :aria-busy="loading ? 'true' : 'false'">
     <UiTable
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="rows"
       :row-key="(row) => `${row.order_id}-${row.code}`"

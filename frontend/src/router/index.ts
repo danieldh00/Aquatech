@@ -21,11 +21,12 @@ let heading: RouteLocationNormalized | null = null
 // Old-app links `<module>/?id=<uuid>` (mails, bookmarks) go to the item address first.
 // The checker is its own small chunk: only a navigation with an `id` query needs it.
 router.beforeEach((to) => (typeof to.query.id === 'string' ? import('./legacy-links').then((links) => links.legacyItemLink(to)) : true))
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
   heading = to
   void primeSession()
   void import('@/navigation').catch(() => undefined)
-  warmScreen(to.name, to.meta.public === true, to.meta.screen)
+  // Other filters on the open screen load nothing ahead, and a filtered list does not start with the plain first page.
+  if (to.name !== from.name) warmScreen(to.name, to.meta.public === true || Object.keys(to.query).length > 0, to.meta.screen)
   return true
 })
 router.beforeEach(authGuard)

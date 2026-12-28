@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { heldBackText } from '@/api/archief'
@@ -37,13 +37,11 @@ import UiTable from '@/components/ui/UiTable.vue'
 
 import './workorders.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
+import { choiceField, flagField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Werkorders (ADR 0080): the work orders, open ones first by planned date, with search, status and "only mine".
  */
-
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
 
 const router = useRouter()
 
@@ -168,25 +166,26 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    if (page.value === 1) void load()
-    else page.value = 1
-  }, SEARCH_DELAY_MS)
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  status: choiceField(status, STATUS_OPTIONS),
+  soort: choiceField(salesKind, KIND_FILTERS),
+  mijn: flagField(mine),
+  ook_gereed: flagField(includeFinished),
+  zonder_klant: flagField(unlinkedOnly),
+  archief: choiceField(archive, ARCHIVE_OPTIONS),
+  sorteer: rowSortField(sort, () => baseColumns),
+}, { page, pageSize, load })
 watch([status, salesKind, mine, includeFinished, unlinkedOnly, archive], () => {
   selected.value = new Set()
-  if (page.value === 1) void load()
-  else page.value = 1
-})
-watch([page, pageSize], () => {
-  void load()
 })
 
 onMounted(async () => {
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
+    await load()
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await workOrdersPreload.take()
@@ -199,9 +198,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 /** "13 dec 2026"; empty when the work order has no date. */

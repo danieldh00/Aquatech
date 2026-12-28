@@ -41,4 +41,12 @@ describe('UiPager', () => {
     expect(wrapper.emitted('update:page')?.[0]).toEqual([1])
   })
 
+
+  it('goes to the last page when the page asked for is not there (Melding: TAK-0545)', async () => {
+    const wrapper = mount(UiPager, { props: { total: 0, page: 9, pageSize: 25 } })
+    expect(wrapper.emitted('update:page')).toBeUndefined()
+    await wrapper.setProps({ total: 60 })
+    expect(wrapper.emitted('update:page')).toEqual([[3]])
+    expect(mount(UiPager, { props: { total: 60, page: 9, pageSize: 25 } }).emitted('update:page')).toEqual([[3]])
+  })
 })

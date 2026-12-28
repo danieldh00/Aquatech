@@ -1,6 +1,7 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Component } from 'vue'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { signIn, stubFetch } from '@/__tests__/fake-api'
@@ -17,7 +18,7 @@ const push = vi.fn()
 vi.mock('vue-router', async (original) => ({ ...(await original<Record<string, unknown>>()), useRouter: () => ({ push }) }))
 
 const uuid = (n: number) => `0193a1c2-7d4e-7f00-8a00-00000000${String(n).padStart(4, '0')}`
-const show = (component: Component, props: Record<string, unknown> = {}) => mount(component, { props, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
+const show = (component: Component, props: Record<string, unknown> = {}, router?: Router) => mount(component, { props, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub }, plugins: router ? [router] : [] } })
 const links = (wrapper: ReturnType<typeof mount>) => wrapper.findAllComponents(RouterLinkStub).map((link) => [link.text(), link.props('to') as unknown])
 const button = (wrapper: ReturnType<typeof mount>, text: string) => wrapper.findAll('button').find((candidate) => candidate.text() === text)
 const empty = { data: [], total: 0, page: 1, per_page: 50 }
@@ -37,7 +38,6 @@ describe('stock that adds up', () => {
     vi.clearAllMocks()
     restoreDialog()
     document.body.innerHTML = ''
-    window.history.replaceState({}, '', '/')
   })
 
   it('shows for whom stock is reserved with a link, and searches on the article', async () => {
@@ -59,14 +59,15 @@ describe('stock that adds up', () => {
   })
 
   it('opens the movements of one article, links the source, and goes back to every article', async () => {
-    window.history.replaceState({}, '', `/artikelen/mutaties?artikel=${uuid(2)}`)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/artikelen/mutaties', component: MutatiesView }] })
+    await router.push(`/artikelen/mutaties?artikel=${uuid(2)}`)
     const movement = { id: uuid(1), article_id: uuid(2), code: 'KBI.20.12', name: 'Koppeling', unit: 'st', kind: 'ontvangst', quantity: '4', balance: '4', source: 'inkoop:IO-1', document: { type: 'purchase_order', id: uuid(5), number: 'IO-1' }, note: null, user_name: null, created_at: '2026-12-12T09:00:00Z' }
     const calls = stubFetch({
       [`GET /api/stock/movements?article=${uuid(2)}&per_page=50`]: [200, { ...empty, data: [movement, { ...movement, id: uuid(6), source: 'handmatig', document: null }], total: 2, article: { id: uuid(2), code: 'KBI.20.12', name: 'Koppeling' } }],
       'GET /api/stock/movements?per_page=50': [200, { ...empty, article: null }],
       [`GET /api/stock/movements/export?article=${uuid(2)}`]: [200, { x: 1 }],
     })
-    const wrapper = show(MutatiesView)
+    const wrapper = show(MutatiesView, {}, router)
     await flushPromises()
     expect(wrapper.text()).toContain('Artikel KBI.20.12 Koppeling')
     expect(links(wrapper)).toEqual([['Inkooporder IO-1', { name: 'purchase-order', params: { id: uuid(5) } }]])

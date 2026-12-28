@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
@@ -44,6 +44,7 @@ import SalesStats from '../sales/SalesStats.vue'
 import SalesTabs from '../sales/SalesTabs.vue'
 import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from './invoice-tabs'
 import { can } from '@/session'
+import { choiceField, dayField, sortField, textField, useListAddress } from '@/composables/useListAddress'
 
 import '../sales/sales.css'
 import './invoices.css'
@@ -52,9 +53,6 @@ import './invoices.css'
  * Facturen (ADR 0050): all invoices and credit notes, newest first, with search, status and period filters, the open
  * amount, and the Excel export for the bookkeeping.
  */
-
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
 
 const router = useRouter()
 const route = useRoute()
@@ -66,8 +64,7 @@ const openCents = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
-/** The filter in the address, so the dashboard can link to a filtered list (`?status=niet_verstuurd`). */
-const status = ref<StatusFilter>(STATUS_FILTERS.find((option) => option.value === route.query.status)?.value ?? '')
+const status = ref<StatusFilter>('')
 const salesKind = ref<QuoteKind | ''>('')
 const from = ref('')
 const to = ref('')
@@ -85,6 +82,10 @@ const bulkOpen = ref(false)
 const paidOpen = ref(false)
 const paidDate = ref(today())
 const tab = computed(() => (route.query.tab === 'export' ? 'export' : 'list'))
+/** The two tabs of this screen keep the filters of the list, which are in the address. */
+const tabs = computed(() => INVOICE_TABS.map((item) => (item.key === 'list' || item.key === 'export'
+  ? { ...item, to: { name: 'invoices', query: { ...route.query, tab: item.key === 'export' ? 'export' : undefined } } }
+  : item)))
 
 const columns = [
   { key: 'select', label: '' },
@@ -170,30 +171,18 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-// A link to a filtered list while this list is already open (the bell) only changes the address.
-watch(() => route.query.status, (value) => {
-  const linked = STATUS_FILTERS.find((option) => option.value === value)
-  if (linked !== undefined) status.value = linked.value
-})
-watch([status, salesKind, from, to, sort], () => {
-  if (page.value === 1) void load()
-  else page.value = 1
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  status: choiceField(status, STATUS_FILTERS),
+  soort: choiceField(salesKind, KIND_FILTERS),
+  van: dayField(from),
+  tot: dayField(to),
+  sorteer: sortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
-  if (status.value !== '') {
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
     await load()
     return
   }
@@ -210,9 +199,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 type ExportPeriod = Parameters<typeof downloadInvoiceExport>[0]
@@ -319,7 +305,7 @@ async function paySelected(): Promise<void> {
   <SalesTabs
     label="Facturen"
     :current="tab"
-    :items="INVOICE_TABS"
+    :items="tabs"
   />
 
   <UiAlert

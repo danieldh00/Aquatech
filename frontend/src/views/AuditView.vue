@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { moment } from '@/api/backups'
@@ -11,13 +11,13 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Beheer > Systeem > Logboeken, tab Auditlog: sign-ins (also failed ones), 2FA, users and settings. Passwords, codes and
  * keys are never logged. Read only; searched on a part of the event name.
  */
-
-const SEARCH_DELAY_MS = 300
 
 const entries = ref<AuditEntry[]>([])
 const total = ref(0)
@@ -26,9 +26,8 @@ const loadError = ref<string | null>(null)
 const search = ref('')
 const page = ref(1)
 const pageSize = ref(50)
+const sort = ref<SortState | undefined>(undefined)
 let requestNumber = 0
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
 const columns = [
   { key: 'at', label: 'Tijdstip', width: 'medium' as const },
   { key: 'event', label: 'Gebeurtenis' },
@@ -36,6 +35,11 @@ const columns = [
   { key: 'ip', label: 'IP-adres', sortKey: 'ip_address', width: 'medium' as const },
   { key: 'detail', label: 'Details' },
 ]
+
+useListAddress({
+  zoek: textField(search),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 function rowKey(row: AuditEntry): string {
   return row.id
@@ -66,21 +70,8 @@ async function load(): Promise<void> {
   }
 }
 
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch([page, pageSize], () => {
-  void load()
-})
 onMounted(() => {
   void load()
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 </script>
 
@@ -114,6 +105,7 @@ onBeforeUnmount(() => {
     </UiCard>
     <UiCard>
       <UiTable
+        v-model:row-sort="sort"
         :columns="columns"
         :rows="entries"
         :row-key="rowKey"

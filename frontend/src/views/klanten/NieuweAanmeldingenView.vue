@@ -11,6 +11,8 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Klanten > Nieuwe aanmeldingen (Prijsafspraken, ADR 0150): business sign-ups from the webshop with their VIES check.
@@ -38,6 +40,9 @@ const columns = [
   { key: 'group', label: 'Prijsgroep' },
   { key: 'action', label: '', width: 'small' as const },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({ sorteer: rowSortField(sort, () => columns) })
 
 const groupOptions = computed(() => [{ value: '', label: 'Geen prijsgroep (normale prijs)' }, ...groups.value.map((group) => ({ value: group.id, label: group.name }))])
 
@@ -108,6 +113,7 @@ onMounted(load)
 
   <UiCard :title="`In te delen (${rows.length})`">
     <UiTable
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="rows"
       :row-key="(row) => row.id"

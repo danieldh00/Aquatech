@@ -7,6 +7,8 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Artikelen > Backorders: open lines of webshop orders that were shipped in part or stayed behind at a pick, with the
@@ -33,6 +35,9 @@ const reasons: Record<string, string> = {
   onvoldoende_voorraad: 'Onvoldoende voorraad',
   voorraad_klopte_niet: 'Voorraad klopte niet',
 }
+
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({ sorteer: rowSortField(sort, () => columns) })
 
 onMounted(async () => {
   try {
@@ -70,6 +75,7 @@ onMounted(async () => {
     <UiCard>
       <div :aria-busy="loading ? 'true' : 'false'">
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="rows"
           :row-key="(row) => `${row.order_id}-${row.code}`"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -9,6 +9,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { can, moduleOn } from '@/session'
+import { flagField, useListAddress } from '@/composables/useListAddress'
 
 import { shortDayLabel } from '../dates'
 import { usePwaActions } from '../in-pwa'
@@ -37,7 +38,7 @@ async function load(): Promise<void> {
   loaded.value = true
 }
 
-watch(mine, () => void load())
+useListAddress({ mijn: flagField(mine) }, { load })
 
 usePwaActions(() => [
   { label: mine.value ? 'Alle werkbonnen' : 'Alleen mijn', primary: true, run: () => { mine.value = !mine.value } },

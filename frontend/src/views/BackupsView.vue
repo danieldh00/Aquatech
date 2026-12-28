@@ -38,6 +38,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
+import { useListAddress } from '@/composables/useListAddress'
 
 /**
  * Beheer > Systeem > Back-ups (ADR 0114, 0115, 0156): the back-up schedule (weekly full, daily incremental), the
@@ -102,6 +103,7 @@ const runLabel = (state: string): string =>
 const server = computed(() => overview.value?.server ?? null)
 const serverPage = ref(1)
 const serverPageSize = ref(10)
+useListAddress({}, { page: serverPage, pageSize: serverPageSize })
 const serverRows = computed(() => (server.value?.items ?? []).slice((serverPage.value - 1) * serverPageSize.value, serverPage.value * serverPageSize.value))
 const restoreTest = computed(() => overview.value?.restore_test ?? null)
 const disk = computed(() => overview.value?.disk ?? null)

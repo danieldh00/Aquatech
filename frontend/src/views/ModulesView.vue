@@ -8,6 +8,7 @@ import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import { choiceField, textField, useListAddress } from '@/composables/useListAddress'
 import { useSubmit } from '@/composables/useSubmit'
 import { can, refreshSession } from '@/session'
 
@@ -104,6 +105,7 @@ const SETUP_ROUTE: Record<string, string> = {
 const FILTERS = [{ value: 'alles', label: 'Alles' }, { value: 'aan', label: 'Aan' }, { value: 'uit', label: 'Uit' }] as const
 const filter = ref<(typeof FILTERS)[number]['value']>('alles')
 const search = ref('')
+useListAddress({ zoek: textField(search), toon: choiceField(filter, FILTERS) })
 /** Information only: always-on parts of the app. Keep in sync with ALWAYS_ON in hub/frontend/dashboard/modules.js (not in the API). */
 const ALWAYS_ON = [
   'Dashboard', 'Klanten', 'Gebruikers en rollen', 'Inloggen en tweestapsverificatie', 'Mijn profiel', 'Beheer en instellingen',

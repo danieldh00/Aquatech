@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import type { ArticleSummary } from '@/api/articles'
+import { backToList } from '@/composables/listReturn'
 import { isAbortError, useLeaveSignal } from '@/composables/useLeaveSignal'
 import { ApiError } from '@/api/errors'
 import {
@@ -435,7 +436,7 @@ async function onConfirmed(action: OrderAction): Promise<void> {
     const ok = await saving.run(() => deleteOrder(current.id))
     if (!ok) return
     block.markClean()
-    await router.push({ name: 'purchase-orders' })
+    await router.push(backToList('purchase-orders'))
     return
   }
   const result: { changed: Order | null } = { changed: null }

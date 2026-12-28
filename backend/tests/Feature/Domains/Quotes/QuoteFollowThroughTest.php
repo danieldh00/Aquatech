@@ -47,7 +47,7 @@ final class QuoteFollowThroughTest extends TestCase
 
         // The one waiting longest first; the link opens the same quotes as the task counts.
         $task = $this->task('offerte-opvolgen');
-        $this->assertSame([2, '/offertes?status=opvolgen'], [$task['count'], $task['route']]);
+        $this->assertSame([2, '/offertes?status=opvolgen&alle=1'], [$task['count'], $task['route']]);
         $this->assertSame(['/offertes/'.$oldest, '/offertes/'.$newest], array_column($task['items'], 'route'));
         $this->assertStringContainsString('Akkoord op 1 jun 2026', $task['items'][0]['meta']);
         $this->assertEqualsCanonicalizing([$oldest, $newest], $this->listed('status=opvolgen'));

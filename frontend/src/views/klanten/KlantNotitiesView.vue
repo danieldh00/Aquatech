@@ -11,6 +11,8 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { can, refreshSession } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, rowSortField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Klanten > Notities (Melding: TAK-0343): the inbox of the notes colleagues wrote about customers in the mobile app,
@@ -39,12 +41,14 @@ const columns = [
   { key: 'action', label: '', sortable: false },
 ]
 
-async function load(next: InboxFilter = filter.value): Promise<void> {
-  filter.value = next
+const sort = ref<SortState | undefined>(undefined)
+useListAddress({ toon: choiceField(filter, filters.map(({ key }) => ({ value: key }))), sorteer: rowSortField(sort, () => columns) }, { load })
+
+async function load(): Promise<void> {
   loading.value = true
   failure.value = ''
   try {
-    const inbox = await fetchInbox(next)
+    const inbox = await fetchInbox(filter.value)
     notes.value = inbox.notes
     counts.value = inbox.counts
   } catch (error) {
@@ -94,7 +98,7 @@ onMounted(() => {
         :key="item.key"
         :variant="filter === item.key ? 'primary' : 'secondary'"
         :aria-pressed="filter === item.key"
-        @click="load(item.key)"
+        @click="filter = item.key"
       >
         {{ item.label(counts) }}
       </UiButton>
@@ -107,6 +111,7 @@ onMounted(() => {
     </p>
     <UiTable
       v-else
+      v-model:row-sort="sort"
       :columns="columns"
       :rows="notes"
       :row-key="(row) => row.id"

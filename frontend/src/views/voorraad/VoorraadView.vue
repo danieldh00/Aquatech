@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -37,6 +37,8 @@ import { formatCents, inputToCents } from '@/utils/money'
 import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quantity'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { choiceField, dayField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 import StockThen from './StockThen.vue'
 
@@ -46,8 +48,6 @@ import StockThen from './StockThen.vue'
  * With "Stand op" it shows the stock and its value at the end of an earlier day (Melding: TAK-0543).
  */
 
-const SEARCH_DELAY_MS = 300
-
 const lines = ref<StockLine[]>([])
 const kpiValues = ref<StockKpis | null>(null)
 const total = ref(0)
@@ -56,15 +56,14 @@ const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
 const search = ref('')
-/** The dashboard task links here with ?show=...: take over a known filter. */
-const requestedShow = ['met-voorraad', 'onder-minimum', 'zonder-leverancier', 'tekort', 'alle'].find((value) => value === new URLSearchParams(window.location.search).get('show'))
-const show = ref<StockShow>((requestedShow as StockShow | undefined) ?? 'actief')
+const show = ref<StockShow>('actief')
 /** An earlier day; empty or today = the stock of now. */
 const date = ref('')
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' })
 const earlier = computed(() => date.value !== '' && date.value !== today)
 const page = ref(1)
 const pageSize = ref(STOCK_PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 const columns = [
   { key: 'code', label: 'Code' },
@@ -110,6 +109,11 @@ let requestNumber = 0
 
 async function load(): Promise<void> {
   const current = ++requestNumber
+  // The stock of an earlier day loads itself (StockThen).
+  if (earlier.value) {
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
     const result = await fetchStock({ search: search.value, show: show.value, page: page.value, perPage: pageSize.value })
@@ -136,28 +140,15 @@ async function exportExcel(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch(show, () => {
-  if (page.value !== 1) {
-    page.value = 1
-    return
-  }
-  void load()
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  show: choiceField(show, showOptions),
+  stand_op: dayField(date),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
-  if (show.value !== 'actief') {
+  if (filtered) {
     // The preloaded first page is the unfiltered list.
     await load()
     return
@@ -174,9 +165,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 // Detail dialog: settings and a booking by hand.
@@ -346,6 +334,8 @@ function dateTime(value: string): string {
 
       <StockThen
         v-if="earlier"
+        v-model:page="page"
+        v-model:page-size="pageSize"
         :date="date"
         :search="search"
       />
@@ -355,6 +345,7 @@ function dateTime(value: string): string {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="lines"
           :row-key="(line) => line.article_id"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { debtorsPreload, downloadDebtorExport, fetchDebtors, PER_PAGE, updateDebtor, type Debtor } from '@/api/klanten'
@@ -22,26 +22,22 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { saveFile } from '@/utils/save-file'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
+import type { SortState } from '@/components/ui/sort'
+import { rowSortField, textField, useListAddress } from '@/composables/useListAddress'
 
 /**
  * Debiteuren: the invoicing parties with their debtor number (ADR 0022). A debtor comes into being when an invoice is
  * made final; here only its details can be corrected. Amounts and open invoices follow with the domain Facturen.
  */
 
-/** Wait after the last keystroke before searching, so typing a name costs one request. */
-const SEARCH_DELAY_MS = 300
-
-const route = useRoute()
-
-const initialSearch = typeof route.query.q === 'string' ? route.query.q : ''
-
 const debtors = ref<Debtor[]>([])
 const total = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
-const search = ref(initialSearch)
+const search = ref('')
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
+const sort = ref<SortState | undefined>(undefined)
 
 /** The town of an address: its last line without the postcode, as the old overview shows it. */
 function placeOf(address: string | null): string {
@@ -98,24 +94,14 @@ async function load(): Promise<void> {
   }
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    page.value = 1
-    void load()
-  }, SEARCH_DELAY_MS)
-})
-watch([page, pageSize], () => {
-  void load()
-})
+const { filtered } = useListAddress({
+  zoek: textField(search),
+  sorteer: rowSortField(sort, () => columns),
+}, { page, pageSize, load })
 
 onMounted(async () => {
-  // A search from the customer card is not the warmed first page: load it directly.
-  if (initialSearch !== '') {
-    // Drain the warmed first page, so a later visit does not get this stale answer.
-    debtorsPreload.take().catch(() => undefined)
+  // The page loaded ahead is the plain first page.
+  if (filtered) {
     await load()
     return
   }
@@ -130,9 +116,6 @@ onMounted(async () => {
   } finally {
     if (current === requestNumber) loading.value = false
   }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
 })
 
 // Edit a debtor.
@@ -244,6 +227,7 @@ async function submitEdit(): Promise<void> {
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
+          v-model:row-sort="sort"
           :columns="columns"
           :rows="debtors"
           :row-key="(debtor) => debtor.id"

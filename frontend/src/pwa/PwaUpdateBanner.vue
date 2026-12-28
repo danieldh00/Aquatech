@@ -67,7 +67,8 @@ onMounted(() => {
   stopWorker = watchServiceWorker('serviceWorker' in navigator ? navigator.serviceWorker : undefined, onUpdate)
   // A screen change is a natural moment: the new release opens the screen the user goes to.
   stopRouter = router.afterEach((to, from) => {
-    if (to.fullPath === from.fullPath) return
+    // A search text in the address is no screen change.
+    if (to.path === from.path) return
     if (pending.value) window.location.reload()
     else input?.reset()
   })

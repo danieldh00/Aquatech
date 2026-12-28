@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
@@ -21,13 +22,15 @@ const movement = { id: '0193a1c2-7d4e-7f00-8a00-0000000000f2', article_id: artic
 const firstPage = 'GET /api/stock?per_page=50'
 const detailRoute = `GET /api/stock/articles/${articleId}`
 
-async function mountWith(routes: Routes = {}) {
+async function mountWith(routes: Routes = {}, path = '/artikelen/voorraad') {
   const calls = stubFetch({
     [firstPage]: [200, { data: [line], total: 1, page: 1, per_page: 50, kpis }],
     [detailRoute]: [200, { ...line, layers: [], movements: [], reservations: [] }],
     ...routes,
   })
-  const wrapper = mount(VoorraadView, { attachTo: document.body })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/artikelen/voorraad', name: 'stock', component: VoorraadView }, { path: '/:rest(.*)*', component: { template: '<div />' } }] })
+  await router.push(path)
+  const wrapper = mount(VoorraadView, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
   return { wrapper, calls }
 }
@@ -67,10 +70,8 @@ describe('VoorraadView', () => {
   })
 
   it('starts on the filter named in ?show= (dashboard task link)', async () => {
-    window.history.replaceState({}, '', '/artikelen/voorraad?show=zonder-leverancier')
     const url = 'GET /api/stock?show=zonder-leverancier&per_page=50'
-    const { calls } = await mountWith({ [url]: [200, { data: [], total: 0, page: 1, per_page: 50, kpis }] })
-    window.history.replaceState({}, '', '/')
+    const { calls } = await mountWith({ [url]: [200, { data: [], total: 0, page: 1, per_page: 50, kpis }] }, '/artikelen/voorraad?show=zonder-leverancier')
     expect(calls).toContain(url)
   })
 

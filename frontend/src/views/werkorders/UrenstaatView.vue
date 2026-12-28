@@ -14,6 +14,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
+import { dayField, idField, useListAddress } from '@/composables/useListAddress'
 
 import './workorders.css'
 
@@ -39,6 +40,13 @@ const columns = [
 ]
 
 const hoursText = computed(() => new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 }).format(sheet.value?.hours ?? 0))
+
+// The button loads the sheet, so a date alone changes nothing on screen yet.
+useListAddress({
+  van: { ...dayField(from), local: true },
+  tot: { ...dayField(to), local: true },
+  medewerker: { ...idField(userId), local: true },
+}, { load })
 
 async function load(): Promise<void> {
   await loading.run(async () => {

@@ -56,10 +56,12 @@ final class OpenTasks
             $quotes = fn (): Builder => $this->base('quotes')->whereNull('deleted_at')->whereNull('archived_at')
                 ->when(! $user->hasRight('offertes.alle'), static fn (Builder $own): Builder => $own->where('owner_id', $user->id));
             $label = static fn (object $row): string => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : Cells::text($row, 'title'));
+            // The task counts the quotes of all colleagues for whoever may see them, so its link opens that list too.
+            $all = $user->hasRight('offertes.alle') ? '&alle=1' : '';
             // The customer said yes and is waiting, so the one waiting longest comes first (Melding: TAK-0541).
-            $tasks[] = $this->task('offerte-opvolgen', 'Akkoord, nog niets mee gedaan', QuoteStates::only($quotes(), QuoteStates::UNSTARTED), '/offertes?status='.QuoteStates::UNSTARTED, ['id', 'number', 'customer_name', 'title', 'responded_at'],
+            $tasks[] = $this->task('offerte-opvolgen', 'Akkoord, nog niets mee gedaan', QuoteStates::only($quotes(), QuoteStates::UNSTARTED), '/offertes?status='.QuoteStates::UNSTARTED.$all, ['id', 'number', 'customer_name', 'title', 'responded_at'],
                 static fn (object $row): array => ['label' => $label($row), 'meta' => 'Akkoord op '.LocalDay::label(Cells::text($row, 'responded_at')), 'route' => '/offertes/'.Cells::text($row, 'id')], 'responded_at');
-            $tasks[] = $this->task('offerte-vernieuwen', 'Klant vraagt een nieuwe offerte', QuoteStates::renewalRequested($quotes()), '/offertes?status='.QuoteStates::EXPIRED, ['id', 'number', 'customer_name', 'title', 'renewal_requested_at'],
+            $tasks[] = $this->task('offerte-vernieuwen', 'Klant vraagt een nieuwe offerte', QuoteStates::renewalRequested($quotes()), '/offertes?status='.QuoteStates::EXPIRED.$all, ['id', 'number', 'customer_name', 'title', 'renewal_requested_at'],
                 static fn (object $row): array => ['label' => $label($row), 'meta' => 'Gevraagd op '.LocalDay::label(Cells::text($row, 'renewal_requested_at')), 'route' => '/offertes/'.Cells::text($row, 'id')], 'renewal_requested_at');
         }
         if ($user->hasRight('verkooporders.bewerken') && $this->modules->isOn('webshop')) {

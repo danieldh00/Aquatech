@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { fetchStockOnDate, STOCK_PER_PAGE, type StockThenPage } from '@/api/stock'
+import { fetchStockOnDate, type StockThenPage } from '@/api/stock'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -19,13 +19,15 @@ import { formatQuantity } from '@/utils/quantity'
  */
 const props = defineProps<{ date: string; search: string }>()
 
+/** The page is that of the screen, which keeps it in the address and goes back to 1 for another day or search. */
+const page = defineModel<number>('page', { required: true })
+const pageSize = defineModel<number>('pageSize', { required: true })
+
 const LOAD_DELAY_MS = 300
 
 const result = ref<StockThenPage | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
-const page = ref(1)
-const pageSize = ref(STOCK_PER_PAGE)
 
 const columns = [
   { key: 'code', label: 'Code' },
@@ -63,10 +65,7 @@ async function load(): Promise<void> {
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(() => [props.date, props.search], () => {
   clearTimeout(timer)
-  timer = setTimeout(() => {
-    if (page.value === 1) void load()
-    else page.value = 1
-  }, LOAD_DELAY_MS)
+  timer = setTimeout(() => void load(), LOAD_DELAY_MS)
 })
 watch([page, pageSize], () => {
   void load()

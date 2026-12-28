@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { fetchArticles, type ArticleSummary } from '@/api/articles'
@@ -11,6 +11,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import { can, moduleOn } from '@/session'
 import { formatQuantity } from '@/utils/quantity'
 import { signalScan, useBarcodeCamera } from '@/views/orderpick/useBarcodeCamera'
+import { textField, useListAddress } from '@/composables/useListAddress'
 
 import { usePwaActions } from '../in-pwa'
 import { screenAllowed } from '../pwa-screens'
@@ -20,18 +21,15 @@ import { screenAllowed } from '../pwa-screens'
  * code or name, and see stock, available and location at once. One hit on a scan opens the article screen straight
  * away. Uses the article list of the API, which also finds EAN codes and old numbers.
  */
-const PAUSE_MS = 300
 const router = useRouter()
 const allowed = computed(() => screenAllowed('/voorraad', can, moduleOn))
 const text = ref('')
 const articles = ref<ArticleSummary[]>([])
 const searched = ref(false)
 const failure = ref('')
-let timer: ReturnType<typeof setTimeout> | undefined
 
 /** Searches; after a scan a single hit opens the article. */
 async function run(scanned = false): Promise<void> {
-  clearTimeout(timer)
   const query = text.value.trim()
   if (query.length < 2) {
     articles.value = []
@@ -51,10 +49,8 @@ async function run(scanned = false): Promise<void> {
   if (scanned && articles.value.length === 1 && only !== undefined) void router.push(`/artikelen/${only.id}`)
 }
 
-function onInput(): void {
-  clearTimeout(timer)
-  timer = setTimeout(() => void run(), PAUSE_MS)
-}
+const { filtered } = useListAddress({ zoek: textField(text) }, { load: () => run() })
+if (filtered) void run()
 
 const camera = useBarcodeCamera((code) => {
   text.value = code
@@ -66,7 +62,6 @@ usePwaActions(() => (camera.supported
   ? [{ label: camera.on.value ? 'Camera uit' : 'Scannen', primary: true, run: () => { if (camera.on.value) camera.stop(); else void camera.start() } }]
   : []))
 
-onBeforeUnmount(() => { clearTimeout(timer) })
 </script>
 
 <template>
@@ -94,7 +89,6 @@ onBeforeUnmount(() => { clearTimeout(timer) })
           placeholder="Scan of typ code, EAN of naam"
           aria-label="Artikel zoeken"
           autocomplete="off"
-          @input="onInput"
         >
       </form>
       <video

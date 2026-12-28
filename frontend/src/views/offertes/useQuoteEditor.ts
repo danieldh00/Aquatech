@@ -47,6 +47,7 @@ import { hasUnreadablePost, inputToNumber, newKey, numberError, postForm, type P
 import { quoteWorkbook } from './quote-excel'
 import { planForm, planProblem, planToSend, type PlanForm } from '@/components/payment-plan/payment-rows'
 import { useInstallation } from './useInstallation'
+import { backToList } from '@/composables/listReturn'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChanges'
@@ -1117,7 +1118,7 @@ export function useQuoteEditor() {
       deleteOpen.value = false
       // Nothing to save any more on the way out.
       savedDraft.value = ''
-      await router.push({ name: 'quotes' })
+      await router.push(backToList('quotes'))
     }
   }
 

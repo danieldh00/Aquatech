@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Quotes\Quote;
 use App\Domains\Team\Role;
+use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,6 +30,7 @@ final class CustomerCardDocumentsTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/customers/'.$customer->id)->assertOk()
             ->assertJsonCount(1, 'quotes')->assertJsonPath('quotes.0.number', 'OF-Jansen')
+            ->assertJsonCount(1, 'orders')->assertJsonPath('orders.0.number', 'WEB-Jansen')->assertJsonPath('orders.0.status_label', 'Nieuw')->assertJsonPath('orders.0.total_incl_cents', 1210)
             ->assertJsonCount(1, 'work_orders')->assertJsonPath('work_orders.0.number', 'WO-Jansen')->assertJsonPath('work_orders.0.planned_date', '2026-12-20')
             ->assertJsonCount(1, 'invoices')->assertJsonPath('invoices.0.number', 'F-Jansen')->assertJsonPath('invoices.0.due_date', '2026-12-15');
     }
@@ -40,7 +42,7 @@ final class CustomerCardDocumentsTest extends TestCase
         // The installer has klanten and werkorders, but not facturen.
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $response = $this->getJson('/api/customers/'.$customer->id)->assertOk();
-        $response->assertJsonMissingPath('invoices');
+        $response->assertJsonMissingPath('invoices')->assertJsonMissingPath('orders');
         $response->assertJsonPath('work_orders.0.number', 'WO-Jansen');
     }
 
@@ -57,6 +59,24 @@ final class CustomerCardDocumentsTest extends TestCase
         $this->actingAs($seller);
         $response = $this->getJson('/api/customers/'.$customer->id)->assertOk()->assertJsonCount(1, 'quotes')->assertJsonPath('quotes.0.number', 'OF-eigen');
         $response->assertJsonMissingPath('work_orders')->assertJsonMissingPath('invoices');
+    }
+
+    public function test_v065_the_card_lists_the_latest_ten_orders_newest_first(): void
+    {
+        $customer = $this->customerWithDocuments('Jansen');
+        foreach (range(10, 20) as $day) {
+            $this->order($customer, 'WEB-'.$day, "2026-12-{$day} 10:00:00+00");
+        }
+
+        $this->actingAs(User::factory()->withRights('klanten.inzien', 'verkooporders.inzien')->create());
+        $response = $this->getJson('/api/customers/'.$customer->id)->assertOk();
+        $this->assertSame(array_map(static fn (int $day): string => 'WEB-'.$day, range(20, 11)), $response->json('orders.*.number'));
+        // The amounts of a job have their own right.
+        $response->assertJsonMissingPath('orders.0.total_incl_cents');
+
+        // An archived order is not in the list Bestellingen either.
+        WebOrder::query()->where('number', 'WEB-20')->update(['archived_at' => now()]);
+        $this->getJson('/api/customers/'.$customer->id)->assertOk()->assertJsonPath('orders.0.number', 'WEB-19');
     }
 
     public function test_an_unknown_customer_is_404(): void
@@ -76,7 +96,18 @@ final class CustomerCardDocumentsTest extends TestCase
         $invoice = new Invoice;
         $invoice->forceFill(['number' => 'F-'.$name, 'status' => Invoice::FINAL, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer_id' => $customer->id, 'customer' => ['name' => $name], 'customer_name' => $name, 'vat_breakdown' => [], 'invoice_date' => '2026-12-01', 'due_date' => '2026-12-15', 'total_cents' => 12100])->save();
 
+        $this->order($customer, 'WEB-'.$name);
+
         return $customer;
+    }
+
+    private function order(Customer $customer, string $number, string $createdAt = '2026-12-03 10:00:00+00'): void
+    {
+        $order = new WebOrder;
+        $order->forceFill([
+            'number' => $number, 'customer_id' => $customer->id, 'customer_group' => 'particulier', 'payment_method' => 'rekening', 'name' => $customer->name, 'email' => 'jan@example.nl', 'shipping_method' => 'dpd', 'prices_excl' => false,
+            'address' => ['name' => $customer->name], 'excl_cents' => 1000, 'vat_cents' => 210, 'total_incl_cents' => 1210, 'status' => WebOrder::NEW, 'created_at' => $createdAt,
+        ])->save();
     }
 
     public function test_contract_of_the_card_with_a_concept_invoice(): void
