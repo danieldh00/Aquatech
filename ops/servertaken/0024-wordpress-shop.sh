@@ -31,13 +31,13 @@ source "$HERE/lib.sh"
 SHOP_DIR="${SHOP_DIR:-/opt/aquatech-wpshop}"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
-MIN_MEM_MB="${MIN_MEM_MB:-1800}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
 # Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
 if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=12; else WP_MEM_MB=1400 WP_WORKERS=6; fi
 WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
 export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
+MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
@@ -95,7 +95,7 @@ db_sql() { dc exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)"
 require_memory() {
   local free
   if [ -n "$(docker ps -q --filter label=com.docker.compose.project=wpshop 2>/dev/null)" ]; then return 0; fi
-  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+  free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")"
   [ "$free" -ge "$MIN_MEM_MB" ] || die "maar $free MB geheugen vrij, nodig is $MIN_MEM_MB MB: de shop zou de Hub in de weg zitten. Neem eerst een grotere VPS"
 }
 

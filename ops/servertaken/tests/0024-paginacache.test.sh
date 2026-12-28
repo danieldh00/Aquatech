@@ -6,7 +6,7 @@ SHOP="$(cd "$(dirname "$0")/../../wpshop" && pwd)"
 if ! docker info >/dev/null 2>&1; then echo "SKIP: no Docker here"; exit 0; fi
 IMAGE="$(sed -n 's/^    image: \(.*library\/nginx.*\)$/\1/p' "$SHOP/compose.yaml")"
 NAME="wpshop-cachetest-$$"; WORK="$(mktemp -d)"
-cleanup() { docker rm -f "$NAME-edge" "$NAME-wp" >/dev/null 2>&1 || true; docker network rm "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() { docker rm -f "$NAME-edge" "$NAME-kort" "$NAME-wp" >/dev/null 2>&1 || true; docker network rm "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; docker logs --tail 5 "$NAME-edge" >&2 || true; exit 1; }
 
@@ -24,7 +24,7 @@ http {
     location / {
       add_header Cache-Control $ban;
       add_header Set-Cookie "PHPSESSID=$request_id";
-      return 200 "nr=$request_id uri=$request_uri cookie=$http_cookie referer=$http_referer forwarded=$http_x_forwarded_host";
+      return 200 "nr=$request_id uri=$request_uri cookie=$http_cookie referer=$http_referer forwarded=$http_x_forwarded_host ip=$http_x_real_ip taal=$http_accept_language length=$http_content_length";
     }
   }
 }
@@ -32,14 +32,20 @@ CONF
 chmod 755 "$WORK"; chmod 644 "$WORK/wp.conf"
 docker network create "$NAME" >/dev/null
 docker run -d --name "$NAME-wp" --network "$NAME" --network-alias wordpress -v "$WORK/wp.conf:/etc/nginx/nginx.conf:ro" "$IMAGE" >/dev/null
-docker run -d --name "$NAME-edge" --network "$NAME" --user 101:101 --read-only --tmpfs /tmp --tmpfs /var/cache/shop:uid=101,gid=101 \
-  -v "$SHOP/edge/nginx.conf:/etc/edge/nginx.conf:ro" -v "$SHOP/edge/toegang-live.conf:/etc/edge/toegang.conf:ro" \
-  --entrypoint nginx "$IMAGE" -c /etc/edge/nginx.conf -g 'daemon off;' >/dev/null
-for _ in $(seq 1 20); do docker exec "$NAME-edge" wget -qO /dev/null http://127.0.0.1:8080/edge-healthz 2>/dev/null && break; sleep 0.5; done
+sed 's/proxy_cache_valid 200 30m;/proxy_cache_valid 200 1s;/' "$SHOP/edge/nginx.conf" >"$WORK/kort.conf"; chmod 644 "$WORK/kort.conf"
+if cmp -s "$WORK/kort.conf" "$SHOP/edge/nginx.conf"; then fail "the time a page is kept was not found"; fi
+start_edge() { # <name> <configuration>
+  docker run -d --name "$NAME-$1" --network "$NAME" --user 101:101 --read-only --tmpfs /tmp --tmpfs /var/cache/shop:uid=101,gid=101 \
+    -v "$2:/etc/edge/nginx.conf:ro" -v "$SHOP/edge/toegang-live.conf:/etc/edge/toegang.conf:ro" \
+    --entrypoint nginx "$IMAGE" -c /etc/edge/nginx.conf -g 'daemon off;' >/dev/null
+  for _ in $(seq 1 20); do docker exec "$NAME-$1" wget -qO /dev/null http://127.0.0.1:8080/edge-healthz 2>/dev/null && break; sleep 0.5; done
+}
+start_edge edge "$SHOP/edge/nginx.conf"
+start_edge kort "$WORK/kort.conf" # the same, but a page is kept for 1 second
 
 ACCEPT='text/html,*/*' BROWSER='Mozilla/5.0 (Windows NT 10.0) Chrome/150'
 get() { # <path> [curl options]: headers and body
-  docker exec "$NAME-edge" curl -s -i -m 10 -H 'Host: shop.example' -H "Accept: $ACCEPT" -A "$BROWSER" "${@:2}" "http://127.0.0.1:8080$1"
+  docker exec "$NAME-${EDGE:-edge}" curl -s -i -m 10 -H 'Host: shop.example' -H "Accept: $ACCEPT" -A "$BROWSER" "${@:2}" "http://127.0.0.1:8080$1"
 }
 id() { grep -o 'nr=[0-9a-f]\{32\}' <<<"$1" | tail -n 1; }
 own() { # <what> <path> [curl options]: always made for this visitor
@@ -53,9 +59,9 @@ shared() { # <what> <path> [curl options]: the page of the first visitor
   if grep -qi '^set-cookie' <<<"$answer"; then fail "$1 got the session of somebody else"; fi
 }
 
-page="$(get '/product/?utm_source=geheim' -b '_ga=geheim; PHPSESSID=geheim' -e 'https://geheim.example/' -H 'X-Forwarded-Host: geheim')"
+page="$(get '/product/?utm_source=geheim' -b '_ga=geheim; PHPSESSID=geheim' -e 'https://geheim.example/' -H 'X-Forwarded-Host: geheim' -H 'X-Real-IP: geheim' -H 'Accept-Language: geheim' -X GET -d abc)"
 first="$(id "$page")"; [ -n "$first" ] || fail "no answer"
-if grep -q geheim <<<"$page"; then fail "something of the first visitor is in the page"; fi
+if grep -q -e geheim -e length=3 <<<"$page"; then fail "something of the first visitor is in the page"; fi
 shared 'the second visitor' /product/
 shared 'a visitor with statistics, consent and empty sessions' /product/ -b 'PHPSESSID=x; wp_woocommerce_session_a1=t_1%7C2; yith_ywraq_session_a1=3; _ga=1; _ga_AB=2; sbjs_first=a|b; cookieyes-consent=a:b,c:d'
 shared 'a click on an advertisement' '/product/?gclid=1&utm_source=x'
@@ -85,7 +91,19 @@ phone="$(get /product/ -A 'Mozilla/5.0 (iPhone) Mobile Safari')"
 [ "$(id "$phone")" != "$first" ] || fail "a phone gets the page of a computer"
 echo "ok - cart, account, checkout, login, forms, filters, API and unknown cookies never come from the cache"
 
+# A page that is removed, moved or made personal must not live on in the cache.
+export EDGE=kort
+for path in /product/ /oud/ /verhuisd/ /prive/; do get "$path" >/dev/null; done
+sed -i 's#^    location / {#    location = /oud/ { return 404; }\n    location = /verhuisd/ { return 301 /nieuw/; }\n    location = /prive/ { add_header Cache-Control private; return 200 persoonlijk; }\n&#' "$WORK/wp.conf"
+docker restart -t 1 "$NAME-wp" >/dev/null; sleep 2
+grep -q '^HTTP.* 404' <<<"$(get /oud/)" || fail "a removed page is still shown"
+grep -q '^HTTP.* 301' <<<"$(get /verhuisd/)" || fail "a moved page is still shown"
+grep -q persoonlijk <<<"$(get /prive/)" || fail "a page that became personal is still shown"
+echo "ok - a removed, moved or personal page replaces the old one"
+
 docker stop -t 1 "$NAME-wp" >/dev/null
+grep -qi '^x-shop-cache: *STALE' <<<"$(get /product/)" || fail "an expired page is not shown while WordPress restarts"
+unset EDGE
 shared 'a visitor while WordPress restarts' /product/
 echo "ok - known pages stay available while WordPress restarts"
 echo "all page cache tests passed"

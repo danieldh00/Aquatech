@@ -56,9 +56,9 @@ memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' wpshop-wordp
 (at the top of 0024): 1400 MB and 6 workers on 4 GB, 2600 MB and 12 workers from 8 GB. A request of the real shop takes about 120 MB.
 
 **Page cache:** nginx in front of WordPress keeps pages on disk (`/opt/aquatech-wpshop/cache`, at most 1 GB) for visitors without a cart, quote list or login; the header
-`X-Shop-Cache` says `HIT`, `MISS` or `STALE`. Everything it does not know is made for the visitor: an unknown cookie, any parameter that is not from an
+`X-Shop-Cache` says `HIT`, `MISS`, `EXPIRED` (made again) or `STALE` (WordPress gave an error). Everything it does not know is made for the visitor: an unknown cookie, any parameter that is not from an
 advertisement, cart, checkout, account, login, the APIs. The rules are in `ops/wpshop/edge/nginx.conf`, the test is `0024-paginacache.test.sh`. A changed price or text
-shows after 10 minutes, and at most an hour later on a page that was quiet; cart and checkout always use the present price, and who is logged in always sees
+shows after at most 30 minutes; cart and checkout always use the present price, and who is logged in always sees
 the present page. A new plugin that shows something personal in a page needs its cookie to be unknown here, or its page in the list. To see a change at once: log in.
 
 **Static files:** a cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows

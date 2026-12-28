@@ -125,6 +125,9 @@ size 3862 1400/1656/6
 grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
 [ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
 size 7900 2600/2856/12
+printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
+if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
+refused 'nodig is 3000 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
 echo "ok - memory and workers follow the size of the server"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
