@@ -109,8 +109,11 @@ sync_files() {
     install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
     install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
   fi
+  page_cache
   [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
 }
+
+page_cache() { install -d -m 0700 -o 101 -g 101 "$SHOP_DIR/cache"; } # 101 = nginx in the container
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
 
@@ -153,11 +156,12 @@ wait_db() {
 }
 
 # A front-page request the way a visitor makes it: through nginx, with the password on the test copy. Prints the HTTP status.
+# The cookie makes it a personal visit: the page cache would also answer for a shop that is broken.
 request() { # [without password: -] [path]
   local host auth=""
   host="$(env_get SITE_URL "$ENV_FILE")"; host="${host#https://}"
   if [ "${1:-}" != - ] && [ "$(env_get MODE "$ENV_FILE")" = test ]; then auth="user = \"test:$(cat "$SHOP_DIR/secrets/toegang")\""; fi
-  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
+  printf '%s\n' "$auth" | dc exec -T wordpress curl -sS -m 60 -K - -o /dev/null -w '%{http_code}' -b controle=1 -H "Host: ${host%%/*}" "http://wpshop-edge:8080${2:-/}" 2>/dev/null || true
 }
 shop_answers() {
   local _ code=""
@@ -188,7 +192,8 @@ activate() { # <database> <image> <mode> <url>
   local old_db old_site=0
   RESTORING=0
   old_db="$(env_get DB_NAME "$ENV_FILE")"
-  dc stop wordpress >/dev/null 2>&1 || true
+  dc stop wordpress wpshop-edge >/dev/null 2>&1 || true
+  rm -rf "$SHOP_DIR/cache"; page_cache
   rm -rf "$SHOP_DIR/vorig"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
   if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
@@ -200,6 +205,7 @@ activate() { # <database> <image> <mode> <url>
     dc stop wordpress >/dev/null 2>&1 || true
     rm -rf "$SHOP_DIR/site"; mv "$SHOP_DIR/vorig" "$SHOP_DIR/site"
     mv -f "$SHOP_DIR/.env.vorig" "$ENV_FILE"
+    rm -rf "$SHOP_DIR/cache"; page_cache
     dc up -d --force-recreate wordpress wpshop-edge
     db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
     die "de nieuwe shop start niet goed; de vorige shop draait weer"

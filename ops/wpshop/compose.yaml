@@ -80,9 +80,10 @@ services:
     volumes:
       - ./edge/nginx.conf:/etc/edge/nginx.conf:ro
       - ./edge/toegang-${MODE:?MODE ontbreekt}.conf:/etc/edge/toegang.conf:ro
+      - ${SHOP_DIR}/cache:/var/cache/shop
     secrets: [htpasswd]
     networks: [front, ingang]
-    mem_limit: 32m
+    mem_limit: 64m
     healthcheck:
       test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/edge-healthz']
       interval: 30s
