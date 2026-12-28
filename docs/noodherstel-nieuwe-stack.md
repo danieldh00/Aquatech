@@ -61,7 +61,11 @@ Check: Beheer > Systeem > Back-ups shows the fingerprint of the master key; comp
    `update/status/herstel.json` and later in Beheer > Systeem > Back-ups.
 6. **Public again.** Point the Cloudflare tunnel's public hostname to `http://hub-web:8080` (new tunnel token if the old
    one was lost) and log in. Two-step verification codes keep working (they are in the database).
-7. **Set up the rest.** `0009 --installeren` (backup schedule and first full backup), `0007 --installeren`,
+7. **Set up the rest.** First, on a stack that archives WAL to Google Drive (`0021`), rename the folders `wal` and
+   `base` in the back-up folder on Drive to `wal-old-<date>` and `base-old-<date>`, *before* `0021 --installeren`. The
+   rebuilt database starts its own WAL row; mixed with the old one the segments no longer fit together and a next
+   restore fails (Melding: TAK-0527). The app makes new folders. Delete the old ones once the first new base backup is
+   on Drive and step 8 is fine. Then: `0009 --installeren` (backup schedule and first full backup), `0007 --installeren`,
    `0006 --installeren` (updates from the app), `0008 --installeren` and `0010 --installeren`.
    In the app: Beheer > Koppelingen > Google Drive, check that the connection still works (connect again when it asks).
 8. **Check.** Bewaking shows no errors; Beheer > Systeem > Back-ups shows a new full backup; a quote, an invoice PDF and
@@ -87,7 +91,8 @@ server when the data is damaged.
    passwords again, empties cache and queue and starts the stack. Any failure puts the kept data back and starts the
    stack as it was. The outcome is in `update/status/herstel.json` and in Beheer > Systeem > Back-ups.
 4. **Check** as in step 8, then remove the kept volume (`docker volume rm <volume>_voor_herstel_<stamp>`; the task
-   prints its name) and the folder of step 2. Run `0021 --installeren` again on a rebuilt server (step 7).
+   prints its name) and the folder of step 2. On a rebuilt server, first rename the old `wal` and `base` folders on Drive
+   (step 7 above) and only then run `0021 --installeren` again.
 
 The `app_key` must be the one of the lost server (step 2 of the list above), as with a dump.
 

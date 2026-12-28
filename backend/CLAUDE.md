@@ -23,7 +23,7 @@ Architecture: `docs/ARCHITECTUUR-NIEUW.md`.
 - **Row-level security (ADR 0162):** a new table with `tenant_id` enables RLS and the policy `tenant_isolation` in its
   own migration (copy the statements of migration 0649); `RowLevelSecurityTest` guards it. The runtime role `app` sees
   only rows of the organisation its connection set (`TenantDatabaseSession`).
-- Every route: `auth:sanctum` (unless deliberately public), a `throttle` limit, and a FormRequest for input.
+- Every route: `auth:sanctum` (unless deliberately public), a `throttle` limit (without a name it counts per route: `OwnThrottle`; give a name to share one counter), and a FormRequest for input.
 - Responses contain only explicitly chosen fields (API Resources or arrays), never a whole model.
 - Tests per route: 401, 403, 404, 422 and the success case.
 - Data model: ids as uuid, times as timestamptz in UTC, money in whole cents as integer (ADR 0016).

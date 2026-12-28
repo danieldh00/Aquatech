@@ -234,6 +234,13 @@ UNIT
   --timer)
     ensure_dirs
     check_only || exit 1
+    # An update that was cut off (reboot, time limit) leaves this marker of 0002: the stack may be down, so repair it now,
+    # also without a new version, with automatic updates off or outside the window.
+    if [ -e "$STACK_DIR/.update-bezig" ]; then
+      log "LET OP: de vorige update is afgebroken; 0002 brengt de stack nu in orde"
+      install_now true || exit 1
+      exit 0
+    fi
     [ "$(status_value available)" != "$(status_value current)" ] || { log "geen nieuwe versie"; exit 0; }
     auto_enabled || { log "automatisch bijwerken staat uit; versie $(status_value available) wacht op Nu updaten"; exit 0; }
     window_open || { log "uitrolvenster is dicht; versie $(status_value available) wacht"; exit 0; }

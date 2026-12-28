@@ -66,7 +66,7 @@ final class QuoteFollowUps
 
         $due = Quote::query()->select(Quote::COLUMNS)
             ->where('status', Quote::SENT)->whereNull('deleted_at')->whereNull('acceptance')->whereNull('archived_at')
-            ->whereNotNull('sent_at')->whereNotNull('sent_to')->where('followup_count', '<', $config['max_reminders'])
+            ->whereNotNull('sent_at')->whereNotNull('sent_to')->whereNull('send_error')->where('followup_count', '<', $config['max_reminders'])
             ->where('sent_at', '>=', $oldest)
             ->whereRaw('COALESCE(followup_at, sent_at) <= ?', [$cutoff])
             ->orderByRaw('COALESCE(followup_at, sent_at)')->limit(self::MAILS_PER_RUN)->get();
@@ -86,7 +86,7 @@ final class QuoteFollowUps
             }
             try {
                 $mail = $this->build($quote, $link, $this->invoiceSettings->profile($quote->kind)['company_name']);
-                Mail::to($recipients)->queue((new QuoteMail($quote->id, $mail['subject'], $mail['text']))->forKind($quote->kind));
+                Mail::to($recipients)->queue((new QuoteMail($quote->id, $mail['subject'], $mail['text'], reminder: true))->forKind($quote->kind));
                 $result['sent']++;
             } catch (Throwable $error) {
                 $result['failed']++;

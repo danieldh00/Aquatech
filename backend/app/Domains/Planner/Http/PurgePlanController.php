@@ -21,6 +21,9 @@ final class PurgePlanController
         if ($result === null) {
             return PlanResponses::notFound();
         }
+        if ($result === false) {
+            return PlanResponses::inUse();
+        }
         $audit->record('plan_gewist', $user->id, ['plan' => $plan, 'history' => $result['history']]);
 
         return new JsonResponse(['ok' => true, ...$result]);

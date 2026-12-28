@@ -193,11 +193,16 @@ if [ "$has_backups" = true ] && [ -n "$current_app" ] && [ "$new_app" != "$curre
   fi
 fi
 
-: >"$BUSY_MARK"
 # Keep the last good version: only move images.env aside when the images really change
-# (a --force on the same digests must not overwrite images.prev.env).
+# (a --force on the same digests must not overwrite images.prev.env). The marker holds the images that still have to
+# prove themselves: after a cut-off run those are in images.env, and images.prev.env already is the last good version.
+unproven=false
+if [ -s "$BUSY_MARK" ] && [ "$(cat "$BUSY_MARK")" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then unproven=true; fi
 if [ "$new_env" != "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
-  cp "$STACK_DIR/images.env" "$STACK_DIR/images.prev.env" 2>/dev/null || true
+  printf '%s\n' "$new_env" >"$BUSY_MARK"
+  [ "$unproven" = true ] || cp "$STACK_DIR/images.env" "$STACK_DIR/images.prev.env" 2>/dev/null || true
+elif [ "$unproven" = false ]; then
+  : >"$BUSY_MARK"
 fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
 log "nieuw: ${new_app##*@} / ${new_web##*@}"

@@ -3,6 +3,7 @@
 namespace App\Domains\Backups;
 
 use App\Domains\Settings\Settings;
+use Carbon\CarbonImmutable;
 
 /**
  * The weekly restore test (ADR 0114, 0156, servertaak 0007). The host restores the newest backup into a complete,
@@ -71,6 +72,26 @@ final class RestoreTest
     }
 
     /**
+     * The runs that together say whether every way back still works (Melding: TAK-0527). The Proxmox tests the nightly dump
+     * and the base backup with WAL one after the other, so the newest of each counts: a good second test never covers a
+     * failed first one. Servertaak 0007 tests one backup per run, so its last run counts, unless that task has stopped
+     * because the Proxmox took over.
+     *
+     * @return list<RestoreRun>
+     */
+    public function current(): array
+    {
+        $current = [];
+        foreach ($this->remoteRuns() as $run) {
+            $current[$run['kind']] ??= $run;
+        }
+        $local = $this->localRuns()[0] ?? null;
+        $retired = $local !== null && $current !== [] && ($local['started_at'] === '' || CarbonImmutable::parse($local['started_at'])->lessThan(now()->subDays(self::MAX_AGE_DAYS)));
+
+        return [...($local === null || $retired ? [] : [$local]), ...array_values($current)];
+    }
+
+    /**
      * Earlier runs, newest first (without the last one when it is the same run).
      *
      * @return list<RestoreRun>
@@ -88,27 +109,53 @@ final class RestoreTest
      */
     private function runs(): array
     {
+        $local = $this->localRuns();
+        $remote = $this->remoteRuns();
+        if ($local === [] || $remote === []) {
+            return [...$local, ...$remote];
+        }
+        $runs = [...$local, ...$remote];
+        // Stable sort on the start, newest first; a run without a start sorts last.
+        usort($runs, static fn (array $left, array $right): int => strcmp($right['started_at'], $left['started_at']));
+
+        return $runs;
+    }
+
+    /**
+     * The runs in the file of servertaak 0007: the last one, then its history.
+     *
+     * @return list<RestoreRun>
+     */
+    private function localRuns(): array
+    {
         $data = $this->file();
-        $runs = [];
-        if ($data !== null) {
-            $runs[] = self::clean(is_array($data['run'] ?? null) ? $data['run'] : $data);
-            foreach (array_slice(is_array($data['history'] ?? null) ? $data['history'] : [], 0, self::MAX_HISTORY) as $run) {
-                if (is_array($run)) {
-                    $runs[] = self::clean($run);
-                }
+        if ($data === null) {
+            return [];
+        }
+        $runs = [self::clean(is_array($data['run'] ?? null) ? $data['run'] : $data)];
+        foreach (array_slice(is_array($data['history'] ?? null) ? $data['history'] : [], 0, self::MAX_HISTORY) as $run) {
+            if (is_array($run)) {
+                $runs[] = self::clean($run);
             }
         }
+
+        return $runs;
+    }
+
+    /**
+     * The runs reported by the Proxmox (servertaak 0022), newest first.
+     *
+     * @return list<RestoreRun>
+     */
+    private function remoteRuns(): array
+    {
         $remote = $this->settings->array(self::REMOTE)['runs'] ?? [];
+        $runs = [];
         foreach (is_array($remote) ? array_slice($remote, 0, self::MAX_HISTORY) : [] as $run) {
             if (is_array($run)) {
                 $runs[] = self::clean($run);
             }
         }
-        if ($data === null || ! is_array($remote) || $remote === []) {
-            return $runs;
-        }
-        // Stable sort on the start, newest first; a run without a start sorts last.
-        usort($runs, static fn (array $left, array $right): int => strcmp($right['started_at'], $left['started_at']));
 
         return $runs;
     }

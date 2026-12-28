@@ -1219,7 +1219,7 @@ export function install(window) {
       const sections = [];
       const areas = planState.areas.filter((area) => area.pts.length >= 3 && Catalog.areaTypes[area.type]);
       const total = {};
-      for (const area of areas) total[area.type] = (total[area.type] || 0) + Geo.area(area.pts);
+      for (const area of areas) total[area.type] = (total[area.type] || 0) + Geo.netArea(area, planState.areas);
       const types = Object.keys(Catalog.areaTypes).filter((typeKey) => !areas.length || total[typeKey] != null);
       sections.push({
         title: 'Vlakken',

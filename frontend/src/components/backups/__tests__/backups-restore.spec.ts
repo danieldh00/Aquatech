@@ -123,6 +123,7 @@ describe('back-up restore', () => {
     await restore?.trigger('click')
     await flushPromises()
     const dialog = wrapper.get('dialog')
+    expect(dialog.text()).toContain('Gekozen back-up: Nachtelijke back-up: 14 dec 2026')
     const submit = dialog.findAll('button').find((button) => button.text() === 'Terugzetten')
     const inputs = dialog.findAll('input')
     await inputs[0]?.setValue('password')
@@ -132,6 +133,25 @@ describe('back-up restore', () => {
     await flushPromises()
     expect(bodies(fetchSpy, 'POST')).toContainEqual({ source: 'server', name: 'hub-20261214-031500.dump.enc', password: 'password', confirm: 'TERUGZETTEN' })
     expect(wrapper.text()).toContain('Het terugzetten is gestart')
+  })
+
+  it('keeps showing the chosen older backup when the older ones are hidden again', async () => {
+    const server = Array.from({ length: 12 }, (_, index) => {
+      const day = String(26 - index)
+      return { name: `hub-202612${day}-031500.dump.enc`, size: 2000, made_at: `2026-12-${day}T02:15:00Z` }
+    })
+    stubFetch({ 'GET /api/admin/backups/restore/sources': [200, { ...sources(), server }] })
+    const wrapper = mount(BackupRestoreCard, { attachTo: document.body })
+    await flushPromises()
+    const all = wrapper.get('input[type="checkbox"]')
+    await all.setValue(true)
+    await wrapper.get('select').setValue('server|hub-20261215-031500.dump.enc')
+    await all.setValue(false)
+    const select = wrapper.get('select').element
+    expect(select.selectedOptions[0]?.text).toContain('15 dec 2026')
+    expect(wrapper.get('select').text()).not.toContain('16 dec 2026')
+    await wrapper.findAll('button').find((button) => button.text().startsWith('Openen om records'))?.trigger('click')
+    expect(wrapper.get('dialog').text()).toContain('15 dec 2026')
   })
 
   it('keeps following a restore after a check that failed', async () => {

@@ -200,13 +200,19 @@ async function toggleApproval(plan: PlanRow): Promise<void> {
   busy.value = true
   actionError.value = null
   try {
-    plan.review = await reviewPlan(plan.id, approve)
+    plan.review = await reviewPlan(plan, approve)
     notice.value = approve ? `"${plan.title}" is goedgekeurd.` : `De goedkeuring van "${plan.title}" is ingetrokken.`
     if (admin) {
       const entries = await fetchPlanHistory(plan.id)
       if (isSelected(plan)) history.value = entries
     }
   } catch (error) {
+    // The plan changed after it was opened: show what is stored now before anyone approves it.
+    if (error instanceof ApiError && error.code === 'plan_changed') {
+      await load()
+      const newest = plans.value.find((row) => row.id === plan.id)
+      if (newest !== undefined && isSelected(plan)) await showDetail(newest)
+    }
     actionError.value = errorText(error)
   } finally {
     busy.value = false

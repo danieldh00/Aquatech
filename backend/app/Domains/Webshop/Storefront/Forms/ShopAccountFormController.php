@@ -29,6 +29,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ShopAccountFormController
 {
+    /**
+     * The planner for a visitor or customer: drawing without signing in to the app, which is for colleagues only.
+     * The drawing of a colleague comes along once he signs in to the app (_adoptAnonymousDraft in the planner screen).
+     */
+    public const string PLANNER = '../app/beregening/?tekenen';
+
     /** The storefront's body limit of these forms (express.urlencoded limit 4kb). */
     private const MAX_BODY_BYTES = 4096;
 
@@ -356,7 +362,7 @@ final class ShopAccountFormController
     public static function destination(string $next, string $fallback): string
     {
         if ($next === 'planner' && app(Modules::class)->isOn('webshop-planner')) {
-            return '../app/beregening/';
+            return self::PLANNER;
         }
 
         return $next === 'afrekenen' ? '../afrekenen/' : $fallback;

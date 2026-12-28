@@ -258,7 +258,7 @@ const factory = () => {
     if (!KEY.test(key)) { problems.push(`${where}: sleutel ontbreekt of bevat ongeldige tekens.`); return null; }
     const regBar = num(row.regBar);
     const result = {
-      key, brand: text(row.brand, 60), name: text(row.name) || key, code: text(row.code, 60),
+      key, brand: text(row.brand, 60), name: text(row.name) || key, code: text(row.code, 60).toUpperCase(),
       popup: num(row.popup), mount: text(row.mount, 40) || 'sproeikop',
       regBar: regBar != null && regBar > 0 ? round(clamp(regBar, 0.5, 10), 2) : null,
       minBar: num(row.minBar), maxBar: num(row.maxBar), price: num(row.price), active: yes(row.active),
@@ -297,7 +297,7 @@ const factory = () => {
     const rMin = num(row.rMin);
     const bar = num(row.bar);
     return {
-      key, brand: text(row.brand, 60), name: text(row.name) || key, code: text(row.code, 60),
+      key, brand: text(row.brand, 60), name: text(row.name) || key, code: text(row.code, 60).toUpperCase(),
       mount: text(row.mount, 40) || 'sproeikop', group, arcs,
       rMin: rMin != null && rMin > 0 ? round(Math.min(rMin, perf[perf.length - 1].r), 2) : null,
       reduce: reduce != null ? round(clamp(reduce > 1 ? reduce / 100 : reduce, 0, 0.9), 2) : null,

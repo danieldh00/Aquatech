@@ -335,15 +335,11 @@ table.list.missing td { color: var(--danger); }
 .review-bar.anon .rv-act { flex: 1 1 100%; flex-direction: column; align-items: stretch; }
 .review-bar.anon .rv-act .btn { min-height: 40px; width: 100%; text-decoration: none; font-weight: 600; }
 .review-bar.anon .rv-tour { color: #fff; font-weight: 600; white-space: nowrap; }
-.review-bar .rv-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.review-bar .rv-sub:has(> :only-child) { grid-template-columns: 1fr; }
 .review-bar .rv-chip { align-self: flex-start; font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--at-navy); color: #fff; }
 .review-bar.st-ter_controle .rv-chip { background: var(--at-teal); }
 .review-bar.st-goedgekeurd .rv-chip { background: var(--at-green); }
 .review-bar.anon { background: var(--at-navy); color: #fff; }
 .review-bar.anon .rv-text span { color: #cfd8e8; }
-.review-bar.anon .btn.line { background: transparent; color: #fff; border-color: rgba(255,255,255,.55); }
-.review-bar.anon .btn.line:hover { background: rgba(255,255,255,.12); }
 body.anon #btn-myplans, body.anon .home-link, body.anon [data-shop-link], body.anon a.menu-only[href="/app/"] { display: none; }
 .submit-card { width: min(480px, 100%); }
 .submit-card label { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }

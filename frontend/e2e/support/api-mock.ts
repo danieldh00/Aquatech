@@ -1418,7 +1418,7 @@ async function mockPlanner(page: Page): Promise<void> {
   const plan = (index: number, title: string, extra: Record<string, unknown> = {}) => ({
     id: `0193a1c2-7d4e-7f00-8a00-0000001100${String(index).padStart(2, '0')}`,
     title, customer: 'Familie Jansen', address: 'Dorpsstraat 12, 8071 AB Nunspeet',
-    createdAt: '2026-12-10T09:00:00Z', updatedAt: '2026-12-11T09:00:00Z',
+    createdAt: '2026-12-10T09:00:00Z', updatedAt: '2026-12-11T09:00:00Z', revision: 3,
     owner: { id: '0193a1c2-7d4e-7f00-8a00-000000000001', displayName: 'Eigenaar' }, review,
     summary: { areas: 3, totalM2: 182.4, m2ByType: { lawn: 150, bed: 32.4 }, sprinklers: 14, zones: 3, elements: 2 },
     deletedAt: null, archivedAt: null, historyCount: 4, ...extra,

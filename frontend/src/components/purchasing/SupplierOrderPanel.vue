@@ -173,6 +173,12 @@ async function send(): Promise<void> {
         {{ acting.error.value ?? loadingMail.error.value }}
       </UiAlert>
 
+      <UiAlert
+        v-if="order.mail_error"
+        tone="error"
+      >
+        {{ order.mail_error }}
+      </UiAlert>
       <p class="status">
         <template v-if="order.mail_sent_at">
           Gemaild op {{ formatDate(order.mail_sent_at) }} naar {{ order.mail_sent_to }}.

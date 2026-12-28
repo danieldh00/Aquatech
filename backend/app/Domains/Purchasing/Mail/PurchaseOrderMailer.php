@@ -126,8 +126,8 @@ final class PurchaseOrderMailer
             if ($locked->web_order_id !== null && preg_match(MailPatterns::ADDRESS, $copy) === 1) {
                 $mail->bcc($copy);
             }
-            $mail->queue(new PurchaseOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText !== '' ? $mailText : $draft['text']));
-            $locked->forceFill(['mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId])->save();
+            $mail->queue(new PurchaseOrderMail($locked->id, $mailSubject !== '' ? $mailSubject : $draft['subject'], $mailText !== '' ? $mailText : $draft['text'], $locked->mail_sent_at?->getTimestamp(), $locked->mail_sent_at === null ? null : $locked->mail_sent_to));
+            $locked->forceFill(['mail_sent_at' => now(), 'mail_sent_to' => mb_substr(implode(', ', $recipients), 0, 400), 'mail_sent_by' => $actorId, 'mail_error' => null])->save();
             $this->audit->record($approve ? 'purchasing.order_approved_sent' : 'purchasing.order_sent', $actorId, ['number' => $locked->number, 'recipients' => count($recipients)]);
 
             return $locked;
@@ -166,7 +166,7 @@ final class PurchaseOrderMailer
                         PurchasingText::get('mail.tracking_body', ['number' => $customer['number'], 'code' => $code]),
                         PurchasingText::get('mail.closing')."\n".$this->profile->get()['name'],
                     ]);
-                    Mail::to($customer['email'])->queue(new SupplierTrackingMail(PurchasingText::get('mail.tracking_subject', ['number' => $customer['number']]), $text));
+                    Mail::to($customer['email'])->queue(new SupplierTrackingMail(PurchasingText::get('mail.tracking_subject', ['number' => $customer['number']]), $text, $locked->id, $code));
                     $locked->forceFill(['tracking_mailed_at' => now(), 'tracking_mailed_code' => $code])->save();
                     $mailed = true;
                 }

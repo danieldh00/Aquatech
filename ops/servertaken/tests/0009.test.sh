@@ -42,7 +42,8 @@ case "$1" in
          *"find /d -mindepth 1 -delete"*"cp -a /p"*) ;;
          *"find /d -mindepth 1 -delete"*) [ -z "${FAKE_EMPTY_FAIL:-}" ] || exit 1 ;;
        esac ;;
-  logs) echo "LOG: restored log file \"${FAKE_LAST-000000010000000000000004}\" from archive" ;;
+  # Enough log after the hit that a reader which stops early gives docker SIGPIPE (Melding: TAK-0527).
+  logs) echo "LOG: restored log file \"${FAKE_LAST-000000010000000000000004}\" from archive"; seq -f 'LOG: line %g' 20000 || exit 141 ;;
   cp|network|rm|volume|stop) ;;
   exec)
     case "$all" in
@@ -118,7 +119,7 @@ grep -q 'disable --now hub-hersteltest.timer' "$FAKE_STATE/calls" || fail "fixed
 first="$(chains | head -n1)"
 [[ "$first" == *-volledig ]] || fail "first backup is full"
 for file in data.tar.enc data.tar.enc.hmac backup_manifest; do [ -s "$first/$file" ] || fail "$file"; done
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY" <"$first/data.tar.enc" | tar -tf - | grep -q backup_manifest || fail "encrypted tar"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY" <"$first/data.tar.enc" | tar -tf - | grep -c backup_manifest >/dev/null || fail "encrypted tar"
 [ "$(stat -c %a "$STACK_DIR/fysiek")" = 700 ] || fail "physical backups root only"
 [ "$(stat -c %a "$REQUEST_DIR/herstelbestanden")" = 2770 ] || fail "upload folder writable for the app group"
 grep -q '"summarize_wal":true' "$STATUS_DIR/back-ups.json" || fail "status summarize_wal"

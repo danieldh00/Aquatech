@@ -115,6 +115,7 @@ const transportOrderSchema = z.object({
   notes: z.string(),
   mail_sent_at: z.nullable(z.string()),
   mail_sent_to: z.string(),
+  mail_error: z.optional(z.nullable(z.string())),
   carrier_booked: z.optional(z.boolean()),
   /** Booked at GO! and GO! still takes a cancellation; after that only a phone call helps. */
   carrier_cancellable: z.optional(z.boolean()),

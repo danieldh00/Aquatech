@@ -117,6 +117,8 @@ services:
     <<: *defaults
     image: ${APP_IMAGE:?APP_IMAGE ontbreekt}
     command: ['ssr']
+    # node as PID 1 ignores the stop signal, so every update would wait 10 seconds for it (Melding: TAK-0527).
+    init: true
     read_only: true
     cap_drop: [ALL]
     tmpfs: [/tmp]
@@ -146,6 +148,9 @@ services:
     # A worker finishes its current job after the stop signal; Docker's default of 10 seconds would cut a mail or an
     # invoice run in half at every update (Melding: TAK-0386).
     stop_grace_period: 120s
+    # The php-fpm base image stops with SIGQUIT, which the shell of the workers ignores: Docker then waited the full 120
+    # seconds with the app and the shop offline, and killed the job after all (Melding: TAK-0527).
+    stop_signal: SIGTERM
     # Two workers of at most 224M PHP memory each (entrypoint.sh) plus process overhead (Melding: TAK-0305).
     mem_limit: 512m
     healthcheck:

@@ -3,12 +3,14 @@
 namespace App\Domains\Planner\Http;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Planner\PlanChangedException;
 use App\Domains\Planner\PlanStore;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Approves a plan (`action: approve`) or takes the approval back (`reopen`). Only a quote may hang on an approved plan.
+ * Approves a plan (`action: approve`, with the `revision` that was looked at) or takes the approval back (`reopen`).
+ * Only a quote may hang on an approved plan.
  */
 final class ReviewPlanController
 {
@@ -17,7 +19,11 @@ final class ReviewPlanController
         /** @var User $user */
         $user = $request->user();
         $approve = $request->input('action') === 'approve';
-        $review = $plans->review($user, $plan, $approve);
+        try {
+            $review = $plans->review($user, $plan, $approve, $request->filled('revision') ? $request->integer('revision') : null);
+        } catch (PlanChangedException) {
+            return PlanResponses::changedDuringReview();
+        }
         if ($review === null) {
             return PlanResponses::notFound();
         }

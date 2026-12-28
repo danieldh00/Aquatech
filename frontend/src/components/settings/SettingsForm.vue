@@ -32,6 +32,8 @@ export interface SettingsField {
   hint?: string
   /** Choices the screen supplies itself (e.g. the colleagues), shown as a select for a text setting; the first value is "none". */
   options?: { value: string; label: string }[]
+  /** A text setting that holds a day (yyyy-mm-dd). */
+  date?: boolean
 }
 
 export interface SettingsSection {
@@ -290,7 +292,7 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
                 v-else
                 :id="id"
                 :model-value="text(field.key)"
-                :type="item.type === 'int' ? 'number' : item.type === 'text' ? 'text' : 'url'"
+                :type="field.date ? 'date' : item.type === 'int' ? 'number' : item.type === 'text' ? 'text' : 'url'"
                 :inputmode="item.type === 'int' ? 'numeric' : item.type === 'text' ? 'text' : 'url'"
                 autocomplete="off"
                 :described-by="describedBy"

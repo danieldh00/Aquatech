@@ -15,7 +15,7 @@ final class SettingsRegistry
      * General settings only the fixed role Beheerder (right `beheer`) changes: whoever controls the mailbox of the app can
      * read the links with which a new administrator sets a password (ADR 0168).
      */
-    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret'];
+    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil'];
 
     /** @var array<string, SettingDefinition>|null */
     private static ?array $definitions = null;
@@ -84,6 +84,8 @@ final class SettingsRegistry
             'mailGraphClientId' => SettingDefinition::text(36, MailPatterns::GUID),
             'mailSender' => SettingDefinition::text(200, MailPatterns::ADDRESS),
             'mailGraphSecret' => SettingDefinition::secret(8, 300),
+            // The day that secret ends (yyyy-mm-dd): Bewaking warns a month before (Melding: TAK-0527). Set by the automatic setup.
+            'mailGraphSecretUntil' => SettingDefinition::text(10, '/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/'),
             // Outcome of the automatic take-over at the first start (`mail:import-oud --auto`): moment and what was found.
             'mailImport' => SettingDefinition::internal(),
             // Outcome of the automatic take-over of the old webshop orders (`webshop:import-oud --auto`): moment and counts.
