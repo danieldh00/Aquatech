@@ -247,6 +247,8 @@ final class CartPageModel
             'quoteError' => is_string($quote) ? (self::QUOTE_ERRORS[$quote] ?? '') : '',
             'full' => ($query['vol'] ?? null) === '1' ? self::FULL : '',
             'missing' => $missing,
+            // After "Alles in winkelwagen" with an article that cannot be delivered; not in the model of an ordinary visit.
+            ...(array_key_exists('zonder', $query) ? ['leftOut' => self::codes($query['zonder'])] : []),
             // After a refused order (Melding: TAK-0420); not in the model of an ordinary visit.
             ...($short === [] ? [] : ['short' => $short]),
         ];

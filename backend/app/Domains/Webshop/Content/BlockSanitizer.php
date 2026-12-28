@@ -42,6 +42,32 @@ final class BlockSanitizer
 
     private const int MIN_PRODUCTS = 3;
 
+    /** The longest text of one field in a draft; the page itself cuts it at the limit of the field. */
+    private const int MAX_DRAFT_TEXT = 5000;
+
+    /** Whether a draft is being cleaned (draft()): then nothing is dropped or cut because it is not finished. */
+    private static bool $draft = false;
+
+    /**
+     * The blocks of a draft (Melding: TAK-0533): as blocks(), but what is not finished stays, such as a question without
+     * an answer, a banner without a picture or a text over the limit. The shop and the preview clean every page again
+     * with blocks() or each(), so none of it is ever shown.
+     *
+     * @param  array<array-key, mixed>  $raw
+     * @return list<array<string, mixed>>
+     *
+     * @throws ContentRefused
+     */
+    public static function draft(array $raw, bool $template = false): array
+    {
+        self::$draft = true;
+        try {
+            return self::blocks($raw, $template);
+        } finally {
+            self::$draft = false;
+        }
+    }
+
     /**
      * The blocks of one page, cleaned: empty and unknown blocks go, and a second block of a kind that a page has once.
      *
@@ -193,7 +219,7 @@ final class BlockSanitizer
     {
         $html = ContentSanitizer::html($raw['html'] ?? null);
 
-        return $html === '' ? null : ['html' => $html];
+        return self::lacks($html === '') ? null : ['html' => $html];
     }
 
     /**
@@ -204,7 +230,7 @@ final class BlockSanitizer
     {
         $image = ContentSanitizer::imageRef($raw['image'] ?? null, '');
 
-        return $image === '' ? null : ['image' => $image, 'alt' => self::text($raw, 'alt', 160), 'caption' => self::text($raw, 'caption', 200), 'link' => ContentSanitizer::link($raw['link'] ?? null)];
+        return self::lacks($image === '') ? null : ['image' => $image, 'alt' => self::text($raw, 'alt', 160), 'caption' => self::text($raw, 'caption', 200), 'link' => ContentSanitizer::link($raw['link'] ?? null)];
     }
 
     /**
@@ -217,7 +243,7 @@ final class BlockSanitizer
         $limit = is_numeric($raw['limit'] ?? null) ? max(self::MIN_PRODUCTS, min(self::MAX_PRODUCTS, (int) round((float) $raw['limit']))) : 6;
         $codes = ContentSanitizer::codes($raw['codes'] ?? null, self::MAX_PRODUCTS);
         $category = is_string($raw['category'] ?? null) && preg_match(ContentSanitizer::CATEGORY_SLUG, $raw['category']) === 1 ? $raw['category'] : '';
-        if ($mode === 'codes' ? $codes === [] : $category === '') {
+        if (self::lacks($mode === 'codes' ? $codes === [] : $category === '')) {
             return null;
         }
 
@@ -233,7 +259,7 @@ final class BlockSanitizer
         $items = self::items($raw, self::MAX_FAQ_ITEMS, static function (array $item): ?array {
             $question = self::text($item, 'question', 200);
             $answer = self::answer($item['answer'] ?? null);
-            if ($question === '' || $answer === '') {
+            if (self::lacks($question === '' || $answer === '')) {
                 return null;
             }
             $topic = self::text($item, 'topic', 60);
@@ -241,7 +267,7 @@ final class BlockSanitizer
             return $topic !== '' ? ['topic' => $topic, 'question' => $question, 'answer' => $answer] : ['question' => $question, 'answer' => $answer];
         });
 
-        return $items === [] ? null : ['title' => self::text($raw, 'title', 120), 'items' => $items];
+        return self::lacks($items === []) ? null : ['title' => self::text($raw, 'title', 120), 'items' => $items];
     }
 
     /**
@@ -253,11 +279,11 @@ final class BlockSanitizer
         $title = self::text($raw, 'title', 120);
         $button = self::text($raw, 'button', 60);
         $link = ContentSanitizer::link($raw['link'] ?? null);
-        if ($title === '' && $button === '') {
+        if (self::lacks($title === '' && $button === '')) {
             return null;
         }
 
-        return ['title' => $title, 'text' => self::text($raw, 'text', 400), 'button' => $link !== '' ? $button : '', 'link' => $button !== '' ? $link : ''];
+        return ['title' => $title, 'text' => self::text($raw, 'text', 400), 'button' => self::lacks($link === '') ? '' : $button, 'link' => self::lacks($button === '') ? '' : $link];
     }
 
     /**
@@ -270,7 +296,7 @@ final class BlockSanitizer
     {
         $title = self::text($raw, 'title', 120);
         $text = self::text($raw, 'text', 2000);
-        if ($title === '' && $text === '') {
+        if (self::lacks($title === '' && $text === '')) {
             return null;
         }
 
@@ -285,7 +311,7 @@ final class BlockSanitizer
     {
         $image = ContentSanitizer::imageRef($raw['image'] ?? null, '');
         $title = self::text($raw, 'title', 120);
-        if ($image === '' && $title === '') {
+        if (self::lacks($image === '' && $title === '')) {
             return null;
         }
 
@@ -300,7 +326,7 @@ final class BlockSanitizer
     {
         $items = self::items($raw, 16, self::brand(...));
 
-        return $items === [] ? null : ['title' => self::text($raw, 'title', 80), 'items' => $items];
+        return self::lacks($items === []) ? null : ['title' => self::text($raw, 'title', 80), 'items' => $items];
     }
 
     /**
@@ -312,7 +338,7 @@ final class BlockSanitizer
         $title = self::text($raw, 'title', 120);
         $text = self::text($raw, 'text', 300);
         $button = self::text($raw, 'button', 40);
-        if ($title === '' && $text === '' && $button === '') {
+        if (self::lacks($title === '' && $text === '' && $button === '')) {
             return null;
         }
 
@@ -331,7 +357,7 @@ final class BlockSanitizer
     {
         $image = ContentSanitizer::imageRef($item['image'] ?? null, '');
 
-        return $image === '' ? null : ['image' => $image, 'title' => self::text($item, 'title', 120), 'button' => self::text($item, 'button', 40), 'link' => ContentSanitizer::link($item['link'] ?? null)];
+        return self::lacks($image === '') ? null : ['image' => $image, 'title' => self::text($item, 'title', 120), 'button' => self::text($item, 'button', 40), 'link' => ContentSanitizer::link($item['link'] ?? null)];
     }
 
     /**
@@ -345,7 +371,7 @@ final class BlockSanitizer
         $title = self::text($item, 'title', 60);
         $group = $item['group'] ?? null;
 
-        return $title === ''
+        return self::lacks($title === '')
             ? null
             : ['title' => $title, 'group' => is_string($group) && isset(ContentDefaults::groups()[$group]) ? $group : '', 'codes' => ContentSanitizer::codes($item['codes'] ?? null)];
     }
@@ -358,7 +384,7 @@ final class BlockSanitizer
     {
         $title = self::text($item, 'title', 80);
 
-        return $title === '' ? null : ['image' => ContentSanitizer::imageRef($item['image'] ?? null, ''), 'title' => $title, 'text' => self::text($item, 'text', 160)];
+        return self::lacks($title === '') ? null : ['image' => ContentSanitizer::imageRef($item['image'] ?? null, ''), 'title' => $title, 'text' => self::text($item, 'text', 160)];
     }
 
     /**
@@ -369,7 +395,7 @@ final class BlockSanitizer
     {
         $image = ContentSanitizer::imageRef($item['image'] ?? null, '');
 
-        return $image === '' ? null : ['image' => $image, 'name' => self::text($item, 'name', 60)];
+        return self::lacks($image === '') ? null : ['image' => $image, 'name' => self::text($item, 'name', 60)];
     }
 
     // ---------- Small values ----------
@@ -385,7 +411,7 @@ final class BlockSanitizer
     {
         $items = self::items($raw, $max, $clean);
 
-        return $items === [] ? null : ['items' => $items];
+        return self::lacks($items === []) ? null : ['items' => $items];
     }
 
     /**
@@ -416,7 +442,7 @@ final class BlockSanitizer
      */
     private static function filled(array $texts): ?array
     {
-        return implode('', $texts) === '' ? null : $texts;
+        return self::lacks(implode('', $texts) === '') ? null : $texts;
     }
 
     /**
@@ -426,7 +452,13 @@ final class BlockSanitizer
      */
     private static function text(array $from, string $field, int $max, string $fallback = ''): string
     {
-        return ContentSanitizer::text($from[$field] ?? null, $max, $fallback);
+        return ContentSanitizer::text($from[$field] ?? null, self::$draft ? self::MAX_DRAFT_TEXT : $max, $fallback);
+    }
+
+    /** Whether something that is not filled in counts: not in a draft, which keeps what is not finished. */
+    private static function lacks(bool $empty): bool
+    {
+        return $empty && ! self::$draft;
     }
 
     /** An answer to a question: plain text with empty lines between paragraphs, at most 2000 characters. */
@@ -439,6 +471,6 @@ final class BlockSanitizer
         $text = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text);
         $text = (string) preg_replace('/\n{3,}/', "\n\n", $text);
 
-        return mb_substr(trim($text), 0, 2000);
+        return mb_substr(trim($text), 0, self::$draft ? self::MAX_DRAFT_TEXT : 2000);
     }
 }

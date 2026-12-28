@@ -5,7 +5,6 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Storefront\Models\ShopCatalogue;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
-use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -39,7 +38,7 @@ final class ShopProductNativePageTest extends TestCase
 
     protected function tearDown(): void
     {
-        Cache::store('file')->forget(ShopModelSource::cacheKey(app(ShopPublicContent::class)->published()['tree']));
+        Cache::store('file')->flush();
         parent::tearDown();
     }
 
@@ -74,7 +73,7 @@ final class ShopProductNativePageTest extends TestCase
             $articles[is_string($article['code'] ?? null) ? $article['code'] : ''] = $article;
         }
         $catalogue = ShopCatalogue::build($feed, $tree);
-        Cache::store('file')->put(ShopModelSource::cacheKey($tree), ['catalogue' => $catalogue, 'articles' => $articles, 'specs' => $feed['specs'] ?? [], 'product' => ShopProductFeed::of($feed)], 60);
+        ShopModelSource::store($tree, $feed);
         // The first product without subartikelen whose article has a packaging for everyone.
         foreach ($catalogue['products'] as $product) {
             $code = $product['code'] ?? null;

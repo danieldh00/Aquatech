@@ -52,7 +52,8 @@ final class WinkelmodellenZoekenTest extends TestCase
             foreach ((array) $expected->cases[$index]->model as $key => $value) {
                 $this->assertSame(Canonical::json($value), Canonical::json($model[$key] ?? null), "case {$index} ?{$case['query']} {$key}");
             }
-            $this->assertSame(array_keys($case['model']), array_keys($model), "case {$index} keys");
+            // The page links came later (Melding: TAK-0533); the old page stopped after 60 results.
+            $this->assertSame([...array_keys($case['model']), 'pages'], array_keys($model), "case {$index} keys");
         }
     }
 }

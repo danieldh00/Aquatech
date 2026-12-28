@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The shop's files that the old storefront served (Melding: TAK-0184): pictures uploaded in Beheer (/media/<id>), article
- * pictures (/artikelfoto/<id>[/klein]) and public article PDFs (/artikel-pdf/<id>/<name>). Same addresses, ids, checks
+ * pictures (/artikelfoto/<id>[/miniatuur]) and public article PDFs (/artikel-pdf/<id>/<name>). Same addresses, ids, checks
  * and headers as the storefront in API mode (storefront.js + api-media.js + api-shop-content.js).
  */
 final class ShopFileController
@@ -52,14 +52,31 @@ final class ShopFileController
         return self::picture($file['bytes'], $mime);
     }
 
+    /** A picture that stands in for a small one that is not made yet: a day, then the browser asks again. */
+    private const string ONE_DAY = 'public, max-age=86400';
+
     /**
-     * The picture of an article. The small address (/klein) gives the same picture, as the storefront in API mode did.
+     * The small picture of an article for the product cards (Melding: TAK-0533), or the picture itself as long as there is
+     * no small one. Its address was /klein, which gave the full picture with a year in the browser: hence a new one.
      *
      * @param  Request  $request  The visitor's request.
      * @param  string  $id  The picture's id (article id and hash).
      * @return Response The picture, or an empty 404.
      */
-    public function articlePicture(Request $request, string $id): Response
+    public function smallArticlePicture(Request $request, string $id): Response
+    {
+        return $this->articlePicture($request, $id, true);
+    }
+
+    /**
+     * The picture of an article.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $id  The picture's id (article id and hash).
+     * @param  bool  $small  The small picture, when there is one.
+     * @return Response The picture, or an empty 404.
+     */
+    public function articlePicture(Request $request, string $id, bool $small = false): Response
     {
         $refused = ShopGate::refused($request, 'artikelfoto', ShopGate::PICTURE_MAX_PER_MINUTE);
         if ($refused !== null) {
@@ -68,14 +85,14 @@ final class ShopFileController
         if (preg_match(self::IMAGE_ID, $id, $match) !== 1 || preg_match(self::UUID, $match[1]) !== 1 || ! app(ShopVisibility::class)->visible($match[1])) {
             return ShopGate::notFound();
         }
-        $image = app(ArticleMedia::class)->imageOfArticle($match[1]);
+        $image = app(ArticleMedia::class)->imageOfArticle($match[1], $small);
         $mime = $image === null ? '' : self::mimeOf((string) $image['mime']);
         // The hash in the address must belong to the picture: an old link never gets a new picture under a year's cache.
         if ($image === null || ! in_array($mime, self::IMAGE_TYPES, true) || ! str_starts_with((string) $image['hash'], $match[2])) {
             return ShopGate::notFound();
         }
 
-        return self::picture($image['bytes'], $mime);
+        return self::picture($image['bytes'], $mime, $small && ! str_ends_with((string) $image['hash'], ArticleMedia::SMALL) ? self::ONE_DAY : self::FOREVER);
     }
 
     /**
@@ -149,10 +166,11 @@ final class ShopFileController
      *
      * @param  string  $bytes  The picture.
      * @param  string  $mime  Its type.
+     * @param  string  $cache  How long the browser keeps it.
      * @return Response The answer.
      */
-    private static function picture(string $bytes, string $mime): Response
+    private static function picture(string $bytes, string $mime, string $cache = self::FOREVER): Response
     {
-        return ShopGate::withHeaders(response($bytes, 200, ['Content-Type' => $mime, 'Cache-Control' => self::FOREVER]));
+        return ShopGate::withHeaders(response($bytes, 200, ['Content-Type' => $mime, 'Cache-Control' => $cache]));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Articles\Article;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
@@ -14,6 +15,7 @@ use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\StockAvailability;
 use App\Domains\Webshop\Storefront\Models\NativeShopPages;
@@ -477,5 +479,41 @@ final class CheckoutFormTest extends TestCase
         $this->assertNotSame([], $cookie);
         $this->visit('/bestelling/'.$order->id.'/', [$session])->assertDontSee($order->number);
         $this->visit('/bestelling/'.$order->id.'/', [$session, $cookie[0] ?? ''])->assertOk()->assertSee($order->number);
+    }
+
+    public function test_the_same_form_again_opens_the_order_that_holds_the_last_pieces(): void
+    {
+        $sold = new class implements StockAvailability
+        {
+            public int $free = 1;
+
+            public function available(array $articleIds): array
+            {
+                return array_fill_keys($articleIds, $this->free);
+            }
+        };
+        $this->app->instance(StockAvailability::class, $sold);
+        app(CaptchaSettings::class)->save(['enabled' => true, 'provider' => 'recaptcha', 'site_key' => '6LnieuweSleutelVanDeNieuweStackAAAAAAAAA', 'min_score' => 0.5, 'on_unreachable' => 'allow'], 'geheime-sleutel-van-de-captcha-0123');
+        $this->send(self::guestForm(['captchaToken' => 'goed']))->assertStatus(303);
+        $order = WebOrder::query()->sole();
+        $sold->free = 0;
+
+        // The second click: the captcha is used and the last piece is held by the order itself.
+        $again = $this->send(self::guestForm(['captchaToken' => 'gebruikt', 'email' => 'Jan@Example.nl']))->assertStatus(303);
+        $again->assertHeader('Location', "../bestelling/{$order->id}/?bedankt=1&betalen=1");
+        $this->assertStringContainsString('aquatech_shopgast='.$order->id, implode("\n", $again->headers->all('set-cookie')));
+        $this->assertSame(1, WebOrder::query()->count());
+
+        // Someone else with that key gets no order, and other details are still refused.
+        $this->send(self::guestForm(['captchaToken' => 'gebruikt', 'email' => 'ander@example.nl']))->assertHeader('Location', '../winkelwagen/?tekort=SPR-1');
+        $sold->free = 5;
+        $this->send(self::guestForm(['captchaToken' => 'gebruikt', 'note' => 'Achterom']))->assertStatus(409);
+    }
+
+    public function test_an_order_from_a_cart_with_an_old_number_keeps_the_present_code(): void
+    {
+        Article::query()->where('code', 'SPR-1')->sole()->aliases()->make(['alias' => 'SPR-OUD', 'kind' => 'oud'])->save();
+        $this->send(self::guestForm(), [self::cart([['SPR-OUD', 1]])])->assertStatus(303);
+        $this->assertSame('SPR-1', WebOrderLine::query()->sole()->code);
     }
 }

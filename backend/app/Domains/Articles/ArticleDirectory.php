@@ -160,6 +160,40 @@ final class ArticleDirectory
     }
 
     /**
+     * The articles behind old numbers (`article_aliases`), whatever the capitals.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, string> the article id by the old number in capitals
+     */
+    public function idsByOldNumber(array $codes): array
+    {
+        $ids = [];
+        foreach ($codes === [] ? [] : ArticleAlias::query()->select(['article_id', 'alias'])->whereIn(DB::raw('upper(alias)'), array_map(mb_strtoupper(...), $codes))->get() as $alias) {
+            $ids[mb_strtoupper($alias->alias)] = $alias->article_id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The article whose old number is the end of a shop address (`slang-16-mm-old-16` ends with `OLD.16`); the longest
+     * old number wins.
+     *
+     * @return array{id: string, length: int}|null the article id and the length of the old number in the address
+     */
+    public function idByAddressEnd(string $slug): ?array
+    {
+        $words = array_slice(explode('-', $slug), -40);
+        $ends = array_map(static fn (int $from): string => implode('-', array_slice($words, $from)), array_keys($words));
+        $written = "trim(both '-' from regexp_replace(lower(alias), '[^a-z0-9]+', '-', 'g'))";
+        $alias = ArticleAlias::query()->select(['article_id'])->selectRaw($written.' as written')->where('kind', 'oud')
+            ->whereIn(DB::raw($written), array_values(array_filter($ends, static fn (string $end): bool => $end !== '')))
+            ->orderByRaw('length('.$written.') desc')->orderBy('id')->toBase()->first();
+
+        return $alias === null || ! is_string($alias->article_id) || ! is_string($alias->written) ? null : ['id' => $alias->article_id, 'length' => strlen($alias->written)];
+    }
+
+    /**
      * How the shop shows the stock of the articles (Melding: TAK-0011): the own setting, or for `auto` that of the
      * article group the sub-article belongs to.
      *

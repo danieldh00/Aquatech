@@ -14,8 +14,8 @@ use App\Domains\Webshop\Storefront\Catalogue\ShopSearch;
  */
 final class SearchPageModel
 {
-    /** The most results on the page (MAX_SEARCH_RESULTS in storefront-pages.js). */
-    private const int MAX_RESULTS = 60;
+    /** Results per page (MAX_SEARCH_RESULTS in storefront-pages.js). */
+    private const int PAGE_SIZE = 60;
 
     /** The longest search text in code points. */
     private const int MAX_QUERY = 80;
@@ -46,7 +46,9 @@ final class SearchPageModel
         $shop = $input['shop'];
         $text = self::textOf($query);
         $onlyInStock = ($query['voorraad'] ?? null) === '1';
-        $search = ShopSearch::search(ShopKnowledge::listOf($input['catalogue']['products'] ?? null), $text, $onlyInStock);
+        $catalogue = ShopKnowledge::listOf($input['catalogue']['products'] ?? null);
+        // All matches: the filters and the number of results are about every match, the page is cut after them (Melding: TAK-0533).
+        $search = ShopSearch::search($catalogue, $text, $onlyInStock, count($catalogue));
         $found = $search['products'];
         $articleOf = static fn (string $code): ?array => $feed['articles'][$code] ?? null;
         $spec = $text !== '' && ShopKnowledge::listOf($feed['specs']['attributes'] ?? null) !== []
@@ -54,7 +56,9 @@ final class SearchPageModel
             : ['products' => $found, 'params' => [], 'model' => null];
         $products = $spec['products'];
         $params = $spec['params'];
-        $shown = array_slice($products, 0, self::MAX_RESULTS);
+        $pageCount = max(1, (int) ceil(count($products) / self::PAGE_SIZE));
+        $page = (int) min(max(1, BrowsePageModel::pageOf($query['pagina'] ?? null)), $pageCount);
+        $shown = array_slice($products, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
         $packagingsOf = ShopListPackagings::of(array_values(array_map(static fn (array $product): string => JsValue::string($product['code'] ?? null), array_filter($shown, static fn (array $product): bool => ShopKnowledge::listOf($product['subItems'] ?? null) === []))), $feed['articles'], $shop, $feed['vatChoice']);
         $encoded = JsValue::encode($text);
         $specPart = $params !== [] ? '&'.ShopSpecFilters::query($params) : '';
@@ -64,8 +68,9 @@ final class SearchPageModel
         $items = [];
         foreach ($shown as $index => $product) {
             $subItems = ShopKnowledge::listOf($product['subItems'] ?? null);
-            $items[] = ShopCards::analyticsItem($product, ShopCards::analyticsPrice($shop, $subItems[0] ?? $product), ['listName' => 'Zoekresultaten', 'index' => $index + 1]);
+            $items[] = ShopCards::analyticsItem($product, ShopCards::analyticsPrice($shop, $subItems[0] ?? $product), ['listName' => 'Zoekresultaten', 'index' => ($page - 1) * self::PAGE_SIZE + $index + 1]);
         }
+        $pageHref = static fn (int $number): string => self::link($encoded, $onlyInStock, $params, []).($number > 1 ? '&pagina='.$number : '');
         $events = JsValue::truthy($shop['analytics']) && $text !== '' ? self::events($items, $text, count($products)) : '';
 
         $model = [
@@ -74,7 +79,7 @@ final class SearchPageModel
             'root' => '../',
             'scripts' => ['subItems' => array_filter($shown, static fn (array $product): bool => JsValue::truthy($product['subItems'] ?? null)) !== [] || $packagingsOf !== [], 'productCards' => $shown !== []],
             'query' => $text,
-            'summary' => $text !== '' ? ['countText' => JsValue::string(count($products)).' '.(count($products) === 1 ? 'product' : 'producten'), 'truncated' => count($products) > count($shown) ? count($shown) : 0] : null,
+            'summary' => $text !== '' ? ['countText' => JsValue::string(count($products)).' '.(count($products) === 1 ? 'product' : 'producten'), 'truncated' => $page === 1 && $pageCount > 1 ? count($shown) : 0] : null,
             'widened' => $text !== '' && $search['widened'] && $products !== [],
             'stockFilter' => $text !== '' ? ['onlyInStock' => $onlyInStock, 'allHref' => './?q='.$encoded.$specPart, 'stockHref' => './?q='.$encoded.'&voorraad=1'.$specPart] : null,
             'specFilters' => $spec['model'] !== null ? [
@@ -90,6 +95,10 @@ final class SearchPageModel
                 'phone' => $phone, 'phoneHref' => $phone !== '' ? ContactPageModel::phoneLink($phone) : '',
             ] : null,
             'cards' => array_map(static fn (array $product): array => ShopCards::listCard($product, $shop, $packagingsOf[JsValue::string($product['code'] ?? null)] ?? []), $shown),
+            'pages' => $pageCount > 1 ? [
+                'links' => array_map(static fn (int $number): array => ['number' => $number, 'href' => $pageHref($number), 'current' => $number === $page], range(1, $pageCount)),
+                'nextHref' => $page < $pageCount ? $pageHref($page + 1) : '',
+            ] : null,
         ];
 
         return ['model' => $model, 'text' => $text, 'found' => count($found), 'onlyInStock' => $onlyInStock];

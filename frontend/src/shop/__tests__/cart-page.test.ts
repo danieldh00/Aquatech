@@ -80,4 +80,10 @@ describe('Cart page behaviour', () => {
     expect(modelOf(scenarios['lines with problems'] as CartScenario).page.canCheckout).toBe(false)
     expect(modelOf(scenarios['one consumer cart'] as CartScenario).page.canCheckout).toBe(true)
   })
+
+  it('names what an earlier order or project list could not add (TAK-0533)', async () => {
+    const model = modelOf(scenarios['one consumer cart'] as CartScenario)
+    if (model.page.notices) model.page.notices.leftOut = ['SPR-1', 'SPR-2']
+    expect(await renderToString(createSSRApp(CartPage, { model }))).toContain('Niet toegevoegd, want nu niet te bestellen: SPR-1, SPR-2.')
+  })
 })

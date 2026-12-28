@@ -46,12 +46,15 @@ final class ShopPricer
     ) {}
 
     /**
-     * Prices a cart. Codes are article codes, or CODE@PACK for a packaging; the same code twice is added up.
+     * Prices a cart. Codes are article codes, or CODE@PACK for a packaging; the same code twice is added up. An old number
+     * of an article counts as its code (a saved list or cart from before a code change); the line keeps the asked code.
      *
      * @param  list<array{code: string, qty: int}>  $wanted
+     * @param  bool  $inShop  The customer orders this himself: what the shop shows as "Niet leverbaar" cannot be ordered,
+     *                        whatever the stock says. Staff see the free stock as it is.
      * @return PricedCart
      */
-    public function price(array $wanted, Buyer $buyer, ?string $today = null): array
+    public function price(array $wanted, Buyer $buyer, ?string $today = null, bool $inShop = false): array
     {
         $today ??= Promo::today();
         $quantities = self::normalize($wanted);
@@ -62,10 +65,7 @@ final class ShopPricer
             $baseCodes[self::split($code)[0]] = true;
         }
 
-        $byCode = [];
-        foreach ($this->published($this->articles->orderable(codes: array_map('strval', array_keys($baseCodes)))) as $row) {
-            $byCode[$row['article']['code']] = $row;
-        }
+        $byCode = $this->rowsByCode(array_map('strval', array_keys($baseCodes)));
 
         // An article code that itself contains @ keeps working: the whole code wins, otherwise it is split.
         $resolve = fn (string $code): array => isset($byCode[$code]) ? [$code, ''] : self::split($code);
@@ -103,6 +103,9 @@ final class ShopPricer
                 continue;
             }
             $lines[] = $this->line($code, $quantities[$code], $row['article'], $row['terms'], $packaging, $buyer, $stock, $today, $rules);
+        }
+        if ($inShop) {
+            $lines = $this->withoutUndeliverable($lines);
         }
         $lines = self::checkCombinedStock($lines, $stock);
 
@@ -192,11 +195,12 @@ final class ShopPricer
      */
     private function unitPricesOf(array $rows, array $quantities, Buyer $buyer, string $today): array
     {
-        $byCode = [];
-        foreach ($rows as $row) {
-            $byCode[$row['article']['code']] = $row;
-        }
-        $resolve = fn (string $code): array => isset($byCode[$code]) ? [$code, ''] : self::split($code);
+        $byCode = self::keyed($rows);
+        $resolve = function (string $code) use ($byCode): array {
+            $upper = mb_strtoupper($code);
+
+            return isset($byCode[$upper]) ? [$upper, ''] : self::split($upper);
+        };
         $packagedIds = [];
         foreach (array_keys($quantities) as $code) {
             [$base, $pack] = $resolve((string) $code);
@@ -227,6 +231,66 @@ final class ShopPricer
         }
 
         return $prices;
+    }
+
+    /**
+     * The published articles behind these codes, keyed by the code in capitals; a code that no article has any more is
+     * looked up among the old numbers (Melding: TAK-0533).
+     *
+     * @param  list<string>  $codes
+     * @return array<string, array{article: OrderableArticle, terms: ShopArticleTerms}>
+     */
+    private function rowsByCode(array $codes): array
+    {
+        $byCode = self::keyed($this->published($this->articles->orderable(codes: $codes)));
+        $oldNumbers = $this->articles->idsByOldNumber(array_values(array_filter($codes, fn (string $code): bool => ! isset($byCode[$code]))));
+        if ($oldNumbers === []) {
+            return $byCode;
+        }
+        $byId = [];
+        foreach ($this->published($this->articles->orderable(ids: array_values($oldNumbers))) as $row) {
+            $byId[$row['article']['id']] = $row;
+        }
+        foreach ($oldNumbers as $oldNumber => $id) {
+            if (isset($byId[$id])) {
+                $byCode[$oldNumber] = $byId[$id];
+            }
+        }
+
+        return $byCode;
+    }
+
+    /**
+     * @param  list<array{article: OrderableArticle, terms: ShopArticleTerms}>  $rows
+     * @return array<string, array{article: OrderableArticle, terms: ShopArticleTerms}>
+     */
+    private static function keyed(array $rows): array
+    {
+        $byCode = [];
+        foreach ($rows as $row) {
+            $byCode[mb_strtoupper($row['article']['code'])] = $row;
+        }
+
+        return $byCode;
+    }
+
+    /**
+     * What the shop shows as "Niet leverbaar" has nothing to order, also when stock is left or not kept.
+     *
+     * @param  list<PricedLine>  $lines
+     * @return list<PricedLine>
+     */
+    private function withoutUndeliverable(array $lines): array
+    {
+        $displays = $this->articles->stockDisplays(array_values(array_unique(array_column($lines, 'article_id'))));
+        foreach ($lines as $index => $line) {
+            if (($displays[$line['article_id']]['display'] ?? '') === 'niet_leverbaar') {
+                $lines[$index]['available'] = 0;
+                $lines[$index]['enough'] = false;
+            }
+        }
+
+        return $lines;
     }
 
     /**

@@ -138,11 +138,11 @@ final class ShopCartFormsTest extends TestCase
     public function test_together_adds_only_deliverable_articles_one_piece_each(): void
     {
         $inStock = $this->shopArticle('SAMEN-1', 500);
-        $this->shopArticle('SAMEN-2', 500);
-        $this->free[$inStock->id] = 4;
-        $response = $this->send('/winkelwagen/samen/', 'code=samen-1&code=SAMEN-2&code=ONBEKEND', [self::cartCookie([['SAMEN-1', 2]])])->assertStatus(303)->assertHeader('Location', '../');
+        $soldOut = $this->shopArticle('SAMEN-2', 500);
+        $this->free = [$inStock->id => 4, $soldOut->id => 0];
+        $response = $this->send('/winkelwagen/samen/', 'code=samen-1&code=SAMEN-2&code=ONBEKEND', [self::cartCookie([['SAMEN-1', 2]])])->assertStatus(303)->assertHeader('Location', '../?zonder=ONBEKEND%2CSAMEN-2');
         $this->assertSame([['SAMEN-1', 3]], self::cartOf($response));
-        $nothing = $this->send('/winkelwagen/samen/', 'code=SAMEN-2')->assertHeader('Location', '../');
+        $nothing = $this->send('/winkelwagen/samen/', 'code=SAMEN-2')->assertHeader('Location', '../?zonder=SAMEN-2');
         $this->assertNull($nothing->headers->get('Set-Cookie'));
         $this->send('/winkelwagen/samen/', 'x=1')->assertHeader('Location', '../');
         $this->send('/winkelwagen/samen/', 'code=SAMEN-1', [self::cartCookie([['SAMEN-1', 9999]])])->assertHeader('Location', '../?vol=1');
@@ -166,5 +166,15 @@ final class ShopCartFormsTest extends TestCase
         $this->send('/voorraadmelding/', 'code=ONBEKEND')->assertStatus(429);
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-voorraadmelding' => false]);
         $this->send('/voorraadmelding/', 'code=UIT-1&email=jan%40tuin.example', [], ['REMOTE_ADDR' => '203.0.113.99'])->assertHeader('Location', '../');
+    }
+
+    public function test_together_also_adds_an_article_without_stock_keeping(): void
+    {
+        $main = $this->shopArticle('HOOFD', 500);
+        $this->shopArticle('PARTNER', 500, ['stock_managed' => false]);
+        $this->shopArticle('WEG', 500, ['stock_display' => 'niet_leverbaar']);
+        $this->free[$main->id] = 5;
+        $response = $this->send('/winkelwagen/samen/', 'code=HOOFD&code=PARTNER&code=WEG')->assertHeader('Location', '../?zonder=WEG');
+        $this->assertSame([['HOOFD', 1], ['PARTNER', 1]], self::cartOf($response));
     }
 }

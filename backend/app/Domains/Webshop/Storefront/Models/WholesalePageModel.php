@@ -11,10 +11,17 @@ namespace App\Domains\Webshop\Storefront\Models;
  *
  * @phpstan-import-type Input from CmsPageModel
  *
+ * @phpstan-type Listing array{search: string, category: string, countText: string, pages: array{links: list<array{number: int, href: string, current: bool}>, nextHref: string}|null}
  * @phpstan-type Recent array{id: string, number: string, createdAt: string|null, total: int|float}
  */
 final class WholesalePageModel
 {
+    /** Up to this many articles stand on one page, where the browser searches them; more are searched and paged here. */
+    public const int PAGE_SIZE = 200;
+
+    /** The longest search text in code points. */
+    private const int MAX_SEARCH = 80;
+
     /**
      * The model of the window.
      *
@@ -24,9 +31,10 @@ final class WholesalePageModel
      * @param  array<string, mixed>  $page  Extra page fields: the outcome of an action and the pasted text (empty on a visit).
      * @param  (\Closure(string, int): (float|null))|null  $customerPrice  The unit price excl. VAT of an article code at a
      *                                                                     quantity as the cart charges this customer (its Prijsafspraken, Melding: TAK-0332); null = priceAt.
+     * @param  array{products: list<array<string, mixed>>, list: Listing|null}|null  $chosen  The articles on this page (choose); null = all.
      * @return array<string, mixed>
      */
-    public static function of(array $input, int|float $discount, array $recent, array $page = [], ?\Closure $customerPrice = null): array
+    public static function of(array $input, int|float $discount, array $recent, array $page = [], ?\Closure $customerPrice = null, ?array $chosen = null): array
     {
         $catalogue = $input['catalogue'];
         $shop = $input['shop'];
@@ -49,7 +57,8 @@ final class WholesalePageModel
                 'discount' => $discount,
                 'categories' => array_map(static fn (array $category): array => ['slug' => $category['slug'] ?? null, 'name' => $category['name'] ?? null], $categories),
                 'recent' => array_map(static fn (array $order): array => ['id' => $order['id'], 'number' => $order['number'], 'date' => AccountPageModel::date($order['createdAt']), 'total' => $order['total']], $recent),
-                'rows' => array_map(static fn (array $product): array => self::row($product, $discount, $customerPrice), self::orderable($products, $subItemProducts)),
+                'rows' => array_map(static fn (array $product): array => self::row($product, $discount, $customerPrice), $chosen['products'] ?? self::orderable($products, $subItemProducts)),
+                ...(($chosen['list'] ?? null) !== null ? ['list' => $chosen['list']] : []),
                 ...$page,
             ],
         ]);
@@ -70,6 +79,54 @@ final class WholesalePageModel
             ?: JsValue::compare(JsValue::string($left['code'] ?? null), JsValue::string($right['code'] ?? null)));
 
         return $rows;
+    }
+
+    /**
+     * The articles of one page of the window (Melding: TAK-0533). A large catalogue is searched and paged here, so the
+     * page does not carry (and price) every article; a small one stays whole.
+     *
+     * @param  array<string, mixed>  $catalogue  The catalogue.
+     * @param  array<int|string, mixed>  $query  The parsed query (ShopQuery): `zoek`, `categorie` and `pagina`.
+     * @return array{products: list<array<string, mixed>>, list: Listing|null}
+     */
+    public static function choose(array $catalogue, array $query): array
+    {
+        $all = self::orderable(ShopKnowledge::listOf($catalogue['products'] ?? null), ShopKnowledge::listOf($catalogue['subItemProducts'] ?? null));
+        if (count($all) <= self::PAGE_SIZE) {
+            return ['products' => $all, 'list' => null];
+        }
+        $search = is_string($query['zoek'] ?? null) ? mb_substr(JsValue::trim($query['zoek']), 0, self::MAX_SEARCH) : '';
+        $category = is_string($query['categorie'] ?? null) ? $query['categorie'] : '';
+        $words = array_filter((array) preg_split('/\s+/u', JsValue::lower($search)), static fn (mixed $word): bool => is_string($word) && $word !== '');
+        $found = array_values(array_filter($all, static fn (array $product): bool => ($category === '' || ($product['categorySlug'] ?? null) === $category)
+            && array_filter($words, static fn (string $word): bool => ! str_contains(self::searchText($product), $word)) === []));
+        $pageCount = max(1, (int) ceil(count($found) / self::PAGE_SIZE));
+        $page = (int) min(max(1, BrowsePageModel::pageOf($query['pagina'] ?? null)), $pageCount);
+        $href = static function (int $number) use ($search, $category): string {
+            $pairs = array_filter(['zoek' => $search, 'categorie' => $category, 'pagina' => $number > 1 ? (string) $number : ''], static fn (string $value): bool => $value !== '');
+
+            return './'.($pairs === [] ? '' : '?'.http_build_query($pairs, encoding_type: PHP_QUERY_RFC3986));
+        };
+
+        return ['products' => array_slice($found, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE), 'list' => [
+            'search' => $search, 'category' => $category, 'countText' => count($found).' '.(count($found) === 1 ? 'artikel' : 'artikelen'),
+            'pages' => $pageCount > 1 ? [
+                'links' => array_map(static fn (int $number): array => ['number' => $number, 'href' => $href($number), 'current' => $number === $page], range(1, $pageCount)),
+                'nextHref' => $page < $pageCount ? $href($page + 1) : '',
+            ] : null,
+        ]];
+    }
+
+    /**
+     * What a search word is looked for in: the code, the name and the category, in small letters.
+     *
+     * @param  array<string, mixed>  $product  The article.
+     */
+    private static function searchText(array $product): string
+    {
+        $category = $product['categoryName'] ?? null;
+
+        return JsValue::lower(JsValue::string($product['code'] ?? null).' '.JsValue::string($product['name'] ?? null).' '.(JsValue::truthy($category) ? JsValue::string($category) : ''));
     }
 
     /**
@@ -124,13 +181,12 @@ final class WholesalePageModel
         if ($minimumNumber > 1) {
             $terms[] = 'min. '.JsValue::string($minimum);
         }
-        $categoryName = $product['categoryName'] ?? null;
 
         return [
             'code' => $product['code'] ?? null,
             'name' => $product['name'] ?? null,
             'meta' => $meta,
-            'search' => JsValue::lower(JsValue::string($product['code'] ?? null).' '.JsValue::string($product['name'] ?? null).' '.(JsValue::truthy($categoryName) ? JsValue::string($categoryName) : '')),
+            'search' => self::searchText($product),
             'category' => $product['categorySlug'] ?? null,
             'price' => $priceAt($minimumNumber),
             'unit' => $product['unit'] ?? null,

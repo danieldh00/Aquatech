@@ -21,6 +21,9 @@ final class ArticleMedia
 
     public const int THUMB_MAX_BYTES = 102_400;
 
+    /** Behind the hash of the small picture. */
+    public const string SMALL = '-klein';
+
     /** A PDF offered in the shop has at most this many pages (PdfRebuild refuses more). */
     public const int PUBLIC_MAX_PAGES = 200;
 
@@ -247,7 +250,7 @@ final class ArticleMedia
             $bytes = Crypt::decryptString($image->thumb);
             $info = @getimagesizefromstring($bytes);
 
-            return ['bytes' => $bytes, 'mime' => $info === false ? 'image/webp' : $info['mime'], 'hash' => $image->content_hash.'-klein'];
+            return ['bytes' => $bytes, 'mime' => $info === false ? 'image/webp' : $info['mime'], 'hash' => $image->content_hash.self::SMALL];
         }
 
         return ['bytes' => Crypt::decryptString($image->data), 'mime' => $image->mime, 'hash' => $image->content_hash];

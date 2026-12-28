@@ -36,6 +36,7 @@ const continueHref = `${root}${page.continuePath}`
       <div v-if="page.notices.quoteError" class="form-error" role="alert"><p>{{ page.notices.quoteError }}</p></div>
       <div v-if="page.notices.full" class="form-error" role="alert"><p>{{ page.notices.full }}</p></div>
       <div v-if="page.notices.short?.length" class="form-error" role="alert"><p>Je bestelling is niet geplaatst. Hiervan is niet genoeg op voorraad: {{ page.notices.short.join(', ') }}. Verlaag het aantal of verwijder het artikel en probeer het opnieuw.</p></div>
+      <div v-if="page.notices.leftOut?.length" class="form-error" role="alert"><p>Niet toegevoegd, want nu niet te bestellen: {{ page.notices.leftOut.join(', ') }}.</p></div>
       <div v-if="page.notices.missing.length" class="form-error" role="alert"><p>Niet meer te koop: {{ page.notices.missing.join(', ') }}.</p><form v-for="code in page.notices.missing" :key="code" class="inline" method="post" :action="formAction"><input type="hidden" name="action" value="remove"><input type="hidden" name="code" :value="code"><button class="button secondary" type="submit">Verwijder {{ code }}</button></form></div>
       <div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs{{ page.suffix }}</th><th>Aantal</th><th class="num">Totaal{{ page.suffix }}</th><th></th></tr></thead>
         <tbody><tr v-for="row in page.rows" :key="row.code" v-bind="row.problem ? { class: 'problem' } : {}">

@@ -39,7 +39,7 @@ final class CartPrices
      */
     public function priced(array $wanted, Buyer $buyer, ?string $country, ?string $postcode): array
     {
-        $cart = $this->pricer->price($wanted, $buyer);
+        $cart = $this->pricer->price($wanted, $buyer, inShop: true);
         $terms = $this->delivery->forArticles(array_values(array_unique(array_map(static fn (array $line): string => $line['article_id'], $cart['lines']))));
 
         return [

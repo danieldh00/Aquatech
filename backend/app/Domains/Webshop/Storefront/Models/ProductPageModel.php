@@ -115,6 +115,23 @@ final class ProductPageModel
     }
 
     /**
+     * The codes a product page reads details of: the product, its sub-articles and, for a sub-article, those of its group.
+     *
+     * @param  string  $slug  The product slug from the address.
+     * @param  array<string, mixed>  $catalogue  The catalogue.
+     * @return list<string>
+     */
+    public static function codes(string $slug, array $catalogue): array
+    {
+        $products = ShopKnowledge::listOf($catalogue['products'] ?? null);
+        $subItem = self::find(ShopKnowledge::listOf($catalogue['subItemProducts'] ?? null), 'slug', $slug);
+        $product = self::find($products, 'slug', $slug) ?? ($subItem !== null ? self::find($products, 'slug', JsValue::string($subItem['articleGroupSlug'] ?? null)) : null);
+        $rows = array_filter([$product, $subItem, ...ShopKnowledge::listOf($product['subItems'] ?? null)]);
+
+        return array_values(array_unique(array_map(static fn (array $row): string => JsValue::string($row['code'] ?? null), $rows)));
+    }
+
+    /**
      * productPageModel.
      *
      * @param  array<string, mixed>  $product
