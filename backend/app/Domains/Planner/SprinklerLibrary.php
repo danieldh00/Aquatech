@@ -103,6 +103,6 @@ final class SprinklerLibrary
     /** The planner data of this organisation is cached for a moment: a new library counts right away. */
     private function forget(): void
     {
-        Cache::forget('planner:data:'.$this->tenancy->id());
+        Cache::forget(PlannerData::CACHE_KEY.$this->tenancy->id());
     }
 }

@@ -223,7 +223,8 @@ final class QuoteFromPlanTest extends TestCase
 
         $this->deleteJson("/api/plans/{$planId}/purge")->assertConflict()->assertJsonPath('code', 'plan_in_use');
         $this->assertSame($planId, Quote::query()->findOrFail($id)->plan_id);
-        Quote::query()->whereKey($id)->update(['plan_id' => null]);
+        // A deleted quote cannot be removed for good, so it does not keep the plan (AVG).
+        Quote::query()->whereKey($id)->update(['deleted_at' => now()]);
         $this->deleteJson("/api/plans/{$planId}/purge")->assertOk()->assertJsonPath('plan', true);
     }
 

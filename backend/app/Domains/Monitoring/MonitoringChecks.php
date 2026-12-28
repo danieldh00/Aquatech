@@ -57,8 +57,11 @@ final class MonitoringChecks
     /** Warn this far above the update limit, so there is time to free space (Melding: TAK-0186). */
     private const int UPDATE_WARNING_MB = 12288;
 
-    /** servertaak 0009 runs every quarter of an hour; its status older than this means it stopped (Melding: TAK-0527). */
-    private const int BACKUP_TASK_MAX_MINUTES = 60;
+    /**
+     * servertaak 0009 runs every quarter of an hour, and a backup may take two hours before it reports again; a status
+     * older than both means it stopped (Melding: TAK-0527).
+     */
+    private const int BACKUP_TASK_MAX_MINUTES = 150;
 
     /** The full backup is weekly, plus a day. */
     private const int FULL_BACKUP_MAX_DAYS = 8;

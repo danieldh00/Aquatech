@@ -2,7 +2,6 @@
 
 namespace App\Domains\Planner;
 
-use App\Domains\Archive\ArchiveKind;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -210,7 +209,7 @@ final class PlanStore
 
     /**
      * Removes a plan for good, also when it was deleted, and empties its timeline (AVG). Null when nothing was found, false
-     * when a quote or work order still uses the plan (the same rule as the archive): it would lose its zones and drawing.
+     * when a quote or work order still uses the plan: it would lose its zones and drawing.
      *
      * @return array{plan: bool, history: int}|false|null
      */
@@ -222,12 +221,24 @@ final class PlanStore
 
         return DB::transaction(function () use ($id): array|false|null {
             $exists = Plan::query()->whereKey($id)->lockForUpdate()->exists();
-            if ($exists && ! ArchiveKind::unreferenced(Plan::query()->whereKey($id), ArchiveKind::PLANS)->exists()) {
+            if ($exists && $this->inUse($id)) {
                 return false;
             }
 
             return $this->erase($id);
         });
+    }
+
+    /** A deleted quote or work order does not count: nobody can remove it for good, so the plan could never go (AVG). */
+    private function inUse(string $id): bool
+    {
+        foreach (['quotes', 'work_orders'] as $table) {
+            if (DB::table($table)->where('plan_id', $id)->whereNull('deleted_at')->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

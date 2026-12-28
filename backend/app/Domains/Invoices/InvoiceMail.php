@@ -12,7 +12,6 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -32,7 +31,7 @@ final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQue
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
-    public function __construct(public readonly string $invoiceId, public readonly string $mailSubject, public readonly string $text)
+    public function __construct(public readonly string $invoiceId, public readonly string $mailSubject, public readonly string $text, public readonly ?int $sentBefore = null)
     {
         $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
@@ -63,12 +62,15 @@ final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQue
         return [Attachment::fromData(fn (): string => app(InvoicePdf::class)->render($invoice), InvoicePdf::fileName($invoice))->withMime('application/pdf')];
     }
 
-    /** The queue gave up: the invoice is not sent and says why. */
+    /**
+     * The queue gave up: the invoice goes back to the mail before this one, if any, and says why. The address is
+     * not in the text: not everybody who sees the invoice may see it.
+     */
     public function failed(?Throwable $error): void
     {
-        $invoice = Invoice::query()->select(['id', 'sent_at', 'sent_to'])->find($this->invoiceId);
+        $invoice = Invoice::query()->select(['id', 'sent_at'])->find($this->invoiceId);
         if ($invoice !== null && ! $this->mailedAgainSince($invoice->sent_at)) {
-            Invoice::query()->whereKey($invoice->id)->update(['sent_at' => null, 'send_error' => 'De mail naar '.Str::limit((string) $invoice->sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de factuur opnieuw.']);
+            Invoice::query()->whereKey($invoice->id)->update(['sent_at' => self::moment($this->sentBefore ?? null), 'send_error' => 'De mail kon niet worden verstuurd. Controleer het adres en verstuur de factuur opnieuw.']);
         }
     }
 }

@@ -155,24 +155,12 @@ final class ArchiveKind
         if (in_array($kind, [self::INVOICES, self::WEB_ORDERS], true)) {
             return self::archived($kind)->whereRaw('false');
         }
-        $query = self::unreferenced(self::archived($kind), $kind);
-
-        return $kind === self::CUSTOMERS ? $query->whereNull('user_id') : $query;
-    }
-
-    /**
-     * Only the rows no other record points to (REFERENCES).
-     *
-     * @param  Builder<covariant Model>  $query
-     * @return Builder<covariant Model>
-     */
-    public static function unreferenced(Builder $query, string $kind): Builder
-    {
+        $query = self::archived($kind);
         $table = self::TABLES[$kind];
-        foreach (self::REFERENCES[$kind] ?? [] as [$other, $column]) {
+        foreach (self::REFERENCES[$kind] as [$other, $column]) {
             $query->whereNotExists(static fn (QueryBuilder $inner) => $inner->from($other)->whereColumn($other.'.'.$column, $table.'.id'));
         }
 
-        return $query;
+        return $kind === self::CUSTOMERS ? $query->whereNull('user_id') : $query;
     }
 }

@@ -31,7 +31,7 @@ final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, Sho
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
-    public function __construct(public readonly string $orderId, public readonly string $mailSubject, public readonly string $text)
+    public function __construct(public readonly string $orderId, public readonly string $mailSubject, public readonly string $text, public readonly ?int $sentBefore = null)
     {
         $this->queuedAt = now()->getTimestamp();
         $this->afterCommit();
@@ -64,12 +64,12 @@ final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, Sho
         return [Attachment::fromData(fn (): string => $pdf->render($order), $pdf->fileName($order))->withMime('application/pdf')];
     }
 
-    /** The queue gave up: the order counts as not mailed again and says why. */
+    /** The queue gave up: the order goes back to the mail before this one, if any, and says why. */
     public function failed(?Throwable $error): void
     {
         $order = PurchaseOrder::query()->select(['id', 'mail_sent_at', 'mail_sent_to'])->find($this->orderId);
         if ($order !== null && ! $this->mailedAgainSince($order->mail_sent_at)) {
-            PurchaseOrder::query()->whereKey($order->id)->update(['mail_sent_at' => null, 'mail_error' => 'De mail naar '.Str::limit((string) $order->mail_sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de bestelling opnieuw.']);
+            PurchaseOrder::query()->whereKey($order->id)->update(['mail_sent_at' => self::moment($this->sentBefore ?? null), 'mail_error' => 'De mail naar '.Str::limit((string) $order->mail_sent_to, 200).' kon niet worden verstuurd. Controleer het adres en verstuur de bestelling opnieuw.']);
         }
     }
 }

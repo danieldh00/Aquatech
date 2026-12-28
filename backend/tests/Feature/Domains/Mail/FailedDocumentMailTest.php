@@ -37,8 +37,13 @@ final class FailedDocumentMailTest extends TestCase
 
         $quote->forceFill(['sent_at' => now()->subMinutes(80)])->save();
         $mail->failed(null);
-        $this->assertStringContainsString('klant@example.nl', (string) $quote->refresh()->send_error);
+        $this->assertStringContainsString('kon niet worden verstuurd', (string) $quote->refresh()->send_error);
+        $this->assertStringNotContainsString('klant@example.nl', (string) $quote->send_error, 'not everybody may see the address');
         $this->assertSame('verzonden', $quote->status);
+
+        $quote->forceFill(['send_error' => null])->save();
+        (new QuoteMail($quote->id, 'Herinnering', 'Tekst', reminder: true))->failed(null);
+        $this->assertNull($quote->refresh()->send_error, 'the quote itself did arrive');
     }
 
     public function test_an_invoice_is_not_sent_after_a_failed_mail(): void
@@ -51,7 +56,14 @@ final class FailedDocumentMailTest extends TestCase
         (new InvoiceMail($invoice->id, 'Factuur', 'Tekst'))->failed(null);
         $invoice->refresh();
         $this->assertNull($invoice->sent_at);
-        $this->assertStringContainsString('klant@example.nl', (string) $invoice->send_error);
+        $this->assertStringContainsString('kon niet worden verstuurd', (string) $invoice->send_error);
+        $this->assertStringNotContainsString('klant@example.nl', (string) $invoice->send_error);
+
+        // Mailed before: that delivery stays on the invoice.
+        $before = now()->subMonths(3)->startOfSecond();
+        $invoice->forceFill(['sent_at' => now()])->save();
+        (new InvoiceMail($invoice->id, 'Factuur', 'Tekst', $before->getTimestamp()))->failed(null);
+        $this->assertTrue($invoice->refresh()->sent_at?->equalTo($before));
     }
 
     public function test_a_purchase_order_and_a_tracking_code_count_as_not_mailed(): void

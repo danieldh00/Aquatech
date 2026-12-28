@@ -13,6 +13,12 @@ trait KnowsWhenQueued
     /** The Unix time the mail was made; 0 for a mail queued before this field existed. */
     public int $queuedAt = 0;
 
+    /** The day and time a record gets back when this mail fails: of the mail before it, null when there was none. */
+    private static function moment(?int $sentBefore): ?CarbonImmutable
+    {
+        return $sentBefore === null ? null : CarbonImmutable::createFromTimestamp($sentBefore);
+    }
+
     /** Whether the record was mailed again after this mail. The mail and its record are written in the same request. */
     private function mailedAgainSince(?CarbonImmutable $sentAt): bool
     {

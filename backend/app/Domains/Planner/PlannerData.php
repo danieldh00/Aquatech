@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\Cache;
  */
 final class PlannerData
 {
+    /** The number goes up when the content changes: the cache survives an update. */
+    public const string CACHE_KEY = 'planner:data:2:';
+
     private const int CACHE_SECONDS = 30;
 
     public function __construct(
@@ -33,7 +36,7 @@ final class PlannerData
     public function forKernel(): array
     {
         /** @var array{catalog: PlannerCatalog, library: array{bodies: list<mixed>, nozzles: list<mixed>}|null} $data */
-        $data = Cache::remember('planner:data:'.$this->tenancy->id(), self::CACHE_SECONDS, function (): array {
+        $data = Cache::remember(self::CACHE_KEY.$this->tenancy->id(), self::CACHE_SECONDS, function (): array {
             $library = $this->library();
 
             return ['catalog' => $this->catalog(self::codes($library)), 'library' => $library];
