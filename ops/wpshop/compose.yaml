@@ -62,6 +62,9 @@ services:
       - ./wordpress/apache.conf:/etc/apache2/conf-enabled/zz-wpshop.conf:ro
       - ./wordpress/mpm.conf:/etc/apache2/mods-enabled/mpm_prefork.conf:ro
       - ./wordpress/php.ini:/usr/local/etc/php/conf.d/zz-wpshop.ini:ro
+      # Empties the page cache of nginx when something changes in the shop.
+      - ./wordpress/paginacache.php:/var/www/html/wp-content/mu-plugins/wpshop-paginacache.php:ro
+      - ${SHOP_DIR}/cache:/var/cache/shop
     networks: [data, front]
     # 0024 sets these to the size of the server. Too little memory shows as error 502: the kernel stops workers during a request.
     mem_limit: ${WP_MEM_MB:-1400}m
@@ -73,7 +76,8 @@ services:
   wpshop-edge:
     <<: *defaults
     image: mirror.gcr.io/library/nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
-    user: '101:101'
+    # The user of WordPress (www-data), which has to be able to remove pages from the cache.
+    user: '33:33'
     entrypoint: ['nginx', '-c', '/etc/edge/nginx.conf', '-g', 'daemon off;']
     read_only: true
     tmpfs: [/tmp]

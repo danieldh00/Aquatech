@@ -32,10 +32,10 @@ CONF
 chmod 755 "$WORK"; chmod 644 "$WORK/wp.conf"
 docker network create "$NAME" >/dev/null
 docker run -d --name "$NAME-wp" --network "$NAME" --network-alias wordpress -v "$WORK/wp.conf:/etc/nginx/nginx.conf:ro" "$IMAGE" >/dev/null
-sed 's/proxy_cache_valid 200 30m;/proxy_cache_valid 200 1s;/' "$SHOP/edge/nginx.conf" >"$WORK/kort.conf"; chmod 644 "$WORK/kort.conf"
+sed 's/proxy_cache_valid 200 8h;/proxy_cache_valid 200 1s;/' "$SHOP/edge/nginx.conf" >"$WORK/kort.conf"; chmod 644 "$WORK/kort.conf"
 if cmp -s "$WORK/kort.conf" "$SHOP/edge/nginx.conf"; then fail "the time a page is kept was not found"; fi
 start_edge() { # <name> <configuration>
-  docker run -d --name "$NAME-$1" --network "$NAME" --user 101:101 --read-only --tmpfs /tmp --tmpfs /var/cache/shop:uid=101,gid=101 \
+  docker run -d --name "$NAME-$1" --network "$NAME" --user 33:33 --read-only --tmpfs /tmp --tmpfs /var/cache/shop:uid=33,gid=33 \
     -v "$2:/etc/edge/nginx.conf:ro" -v "$SHOP/edge/toegang-live.conf:/etc/edge/toegang.conf:ro" \
     --entrypoint nginx "$IMAGE" -c /etc/edge/nginx.conf -g 'daemon off;' >/dev/null
   for _ in $(seq 1 20); do docker exec "$NAME-$1" wget -qO /dev/null http://127.0.0.1:8080/edge-healthz 2>/dev/null && break; sleep 0.5; done

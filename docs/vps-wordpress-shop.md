@@ -57,9 +57,15 @@ memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' wpshop-wordp
 
 **Page cache:** nginx in front of WordPress keeps pages on disk (`/opt/aquatech-wpshop/cache`, at most 1 GB) for visitors without a cart, quote list or login; the header
 `X-Shop-Cache` says `HIT`, `MISS`, `EXPIRED` (made again) or `STALE` (WordPress gave an error). Everything it does not know is made for the visitor: an unknown cookie, any parameter that is not from an
-advertisement, cart, checkout, account, login, the APIs. The rules are in `ops/wpshop/edge/nginx.conf`, the test is `0024-paginacache.test.sh`. A changed price or text
-shows after at most 30 minutes; cart and checkout always use the present price, and who is logged in always sees
-the present page. A new plugin that shows something personal in a page needs its cookie to be unknown here, or its page in the list. To see a change at once: log in.
+advertisement, cart, checkout, account, login, the APIs. The rules are in `ops/wpshop/edge/nginx.conf`, the test is `0024-paginacache.test.sh`. 
+Pages stay for 8 hours, and `ops/wpshop/wordpress/paginacache.php` (a must-use plugin, visible under Plugins > Must-use) removes them when something changes:
+- the stock count of a product, a review: only that page, at once;
+- price, sold out, text, category, menu, theme, plugin or a setting saved by a person: everything, at once for the first change and then at most once per 5 minutes
+  (30 seconds for somebody at work in the admin);
+- every 10 minutes it compares all prices and sold-out states, for a plugin that writes straight into the database. A changed count written that way shows after at most 8 hours.
+
+Cart and checkout always use the present price, and who is logged in always sees the present page. In doubt about an old page: save any setting. 8 hours is the maximum: codes of forms
+in a page are valid for at least 12 hours. A new plugin that shows something personal in a page needs its cookie to be unknown here, or its page in the list. To see a change at once: log in.
 
 **Static files:** a cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
 `Cf-Cache-Status: BYPASS`; that says nothing about visitors. The cache statistics of the zone do.
@@ -71,4 +77,5 @@ archive and a shop that does not start (the previous one came back). Also a serv
 upload and download through nginx (then 32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Live since the same day. Not tested: a real payment.
 Memory: 8 visitors at once with requests of about 120 MB gave 5 errors 502 in 32 requests with the first limit (640 MB, 6 workers), and none in 140 requests
 (up to 25 at once) with the present sizes.
-Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same time (guest with a cart, two guests without, administrator) saw nothing of each other.
+Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same time (guest with a cart, two guests without, administrator) saw nothing of each other. Emptying: a changed
+price, stock count, sold-out product, removed product, saved setting and a price changed with SQL showed at the next visit.
