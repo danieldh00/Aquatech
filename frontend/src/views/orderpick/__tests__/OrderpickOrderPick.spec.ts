@@ -189,7 +189,7 @@ describe('the GO! label', () => {
     expect(wrapper.text()).toContain('Er is nog geen GO!-label.')
     order = { ...order, pickable: false, shipment_count: 1, go: { ...noLabel, shipment: 1 } }
     await click('Order gepickt')
-    expect(wrapper.text()).toContain('Verzendlabel GO!')
+    expect(wrapper.text()).toContain('Verzendlabel GO! voor zending 1 (al gepickt)')
     await click('Label maken')
     expect(sentTo('/go/prepare')[0]).toEqual({ lines: shipment.lines })
   })

@@ -502,7 +502,7 @@ onBeforeUnmount(() => {
             :go="order.go"
             :picked="goLines"
             :ready="goShipment !== null || (openCount === 0 && pickedLines.length > 0)"
-            :shipped="goShipment !== null"
+            :shipment="goShipment"
             @registered="onGoRegistered"
           />
         </UiEditArea>

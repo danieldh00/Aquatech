@@ -23,8 +23,8 @@ const props = defineProps<{
   go: GoState
   picked: { line_id: string; qty: number }[]
   ready: boolean
-  /** The shipment has left already ("Order gepickt" is done): the waybill goes to it by itself. */
-  shipped?: boolean
+  /** Number of the shipment that has left already ("Order gepickt" is done): the waybill goes to it by itself. */
+  shipment?: number | null
 }>()
 const emit = defineEmits<{ registered: [reference: string] }>()
 
@@ -110,7 +110,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UiCard title="Verzendlabel GO!">
+  <!-- Named: the next round may already be on the table, and this waybill is not for that parcel. -->
+  <UiCard :title="shipment ? `Verzendlabel GO! voor zending ${String(shipment)} (al gepickt)` : 'Verzendlabel GO!'">
     <UiAlert
       v-if="error"
       tone="error"
@@ -146,7 +147,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <p class="op-sub">
-        {{ shipped ? 'De vrachtbrief is de volgcode van de zending.' : 'Klaar? Kies "Order gepickt": de vrachtbrief gaat als volgcode mee met de zending.' }}
+        {{ shipment ? 'De vrachtbrief is de volgcode van de zending.' : 'Klaar? Kies "Order gepickt": de vrachtbrief gaat als volgcode mee met de zending.' }}
       </p>
     </template>
 
