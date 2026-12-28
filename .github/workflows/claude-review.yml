@@ -14,7 +14,9 @@ name: Claude-review
 #   eerste, volledige review (PR geopend of klaar voor review) en CLAUDE_REVIEW_MODEL_PUSH voor de lichtere review
 #   van een volgende push. Leeg = standaardmodel van de action (duurder).
 # - De review van een push beoordeelt alleen wat sinds de vorige review is gewijzigd; --max-turns begrenst de lus;
-#   een nieuwe push annuleert een lopende run; concept-PR's worden overgeslagen.
+#   een nieuwe push annuleert een lopende run.
+# - A draft PR gets no review, and both checks are red until one has run (Melding: TAK-0535). Never skip these jobs with a
+#   job-level `if`: GitHub counts a skipped required check as passed.
 # - Review-cache (.github/scripts/review-cache.sh): een PR waarvan de eigen diff (patch-id) al een akkoord kreeg, hergebruikt dat oordeel;
 #   een gewijzigde diff krijgt altijd een volledige verse review. In de merge queue (merge_group) moet zo een akkoord bestaan.
 # - Na een review moet er een opmerking van claude[bot] staan die in deze run is geplaatst; anders is de check rood
@@ -28,14 +30,13 @@ on:
 
 # Een nieuwe push vervangt de lopende review.
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  group: claude-review-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   code-review:
     name: Claude code review
-    # Draait ook voor forks: een overgeslagen verplichte check telt als geslaagd, dus een fork-PR faalt hier expres.
-    if: ${{ !github.event.pull_request.draft }}
+    # Runs for forks and drafts too: a skipped required check counts as passed, so those fail here on purpose.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -45,6 +46,20 @@ jobs:
       id-token: write
       actions: read
     steps:
+      # The state of this moment, not of the event: a late run of an older push still says "draft" when the PR is ready, and
+      # it has replaced the real review by then. No answer from GitHub = red. A merge queue run has no PR to ask about.
+      - name: No review yet for a draft
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          draft=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .draft)
+          if [ "$draft" != false ]; then
+            echo "::error::Concept-PR: nog geen Claude-review. Zet de PR op 'ready for review', dan start de review."
+            exit 1
+          fi
       - name: Geen pull requests uit forks
         if: github.event_name == 'pull_request'
         env:
@@ -202,7 +217,6 @@ jobs:
 
   security-review:
     name: Claude security review
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -212,6 +226,20 @@ jobs:
       id-token: write
       actions: read
     steps:
+      # The state of this moment, not of the event: a late run of an older push still says "draft" when the PR is ready, and
+      # it has replaced the real review by then. No answer from GitHub = red. A merge queue run has no PR to ask about.
+      - name: No review yet for a draft
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          draft=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .draft)
+          if [ "$draft" != false ]; then
+            echo "::error::Concept-PR: nog geen Claude-review. Zet de PR op 'ready for review', dan start de review."
+            exit 1
+          fi
       - name: Geen pull requests uit forks
         if: github.event_name == 'pull_request'
         env:
