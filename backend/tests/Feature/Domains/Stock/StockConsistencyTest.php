@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domains\Stock;
 
+use App\Domains\Monitoring\Monitor;
+use App\Domains\Monitoring\MonitorIncident;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockConsistency;
 use App\Domains\Stock\StockLayer;
@@ -64,6 +66,13 @@ final class StockConsistencyTest extends TestCase
             ['code' => 'STAND.1', 'on_hand' => 8 * Quantity::SCALE, 'expected' => 10 * Quantity::SCALE],
         ], $found['layers']);
         $this->assertSame('8.0000', StockLevel::query()->where('article_id', $level->id)->value('on_hand'));
+
+        // Bewaking names the articles and what it should be.
+        app(Monitor::class)->withUptime(static fn (): ?float => null)->runRound(force: true);
+        $message = MonitorIncident::query()->where('check_key', 'voorraad-klopt')->sole()->message;
+        $this->assertStringContainsString('Voorraad anders dan de mutaties: STAND.1 8 in plaats van 10.', $message);
+        $this->assertStringContainsString('LAAG.1 10 in plaats van 6', $message);
+        $this->assertStringNotContainsString('Gereserveerd', $message);
     }
 
     public function test_a_reservation_of_something_closed_is_found_but_a_gereed_work_order_still_holds_its_material(): void

@@ -12,6 +12,7 @@ use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockConsistency;
 use App\Domains\SystemUpdate\SystemUpdate;
 use App\Domains\WorkOrders\DoubleBookedStock;
 use App\Support\LocalDay;
@@ -138,6 +139,7 @@ final class MonitoringChecks
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
             ['key' => 'webshop-verpakkingen', 'title' => 'Verpakkingen in de webshop', 'interval' => 60, 'run' => $this->shopPackagings(...)],
             ['key' => 'werkorder-dubbel-afgeboekt', 'title' => 'Dubbel afgeboekt materiaal van werkorders', 'interval' => 60, 'run' => $this->doubleBookedWorkOrders(...)],
+            ['key' => 'voorraad-klopt', 'title' => 'Voorraad klopt met mutaties, partijen en reserveringen', 'interval' => 1440, 'run' => $this->stockAddsUp(...)],
             ['key' => 'containers', 'title' => 'Herstarts van de server-onderdelen', 'interval' => 15, 'run' => $this->containers(...)],
             ['key' => 'serverbestanden', 'title' => 'Serverbestanden horen bij deze versie', 'interval' => 60, 'run' => $this->serverFiles(...)],
             ['key' => 'koppelingen-opgeruimd', 'title' => 'Opgeruimde koppelingen (databasesleutels)', 'interval' => 60, 'run' => $this->cleanedLinks(...)],
@@ -766,6 +768,36 @@ final class MonitoringChecks
         $more = count($rows) > 10 ? ' en nog '.(count($rows) - 10).' regel(s)' : '';
 
         return self::problem('waarschuwing', 'Bij deze werkorders is het geplande materiaal bij Gereed vaker afgeboekt dan gepland (werkorder, artikel, te veel afgeboekt): '.implode(', ', $shown).$more.'. Controleer de voorraad en boek waar nodig een Correctie bij het artikel (Voorraad). Is alles gecorrigeerd of klopt het, dan kun je deze melding negeren; nieuwe dubbele afboekingen ontstaan niet meer.');
+    }
+
+    /**
+     * The stock against its movements, its purchase layers and the documents that hold it (Melding: TAK-0543). Only reports:
+     * the right correction depends on the cause.
+     *
+     * @return Result
+     */
+    private function stockAddsUp(): array
+    {
+        $found = app(StockConsistency::class)->differences();
+        $parts = array_filter([
+            self::firstTen('Voorraad anders dan de mutaties', array_map(self::levelText(...), $found['movements'])),
+            self::firstTen('Voorraad anders dan de partijen waar de waarde uit komt', array_map(self::levelText(...), $found['layers'])),
+            self::firstTen('Gereserveerd voor een afgesloten order of werkorder', array_map(static fn (array $row): string => $row['code'].' '.Quantity::format($row['quantity']).' voor '.$row['owner'], $found['reservations'])),
+        ]);
+
+        return $parts === [] ? self::ok() : self::problem('waarschuwing', implode(' ', $parts).' Er is niets automatisch aangepast. Zoek het artikel op in Artikelen > Mutaties en boek waar nodig een telling.');
+    }
+
+    /** @param  array{code: string, on_hand: int, expected: int}  $row */
+    private static function levelText(array $row): string
+    {
+        return $row['code'].' '.Quantity::format($row['on_hand']).' in plaats van '.Quantity::format($row['expected']);
+    }
+
+    /** @param  list<string>  $lines */
+    private static function firstTen(string $title, array $lines): string
+    {
+        return $lines === [] ? '' : $title.': '.implode(', ', array_slice($lines, 0, 10)).(count($lines) > 10 ? ' en nog '.(count($lines) - 10) : '').'.';
     }
 
     /**

@@ -22,3 +22,4 @@ Backups (Melding: TAK-0527): `hersteltest` judges the last run of every kind (du
 Check `mail` warns from 30 days before the Microsoft 365 secret ends (Melding: TAK-0527).
 Check `database-grootte` (Melding: TAK-0539): the size of the database and its largest tables, with a warning when a table over 50 MB grew by more than half within a month.
 Check `serverbestanden` (Melding: TAK-0539): a warning when the files in the checkout on the server are older than the app that runs there (`opsBehind` in status.json, `ops_behind` in lib.sh). The way out is `aquatech-servertaken bijwerken`. A server that follows `develop` never warns.
+Check `voorraad-klopt` (Melding: TAK-0543), once a day: the stock against its movements, against its purchase layers, and reservations of closed orders and work orders. A warning names at most ten articles per kind; nothing is corrected automatically. Where: `Stock/StockConsistency.php`.

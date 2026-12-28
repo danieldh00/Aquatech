@@ -62,6 +62,7 @@ describe('Snelle offerte', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    localStorage.clear()
     document.body.innerHTML = ''
     pwaActions.value = []
   })
