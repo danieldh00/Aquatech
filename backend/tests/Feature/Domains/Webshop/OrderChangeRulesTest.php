@@ -133,6 +133,10 @@ final class OrderChangeRulesTest extends TestCase
 
     public function test_a_customer_is_refused_what_the_checkout_refuses(): void
     {
+        // All changes in one second, and no index that happens to return them in order: the log still shows the newest first.
+        $this->freezeSecond();
+        DB::statement('set local enable_indexscan = off');
+        DB::statement('set local enable_bitmapscan = off');
         $classes = array_column(app(ShippingClasses::class)->all(), 'id', 'name');
         $this->stocked('GRIND', '10', ['shipping_class_id' => $classes['Alleen afhalen']]);
         $this->stocked('BAK', '10', ['shipping_class_id' => $classes['Europallet']]);

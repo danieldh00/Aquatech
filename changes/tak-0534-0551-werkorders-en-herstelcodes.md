@@ -20,3 +20,4 @@ Melding: TAK-0534 en TAK-0551 (auditbevindingen).
 - Mobiele app: soort uren, vraag bij verlaten en uitloggen, melding bij mislukt uitloggen, en Snelle offerte slaat geen prijzen van een andere klant of soort op.
 - Geweigerde offline boekingen staan op Vandaag en het startscherm (`QueuedBookings`).
 - Tweestapsverificatie: de herstelcodes zijn na het instellen niet meer met alleen het wachtwoord te zien of te vernieuwen; nieuwe route `POST /api/account/two-factor/recovery-codes`.
+- Bestelling: twee wijzigingen binnen dezelfde seconde staan in het logboek altijd met de nieuwste bovenaan.

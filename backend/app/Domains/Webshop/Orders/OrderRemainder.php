@@ -94,7 +94,7 @@ final class OrderRemainder
 
             $now = now();
             DB::table('web_order_changes')->insert([
-                'id' => (string) Str::uuid(), 'tenant_id' => $order->tenant_id, 'web_order_id' => $order->id,
+                'id' => (string) Str::uuid7(), 'tenant_id' => $order->tenant_id, 'web_order_id' => $order->id,
                 'actor_kind' => OrderEditor::STAFF, 'actor_id' => $actor->id, 'actor_name' => mb_substr($actor->name, 0, 120),
                 'summary' => json_encode(array_map(static fn (array $row): array => ['op' => 'drop', 'code' => $row['line']->code, 'name' => $row['line']->name, 'qty' => $row['qty']], $dropped), JSON_THROW_ON_ERROR),
                 'total_before_cents' => $before, 'total_after_cents' => $order->total_incl_cents, 'created_at' => $now, 'updated_at' => $now,
