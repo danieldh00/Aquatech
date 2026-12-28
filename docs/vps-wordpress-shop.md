@@ -8,11 +8,15 @@ All commands run as root on the VPS.
    (`.zip` or `.daf`) and `installer.php`. They hold customer data and passwords: never in this repository or a chat.
 2. **Cloudflare**, after the owner's go: a new tunnel for the shop with public hostname `<test host>` → `http://wpshop-edge:8080`. Not the tunnel of the Hub.
 3. **Upload** both files to the folder `wpshop` in your home directory on the VPS (WinSCP).
-4. **Run the fixed command** `aquatech-servertaken`. It asks for the tunnel token and prepares the folders.
+4. **Run the fixed command** `aquatech-servertaken` (not installed yet: the command in Beheer > Systeem > Updates or `docs/vps-develop.md` installs it). It asks for the tunnel token and prepares the folders.
 5. **Restore** with `aquatech-servertaken taak 0024 --terugzetten`. It asks for the test address (`https://<test host>`).
 6. The task ends with the login for the test copy (user `test`); behind it is the normal WordPress login.
 
 The copy cannot send mail or start payments: checkout stops at the payment step. Updates and licence checks of plugins fail as well.
+
+**"installer.php kan deze back-up niet lezen"** with a `PHP Parse error` above it: the installer is damaged by the download. The task repairs characters
+in front of `<?php` and a cut off last line itself. For anything else, take the original from the old hosting:
+`wp-content/duplicator-backups/<name>_installer.php.bak` (the task accepts that name; remove the damaged `.php`).
 
 ## Going live (only after the owner's go)
 1. Mail: a mail plugin with an SMTP (port 587) or API account that does not depend on the old host.
