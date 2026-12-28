@@ -135,6 +135,16 @@ describe('TellingView', () => {
     expect(text).not.toMatch(/€|prijs|–/)
   })
 
+  it('does not show old numbers while they are fetched again, nor when that fails', async () => {
+    const { wrapper } = await mountWith()
+    stubFetch({ [detailRoute]: [500, { message: 'Er ging iets mis.' }] })
+    await button(wrapper, 'Afsluiten').trigger('click')
+    expect(wrapper.get('[data-test="write-off"]').text()).toBe('Bezig met ophalen wat "Tellen als 0" afboekt…')
+    await flushPromises()
+    expect(wrapper.get('[data-test="write-off"]').text()).toContain('Niet bekend wat "Tellen als 0" afboekt')
+    expect(wrapper.get('[data-test="write-off"]').text()).not.toContain('van deze regels')
+  })
+
   it('says so when no uncounted line has stock', async () => {
     const { wrapper } = await mountWith()
     await button(wrapper, 'Afsluiten').trigger('click')

@@ -231,17 +231,25 @@ function openClose(): void {
   void refreshCount()
 }
 
+/** Only numbers fetched for this window are shown: closing cannot be undone, so old ones would mislead. */
+const writeOffState = ref<'loading' | 'ready' | 'failed'>('loading')
+
 /** Counters may have gone on since the page was opened: the window shows what is not counted now. */
 async function refreshCount(): Promise<void> {
+  writeOffState.value = 'loading'
   try {
     count.value = await fetchCount(countId.value)
+    writeOffState.value = 'ready'
   } catch (error) {
+    writeOffState.value = 'failed'
     action.error.value = errorText(error)
   }
 }
 
 /** What "Tellen als 0" writes off, in one sentence. */
 const writeOffText = computed(() => {
+  if (writeOffState.value === 'loading') return 'Bezig met ophalen wat "Tellen als 0" afboekt…'
+  if (writeOffState.value === 'failed') return 'Niet bekend wat "Tellen als 0" afboekt: het ophalen is mislukt. Sluit dit venster en open het opnieuw.'
   const writeOff = count.value?.write_off
   if (writeOff === undefined || writeOff.lines === 0) return 'Geen van deze regels heeft voorraad. "Tellen als 0" boekt dus niets af.'
   const one = writeOff.lines === 1
@@ -575,7 +583,7 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
           data-test="write-off"
         >
           <p>{{ writeOffText }}</p>
-          <template v-if="count.write_off.largest.length > 0">
+          <template v-if="writeOffState === 'ready' && count.write_off.largest.length > 0">
             <p
               v-if="count.write_off.lines > count.write_off.largest.length"
               class="muted"
