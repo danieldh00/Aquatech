@@ -25,7 +25,7 @@ const linesRoute = `GET /api/stock-counts/${countId}/lines?per_page=100`
 
 async function mountWith(routes: Routes = {}) {
   const calls = stubFetch({
-    [detailRoute]: [200, { ...count, totals, summary: [], location_list: [{ location: 'A-01', lines: 2, open: 1 }] }],
+    [detailRoute]: [200, { ...count, totals, write_off: { lines: 0, no_cost_lines: 0, value_cents: 0, largest: [] }, summary: [], location_list: [{ location: 'A-01', lines: 2, open: 1 }] }],
     [linesRoute]: [200, { data: [line], total: 1, page: 1, per_page: 100 }],
     ...routes,
   })
@@ -101,6 +101,45 @@ describe('TellingView', () => {
     await flushPromises()
     expect(calls).toContain(post)
     expect(wrapper.text()).toContain('KBI.20.12: 11 geteld.')
+  })
+
+  it('shows what "Tellen als 0" writes off before closing, from fresh figures', async () => {
+    const largest = [
+      { code: 'BUIS.32', name: 'PE-buis', unit: 'm', quantity: '1250', value_cents: 112500 },
+      { code: 'KOP.25', name: 'Koppeling', unit: 'st', quantity: '3', value_cents: null },
+    ]
+    const { wrapper, calls } = await mountWith({
+      [detailRoute]: [200, { ...count, totals: { ...totals, open: 40 }, write_off: { lines: 14, no_cost_lines: 1, value_cents: 123400, largest }, summary: [], location_list: [] }],
+    })
+    await button(wrapper, 'Afsluiten').trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call === detailRoute)).toHaveLength(2)
+    const text = wrapper.get('[data-test="write-off"]').text().replace(/\s+/g, ' ')
+    expect(text).toContain('14 van deze regels hebben voorraad, samen € 1.234,00 (1 zonder inkoopprijs). "Tellen als 0" boekt die voorraad af.')
+    expect(text).toContain('De 2 grootste:')
+    expect(text).toContain('BUIS.32 PE-buis1.250 m · € 1.125,00')
+    expect(text).toContain('KOP.25 Koppeling3 st · geen prijs')
+  })
+
+  it('shows no value to someone without the right on purchase prices', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['voorraad.inzien', 'voorraad.bewerken', 'voorraad.correctie'] }] }))
+    const { wrapper } = await mountWith({
+      [detailRoute]: [200, { ...count, totals, write_off: { lines: 1, no_cost_lines: 0, largest: [{ code: 'KOP.25', name: 'Koppeling', unit: 'st', quantity: '3' }] }, summary: [], location_list: [] }],
+    })
+    await button(wrapper, 'Afsluiten').trigger('click')
+    await flushPromises()
+    const text = wrapper.get('[data-test="write-off"]').text().replace(/\s+/g, ' ')
+    expect(text).toContain('1 van deze regels heeft voorraad. "Tellen als 0" boekt die voorraad af.')
+    expect(text).toContain('KOP.25 Koppeling3 st')
+    expect(text).not.toMatch(/€|prijs|–/)
+  })
+
+  it('says so when no uncounted line has stock', async () => {
+    const { wrapper } = await mountWith()
+    await button(wrapper, 'Afsluiten').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="write-off"]').text()).toContain('Geen van deze regels heeft voorraad.')
   })
 
   it('shows the readable reason when closing is refused', async () => {

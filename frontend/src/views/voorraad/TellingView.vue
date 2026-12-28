@@ -228,7 +228,27 @@ function openClose(): void {
   action.error.value = null
   action.fieldErrors.value = {}
   closeDialog.value = true
+  void refreshCount()
 }
+
+/** Counters may have gone on since the page was opened: the window shows what is not counted now. */
+async function refreshCount(): Promise<void> {
+  try {
+    count.value = await fetchCount(countId.value)
+  } catch (error) {
+    action.error.value = errorText(error)
+  }
+}
+
+/** What "Tellen als 0" writes off, in one sentence. */
+const writeOffText = computed(() => {
+  const writeOff = count.value?.write_off
+  if (writeOff === undefined || writeOff.lines === 0) return 'Geen van deze regels heeft voorraad. "Tellen als 0" boekt dus niets af.'
+  const one = writeOff.lines === 1
+  const priceless = writeOff.no_cost_lines === 0 ? '' : ` (${String(writeOff.no_cost_lines)} zonder inkoopprijs)`
+  const value = can('gegevens.inkoopprijzen') ? `, samen ${formatCents(writeOff.value_cents)}${priceless}` : ''
+  return `${String(writeOff.lines)} van deze regels ${one ? 'heeft' : 'hebben'} voorraad${value}. "Tellen als 0" boekt die voorraad af.`
+})
 
 async function submitClose(): Promise<void> {
   const ok = await action.run(() => closeCount(countId.value, { open: closeForm.value.open, accept_recounts: closeForm.value.acceptRecounts, password: closeForm.value.password }))
@@ -549,6 +569,33 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
             @update:model-value="closeForm.open = $event === '' ? null : ($event as 'nul' | 'ongewijzigd')"
           />
         </UiField>
+        <div
+          v-if="count && count.totals.open > 0"
+          class="full write-off"
+          data-test="write-off"
+        >
+          <p>{{ writeOffText }}</p>
+          <template v-if="count.write_off.largest.length > 0">
+            <p
+              v-if="count.write_off.lines > count.write_off.largest.length"
+              class="muted"
+            >
+              De {{ count.write_off.largest.length }} grootste:
+            </p>
+            <ul>
+              <li
+                v-for="item in count.write_off.largest"
+                :key="item.code"
+              >
+                <span><strong>{{ item.code }}</strong> {{ item.name }}</span>
+                <span class="amount">
+                  {{ formatQuantity(item.quantity) }} {{ item.unit }}
+                  <template v-if="can('gegevens.inkoopprijzen')"> · {{ item.value_cents === null ? 'geen prijs' : formatCents(item.value_cents) }}</template>
+                </span>
+              </li>
+            </ul>
+          </template>
+        </div>
         <label
           v-if="(count?.totals.recount ?? 0) > 0"
           class="full check"
@@ -618,6 +665,41 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
   display: block;
   min-width: 12rem;
   white-space: normal;
+}
+
+.write-off {
+  display: grid;
+  gap: 8px;
+}
+
+.write-off p {
+  margin: 0;
+}
+
+.write-off ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.write-off li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.write-off li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.write-off .amount {
+  flex: none;
+  text-align: right;
 }
 
 .row-actions {
