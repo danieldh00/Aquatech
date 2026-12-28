@@ -9,7 +9,8 @@ export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf 200 ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
 chmod +x "$WORK"/bin/*
 export PATH="$WORK/bin:$PATH"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
@@ -110,7 +111,18 @@ rm -r "$SHOP_DIR/site/wp-content"
 sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"
 FAKE_HTTP=503 run --installeren || fail "a shop in maintenance mode"
 refused 'onderhoudsmodus'
+if FAKE_HTTP=503 FAKE_LOGIN=503 run --installeren; then fail "503 on every page is no maintenance mode"; fi
+refused 'antwoordt niet goed'
 echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
+size() { # <MB in the server> <memory/with swap/workers>
+  printf 'MemTotal: %s kB\nMemAvailable: 99999999 kB\n' "$(($1 * 1024))" >"$WORK/meminfo"
+  MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
+  grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
+}
+size 3862 1400/1656/6
+size 7900 2600/2856/12
+grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
+echo "ok - memory and workers follow the size of the server"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"
