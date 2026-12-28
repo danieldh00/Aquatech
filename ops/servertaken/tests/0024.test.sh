@@ -5,11 +5,11 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TASK="$HERE/../0024-wordpress-shop.sh"; SHOP="$HERE/../../wpshop"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*/wpshop" HUB_ROOT="$WORK/hub" DOCKER_DATA_ROOT=/ MIN_MEM_MB=1 FAKE_CALLS="$WORK/calls"
+export SHOP_DIR="$WORK/shop" SYSTEMD_DIR="$WORK/systemd" HOME_DIRS="$WORK/home/*/wpshop" HUB_ROOT="$WORK/hub" DOCKER_DATA_ROOT=/ MIN_MEM_MB=1 FAKE_CALLS="$WORK/calls" FAKE_LOG="$WORK/tunnel.log"
 mkdir -p "$WORK/bin" "$SYSTEMD_DIR" "$WORK/home/x/wpshop" "$HUB_ROOT/hub-test/secrets"
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
-printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *" logs "*tunnel) cat "$FAKE_LOG" ;; esac\n' >"$WORK/bin/docker"
 chmod +x "$WORK"/bin/*
 export PATH="$WORK/bin:$PATH"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2 2>/dev/null || true; exit 1; }
@@ -25,15 +25,20 @@ refused 'draai eerst --installeren'
 [ ! -e "$SHOP_DIR" ] && [ ! -s "$FAKE_CALLS" ] || fail "a refusal changes nothing"
 echo "ok - unknown options and a restore without preparation are refused"
 
-head -c 60 /dev/zero | tr '\0' a >"$HUB_ROOT/hub-test/secrets/tunnel_token"
+token() { printf '{"a":"%s","t":"tunnel-%s","s":"%s"}' "$1$1$1$1$1$1$1$1" "$1" "$1$1$1$1$1$1$1$1$1$1$1$1" | base64 -w0; }
+token hub >"$HUB_ROOT/hub-test/secrets/tunnel_token"
 if TUNNEL_TOKEN_FILE="$HUB_ROOT/hub-test/secrets/tunnel_token" run --installeren; then fail "token of the Hub"; fi
 refused 'token van de Hub-tunnel'
-echo "ok - refuses the tunnel of the Hub"
-
 head -c 60 /dev/zero | tr '\0' b >"$WORK/token"
+if TUNNEL_TOKEN_FILE="$WORK/token" run --installeren; then fail "text that is no token"; fi
+refused 'geen geldig tunnel-token'
+echo "ok - refuses the tunnel of the Hub and text that is no token"
+
+# The whole install command of Cloudflare, as people paste it.
+token shop >"$WORK/token"; { printf 'sudo cloudflared service install '; cat "$WORK/token"; echo; } >"$WORK/pasted"
 # The fixed command runs this: too little memory or a half upload must not hold up the later tasks.
 : >"$WORK/home/x/wpshop/2026_y_archive.zip"
-MIN_MEM_MB=99999999 TUNNEL_TOKEN_FILE="$WORK/token" run --installeren || fail "prepare"
+MIN_MEM_MB=99999999 TUNNEL_TOKEN_FILE="$WORK/pasted" run --installeren || fail "prepare"
 if grep -qE 'compose|docker run' "$FAKE_CALLS"; then fail "the preparation starts nothing"; fi
 rm "$WORK/home/x/wpshop/2026_y_archive.zip"
 refused 'taak 0024 --terugzetten'
@@ -81,6 +86,14 @@ refused 'ECHTE shop.*Typ live'
 sed -i 's/^MODE=.*/MODE=test/' "$SHOP_DIR/back-ups/20260101T000000Z/instellingen"; sed -i 's/^MODE=.*/MODE=live/' "$SHOP_DIR/.env"; mkdir "$SHOP_DIR/site"
 if run --back-up-terugzetten 20260101T000000Z; then fail "test copy over the live shop without confirmation"; fi
 refused 'neemt hem offline.*Typ vervangen'
+echo 'INF Registered tunnel connection connIndex=0' >"$FAKE_LOG"
+TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "new token"
+refused 'de tunnel is verbonden'
+grep -q 'force-recreate tunnel' "$FAKE_CALLS" || fail "a new token restarts the tunnel"
+echo 'Provided Tunnel token is not valid.' >"$FAKE_LOG"
+TUNNEL_TRIES=1 TUNNEL_TOKEN_FILE="$WORK/token" run --tunnel-token || fail "a tunnel without connection is a warning"
+refused 'Provided Tunnel token is not valid'
+refused 'de tunnel krijgt geen verbinding'
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 python3 - "$SHOP" <<'PY' || fail "compose rules"

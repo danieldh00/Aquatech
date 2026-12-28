@@ -8,11 +8,13 @@ All commands run as root on the VPS.
    (`.zip` or `.daf`) and `installer.php`. They hold customer data and passwords: never in this repository or a chat.
 2. **Cloudflare**, after the owner's go: a new tunnel for the shop with public hostname `<test host>` → `http://wpshop-edge:8080`. Not the tunnel of the Hub.
 3. **Upload** both files to the folder `wpshop` in your home directory on the VPS (WinSCP).
-4. **Run the fixed command** `aquatech-servertaken` (not installed yet: the command in Beheer > Systeem > Updates or `docs/vps-develop.md` installs it). It asks for the tunnel token and prepares the folders.
+4. **Run the fixed command** `aquatech-servertaken` (not installed yet: the command in Beheer > Systeem > Updates or `docs/vps-develop.md` installs it). It asks for the tunnel token (starts with `eyJ`; the whole install line of Cloudflare also works) and prepares the folders.
 5. **Restore** with `aquatech-servertaken taak 0024 --terugzetten`. It asks for the test address (`https://<test host>`).
 6. The task ends with the login for the test copy (user `test`); behind it is the normal WordPress login.
 
 The copy cannot send mail or start payments: checkout stops at the payment step. Updates and licence checks of plugins fail as well.
+
+**Cloudflare error 1033** on the test address: the tunnel has no connection. Set the token again with `aquatech-servertaken taak 0024 --tunnel-token`; `--diagnose` shows its log.
 
 **"installer.php kan deze back-up niet lezen"** with a `PHP Parse error` above it: the installer is damaged by the download. The task repairs characters
 in front of `<?php` and a cut off last line itself. For anything else, take the original from the old hosting:
@@ -34,4 +36,4 @@ in front of `<?php` and a cut off last line itself. For anything else, take the 
 A WooCommerce shop with a payment plugin, backed up with Duplicator 5.3.1: `.daf` from MariaDB as a test copy and `.zip` from MySQL 8 with `--live`. Checked:
 admin login and product list in a browser, addresses inside serialized data, no way out, password, backup and restore, a damaged
 archive and a shop that does not start (the previous one came back). Also a server without the PHP image, a 60 MB
-upload and download through nginx (32 MB of memory), and `x.php/anything` below the blocked paths. Not tested: the real shop, the tunnel, a VPS of 4 GB.
+upload and download through nginx (32 MB of memory), and `x.php/anything` below the blocked paths. On the VPS the same day: the real shop as a test copy, through its tunnel. Not tested: going live.
