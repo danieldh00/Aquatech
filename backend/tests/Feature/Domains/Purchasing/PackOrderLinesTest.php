@@ -145,4 +145,21 @@ final class PackOrderLinesTest extends TestCase
             ['article_id' => $article, 'quantity' => '20', 'pack_name' => 'doos', 'pack_qty' => 10],
         ]])->assertUnprocessable()->assertJsonValidationErrors(['lines']);
     }
+
+    public function test_a_pack_name_of_the_full_length_fits_on_an_order_and_in_a_proposal(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1');
+        $name = str_pad('Omdoos met 4 binnendozen', 60, 'x');
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [[
+            'supplier_id' => $bosta->id, 'cost_price_cents' => 150, 'order_qty' => 1, 'preferred' => true,
+            'packs' => [['name' => $name, 'qty' => 10, 'supplier_sku' => 'X-10', 'cost_price_cents' => 1000]],
+        ]]])->assertOk();
+        $this->fakeStock([$article => ['on_hand' => '0', 'reserved' => '0', 'min_qty' => '10', 'reorder_qty' => null]]);
+
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
+        $this->postJson('/api/purchasing/orders', ['supplier_id' => $bosta->id, 'lines' => [['article_id' => $article, 'quantity' => '10', 'pack_name' => $name, 'pack_qty' => 10]]])
+            ->assertCreated()->assertJsonPath('lines.0.pack.name', $name);
+    }
 }

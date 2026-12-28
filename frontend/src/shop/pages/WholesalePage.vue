@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The wholesale window of the shop (ADR 0154, Melding: TAK-0171): paste box, last orders to order again and the quick
 // order list with every orderable article. Draws the view model of the old storefront 1-op-1; the prices at the minimum
-// quantity and at every tier are resolved in the model's source. The forms post to the real wholesale window.
+// quantity and at every tier are resolved in the model's source. A large catalogue comes in pages (`page.list`). The forms post to the real wholesale window.
 import ShopLayout from '../components/ShopLayout.vue'
 import type { WholesalePageModel } from '../model'
 import { provideShop } from '../context'
@@ -36,12 +36,18 @@ const noticeWarns = notice !== null && (notice.problems.length > 0 || notice.ski
         </form></section>
       <section v-if="page.recent.length" class="wholesale-block"><h2>Eerder besteld</h2>
         <p class="muted">Zet alle artikelen van een eerdere bestelling met één klik in je winkelwagen. De prijzen en de voorraad van nu gelden.</p>
-        <div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Datum</th><th class="num">Totaal</th><th></th></tr></thead><tbody><tr v-for="order in page.recent" :key="order.id"><td><a :href="`${root}bestelling/${order.id}/`">{{ order.number }}</a></td><td>{{ order.date }}</td><td class="num">{{ formatPrice(order.total) }}</td>
+        <div class="tablewrap"><table class="cart-table"><thead><tr><th>Bestelling</th><th>Datum</th><th class="num">Totaal</th><th></th></tr></thead><tbody><tr v-for="order in page.recent" :key="order.id"><td><a :href="`${root}bestelling/${order.id}/`">{{ order.number }}</a></td><td data-label="Datum">{{ order.date }}</td><td class="num" data-label="Totaal">{{ formatPrice(order.total) }}</td>
           <td><form method="post" :action="formAction"><input type="hidden" name="action" value="opnieuw"><input type="hidden" name="orderId" :value="order.id"><button class="button secondary" type="submit">Opnieuw bestellen</button></form></td></tr></tbody></table></div></section>
       <section class="wholesale-block"><h2>Snelbestellijst</h2>
-        <form method="post" :action="formAction" class="wholesale-list" data-wholesale-form>
+        <form v-if="page.list" method="get" :action="formAction" class="wholesale-toolbar" role="search">
+          <label class="form-field"><span>Zoeken</span><input type="search" name="zoek" maxlength="80" :value="page.list.search" placeholder="Naam of artikelnummer" autocomplete="off"></label>
+          <label class="form-field"><span>Categorie</span><select name="categorie"><option value="">Alle categorieën</option><option v-for="category in page.categories" :key="category.slug" :value="category.slug" :selected="category.slug === page.list.category">{{ category.name }}</option></select></label>
+          <button class="button secondary" type="submit">Zoeken</button>
+        </form>
+        <p v-if="page.list" class="muted">{{ page.list.countText }}. Aantallen die je invult, blijven staan als je verder zoekt of naar een andere pagina gaat.</p>
+        <form method="post" :action="formAction" class="wholesale-list" data-wholesale-form :data-wholesale-paged="page.list ? '' : undefined">
           <input type="hidden" name="action" value="bestellen">
-          <div class="wholesale-toolbar">
+          <div v-if="!page.list" class="wholesale-toolbar">
             <label class="form-field"><span>Zoeken</span><input type="search" data-wholesale-search placeholder="Naam of artikelnummer" autocomplete="off"></label>
             <label class="form-field"><span>Categorie</span><select data-wholesale-category><option value="">Alle categorieën</option><option v-for="category in page.categories" :key="category.slug" :value="category.slug">{{ category.name }}</option></select></label>
           </div>
@@ -49,13 +55,14 @@ const noticeWarns = notice !== null && (notice.problems.length > 0 || notice.ski
             <tbody>
               <tr v-for="row in page.rows" :key="row.code" data-wholesale-row :data-search="row.search" :data-category="row.category">
                 <td><strong>{{ row.name }}</strong><br><small class="muted">Artikelnr.: {{ row.code }}{{ row.meta ? ` · ${row.meta}` : '' }}</small></td>
-                <td class="num"><strong>{{ formatPrice(row.price) }}</strong> <small class="muted">per {{ row.unit }}</small><small v-for="tier in row.tiers" :key="tier.minQty" class="tier">vanaf {{ tier.minQty }}: {{ formatPrice(tier.price) }}</small></td>
-                <td>{{ row.terms }}<span v-if="!row.terms" class="muted">–</span></td>
-                <td><span :class="`stock ${row.inStock ? 'in' : 'out'}`">{{ row.inStock ? 'Op voorraad' : 'Niet op voorraad' }}</span></td>
-                <td><input type="number" :name="`q:${row.code}`" min="0" max="9999" inputmode="numeric" data-wholesale-qty :data-pack="row.packSize" :data-minimum="row.minimum" :aria-label="`Aantal ${row.name}`"></td>
+                <td class="num" data-label="Prijs excl. btw"><strong>{{ formatPrice(row.price) }}</strong> <small class="muted">per {{ row.unit }}</small><small v-for="tier in row.tiers" :key="tier.minQty" class="tier">vanaf {{ tier.minQty }}: {{ formatPrice(tier.price) }}</small></td>
+                <td data-label="Afname">{{ row.terms }}<span v-if="!row.terms" class="muted">–</span></td>
+                <td data-label="Voorraad"><span :class="`stock ${row.inStock ? 'in' : 'out'}`">{{ row.inStock ? 'Op voorraad' : 'Niet op voorraad' }}</span></td>
+                <td data-label="Aantal"><input type="number" :name="`q:${row.code}`" min="0" max="9999" inputmode="numeric" data-wholesale-qty :data-pack="row.packSize" :data-minimum="row.minimum" :aria-label="`Aantal ${row.name}`"></td>
               </tr>
             </tbody></table></div>
-          <p class="muted" data-wholesale-empty hidden>Geen artikelen gevonden.</p>
+          <p class="muted" data-wholesale-empty :hidden="!page.list || page.rows.length > 0">Geen artikelen gevonden.</p>
+          <nav v-if="page.list?.pages" class="pager" aria-label="Pagina's"><a v-for="link in page.list.pages.links" :key="link.number" :href="link.href" :aria-current="link.current ? 'page' : undefined">{{ link.number }}</a><a v-if="page.list.pages.nextHref" :href="page.list.pages.nextHref">Volgende</a></nav>
           <div class="wholesale-bar"><span data-wholesale-summary>Vul bij de artikelen een aantal in.</span><button class="button" type="submit">Alles in winkelwagen</button></div>
         </form></section>
     </section>

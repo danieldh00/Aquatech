@@ -30,7 +30,8 @@ final class ShipmentSchedule
         $arrival = match (true) {
             $shipment->arrival_on !== null => CarbonImmutable::instance($shipment->arrival_on),
             $shipment->eta_on !== null => CarbonImmutable::instance($shipment->eta_on),
-            $shipment->ais_eta_on !== null => CarbonImmutable::instance($shipment->ais_eta_on),
+            // An ETA before the departure is the ship's call at the loading port (Melding: TAK-0532).
+            $shipment->ais_eta_on !== null && ($departure === null || $shipment->ais_eta_on->toDateString() >= $departure->toDateString()) => CarbonImmutable::instance($shipment->ais_eta_on),
             default => $this->plus($departure, $shipment->transit_days),
         };
         $delivery = $this->plus($arrival, $shipment->handling_days);

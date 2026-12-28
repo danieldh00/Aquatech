@@ -54,7 +54,7 @@ export function assetUrl(root: string, version: string, name: string): string {
  * @returns The address.
  */
 export function productImageSrc(root: string, image: string, small = false): string {
-  return image.startsWith('own:') ? `${root}artikelfoto/${image.slice(4)}${small ? '/klein' : ''}` : image
+  return image.startsWith('own:') ? `${root}artikelfoto/${image.slice(4)}${small ? '/miniatuur' : ''}` : image
 }
 
 /**

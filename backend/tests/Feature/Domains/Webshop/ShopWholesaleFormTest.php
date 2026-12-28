@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -167,5 +168,14 @@ final class ShopWholesaleFormTest extends TestCase
         $pasted = $this->send('action=plakken&lijst='.rawurlencode(implode("\n", $list)), [$login])->assertOk()->assertSee('"added":55', false);
         $this->assertCount(55, self::cartOf($pasted));
         $this->assertSame(10, substr_count((string) $pasted->getContent(), 'Onbekende artikelcode'));
+    }
+
+    public function test_an_article_shown_as_not_deliverable_is_named_and_not_added(): void
+    {
+        $login = 'aquatech_shopsessie='.$this->account('jan@example.nl');
+        DB::table('articles')->where('code', 'SP-100')->update(['stock_display' => 'niet_leverbaar']);
+
+        $pasted = $this->send('action=plakken&lijst='.rawurlencode("SP-100;2\nDR-16;75"), [$login])->assertOk()->assertSee('"message":"Nu niet leverbaar."', false);
+        $this->assertSame([['DR-16', 75]], self::cartOf($pasted));
     }
 }

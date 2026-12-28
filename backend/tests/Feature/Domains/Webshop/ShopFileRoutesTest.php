@@ -20,6 +20,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
@@ -121,7 +122,7 @@ final class ShopFileRoutesTest extends TestCase
             ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin');
     }
 
-    public function test_article_picture_with_its_hash_is_served_for_a_year_and_the_small_address_gives_the_same(): void
+    public function test_article_picture_with_its_hash_is_served_for_a_year(): void
     {
         [, $picture] = $this->articleWithMedia();
 
@@ -131,9 +132,24 @@ final class ShopFileRoutesTest extends TestCase
             ->assertHeader('Content-Security-Policy', self::CSP);
         self::assertShopHeaders($full);
         $this->assertSame(base64_decode(self::PNG, true), $full->getContent());
-        // In API mode the storefront's thumbnail was the full picture, cached as long.
-        $small = $this->shop('GET', '/artikelfoto/'.$picture.'/klein/')->assertOk()->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
-        $this->assertSame($full->getContent(), $small->getContent());
+    }
+
+    public function test_the_small_address_gives_the_small_picture_and_only_that_one_for_a_year(): void
+    {
+        [$article, $picture] = $this->articleWithMedia();
+        $full = base64_decode(self::PNG, true);
+
+        // No small picture yet: the picture itself, but the browser asks again the next day.
+        DB::table('article_images')->where('article_id', $article->id)->update(['thumb' => null]);
+        $this->assertSame($full, $this->shop('GET', '/artikelfoto/'.$picture.'/miniatuur')->assertOk()->assertHeader('Cache-Control', 'max-age=86400, public')->getContent());
+
+        $webp = (string) base64_decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', true);
+        DB::table('article_images')->where('article_id', $article->id)->update(['thumb' => Crypt::encryptString($webp)]);
+        foreach (['miniatuur', 'klein'] as $address) {
+            $small = $this->shop('GET', '/artikelfoto/'.$picture.'/'.$address)->assertOk()->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+            $this->assertSame($webp, $small->getContent());
+        }
+        $this->shop('GET', '/artikelfoto/'.$article->id.'.0000000000000000/miniatuur')->assertNotFound();
     }
 
     public function test_article_picture_refuses_another_hash_a_bad_id_and_an_article_outside_the_shop(): void

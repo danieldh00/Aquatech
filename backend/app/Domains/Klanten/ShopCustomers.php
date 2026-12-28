@@ -6,6 +6,7 @@ use App\Domains\Settings\CompanyProfile;
 use App\Domains\Team\Invitation;
 use App\Domains\Team\RoleLookup;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -199,6 +200,36 @@ final class ShopCustomers
         }
 
         return true;
+    }
+
+    /**
+     * Whether an address is on the card of a customer other than the one of this account (one card per address).
+     *
+     * @param  string  $email  The address, lower case.
+     */
+    public function emailOnOtherCard(string $userId, string $email): bool
+    {
+        return Customer::query()->whereRaw('lower(email) = ?', [$email])
+            ->where(static fn (Builder $query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $userId))
+            ->exists();
+    }
+
+    /**
+     * Puts what a customer changed in "Mijn profiel" on the customer card too (Melding: TAK-0533): quotes, invoices and
+     * reminders go to the address on the card. Call it in the transaction that changes the account.
+     *
+     * @param  array{name?: string, phone?: string|null, email?: string}  $fields
+     * @return string|null The customer whose card changed; null when the card already had this or there is none.
+     */
+    public function followAccount(string $userId, array $fields): ?string
+    {
+        $customer = Customer::query()->where('user_id', $userId)->whereNull('anonymized_at')->lockForUpdate()->first();
+        if ($customer === null || ! $customer->forceFill($fields)->isDirty()) {
+            return null;
+        }
+        $customer->save();
+
+        return $customer->id;
     }
 
     /**

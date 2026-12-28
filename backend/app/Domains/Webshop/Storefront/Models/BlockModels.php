@@ -137,6 +137,16 @@ final class BlockModels
     }
 
     /**
+     * Whether one of the blocks reads products from the catalogue; a new kind that does so goes in this list.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     */
+    public static function showProducts(array $blocks): bool
+    {
+        return array_any($blocks, static fn (array $block): bool => in_array($block['type'] ?? null, ['products', 'assortment', 'popular', 'product-columns', 'business'], true));
+    }
+
+    /**
      * The fields of one block; null when there is nothing to show.
      *
      * @param  array<string, mixed>  $block

@@ -8,6 +8,7 @@ use App\Domains\Auth\PasswordTokens;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Orders\ShopAddress;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -92,7 +93,7 @@ final class ShopProfile
     }
 
     /**
-     * Saves name and phone.
+     * Saves name and phone, also on the customer card.
      *
      * @param  User  $user  The signed-in customer.
      * @param  string  $name  The new name.
@@ -104,10 +105,15 @@ final class ShopProfile
         if ($changed === []) {
             return;
         }
-        User::query()->whereKey($user->id)->update(['name' => $name, 'phone' => $phone, 'updated_at' => now()]);
+        $card = DB::transaction(function () use ($user, $name, $phone, $changed): ?string {
+            User::query()->whereKey($user->id)->update(['name' => $name, 'phone' => $phone, 'updated_at' => now()]);
+
+            // Only what the customer changed: staff may have put another phone number on the card.
+            return $this->customers->followAccount($user->id, array_intersect_key(['name' => $name, 'phone' => $phone], array_flip($changed)));
+        });
         $user->name = $name;
         $user->phone = $phone;
-        $this->audit->record('webshop.profile_updated', $user->id, ['fields' => implode(',', $changed)]);
+        $this->audit->record('webshop.profile_updated', $user->id, ['fields' => implode(',', $changed), 'customer' => $card]);
     }
 
     /**
@@ -163,7 +169,7 @@ final class ShopProfile
     }
 
     /**
-     * Whether another account already uses this address.
+     * Whether another account already uses this address, or it is on the card of another customer.
      *
      * @param  User  $user  The signed-in customer.
      * @param  string  $email  The new address, lower case.
@@ -171,7 +177,7 @@ final class ShopProfile
      */
     public function emailTaken(User $user, string $email): bool
     {
-        return User::query()->whereRaw('lower(email) = ?', [$email])->whereKeyNot($user->id)->exists();
+        return User::query()->whereRaw('lower(email) = ?', [$email])->whereKeyNot($user->id)->exists() || $this->customers->emailOnOtherCard($user->id, $email);
     }
 
     /**
@@ -180,16 +186,19 @@ final class ShopProfile
      *
      * @param  User  $user  The signed-in customer.
      * @param  string  $email  The new address, lower case.
-     * @return bool True when a confirmation link was sent; false when the address was changed directly.
+     * @return bool|null True when a confirmation link was sent; false when the address was changed directly; null when
+     *                   someone else just took it.
      */
-    public function requestEmailChange(User $user, string $email): bool
+    public function requestEmailChange(User $user, string $email): ?bool
     {
         $base = $this->shop->base();
         if ($base === null || ! $this->links->canMail()) {
-            $previous = $user->email;
-            User::query()->whereKey($user->id)->update(['email' => $email, 'email_verified_at' => null, 'updated_at' => now()]);
+            try {
+                $this->changeEmail($user, $email, confirmed: false);
+            } catch (UniqueConstraintViolationException) {
+                return null;
+            }
             $user->email = $email;
-            $this->audit->record('webshop.email_changed', $user->id, ['confirmed' => false, 'previous_domain' => self::domainOf($previous)]);
 
             return false;
         }
@@ -234,18 +243,34 @@ final class ShopProfile
      *
      * @param  User  $user  The account of the link.
      * @param  string  $email  The new address, lower case.
-     * @return bool False when another account took the address in the meantime.
+     * @return bool False when another account or customer card took the address in the meantime.
      */
     public function confirmEmailChange(User $user, string $email): bool
     {
         if ($this->emailTaken($user, $email)) {
             return false;
         }
-        $previous = $user->email;
-        User::query()->whereKey($user->id)->update(['email' => $email, 'email_verified_at' => now(), 'updated_at' => now()]);
-        $this->audit->record('webshop.email_changed', $user->id, ['confirmed' => true, 'previous_domain' => self::domainOf($previous)]);
+        try {
+            $this->changeEmail($user, $email, confirmed: true);
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
 
         return true;
+    }
+
+    /**
+     * Changes the address of the account and of its customer card in one go: orders go to the first, quotes, invoices and
+     * reminders to the second.
+     */
+    private function changeEmail(User $user, string $email, bool $confirmed): void
+    {
+        $card = DB::transaction(function () use ($user, $email, $confirmed): ?string {
+            User::query()->whereKey($user->id)->update(['email' => $email, 'email_verified_at' => $confirmed ? now() : null, 'updated_at' => now()]);
+
+            return $this->customers->followAccount($user->id, ['email' => $email]);
+        });
+        $this->audit->record('webshop.email_changed', $user->id, ['confirmed' => $confirmed, 'previous_domain' => self::domainOf($user->email), 'customer' => $card]);
     }
 
     /**

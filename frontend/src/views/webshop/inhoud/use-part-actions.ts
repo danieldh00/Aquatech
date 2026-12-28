@@ -6,7 +6,7 @@ import { askConfirm } from '@/components/ui/ask-confirm'
 
 /**
  * The buttons under a part of the webshop content, as in the old screen: saving stores the draft, publishing saves
- * first, preview saves and opens the shop with `?voorbeeld=1` in a new tab, discard asks first. Every outcome hands the
+ * first, preview saves and opens the shop with `?voorbeeld=1` in a new tab, discard and revert ask first. Every outcome hands the
  * new state to the screen.
  */
 export type PartAction = 'save' | 'preview' | 'publish' | 'discard' | 'revert'
@@ -16,6 +16,13 @@ const DONE: Record<Exclude<PartAction, 'preview'>, string> = {
   publish: 'Gepubliceerd: de wijziging staat nu live',
   discard: 'Concept weggegooid',
   revert: 'Vorige versie teruggezet',
+}
+
+/** Asks before an action that cannot be undone: discarding loses the draft, and the previous version goes live at once. */
+export async function confirmPartAction(action: string): Promise<boolean> {
+  if (action === 'discard') return askConfirm({ title: 'Concept weggooien', text: 'Je wijzigingen sinds de laatste publicatie gaan verloren.', confirm: 'Weggooien', danger: true })
+  if (action === 'revert') return askConfirm({ title: 'Vorige versie terugzetten', text: 'De vorige versie staat dan meteen live in de webshop. Wijzigingen die je nog niet publiceerde gaan verloren.', confirm: 'Terugzetten', danger: true })
+  return true
 }
 
 export function usePartActions(options: {
@@ -34,7 +41,7 @@ export function usePartActions(options: {
   const error = ref<string | null>(null)
 
   async function act(action: PartAction): Promise<boolean> {
-    if (action === 'discard' && !await askConfirm({ title: 'Concept weggooien', text: 'Je wijzigingen sinds de laatste publicatie gaan verloren.', confirm: 'Weggooien', danger: true })) return false
+    if (!await confirmPartAction(action)) return false
     error.value = null
     busy.value = true
     const tab = action === 'preview' ? window.open('about:blank', '_blank') : null

@@ -195,4 +195,54 @@ describe('LeveranciersView', () => {
     await flushPromises()
     expect(calls).toContain(`PUT /api/suppliers/${supplierId}`)
   })
+
+  it('drops a late VIES answer when another form is open (TAK-0532)', async () => {
+    const saved = { ...detail, vat_no: 'NL123456789B01' }
+    const { wrapper } = await mountWith({ [`GET /api/suppliers/${supplierId}`]: [200, saved] })
+    const fetchNow = globalThis.fetch
+    let answer: ((response: Response) => void) | undefined
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST' ? new Promise<Response>((resolve) => { answer = resolve }) : fetchNow(input, init))
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Btw-nummer controleren (VIES)').trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Annuleren').trigger('click')
+    await button(wrapper, '+ Leverancier').trigger('click')
+    if (answer === undefined) throw new Error('VIES was not asked')
+    answer(new Response(JSON.stringify({ ...saved, vat_status: 'geldig', vat_name: 'Noord BV' }), { status: 200 }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nieuwe leverancier')
+    expect(wrapper.text()).not.toContain('Noord BV')
+    expect(wrapper.findAll('button').some((candidate) => candidate.text() === 'Archiveren')).toBe(false)
+  })
+
+  it('saves typed discount rules together with the supplier and stays open when they are wrong (TAK-0532)', async () => {
+    const rules = `/api/purchasing/suppliers/${supplierId}/discount-rules`
+    const { wrapper, calls } = await mountWith({
+      [`PUT /api/suppliers/${supplierId}`]: [200, detail],
+      [`GET ${rules}`]: [200, { default_discount_pct: '5.00', rules: [{ article_id: null, article_code: 'KBI.20.12', category_id: null, discount_pct: '30.00' }] }],
+      [`PUT ${rules}`]: [200, { default_discount_pct: '5.00', rules: [] }],
+      'GET /api/articles/catalogue': [200, {
+        categories: [], brands: [], kinds: [], units: [], suppliers: [], vat_rates: [21],
+        kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
+        price_settings: { default_factor: null, rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
+      }],
+    })
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    const pct = wrapper.get('.rule input[inputmode="decimal"]')
+    await pct.setValue('abc')
+    await wrapper.get('#supplier-form').trigger('submit')
+    await flushPromises()
+    expect(calls).not.toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(wrapper.text()).toContain('De inkoopkortingen konden niet worden opgeslagen.')
+
+    await pct.setValue('35')
+    await wrapper.get('#supplier-form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT ${rules}`)
+    expect(calls).toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(wrapper.text()).toContain('zijn opgeslagen.')
+  })
 })

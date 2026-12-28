@@ -10,6 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { readNumber, UNREADABLE_NUMBER } from '@/utils/number-input'
 import { rowKey } from '@/utils/row-key'
 
@@ -34,6 +35,7 @@ const rows = ref<RuleRow[]>([])
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const block = useDirtyBlock('Inkoopkortingen', () => rows.value)
 
 const KINDS = [
   { value: 'categorie', label: 'Categorie' },
@@ -56,6 +58,7 @@ function fill(rules: DiscountRules): void {
     articleCode: rule.article_code ?? '',
     pct: rule.discount_pct.replace('.', ','),
   }))
+  block.markClean()
 }
 
 onMounted(async () => {
@@ -76,10 +79,11 @@ function remove(index: number): void {
   rows.value = rows.value.filter((_, position) => position !== index)
 }
 
-async function save(): Promise<void> {
+/** Saves the rules as a whole; false when something is wrong, with the reason at the rule. */
+async function save(): Promise<boolean> {
   notice.value = null
   const percentages = rows.value.map((row) => readNumber(row.pct))
-  if (saving.refuse(Object.fromEntries(percentages.map((pct, index) => [`rules.${String(index)}.discount_pct`, pct === undefined && UNREADABLE_NUMBER])))) return
+  if (saving.refuse(Object.fromEntries(percentages.map((pct, index) => [`rules.${String(index)}.discount_pct`, pct === undefined && UNREADABLE_NUMBER])))) return false
   const input: DiscountRuleInput[] = rows.value.map((row, index) =>
     row.kind === 'categorie'
       ? { category_id: row.categoryId, discount_pct: percentages[index] ?? '' }
@@ -89,10 +93,14 @@ async function save(): Promise<void> {
   const ok = await saving.run(async () => {
     result.saved = await updateDiscountRules(props.supplierId, input)
   })
-  if (!ok || result.saved === null) return
+  if (!ok || result.saved === null) return false
   fill(result.saved)
   notice.value = 'De kortingen zijn opgeslagen.'
+  return true
 }
+
+// The dialog of the supplier saves typed rules together with the supplier.
+defineExpose({ dirty: block.dirty, save })
 
 /** The first error of a rule, its field or the rule itself. */
 function errorOf(index: number, field: string): string | undefined {

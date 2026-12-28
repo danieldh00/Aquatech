@@ -376,6 +376,11 @@ export function cancelOrder(id: string, client: ApiClient = api): Promise<Order>
   return client.request(`${orderPath(id)}/cancel`, { method: 'POST', schema: orderSchema })
 }
 
+/** Finishes an order the supplier delivered straight to the customer: no stock and no cost price. */
+export function deliverOrder(id: string, client: ApiClient = api): Promise<Order> {
+  return client.request(`${orderPath(id)}/delivered`, { method: 'POST', schema: orderSchema })
+}
+
 /** Books received quantities. 409 `over_received` asks for `allowOver`; 409 `changed` means: reload first. */
 export function receiveOrder(id: string, lines: ReceiveLineInput[], allowOver = false, client: ApiClient = api): Promise<Order> {
   const body = allowOver ? { lines, allow_over: true } : { lines }
@@ -512,6 +517,8 @@ const documentLineSchema = z.object({
   article_unit: z.nullable(z.string()),
   /** `sure`: linked on a code or EAN; `suggestion`: lookalike description, to confirm; `none`. */
   match: z.enum(['sure', 'suggestion', 'none']),
+  /** Packs of the supplier, each with the quantity and price per piece when the document counts in that pack. */
+  packs: z.optional(z.array(z.extend(supplierPackSchema, { quantity: z.nullable(z.string()), unit_cost_cents: sensitiveNullable(z.int()) }))),
 })
 export type DocumentLine = z.infer<typeof documentLineSchema>
 
@@ -529,9 +536,10 @@ const documentProposalSchema = z.object({
 export type DocumentProposal = z.infer<typeof documentProposalSchema>['proposal']
 
 /** Reads a supplier PDF with the AI: a proposal for the receipt form; nothing is stored or booked. */
-export async function readOrderDocument(file: File, client: ApiClient = api): Promise<DocumentProposal> {
+export async function readOrderDocument(file: File, supplierId: string, client: ApiClient = api): Promise<DocumentProposal> {
   const form = new FormData()
   form.set('file', file)
+  if (supplierId !== '') form.set('supplier_id', supplierId)
   const answer = await client.request('/api/purchasing/documents/read', { method: 'POST', body: form, schema: documentProposalSchema })
   return answer.proposal
 }

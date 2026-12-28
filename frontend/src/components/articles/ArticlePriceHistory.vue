@@ -64,7 +64,7 @@ function formatDay(day: string): string {
 function sourceLabel(row: PriceHistoryRow): string {
   if (row.source === 'ingepland') return 'Ingepland'
   if (row.source === 'prijslijst') return row.file_name === '' ? 'Prijslijst' : `Prijslijst ${row.file_name}`
-  const labels: Record<string, string> = { artikel: 'Artikelkaart', bulk: 'Bulkwijziging', ontvangst: 'Ontvangst', telling: 'Telling', import: 'Import', voorkeursleverancier: 'Voorkeursleverancier' }
+  const labels: Record<string, string> = { artikel: 'Artikelkaart', bulk: 'Bulkwijziging', ontvangst: 'Ontvangst', inkoop: 'Ontvangst of factuur', telling: 'Telling', import: 'Import', voorkeursleverancier: 'Voorkeursleverancier' }
   return labels[row.source] ?? 'Handmatig'
 }
 

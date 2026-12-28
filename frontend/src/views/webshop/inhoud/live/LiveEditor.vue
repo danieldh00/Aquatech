@@ -4,13 +4,13 @@ import { useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchContent, type ContentImage, type ContentView } from '@/api/webshop-content'
-import { askConfirm } from '@/components/ui/ask-confirm'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { can } from '@/session'
 
 import { categoryChoices, pageFields, pagePath, partStatus, PAGE_TYPE_LABELS, TEMPLATE_SLUG } from '../content-model'
+import { confirmPartAction } from '../use-part-actions'
 import BlockPalette from './BlockPalette.vue'
 import BlockSettings from './BlockSettings.vue'
 import BlockTree from './BlockTree.vue'
@@ -244,7 +244,7 @@ async function actOnPage(action: 'discard' | 'revert' | 'open'): Promise<void> {
     })
     return
   }
-  if (action === 'discard' && !await askConfirm({ title: 'Concept weggooien', text: 'Je wijzigingen sinds de laatste publicatie gaan verloren.', confirm: 'Weggooien', danger: true })) return
+  if (!await confirmPartAction(action)) return
   await run(() => draft.act(action))
 }
 

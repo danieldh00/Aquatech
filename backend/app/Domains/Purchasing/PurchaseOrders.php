@@ -13,8 +13,9 @@ use Illuminate\Validation\ValidationException;
  * checks everything and only then books, so a refusal leaves nothing half written.
  *
  * Preferred above backup: the price of an article belongs to its preferred supplier (or the first supplier when none
- * is marked). An order at another linked supplier is a backup order: the line shows the extra cost and a receipt never
- * changes the purchase or sale price of the article (the cost layer does keep the real price).
+ * is marked). An order at any other supplier, linked or not, is a backup order: the line shows the extra cost and a
+ * receipt never changes the purchase or sale price of the article (the cost layer does keep the real price). Only an
+ * article without suppliers follows every receipt.
  */
 final class PurchaseOrders
 {
@@ -25,6 +26,7 @@ final class PurchaseOrders
         private readonly PurchasePrices $articles,
         private readonly SupplierDirectory $suppliers,
         private readonly StockGateway $stock,
+        private readonly ReceivedPrices $prices,
     ) {}
 
     /**
@@ -110,6 +112,24 @@ final class PurchaseOrders
         });
     }
 
+    /**
+     * Finishes an order the supplier delivered straight to the customer or another address (Melding: TAK-0532): every line
+     * counts as delivered. Nothing reaches our stock and no purchase price changes.
+     */
+    public function deliver(PurchaseOrder $order): PurchaseOrder
+    {
+        return DB::transaction(function () use ($order): PurchaseOrder {
+            $order = $this->locked($order);
+            if ($order->status !== PurchaseOrder::ORDERED || $order->toWarehouse()) {
+                throw new PurchasingConflict('status', PurchasingText::get('only_direct_deliver'));
+            }
+            PurchaseOrderLine::query()->where('order_id', $order->id)->update(['received_quantity' => DB::raw('quantity')]);
+            $order->forceFill(['status' => PurchaseOrder::RECEIVED, 'closed_at' => now()])->save();
+
+            return $order;
+        });
+    }
+
     /** Cancels an order that has received nothing yet (concept or ordered). */
     public function cancel(PurchaseOrder $order): PurchaseOrder
     {
@@ -151,8 +171,8 @@ final class PurchaseOrders
                 throw new PurchasingConflict('status', PurchasingText::get('only_ordered_receive'));
             }
             // A supplier delivery straight to the customer never reaches our stock (same guard as the orderpick receipt).
-            if ($order->web_order_id !== null && $order->delivery_kind !== PurchaseOrder::TO_WAREHOUSE) {
-                throw new PurchasingConflict('not_receivable', PurchasingText::get('only_ordered_receive'));
+            if (! $order->toWarehouse()) {
+                throw new PurchasingConflict('not_receivable', PurchasingText::get('delivered_elsewhere'));
             }
             $this->book($order, $this->checkEntries($order, $entries, $allowOver), $actorId);
 
@@ -317,7 +337,7 @@ final class PurchaseOrders
     }
 
     /**
-     * For which articles of the list the supplier is a backup, with the preferred supplier and its price.
+     * For which articles of the list the supplier is a backup (the article has suppliers and another one leads), with the preferred supplier and its price.
      *
      * @param  list<string>  $articleIds
      * @return array<string, array{supplier_id: string, cost_price_cents: int|null}>
@@ -342,8 +362,7 @@ final class PurchaseOrders
         foreach ($articleIdsBySupplier as $supplierId => $articleIds) {
             foreach ($articleIds as $articleId) {
                 $articleLinks = $links[$articleId] ?? [];
-                if ($articleLinks === [] || $articleLinks[0]['supplier_id'] === $supplierId
-                    || ! in_array($supplierId, array_column($articleLinks, 'supplier_id'), true)) {
+                if ($articleLinks === [] || $articleLinks[0]['supplier_id'] === $supplierId) {
                     continue;
                 }
                 $articles ??= $this->articles->articles($allIds);
@@ -408,8 +427,8 @@ final class PurchaseOrders
         $backups = $this->backups($order->supplier_id, array_values(array_unique(array_map(fn (array $entry): string => $entry['line']->article_id, $checked))));
         foreach ($checked as $entry) {
             $line = $entry['line'];
-            if ($line->unit_cost_cents !== null && ! isset($backups[$line->article_id])) {
-                $this->articles->recordCostPrice($line->article_id, $line->unit_cost_cents, $actorId, $source);
+            if (! isset($backups[$line->article_id])) {
+                $this->prices->follow($order, $line, $actorId, $source);
             }
             $line->received_quantity = Quantity::format($line->receivedUnits() + $entry['units']);
             $line->save();

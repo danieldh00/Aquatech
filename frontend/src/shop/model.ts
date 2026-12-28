@@ -248,8 +248,15 @@ export interface BrowsePageModel {
     sorts: { label: string; href: string; current: boolean }[]
     empty: boolean
     cards: CardItem[]
-    pages: { links: { number: number; href: string; current: boolean }[]; nextHref: string } | null
+    pages: PagesModel | null
   } | null
+}
+
+/** The links to the pages of a list. */
+export interface PagesModel {
+  links: { number: number; href: string; current: boolean }[]
+  /** Empty on the last page. */
+  nextHref: string
 }
 
 /** The search page, resolved for one request (storefront-vue-model.js, searchPageModel). */
@@ -266,6 +273,8 @@ export interface SearchPageModel {
   specFilters?: SpecFiltersModel | null
   noResults: { groups: { slug: string; name: string }[]; phone: string; phoneHref: string } | null
   cards: CardItem[]
+  /** More than one page of results. */
+  pages?: PagesModel | null
 }
 
 /** How a block stands on the page, only what differs from the normal look (ADR 0177). `false` = not shown there. */
@@ -545,6 +554,8 @@ export interface CartPageModel {
       missing: string[]
       /** Names of the articles a refused order was short of. */
       short?: string[]
+      /** Articles of a project list or an earlier order that cannot be ordered now. */
+      leftOut?: string[]
     }
     suffix?: string
     rows?: CartRow[]
@@ -612,6 +623,8 @@ export interface WholesalePageModel {
     categories: { slug: string; name: string }[]
     recent: { id: string; number: string; date: string; total: number }[]
     rows: WholesaleRow[]
+    /** Only with a large catalogue: `rows` is one page, and the server searches. */
+    list?: { search: string; category: string; countText: string; pages: PagesModel | null }
     /** The outcome of an action of the window (Melding: TAK-0184); absent on a plain visit. */
     notice?: WholesaleNotice | null
     /** The pasted list that stays in the paste box after a problem; absent or empty otherwise. */

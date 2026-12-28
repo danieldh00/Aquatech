@@ -70,4 +70,12 @@ describe('search page behaviour', () => {
     expect(modelOf(scenarios['widened search note'] as SearchScenario).widened).toBe(true)
     expect(modelOf(scenarios['widened without results shows no note'] as SearchScenario).widened).toBe(false)
   })
+
+  it('links to the next pages (TAK-0533)', async () => {
+    const model = modelOf(scenarios['more than 60 results shows the first 60'] as SearchScenario)
+    const pages = { links: [{ number: 1, href: './?q=buis', current: true }, { number: 2, href: './?q=buis&pagina=2', current: false }], nextHref: './?q=buis&pagina=2' }
+    const html = stripVueMarkers(await renderToString(createSSRApp(SearchPage, { model: { ...model, pages } })))
+    expect(html).toContain('<a href="./?q=buis" aria-current="page">1</a>')
+    expect(html).toContain('<a href="./?q=buis&amp;pagina=2">Volgende</a>')
+  })
 })
