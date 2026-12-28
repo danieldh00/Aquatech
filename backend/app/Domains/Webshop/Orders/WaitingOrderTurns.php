@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Received goods go to the orders that wait for them before the shop can sell them (Melding: TAK-0543): the oldest order
- * that can be picked first. An order on account whose hold ran out while it waited takes its turn too, and its hold
+ * that can be picked first, after the order the goods were bought for. An order on account whose hold ran out while it waited takes its turn too, and its hold
  * starts again.
  */
 final class WaitingOrderTurns implements WaitingOrders
@@ -24,7 +24,7 @@ final class WaitingOrderTurns implements WaitingOrders
         private readonly Compositions $compositions,
     ) {}
 
-    public function serve(array $received): array
+    public function serve(array $received, ?string $firstOrderId = null): array
     {
         $articleIds = array_keys($received);
         // A received part serves the orders for the product that is made from it.
@@ -33,9 +33,9 @@ final class WaitingOrderTurns implements WaitingOrders
             return [];
         }
 
-        return DB::transaction(function () use ($articleIds, $wantedIds, $received): array {
+        return DB::transaction(function () use ($articleIds, $wantedIds, $received, $firstOrderId): array {
             // The orders first, then the stock: the same order as a shipment and a payment.
-            $orders = $this->query($wantedIds)->orderBy('created_at')->orderBy('number')->limit(self::LIMIT)->lockForUpdate()->get();
+            $orders = $this->query($wantedIds)->when($firstOrderId, static fn (Builder $query, string $id): Builder => $query->orderByRaw('id = ? desc', [$id]))->orderBy('created_at')->orderBy('number')->limit(self::LIMIT)->lockForUpdate()->get();
             $this->stock->lock();
             $lines = WebOrderLine::query()->select(['id', 'web_order_id', 'article_id', 'qty', 'stock_per'])->whereIn('web_order_id', $orders->pluck('id'))->whereNotNull('article_id')->get();
             $shipped = Shipments::shippedPerLine(array_values($lines->map(static fn (WebOrderLine $line): string => $line->id)->all()));
@@ -48,6 +48,7 @@ final class WaitingOrderTurns implements WaitingOrders
                 }
             }
             $numbers = [];
+            $inTurn = [];
             $served = [];
             foreach ($orders as $order) {
                 $wanted = $open[$order->id] ?? [];
@@ -55,6 +56,7 @@ final class WaitingOrderTurns implements WaitingOrders
                     continue;
                 }
                 $numbers[$order->id] = $order->number;
+                $inTurn[$order->id] = $wanted;
                 if (! $this->stock->topUp($order, $wanted, $order->reservation_released_at === null ? $articleIds : null)) {
                     continue;
                 }
@@ -65,7 +67,7 @@ final class WaitingOrderTurns implements WaitingOrders
                 }
             }
             $ready = [];
-            foreach ($this->stock->completedBy(array_intersect_key($open, $numbers), $served, $received) as $orderId) {
+            foreach ($this->stock->completedBy($inTurn, $served, $received) as $orderId) {
                 $ready[] = ['id' => $orderId, 'number' => $numbers[$orderId]];
             }
 

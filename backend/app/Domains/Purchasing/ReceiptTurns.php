@@ -18,16 +18,17 @@ final class ReceiptTurns
      */
     public function after(PurchaseOrder $order, ?array $entries = null): array
     {
-        $given = $entries === null ? null : array_column($entries, 'quantity', 'line_id');
-        $units = [];
-        foreach (PurchaseOrderLine::query()->where('order_id', $order->id)->get() as $line) {
-            $received = $given === null ? $line->receivedUnits() : Quantity::toUnits($given[$line->id] ?? '0');
-            if ($received > 0) {
-                $units[$line->article_id] = ($units[$line->article_id] ?? 0) + $received;
-            }
-        }
         try {
-            return $units === [] ? [] : $this->waiting->serve(array_map(Quantity::format(...), $units));
+            $given = $entries === null ? null : array_column($entries, 'quantity', 'line_id');
+            $units = [];
+            foreach (PurchaseOrderLine::query()->where('order_id', $order->id)->get() as $line) {
+                $received = $given === null ? $line->receivedUnits() : Quantity::toUnits($given[$line->id] ?? '0');
+                if ($received > 0) {
+                    $units[$line->article_id] = ($units[$line->article_id] ?? 0) + $received;
+                }
+            }
+
+            return $units === [] ? [] : $this->waiting->serve(array_map(Quantity::format(...), $units), $order->web_order_id);
         } catch (Throwable $error) {
             report($error);
 

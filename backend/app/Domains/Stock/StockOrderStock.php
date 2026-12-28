@@ -81,13 +81,14 @@ final class StockOrderStock implements OrderStock
         $held = $this->reservations->totalsFor(Reservations::WEB_ORDER, $order->id, array_keys($wanted));
         $free = $this->stock->free(array_keys($wanted));
         $more = [];
-        foreach (array_diff_key($wanted, $composed) as $articleId => $pieces) {
+        $plain = array_diff_key($wanted, $composed);
+        foreach ($plain as $articleId => $pieces) {
             $given = min($pieces - intdiv($held[$articleId] ?? 0, Quantity::SCALE), intdiv(max(0, $free[$articleId] ?? 0), Quantity::SCALE));
             if ($given > 0) {
                 $more[$articleId] = $given * Quantity::SCALE;
             }
         }
-        if ($more === []) {
+        if ($more === [] && $plain !== []) {
             return false;
         }
         // An order that holds nothing any more asks for its composed products again, in full (as in reserveAvailable).
@@ -109,12 +110,14 @@ final class StockOrderStock implements OrderStock
         $completed = [];
         foreach ($open as $orderId => $articles) {
             $new = in_array($orderId, $served, true);
+            $takes = [];
             foreach (array_diff_key($articles, $untracked) as $articleId => $pieces) {
                 $missing = $pieces * Quantity::SCALE - ($held[$orderId][$articleId] ?? 0);
                 if (! isset($parts[$articleId])) {
                     if ($missing > max(0, $free[$articleId] ?? 0)) {
                         continue 2;
                     }
+                    $takes[$articleId] = max(0, $missing);
 
                     continue;
                 }
@@ -129,6 +132,10 @@ final class StockOrderStock implements OrderStock
                     }
                     $new = $new || $left < Quantity::parse($received[$part['article_id']] ?? '0');
                 }
+            }
+            // What this order still takes from the shelf is not there for the next one.
+            foreach ($takes as $articleId => $quantity) {
+                $free[$articleId] = ($free[$articleId] ?? 0) - $quantity;
             }
             if ($new) {
                 $completed[] = $orderId;

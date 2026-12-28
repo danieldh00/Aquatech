@@ -17,7 +17,8 @@ interface WaitingOrders
      * of it. Call it after the receipt is booked and committed.
      *
      * @param  array<string, string>  $received  article id => quantity in the base unit, as decimal text
+     * @param  string|null  $firstOrderId  the customer order these goods were bought for: it goes before the older ones
      * @return list<array{id: string, number: string}>
      */
-    public function serve(array $received): array;
+    public function serve(array $received, ?string $firstOrderId = null): array;
 }

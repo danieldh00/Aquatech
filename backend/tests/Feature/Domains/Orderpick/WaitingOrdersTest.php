@@ -107,6 +107,66 @@ final class WaitingOrdersTest extends TestCase
         $this->assertSame(0, app(OrderReservations::class)->release());
     }
 
+    public function test_goods_bought_for_an_order_go_to_that_order_first(): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $older = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $linked = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+
+        $ready = app(WaitingOrders::class);
+        $this->receive($article, '3');
+        $this->assertSame([$linked], array_column($ready->serve([$article->id => '3'], $linked), 'id'));
+        $this->assertSame([1, 2], [$this->held($older, $article), $this->held($linked, $article)]);
+    }
+
+    public function test_the_same_free_goods_never_complete_two_orders(): void
+    {
+        $scarce = $this->shopArticle('SPR-1', 1000);
+        $received = $this->shopArticle('SPR-2', 1000);
+        $lines = [['code' => 'SPR-1', 'qty' => 2], ['code' => 'SPR-2', 'qty' => 1]];
+        $first = $this->salesOrder($lines);
+        $this->salesOrder($lines);
+        // Two pieces came back outside a receipt: they are free, and no order holds them.
+        $this->receive($scarce, '2');
+
+        $this->assertSame([$first], array_column((array) $this->arrives([$received->id => '2']), 'id'));
+    }
+
+    public function test_a_partial_receipt_and_a_receipt_without_an_order_serve_the_orders_too(): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $first = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $second = $this->salesOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $supplier = $this->postJson('/api/suppliers', ['name' => 'Bosta', 'order_email' => 'orders@example.nl', 'country' => 'Nederland', 'currency' => 'EUR'])->assertCreated()->json('id');
+        $order = $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier, 'lines' => [['article_id' => $article->id, 'quantity' => '9', 'unit_cost_cents' => 100]]])->assertCreated();
+        $id = $order->json('id');
+        $this->assertIsString($id);
+        $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
+
+        $ready = $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => [['line_id' => $order->json('lines.0.id'), 'quantity' => '3', 'seen' => '0']]])->assertOk()->json('ready_orders');
+        $this->assertSame([$first], array_column((array) $ready, 'id'));
+        $this->assertSame(1, $this->held($second, $article));
+
+        $ready = $this->postJson('/api/orderpick/receipts/direct', ['supplier_id' => $supplier, 'lines' => [['article_id' => $article->id, 'quantity' => '1']]])->assertCreated()->json('ready_orders');
+        $this->assertSame([$second], array_column((array) $ready, 'id'));
+    }
+
+    public function test_an_order_with_only_a_composed_product_holds_again_after_its_hold_ran_out(): void
+    {
+        $part = $this->shopArticle('PIJP', 300);
+        $set = $this->shopArticle('SET', 1000);
+        DB::table('article_components')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $set->tenant_id, 'article_id' => $set->id, 'component_id' => $part->id, 'quantity' => 2, 'sort' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->receive($part, '4');
+        $order = $this->placeOrder([['code' => 'SET', 'qty' => 2]]);
+        DB::table('stock_levels')->where('article_id', $part->id)->update(['on_hand' => 1]);
+        $this->travel(30)->days();
+        app(OrderReservations::class)->release();
+        $this->assertSame(0, $this->held($order, $set));
+
+        $this->assertSame([$order], array_column((array) $this->arrives([$part->id => '3']), 'id'));
+        $this->assertSame(2, $this->held($order, $set));
+    }
+
     public function test_a_received_part_completes_the_order_for_the_product_made_from_it(): void
     {
         $part = $this->shopArticle('PIJP', 300);
@@ -124,7 +184,7 @@ final class WaitingOrdersTest extends TestCase
         $article = $this->shopArticle('SPR-1', 1000);
         $this->app->instance(WaitingOrders::class, new class implements WaitingOrders
         {
-            public function serve(array $received): array
+            public function serve(array $received, ?string $firstOrderId = null): array
             {
                 throw new RuntimeException('stuk');
             }

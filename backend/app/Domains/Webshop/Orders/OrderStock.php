@@ -47,7 +47,7 @@ interface OrderStock
     /**
      * The orders that can be shipped in full and could not before these goods came in.
      *
-     * @param  array<string, array<string, int>>  $open  order id => article id => pieces still to ship, in the base unit
+     * @param  array<string, array<string, int>>  $open  in turn: order id => article id => pieces still to ship, in the base unit
      * @param  list<string>  $served  the orders topUp() gave something
      * @param  array<string, string>  $received  article id => received quantity, as decimal text
      * @return list<string>

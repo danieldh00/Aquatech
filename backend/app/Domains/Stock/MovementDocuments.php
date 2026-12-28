@@ -10,7 +10,8 @@ use App\Domains\WorkOrders\WorkOrderReferences;
 
 /**
  * The document behind a stock movement (purchase order, order, work order, count, return or invoice), read from its source,
- * so the log can link to it (Melding: TAK-0543). A document that no longer exists gives no link.
+ * so the log can link to it (Melding: TAK-0543). A document that no longer exists gives no link; an invoice
+ * that booked stock is final and always exists.
  *
  * @phpstan-type Document array{type: 'purchase_order'|'order'|'work_order'|'stock_count'|'return'|'invoice', id: string, number: string|null}
  */
