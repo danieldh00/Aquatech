@@ -40,13 +40,7 @@ final class AfrekenenTest extends TestCase
             $quote = ShippingQuote::quote($input['cart'], $input['config'], $input['country']);
             $this->assertSame($case['quote']['weight_grams'], $quote['weight_grams'], "case {$index}");
             $this->assertSame($case['quote']['countries'], $quote['countries'], "case {$index}");
-            // Deliberately different: the price is the amount that is charged, at most a cent off (Melding: TAK-0546).
-            $expected = array_map(static function (array $option): array {
-                $price = $option['price'];
-
-                return [...$option, 'price' => is_int($price) || is_float($price) ? ShippingQuote::charged((int) round($price * 100)) / 100 : $price];
-            }, $case['quote']['options']);
-            $this->assertEquals($expected, $quote['options'], "case {$index}");
+            $this->assertEquals($case['quote']['options'], $quote['options'], "case {$index}");
             $this->assertSame($case['quote']['default_method'], ShippingQuote::defaultMethod($quote['options']), "case {$index}");
         }
     }
@@ -61,13 +55,8 @@ final class AfrekenenTest extends TestCase
                     continue;
                 }
                 $expected = $case['totals'][$option['method']];
-                $price = array_column($case['quote']['options'], 'price', 'method')[$option['method']] ?? 0;
-                if (! $input['business'] && is_numeric($price) && ShippingQuote::charged((int) round($price * 100)) !== (int) round($price * 100)) {
-                    // The old shop showed a cent more or less here than the order charged (Melding: TAK-0546).
-                    continue;
-                }
                 $totals = CheckoutTotals::of($input['cart'], $option, $input['business'], $input['country'], $input['vat_number'], $input['approved_vat_number']);
-                $this->assertEqualsWithDelta($expected['shipping'], $totals['shipping'], 0.011, "case {$index} {$option['method']}");
+                $this->assertEquals($expected['shipping'], $totals['shipping'], "case {$index} {$option['method']}");
                 $this->assertSame($expected['shifted'], $totals['shifted'], "case {$index} {$option['method']}");
                 $this->assertSame($expected['other_number'], $totals['other_number'], "case {$index} {$option['method']}");
                 $this->assertEquals($expected['total'], $totals['total'], "case {$index} {$option['method']}");

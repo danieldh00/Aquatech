@@ -141,13 +141,13 @@ final class ShippingQuote
     }
 
     /**
-     * The amount incl. VAT a customer really pays for a shipping price incl. VAT. An order keeps the price excl. VAT in
-     * whole cents, and one in six prices has no such amount: € 10,00 is € 8,26 excl. VAT, so € 9,99 is charged. The shop
-     * shows what is charged (Melding: TAK-0546).
+     * The amount excl. VAT of a shipping price incl. VAT, in cents. The rest of the price is its VAT.
      */
-    public static function charged(int $inclCents): int
+    public static function exclCents(float $price): int
     {
-        return Money::incl($inclCents - Money::vatInside($inclCents, self::VAT_RATE), self::VAT_RATE);
+        $incl = (int) round($price * 100);
+
+        return $incl - Money::vatInside($incl, self::VAT_RATE);
     }
 
     /**
@@ -213,7 +213,7 @@ final class ShippingQuote
         $option['available'] = true;
         $option['free_from'] = $freeFrom > 0 ? $freeFrom : 0.0;
         $option['free'] = $freeFrom > 0 && $subtotal >= $freeFrom;
-        $option['price'] = $option['free'] ? 0.0 : self::charged($price) / 100;
+        $option['price'] = $option['free'] ? 0.0 : $price / 100;
         if ($freeFrom > 0 && ! $option['free']) {
             // As Intl.NumberFormat('nl-NL', currency EUR) writes it: a non-breaking space after the euro sign.
             $option['note'] = 'Gratis bezorging vanaf €'."\u{a0}".number_format($freeFrom, 2, ',', '.').'.';
@@ -311,7 +311,8 @@ final class ShippingQuote
         }
         // From an amount excl. VAT to the basis of the cart total (incl. VAT, also for a business customer).
         $ratio = $goodsExcl > 0 && $cart['total'] > 0 ? $cart['total'] / $goodsExcl : 1 + self::VAT_RATE / 100;
-        $price = self::round2($class['total_excl'] * (1 + self::VAT_RATE / 100));
+        // In cents, as the order works it out: 5.5 * 1.21 in floats is a cent short (Melding: TAK-0567).
+        $price = Money::incl((int) round($class['total_excl'] * 100), self::VAT_RATE) / 100;
         $freeFrom = $class['free'] && $class['free_from'] !== null ? self::round2($class['free_from'] * $ratio)
             : ($class['remaining'] !== null ? self::round2($cart['total'] + $class['remaining'] * $ratio) : 0.0);
         foreach ($options as $index => $option) {

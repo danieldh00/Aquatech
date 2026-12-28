@@ -298,7 +298,7 @@ final class ManualOrders
      */
     public static function vatRowsOf(array $amounts, array $order): array
     {
-        $totals = self::totals($amounts, $order['prices_excl'], $order['shipping_excl_cents'], $order['vat_shifted']);
+        $totals = self::totals($amounts, $order['prices_excl'], $order['shipping_excl_cents'], $order['vat_shifted'], $order['shipping_vat_cents']);
         if ($totals['vat_cents'] === $order['vat_cents'] && $totals['excl_cents'] === $order['excl_cents']) {
             return $totals['by_rate'];
         }
@@ -323,10 +323,14 @@ final class ManualOrders
      * add up to the same cent (Melding: TAK-0332). With prices excluding VAT the shipping VAT is the part of the rate's
      * VAT the shipping adds; with prices including VAT the shipping keeps its own price including VAT.
      *
+     * One in six prices including VAT cannot be worked out again from the amount excluding VAT (€ 10,00 is € 8,26 + € 1,74,
+     * but 21% of € 8,26 is € 1,73), so with prices including VAT the VAT of the shipping comes along (Melding: TAK-0567).
+     *
      * @param  list<array{vat_rate: int, line_excl_cents: int, line_incl_cents: int}>  $lines
+     * @param  int|null  $shippingVat  The VAT inside a shipping price including VAT; null = 21% of the amount excluding VAT.
      * @return EntryTotals
      */
-    public static function totals(array $lines, bool $business, int $shippingExcl, bool $shifted): array
+    public static function totals(array $lines, bool $business, int $shippingExcl, bool $shifted, ?int $shippingVat = null): array
     {
         $vatOfSum = static fn (int $sum, int $rate): int => $business ? Money::vatOf($sum, $rate) : Money::vatInside($sum, $rate);
         $sums = [];
@@ -335,7 +339,7 @@ final class ManualOrders
         }
 
         $shippingRate = $shifted ? 0 : WebOrder::SHIPPING_VAT_RATE;
-        $ownShippingVat = Money::vatOf($shippingExcl, $shippingRate);
+        $ownShippingVat = $business || $shifted || $shippingVat === null || $shippingExcl === 0 ? Money::vatOf($shippingExcl, $shippingRate) : $shippingVat;
         $linesOfRate = $sums[$shippingRate] ?? 0;
         $shippingVat = $ownShippingVat;
         if ($shippingExcl > 0) {

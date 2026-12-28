@@ -7,6 +7,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShippingClasses\ShippingClasses;
+use App\Domains\Webshop\ShippingSettings;
 use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -209,5 +210,37 @@ final class OrderChangeRulesTest extends TestCase
 
         // Staff still may.
         $this->byStaff($id, [['op' => 'add', 'code' => 'WEG', 'qty' => 1]])->assertOk();
+    }
+
+    public function test_a_private_order_keeps_its_shipping_price_incl_vat_and_gets_a_new_one_as_entered(): void
+    {
+        // 10,00 up to 100 grams (10 pieces), 14,95 above it, both incl. VAT (Melding: TAK-0567).
+        $config = ShippingSettings::defaults();
+        $config['carriers']['dpd']['zones'][0]['free_from_cents'] = 0;
+        $config['carriers']['dpd']['zones'][0]['tiers'] = [['up_to_grams' => 100, 'price_cents' => 1000], ['up_to_grams' => 23000, 'price_cents' => 1495]];
+        app(ShippingSettings::class)->save($config);
+        $private = $this->customer('particulier', ['address' => "Dorpsstraat 1\n8071AA Nunspeet"]);
+        $shipping = static function (string $id): array {
+            $order = WebOrder::query()->findOrFail($id);
+            self::assertSame($order->total_incl_cents, $order->excl_cents + $order->vat_cents);
+
+            return [$order->shipping_excl_cents + $order->shipping_vat_cents, $order->total_incl_cents];
+        };
+        $orders = [];
+        foreach ([173, 174] as $vat) {
+            $id = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]], ['customer_id' => $private->id, 'shipping_excl_cents' => 826]);
+            WebOrder::query()->findOrFail($id)->forceFill(['shipping_vat_cents' => $vat, 'total_incl_cents' => 6050 + 826 + $vat])->save();
+            $orders[$vat] = $id;
+            // The same weight class: an order from before keeps the 9,99 it was sold for, a new one its 10,00.
+            $this->byStaff($id, [$this->qty($id, 4)])->assertOk();
+            $this->assertSame([826 + $vat, 4840 + 826 + $vat], $shipping($id));
+        }
+        // What is not delivered goes: the shipping price stays what it was.
+        $this->postJson('/api/orderpick/orders/'.$orders[174].'/pick', ['lines' => [['line_id' => $this->lineId($orders[174], 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])->assertCreated();
+        $this->postJson('/api/webshop/orders/'.$orders[174].'/drop-rest')->assertOk();
+        $this->assertSame([1000, 1210 + 1000], $shipping($orders[174]));
+        // Another weight class: the price of the settings.
+        $this->byStaff($orders[173], [$this->qty($orders[173], 20)])->assertOk();
+        $this->assertSame([1495, 24200 + 1495], $shipping($orders[173]));
     }
 }

@@ -4,7 +4,6 @@ namespace Tests\Unit\Pariteit;
 
 use App\Domains\Webshop\Checkout\CheckoutCarts;
 use App\Domains\Webshop\Checkout\CheckoutView;
-use App\Domains\Webshop\Checkout\ShippingQuote;
 use App\Domains\Webshop\Storefront\Models\OrderPageModel;
 use App\Domains\Webshop\Storefront\Models\ShopPublicContent;
 use App\Domains\Webshop\Storefront\Models\ShopQuery;
@@ -117,13 +116,7 @@ final class WinkelmodellenBestellingTest extends TestCase
         $this->assertCount(200, $this->golden['checkoutCases']);
         $cases = $this->expected->checkoutCases;
         $this->assertIsArray($cases);
-        $compared = 0;
         foreach ($this->golden['checkoutCases'] as $index => $case) {
-            if (self::hasUnchargeableShipping($case['model'])) {
-                // The old shop showed a cent more or less here than the order charged (Melding: TAK-0546).
-                continue;
-            }
-            $compared++;
             $input = $this->inputOf($case);
             $body = $case['body'];
             /** @var list<array<string, mixed>> $bodyLines */
@@ -155,7 +148,6 @@ final class WinkelmodellenBestellingTest extends TestCase
             $this->assertInstanceOf(\stdClass::class, $cases[$index]->model);
             $this->assertModel($cases[$index]->model, $case['model'], $model, "checkout case {$index} {$case['kind']}");
         }
-        $this->assertGreaterThan(100, $compared);
     }
 
     /**
@@ -173,25 +165,6 @@ final class WinkelmodellenBestellingTest extends TestCase
         }
 
         return $model;
-    }
-
-    /**
-     * Whether a private customer sees a shipping price that has no amount excl. VAT in whole cents.
-     *
-     * @param  array<string, mixed>  $model
-     */
-    private static function hasUnchargeableShipping(array $model): bool
-    {
-        $options = data_get($model, 'page.business') === false ? data_get($model, 'page.shipping.options') : null;
-        foreach (is_array($options) ? $options : [] as $option) {
-            $text = data_get($option, 'price');
-            $cents = is_string($text) ? (int) preg_replace('/\D/', '', $text) : 0;
-            if (ShippingQuote::charged($cents) !== $cents) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public function test_the_order_page_models_match_the_old_shop(): void

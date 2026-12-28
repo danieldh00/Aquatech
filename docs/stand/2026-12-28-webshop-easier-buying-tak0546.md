@@ -8,7 +8,7 @@
 - Details in the files `docs/features/webshop-*.md`.
 
 ## Choices
-- A shipping price incl. VAT that cannot be split exactly in cents is shown as it was already charged: € 10,00 in the settings is € 9,99 on the page and on the order.
+- A shipping price incl. VAT that cannot be split exactly in cents is shown as it was already charged: € 10,00 in the settings is € 9,99 on the page and on the order. Solved in TAK-0567.
 - "Meest verkocht" counts orders, not pieces, over 180 days, so one large order does not decide the list.
 - The search stays in memory with a prepared index; no search engine and no new dependency.
 - The first half second after "Toegevoegd" appears, its link ignores a click: the line can move the button away under a double click.

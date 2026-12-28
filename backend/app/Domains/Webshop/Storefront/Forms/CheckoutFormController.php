@@ -356,7 +356,7 @@ final class CheckoutFormController
      * @param  array<string, string>  $placed
      * @param  array{name: string, company: string, email: string, phone: string, street: string, postcode: string, city: string, delivery_same: bool, note: string, vat_number: string, delivery_street: string, delivery_postcode: string, delivery_city: string}  $values
      * @param  array{method: string, lead: array{min: int, max: int, day_type: string}|null, lead_text: string}  $option
-     * @param  array{shipping: array{price_excl: float}, shifted: bool}  $totals
+     * @param  array{shipping: array{price: float, price_excl: float}, shifted: bool}  $totals
      * @param  list<array{code: string, qty: int}>  $lines
      * @return NewOrder
      */
@@ -377,6 +377,7 @@ final class CheckoutFormController
             'billing_address' => $method === 'ophalen' || $values['delivery_same'] ? null : $billing,
             'shipping_method' => $method,
             'shipping_excl_cents' => $method === 'ophalen' ? 0 : (int) round($totals['shipping']['price_excl'] * 100),
+            'shipping_vat_cents' => $method === 'ophalen' ? 0 : (int) round(($totals['shipping']['price'] - $totals['shipping']['price_excl']) * 100),
             'payment_method' => $payment === 'online' ? WebOrder::ONLINE : WebOrder::ON_ACCOUNT,
             'note' => $values['note'] === '' ? null : $values['note'],
             'lines' => $lines,
