@@ -59,7 +59,7 @@ Every push to `master` and `develop` builds `aquatech-app` and `aquatech-web` (`
 
 ## Zuinig werken (economical working, Daniël 2026-11-16)
 1. **Read what the task needs**: the named files and their direct dependencies. Search with Graphify first (`CLAUDE.md`, *Graphify*).
-2. **Reviews cost per run**: every PR to `develop` or `master` gets a full Claude code review and security review, also for docs and tests. Draft PRs are not reviewed: work in a **draft PR** and mark it *ready for review* when the work is done. A new push cancels a running review.
+2. **Reviews cost per run**: every PR to `develop` or `master` gets a full Claude code review and security review, also for docs and tests. Draft PRs are not reviewed (both review checks are red until a review has run, Melding: TAK-0535): work in a **draft PR** and mark it *ready for review* when the work is done. A new push cancels a running review.
 3. **Run the touched tests locally first** (`php artisan test --filter`, `npx vitest run <file>`), then push to CI. After a failure, rerun only what failed.
 4. **One PR per builder thread**: it bundles all meldingen and tasks of that thread.
 5. **Stop after the merge** and the status change of the meldingen: no extra summaries or verification rounds unless Daniël asks.
