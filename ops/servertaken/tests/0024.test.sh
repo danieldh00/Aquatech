@@ -168,7 +168,13 @@ if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do n
 refused 'de shop is gestart op de oude'
 grep -qE ' up -d$' "$FAKE_CALLS" || fail "the stopped shop starts again"
 if FAKE_TRIAL=1 FAKE_HTTP=500 REPLACE_TRIES=1 run --installeren; then fail "a stopped shop that does not start"; fi
-refused 'de shop staat stil'
+refused 'de shop antwoordt niet; kijk'
+# WordPress and nginx each start, but a visit through both fails: the files are not accepted yet.
+if FAKE_HTTP=502 run --installeren; then fail "a shop that does not answer with the new settings"; fi
+grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || fail "files are only accepted after a visit through the whole shop"
+# With a running shop the new nginx has to show a page of WordPress before it gets visitors.
+if FAKE_RUNNING=old FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "nginx that does not find WordPress"; fi
+refused 'nginx start niet.*draait door op de oude'
 # A run that was killed halfway: its files were never accepted, so the ones before them stay the files that work.
 mv "$SHOP_DIR/stack" "$SHOP_DIR/stack.werkend"; mkdir "$SHOP_DIR/stack"; echo '# half' >"$SHOP_DIR/stack/compose.yaml"
 if FAKE_TRIAL=1 REPLACE_TRIES=1 run --installeren; then fail "settings that do not work after a killed run"; fi

@@ -50,7 +50,7 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
 - **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays, and visitors notice nothing: WordPress is first
   tried in a container without visitors (`wpshop-proef`), then a new container starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
-  The configuration of nginx is checked before that. The files of the last version that worked wait in `stack.werkend` until the new ones are accepted, so they also
+  The new nginx also has to show a page before anything is replaced. The files of the last version that worked wait in `stack.werkend` until the new ones are accepted, so they also
   come back after a run that was cut off (at once, or at the next run). After `--stoppen` a shop that does not work with the new settings starts on the old ones.
   The names then get another number (`wpshop-wordpress-2`). Settings of the database itself only change after `--stoppen`, at a quiet moment.
   Never from an older version: that puts the old settings back.
