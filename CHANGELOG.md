@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.114.7
+
+Melding: TAK-0528 en TAK-0529 (auditbevindingen).
+- Werkorders: nacalculatie, archiveren en facturatie volgens ADR 0170, zie `docs/features/work-orders.md` en `docs/features/archive.md`.
+- Bestellingen: tekort bij plaatsen telt mee in Backorders en Bestelvoorstel; wijzigen volgt de regels van de kassa (`OrderChangeTerms`).
+- `POST /api/webshop/orders/{order}/drop-rest`: rest laten vervallen met creditnota en terugbetaling.
+- Terugbetalingen: `uncounted_reason` (migratie 0673), annuleren na volledige terugbetaling, openstaande punten voor mislukte en niet-gecrediteerde terugbetalingen.
+- Idempotency-Key op terugbetalen en op bevestigen van een handmatige bestelling; een concept wordt één keer bevestigd.
+- Schermen: getallen via `inputToInt`, getypte aantallen en volgcodes blijven staan, vraag bij verlaten op Nieuwe bestelling, Verzenden en Zending.
+
 ## 1.114.6
 
 Audit 2026-12-27, Melding: TAK-0526 (planner) and TAK-0527 (operations, backups, updates). Migrations 0671 (`mail_error`) and 0672 (end date of the mail secret). New servertaken 044 (apps01) and 010 (VPS). Details: `docs/stand/2026-12-28-planner-en-back-ups-tak0526-0527.md`.
