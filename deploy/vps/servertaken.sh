@@ -173,8 +173,8 @@ vpstask_009_back_ups_en_bewaking_herstellen() { vpstask_004_stack_starten; }
 # keeps a working previous version. The compose file changed, so the stack restarts once with the new checkout.
 vpstask_010_updates_zonder_wachttijd() { vpstask_004_stack_starten; }
 
-# The WordPress shop in its own containers (ADR 0181). The Hub does not restart. Restores at once when the Duplicator backup is
-# already in the folder `wpshop` of a home directory; otherwise only prepares (`taak 0024 --terugzetten` later).
+# The WordPress shop in its own containers (ADR 0181). The Hub does not restart. Only prepares, so a problem with
+# the shop never holds up a later task of the Hub; the restore is `taak 0024 --terugzetten`.
 vpstask_011_wordpress_shop() { task 0024-wordpress-shop.sh --installeren; }
 
 # ---------- list and ledger ----------

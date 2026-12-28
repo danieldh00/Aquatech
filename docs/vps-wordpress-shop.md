@@ -8,9 +8,9 @@ All commands run as root on the VPS.
    (`.zip` or `.daf`) and `installer.php`. They hold customer data and passwords: never in this repository or a chat.
 2. **Cloudflare**, after the owner's go: a new tunnel for the shop with public hostname `<test host>` → `http://wpshop-edge:8080`. Not the tunnel of the Hub.
 3. **Upload** both files to the folder `wpshop` in your home directory on the VPS (WinSCP).
-4. **Run the fixed command** `aquatech-servertaken`. It asks for the tunnel token and the test address and restores. When the files come later:
-   `aquatech-servertaken taak 0024 --terugzetten`.
-5. The task ends with the login for the test copy (user `test`); behind it is the normal WordPress login.
+4. **Run the fixed command** `aquatech-servertaken`. It asks for the tunnel token and prepares the folders.
+5. **Restore** with `aquatech-servertaken taak 0024 --terugzetten`. It asks for the test address (`https://<test host>`).
+6. The task ends with the login for the test copy (user `test`); behind it is the normal WordPress login.
 
 The copy cannot send mail or start payments: checkout stops at the payment step. Updates and licence checks of plugins fail as well.
 
@@ -23,10 +23,11 @@ The copy cannot send mail or start payments: checkout stops at the payment step.
 
 ## Daily use
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
-- Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`.
+- Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`; a backup of the live shop comes back as the live shop, after typing `live`.
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
 
 ## Tested (2026-12-28, sandbox)
 A WooCommerce shop with a payment plugin, backed up with Duplicator 5.3.1: `.daf` from MariaDB as a test copy and `.zip` from MySQL 8 with `--live`. Checked:
 admin login and product list in a browser, addresses inside serialized data, no way out, password, backup and restore, a damaged
-archive and a shop that does not start (the previous one came back). Not tested: the real shop, the tunnel, a VPS of 4 GB.
+archive and a shop that does not start (the previous one came back). Also a server without the PHP image, a 60 MB
+upload and download through nginx (32 MB of memory), and `x.php/anything` below the blocked paths. Not tested: the real shop, the tunnel, a VPS of 4 GB.

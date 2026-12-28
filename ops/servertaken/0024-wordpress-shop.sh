@@ -5,7 +5,7 @@
 #            line in a container without internet, so installer.php is never reachable from outside. PHP version, address and
 #            database come from the backup itself.
 # Gebruik:   sudo ops/servertaken/0024-wordpress-shop.sh <option>        (or: aquatech-servertaken taak 0024 <option>)
-#              --installeren      folders, passwords, containers and the nightly backup; restores at once when a backup is there
+#              --installeren      folders, passwords, tunnel token and the nightly backup; starts the shop again after --stoppen
 #              --terugzetten      newest Duplicator backup from the folder `wpshop` in a home directory -> test copy: password
 #                                 in front, not indexed, no way out to the internet (no mail, payments or webhooks)
 #              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
@@ -231,7 +231,12 @@ prune_backups() {
 restore_backup() { # <stamp>
   local dir="$SHOP_DIR/back-ups/$1" config
   [ -f "$dir/instellingen" ] || die "back-up $1 bestaat niet (zie --diagnose)"
-  confirm "De shop wordt vervangen door de back-up van $1; wijzigingen en bestellingen van daarna verdwijnen uit de shop." ja
+  # The backup decides whether this becomes a closed test copy or the open shop, whatever runs now.
+  if [ "$(env_get MODE "$dir/instellingen")" = live ]; then
+    confirm "Deze back-up is van de ECHTE shop op $(env_get SITE_URL "$dir/instellingen"): na het terugzetten is die open voor bezoekers, met echte mail en betalingen. Wijzigingen en bestellingen van na $1 verdwijnen uit de shop." live
+  else
+    confirm "De shop wordt vervangen door de testkopie van $1; wijzigingen en bestellingen van daarna verdwijnen uit de shop." ja
+  fi
   require_disk "$SHOP_DIR"
   dc up -d db; wait_db
   make_backup
@@ -280,6 +285,8 @@ restore_archive() { # [--live]
       "$1" php -d memory_limit=384M installer.php --params=/run/installer.json --archive-path="/archief/$base" "${@:2}"
   }
   printf '{}' >"$SHOP_DIR/secrets/installer.json"; chmod 0444 "$SHOP_DIR/secrets/installer.json"
+  # First pull, else the progress of the download ends up in the answer of the installer.
+  docker pull -q "$(php_image 8.3)" >/dev/null || die "ophalen van het PHP-image is mislukt; er is niets gewijzigd"
   raw="$(run_installer "$(php_image 8.3)" --info --format=json </dev/null 2>&1 || true)"
   # shellcheck disable=SC2016 # PHP code
   info="$(docker run --rm -i --network none "$(php_image 8.3)" php -r '$b = json_decode(stream_get_contents(STDIN), true)["backup"] ?? null;
@@ -354,8 +361,10 @@ attention() {
   fi
 }
 
+# Part of the fixed command, where a failing task holds up every later one. So without a shop this only prepares: no memory
+# check and no restore.
 install_all() {
-  require_memory
+  if [ -d "$SHOP_DIR/site" ]; then require_memory; fi
   install -d -m 0755 "$SHOP_DIR"; install -d -m 0700 "$SHOP_DIR/secrets" "$SHOP_DIR/back-ups" "$SHOP_DIR/archief"
   sync_files
   local secret
@@ -395,7 +404,7 @@ WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
   if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate; shop_answers || die "de containers draaien, maar de shop antwoordt niet goed; kijk met --diagnose"; check_closed
-  elif [ -n "$(find_archive)" ]; then restore_archive
+  elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }
 

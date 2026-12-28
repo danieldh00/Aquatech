@@ -25,15 +25,17 @@ refused 'draai eerst --installeren'
 [ ! -e "$SHOP_DIR" ] && [ ! -s "$FAKE_CALLS" ] || fail "a refusal changes nothing"
 echo "ok - unknown options and a restore without preparation are refused"
 
-if MIN_MEM_MB=99999999 run --installeren; then fail "too little memory"; fi
-refused 'zou de Hub in de weg zitten'
 head -c 60 /dev/zero | tr '\0' a >"$HUB_ROOT/hub-test/secrets/tunnel_token"
 if TUNNEL_TOKEN_FILE="$HUB_ROOT/hub-test/secrets/tunnel_token" run --installeren; then fail "token of the Hub"; fi
 refused 'token van de Hub-tunnel'
-echo "ok - refuses with too little memory and with the tunnel of the Hub"
+echo "ok - refuses the tunnel of the Hub"
 
 head -c 60 /dev/zero | tr '\0' b >"$WORK/token"
-TUNNEL_TOKEN_FILE="$WORK/token" run --installeren || fail "prepare"
+# The fixed command runs this: too little memory or a half upload must not hold up the later tasks.
+: >"$WORK/home/x/wpshop/2026_y_archive.zip"
+MIN_MEM_MB=99999999 TUNNEL_TOKEN_FILE="$WORK/token" run --installeren || fail "prepare"
+if grep -qE 'compose|docker run' "$FAKE_CALLS"; then fail "the preparation starts nothing"; fi
+rm "$WORK/home/x/wpshop/2026_y_archive.zip"
 refused 'taak 0024 --terugzetten'
 [ "$(cat "$SHOP_DIR/secrets/tunnel_token")" = "$(cat "$WORK/token")" ] || fail "token stored"
 [ "$(stat -c %a "$SHOP_DIR/secrets")" = 700 ] && [ "$(stat -c %a "$SHOP_DIR/back-ups")" = 700 ] || fail "folders are closed"
@@ -53,7 +55,14 @@ refused 'geen Duplicator-back-up gevonden'
 : >"$WORK/home/x/wpshop/2026_x_archive.zip"
 if run --terugzetten; then fail "archive without installer"; fi
 refused 'installer.php ontbreekt'
-echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing"
+: >"$WORK/home/x/wpshop/installer.php"
+if MIN_MEM_MB=99999999 run --terugzetten; then fail "too little memory"; fi
+refused 'zou de Hub in de weg zitten'
+mkdir "$SHOP_DIR/back-ups/20260101T000000Z"
+printf 'MODE=live\nSITE_URL=https://shop.example\n' >"$SHOP_DIR/back-ups/20260101T000000Z/instellingen"
+if run --back-up-terugzetten 20260101T000000Z; then fail "live backup without confirmation"; fi
+refused 'ECHTE shop.*Typ live'
+echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 python3 - "$SHOP" <<'PY' || fail "compose rules"
 import re, sys
