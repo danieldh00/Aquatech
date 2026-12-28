@@ -16,6 +16,7 @@
 </head>
 <body>
   <header class="topbar">
+    <button id="btn-guest-back" class="btn ghost guest-back" type="button"><span aria-hidden="true">‹</span> Mijn tuin</button>
     <a class="home-link" href="/app/" title="Terug naar het Aquatech-overzicht">
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
       <span>Overzicht</span>
@@ -50,6 +51,7 @@
       <button id="btn-open" class="btn ghost" title="Project openen uit een bestand"><span class="mi" aria-hidden="true">📂</span>Openen</button>
       <input type="file" id="file-open" accept=".json,application/json" hidden>
       <button id="btn-save" class="btn ghost" title="Project opslaan als bestand"><span class="mi" aria-hidden="true">💾</span>Opslaan</button>
+      <button id="btn-submit-drawing" class="btn ghost" hidden><span class="mi" aria-hidden="true">✉</span>Tekening indienen</button>
       <button id="btn-help" class="btn ghost" title="Help"><span class="mi" aria-hidden="true">?</span><span class="menu-only">Help</span></button>
       <a class="btn ghost menu-only" href="/app/"><span class="mi" aria-hidden="true">▦</span>Naar het overzicht</a>
       <a class="btn ghost menu-only" href="/" data-shop-link hidden><span class="mi" aria-hidden="true">🛒</span>Naar de webshop</a>
@@ -59,6 +61,7 @@
 
   <main class="layout">
     <aside class="sidebar">
+      <button id="sheet-handle" class="sheet-handle" type="button" aria-label="Paneel in- of uitklappen" aria-expanded="true" aria-controls="step-panel"></button>
       <div id="review-bar" class="review-bar" hidden></div>
       <nav id="steps" class="steps"></nav>
       <section id="step-panel" class="panel"></section>

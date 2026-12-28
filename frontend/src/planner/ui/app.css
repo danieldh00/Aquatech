@@ -2,7 +2,7 @@
   --bg: #f4f6f8;
   --panel: #ffffff;
   --text: #1f2a33;
-  --muted: #6b7a86;
+  --muted: #5f6d79;
   --line: #dde3e8;
   --primary: var(--at-green);
   --primary-dark: var(--at-navy);
@@ -126,7 +126,7 @@ table.kv td { padding: 3px 0; }
 table.kv td:last-child { text-align: right; font-weight: 600; }
 td.num, th.num { text-align: right !important; white-space: nowrap; }
 .good { color: var(--good); }
-.warn { color: var(--warn); }
+.warn { color: #b45309; }
 table.list.missing td { color: var(--danger); }
 .bad { color: var(--danger); }
 .legend { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 8px 0; color: var(--muted); }
@@ -211,7 +211,7 @@ table.list.missing td { color: var(--danger); }
 .shape-edit { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
 .shape-edit .hint { flex-basis: 100%; margin: 0; }
 .drawbar-label { font-size: 13px; color: var(--muted); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sheet-toggle, .props-close { display: none; }
+.sheet-toggle, .props-close, .sheet-handle, .guest-back, .step-of { display: none; }
 
 /* Grote raakvlakken voor vingers */
 @media (pointer: coarse) {
@@ -288,6 +288,8 @@ table.list.missing td { color: var(--danger); }
   .topbar .btn.icon { min-width: 40px; min-height: 40px; }
   /* De menuknop van de zijbalk staat hier naast de knoppen van 40 px: even hoog, zodat de kopbalk op één lijn staat. */
   .topbar .at-nav-toggle { min-height: 40px; padding: 0 10px; }
+  /* The menu has the way to the webshop; here it would push the menu button off the screen. */
+  body.has-nav .topbar .home-link.shop-link:not([hidden]) { display: none; }
   .step { min-height: 40px; }
   .step-nav .btn { min-height: 40px; }
   .tlbl { display: none; }
@@ -304,16 +306,51 @@ table.list.missing td { color: var(--danger); }
   .toolbar .view-opts .chk { margin: 0; min-height: 40px; white-space: nowrap; }
   #coords { display: none; }
   .statusbar { font-size: 11px; }
-  #hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .inspector { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 45vh; max-height: 45dvh; }
+  #hint { min-width: 0; }
+  /* Above the buttons Vorige and Volgende, which stay in reach. */
+  .inspector { left: 8px; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); width: auto; max-height: 45vh; max-height: 45dvh; }
   .inspector .panel { padding: 8px 12px; }
-  .drawbar { top: 6px; gap: 4px; padding: 4px; }
-  .drawbar .btn { padding: 6px 9px; }
+  .drawbar { top: 6px; left: 6px; right: 6px; transform: none; max-width: none; flex-wrap: wrap; gap: 4px; padding: 4px; }
+  .drawbar .btn { flex: 1 1 auto; padding: 6px 2px; font-size: 13px; gap: 2px; }
+  .drawbar [data-db="pan"] { flex: 0 0 40px; }
+  .plan-legend { max-height: 45%; }
   .drawbar-label { display: none; }
   .drawbar [data-db="pan"] span { display: none; }
-  .help-card { margin: 10px; padding: 16px; max-height: 90vh; }
-  .toast { bottom: 90px; }
+  .help-card { margin: 10px; padding: 16px; max-height: 90vh; max-height: 90dvh; }
+  body.menu-open .toast { display: none; }
+  /* Over the drawing, below the bar with the drawing buttons: the steps and their buttons stay free. */
+  .toast { top: calc(168px + env(safe-area-inset-top)); bottom: auto; width: max-content; }
+
+  /* A visitor on a phone behind "Zelf aanpassen" (Melding: TAK-0550): a small top bar, a large drawing and one panel below. */
+  body.guest .topbar { background: var(--primary-dark); }
+  body.guest .topbar .brand, body.guest .topbar > .shop-link { display: none; }
+  body.guest .project-title { visibility: hidden; }
+  body.guest .steps, body.guest #btn-sheet { display: none; }
+  body.guest .sidebar { max-height: 60%; border-top: 0; border-radius: 16px 16px 0 0; margin-top: -14px; position: relative; z-index: 4; box-shadow: 0 -4px 18px rgba(23, 47, 94, 0.16); }
+  body.guest .stage { min-height: 38%; }
+  body.guest .statusbar { padding-bottom: 18px; }
+  body.guest .sheet-handle { display: flex; align-items: center; justify-content: center; flex: none; width: 100%; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  body.guest .sheet-handle::before { content: ''; width: 44px; height: 5px; border-radius: 3px; background: var(--line); }
+  body.guest .sidebar .panel { flex: 0 1 auto; padding-top: 0; }
+  body.guest .panel h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  body.guest .step-no { display: none; }
+  body.guest .step-of { display: inline; font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+  body.guest .step-nav .btn { flex: 1; min-height: 44px; }
+  body.guest:not(.has-sel) .inspector, body.guest #warnings { display: none; }
 }
+body.guest .review-bar, body:not(.guest) #btn-submit-drawing { display: none; }
+body.guest .topbar .guest-back { display: inline-flex; min-height: 44px; border-color: transparent; font-weight: 700; font-size: 16px; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: 22px; background: #fff; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.chip[aria-pressed="true"] { border: 2px solid var(--primary); background: var(--primary-soft); }
+.draw-row { margin: 10px 0; }
+.draw-row .btn { flex: 1 1 40%; min-height: 44px; }
+#guest-plan { min-height: 44px; }
+.panel-warnings { margin-top: 12px; font-size: 13px; }
+.panel-warnings summary { padding: 13px 0; font-weight: 600; cursor: pointer; }
+.panel-warnings ul { margin: 0; padding-left: 18px; }
+/* The steps for a visitor on a phone are on the screen: the drawing screen and its tips wait. */
+body.guest-steps > .topbar, body.guest-steps > .layout, body.guest-steps > .toast:not(.err) { display: none; }
 
 @media print {
   .topbar, .sidebar, .inspector, .toolbar, .statusbar { display: none !important; }
@@ -340,7 +377,7 @@ table.list.missing td { color: var(--danger); }
 .review-bar.st-goedgekeurd .rv-chip { background: var(--at-green); }
 .review-bar.anon { background: var(--at-navy); color: #fff; }
 .review-bar.anon .rv-text span { color: #cfd8e8; }
-body.anon #btn-myplans, body.anon .home-link, body.anon [data-shop-link], body.anon a.menu-only[href="/app/"] { display: none; }
+body.anon #btn-myplans, body.anon .home-link:not([data-shop-link]), body.anon a.menu-only[href="/app/"] { display: none; }
 .submit-card { width: min(480px, 100%); }
 .submit-card label { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
 .submit-card label[hidden], .submit-card p[hidden] { display: none; }
