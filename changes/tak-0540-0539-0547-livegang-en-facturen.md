@@ -19,3 +19,4 @@ Melding: TAK-0540, TAK-0539 en TAK-0547.
 - Livegang en herstel: servertaak 0025 (`aquatech-servertaken controle`) en `bijwerken` op de VPS; `back-ups:sleutelproef` en 0022 `--app-sleutel-zetten` bewijzen de app-sleutel; `RestoreLoss` vergelijkt na een terugzetting; 0002 stopt eerst alleen `queue` en `scheduler` en meet de stilstand; controles `database-grootte` en `serverbestanden`.
 - Tests: rechten op zoeken, AI-tools en pushberichten; elke tekstkolom rond een klant na het wissen; lijsten achter vaste regels; twee met de hand uitgerekende tuinen; `FakePayments`; `stubFetch(...).sent()` controleert wat een scherm verstuurt.
 - AVG: `PriceAgreementPersonData` (blad Prijsafspraken in de export); `users.username`, notities bij terugbetalingen en vervoerdersteksten worden gewist.
+- Beveiligingsupdate van `egulias/email-validator` naar 4.0.7 (twee adviezen van 2026-12-28).
