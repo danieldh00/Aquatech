@@ -206,7 +206,13 @@ onMounted(async () => {
       </template>
       <template #cell-status="{ row }">
         <UiPill
-          v-if="row.waiting_for_stock"
+          v-if="row.picking === 'in_picking'"
+          tone="warning"
+        >
+          In picking{{ row.picking_by ? ` (${row.picking_by})` : '' }}
+        </UiPill>
+        <UiPill
+          v-else-if="row.waiting_for_stock"
           tone="warning"
         >
           Wacht op voorraad

@@ -158,7 +158,8 @@ function apply(): Promise<void> | undefined {
       Vul in een Excel-bestand de kolommen <strong>Artikelcode</strong> en <strong>Geteld aantal</strong> in, en eventueel
       <template v-if="can('gegevens.inkoopprijzen')"><strong>Inkoopprijs</strong>, </template><strong>Inkoopdatum</strong> en <strong>Opmerking telling</strong>. Een lege
       <strong>Geteld aantal</strong> wordt overgeslagen. Dezelfde artikelcode op meer regels geeft meer voorraadlagen.
-      Eerst volgt een controle; er wordt pas iets geboekt als je op opslaan drukt.
+      Eerst volgt een controle; er wordt pas iets geboekt als je op opslaan drukt. De telling geldt op dat moment: importeer hem dus
+      meteen na het tellen. Tel alleen wat er ligt; wat al uit het schap is voor een werkorder of bestelling maar nog niet is afgeboekt, telt de app erbij.
     </p>
     <UiAlert
       v-if="error"

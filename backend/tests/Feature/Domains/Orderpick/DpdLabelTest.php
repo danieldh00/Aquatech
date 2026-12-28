@@ -10,10 +10,13 @@ use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
@@ -174,6 +177,62 @@ final class DpdLabelTest extends TestCase
         $this->postJson('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label')->assertStatus(502)
             ->assertJsonPath('code', 'label_failed')->assertJsonPath('message', 'DPD heeft de zending niet geaccepteerd: Postcode onbekend');
         $this->assertNull(DB::table('web_order_shipments')->where('id', $shipment)->value('label_pdf'));
+    }
+
+    #[TestWith(['timeout'])]
+    #[TestWith(['server error'])]
+    #[TestWith(['number without a label'])]
+    public function test_after_a_lost_answer_a_second_parcel_needs_a_confirmation(string $answer): void
+    {
+        Storage::fake('local');
+        [$order, $shipment] = $this->shippedOrder();
+        $this->connectDpd();
+        $calls = 0;
+        Http::fake([
+            DpdClient::TEST.DpdClient::LOGIN_PATH => Http::response(['getAuthResponse' => ['return' => ['authToken' => 'tok-1', 'depot' => '0522']]]),
+            DpdClient::TEST.DpdClient::STORE_PATH => function () use (&$calls, $answer) {
+                $calls++;
+
+                return $calls > 1 ? Http::response(['orderResult' => ['parcellabelsPDF' => base64_encode(self::LABEL), 'shipmentResponses' => [['parcelInformation' => [['parcelLabelNumber' => '05222000000002']]]]]])
+                    : match ($answer) {
+                        'timeout' => throw new ConnectionException('cURL error 28: Operation timed out'),
+                        'server error' => Http::response('', 502),
+                        default => Http::response(['orderResult' => ['shipmentResponses' => [['parcelInformation' => [['parcelLabelNumber' => '05222000000001']]]]]]),
+                    };
+            },
+        ]);
+        $path = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label';
+        $number = DB::table('web_orders')->where('id', $order)->value('number');
+
+        $this->postJson($path)->assertConflict()->assertJsonPath('code', 'label_pending')->assertJsonPath('reference', $number);
+        $this->postJson($path)->assertConflict()->assertJsonPath('code', 'label_pending');
+        $this->assertSame(1, $calls);
+        $this->assertSame(self::LABEL, $this->postJson($path, ['confirm_pending' => true])->assertOk()->getContent());
+        $this->assertSame(2, $calls);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_a_refusal_or_no_connection_can_be_tried_again_without_a_confirmation(): void
+    {
+        Storage::fake('local');
+        [$order, $shipment] = $this->shippedOrder();
+        $this->connectDpd();
+        $path = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label';
+        $this->fakeDpd(false);
+        $this->postJson($path)->assertStatus(502)->assertJsonPath('code', 'label_failed');
+        $this->postJson($path)->assertStatus(502)->assertJsonPath('code', 'label_failed');
+        $this->swap(Factory::class, new Factory);
+        Http::clearResolvedInstances();
+        Http::fake(static fn () => throw new ConnectionException('cURL error 7: Failed to connect'));
+        $this->postJson($path)->assertStatus(502)->assertJsonPath('code', 'label_failed');
+        $this->postJson($path)->assertStatus(502)->assertJsonPath('code', 'label_failed');
+    }
+
+    private function connectDpd(): void
+    {
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        app(Settings::class)->set('dpd', ['enabled' => true, 'test' => true, 'delis_id' => 'abc123', 'depot' => '0522', 'sender' => $this->connection()['sender']]);
+        $this->withDpdPassword();
     }
 
     public function test_pickup_needs_no_label(): void

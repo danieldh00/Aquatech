@@ -77,13 +77,16 @@ final class DirectReceiptController
             $earlier = Cache::get($cacheKey);
             if (is_array($earlier) && isset($earlier['hash'], $earlier['response'])) {
                 if ($earlier['hash'] !== $hash) {
-                    throw ValidationException::withMessages(['lines' => 'Deze sleutel hoort bij een andere ontvangst. Herlaad het scherm.']);
+                    // The answer of the first receipt got lost and the list changed since: say that it was booked, so nobody books it again.
+                    $number = is_array($earlier['response']) && is_string($earlier['response']['number'] ?? null) ? $earlier['response']['number'] : '';
+
+                    return new JsonResponse(['message' => 'De vorige ontvangst is al geboekt als '.$number.'.', 'code' => 'already_booked', 'number' => $number, 'lines' => $earlier['lines'] ?? []], 409, ['Cache-Control' => 'no-store']);
                 }
 
                 return new JsonResponse($earlier['response'], 200, ['Cache-Control' => 'no-store']);
             }
             $response = $this->book($supplierId, $reference, $given, $actor, $orders, $audit);
-            Cache::put($cacheKey, ['hash' => $hash, 'response' => $response->getData(true)], 86400);
+            Cache::put($cacheKey, ['hash' => $hash, 'response' => $response->getData(true), 'lines' => $given], 86400);
 
             return $response;
         } finally {

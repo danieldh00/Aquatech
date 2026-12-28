@@ -6,7 +6,6 @@ use App\Domains\Orderpick\OrderSource;
 use App\Domains\Orderpick\ShipmentRefused;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Models\User;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
@@ -15,12 +14,12 @@ use Illuminate\Http\Response;
  */
 final class ShipmentLabelController
 {
-    public function __invoke(Request $request, string $order, string $shipment, OrderSource $orders, ShippingLabels $labels): Response
+    public function __invoke(ShipmentLabelRequest $request, string $order, string $shipment, OrderSource $orders, ShippingLabels $labels): Response
     {
         $found = $orders->find($order) ?? throw new ShipmentRefused(404, 'not_found');
         /** @var User $actor */
         $actor = $request->user();
-        $label = $labels->label($found, strtolower($shipment), $actor);
+        $label = $labels->label($found, strtolower($shipment), $actor, $request->boolean('confirm_pending'));
 
         return PdfResponse::make($label['pdf'], $label['file_name']);
     }

@@ -97,6 +97,11 @@ final class DpdClient
         $pdf = is_string($base64) ? (string) base64_decode($base64, true) : '';
         if ($answer['status'] < 200 || $answer['status'] >= 300 || $faults !== [] || $tracking === '' || ! str_starts_with($pdf, '%PDF')) {
             $detail = $faults === [] ? '' : ': '.mb_substr(implode('; ', $faults), 0, 300);
+            // Only a fault or a 4xx without a parcel number is a definite no; anything else may be a parcel without a usable answer.
+            $refused = $faults !== [] || ($answer['status'] >= 400 && $answer['status'] < 500 && $answer['status'] !== 408);
+            if ($tracking !== '' || ! $refused) {
+                throw new DpdError(__('orderpick.dpd_unexpected'), $answer['status'], maybeMade: true);
+            }
 
             throw new DpdError(__('orderpick.dpd_refused').$detail, $answer['status']);
         }
@@ -162,11 +167,17 @@ final class DpdClient
                         'sender' => $sender,
                         'recipient' => $recipient,
                     ],
-                    'parcels' => [['customerReferenceNumber1' => mb_substr($order->number.($shipmentNumber > 1 ? '-'.$shipmentNumber : ''), 0, 35), 'weight' => $weight]],
+                    'parcels' => [['customerReferenceNumber1' => self::reference($order, $shipmentNumber), 'weight' => $weight]],
                     'productAndServiceData' => ['orderType' => 'consignment'],
                 ]],
             ],
         ];
+    }
+
+    /** The reference of a shipment on the parcel, to find it in the portal of DPD. */
+    public static function reference(PickOrder $order, int $shipmentNumber): string
+    {
+        return mb_substr($order->number.($shipmentNumber > 1 ? '-'.$shipmentNumber : ''), 0, 35);
     }
 
     /**
@@ -236,7 +247,12 @@ final class DpdClient
         $auth = $this->login($config, $force);
         $request['authentication'] = ['delisId' => $config['delis_id'], 'authToken' => $auth['token'], 'messageLanguage' => 'nl_NL'];
 
-        return $this->post(self::host($config).self::STORE_PATH, $request);
+        try {
+            return $this->post(self::host($config).self::STORE_PATH, $request);
+        } catch (DpdError $error) {
+            // Without a connection (cURL 5, 6 and 7) nothing was sent; after a timeout DPD may have made the parcel.
+            throw new DpdError($error->getMessage(), $error->httpStatus, $error, preg_match('/cURL error [567]\b/', (string) $error->getPrevious()?->getMessage()) !== 1);
+        }
     }
 
     /** A value deep in a decoded JSON answer, or null when a step is missing. */

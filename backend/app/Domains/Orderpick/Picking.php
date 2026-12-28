@@ -42,6 +42,8 @@ final class Picking
         $shipped = Shipments::shippedPerLine(self::lineIds($orders));
         $counts = Shipments::countPerOrder(array_map(static fn (PickOrder $order): string => $order->id, $orders));
         $stock = $this->stock->snapshot(self::articleIds($orders));
+        $pickers = self::pickerNames($orders);
+        $shipments = Shipments::perOrder(array_map(static fn (PickOrder $order): string => $order->id, $orders));
 
         $data = [];
         foreach ($orders as $order) {
@@ -56,6 +58,8 @@ final class Picking
                 // Lines without a stock article are always deliverable; they only make an order "ready" when it has no stock line at all.
                 $ready += $order->lines[$index]->articleId === null && $stockOrder ? 0 : $progress['ready'];
             }
+            $lastShipment = array_last($shipments[$order->id] ?? []);
+            $picking = self::statusName($order, $order->pickingStartedAt !== null && $lastShipment !== null && $lastShipment['at']->greaterThanOrEqualTo($order->pickingStartedAt));
             $data[] = [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -68,7 +72,8 @@ final class Picking
                 'waiting_for_stock' => $ready === 0,
                 'had_shipments' => ($counts[$order->id] ?? 0) > 0,
                 'slip_printed_at' => $order->slipPrintedAt?->toIso8601String(),
-                'picking' => self::statusOf($order)['status'],
+                'picking' => $picking,
+                'picking_by' => $picking === 'in_picking' ? ($pickers[$order->pickingStartedBy ?? ''] ?? null) : null,
                 'dropshipping' => $order->dropshipping,
             ];
         }
@@ -249,6 +254,8 @@ final class Picking
             'shipping_method' => $order->shippingMethod,
             'pickup' => $order->pickup(),
             'pickable' => $order->pickable,
+            // An added article that is not paid yet: picking is refused until it is (Melding: TAK-0530).
+            'supplement_unpaid' => $order->pickable && $this->orders->hasOpenSupplement($order->id),
             'allow_partial' => $order->allowPartial,
             'shipment_count' => count($shipments),
             'picking' => self::statusOf($order),
@@ -303,7 +310,8 @@ final class Picking
     /**
      * Starts picking (TAK-0042): the order gets the status "In picking" with who and when, and is locked for edits by
      * the customer and for changes of lines by staff. A prepaid order waits until it is paid, additional invoice
-     * included. Starting again by the same user is a no-op; another user gets 409 `picking_taken`.
+     * included. Starting again by the same user is a no-op; another user gets 409 `picking_taken`. After a partial shipment
+     * the rest is a new round that can be started again.
      *
      * @return array<string, mixed>
      *
@@ -319,16 +327,18 @@ final class Picking
             if ($this->orders->hasOpenSupplement($order->id)) {
                 throw new ShipmentRefused(409, 'supplement_unpaid');
             }
-            if ($order->pickedAt !== null) {
+            $running = ! self::roundShipped($order);
+            if ($running && $order->pickedAt !== null) {
                 throw new ShipmentRefused(409, 'already_picked');
             }
-            if ($order->pickingStartedAt !== null) {
+            if ($running && $order->pickingStartedAt !== null) {
                 if ($order->pickingStartedBy !== $actor->id) {
                     throw new ShipmentRefused(409, 'picking_taken');
                 }
 
                 return $order;
             }
+            $this->go->settle($order);
             $this->orders->setPicking($order->id, now()->toImmutable(), $actor->id, null);
             $this->audit->record('orderpick.picking_started', $actor->id, ['order' => $order->number]);
 
@@ -339,7 +349,7 @@ final class Picking
     }
 
     /**
-     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible after a shipment. Only the picker who started it, or someone with the right Voorraad (409 `picking_not_yours`).
+     * Cancels picking (also after "Gepickt"): the order is open for edits again. Not possible once this round was shipped. Only the picker who started it, or someone with the right Voorraad (409 `picking_not_yours`).
      *
      * @return array<string, mixed>
      *
@@ -353,7 +363,7 @@ final class Picking
                 return;
             }
             self::requireOwner($order, $actor);
-            if ((Shipments::countPerOrder([$order->id])[$order->id] ?? 0) > 0) {
+            if (self::roundShipped($order)) {
                 throw new ShipmentRefused(409, 'picking_cancel_refused');
             }
             $this->orders->setPicking($order->id, null, null, null);
@@ -374,7 +384,7 @@ final class Picking
     {
         DB::transaction(function () use ($id, $actor): void {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
-            if ($order->pickingStartedAt === null) {
+            if ($order->pickingStartedAt === null || ($order->pickable && self::roundShipped($order))) {
                 throw new ShipmentRefused(409, 'picking_not_started');
             }
             self::requireOwner($order, $actor);
@@ -430,21 +440,64 @@ final class Picking
     }
 
     /**
-     * @return array{status: string, started_at: string|null, started_by: string|null, picked_at: string|null}
+     * Whether the picking that was started has been shipped: what is left is a new round.
+     */
+    private static function roundShipped(PickOrder $order): bool
+    {
+        return Shipments::roundShipped($order->id, $order->pickingStartedAt);
+    }
+
+    /** The rest of an order whose round was shipped is not being picked yet. */
+    private static function statusName(PickOrder $order, bool $roundShipped): string
+    {
+        return match (true) {
+            $order->pickable && $roundShipped => 'none',
+            $order->pickedAt !== null => 'picked',
+            default => $order->pickingStartedAt !== null ? 'in_picking' : 'none',
+        };
+    }
+
+    /**
+     * The names of who started picking these orders.
+     *
+     * @param  list<PickOrder>  $orders
+     * @return array<string, string> user id => name
+     */
+    private static function pickerNames(array $orders): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (PickOrder $order): ?string => $order->pickingStartedBy, $orders))));
+        $names = [];
+        foreach ($ids === [] ? [] : User::query()->whereIn('id', $ids)->get(['id', 'name']) as $user) {
+            $names[$user->id] = $user->name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * @return array{status: string, started_at: string|null, started_by: string|null, started_by_name: string|null, picked_at: string|null}
      */
     private static function statusOf(PickOrder $order): array
     {
+        $status = self::statusName($order, self::roundShipped($order));
+        if ($status === 'none') {
+            return ['status' => $status, 'started_at' => null, 'started_by' => null, 'started_by_name' => null, 'picked_at' => null];
+        }
+
         return [
-            'status' => $order->pickedAt !== null ? 'picked' : ($order->pickingStartedAt !== null ? 'in_picking' : 'none'),
+            'status' => $status,
             'started_at' => $order->pickingStartedAt?->toIso8601String(),
             'started_by' => $order->pickingStartedBy,
+            'started_by_name' => self::pickerNames([$order])[$order->pickingStartedBy ?? ''] ?? null,
             'picked_at' => $order->pickedAt?->toIso8601String(),
         ];
     }
 
     /**
      * Ships what was picked. `shipmentCount` is the number of shipments the picker knew: when someone else shipped in
-     * the meantime nothing happens (409 `changed`).
+     * the meantime nothing happens (409 `changed`). An unpaid additional invoice stops it like the start (409
+     * `supplement_unpaid`), and so does a colleague who is picking the order (409 `picking_taken`) unless `$takeOver` or the
+     * full level of Voorraad. Shipping ends the picking: a complete order is picked, a rest starts a new round.
      *
      * @param  list<array{line_id: string, qty: int}>  $picked
      * @param  array<string, array{reason: string, actual_stock: int|null}>  $reasons  why a line stays on backorder (default: too little stock)
@@ -454,9 +507,9 @@ final class Picking
      *
      * @throws ShipmentRefused
      */
-    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null, ?string $trackingCode = null): array
+    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null, ?string $trackingCode = null, bool $takeOver = false): array
     {
-        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId, $trackingCode): array {
+        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId, $trackingCode, $takeOver): array {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
             if ($clientId !== null && ($earlier = Shipments::byClientId($order->id, $clientId)) !== null) {
                 // The same pick again (lost answer): hand back the first shipment, book nothing. A key reused for other
@@ -496,6 +549,13 @@ final class Picking
             $count = Shipments::countPerOrder([$order->id])[$order->id] ?? 0;
             if ($count !== $shipmentCount) {
                 throw new ShipmentRefused(409, 'changed');
+            }
+            if ($this->orders->hasOpenSupplement($order->id)) {
+                throw new ShipmentRefused(409, 'supplement_unpaid');
+            }
+            if ($order->pickingStartedAt !== null && $order->pickedAt === null && ! self::roundShipped($order)
+                && $order->pickingStartedBy !== $actor->id && ! $takeOver && ! $actor->hasRight('voorraad.volledig')) {
+                throw new ShipmentRefused(409, 'picking_taken', ['picker' => self::pickerNames([$order])[$order->pickingStartedBy ?? ''] ?? null]);
             }
             $byId = [];
             foreach ($order->lines as $line) {
@@ -541,6 +601,9 @@ final class Picking
                 throw new ShipmentRefused(409, 'partial_not_allowed');
             }
             $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
+            if ($count > 0) {
+                $this->go->settle($order, $trackingCode);
+            }
             $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId, $trackingCode);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
@@ -548,6 +611,9 @@ final class Picking
                     // The order left `nieuw` meanwhile: roll back shipment and stock booking.
                     throw new ShipmentRefused(409, 'changed');
                 }
+            }
+            if ($order->pickingStartedAt !== null) {
+                $this->orders->setPicking($order->id, $order->pickingStartedAt, $order->pickingStartedBy, $complete ? ($order->pickedAt ?? now()->toImmutable()) : null);
             }
 
             return ['replay' => false, 'shipment' => $shipment, 'shipment_number' => $count + 1, 'complete' => $complete, 'number' => $order->number, 'order_id' => $order->id, 'pieces' => array_sum($wanted)];
@@ -663,7 +729,7 @@ final class Picking
                 if ($actual < $inShipment && ! isset($this->stock->snapshot([$line->articleId])[$line->articleId]['parts'])) {
                     throw new ShipmentRefused(422, 'actual_stock_low', ['line_id' => $line->id], ['code' => $line->code]);
                 }
-                $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->number, $actor);
+                $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->id, $order->number, $actor);
             }
             if (isset($corrected[$line->articleId])) {
                 $before = $corrected[$line->articleId]['before'];

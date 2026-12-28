@@ -5,16 +5,12 @@ namespace Tests\Feature\Domains\StockCounts;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Stock\Quantity;
-use App\Domains\Stock\StockLevel;
 use App\Domains\StockCounts\StockCountLine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -29,19 +25,12 @@ use ZipArchive;
  */
 final class OffShelfTest extends TestCase
 {
-    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
-
-    private Article $article;
+    use OffShelfTestHelpers, OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Mail::fake();
-        $this->withOnlinePayment();
-        $this->actingAs(User::factory()->admin()->create());
-        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false, 'verkooporder-automatisch' => false]])->assertOk();
-        $this->article = $this->shopArticle('KOP-25', 400);
-        $this->receive($this->article, '10', 100);
+        $this->setUpOffShelf();
     }
 
     public function test_material_of_a_job_without_final_nacalculatie_is_not_booked_off_twice(): void
@@ -301,6 +290,24 @@ final class OffShelfTest extends TestCase
         $this->counted($count, '4')->assertJsonPath('off_shelf_qty', '3')->assertJsonPath('difference', '-1');
     }
 
+    /** A device without reception sends its count after the first part of the order was shipped. */
+    public function test_a_count_sent_after_a_part_was_shipped_still_knows_who_had_the_goods(): void
+    {
+        $order = $this->placeOrder([['code' => 'KOP-25', 'qty' => 5]]);
+        $count = $this->startCount();
+        $this->postJson("/api/orderpick/orders/{$order}/picking/start")->assertOk();
+        $this->later();
+        $countedAt = now()->toIso8601String();
+        $this->later();
+        $this->ship($order, 4);
+        $this->getJson("/api/webshop/orders/{$order}")->assertOk()->assertJsonPath('picking.status', 'none');
+        $this->later();
+        $line = StockCountLine::query()->where('count_id', $count)->where('code', 'KOP-25')->firstOrFail()->id;
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '6', 'client_id' => (string) Str::uuid7(), 'counted_at' => $countedAt])->assertOk()->assertJsonPath('difference', '0');
+        $this->close($count);
+        $this->assertSame(6.0, $this->onHand());
+    }
+
     public function test_an_uncounted_line_counted_as_zero_keeps_what_is_with_a_job(): void
     {
         $job = $this->job();
@@ -399,70 +406,60 @@ final class OffShelfTest extends TestCase
         $this->assertStringNotContainsString('off_shelf', (string) $this->getJson("/api/stock-counts/{$count}/blind-lines?location=")->assertOk()->getContent());
     }
 
-    private function later(): void
+    /** Only when a line was entered decides whether the job had a plan alone; a day of use filled in later does not. */
+    public function test_a_finished_job_registered_afterwards_with_an_earlier_day_for_one_line_keeps_counting(): void
     {
-        $this->travel(1)->minutes();
-    }
-
-    private function startCount(): string
-    {
-        return $this->idOf($this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => now('Europe/Amsterdam')->toDateString()])->assertCreated());
-    }
-
-    /**
-     * @return TestResponse<Response>
-     */
-    private function counted(string $count, string $quantity, string $code = 'KOP-25'): TestResponse
-    {
-        $line = StockCountLine::query()->where('count_id', $count)->where('code', $code)->firstOrFail()->id;
-
-        return $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => $quantity, 'client_id' => (string) Str::uuid7()])->assertOk();
-    }
-
-    private function close(string $count, ?string $open = null): void
-    {
-        $this->postJson("/api/stock-counts/{$count}/close", ['password' => 'password', 'open' => $open, 'accept_recounts' => true])->assertOk();
-    }
-
-    private function job(?int $plannedHundredths = null): string
-    {
-        $materials = $plannedHundredths === null ? [] : [['article_id' => $this->article->id, 'code' => 'KOP-25', 'description' => 'Kop', 'quantity_hundredths' => $plannedHundredths, 'unit' => 'st']];
-
-        return $this->idOf($this->postJson('/api/workorders', ['title' => 'Aanleg', 'data' => ['materials' => $materials]])->assertCreated());
-    }
-
-    private function register(string $job, int $hundredths, ?string $day = null, ?Article $article = null): string
-    {
-        return $this->idOf($this->postJson("/api/workorders/{$job}/materials", [
-            'used_on' => $day ?? now('Europe/Amsterdam')->toDateString(), 'article_id' => ($article ?? $this->article)->id, 'quantity_hundredths' => $hundredths,
-        ])->assertCreated());
-    }
-
-    private function finalizeJob(string $job): void
-    {
+        $job = $this->job(400);
         $this->putJson("/api/workorders/{$job}", ['status' => 'gereed'])->assertOk();
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '6')->assertJsonPath('off_shelf_qty', '4');
+        $this->later();
+        $this->register($job, 100, now('Europe/Amsterdam')->subDay()->toDateString());
+        $this->register($job, 300);
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.off_shelf_qty', '4')->assertJsonPath('data.0.difference', '0');
+        $this->close($count);
+        $this->later();
         $this->postJson("/api/workorders/{$job}/costing/finalize", ['revision' => 0])->assertOk();
+        $this->assertSame(6.0, $this->onHand());
     }
 
-    private function ship(string $order, int $quantity): void
+    /** The stock was set right in another way after the article was counted: closing may not book the difference again. */
+    #[TestWith(['mutatie'])]
+    #[TestWith(['picker'])]
+    public function test_a_difference_already_corrected_after_counting_is_not_booked_again(string $way): void
     {
-        $line = DB::table('web_order_lines')->where('web_order_id', $order)->value('id');
-        $this->postJson("/api/orderpick/orders/{$order}/pick", ['shipment_count' => 0, 'lines' => [['line_id' => $line, 'qty' => $quantity]]])->assertSuccessful();
+        $order = $this->placeOrder([['code' => 'KOP-25', 'qty' => 5]]);
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '8')->assertJsonPath('difference', '-2')->assertJsonPath('corrected', false);
+        $this->later();
+        if ($way === 'mutatie') {
+            $this->postJson("/api/stock/articles/{$this->article->id}/movements", ['kind' => 'telling', 'quantity' => '8'])->assertCreated();
+        } else {
+            $line = DB::table('web_order_lines')->where('web_order_id', $order)->value('id');
+            $this->postJson("/api/orderpick/orders/{$order}/pick", ['shipment_count' => 0, 'lines' => [['line_id' => $line, 'qty' => 4]],
+                'backorder' => [['line_id' => $line, 'reason' => 'voorraad_klopte_niet', 'actual_stock' => 8]]])->assertCreated();
+        }
+        $left = $this->onHand();
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.difference', '0')->assertJsonPath('data.0.corrected', true);
+        $this->close($count);
+        $this->assertSame($way === 'mutatie' ? 8.0 : 4.0, $left);
+        $this->assertSame($left, $this->onHand());
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.difference', '0')->assertJsonPath('data.0.corrected', true);
     }
 
-    private function onHand(?Article $article = null): float
+    public function test_a_correction_before_counting_or_an_ordinary_movement_leaves_the_difference(): void
     {
-        return (float) StockLevel::query()->where('article_id', ($article ?? $this->article)->id)->sole()->on_hand;
-    }
-
-    /**
-     * @param  TestResponse<covariant Response>  $response
-     */
-    private function idOf(TestResponse $response): string
-    {
-        $id = $response->json('id');
-        $this->assertIsString($id);
-
-        return $id;
+        $count = $this->startCount();
+        $this->later();
+        $this->postJson("/api/stock/articles/{$this->article->id}/movements", ['kind' => 'telling', 'quantity' => '9'])->assertCreated();
+        $this->later();
+        $this->counted($count, '8')->assertJsonPath('difference', '-1')->assertJsonPath('corrected', false);
+        $this->later();
+        $this->receive($this->article, '5', 100);
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.difference', '-1')->assertJsonPath('data.0.corrected', false);
+        $this->close($count);
+        $this->assertSame(13.0, $this->onHand());
     }
 }

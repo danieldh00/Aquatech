@@ -1,0 +1,75 @@
+{
+    "order": {
+        "id": "00000000-0000-4000-8000-000000000000",
+        "number": "WEB-2026-0001",
+        "created_at": "2026-01-01T12:00:00+00:00",
+        "shipping_method": "dpd",
+        "pickup": false,
+        "pickable": true,
+        "supplement_unpaid": false,
+        "allow_partial": true,
+        "shipment_count": 1,
+        "picking": {
+            "status": "in_picking",
+            "started_at": "2026-01-01T12:00:00+00:00",
+            "started_by": "00000000-0000-4000-8000-000000000000",
+            "started_by_name": "Picker",
+            "picked_at": null
+        },
+        "lines": [
+            {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "code": "SPR-1",
+                "name": "Artikel SPR-1",
+                "unit": "st",
+                "location": "",
+                "ordered": 4,
+                "shipped": 2,
+                "remaining": 2,
+                "ready": 2,
+                "packaging": null,
+                "scan_codes": [
+                    "SPR-1"
+                ],
+                "to_make": 0,
+                "parts": []
+            }
+        ],
+        "shipments": [
+            {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "number": 1,
+                "shipped_at": "2026-01-01T12:00:00+00:00",
+                "shipped_by_name": "Picker",
+                "carrier": "dpd",
+                "tracking_code": null,
+                "has_label": false,
+                "lines": [
+                    {
+                        "line_id": "00000000-0000-4000-8000-000000000000",
+                        "qty": 2
+                    }
+                ]
+            }
+        ],
+        "backorder_log": [
+            {
+                "line_code": "SPR-1",
+                "line_name": "Artikel SPR-1",
+                "qty": 2,
+                "reason": "onvoldoende_voorraad",
+                "actor_name": "Picker",
+                "at": "2026-01-01T12:00:00+00:00",
+                "stock_before": null,
+                "stock_after": null
+            }
+        ],
+        "label": {
+            "needed": true,
+            "available": false
+        },
+        "go": {
+            "available": false
+        }
+    }
+}

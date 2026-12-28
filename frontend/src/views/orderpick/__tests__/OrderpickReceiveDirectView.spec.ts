@@ -85,4 +85,64 @@ describe('OrderpickReceiveDirectView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('De camera kon niet worden geopend')
     Reflect.deleteProperty(navigator, 'mediaDevices')
   })
+
+  describe('booking again and scanning on (TAK-0530)', () => {
+    const second = '22222222-2222-4222-8222-222222222223'
+    let answer: () => Promise<Response>
+    let posts: { key: string | null; body: unknown }[]
+
+    async function start() {
+      posts = []
+      vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlOf(input)
+        if (url.includes('/direct/suppliers')) return Promise.resolve(json({ data: [{ id: supplierId, name: 'Leverancier A' }] }))
+        if (url.includes('/direct/article')) return Promise.resolve(json({ article: url.includes('code=B') ? { id: second, code: 'B', name: 'Buis', unit: 'm' } : { id: articleId, code: 'A', name: 'Koppeling', unit: 'stuk' } }))
+        posts.push({ key: new Headers(init?.headers).get('Idempotency-Key'), body: JSON.parse(init?.body as string) })
+        return answer()
+      }))
+      const wrapper = await mountView()
+      const scan = async (code: string) => {
+        await wrapper.find('input[aria-label="Scan artikel"]').setValue(code)
+        await wrapper.find('form').trigger('submit')
+        await flushPromises()
+      }
+      const book = async () => {
+        await wrapper.findAll('button').find((button) => button.text() === 'Ontvangst boeken')?.trigger('click')
+        await flushPromises()
+      }
+      await wrapper.find('select').setValue(supplierId)
+      await scan('A')
+      return { wrapper, scan, book, quantity: (code: string) => wrapper.find<HTMLInputElement>(`input[aria-label="Aantal ${code}"]`) }
+    }
+
+    it('keeps what was scanned while the receipt was being booked', async () => {
+      let release: (() => void) | undefined
+      answer = () => new Promise((resolve) => { release = () => { resolve(json({ number: 'ON2026-0001', pieces: '1', lines: 1 }, 201)) } })
+      const { wrapper, scan, book, quantity } = await start()
+      await book()
+      await scan('A')
+      await scan('B')
+      release?.()
+      await vi.waitFor(() => { expect(wrapper.text()).toContain('Ontvangen als ON2026-0001') })
+      expect(quantity('A').element.value).toBe('1')
+      expect(quantity('B').element.value).toBe('1')
+    })
+
+    it('says that the lost receipt was booked and keeps only what came after it', async () => {
+      answer = () => Promise.reject(new TypeError('offline'))
+      const { wrapper, scan, book, quantity } = await start()
+      await book()
+      answer = () => Promise.resolve(json({ message: 'De vorige ontvangst is al geboekt als ON2026-0001.', code: 'already_booked', number: 'ON2026-0001', lines: [{ article_id: articleId, quantity: '1' }] }, 409))
+      await scan('B')
+      await book()
+      expect(wrapper.text()).toContain('De vorige ontvangst is al geboekt als ON2026-0001.')
+      expect(quantity('A').exists()).toBe(false)
+      expect(quantity('B').element.value).toBe('1')
+      answer = () => Promise.resolve(json({ number: 'ON2026-0002', pieces: '1', lines: 1 }, 201))
+      await book()
+      expect(posts[1]?.key).toBe(posts[0]?.key)
+      expect(posts[2]?.key).not.toBe(posts[0]?.key)
+      expect(posts[2]?.body).toMatchObject({ lines: [{ article_id: second, quantity: '1' }] })
+    })
+  })
 })

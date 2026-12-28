@@ -79,4 +79,28 @@ describe('TransportUnitsPanel', () => {
     await flushPromises()
     expect(wrapper.text()).not.toContain('Op elkaar (kleinste)')
   })
+
+  it('registers at GO! only what is stored: changed units must be saved first (Melding: TAK-0530)', async () => {
+    const party = { name: '', street: '', house_number: '', postcode: '', city: '', country: 'NL', phone: '', email: '' }
+    const defaults = { service: 'overnight', pickup_on: '2026-12-21', pickup_from: '13:00', pickup_to: '17:00', instructions: '', consignor: party, consignee: party }
+    const go = {
+      go: true, ready: true, test: true, reference: '', registered_at: null, service: 'overnight', services: [{ key: 'overnight', label: 'Overnight' }], pickup_on: null, pickup_from: '13:00', pickup_to: '17:00',
+      status: '', status_text: '', status_at: null, has_label: false, cancellable: false, tracking_url: null, defaults,
+    }
+    const calls = stubFetch({ [`GET ${route}`]: [200, units([roll])], [`PUT ${route}`]: [200, units([{ ...roll, quantity: 4 }])], [`GET /api/purchasing/transport-orders/${id}/go`]: [200, go] })
+    const wrapper = mount(TransportUnitsPanel, { props: { transportOrderId: id }, attachTo: document.body })
+    const register = () => wrapper.findAll('button').find((button) => button.text() === 'Aanmelden bij GO!')
+    await vi.waitFor(() => { expect(register()).toBeDefined() })
+    expect(register()?.attributes('disabled')).toBeUndefined()
+
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '1')?.setValue('4')
+    expect(register()?.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Sla eerst de zendingseenheden op.')
+    await wrapper.get('.go form').trigger('submit')
+    await flushPromises()
+    expect(calls.some((call) => call.includes('/register'))).toBe(false)
+
+    await click(wrapper, 'Zendingseenheden opslaan')
+    expect(register()?.attributes('disabled')).toBeUndefined()
+  })
 })

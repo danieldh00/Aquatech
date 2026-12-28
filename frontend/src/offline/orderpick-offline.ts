@@ -38,6 +38,8 @@ export type QueuedWork =
       backorder: BackorderChoice[]
       /** Tracking code of the GO! label that was already made; it goes with the shipment. */
       trackingCode?: string
+      /** The picker confirmed to finish the order a colleague was picking. */
+      takeOver?: boolean
       queuedAt: string
       error?: string
     }

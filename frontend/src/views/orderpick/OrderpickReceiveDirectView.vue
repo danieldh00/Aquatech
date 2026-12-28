@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
+  bookedEarlier,
   createDirectReceipt,
   fetchDirectSuppliers,
   lookupDirectArticle,
@@ -19,6 +20,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import OrderpickModes from './OrderpickModes.vue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import { can } from '@/session'
+import { round3 } from './receiving-core'
 import { inputToPositiveQuantity, quantityToInput } from '@/utils/quantity'
 import './orderpick.css'
 
@@ -79,21 +81,44 @@ function submitScan(): void {
 
 const camera = useBarcodeCamera((code) => { void scan(code) })
 
+/** Takes what was booked off the list: goods scanned while the answer was on its way stay, to be booked next. */
+function takeOff(lines: { article_id: string; quantity: string }[]): void {
+  const booked = new Map(lines.map((line) => [line.article_id, Number(line.quantity)]))
+  rows.value = rows.value.flatMap((row) => {
+    const typed = inputToPositiveQuantity(row.quantity)
+    const quantity = booked.get(row.article.id)
+    if (quantity === undefined || typed === undefined) return quantity === undefined ? [row] : []
+    const left = round3(Number(typed) - quantity)
+    return left > 0 ? [{ ...row, quantity: quantityToInput(String(left)) }] : []
+  })
+}
+
 async function book(): Promise<void> {
+  const lines = rows.value.map((row) => ({ article_id: row.article.id, quantity: inputToPositiveQuantity(row.quantity) ?? '0' }))
+  const sentReference = reference.value
   busy.value = true
   error.value = null
+  done.value = null
   try {
     const result = await createDirectReceipt({
       supplier_id: supplierId.value,
-      supplier_reference: reference.value,
-      lines: rows.value.map((row) => ({ article_id: row.article.id, quantity: inputToPositiveQuantity(row.quantity) ?? '0' })),
+      supplier_reference: sentReference,
+      lines,
     }, attemptKey)
     attemptKey = crypto.randomUUID()
     done.value = `Ontvangen als ${result.number}: ${String(result.lines)} regels, ${result.pieces} stuks.`
-    rows.value = []
-    reference.value = ''
+    takeOff(lines)
+    if (reference.value === sentReference) reference.value = ''
   } catch (failure) {
-    error.value = errorText(failure)
+    const earlier = bookedEarlier(failure)
+    if (earlier === null) {
+      error.value = errorText(failure)
+      return
+    }
+    // The answer of the earlier attempt got lost, but it was booked: only what came after it is still to be booked.
+    attemptKey = crypto.randomUUID()
+    takeOff(earlier.lines)
+    done.value = `${errorText(failure)} ${rows.value.length === 0 ? 'Er is niets meer te boeken.' : 'Hieronder staat wat je daarna hebt toegevoegd: controleer het en boek het apart.'}`
   } finally {
     busy.value = false
   }
@@ -216,7 +241,7 @@ onMounted(async () => {
             />
             <UiButton
               variant="ghost"
-              :aria-label="`${row.article.code} weghalen`"
+              :aria-label="`Weg: ${row.article.code}`"
               @click="rows = rows.filter((other) => other !== row)"
             >
               Weg
