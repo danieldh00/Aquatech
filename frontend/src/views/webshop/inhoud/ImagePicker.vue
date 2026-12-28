@@ -46,7 +46,9 @@ async function upload(event: Event): Promise<void> {
   if (file === undefined) return
   uploading.value = true
   try {
-    const result = await uploadContentImage(await resizedImage(file, PAGE_IMAGE_SIDE))
+    // Only a JPEG: making it smaller gives a JPEG on white, and a PNG or WebP can be a logo with a transparent background.
+    const image = file.type === 'image/jpeg' ? await resizedImage(file, PAGE_IMAGE_SIDE) : file
+    const result = await uploadContentImage(image)
     emit('images', result.images)
     emit('update:modelValue', `media:${result.image.id}`)
   } catch (error) {

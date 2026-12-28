@@ -35,7 +35,7 @@ function uploaded(images: ContentImage[]): void {
 
 <template>
   <p class="sc-muted sc-small">
-    Afbeeldingen die je in blokken en pagina's gebruikt (JPEG, PNG of WebP, hoogstens 4 MB). Een foto die breder of hoger is dan 2000 pixels wordt voor het uploaden vanzelf verkleind. Een afbeelding in gebruik kan niet worden verwijderd.
+    Afbeeldingen die je in blokken en pagina's gebruikt (JPEG, PNG of WebP, hoogstens 4 MB). Een JPEG-foto die breder of hoger is dan 2000 pixels wordt voor het uploaden vanzelf verkleind. Een afbeelding in gebruik kan niet worden verwijderd.
   </p>
   <div v-if="can('webshop.bewerken')" class="sc-toolbar">
     <ImagePicker
