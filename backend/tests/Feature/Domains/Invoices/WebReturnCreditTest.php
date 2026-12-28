@@ -148,10 +148,79 @@ final class WebReturnCreditTest extends TestCase
         $this->assertSame([Invoice::FINAL, -2897], [$credit->status, $credit->total_cents]);
     }
 
+    public function test_a_return_gives_the_discount_of_the_order_back_in_proportion(): void
+    {
+        [$order, $lines] = $this->paidOrder(discount: 1000);
+        $this->assertSame(3897 - 1000 + 900 + 720, Invoice::query()->where('web_order_id', $order->id)->sole()->total_cents);
+
+        // One of three pieces takes a third of the discount along: 12,99 - 3,33.
+        $credit = $this->creditOf($order, [$lines[0]->id => 1], 'R2026-0001');
+        $this->assertSame(-966, $credit->total_cents);
+        // Another VAT rate has no discount.
+        $this->assertSame(-450, $this->creditOf($order, [$lines[1]->id => 1], 'R2026-0002')->total_cents);
+
+        $this->creditOf($order, [$lines[0]->id => 2, $lines[1]->id => 1], 'R2026-0003');
+        $this->assertSame(-(3897 - 1000 + 900 + 720), (int) Invoice::query()->where('kind', Invoice::CREDIT)->sum('total_cents'));
+        $this->assertNotNull(Invoice::query()->where('kind', Invoice::INVOICE)->sole()->credited_at);
+    }
+
+    public function test_what_a_deposit_paid_of_the_returned_pieces_goes_back_to_the_deposit(): void
+    {
+        [$order, $lines] = $this->paidOrder(group: 'zakelijk', invoiced: false);
+        $invoice = $this->invoiceWithDeposit($order, 3000);
+        $this->assertSame(897, $invoice->total_cents);
+
+        // 12,99 comes back while the invoice asked 8,97: the other 4,02 was paid by the deposit.
+        $first = $this->creditOf($order, [$lines[0]->id => 1], 'R2026-0001');
+        $this->assertSame([Invoice::FINAL, -897], [$first->status, $first->total_cents]);
+        $this->assertSame([402], $first->lines->where('is_deposit', true)->pluck('amount_cents')->values()->all());
+        $this->assertNull($invoice->refresh()->credited_at);
+
+        // The rest of the goods was paid by the deposit alone: a credit note of nothing that gives the deposit back.
+        $rest = $this->creditOf($order, [$lines[0]->id => 2], 'R2026-0002');
+        $this->assertSame([Invoice::FINAL, 0], [$rest->status, $rest->total_cents]);
+        $this->assertSame([2598], $rest->lines->where('is_deposit', true)->pluck('amount_cents')->values()->all());
+        $this->assertNotNull($invoice->refresh()->credited_at);
+    }
+
+    public function test_an_invoice_the_deposit_covered_completely_is_credited_on_a_return(): void
+    {
+        [$order, $lines] = $this->paidOrder(group: 'zakelijk', invoiced: false);
+        $invoice = $this->invoiceWithDeposit($order, 3897);
+        $this->assertSame(0, $invoice->total_cents);
+
+        $part = $this->creditOf($order, [$lines[0]->id => 1], 'R2026-0001');
+        $this->assertSame([0, [1299]], [$part->total_cents, $part->lines->where('is_deposit', true)->pluck('amount_cents')->values()->all()]);
+        $this->assertNull($invoice->refresh()->credited_at);
+        $this->creditOf($order, [$lines[0]->id => 2], 'R2026-0002');
+        $this->assertNotNull($invoice->refresh()->credited_at);
+    }
+
+    public function test_an_article_that_is_on_the_order_twice_is_credited_at_the_price_of_the_returned_line(): void
+    {
+        [$order, $lines] = $this->paidOrder(invoiced: false);
+        $lines[1]->forceFill(['code' => 'C0', 'base_code' => 'C0', 'vat_rate' => 21, 'unit_incl_cents' => 999, 'line_incl_cents' => 1998])->save();
+        WebOrderPaid::dispatch($order->id);
+
+        $this->assertSame(-999, $this->creditOf($order, [$lines[1]->id => 1], 'R2026-0001')->total_cents);
+        $this->assertSame(-1299, $this->creditOf($order, [$lines[0]->id => 1], 'R2026-0002')->total_cents);
+    }
+
+    public function test_a_return_after_a_price_correction_still_credits_the_piece(): void
+    {
+        [$order, $lines] = $this->paidOrder();
+        $invoice = Invoice::query()->where('kind', Invoice::INVOICE)->sole();
+        $correction = app(InvoiceBook::class)->create(['customer' => ['name' => 'Jan Tuin'], 'prices_incl' => true, 'lines' => [
+            ['code' => 'C0', 'description' => 'Sproeier', 'quantity_hundredths' => -300, 'unit_price_cents' => 100, 'vat_rate' => 21],
+        ]], ['kind' => Invoice::CREDIT, 'credit_of_id' => $invoice->id, 'source' => 'webshop']);
+        app(InvoiceLifecycle::class)->finalize($correction, null);
+
+        $this->assertSame(-1299, $this->creditOf($order, [$lines[0]->id => 1], 'R2026-0001')->total_cents);
+    }
+
     public function test_the_log_names_the_codes_that_could_not_be_credited(): void
     {
         [$order, $lines] = $this->paidOrder();
-        // A code of digits only: PHP makes it a number as the key of a list.
         WebOrderLine::query()->whereKey($lines[0]->id)->update(['code' => '10025', 'base_code' => '10025']);
         $return = $this->completedReturn($order, [$lines[0]->id => 1], 'R2026-0001');
         $codes = [];
@@ -163,7 +232,7 @@ final class WebReturnCreditTest extends TestCase
 
         WebReturnCompleted::dispatch($return->id, $order->id);
 
-        $this->assertSame([[10025]], $codes);
+        $this->assertSame([['10025']], $codes);
     }
 
     public function test_no_credit_without_final_invoice_or_completed_return(): void
@@ -243,11 +312,36 @@ final class WebReturnCreditTest extends TestCase
     }
 
     /**
+     * Completes a return of these pieces and gives its credit note.
+     *
+     * @param  array<string, int>  $pieces  order line id => pieces approved
+     */
+    private function creditOf(WebOrder $order, array $pieces, string $number): Invoice
+    {
+        $return = $this->completedReturn($order, $pieces, $number);
+        WebReturnCompleted::dispatch($return->id, $order->id);
+
+        return Invoice::query()->with('lines')->where('web_return_id', $return->id)->sole();
+    }
+
+    /** The final invoice of the three sprinklers (38,97) with this deposit settled on it. */
+    private function invoiceWithDeposit(WebOrder $order, int $deposit): Invoice
+    {
+        $invoice = app(InvoiceBook::class)->create(['customer' => ['name' => 'Jan Tuin'], 'prices_incl' => true, 'lines' => [
+            ['code' => 'C0', 'description' => 'Sproeier', 'quantity_hundredths' => 300, 'unit_price_cents' => 1299, 'vat_rate' => 21],
+            ['description' => 'Af: aanbetaling', 'quantity_hundredths' => 100, 'unit_price_cents' => -$deposit, 'vat_rate' => 21, 'revenue_group' => 'overig', 'is_deposit' => true],
+        ]], ['source' => 'webshop', 'web_order_id' => $order->id]);
+
+        return app(InvoiceLifecycle::class)->finalize($invoice, null);
+    }
+
+    /**
      * An order of 3 x 12,99 and 2 x 4,50 plus 7,20 shipping, paid, with its invoice unless `invoiced` is false.
+     * `discount` takes an amount incl. 21% VAT off with a line of its own, as the discount of a quote does.
      *
      * @return array{0: WebOrder, 1: list<WebOrderLine>}
      */
-    private function paidOrder(string $group = 'particulier', bool $invoiced = true, string $number = 'W2026-0001'): array
+    private function paidOrder(string $group = 'particulier', bool $invoiced = true, string $number = 'W2026-0001', int $discount = 0): array
     {
         $order = new WebOrder;
         $order->forceFill([
@@ -255,7 +349,7 @@ final class WebReturnCreditTest extends TestCase
             'name' => 'Jan Tuin', 'email' => 'jan@example.com',
             'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071 AA', 'city' => 'Nunspeet', 'country' => 'NL'],
             'shipping_method' => 'dpd', 'shipping_excl_cents' => 595, 'shipping_vat_cents' => 125, 'prices_excl' => false,
-            'excl_cents' => 0, 'vat_cents' => 0, 'total_incl_cents' => 3897 + 900 + 720, 'paid_at' => CarbonImmutable::now(),
+            'excl_cents' => 0, 'vat_cents' => 0, 'total_incl_cents' => 3897 + 900 + 720 - $discount, 'paid_at' => CarbonImmutable::now(),
         ])->save();
         $lines = [];
         foreach ([['Sproeier', 3, 1299, 1074, 21], ['Druppelslang', 2, 450, 413, 9]] as $position => [$name, $qty, $incl, $excl, $rate]) {
@@ -266,6 +360,13 @@ final class WebReturnCreditTest extends TestCase
                 'line_excl_cents' => $excl * $qty, 'line_incl_cents' => $incl * $qty,
             ])->save();
             $lines[] = $line;
+        }
+        if ($discount > 0) {
+            $line = new WebOrderLine;
+            $line->forceFill([
+                'web_order_id' => $order->id, 'position' => 9, 'code' => '', 'base_code' => '', 'name' => 'Korting', 'unit' => '', 'qty' => 1, 'vat_rate' => 21,
+                'unit_excl_cents' => -826, 'unit_incl_cents' => -$discount, 'line_excl_cents' => -826, 'line_incl_cents' => -$discount,
+            ])->save();
         }
         if ($invoiced) {
             WebOrderPaid::dispatch($order->id);

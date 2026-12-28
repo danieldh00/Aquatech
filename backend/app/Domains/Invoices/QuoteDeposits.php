@@ -2,15 +2,18 @@
 
 namespace App\Domains\Invoices;
 
+use App\Domains\Quotes\Instalments\InstalmentPlans;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The deposit of a quote that is not yet deducted (TAK-0144). A deposit invoice of a quote is deducted once: on the
  * first invoice of a sales order made from the quote, or on the final invoice of the quote or its work order, whichever
- * comes first. What is still open is the final, not credited deposit invoices of the quote minus every deposit line
- * (`is_deposit`) on a not credited invoice of the quote or of one of its orders. Per VAT rate, incl. VAT, so an
+ * comes first. What is still open is the final, not credited deposit invoices of the quote minus what was credited of them
+ * and minus every deposit line (`is_deposit`) on a not credited invoice of the quote or of one of its orders, as far as a
+ * credit note of that invoice did not give it back. Per VAT rate, incl. VAT, so an
  * invoice in prices incl. or excl. VAT deducts the same amount and nothing is ever invoiced twice.
  *
  * @phpstan-type OpenDeposit array{rate: int, gross_cents: int, net_cents: int, quote_number: string}
@@ -45,14 +48,23 @@ final class QuoteDeposits
         if ($gross === []) {
             return [];
         }
+        foreach (self::finalCredits($deposits)->get() as $credit) {
+            foreach (InstalmentPlans::grossByRate($credit->vat_breakdown['vat'] ?? []) as $rate => $cents) {
+                $gross[$rate] = ($gross[$rate] ?? 0) + $cents;
+            }
+        }
         $orders = WebOrder::query()->select('id')->where('quote_id', $quoteId);
         $deducting = Invoice::query()->select(['id', 'prices_incl', 'vat_reverse_charge'])->where('kind', Invoice::INVOICE)->whereNull('credited_at')->whereNull('deposit')
             ->where(static fn ($query) => $query->where('quote_id', $quoteId)->orWhereIn('web_order_id', $orders))->get()->keyBy('id');
         if ($deducting->isNotEmpty()) {
+            // A deposit line of an invoice is negative, one of its credit notes positive.
+            foreach (self::finalCredits($deducting->keys()->all())->get() as $credit) {
+                $deducting->put($credit->id, $credit);
+            }
             foreach (InvoiceLine::query()->select(['invoice_id', 'amount_cents', 'vat_rate'])->whereIn('invoice_id', $deducting->keys()->all())->where('is_deposit', true)->get() as $line) {
                 $pricesIncl = (bool) $deducting->get($line->invoice_id)?->prices_incl;
                 $rate = $deducting->get($line->invoice_id)?->vatRateOf($line) ?? $line->vat_rate;
-                $gross[$rate] = ($gross[$rate] ?? 0) - ($pricesIncl ? -$line->amount_cents : Money::incl(-$line->amount_cents, $rate));
+                $gross[$rate] = ($gross[$rate] ?? 0) + ($pricesIncl ? $line->amount_cents : Money::incl($line->amount_cents, $rate));
             }
         }
         $keeping = WebOrder::query()->select(['id', 'deposit_deduction'])->where('quote_id', $quoteId)->whereIn('status', [WebOrder::NEW, WebOrder::SHIPPED])->whereNotNull('deposit_deduction')
@@ -72,6 +84,17 @@ final class QuoteDeposits
         }
 
         return $open;
+    }
+
+    /**
+     * The final credit notes of these invoices.
+     *
+     * @param  array<array-key, mixed>  $invoiceIds
+     * @return Builder<Invoice>
+     */
+    private static function finalCredits(array $invoiceIds): Builder
+    {
+        return Invoice::query()->select(['id', 'prices_incl', 'vat_reverse_charge', 'vat_breakdown'])->where('kind', Invoice::CREDIT)->where('status', '!=', Invoice::DRAFT)->whereIn('credit_of_id', $invoiceIds);
     }
 
     /**

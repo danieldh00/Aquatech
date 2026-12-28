@@ -327,13 +327,13 @@ final class InstalmentPlans
     }
 
     /**
-     * Whether making this instalment invoice final would ask more than the quote, in total or on one VAT rate: its sales
+     * Whether making this deposit or instalment invoice final would ask more than the quote, in total or on one VAT rate: its sales
      * order was invoiced while this one was still a draft, and nobody would deduct it any more. Call inside a transaction;
      * it waits for an invoice of the quote that is being made.
      */
     public static function asksTooMuch(Invoice $invoice): bool
     {
-        if ($invoice->quote_id === null || ! isset($invoice->deposit['instalment_id'])) {
+        if ($invoice->quote_id === null || $invoice->deposit === null) {
             return false;
         }
         DB::select('select pg_advisory_xact_lock(hashtext(?))', ['quote-deposit:'.$invoice->quote_id]);
