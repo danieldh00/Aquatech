@@ -10,7 +10,8 @@ use App\Domains\Webshop\IncomingDeliveries;
 /**
  * What the customer sees of the delivery state of an order in the shop (TAK-0046): per line ordered, delivered and
  * still to deliver, a status, and for the open part the expected date. An order is "in backorder" once it had a
- * shipment or stayed behind at a pick (the same rule as the backorder list of the warehouse) and is still open.
+ * shipment or stayed behind at a pick and is still open. The warehouse list also shows an order that was short from the
+ * start (docs/features/backorders.md); for the customer that order is simply open.
  * No prices, no internal reasons: only quantities, dates and track & trace of the customer's own order.
  */
 final class OrderBackorders

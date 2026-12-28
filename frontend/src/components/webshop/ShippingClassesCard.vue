@@ -19,6 +19,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { inputToScaled } from '@/utils/number-input'
 
 /**
@@ -63,6 +64,7 @@ const localError = ref<string | null>(null)
 const dragging = ref<number | null>(null)
 const saving = useSubmit()
 let nextKey = 0
+const { markClean } = useDirtyBlock('Verzendklassen', () => [rows.value, islands.value, categoryClass.value])
 
 /** Only saved classes can be chosen for a category (a new class gets its id when it is saved). */
 const categoryOptions = computed(() => [
@@ -100,6 +102,7 @@ function fill(settings: ShippingClassSettings): void {
   categories.value = settings.categories
   categoryClass.value = Object.fromEntries(settings.categories.map((category) => [category.id, category.shipping_class_id ?? FOLLOWS]))
   loaded.value = true
+  markClean()
 }
 
 onMounted(async () => {

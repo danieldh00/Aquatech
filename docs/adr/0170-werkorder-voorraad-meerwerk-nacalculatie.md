@@ -74,6 +74,15 @@ One owner per question, across order, work order and nacalculatie:
 - The expected revenue is computed without the locks and refusals of invoicing: a quote that cannot be invoiced now still says
   what it brings in.
 
+## Additions (2026-12-28, Melding: TAK-0528)
+- Meerwerk hours, whatever was decided about them, are part of the booked day: they come off the booked hours (never off travel)
+  in the nacalculatie, and off "Arbeid (geboekte uren)" when the work order bills its booked hours. The Meerwerk line itself stays.
+- Once hours are booked, a planned labour line without bookings counts as 0 with a warning: those hours are usually booked under
+  another name or as work. Without any booking the actual hours of the steps count, else the planned ones.
+- Registrations that add up to less than zero are returns of the planned material: planned plus registered, never below zero.
+- A finished work order that still reserves stock cannot be archived. Not tested on "nacalculatie final": work orders that
+  booked at Gereed before this ADR never get one. A missing invoice does not block: it may be billed elsewhere or for free.
+
 ## Consequences
 - Stock on hand is higher than what lies on the shelf until the nacalculatie is final; "free" stock is right all the time.
   A stock count knows this difference (ADR 0180).

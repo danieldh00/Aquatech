@@ -42,6 +42,10 @@ final class OrderPageModel
         'on_account_not_allowed' => 'Deze bestelling uitbreiden kan nu niet, omdat het extra bedrag vooraf betaald moet worden. Plaats een nieuwe bestelling of neem contact met ons op.',
         'unknown_article' => 'Dit artikelnummer kennen we niet. Controleer het nummer.',
         'invalid_quantity' => 'Vul een geldig aantal in.',
+        'quantity_terms' => 'Dit aantal past niet bij de minimale afname of de verpakkingseenheid van het artikel.',
+        'not_enough_stock' => 'Zoveel hebben we van dit artikel niet op voorraad. Kies een lager aantal of neem contact met ons op.',
+        'change_not_deliverable' => 'Met deze wijziging kunnen we de bestelling niet meer bezorgen met de gekozen methode. Neem contact met ons op.',
+        'shipping_cost_rises' => 'Met deze wijziging worden de verzendkosten hoger, en dat kan bij deze bestelling niet meer. Plaats een nieuwe bestelling of neem contact met ons op.',
     ];
 
     /** The return statuses (STATUSES in web-returns.js) and the label of a partly approved return. */

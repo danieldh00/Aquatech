@@ -21,11 +21,20 @@ interface OrderSource
     public function pickable(int $limit): array;
 
     /**
-     * The pickable orders that had a shipment or stayed behind at a pick (backorders), oldest first.
+     * The pickable orders that had a shipment or stayed behind at a pick (backorders), and the given short ones, oldest first.
      *
+     * @param  list<string>  $shortIds
      * @return list<PickOrder>
      */
-    public function withBackorders(int $limit): array;
+    public function withBackorders(int $limit, array $shortIds = []): array;
+
+    /**
+     * What orders that can be picked and had no shipment or pick yet still need: order id => article id => whole base
+     * units. Used to find the orders that were taken with too little stock (Melding: TAK-0529).
+     *
+     * @return array<string, array<string, int>>
+     */
+    public function untouched(): array;
 
     /**
      * The orders whose picking was started with one of these articles on them: still to ship, or shipped after `$since`.

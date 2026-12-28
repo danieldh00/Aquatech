@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
+import { heldBackText } from '@/api/archief'
 import { ApiError } from '@/api/errors'
 import { can } from '@/session'
 import { saveFile } from '@/utils/save-file'
@@ -263,9 +264,11 @@ function toggleSelected(id: string): void {
 async function archiveSelected(restore: boolean): Promise<void> {
   try {
     const result = await archiveWorkOrders([...selected.value], restore)
+    const held = result.held_back ?? 0
+    const open = result.skipped - held
     notice.value = restore
       ? `${String(result.changed)} werkorder(s) teruggehaald uit het archief.`
-      : `${String(result.changed)} werkorder(s) gearchiveerd.${result.skipped > 0 ? ` ${String(result.skipped)} overgeslagen: alleen werkorders met status Gereed of Geannuleerd kunnen in het archief.` : ''}`
+      : `${String(result.changed)} werkorder(s) gearchiveerd.${held > 0 ? ` ${heldBackText(held)}` : ''}${open > 0 ? ` ${String(open)} overgeslagen: alleen werkorders met status Gereed of Geannuleerd kunnen in het archief.` : ''}`
     selected.value = new Set()
     await load()
   } catch (error) {

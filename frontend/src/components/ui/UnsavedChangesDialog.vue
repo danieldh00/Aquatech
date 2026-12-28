@@ -24,6 +24,8 @@ defineEmits<{ stay: []; leave: [] }>()
       >
         Blijven
       </UiButton>
+      <!-- A screen with a concept offers to save it here. -->
+      <slot name="save" />
       <UiButton @click="$emit('leave')">
         Verlaten zonder opslaan
       </UiButton>

@@ -1,4 +1,5 @@
 import type { WorkOrder } from '@/api/workorders'
+import { numberToInput } from '@/utils/money'
 
 /** The part of the screen the button of the next step opens; `gereed` changes the status instead. */
 export interface NextStep {
@@ -15,6 +16,22 @@ export interface NextStepRights {
 }
 
 type Facts = Pick<WorkOrder, 'status' | 'assignee_id' | 'crew' | 'planned_date' | 'quote_id' | 'costing_final' | 'invoices'> & { data: Pick<WorkOrder['data'], 'steps' | 'report'> }
+
+/** What the office has to check on an invoice because of hours, material or Meerwerk booked after it was made. */
+export function bookedLater(invoice: NonNullable<WorkOrder['invoices']>[number]): string[] {
+  const later = invoice.later ?? null
+  if (later === null) return []
+  const booked = [
+    ...(later.hours_hundredths > 0 ? [`${numberToInput(later.hours_hundredths)} uur`] : []),
+    ...(later.materials > 0 ? [`${String(later.materials)} ${later.materials === 1 ? 'materiaalregel' : 'materiaalregels'}`] : []),
+  ]
+  return [
+    ...(booked.length > 0 ? [`Na dit concept is nog geboekt of gewijzigd: ${booked.join(' en ')}. Verwijder het concept en maak de factuur opnieuw om dat mee te nemen.`] : []),
+    ...(later.extra_hours_hundredths > 0
+      ? [`Na ${invoice.number === null ? 'dit concept' : `factuur ${invoice.number}`} is ${numberToInput(later.extra_hours_hundredths)} uur meerwerk toegevoegd. Controleer of die uren niet al bij de geboekte uren op de factuur staan.`]
+      : []),
+  ]
+}
 
 /**
  * What has to happen next on a work order (Melding: TAK-0472): the first step that is open and that this user may do; null when
@@ -52,6 +69,7 @@ export function nextStep(order: Facts, rights: NextStepRights, extrasWaiting: nu
     // An invoice made on the quote is not in this list, so with a quote an empty list does not say that it is missing.
     if (order.quote_id !== null && order.invoices.length === 0) return null
     if (invoices.length === 0) return { text: 'Maak de factuur', button: 'Facturen openen', target: 'facturen' }
+    if (invoices.some((invoice) => invoice.number === null && bookedLater(invoice).length > 0)) return { text: 'Na de conceptfactuur is nog geboekt: controleer het concept', button: 'Facturen openen', target: 'facturen' }
     if (invoices.some((invoice) => invoice.number === null)) return { text: 'Controleer en verstuur de conceptfactuur', button: 'Facturen openen', target: 'facturen' }
   }
   return null

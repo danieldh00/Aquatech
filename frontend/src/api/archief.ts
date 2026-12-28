@@ -23,10 +23,17 @@ const countsSchema = z.object({
 export type ArchiveCounts = z.infer<typeof countsSchema>
 
 const resultSchema = z.object({
-  kinds: z.array(z.object({ kind: z.string(), label: z.string(), count: z.int() })),
+  kinds: z.array(z.object({ kind: z.string(), label: z.string(), count: z.int(), held_back: z.optional(z.int()) })),
   total: z.int(),
 })
 export type ArchiveResult = z.infer<typeof resultSchema>
+
+/** Why finished work orders stay out of the archive: their material still has to leave the stock (ADR 0170). */
+export function heldBackText(count: number): string {
+  return count === 1
+    ? '1 werkorder blijft staan: het materiaal is nog niet van de voorraad afgeboekt. Maak eerst de nacalculatie definitief.'
+    : `${String(count)} werkorders blijven staan: hun materiaal is nog niet van de voorraad afgeboekt. Maak eerst de nacalculaties definitief.`
+}
 
 const itemSchema = z.object({ id: z.string(), title: z.string(), subtitle: z.string(), archived_at: z.nullable(z.string()) })
 export type ArchiveItem = z.infer<typeof itemSchema>

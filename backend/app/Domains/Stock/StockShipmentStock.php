@@ -19,6 +19,7 @@ final class StockShipmentStock implements ShipmentStock
         private readonly Reservations $reservations,
         private readonly WarehouseLocations $locations,
         private readonly Compositions $compositions,
+        private readonly StockDirectory $directory,
     ) {}
 
     public function snapshot(array $articleIds): array
@@ -43,6 +44,48 @@ final class StockShipmentStock implements ShipmentStock
         }
 
         return $snapshot;
+    }
+
+    public function short(array $open): array
+    {
+        $articleIds = array_values(array_unique(array_merge(...array_values(array_map(array_keys(...), $open)))));
+        if ($articleIds === []) {
+            return [];
+        }
+        $skip = array_flip($this->ledger->untracked($articleIds)) + $this->compositions->stockPartsOf($articleIds);
+        $reserved = $this->reservations->perOwner(Reservations::WEB_ORDER, array_keys($open));
+        $missing = [];
+        foreach ($open as $orderId => $articles) {
+            foreach ($articles as $articleId => $pieces) {
+                $units = $pieces * Quantity::SCALE - ($reserved[$orderId][$articleId] ?? 0);
+                if ($units > 0 && ! isset($skip[$articleId])) {
+                    $missing[$articleId][$orderId] = $units;
+                }
+            }
+        }
+        $free = $this->directory->free(array_keys($missing));
+        $short = [];
+        foreach ($missing as $articleId => $orders) {
+            if (array_sum($orders) > max(0, $free[$articleId] ?? 0)) {
+                foreach (array_keys($orders) as $orderId) {
+                    $short[$orderId][] = $articleId;
+                }
+            }
+        }
+
+        return $short;
+    }
+
+    public function reservedBy(array $orderIds): array
+    {
+        $totals = [];
+        foreach ($this->reservations->perOwner(Reservations::WEB_ORDER, $orderIds) as $articles) {
+            foreach ($articles as $articleId => $units) {
+                $totals[$articleId] = ($totals[$articleId] ?? 0) + $units;
+            }
+        }
+
+        return $totals;
     }
 
     public function routeOrder(): array

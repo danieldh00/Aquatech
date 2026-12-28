@@ -269,6 +269,8 @@ final class ShopOrdersTest extends TestCase
                 $this->calls[] = $lines;
             }
 
+            public function lock(): void {}
+
             public function reserveAvailable(WebOrder $order, array $lines): array
             {
                 $this->calls[] = $lines;

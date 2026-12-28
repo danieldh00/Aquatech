@@ -372,9 +372,14 @@ final class OrderpickTest extends TestCase
                 return $this->real->pickable($limit);
             }
 
-            public function withBackorders(int $limit): array
+            public function withBackorders(int $limit, array $shortIds = []): array
             {
-                return $this->real->withBackorders($limit);
+                return $this->real->withBackorders($limit, $shortIds);
+            }
+
+            public function untouched(): array
+            {
+                return $this->real->untouched();
             }
 
             public function inPicking(array $articleIds, CarbonImmutable $since): array
