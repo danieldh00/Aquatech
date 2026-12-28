@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.116.1
+
+Melding: TAK-0534 en TAK-0551 (auditbevindingen).
+- Werkorder: opslaan vóór factuur en afdruk; dezelfde sleutel bij een nieuwe poging om te boeken; een mislukte verversing lijkt niet meer op een mislukte boeking; samenvoegen van ingevulde onderdelen na een conflict; alle onderdelen met eigen invoer doen mee in de vraag bij verlaten.
+- Planning: `movedStart` verschuift een meerdaagse klus vanaf de opgepakte dag; het filter op uitvoerder vult een lege uitvoerder.
+- Afspraakpagina: `respond` vraagt het getoonde moment en antwoordt 409 `moment_changed` als het is gewijzigd.
+- Mobiele app: soort uren, vraag bij verlaten en uitloggen, melding bij mislukt uitloggen, en Snelle offerte slaat geen prijzen van een andere klant of soort op.
+- Geweigerde offline boekingen staan op Vandaag en het startscherm (`QueuedBookings`).
+- Tweestapsverificatie: de herstelcodes zijn na het instellen niet meer met alleen het wachtwoord te zien of te vernieuwen; nieuwe route `POST /api/account/two-factor/recovery-codes`.
+- Bestelling: twee wijzigingen binnen dezelfde seconde staan in het logboek altijd met de nieuwste bovenaan.
+
+## 1.116.0
+
+Melding: TAK-0550.
+- Bezoekers op een scherm tot 760 px krijgen de stappen uit `frontend/src/planner/guest/` (Vue, los geladen): vorm en maten, emmertest, plan met prijs, bestellen of offerte aanvragen. De antwoorden blijven in de browser bewaard en de terugknop van de telefoon gaat één stap terug.
+- `designGarden` in de planner maakt van de vlakken en het debiet in één keer een compleet ontwerp met de bestaande rekenregels.
+- "Zelf aanpassen" opent het tekenscherm met een kleine bovenbalk, een groter tekenvlak en één paneel met knoppen per soort vlak.
+- Opgelost op de telefoon: de tekenbalk viel buiten beeld, meldingen en de legenda lagen over de knoppen, de kaart van een vlak bedekte "Vorige" en "Volgende", de rondleiding startte vanzelf, de hint liep van het scherm en met de webshop aan viel de menuknop voor medewerkers buiten beeld.
+- Bezoekers zien geen teksten voor medewerkers meer in de stuklijst en hebben in het menu een weg terug naar de webshop. "1 zone" staat in het enkelvoud.
+- Meer contrast in de grijze en oranje teksten van de planner.
+
+## 1.115.6
+
+- Servertaak 0024 accepteert een back-up van een shop in onderhoudsmodus (HTTP 503) als het inlogscherm werkt, en meldt dat. De mailcontrole leest de instellingen via WP Mail SMTP zelf en meldt ook als die plugin uit staat.
+
+## 1.115.5
+
+- Servertaak 0024 toont na het terugzetten en met `--diagnose` hoe WP Mail SMTP verstuurt en of die mailserver vanaf de VPS bereikbaar is. Het draaiboek heeft nu de volgorde voor het overzetten van de shop en de weg terug.
+
+## 1.115.4
+
+- De WordPress-container gebruikt dezelfde PHP-instellingen als gewone hosting, zodat een losse lege regel in een plugin `/wp-admin/` niet meer wit maakt. Servertaak 0024 meldt na het terugzetten en met `--diagnose` welk bestand die tekst meestuurt.
+
+## 1.115.3
+
+- Servertaak 0024 haalt het token uit een geplakte installatieregel van Cloudflare, weigert tekst die geen tunnel-token is en meldt na het terugzetten of de tunnel verbonden is. `--diagnose` toont ook de log van de tunnel.
+
+## 1.115.2
+
+- Servertaak 0024 herstelt een `installer.php` die bij het downloaden tekens vooraan kreeg en achteraan afgekapt is, en vraagt `vervangen` als een back-up van de testkopie de echte shop zou vervangen.
+
+## 1.115.1
+
+- Servertaak 0024 en stack `ops/wpshop` (MariaDB, WordPress, nginx, eigen tunnel; ADR 0181): terugzetten als afgeschermde testkopie of met `--live`, nachtelijke back-up en terugzetten daarvan. Regel 011 in het vaste commando van de VPS.
+
 ## 1.115.0
 
 Melding: TAK-0532 en TAK-0533 (auditbevindingen).
