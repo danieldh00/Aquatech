@@ -32,7 +32,10 @@ final readonly class JobGoods
 
     /**
      * What was off the shelf at a moment and not booked off yet. A line counts when it was registered by then, or later with
-     * an earlier day of use. Once the job was Gereed its material was gone, so what is registered later for that same day counts too.
+     * an earlier day of use.
+     *
+     * A job that was Gereed at that moment with only a plan had taken its material already: what is registered afterwards, on
+     * any day, tells how much that was; until then the plan does.
      */
     public function takenAt(CarbonImmutable $moment): int
     {
@@ -40,12 +43,14 @@ final readonly class JobGoods
             return 0;
         }
         $day = $moment->setTimezone('Europe/Amsterdam')->toDateString();
+        $lines = array_filter($this->registered, static fn (array $line): bool => $line['used_on'] < $day || $line['at']->lessThanOrEqualTo($moment));
         $completed = $this->completedAt?->lessThanOrEqualTo($moment) === true;
-        $lines = array_filter($this->registered, static fn (array $line): bool => $line['used_on'] < $day || $line['at']->lessThanOrEqualTo($moment)
-            || ($completed && $line['quantity'] > 0 && $line['used_on'] === $day));
+        if ($lines === [] && $completed) {
+            $lines = array_filter($this->registered, static fn (array $line): bool => $line['quantity'] > 0);
+        }
         $taken = $lines !== []
             ? max(0, array_sum(array_column($lines, 'quantity')) - $this->delivered)
-            : ($this->registered === [] && $completed ? $this->planned : 0);
+            : ($completed ? $this->planned : 0);
 
         return max(0, $taken + self::until($this->extras, $moment) - self::until($this->booked, $moment));
     }

@@ -11,8 +11,9 @@ them off again. A closed year count cannot be done again for the same year.
 1. **Difference = counted + off the shelf - expected at the moment of counting.** The counter stays blind and counts what lies there.
 2. **Jobs are certain.** Per work order: registered material (or the plan, when the work order is Gereed and nothing was registered) minus what a
    sales order next to it delivers, plus Meerwerk, minus what it booked off already. A line counts when it was registered before the count, or later
-   with an earlier day of use. A line with the day of the count itself, registered after it, was still on the shelf, unless the work order
-   was already Gereed when the shelf was counted. Material brought back after the count was off the shelf at the count, so it still counts.
+   with an earlier day of use. A line with the day of the count itself, registered after it, was still on the shelf. A work order
+   that was Gereed at the count with only a plan had its material already: what is registered afterwards, on any day, replaces the plan.
+   Material brought back after the count was off the shelf at the count, so it still counts.
 3. **An order in picking only explains a shortage.** The server does not know how many pieces the picker has, so the ordered quantity is the most
    that can be off the shelf, and it never makes the stock higher. The first shipment after
    "Picken starten" ends the round: the rest of the order is not off the shelf. What was shipped before "Picken starten" (an order opened again
@@ -25,6 +26,7 @@ them off again. A closed year count cannot be done again for the same year.
 ## Consequences
 - After closing the stock is higher than the shelf by exactly what jobs and orders still book off.
 - Material that is taken but registered only after closing is still booked off twice; the closing dialog says to register first.
+- A work order that is set back from Gereed between counting and closing, with only a plan, no longer counts: count the article again.
 - An order that is picked without "Picken starten", or whose shipment still waits on an offline device, is not known to the server.
 - A count by hand outside this screen ("Voorraad boeken" with kind Telling, a correction on the article, the Excel count import) still sets the
   stock to the given quantity.

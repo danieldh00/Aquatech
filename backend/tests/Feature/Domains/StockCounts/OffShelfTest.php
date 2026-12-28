@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
@@ -166,7 +167,9 @@ final class OffShelfTest extends TestCase
         $this->assertSame(10.0, $this->onHand());
     }
 
-    public function test_a_finished_job_registered_after_the_count_keeps_counting(): void
+    #[TestWith([0])]
+    #[TestWith([1])]
+    public function test_a_finished_job_registered_after_the_count_keeps_counting(int $daysLater): void
     {
         $job = $this->job(400);
         $this->putJson("/api/workorders/{$job}", ['status' => 'gereed'])->assertOk();
@@ -174,12 +177,39 @@ final class OffShelfTest extends TestCase
         $this->later();
         $this->counted($count, '6')->assertJsonPath('off_shelf_qty', '4')->assertJsonPath('difference', '0');
         $this->later();
+        $this->travel($daysLater)->days();
         $this->register($job, 400);
         $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.off_shelf_qty', '4')->assertJsonPath('data.0.difference', '0');
         $this->close($count);
         $this->later();
         $this->postJson("/api/workorders/{$job}/costing/finalize", ['revision' => 0])->assertOk();
         $this->assertSame(6.0, $this->onHand());
+    }
+
+    public function test_a_return_on_a_finished_job_with_only_a_plan_keeps_the_plan(): void
+    {
+        $job = $this->job(400);
+        $this->putJson("/api/workorders/{$job}", ['status' => 'gereed'])->assertOk();
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '6')->assertJsonPath('difference', '0');
+        $this->travel(1)->days();
+        $this->register($job, -400);
+        $this->close($count);
+        $this->assertSame(10.0, $this->onHand());
+    }
+
+    public function test_extra_material_for_a_finished_job_taken_after_the_count_was_still_on_the_shelf(): void
+    {
+        $job = $this->job();
+        $this->register($job, 400);
+        $this->putJson("/api/workorders/{$job}", ['status' => 'gereed'])->assertOk();
+        $count = $this->startCount();
+        $this->later();
+        $this->counted($count, '6')->assertJsonPath('off_shelf_qty', '4');
+        $this->later();
+        $this->register($job, 200);
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertJsonPath('data.0.off_shelf_qty', '4')->assertJsonPath('data.0.difference', '0');
     }
 
     public function test_an_order_in_picking_is_not_booked_off_twice(): void
