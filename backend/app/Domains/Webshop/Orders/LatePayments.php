@@ -54,7 +54,7 @@ final class LatePayments
                 self::DOUBLE => 'Dubbele betaling',
                 self::CANCELLED => 'Betaling na annulering',
                 self::AMOUNT => 'Bedrag klopt niet meer',
-            }, null, $providerPaymentId);
+            }, null, $providerPaymentId, $reason);
             $refunded = true;
         } catch (ReturnRefused $exception) {
             // Stays visible for the admin: the refund can still be started by hand at the order.

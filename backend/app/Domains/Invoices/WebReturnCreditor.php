@@ -4,7 +4,9 @@ namespace App\Domains\Invoices;
 
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\Orders\OrderInvoices;
+use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use App\Support\Money;
@@ -19,6 +21,8 @@ use Illuminate\Support\Facades\Log;
  *
  * A discount (a line that lowers the invoice) goes back in proportion to the value of the returned pieces, the last piece
  * takes the rest of it. What a settled deposit paid goes back to that deposit (InvoiceLifecycle::creditPart).
+ *
+ * The rest of a partly shipped order that is not delivered any more is credited the same way (creditDropped).
  *
  * Reads the return and the order through the models of the domain Webshop, read-only, like WebOrderInvoicer.
  *
@@ -97,11 +101,62 @@ final class WebReturnCreditor
 
             return [];
         }
-        $wanted = $this->returnedPieces($return);
         $private = WebOrder::query()->whereKey($return->web_order_id)->value('customer_group') !== Buyer::BUSINESS;
+
+        return $this->creditPieces($originals->all(), $this->returnedPieces($return), $private, ['web_return_id' => $return->id], 'retour '.$return->number);
+    }
+
+    /**
+     * Credits the pieces of a partly shipped order that are not delivered any more, on the final invoices of the order as a
+     * whole and of what was added later. An invoice per shipment only holds what was shipped, so it is left alone. Call
+     * inside a transaction with the order locked, before its lines change (Melding: TAK-0529).
+     *
+     * @param  non-empty-list<array{line: WebOrderLine, qty: int}>  $dropped
+     * @return int|null what was paid on those invoices and is credited now, in cents; null when there is no such invoice
+     *
+     * @throws OrderRefused
+     */
+    public function creditDropped(WebOrder $order, array $dropped): ?int
+    {
+        $originals = Invoice::query()->select(['id', 'web_order_change_id', 'status'])->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)
+            ->whereNull('web_order_shipment_id')->orderByDesc('created_at')->orderByDesc('id')->lockForUpdate()->get();
+        if ($originals->isEmpty()) {
+            return null;
+        }
+        if ($originals->contains(static fn (Invoice $row): bool => $row->status === Invoice::DRAFT)) {
+            throw new OrderRefused(409, 'invoice_draft');
+        }
+        $changes = $this->orderInvoices->supplementedChanges($order->id);
+        $price = WebOrderInvoicer::pricesIncl($order) ? 'unit_incl_cents' : 'unit_excl_cents';
+        $wanted = [];
+        foreach ($dropped as ['line' => $line, 'qty' => $qty]) {
+            $change = in_array($line->added_by_change_id, $changes, true) ? (string) $line->added_by_change_id : '';
+            $wanted[$change][] = ['code' => mb_strtoupper($line->code), 'price' => $line->{$price}, 'left' => $qty * 100];
+        }
+        $paid = 0;
+        $finalize = $this->settings->get()['web_orders_finalize'];
+        foreach ($this->creditPieces($originals->all(), $wanted, false, [], 'het vervallen deel van bestelling '.$order->number) as $credit) {
+            $this->finish($credit, $finalize);
+            if ($originals->firstWhere('id', $credit->credit_of_id)?->status === Invoice::PAID) {
+                $paid -= $credit->total_cents;
+            }
+        }
+
+        return $paid;
+    }
+
+    /**
+     * @param  array<Invoice>  $originals  the final invoices, newest first
+     * @param  array<string, list<Wanted>>  $wanted  per change id, see returnedPieces()
+     * @param  array{web_return_id?: string}  $links
+     * @param  string  $why  what the pieces are credited for, on the credit note
+     * @return list<Invoice>
+     */
+    private function creditPieces(array $originals, array $wanted, bool $private, array $links, string $why): array
+    {
         $keepsPieces = false;
         $credits = [];
-        $invoices = $wanted === [] ? [] : array_map(fn (Invoice $row): Invoice => $this->book->fresh($row->id), $originals->all());
+        $invoices = $wanted === [] ? [] : array_map(fn (Invoice $row): Invoice => $this->book->fresh($row->id), array_values($originals));
         foreach ($invoices as $index => $original) {
             $change = (string) $original->web_order_change_id;
             $wanted[$change] ??= [];
@@ -115,8 +170,8 @@ final class WebReturnCreditor
             $credit = $this->lifecycle->creditPart(
                 $original,
                 $this->picker($wanted[$change], $later, $keepsPieces, $private),
-                ['web_return_id' => $return->id],
-                'Creditering van factuur '.$original->number.' voor retour '.$return->number,
+                $links,
+                'Creditering van factuur '.$original->number.' voor '.$why,
                 null,
             );
             if ($credit !== null) {
@@ -130,7 +185,7 @@ final class WebReturnCreditor
             }
         }
         if ($rest !== []) {
-            Log::warning('Retour niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['return' => $return->number, 'codes' => array_values(array_unique($rest))]);
+            Log::warning('Niet helemaal gecrediteerd: niet alle stuks staan op een definitieve factuur', ['for' => $why, 'codes' => array_values(array_unique($rest))]);
         }
 
         return $credits;

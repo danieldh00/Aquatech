@@ -8,13 +8,14 @@ use App\Domains\Webshop\Orders\OrderCancellation;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Refunds\PaidBack;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Cancels a new order and frees its stock. A paid order is not cancelled here: that needs a refund (follows with
- * returns and refunds), unless only the deposit of its quote paid it. While a payment can still become paid, cancelling waits: the provider is asked first, and a
+ * Cancels a new order and frees its stock. A paid order is cancelled only once its whole payment went back
+ * (`paid_needs_refund`, or `refund_running` while the refund is on its way), or when only the deposit of its quote paid it. While a payment can still become paid, cancelling waits: the provider is asked first, and a
  * payment that is still running gives 409. The cancelling itself is OrderCancellation (also used by the hourly round).
  */
 final class CancelOrderController
@@ -34,7 +35,14 @@ final class CancelOrderController
             }
         }
         if ($found->pay_status === WebOrder::PAY_PAID && ! $payments->coveredByDeposit($found)) {
-            return new JsonResponse(['message' => __('webshop.paid_needs_refund'), 'code' => 'paid_needs_refund'], 409);
+            $code = match (PaidBack::state($found->id)) {
+                'terugbetaald' => null,
+                'onderweg' => 'refund_running',
+                null => 'paid_needs_refund',
+            };
+            if ($code !== null) {
+                return new JsonResponse(['message' => __('webshop.'.$code), 'code' => $code], 409);
+            }
         }
 
         /** @var User $actor */

@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Orders;
 use App\Domains\Orderpick\OrderSource;
 use App\Domains\Orderpick\PickOrder;
 use App\Domains\Orderpick\PickOrderLine;
+use App\Domains\Webshop\Refunds\PaidBack;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * The webshop orders for the orderpick app (ADR 0055): only what is needed to pick, ship and label, never prices.
  * An order can be picked when it is new and either on account or paid online; a dropshipping order only once the
- * customer's own packing slip is there (ADR 0093).
+ * customer's own packing slip is there (ADR 0093). An order whose whole payment went back, or is on its way back, is never
+ * picked (Melding: TAK-0529).
  */
 final class FulfilmentOrders implements OrderSource
 {
@@ -31,7 +33,7 @@ final class FulfilmentOrders implements OrderSource
             ->limit($limit)
             ->get();
 
-        return array_values(array_map(self::brief(...), $orders->all()));
+        return array_values(array_map(static fn (WebOrder $order): PickOrder => self::brief($order), $orders->all()));
     }
 
     public function withBackorders(int $limit, array $shortIds = []): array
@@ -44,7 +46,7 @@ final class FulfilmentOrders implements OrderSource
             ->limit($limit)
             ->get();
 
-        return array_values(array_map(self::brief(...), $orders->all()));
+        return array_values(array_map(static fn (WebOrder $order): PickOrder => self::brief($order), $orders->all()));
     }
 
     public function untouched(): array
@@ -73,14 +75,14 @@ final class FulfilmentOrders implements OrderSource
             ->orderBy('picking_started_at')->orderBy('number')
             ->get();
 
-        return array_values(array_map(self::brief(...), $orders->all()));
+        return array_values(array_map(static fn (WebOrder $order): PickOrder => self::brief($order), $orders->all()));
     }
 
     public function find(string $id): ?PickOrder
     {
         $order = WebOrder::query()->select(self::COLUMNS)->withExists('slip')->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])->find($id);
 
-        return $order === null ? null : self::brief($order);
+        return $order === null ? null : self::brief($order, self::paidBack($order));
     }
 
     public function lockForShipping(string $id): ?PickOrder
@@ -92,7 +94,7 @@ final class FulfilmentOrders implements OrderSource
         }
         $order->setRelation('lines', WebOrderLine::query()->select(WebOrderLine::COLUMNS)->where('web_order_id', $order->id)->orderBy('position')->get());
 
-        return self::brief($order);
+        return self::brief($order, self::paidBack($order));
     }
 
     public function markShipped(string $id): bool
@@ -131,7 +133,7 @@ final class FulfilmentOrders implements OrderSource
      */
     private static function pickableQuery(Builder $query): Builder
     {
-        return $query->where('status', WebOrder::NEW)->where(function (Builder $query): void {
+        return PaidBack::without($query)->where('status', WebOrder::NEW)->where(function (Builder $query): void {
             $query->where('payment_method', WebOrder::ON_ACCOUNT)->orWhere('pay_status', WebOrder::PAY_PAID);
         })->where(function (Builder $query): void {
             $query->where('dropshipping', false)->orWhereHas('slip');
@@ -150,14 +152,21 @@ final class FulfilmentOrders implements OrderSource
             ->orWhereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_backorder_log')->whereColumn('web_order_backorder_log.web_order_id', 'web_orders.id'));
     }
 
-    private static function brief(WebOrder $order): PickOrder
+    private static function paidBack(WebOrder $order): bool
+    {
+        return $order->pay_status === WebOrder::PAY_PAID && PaidBack::state($order->id) !== null;
+    }
+
+    /** @param  bool  $paidBack  the whole payment went back; the lists left those orders out already */
+    private static function brief(WebOrder $order, bool $paidBack = false): PickOrder
     {
         $lines = [];
         foreach ($order->lines as $line) {
             $lines[] = new PickOrderLine($line->id, $line->position, $line->article_id, $line->code, $line->base_code, $line->name, $line->unit, $line->qty, max(1, $line->stock_per));
         }
         $pickable = $order->status === WebOrder::NEW && ($order->payment_method === WebOrder::ON_ACCOUNT || $order->pay_status === WebOrder::PAY_PAID)
-            && (! $order->dropshipping || $order->getAttribute('slip_exists') === true);
+            && (! $order->dropshipping || $order->getAttribute('slip_exists') === true)
+            && ! $paidBack;
 
         return new PickOrder(
             $order->id, $order->number, $pickable, $order->shipping_method, $order->customer_group,

@@ -57,7 +57,7 @@ final class WebOrderInvoicer
             return $this->book->fresh($existing);
         }
         // Paid online: invoiced at once. On account: invoiced when the order is shipped (the old shop did the same).
-        if ($order === null || ($order->paid_at === null && $order->status !== WebOrder::SHIPPED)) {
+        if ($order === null || $order->status === WebOrder::CANCELLED || ($order->paid_at === null && $order->status !== WebOrder::SHIPPED)) {
             return null;
         }
 
@@ -123,8 +123,8 @@ final class WebOrderInvoicer
     }
 
     /**
-     * Takes back the invoice of a cancelled order that the deposit of its quote paid completely: a final invoice (of zero)
-     * is credited, a draft is removed. The same goes for the unpaid invoice of what was added later. The deposit is then open again for the other orders and invoices of the quote.
+     * Takes back the invoices of a cancelled order that the deposit of its quote paid completely, or whose payment went back
+     * (Melding: TAK-0529): a final invoice is credited for what is not credited yet, a draft is removed. The same goes for the unpaid invoice of what was added later. The deposit is then open again for the other orders and invoices of the quote.
      */
     public function withdrawCovered(string $orderId, ?User $actor): void
     {
@@ -132,7 +132,11 @@ final class WebOrderInvoicer
             $invoice = $this->book->fresh($row->id);
             if ($invoice->isDraft()) {
                 $this->book->delete($invoice);
-            } else {
+
+                continue;
+            }
+            // A credit that was started by hand can be for a part only; then a second one takes the rest.
+            for ($round = 0; $round < 2 && $this->book->fresh($invoice->id)->credited_at === null; $round++) {
                 $this->lifecycle->finalize($this->lifecycle->credit($invoice, $actor), $actor);
             }
         }
