@@ -67,6 +67,24 @@ final class Shipments
     }
 
     /**
+     * When the first shipment of each order left; an order without a shipment is left out.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, CarbonImmutable>
+     */
+    public static function firstShippedAt(array $orderIds): array
+    {
+        $first = [];
+        foreach ($orderIds === [] ? [] : Shipment::query()->whereIn('web_order_id', $orderIds)->orderBy('created_at')->get(['web_order_id', 'created_at']) as $shipment) {
+            if ($shipment->created_at !== null) {
+                $first[$shipment->web_order_id] ??= $shipment->created_at;
+            }
+        }
+
+        return $first;
+    }
+
+    /**
      * Shipments whose shipping mail is due (ADR 0059): not mailed, shipped in the last days, and with their track &
      * trace code, or without one after a while (no DPD label made, or a carrier without codes).
      *

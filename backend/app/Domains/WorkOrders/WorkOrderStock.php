@@ -27,6 +27,9 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class WorkOrderStock
 {
+    /** Source of the bookings of a final nacalculatie, followed by the number of the work order. */
+    public const string SETTLED = 'nacalculatie:';
+
     private const int PER_HUNDREDTH = Quantity::SCALE / 100;
 
     public function __construct(
@@ -83,9 +86,9 @@ final class WorkOrderStock
                 continue;
             }
             try {
-                $this->ledger->book($articleId, -$delta, $delta > 0 ? StockMovement::ISSUE : StockMovement::RETURN, 'nacalculatie:'.$workOrder->number, 'Nacalculatie '.$workOrder->number, $actor, false, $workOrder->id);
+                $this->ledger->book($articleId, -$delta, $delta > 0 ? StockMovement::ISSUE : StockMovement::RETURN, self::SETTLED.$workOrder->number, 'Nacalculatie '.$workOrder->number, $actor, false, $workOrder->id);
                 if ($delta < 0 && in_array($articleId, $corrected, true)) {
-                    $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, 'nacalculatie:'.$workOrder->number, 'Was al met de hand gecorrigeerd ('.$workOrder->number.')', $actor);
+                    $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, self::SETTLED.$workOrder->number, 'Was al met de hand gecorrigeerd ('.$workOrder->number.')', $actor);
                 }
             } catch (StockException $error) {
                 throw WorkOrderRefused::because('stock_refused', trim(($articles[$articleId]['code'] ?? '').': '.$error->getMessage(), ': '));

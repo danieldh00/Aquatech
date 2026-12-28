@@ -76,6 +76,7 @@ One owner per question, across order, work order and nacalculatie:
 
 ## Consequences
 - Stock on hand is higher than what lies on the shelf until the nacalculatie is final; "free" stock is right all the time.
+  A stock count knows this difference (ADR 0180).
   The dashboard lists finished work orders without a final nacalculatie.
 - A work order that booked too much off before (registration or Gereed) would get that back when made final, also when it was
   corrected by hand meanwhile. So making final refuses (409 `costing_returns`) until the administrator chooses per article: back

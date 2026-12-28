@@ -22,10 +22,13 @@ use Illuminate\Support\Str;
  * Stock counts (ADR 0030, as in the old application). A count freezes the list on a reference date with the expected
  * quantity and the price per unit (FIFO average, else the purchase price, else unknown: never guessed). Counters count
  * blind. The difference is counted − the stock at the moment of counting (expected + movements since freezing up to
- * then), so a pick or receipt during counting never gives a false difference. Closing books every difference as a
- * `telling` movement in one transaction and locks the count.
+ * then), so a pick or receipt during counting never gives a false difference. Goods that were off the shelf for a job or an
+ * order but not booked yet (OffShelf) count as present. Closing books every difference as a `telling` movement in one
+ * transaction and locks the count.
  *
- * @phpstan-type Line array{id: string, article_id: string, code: string, name: string, unit: string, ean: string, location: string, expected_qty: int, unit_cost_cents: int|null, cost_source: string, counted_qty: int|null, counted_at: CarbonImmutable|null, counted_by: string, status: string, resolution: string|null, expected_at_count: int|null, moved_since: int|null, difference: int|null, difference_cents: int, value_before_cents: int, value_counted_cents: int, recount_needed: bool}
+ * @phpstan-import-type Goods from OffShelf
+ *
+ * @phpstan-type Line array{id: string, article_id: string, code: string, name: string, unit: string, ean: string, location: string, expected_qty: int, unit_cost_cents: int|null, cost_source: string, counted_qty: int|null, counted_at: CarbonImmutable|null, counted_by: string, status: string, resolution: string|null, expected_at_count: int|null, moved_since: int|null, off_shelf: list<Goods>, off_shelf_qty: int, difference: int|null, difference_cents: int, value_before_cents: int, value_counted_cents: int, recount_needed: bool}
  */
 final class StockCounts
 {
@@ -40,6 +43,7 @@ final class StockCounts
         private readonly StockLedger $ledger,
         private readonly StockDirectory $stock,
         private readonly CostLayers $layers,
+        private readonly OffShelf $offShelf,
     ) {}
 
     /**
@@ -148,6 +152,7 @@ final class StockCounts
                 $moved[$movement['article_id']][] = ['quantity' => $movement['quantity'], 'created_at' => $movement['created_at']];
             }
         }
+        $offShelf = $running ? $this->offShelfNow($count, $rows) : [];
         $lines = [];
         foreach ($rows as $row) {
             $counted = Quantity::fromDatabase($row->counted_qty);
@@ -155,6 +160,7 @@ final class StockCounts
             $expectedAtCount = Quantity::fromDatabase($row->expected_at_count);
             $movedSince = Quantity::fromDatabase($row->moved_since);
             $difference = Quantity::fromDatabase($row->difference);
+            $goods = $running ? ($offShelf[$row->article_id] ?? []) : ($row->off_shelf ?? []);
             if ($running) {
                 $expectedAtCount = $movedSince = $difference = null;
                 if ($counted !== null && $row->counted_at !== null) {
@@ -164,9 +170,11 @@ final class StockCounts
                         array_filter($moved[$row->article_id] ?? [], static fn (array $movement): bool => $movement['created_at']->lessThanOrEqualTo($countedAt)),
                     ));
                     $expectedAtCount = $expected + $movedSince;
-                    $difference = $counted - $expectedAtCount;
+                    $goods = OffShelf::applied($goods, $counted, $expectedAtCount);
+                    $difference = $counted + OffShelf::total($goods) - $expectedAtCount;
                 }
             }
+            $offShelfQty = OffShelf::total($goods);
             $cost = $row->unit_cost_cents;
             $differenceCents = $difference === null || $cost === null ? 0 : Quantity::valueCents($difference, $cost);
             $lines[] = [
@@ -187,15 +195,37 @@ final class StockCounts
                 'resolution' => $row->resolution,
                 'expected_at_count' => $expectedAtCount,
                 'moved_since' => $movedSince,
+                'off_shelf' => $goods,
+                'off_shelf_qty' => $offShelfQty,
                 'difference' => $difference,
                 'difference_cents' => $differenceCents,
                 'value_before_cents' => $cost === null ? 0 : Quantity::valueCents($expected, $cost),
-                'value_counted_cents' => $counted === null || $cost === null ? 0 : Quantity::valueCents($counted, $cost),
+                'value_counted_cents' => $counted === null || $cost === null ? 0 : Quantity::valueCents($counted + $offShelfQty, $cost),
                 'recount_needed' => $running && $difference !== null && $this->exceeds($count, $difference, $differenceCents, (int) $expectedAtCount),
             ];
         }
 
         return $lines;
+    }
+
+    /**
+     * What is off the shelf per article of a running count: at the moment it was counted, or now when it was not.
+     *
+     * @param  Collection<int, StockCountLine>  $rows
+     * @return array<string, list<Goods>>
+     */
+    private function offShelfNow(StockCount $count, Collection $rows): array
+    {
+        $now = CarbonImmutable::now();
+        $moments = $stored = [];
+        foreach ($rows as $row) {
+            $moments[$row->article_id] = $row->counted_at ?? $now;
+            if ($row->counted_at !== null) {
+                $stored[$row->article_id] = $row->off_shelf;
+            }
+        }
+
+        return $this->offShelf->merge($this->offShelf->at($moments, $count->frozen_at), $stored);
     }
 
     /**
@@ -267,6 +297,7 @@ final class StockCounts
                     'user_id' => $actor->id,
                     'user_name' => mb_substr($actor->name, 0, 120),
                 ]);
+                $offShelf = $this->offShelf->at([$line->article_id => $moment], $current->frozen_at)[$line->article_id] ?? [];
                 // A count from an offline device may arrive after a newer one: it is kept as an entry, the newer one applies.
                 StockCountLine::query()->whereKey($line->id)->where(static fn (Builder $query) => $query->whereNull('counted_at')->orWhere('counted_at', '<=', $moment))->update([
                     'counted_qty' => Quantity::forDatabase($quantity),
@@ -274,6 +305,7 @@ final class StockCounts
                     'counted_by' => $actor->id,
                     'counted_by_name' => mb_substr($actor->name, 0, 120),
                     'status' => StockCountLine::COUNTED,
+                    'off_shelf' => json_encode($offShelf, JSON_THROW_ON_ERROR),
                 ]);
 
                 return $line->refresh();
@@ -350,10 +382,12 @@ final class StockCounts
                     $expectedAtCount = $line['expected_at_count'];
                     $movedSince = $line['moved_since'];
                     $difference = $line['difference'];
+                    $goods = $line['off_shelf'];
                     if ($counted === null) {
                         $movedSince = $sinceFreeze[$line['article_id']] ?? 0;
                         $expectedAtCount = $line['expected_qty'] + $movedSince;
-                        [$counted, $resolution, $difference] = $open === 'nul' ? [0, 'nul', -$expectedAtCount] : [$expectedAtCount, 'ongewijzigd', 0];
+                        $goods = $open === 'nul' ? OffShelf::applied($goods, 0, $expectedAtCount) : [];
+                        [$counted, $resolution, $difference] = $open === 'nul' ? [0, 'nul', OffShelf::total($goods) - $expectedAtCount] : [$expectedAtCount, 'ongewijzigd', 0];
                     }
                     $movementId = null;
                     if ($difference !== null && $difference !== 0) {
@@ -369,6 +403,7 @@ final class StockCounts
                         'resolution' => $resolution,
                         'expected_at_count' => $expectedAtCount === null ? null : Quantity::forDatabase($expectedAtCount),
                         'moved_since' => $movedSince === null ? null : Quantity::forDatabase($movedSince),
+                        'off_shelf' => json_encode($goods, JSON_THROW_ON_ERROR),
                         'difference' => $difference === null ? null : Quantity::forDatabase($difference),
                         'movement_id' => $movementId,
                     ]);
