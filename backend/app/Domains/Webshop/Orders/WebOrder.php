@@ -170,6 +170,7 @@ final class WebOrder extends Model
 
     /**
      * Narrows a query on `web_orders` to the orders that are paid in advance and wait for that payment (Melding: TAK-0544).
+     * Only status Nieuw: an order that went via a work order is invoiced there and never gets paid itself.
      *
      * @template TQuery of Builder<WebOrder>|QueryBuilder
      *
@@ -178,7 +179,7 @@ final class WebOrder extends Model
      */
     public static function awaitingPayment(Builder|QueryBuilder $query): Builder|QueryBuilder
     {
-        $query->where('payment_method', self::ONLINE)->where('status', '!=', self::CANCELLED)
+        $query->where('payment_method', self::ONLINE)->where('status', self::NEW)
             ->whereRaw('pay_status is distinct from ?', [self::PAY_PAID]);
 
         return $query;
@@ -187,7 +188,7 @@ final class WebOrder extends Model
     /** For how many local days the order waits for its payment, or null when it waits for none. */
     public function waitingDays(): ?int
     {
-        if ($this->payment_method !== self::ONLINE || $this->status === self::CANCELLED || $this->pay_status === self::PAY_PAID || $this->created_at === null) {
+        if ($this->payment_method !== self::ONLINE || $this->status !== self::NEW || $this->pay_status === self::PAY_PAID || $this->created_at === null) {
             return null;
         }
 

@@ -303,6 +303,9 @@ final class OfficeOrdersTest extends TestCase
         $this->getJson('/api/webshop/orders?from=2027-01-01')->assertOk()->assertJsonPath('total', 1);
         $this->getJson('/api/webshop/orders?from=2026-12-02&to=2026-12-01')->assertUnprocessable()->assertJsonValidationErrors('to');
 
+        // Its work order makes the invoice: this one never gets paid itself.
+        $this->order(fields: ['payment_method' => WebOrder::ONLINE, 'pay_status' => WebOrder::PAY_OPEN, 'status' => WebOrder::WORK_ORDER]);
+
         $this->travelTo('2026-12-04 12:00:00');
         $this->getJson('/api/webshop/orders?payment=waiting')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $first)->assertJsonPath('data.0.waiting_days', 3);
         $table = (new XlsxReader)->read((string) $this->get('/api/webshop/orders.xlsx?payment=waiting&from=2026-12-01')->assertOk()->getContent());
