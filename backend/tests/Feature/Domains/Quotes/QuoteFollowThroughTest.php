@@ -9,6 +9,7 @@ use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
+use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -203,6 +204,32 @@ final class QuoteFollowThroughTest extends TestCase
         $this->putJson('/api/quotes/'.$id.'/follow-up', [])->assertUnprocessable();
         $this->actingAs(User::factory()->withRights('offertes.bewerken')->create());
         $this->putJson('/api/quotes/'.$id.'/follow-up', ['off' => true])->assertNotFound();
+    }
+
+    public function test_the_new_routes_need_a_sign_in_the_right_and_the_own_company(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->create();
+        $routes = [['PUT', '/follow-up', ['off' => true]], ['GET', '/prices', []], ['POST', '/prices', []], ['POST', '/restore', []]];
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/quotes/extend', ['ids' => [$id]])->assertUnauthorized();
+        foreach ($routes as [$method, $path, $body]) {
+            $this->json($method, '/api/quotes/'.$id.$path, $body)->assertUnauthorized();
+        }
+        $this->actingAs(User::factory()->withRights('offertes.inzien')->create());
+        $this->putJson('/api/quotes/'.$id.'/follow-up', ['off' => true])->assertForbidden();
+        $this->postJson('/api/quotes/'.$id.'/prices')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        DB::table('quotes')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id, 'deleted_at' => now()]);
+        $this->postJson('/api/quotes/'.$id.'/restore')->assertNotFound();
+        DB::table('quotes')->where('id', $id)->update(['deleted_at' => null]);
+        $before = DB::table('quotes')->where('id', $id)->value('valid_until');
+        foreach ($routes as [$method, $path, $body]) {
+            $this->json($method, '/api/quotes/'.$id.$path, $body)->assertNotFound();
+        }
+        $this->postJson('/api/quotes/extend', ['ids' => [$id]]);
+        $this->assertSame($before, DB::table('quotes')->where('id', $id)->value('valid_until'));
     }
 
     public function test_a_deleted_quote_can_be_found_and_brought_back(): void

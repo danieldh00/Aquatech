@@ -6,8 +6,8 @@ use App\Domains\Webshop\Orders\OrderPlacer;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * The delivery address, e-mail address and phone number of an order (Melding: TAK-0544). Whoever may not see contact details
- * cannot change them either: those two are then ignored.
+ * The delivery address, e-mail address and phone number of an order (Melding: TAK-0544). The right to change orders
+ * always comes with the contact details, so there is nothing to leave out here.
  *
  * @phpstan-import-type Address from OrderPlacer
  */

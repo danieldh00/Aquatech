@@ -34,7 +34,11 @@ final class ResendConfirmationController
             throw new OrderRefused(409, $reason);
         }
         $quote = $found->quote_id === null || $paid ? null : Quote::query()->whereKey($found->quote_id)->value('number');
-        is_string($quote) ? $confirmations->sendForQuote($found->id, $quote, notice: false) : $confirmations->send($found->id, $paid, notice: false);
+        $queued = is_string($quote) ? $confirmations->sendForQuote($found->id, $quote, notice: false) : $confirmations->send($found->id, $paid, notice: false);
+        if (! $queued) {
+            throw new OrderRefused(503, 'confirmation_failed');
+        }
+
         /** @var User $actor */
         $actor = $request->user();
         $audit->record('webshop.order_confirmation_resent', $actor->id, ['order' => $found->number]);

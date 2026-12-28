@@ -6,6 +6,7 @@ use App\Domains\Klanten\CustomerFinder;
 use App\Domains\Webshop\Orders\OrderChangeTerms;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderRefused;
+use App\Domains\Webshop\Orders\WebOrder;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -22,7 +23,8 @@ final class ReorderController
         $free = [];
         foreach ($found->lines->sortBy('position') as $line) {
             if ($line->code === '') {
-                $free[] = ['name' => $line->name, 'qty' => $line->qty, 'unit_excl_cents' => $line->unit_excl_cents, 'vat_rate' => $line->vat_rate];
+                // With the VAT shifted every line is stored at 0%; the new order starts without the shift, so at the normal rate.
+                $free[] = ['name' => $line->name, 'qty' => $line->qty, 'unit_excl_cents' => $line->unit_excl_cents, 'vat_rate' => $found->vat_shifted ? WebOrder::SHIPPING_VAT_RATE : $line->vat_rate];
 
                 continue;
             }

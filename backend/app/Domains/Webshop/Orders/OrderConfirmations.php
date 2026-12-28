@@ -42,14 +42,19 @@ final class OrderConfirmations
         private readonly ReturnOptions $returns,
     ) {}
 
-    /** @param bool $notice also tell the company about the order; not when the customer only gets the mail once more */
-    public function send(string $orderId, bool $paid, bool $notice = true): void
+    /**
+     * @param  bool  $notice  also tell the company about the order; not when the customer only gets the mail once more
+     * @return bool whether the mail to the customer is on its way
+     */
+    public function send(string $orderId, bool $paid, bool $notice = true): bool
     {
         // A confirmation never blocks an order or a payment: a failure here is logged and the order stands.
         try {
-            $this->queue($orderId, $paid, notice: $notice);
+            return $this->queue($orderId, $paid, notice: $notice);
         } catch (Throwable $exception) {
             Log::error('Webshop confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
+
+            return false;
         }
     }
 
@@ -59,25 +64,27 @@ final class OrderConfirmations
      * the separate order confirmation. `online` = the customer accepted online and the order followed by itself;
      * otherwise an employee converted the quote (TAK-0144).
      */
-    public function sendForQuote(string $orderId, string $quoteNumber, bool $online = true, bool $notice = true): void
+    public function sendForQuote(string $orderId, string $quoteNumber, bool $online = true, bool $notice = true): bool
     {
         try {
-            $this->queue($orderId, false, $quoteNumber, $online, $notice);
+            return $this->queue($orderId, false, $quoteNumber, $online, $notice);
         } catch (Throwable $exception) {
             Log::error('Quote order confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
+
+            return false;
         }
     }
 
-    private function queue(string $orderId, bool $paid, ?string $quoteNumber = null, bool $online = true, bool $notice = true): void
+    private function queue(string $orderId, bool $paid, ?string $quoteNumber = null, bool $online = true, bool $notice = true): bool
     {
         if ($this->mail->source() === 'none') {
             Log::warning('Webshop confirmation not sent: mail is not set up', ['order' => $orderId]);
 
-            return;
+            return false;
         }
         $order = WebOrder::query()->select([...WebOrder::COLUMNS, 'guest_token_sealed'])->whereKey($orderId)->first();
         if ($order === null) {
-            return;
+            return false;
         }
         $lines = WebOrderLine::query()->select(['code', 'name', 'qty', 'vat_rate', 'line_excl_cents', 'line_incl_cents'])
             ->where('web_order_id', $order->id)->orderBy('position')->get();
@@ -130,6 +137,8 @@ final class OrderConfirmations
             }
             Mail::to($replyTo)->queue(new OrderNoticeMail($order->number, $message['subject'], $message['paragraphs']));
         }
+
+        return true;
     }
 
     /**

@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
@@ -165,19 +166,25 @@ final class OfficeOrdersTest extends TestCase
     public function test_only_who_may_change_orders_reaches_the_new_routes(): void
     {
         $id = $this->order();
-        $routes = [['PUT', $id.'/details', $this->details()], ['POST', $id.'/changes/preview', ['changes' => [['op' => 'add', 'code' => 'KOP-25', 'qty' => 1]]]], ['POST', $id.'/confirmation', []]];
+        $orders = '/api/webshop/orders/'.$id;
+        $routes = [
+            ['PUT', $orders.'/details', $this->details()], ['POST', $orders.'/changes/preview', ['changes' => [['op' => 'add', 'code' => 'KOP-25', 'qty' => 1]]]],
+            ['POST', $orders.'/confirmation', []], ['GET', '/api/webshop/order-entry/from-order/'.$id, []],
+        ];
+        $this->app['auth']->forgetGuards();
+        foreach ($routes as [$method, $path, $body]) {
+            $this->json($method, $path, $body)->assertUnauthorized();
+        }
         $this->actingAs(User::factory()->withRights('verkooporders.inzien')->create());
         foreach ($routes as [$method, $path, $body]) {
-            $this->json($method, '/api/webshop/orders/'.$path, $body)->assertForbidden();
+            $this->json($method, $path, $body)->assertForbidden();
         }
-        $this->getJson('/api/webshop/order-entry/from-order/'.$id)->assertOk()->assertJsonMissingPath('customer.email');
         // An order of another company does not exist here.
         $this->admin();
         DB::table('web_orders')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         foreach ($routes as [$method, $path, $body]) {
-            $this->json($method, '/api/webshop/orders/'.$path, $body)->assertNotFound();
+            $this->json($method, $path, $body)->assertNotFound();
         }
-        $this->getJson('/api/webshop/order-entry/from-order/'.$id)->assertNotFound();
     }
 
     public function test_a_change_shows_its_prices_and_total_without_saving(): void
@@ -255,6 +262,15 @@ final class OfficeOrdersTest extends TestCase
         Mail::assertQueued(OrderConfirmationMail::class, 1);
     }
 
+    public function test_a_confirmation_that_could_not_be_sent_is_not_reported_as_sent(): void
+    {
+        $this->mailOn();
+        $id = $this->order();
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('no queue'));
+        $this->postJson('/api/webshop/orders/'.$id.'/confirmation')->assertServiceUnavailable()->assertJsonPath('code', 'confirmation_failed');
+        $this->assertSame(0, DB::table('audit_log')->where('event', 'webshop.order_confirmation_resent')->count());
+    }
+
     public function test_an_earlier_order_fills_in_a_new_one_at_todays_prices(): void
     {
         $id = $this->order(['lines' => [
@@ -267,6 +283,10 @@ final class OfficeOrdersTest extends TestCase
             ->assertJsonPath('customer.name', 'Jan Tuin')->assertJsonPath('shipping_method', 'dpd')->assertJsonPath('address.street', 'Dorpsstraat')
             ->assertJsonPath('lines', [['code' => 'KOP-25', 'name' => 'Artikel KOP-25', 'qty' => 5], ['name' => 'Zaagwerk', 'qty' => 1, 'unit_excl_cents' => 1500, 'vat_rate' => 21]])
             ->assertJsonPath('gone', [['code' => 'PIJP-32', 'name' => 'Artikel PIJP-32', 'qty' => 5]]);
+        // An order with the VAT shifted stores 0% on every line; the new order starts at the normal rate.
+        DB::table('web_orders')->where('id', $id)->update(['vat_shifted' => true]);
+        DB::table('web_order_lines')->where('web_order_id', $id)->update(['vat_rate' => 0]);
+        $this->getJson('/api/webshop/order-entry/from-order/'.$id)->assertOk()->assertJsonPath('lines.1.vat_rate', 21);
         DB::table('customers')->update(['archived_at' => now()]);
         $this->getJson('/api/webshop/order-entry/from-order/'.$id)->assertOk()->assertJsonPath('customer', null);
         $this->getJson('/api/webshop/order-entry/from-order/'.Str::uuid())->assertNotFound();

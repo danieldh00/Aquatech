@@ -103,7 +103,7 @@ Route::middleware(['auth:sanctum', 'throttle:240,1', 'right:verkooporders'])->pr
     Route::get('/order-entry/articles', [OrderEntryLookupController::class, 'articles'])->name('webshop.order-entry.articles');
     Route::post('/order-entry/price', PriceManualOrderController::class)->name('webshop.order-entry.price');
     Route::post('/orders/{order}/changes/preview', PreviewOrderChangeController::class)->whereUuid('order')->name('webshop.orders.changes-preview');
-    Route::get('/order-entry/from-order/{order}', ReorderController::class)->whereUuid('order')->name('webshop.order-entry.from-order');
+    Route::get('/order-entry/from-order/{order}', ReorderController::class)->whereUuid('order')->middleware('right:verkooporders.bewerken')->name('webshop.order-entry.from-order');
     Route::post('/manual-orders', StoreManualOrderController::class)->name('webshop.manual-orders.store');
     Route::get('/order-drafts', [OrderDraftsController::class, 'index'])->name('webshop.order-drafts.index');
     Route::post('/order-drafts', [OrderDraftsController::class, 'store'])->name('webshop.order-drafts.store');

@@ -61,6 +61,7 @@ return [
     'confirmation_cancelled' => 'Deze bestelling is geannuleerd. Er is geen bevestiging meer om te versturen.',
     'confirmation_unpaid' => 'Deze webshopbestelling is nog niet betaald. De klant krijgt de bevestiging zodra de betaling binnen is.',
     'confirmation_no_email' => 'Deze bestelling heeft geen e-mailadres. Vul het eerst in bij Gegevens wijzigen.',
+    'confirmation_failed' => 'De bevestiging kon niet worden verstuurd. Probeer het later opnieuw.',
     'confirmation_no_mail' => 'E-mail is nog niet ingesteld. Stel eerst de mailverbinding in bij Beheer.',
     'not_cancellable' => 'Deze bestelling kan niet meer worden geannuleerd.',
     'payment_provider_error' => 'De betaalpagina kon niet worden geopend. Probeer het later opnieuw.',
