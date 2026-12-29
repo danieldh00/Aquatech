@@ -16,7 +16,7 @@ final class SettingsRegistry
      * read the links with which a new administrator sets a password (ADR 0168), and whoever controls the sign-in with
      * Microsoft decides who gets in (ADR 0182).
      */
-    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil'];
+    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa'];
 
     /** A day as yyyy-mm-dd. */
     private const string DAY = '/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/';
@@ -96,6 +96,8 @@ final class SettingsRegistry
             'microsoftLoginClientId' => SettingDefinition::text(36, MailPatterns::GUID),
             'microsoftLoginSecret' => SettingDefinition::secret(8, 300),
             'microsoftLoginSecretUntil' => SettingDefinition::text(10, self::DAY),
+            // The second step is left to Microsoft, also when it reports none (ADR 0183). Only right when that tenant requires MFA.
+            'microsoftLoginTrustMfa' => SettingDefinition::bool(false),
             // Outcome of the automatic take-over at the first start (`mail:import-oud --auto`): moment and what was found.
             'mailImport' => SettingDefinition::internal(),
             // Outcome of the automatic take-over of the old webshop orders (`webshop:import-oud --auto`): moment and counts.

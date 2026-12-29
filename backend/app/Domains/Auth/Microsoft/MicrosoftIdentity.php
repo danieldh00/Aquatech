@@ -12,7 +12,13 @@ final readonly class MicrosoftIdentity
         public string $tenantId,
         public string $objectId,
         public string $account,
-        /** Microsoft says a second step was done (claim `amr` holds `mfa`). */
-        public bool $secondStep,
+        /** @var list<string> How the person signed in, as Microsoft reports it (claim `amr`); empty when it reports nothing. */
+        public array $methods,
     ) {}
+
+    /** Microsoft says a second step was done. */
+    public function secondStep(): bool
+    {
+        return in_array('mfa', $this->methods, true);
+    }
 }

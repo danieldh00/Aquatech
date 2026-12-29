@@ -14,6 +14,16 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
  */
 const sections: SettingsSection[] = [
   {
+    title: 'Tweede stap',
+    fields: [
+      {
+        key: 'microsoftLoginTrustMfa',
+        label: 'Tweede stap overlaten aan Microsoft',
+        hint: 'Wie met Microsoft inlogt, hoeft hier nooit een code in te vullen, ook niet als Microsoft geen tweede stap meldt. Zet dit alleen aan als Microsoft voor al je accounts een tweede stap (MFA) verplicht. Anders is een Microsoft-wachtwoord genoeg om hier binnen te komen.',
+      },
+    ],
+  },
+  {
     title: 'Handmatig (eigen app-registratie)',
     fields: [
       { key: 'microsoftLoginTenantId', label: 'Tenant-id', hint: 'Directory (tenant) ID van Microsoft Entra. Alleen accounts van deze organisatie kunnen inloggen.' },
@@ -94,15 +104,15 @@ onMounted(load)
           rechten. Wie niet gekoppeld is, logt in zoals altijd.
         </p>
         <p>
-          Vraagt Microsoft om een tweede stap, dan slaat de app de eigen code over. Doet Microsoft dat niet, dan vraagt de app
-          de code alsnog. Wachtwoord met code blijft altijd werken als Microsoft niet bereikbaar is.
+          Meldt Microsoft dat er een tweede stap was, dan slaat de app de eigen code over. Meldt Microsoft dat niet, dan vraagt
+          de app de code alsnog, tenzij je de tweede stap hierboven aan Microsoft overlaat. Wachtwoord met code blijft altijd werken als Microsoft niet bereikbaar is.
         </p>
         <template v-if="status">
           <p>Omleidings-URI (type Web) voor een eigen app-registratie:</p>
           <p><code>{{ status.redirect_uri }}</code></p>
           <p class="muted">
             Voeg bij Tokenconfiguratie voor het id-token de optionele claims <code>amr</code> en <code>acct</code> toe. Zonder
-            <code>amr</code> weet de app niet dat Microsoft om een tweede stap vroeg en blijft de eigen code nodig.
+            <code>amr</code> weet de app niet dat er een tweede stap was.
           </p>
         </template>
       </div>

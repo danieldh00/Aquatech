@@ -72,7 +72,7 @@ final class MicrosoftSignInController
             }
             $user = $this->links->find($identity);
 
-            return $this->signIn($request, $pending, $identity, $user);
+            return $this->signIn($request, $pending, $login, $identity, $user);
         } catch (MicrosoftSignInError $error) {
             $this->audit->record('auth.microsoft_refused', $user?->id, ['reason' => $error->reason]);
 
@@ -93,7 +93,7 @@ final class MicrosoftSignInController
     }
 
     /** @throws MicrosoftSignInError */
-    private function signIn(Request $request, PendingSignIn $pending, MicrosoftIdentity $identity, ?User $user): JsonResponse
+    private function signIn(Request $request, PendingSignIn $pending, MicrosoftLogin $login, MicrosoftIdentity $identity, ?User $user): JsonResponse
     {
         // As the sign-in with a password: only for a browser that is not signed in, so nothing of another session carries over.
         if ($request->user() !== null) {
@@ -111,17 +111,20 @@ final class MicrosoftSignInController
         }
         $remember = $pending->remember && ! RequireConfirmedTwoFactor::isMissingFor($user);
 
-        // Microsoft stands in for the second step only when it says there was one. Otherwise the own code follows, through the
-        // challenge of Fortify, exactly as after a password.
-        if (! $identity->secondStep && $user->two_factor_confirmed_at !== null) {
+        // Microsoft stands in for the second step when it says there was one, or when an administrator left that step to
+        // Microsoft (ADR 0183). Otherwise the own code follows, through the challenge of Fortify, exactly as after a password.
+        $seen = ['second_step' => $identity->secondStep(), 'left_to_microsoft' => $login->trustsMfa, 'methods' => mb_substr(implode(',', $identity->methods), 0, 200)];
+        if (! $identity->secondStep() && ! $login->trustsMfa && $user->two_factor_confirmed_at !== null) {
             $request->session()->put(['login.id' => $user->id, 'login.remember' => $remember]);
+
+            $this->audit->record('auth.microsoft_code_asked', $user->id, $seen);
 
             return new JsonResponse(['status' => 'code', 'back' => $pending->back]);
         }
 
         Auth::guard('web')->login($user, $remember);
         $request->session()->regenerate();
-        $this->audit->record('auth.microsoft_passed', $user->id, ['second_step' => $identity->secondStep]);
+        $this->audit->record('auth.microsoft_passed', $user->id, $seen);
 
         return new JsonResponse(['status' => 'signed_in', 'back' => $pending->back]);
     }
