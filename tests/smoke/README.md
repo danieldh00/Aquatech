@@ -1,7 +1,7 @@
 # Smoke tests after a rollout
 
 Playwright tests against the live environment, read-only. `release.yml` starts the workflow
-`.github/workflows/rooktests.yml` after every release (not after a run without a new version, Melding: TAK-0336). It waits until the server runs the new version (`wait-for-version.js`, up to 30 min, a newer
+`.github/workflows/rooktests.yml` after every release (not after a run without a new version, Melding: TAK-0336). It waits until the server runs the new version (`wait-for-version.js`, up to 52 min in rounds of 13 on the cheap runner `ubuntu-slim`, a newer
 live version counts too; the server rolls out within ~15 min) and then runs `rooktests.spec.js`. On a failure the run
 fails and a GitHub issue is opened (label `rooktest`), or a comment is added to the open issue.
 

@@ -2,7 +2,8 @@
 # ops-scripts (`bash -n`), de bash-tests van de servertaken, de tests van de hostscripts (deploy/apps01/tests) en van de
 # release-tooling (scripts/release) en een actionlint-controle van de workflows zelf. De aansluiting van de migratienummers en
 # backend/database/laatste-migratie.txt zit in de PHP-tests (app-ci.yml, MigrationNumberingTest).
-# De samenvattende job `guards` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+# Everything is one job with the required name `guards`: GitHub bills every job as at least one whole minute, and these checks
+# take seconds. A failed check does not stop the ones after it. Acties staan vast op commit-SHA.
 name: Guards
 
 on:
@@ -21,22 +22,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
-  # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
-  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
-  wijzigingen:
+  guards:
+    name: guards
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 5
-    outputs:
-      claude: ${{ steps.delen.outputs.claude }}
-      ops: ${{ steps.delen.outputs.ops }}
-      deploy: ${{ steps.delen.outputs.deploy }}
-      release: ${{ steps.delen.outputs.release }}
-      workflows: ${{ steps.delen.outputs.workflows }}
+    timeout-minutes: 20
     steps:
+      # Which parts does the PR touch (.github/scripts/eigen-wijzigingen.sh: the files of the PR, on a later push only what is new
+      # since the previous tested head)? Only .md = nothing. On a push or after a failed comparison everything runs.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -70,113 +64,52 @@ jobs:
           deel deploy deploy/apps01/tests '^(deploy/|ops/servertaken/)'
           deel workflows .github/workflows '^\.github/(workflows|scripts)/'
           deel release scripts/release '^(scripts/release/|changes/|VERSION$|CHANGELOG\.md$|backend/resources/releases/|backend/app/Domains/Team/Rights\.php$)'
-
-  hooks:
-    needs: wijzigingen
-    if: needs.wijzigingen.outputs.claude == 'true'
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
+          rm -rf basis # the checks below only see the repository itself
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.delen.outputs.claude == 'true' || steps.delen.outputs.deploy == 'true' || steps.delen.outputs.release == 'true'
         with:
           node-version: '24'
       - name: Hook-scripts zijn geldige bash
+        if: ${{ !cancelled() && steps.delen.outputs.claude == 'true' }}
         run: |
           shopt -s nullglob globstar
           for script in .claude/hooks/**/*.sh; do echo "bash -n $script"; bash -n "$script"; done
       - name: Hook-tests
+        if: ${{ !cancelled() && steps.delen.outputs.claude == 'true' }}
         run: node --test ".claude/hooks/**/*.test.mjs"
-
-  ops:
-    needs: wijzigingen
-    if: needs.wijzigingen.outputs.ops == 'true'
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Ops-scripts zijn geldige bash
+      # Workflow-only PRs skip the heavy jobs (tests, e2e, image build); this cheap lint is their check instead.
+      # actionlint without shellcheck/pyflakes: syntax, expressions, job and action references.
+      - name: actionlint
+        if: ${{ !cancelled() && steps.delen.outputs.workflows == 'true' }}
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo mirror.gcr.io/rhysd/actionlint:1.7.7
+          -shellcheck= -pyflakes= -color
+      # The release tooling: version, CHANGELOG.md and the news in the app from changes/ fragments.
+      - name: Tests van de release-tooling
+        if: ${{ !cancelled() && steps.delen.outputs.release == 'true' }}
         run: |
-          shopt -s nullglob globstar
-          for script in ops/**/*.sh; do echo "bash -n $script"; bash -n "$script"; done
-      - name: Tests van de servertaken
+          node --test scripts/release/*.test.js
+      - name: Fragmenten en releasebestanden kloppen
+        if: ${{ !cancelled() && steps.delen.outputs.release == 'true' }}
         run: |
-          shopt -s nullglob
-          tests=(ops/servertaken/tests/*.test.sh)
-          if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in ops/servertaken/tests/."; exit 0; fi
-          for test in "${tests[@]}"; do echo "== $test"; bash "$test"; done
-
-  # Tests of the host scripts in deploy/apps01 (moved out of hub/, Melding: TAK-0201) and of the fixed server command.
-  deploy:
-    needs: wijzigingen
-    if: needs.wijzigingen.outputs.deploy == 'true'
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
+          node scripts/release/release-notes.js --check
+      # The host scripts in deploy/apps01 (moved out of hub/, Melding: TAK-0201) and the fixed server command.
       - name: Tests van de hostscripts
+        if: ${{ !cancelled() && steps.delen.outputs.deploy == 'true' }}
         run: |
           shopt -s nullglob
           tests=(deploy/apps01/tests/*.test.js)
           if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in deploy/apps01/tests/."; exit 0; fi
           node --test "${tests[@]}"
-
-  # Tests of the release tooling (version, CHANGELOG.md and the news in the app from changes/ fragments).
-  release:
-    needs: wijzigingen
-    if: needs.wijzigingen.outputs.release == 'true'
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-      - name: Tests van de release-tooling
+      - name: Ops-scripts zijn geldige bash
+        if: ${{ !cancelled() && steps.delen.outputs.ops == 'true' }}
         run: |
-          node --test scripts/release/*.test.js
-      - name: Fragmenten en releasebestanden kloppen
+          shopt -s nullglob globstar
+          for script in ops/**/*.sh; do echo "bash -n $script"; bash -n "$script"; done
+      - name: Tests van de servertaken
+        if: ${{ !cancelled() && steps.delen.outputs.ops == 'true' }}
         run: |
-          node scripts/release/release-notes.js --check
-
-  # Workflow-only PRs skip the heavy jobs (tests, e2e, image build, Semgrep); this cheap lint is their check instead.
-  # actionlint without shellcheck/pyflakes: syntax, expressions, job and action references.
-  workflows:
-    needs: wijzigingen
-    if: needs.wijzigingen.outputs.workflows == 'true'
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: actionlint
-        run: >-
-          docker run --rm -v "$PWD:/repo" -w /repo mirror.gcr.io/rhysd/actionlint:1.7.7
-          -shellcheck= -pyflakes= -color
-
-  # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  guards:
-    name: guards
-    if: always()
-    needs: [wijzigingen, hooks, ops, deploy, release, workflows]
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 5
-    steps:
-      - name: Uitkomst van alle jobs
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null
+          shopt -s nullglob
+          tests=(ops/servertaken/tests/*.test.sh)
+          if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in ops/servertaken/tests/."; exit 0; fi
+          for test in "${tests[@]}"; do echo "== $test"; bash "$test"; done

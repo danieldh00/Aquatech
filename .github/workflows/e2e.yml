@@ -1,6 +1,6 @@
 # New stack: Playwright tegen de productiebuild van de SPA: e2e, uitlijning op 1440 en 375 px (DOM/CSS) en axe.
 # De API wordt in de tests nagebootst, dus geen backend of database nodig. Op een PR krijgen alleen de geraakte
-# schermen de layout- en axe-controle; op master, 's nachts en met de hand draait alles. Geen meting van laadsnelheid.
+# schermen de layout- en axe-controle; 's nachts en met de hand draait alles. Geen meting van laadsnelheid.
 # De samenvattende job `e2e` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
 name: E2E
 
@@ -28,9 +28,10 @@ env:
 jobs:
   # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
-  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
+  # A push to master or develop skips what the pull request already ran on exactly the same content (al-getest.sh). On a
+  # schedule, by hand or after a failed comparison everything in the repo runs.
   wijzigingen:
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-slim"') }}
     timeout-minutes: 5
     outputs:
       frontend: ${{ steps.delen.outputs.frontend }}
@@ -58,15 +59,17 @@ jobs:
           else
             files=ALLES
           fi
-          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen een workflow draait de zware jobs niet: zie de job `workflows` in guards.yml; een wijziging aan .github/scripts/ wel, want dat script bepaalt de scope).
+          # deel <naam> <pad dat moet bestaan> <patroon> <job>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen een workflow draait de zware jobs niet: zie de job `workflows` in guards.yml; een wijziging aan .github/scripts/ wel, want dat script bepaalt de scope).
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
               if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/scripts/" <<<"$files"; then waarde=true; fi
             fi
+            # A push does not repeat a job whose result is already known from the pull request (al-getest.sh).
+            if [ "$waarde" = true ] && [ "$EVENT" = push ] && bash .github/scripts/al-getest.sh "$4" "$3"; then waarde=false; fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
-          deel frontend frontend '^frontend/'
+          deel frontend frontend '^frontend/' playwright
 
   playwright:
     needs: wijzigingen
@@ -110,7 +113,7 @@ jobs:
     name: e2e
     if: always()
     needs: [wijzigingen, playwright]
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-slim"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs

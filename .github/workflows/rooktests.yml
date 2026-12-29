@@ -27,10 +27,38 @@ env:
   SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL || 'https://aquatech.den-hollander.com' }}
 
 jobs:
+  # Waiting on the cheapest runner (ADR 0182). A job there lasts 15 minutes at most, so the wait is cut into rounds that run one
+  # after the other; once the version is live, the rounds that are left end at once. Only the last round may fail.
+  wachten:
+    if: ${{ inputs.wait_for_version }}
+    runs-on: ubuntu-slim # holds a secret: always GitHub-hosted (ADR 0159)
+    environment: rooktest
+    timeout-minutes: 15
+    continue-on-error: ${{ matrix.ronde < 4 }}
+    strategy:
+      max-parallel: 1
+      matrix:
+        ronde: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: master
+          sparse-checkout: tests/smoke
+          persist-credentials: false
+      - name: Wachten op de uitrol
+        working-directory: tests/smoke
+        env:
+          WAIT_TIMEOUT_MINUTES: "13" # 4 rounds = 52 minutes: image build (~10) + update timer (15) + roll-out
+          # Bearer token of the secured health API (/health, Melding: TAK-0314); without it the wait is skipped.
+          HEALTH_API_TOKEN: ${{ secrets.HEALTH_API_TOKEN }}
+        run: EXPECTED_VERSION=$(tr -d '[:space:]' <../../VERSION) node wait-for-version.js
+
   rooktests:
+    needs: wachten
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest # holds secrets: never on the self-hosted VM (ADR 0159)
     environment: rooktest
-    timeout-minutes: 70
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: tests/smoke
@@ -49,13 +77,12 @@ jobs:
           version=$(tr -d '[:space:]' <../../VERSION)
           echo "EXPECTED_VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Wachten op de uitrol
-        if: ${{ inputs.wait_for_version }}
-        env:
-          WAIT_TIMEOUT_MINUTES: "50" # image rebuild after the bump (~10 min) + update timer (15 min) + roll-out
-          # Bearer token of the secured health API (/health, Melding: TAK-0314); without it the wait is skipped.
-          HEALTH_API_TOKEN: ${{ secrets.HEALTH_API_TOKEN }}
-        run: node wait-for-version.js
+      # Red here, so the step at the end reports it.
+      - name: Draait de nieuwe versie?
+        if: ${{ needs.wachten.result == 'failure' }}
+        run: |
+          echo "::error::Live draait versie $EXPECTED_VERSION nog niet; zie de job wachten."
+          exit 1
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
