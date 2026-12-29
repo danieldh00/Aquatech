@@ -7,6 +7,6 @@ ADR: 0182
 - The second step is skipped only when Microsoft says there was one (`amr` holds `mfa`, an optional claim of the app registration). Otherwise the own code follows, through the normal challenge.
 - Refused: another tenant, a guest, an account that is not linked, a disabled user, a customer.
 - Microsoft returns to the page `/app/microsoft`, which calls the API itself: the session cookie is SameSite=Strict and does not travel along with a redirect from another site. The page removes the code from the address first.
-- An administrator who resets someone's two-step verification also removes the link, as that person must prove who they are again.
+- Turning off the own two-step verification removes the link too. An administrator who resets someone's also removes it, as that person must prove who they are again.
 - Linking and unlinking are in the audit log and mail the owner of the account.
 - Browser test without Microsoft: a local HTTPS server that plays login.microsoftonline.com (hosts file plus `curl.cainfo`); no code in the app for it.

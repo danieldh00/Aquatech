@@ -176,6 +176,14 @@ final class MicrosoftSignInTest extends TestCase
         $this->assertAuthenticatedAs($other);
     }
 
+    public function test_turning_off_the_own_two_step_verification_removes_the_link(): void
+    {
+        $user = $this->linkedUser();
+        $this->actingAs($user)->postJson('/api/account/two-factor/disable', ['password' => 'password', 'code' => $this->otp()])->assertOk();
+        $this->assertNull($user->refresh()->microsoft_object_id);
+        $this->assertDatabaseHas('audit_log', ['event' => 'account.microsoft_unlinked', 'user_id' => $user->id]);
+    }
+
     public function test_a_wrong_state_a_late_return_and_a_broken_off_sign_in_are_refused_without_asking_microsoft(): void
     {
         Http::fake();
