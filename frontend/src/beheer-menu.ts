@@ -96,6 +96,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     items: [
       { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen.volledig', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
       { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'instellingen.inzien', edit: 'beheer', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
+      { label: 'Microsoft (inloggen)', to: { name: 'microsoft-login' }, right: 'instellingen.inzien', edit: 'beheer', words: 'inloggen login sso single sign-on microsoft 365 entra azure ad mfa tweestapsverificatie tenant app registratie clientgeheim automatisch inrichten' },
       { label: 'AI-sleutel', to: { name: 'ai-key' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ai anthropic claude api sleutel key model limiet plan herkennen omschrijvingen past bij testen' },
       tabbed('Betalen (Mollie)', [
         { label: 'Betalen', to: { name: 'webshop-payment' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'webshop mollie betaling gastbestelling' },

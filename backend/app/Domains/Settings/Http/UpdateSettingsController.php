@@ -20,8 +20,10 @@ final class UpdateSettingsController
         $actor = $request->user();
         $values = $request->values();
         // The end date belongs to the old secret: a new one without its own date has none.
-        if (array_key_exists('mailGraphSecret', $values) && ! array_key_exists('mailGraphSecretUntil', $values)) {
-            $values['mailGraphSecretUntil'] = '';
+        foreach (['mailGraphSecret', 'microsoftLoginSecret'] as $secret) {
+            if (array_key_exists($secret, $values) && ! array_key_exists($secret.'Until', $values)) {
+                $values[$secret.'Until'] = '';
+            }
         }
 
         DB::transaction(function () use ($values, $settings): void {

@@ -3,6 +3,7 @@
 namespace App\Domains\Klanten\PersonData;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Auth\Microsoft\AccountLink;
 use App\Domains\Auth\PasswordTokens;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
@@ -117,7 +118,7 @@ final class CustomerRecordSource implements PersonDataSource
                 'two_factor_secret' => null,
                 'two_factor_recovery_codes' => null,
                 'two_factor_confirmed_at' => null,
-            ])->save();
+            ] + AccountLink::NONE)->save();
             $counts['accounts'] = 1;
             $counts['sessions'] = $this->access->revoke($account);
             PasswordTokens::forget($oldEmail);

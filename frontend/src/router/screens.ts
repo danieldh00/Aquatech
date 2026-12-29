@@ -32,6 +32,7 @@ function warmWith<Module>(load: () => Promise<Module>, pick: (module: Module) =>
 export const screens = {
   home: { load: () => import('../views/HomeView.vue'), warm: warmWith(() => import('@/api/status'), (module) => module.statusPreload) },
   login: { load: () => import('../views/LoginView.vue') },
+  microsoftReturn: { load: () => import('../views/MicrosoftTerugView.vue') },
   firstStart: { load: () => import('../views/EersteStartView.vue') },
   security: { load: () => import('../views/ProfielView.vue') },
   customers: { load: () => import('../views/klanten/KlantenView.vue'), warm: warmWith(() => import('@/api/klanten'), (module) => module.customersPreload) },

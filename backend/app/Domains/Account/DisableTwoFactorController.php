@@ -2,6 +2,7 @@
 
 namespace App\Domains\Account;
 
+use App\Domains\Auth\Microsoft\AccountLink;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
@@ -16,7 +17,7 @@ use Throwable;
  */
 final class DisableTwoFactorController
 {
-    public function __invoke(TwoFactorProofRequest $request, AuthenticatorCode $authenticator, DisableTwoFactorAuthentication $disable): JsonResponse
+    public function __invoke(TwoFactorProofRequest $request, AuthenticatorCode $authenticator, DisableTwoFactorAuthentication $disable, AccountLink $links): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -29,6 +30,8 @@ final class DisableTwoFactorController
         }
 
         $disable($user);
+        // The Microsoft link stands on the two-step verification; its card in Mijn profiel goes away with it.
+        $links->remove($user);
 
         return new JsonResponse(['disabled' => true]);
     }

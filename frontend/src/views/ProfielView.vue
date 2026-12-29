@@ -4,6 +4,7 @@ import { useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { ApiError, PASSWORD_CHANGE_REQUIRED } from '@/api/errors'
 import { fetchProfile, saveProfile, type Profile } from '@/api/profile'
+import MicrosoftAccount from '@/components/security/MicrosoftAccount.vue'
 import OtherSessions from '@/components/security/OtherSessions.vue'
 import PasswordChange from '@/components/security/PasswordChange.vue'
 import TwoFactorSetup from '@/components/security/TwoFactorSetup.vue'
@@ -339,6 +340,7 @@ async function onSecurityChanged(): Promise<void> {
           @changed="onSecurityChanged"
         />
       </div>
+      <MicrosoftAccount v-if="!loading && twoFactorEnabled && !passwordRequired" />
       <div
         v-if="twoFactorEnabled && !passwordRequired"
         class="cell wide"

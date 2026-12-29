@@ -197,20 +197,36 @@ const graphPollSchema = z.object({
 })
 export type GraphPoll = z.infer<typeof graphPollSchema>
 
+/** The two links with Microsoft that can be set up automatically, by their address in the API. */
+export type MicrosoftSetupPath = '/api/admin/mail/graph-setup' | '/api/admin/microsoft-login/setup'
+
 /**
- * Starts the automatic Microsoft 365 mail setup: Microsoft gives a code and a link; the administrator signs in there.
- * `from` is the sender mailbox to store together with the new app (empty keeps the current one).
+ * Starts the automatic setup of a link with Microsoft: Microsoft gives a code and a link; the administrator signs in there.
+ * `from` (mail only) is the sender mailbox to store together with the new app (empty keeps the current one).
  */
-export function startGraphSetup(from: string, client: ApiClient = api): Promise<GraphLogin> {
-  return client.request('/api/admin/mail/graph-setup', { method: 'POST', body: from === '' ? {} : { from }, schema: graphLoginSchema })
+export function startGraphSetup(path: MicrosoftSetupPath, from: string, client: ApiClient = api): Promise<GraphLogin> {
+  return client.request(path, { method: 'POST', body: from === '' ? {} : { from }, schema: graphLoginSchema })
 }
 
 /** Asks once whether the sign-in is done; `done` means app, permission and secret are created and stored. */
-export function pollGraphSetup(id: string, client: ApiClient = api): Promise<GraphPoll> {
-  return client.request(`/api/admin/mail/graph-setup/${encodeURIComponent(id)}/poll`, { method: 'POST', schema: graphPollSchema })
+export function pollGraphSetup(path: MicrosoftSetupPath, id: string, client: ApiClient = api): Promise<GraphPoll> {
+  return client.request(`${path}/${encodeURIComponent(id)}/poll`, { method: 'POST', schema: graphPollSchema })
 }
 
 /** Breaks off a sign-in session. */
-export async function cancelGraphSetup(id: string, client: ApiClient = api): Promise<void> {
-  await client.request(`/api/admin/mail/graph-setup/${encodeURIComponent(id)}`, { method: 'DELETE', schema: z.object({ ok: z.boolean() }) })
+export async function cancelGraphSetup(path: MicrosoftSetupPath, id: string, client: ApiClient = api): Promise<void> {
+  await client.request(`${path}/${encodeURIComponent(id)}`, { method: 'DELETE', schema: z.object({ ok: z.boolean() }) })
+}
+
+const microsoftLoginSchema = z.object({
+  configured: z.boolean(),
+  /** The address Microsoft returns to; it has to be registered with the app registration. */
+  redirect_uri: z.string(),
+  /** The day the client secret ends (yyyy-mm-dd); null = unknown. */
+  secret_until: z.nullable(z.string()),
+})
+export type MicrosoftLoginStatus = z.infer<typeof microsoftLoginSchema>
+
+export function fetchMicrosoftLogin(client: ApiClient = api): Promise<MicrosoftLoginStatus> {
+  return client.request('/api/admin/microsoft-login', { schema: microsoftLoginSchema })
 }

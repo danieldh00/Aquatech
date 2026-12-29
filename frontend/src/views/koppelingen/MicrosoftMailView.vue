@@ -1,17 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
-import { ApiError } from '@/api/errors'
-import {
-  cancelGraphSetup,
-  fetchMailStatus,
-  pollGraphSetup,
-  sendTestMail,
-  startGraphSetup,
-  type GraphLogin,
-  type MailSource,
-  type MailStatus,
-} from '@/api/settings'
+import { fetchMailStatus, sendTestMail, type MailSource, type MailStatus } from '@/api/settings'
+import MicrosoftSetup from '@/components/settings/MicrosoftSetup.vue'
 import SettingsForm, { type SettingsSection } from '@/components/settings/SettingsForm.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -49,19 +40,6 @@ const testing = useSubmit()
 const formKey = ref(0)
 
 const sender = ref('')
-const login = ref<GraphLogin | null>(null)
-const busy = ref(false)
-const setupError = ref<string | null>(null)
-const setupState = ref<string | null>(null)
-const setupDone = ref<string | null>(null)
-/** Set when the screen closes: the polling loop then stops (the server session expires by itself). */
-let closed = false
-
-/** Whether the screen was closed (a function, so the check is read again after every wait). */
-function isClosed(): boolean {
-  return closed
-}
-
 const mailSourceText: Record<MailSource, string> = {
   settings: 'De mail gaat via de gegevens van deze koppeling.',
   environment: 'De mail gaat via de instelling op de server (hier is niet alles ingevuld).',
@@ -96,50 +74,10 @@ async function loadMailStatus(): Promise<void> {
   }
 }
 
-function wait(seconds: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, seconds * 1000)
-  })
-}
-
-/** Starts the sign-in and then asks every few seconds whether it is done, until done, refused or expired. */
-async function setUp(): Promise<void> {
-  setupError.value = null
-  setupState.value = null
-  setupDone.value = null
-  busy.value = true
-  let sessionId = ''
-  try {
-    const started = await startGraphSetup(sender.value.trim())
-    sessionId = started.id
-    login.value = started
-    setupState.value = 'Wachten op je inlog bij Microsoft…'
-    const deadline = Date.now() + started.expiresIn * 1000
-    while (Date.now() < deadline && !isClosed()) {
-      await wait(started.interval)
-      if (isClosed()) return
-      const outcome = await pollGraphSetup(started.id)
-      if (outcome.status === 'pending') continue
-      if (outcome.status === 'done') {
-        sessionId = ''
-        const until = outcome.expiresAt === undefined ? '' : `; het geheim is geldig tot ${new Date(outcome.expiresAt).toLocaleDateString('nl-NL', { dateStyle: 'medium' })}`
-        setupDone.value = `Ingesteld voor ${outcome.organization ?? 'je organisatie'}${until}. Stuur nu een testmail.`
-        formKey.value += 1
-        void loadMailStatus()
-        return
-      }
-      sessionId = ''
-      throw new Error(outcome.message ?? 'De inlog is niet gelukt.')
-    }
-    if (!isClosed()) throw new Error('De code is verlopen. Start opnieuw.')
-  } catch (error) {
-    setupError.value = error instanceof ApiError ? error.userMessage : error instanceof Error ? error.message : 'Onbekende fout'
-  } finally {
-    if (sessionId !== '') void cancelGraphSetup(sessionId).catch(() => undefined)
-    login.value = null
-    setupState.value = null
-    busy.value = false
-  }
+/** The setup stored new values: the manual form reloads them. */
+function onSetUp(): void {
+  formKey.value += 1
+  void loadMailStatus()
 }
 
 async function testMail(): Promise<void> {
@@ -152,11 +90,6 @@ async function testMail(): Promise<void> {
 onMounted(() => {
   void loadMailStatus()
 })
-
-onBeforeUnmount(() => {
-  closed = true
-})
-
 </script>
 
 <template>
@@ -166,78 +99,37 @@ onBeforeUnmount(() => {
   />
 
   <div class="stack">
-    <UiCard title="Automatisch inrichten">
-      <div class="stack">
-        <p class="muted">
-          Log in met een Microsoft-beheerdersaccount (Globale beheerder). De app maakt dan zelf de app-registratie
-          "AquaTech Hub mail", de machtiging Mail.Send en een clientgeheim aan en slaat ze versleuteld op. Je inlog wordt
-          alleen hiervoor gebruikt en niet bewaard.
-        </p>
-        <UiFormGrid>
-          <UiField
-            v-slot="{ id, describedBy }"
-            class="full"
-            label="Afzender"
-            hint="Het postvak waaruit de mail vertrekt, bijv. info@example.nl. Leeg = de huidige afzender houden."
-          >
-            <UiInput
-              :id="id"
-              v-model="sender"
-              type="email"
-              inputmode="email"
-              autocomplete="off"
-              :described-by="describedBy"
-              :disabled="busy"
-            />
-          </UiField>
-        </UiFormGrid>
-        <div
-          v-if="login"
-          class="login"
-          role="status"
+    <MicrosoftSetup
+      v-slot="{ busy }"
+      path="/api/admin/mail/graph-setup"
+      :from="sender"
+      next="Stuur nu een testmail."
+      @done="onSetUp"
+    >
+      <p class="muted">
+        Log in met een Microsoft-beheerdersaccount (Globale beheerder). De app maakt dan zelf de app-registratie
+        "AquaTech Hub mail", de machtiging Mail.Send en een clientgeheim aan en slaat ze versleuteld op. Je inlog wordt
+        alleen hiervoor gebruikt en niet bewaard.
+      </p>
+      <UiFormGrid>
+        <UiField
+          v-slot="{ id, describedBy }"
+          class="full"
+          label="Afzender"
+          hint="Het postvak waaruit de mail vertrekt, bijv. info@example.nl. Leeg = de huidige afzender houden."
         >
-          <p>
-            Open
-            <a
-              :href="login.verificationUri"
-              target="_blank"
-              rel="noopener noreferrer"
-            >{{ login.verificationUri }}</a>
-            en vul deze code in:
-          </p>
-          <p class="code">
-            {{ login.userCode }}
-          </p>
-          <p
-            v-if="setupState"
-            class="muted"
-          >
-            {{ setupState }}
-          </p>
-        </div>
-        <UiAlert
-          v-if="setupDone"
-          tone="success"
-        >
-          {{ setupDone }}
-        </UiAlert>
-        <UiAlert
-          v-if="setupError"
-          tone="error"
-        >
-          {{ setupError }}
-        </UiAlert>
-        <div class="actions">
-          <UiButton
-            variant="primary"
-            :busy="busy"
-            @click="setUp"
-          >
-            Automatisch inrichten met Microsoft
-          </UiButton>
-        </div>
-      </div>
-    </UiCard>
+          <UiInput
+            :id="id"
+            v-model="sender"
+            type="email"
+            inputmode="email"
+            autocomplete="off"
+            :described-by="describedBy"
+            :disabled="busy"
+          />
+        </UiField>
+      </UiFormGrid>
+    </MicrosoftSetup>
 
     <SettingsForm
       :key="formKey"
@@ -308,21 +200,5 @@ onBeforeUnmount(() => {
 .actions {
   display: flex;
   justify-content: flex-end;
-}
-
-.login {
-  display: grid;
-  gap: 8px;
-  padding: 12px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  overflow-wrap: anywhere;
-}
-
-.code {
-  font-family: ui-monospace, monospace;
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
 }
 </style>

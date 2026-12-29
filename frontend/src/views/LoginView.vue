@@ -2,19 +2,22 @@
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { completeTwoFactorChallenge, login, type Me } from '@/api/auth'
+import { completeTwoFactorChallenge, login } from '@/api/auth'
+import { microsoftEnabled, startMicrosoftSignIn } from '@/api/microsoft'
 import { fetchSetupOpen } from '@/api/setup'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { refreshSession } from '@/session'
-import { safeRedirect } from '@/utils/safe-redirect'
+import { openAfterSignIn } from '@/utils/after-sign-in'
 
 /** Sign-in in two steps: email (or the user name of the old app) + password, then the authenticator code (or a recovery code). */
 const route = useRoute()
 const router = useRouter()
 const { busy, error, fieldError, run } = useSubmit()
 
-const step = ref<'password' | 'code'>('password')
+/** Coming from Microsoft, which asked for no second step (MicrosoftTerugView): the own code follows here. */
+const fromMicrosoft = route.query.stap === 'code'
+const step = ref<'password' | 'code'>(fromMicrosoft ? 'code' : 'password')
+const microsoft = ref(false)
 const useRecovery = ref(false)
 const email = ref('')
 const password = ref('')
@@ -28,6 +31,13 @@ const passwordSet = route.query.wachtwoord === 'ingesteld'
 
 /** A fresh install has no account yet: the first-start screen takes over (closed by the server once an account exists). */
 onMounted(async () => {
+  void microsoftEnabled().then((enabled) => { microsoft.value = enabled }).catch(() => undefined)
+  if (fromMicrosoft) {
+    codeInput.value?.focus()
+    // A reload starts over: the step before the code is only known to the server, and for a short time.
+    await router.replace({ name: 'login', query: { ...route.query, stap: undefined } })
+    return
+  }
   try {
     if (await fetchSetupOpen()) await router.replace({ name: 'first-start' })
   } catch {
@@ -35,28 +45,17 @@ onMounted(async () => {
   }
 })
 
-/**
- * The server session exists now; load it inside `run` so a failing /api/me shows a message instead
- * of leaving a silent sign-in screen.
- */
+/** The server session exists now; loading it inside `run` shows a message when /api/me fails. */
 async function finish(): Promise<void> {
-  const result: { user: Me | null } = { user: null }
-  const ok = await run(async () => {
-    result.user = await refreshSession()
+  await run(() => openAfterSignIn(router, route.query.terug))
+}
+
+/** Leaves for Microsoft; it returns to MicrosoftTerugView. */
+async function withMicrosoft(): Promise<void> {
+  const back = typeof route.query.terug === 'string' ? route.query.terug : ''
+  await run(async () => {
+    window.location.assign(await startMicrosoftSignIn({ remember: remember.value, choose: false, back }))
   })
-  if (!ok) return
-  const target = result.user?.two_factor_enabled === false ? '/beveiliging' : safeRedirect(route.query.terug)
-  // The planner is its own page next to the SPA (ADR 0077): a full page load, not a route.
-  if (target === '/beregening' || target.startsWith('/beregening/')) {
-    window.location.assign(`/app${target}`)
-    return
-  }
-  // The mobile app lives at /pwa/, outside the SPA (Melding: TAK-0036): also a full page load.
-  if (target === '/pwa' || target.startsWith('/pwa/')) {
-    window.location.assign(`/pwa${target.slice('/pwa'.length)}`)
-    return
-  }
-  await router.replace(target)
 }
 
 async function submitPassword(): Promise<void> {
@@ -173,6 +172,19 @@ function toggleRecovery(): void {
       <p class="hint">
         Daarna vraagt de app om de code uit je authenticator-app.
       </p>
+      <template v-if="microsoft">
+        <p class="or">
+          of
+        </p>
+        <button
+          class="btn btn-secondary microsoft"
+          type="button"
+          :disabled="busy"
+          @click="withMicrosoft"
+        >
+          Inloggen met Microsoft
+        </button>
+      </template>
     </form>
 
     <form
@@ -182,6 +194,12 @@ function toggleRecovery(): void {
       @submit.prevent="submitCode"
     >
       <h1>Tweestapsverificatie</h1>
+      <p
+        v-if="fromMicrosoft"
+        class="hint"
+      >
+        Microsoft vroeg niet om een tweede stap. Vul daarom nog de code uit je app in.
+      </p>
       <label for="code">{{ useRecovery ? 'Herstelcode' : 'Code uit je authenticator-app' }}</label>
       <input
         id="code"
@@ -236,6 +254,25 @@ h1 {
 
 .btn-primary {
   margin-top: 16px;
+}
+
+.or {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 0;
+  color: var(--color-text-muted);
+}
+
+.or::before,
+.or::after {
+  flex: 1;
+  border-top: 1px solid var(--color-border);
+  content: '';
+}
+
+.microsoft {
+  width: 100%;
 }
 
 .remember {

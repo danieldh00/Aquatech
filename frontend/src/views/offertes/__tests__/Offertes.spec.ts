@@ -193,6 +193,8 @@ describe('Offertes', () => {
   })
 
   it('saves again once the deposit with an unreadable number is switched off', async () => {
+    // The payment card is a chunk of its own: loaded first, as on a busy machine it comes later than the rest.
+    await import('../QuotePaymentCard.vue')
     vi.useFakeTimers()
     const calls = stubFetch({
       [`GET /api/quotes/${ID}`]: [200, { ...full, deposit: { on: true, type: 'pct', bp: 3000, cents: 0 } }],
@@ -201,7 +203,9 @@ describe('Offertes', () => {
     })
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
     await flushPromises()
-    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '30')?.setValue('abc')
+    const deposit = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '30,00')
+    expect(deposit).toBeDefined()
+    await deposit?.setValue('abc')
     await vi.advanceTimersByTimeAsync(3000)
     expect(calls).not.toContain(`PUT /api/quotes/${ID}`)
 

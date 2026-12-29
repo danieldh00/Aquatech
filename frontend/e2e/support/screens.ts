@@ -18,6 +18,7 @@ export interface Screen {
 export const screens: Screen[] = [
   { name: 'home', path: './', view: 'src/views/HomeView.vue' },
   { name: 'login', path: './inloggen', view: 'src/views/LoginView.vue', visitor: 'guest' },
+  { name: 'microsoft-return', path: './microsoft?code=e2e&state=e2e', view: 'src/views/MicrosoftTerugView.vue', visitor: 'guest' },
   { name: 'security', path: './beveiliging', view: 'src/views/ProfielView.vue' },
   { name: 'security-setup', path: './beveiliging', view: 'src/views/ProfielView.vue', visitor: 'owner-without-2fa' },
   { name: 'news', path: './nieuws', view: 'src/views/NieuwsView.vue' },
@@ -93,6 +94,7 @@ export const screens: Screen[] = [
   { name: 'return-approved', path: './retouren/0193a1c2-7d4e-7f00-8a00-000000120002', view: 'src/views/webshop/RetourView.vue' },
   { name: 'dpd', path: './beheer/koppelingen/dpd', view: 'src/views/koppelingen/DpdView.vue' },
   { name: 'microsoft-mail', path: './beheer/koppelingen/microsoft-365', view: 'src/views/koppelingen/MicrosoftMailView.vue' },
+  { name: 'microsoft-login', path: './beheer/koppelingen/microsoft-inloggen', view: 'src/views/koppelingen/MicrosoftInloggenView.vue' },
   { name: 'ai-key', path: './beheer/koppelingen/ai-sleutel', view: 'src/views/koppelingen/AiSleutelView.vue' },
   { name: 'mollie', path: './beheer/koppelingen/mollie', view: 'src/views/koppelingen/MollieView.vue' },
   { name: 'backups', path: './beheer/systeem/back-ups', view: 'src/views/BackupsView.vue' },

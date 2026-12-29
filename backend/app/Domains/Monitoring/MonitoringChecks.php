@@ -2,6 +2,7 @@
 
 namespace App\Domains\Monitoring;
 
+use App\Domains\Auth\Microsoft\MicrosoftLogin;
 use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\BackupStatus;
 use App\Domains\Backups\RestoreTest;
@@ -134,6 +135,7 @@ final class MonitoringChecks
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
             ['key' => 'serverfouten', 'title' => 'Mislukte achtergrondtaken', 'interval' => 5, 'run' => $this->failedJobs(...)],
             ['key' => 'mail', 'title' => 'Mail (Microsoft Graph)', 'interval' => 15, 'run' => $this->mailCheck(...)],
+            ['key' => 'microsoft-inloggen', 'title' => 'Inloggen met Microsoft', 'interval' => 720, 'run' => $this->microsoftLogin(...)],
             ['key' => 'mollie', 'title' => 'Online betalen (Mollie)', 'interval' => 15, 'run' => $this->mollie(...)],
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
@@ -590,6 +592,25 @@ final class MonitoringChecks
         }
 
         return self::problem('waarschuwing', 'Het clientgeheim van Microsoft 365 verloopt op '.LocalDay::label($until->toIso8601String()).': daarna gaat er geen mail meer uit, ook geen melding van Bewaking. Richt de koppeling opnieuw in (Beheer > Koppelingen > Microsoft 365).');
+    }
+
+    /**
+     * When signing in with Microsoft is set up: its client secret must not end within a month (ADR 0182).
+     *
+     * @return Result
+     */
+    private function microsoftLogin(): array
+    {
+        $login = new MicrosoftLogin;
+        if (! $login->configured()) {
+            return self::skip();
+        }
+        $until = $login->secretUntil();
+        if ($until === null || $until->greaterThan(CarbonImmutable::now()->addDays(self::SECRET_WARNING_DAYS))) {
+            return self::ok();
+        }
+
+        return self::problem('waarschuwing', 'Het clientgeheim voor Inloggen met Microsoft verloopt op '.LocalDay::label($until->toIso8601String()).': daarna kan iedereen alleen nog met wachtwoord en code inloggen. Richt de koppeling opnieuw in (Beheer > Koppelingen > Microsoft (inloggen)).');
     }
 
     /**
