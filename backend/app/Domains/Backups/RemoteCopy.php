@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Domains\Backups;
+
+use App\Domains\Settings\Settings;
+use Carbon\CarbonImmutable;
+
+/**
+ * The copies of the backups at home (ADR 0184, servertaak 0026): a machine there fetches every new backup through the
+ * pull API within the hour, keeps it and reports each round. The app keeps the last report and the moment of the last
+ * good one; the time is that of the app, so a wrong clock at home hides nothing.
+ *
+ * @phpstan-type Copy array{state: string, message: string, reported_at: string, last_ok_at: string, newest_dump: string, newest_base: string, dumps: int, bases: int, wal: int, used_mb: int, free_mb: int}
+ */
+final class RemoteCopy
+{
+    public const array STATES = ['ok', 'fout'];
+
+    /** A round runs every hour; without a good one for this long something is really wrong, not just an update or a restart. */
+    public const int MAX_AGE_HOURS = 24;
+
+    private const string SETTING = 'backupRemoteCopy';
+
+    private const array COUNTS = ['dumps', 'bases', 'wal', 'used_mb', 'free_mb'];
+
+    public function __construct(private readonly Settings $settings) {}
+
+    /**
+     * Keeps the report of a round (validated by CopyResultRequest).
+     *
+     * @param  array<array-key, mixed>  $report
+     */
+    public function record(array $report): void
+    {
+        $now = CarbonImmutable::now()->utc()->format('Y-m-d\TH:i:s\Z');
+        $ok = ($report['state'] ?? '') === 'ok';
+        $this->settings->set(self::SETTING, [...$report, 'reported_at' => $now, 'last_ok_at' => $ok ? $now : ($this->last()['last_ok_at'] ?? '')]);
+    }
+
+    /**
+     * The last report, or null when no copy was ever set up.
+     *
+     * @return Copy|null
+     */
+    public function last(): ?array
+    {
+        $stored = $this->settings->array(self::SETTING);
+        if (! is_string($stored['reported_at'] ?? null)) {
+            return null;
+        }
+        $text = static fn (string $key): string => is_string($stored[$key] ?? null) ? $stored[$key] : '';
+        $counts = array_map(static fn (string $key): int => is_int($stored[$key] ?? null) ? $stored[$key] : 0, array_combine(self::COUNTS, self::COUNTS));
+
+        return [
+            'state' => $text('state'), 'message' => $text('message'), 'reported_at' => $text('reported_at'), 'last_ok_at' => $text('last_ok_at'),
+            'newest_dump' => $text('newest_dump'), 'newest_base' => $text('newest_base'),
+            'dumps' => $counts['dumps'], 'bases' => $counts['bases'], 'wal' => $counts['wal'], 'used_mb' => $counts['used_mb'], 'free_mb' => $counts['free_mb'],
+        ];
+    }
+
+    /** Whether the last good round is too long ago; false when no copy was ever set up. */
+    public function overdue(): bool
+    {
+        $last = $this->last();
+
+        return $last !== null && ($last['last_ok_at'] === '' || CarbonImmutable::parse($last['last_ok_at'])->lessThan(CarbonImmutable::now()->subHours(self::MAX_AGE_HOURS)));
+    }
+}

@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
     --retry) shift ;;
     --data-binary) data="$2"; shift ;;
     -H) case "$2" in @*) header="$(cat "${2#@}")" ;; esac; shift ;;
-    --max-time|--proto|-X) shift ;;
+    --max-time|--max-filesize|--proto|-X) shift ;;
     http*) url="$1" ;;
   esac
   shift

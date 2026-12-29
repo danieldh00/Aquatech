@@ -28,6 +28,7 @@ test.beforeEach(async ({ page }) => {
           pending: null,
           restore: null,
         },
+        copy: { state: 'fout', message: 'De schijf van de VM is te vol voor een nieuwe kopie (4 GB vrij).', last_ok_at: at, dumps: 30, bases: 3, used_mb: 9400, free_mb: 4100, overdue: false },
       },
     }),
   )
@@ -48,6 +49,15 @@ for (const tab of ['', '#hersteltest']) {
     expect(await findLayoutProblems(page)).toEqual([])
   })
 }
+
+test('the copy on the Proxmox shows the last good round and what is wrong now', async ({ page }) => {
+  await page.goto('./beheer/systeem/back-ups')
+  const card = page.locator('.ui-card', { hasText: 'Kopie op de Proxmox' })
+  await expect(card.getByText('Laatste ronde mislukt')).toBeVisible()
+  await expect(card.getByText('Laatste goede kopie:')).toBeVisible()
+  await expect(card.getByText('De schijf van de VM is te vol')).toBeVisible()
+  await expect(card.getByText('30 nachtelijke en 3 volledige back-ups, 9,2 GB')).toBeVisible()
+})
 
 test('the overview explains the WAL back-ups and does not present an old Drive copy as current', async ({ page }) => {
   await page.goto('./beheer/systeem/back-ups')

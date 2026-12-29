@@ -66,7 +66,7 @@ The VPS keeps one day of backups; everything older is on Google Drive; the resto
 
 On the VPS the fixed command does the server part (task "Back-ups, WAL-archief en opruimen inrichten"; check with
 `aquatech-servertaken taak 0021 --diagnose`). Then in the app (Beheer > Systeem > Back-ups): connect Google Drive (tab
-Google Drive) and make the token in the tab Hersteltest ("Hersteltest op de Proxmox").
+Google Drive) and make the token in the tab Hersteltest ("Hersteltest en kopie op de Proxmox").
 
 Without Google Drive nothing is lost: WAL files and full backups stay on the VPS until they are on Drive, and of the
 nightly dumps the newest three stay instead of one (0010). The disk then fills slowly. The Back-ups page shows how many
@@ -81,3 +81,5 @@ On a small Debian VM with Docker on the Proxmox (outbound HTTPS only):
 4. `0022-hersteltest-proxmox.sh --installeren`: weekly timer (Sunday 05:30) and a first run. The result shows in the
    Hersteltest tab; Bewaking warns when it is older than 9 days. `--installeren` also installs cosign: the test only
    runs an app image with a valid signature, the build production runs when the pull API names it, else `master`.
+5. `0026-kopie-bewaren-proxmox.sh --installeren`: from then on the VM keeps a copy of every backup (hourly, ADR 0184). It asks for the
+   app key when step 3 skipped it. The card "Kopie op de Proxmox" on the Back-ups page shows the last good round and the room left.

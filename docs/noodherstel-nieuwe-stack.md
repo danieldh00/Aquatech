@@ -35,7 +35,9 @@ Check: Beheer > Systeem > Back-ups shows the fingerprint of the master key; comp
 
 1. **Google Drive** (off-site): the encrypted copies `hub-<date>-<time>.dump.enc` with `.hmac`, uploaded by the app
    (Beheer > Koppelingen > Google Drive). Download the newest one plus its `.hmac` in the Google Drive website.
-2. **The old server's disk**, when it survived: `/opt/apps/aquatech/backups/postgres/hub-*.dump.enc` (nightly dumps) and
+2. **The copy at home** (the VPS, ADR 0184): the VM of the restore test, see *Copy at home* below. Without Google Drive this is the
+   only copy outside the VPS.
+3. **The old server's disk**, when it survived: `/opt/apps/aquatech/backups/postgres/hub-*.dump.enc` (nightly dumps) and
    `/opt/aquatech-hub/hub-prod/fysiek/` (physical chains, newer than the nightly dump). A physical chain is restored
    from the app after step 5 (Beheer > Systeem > Back-ups > Terugzetten, source *Keten*) once its folder is copied back.
 
@@ -95,6 +97,20 @@ server when the data is damaged.
    (step 7 above) and only then run `0021 --installeren` again.
 
 The `app_key` must be the one of the lost server (step 2 of the list above), as with a dump.
+
+## Copy at home (VPS, ADR 0184; Melding: TAK-0577)
+
+The VM of the restore test keeps every backup of the VPS in `/var/lib/aquatech-kopie` (or the folder in
+`/etc/aquatech-hersteltest/kopie-map`), at most an hour behind. The files are the same as on Google Drive, still encrypted.
+
+1. `0026-kopie-bewaren-proxmox.sh --diagnose` on the VM shows the newest files and the time of the last round.
+2. Copy to a root-only folder on the new server, for example `/root/noodherstel/`: the newest `base-*.tar.enc` and every `wal-*.gz.enc`,
+   each with its `.hmac`. That folder is step 2 of *Restore from base backup + WAL*; go on with step 3 there. To go back to one
+   night, copy one `hub-*.dump.enc` with its `.hmac` and use step 5 of *Steps*.
+3. Was the VPS taken over? Then choose a backup from before that moment. For a full backup that is not the newest one, copy it with
+   the WAL files from the segment in its name up to the one in the name of the next full backup.
+4. The new server makes its own database, and 0026 keeps its files apart from the old ones by itself. Make a new token in the app (tab
+   Hersteltest) when the old one was not restored, and set it on the VM with `0022 --instellen`.
 
 ## Practice
 

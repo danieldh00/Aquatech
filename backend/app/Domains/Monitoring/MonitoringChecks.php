@@ -5,6 +5,7 @@ namespace App\Domains\Monitoring;
 use App\Domains\Auth\Microsoft\MicrosoftLogin;
 use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\RemoteCopy;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use App\Domains\Invoices\Visma\VismaSettings;
@@ -113,6 +114,7 @@ final class MonitoringChecks
         private readonly Tenancy $tenancy,
         private readonly SystemUpdate $systemUpdate,
         private readonly RestoreTest $restoreTests,
+        private readonly RemoteCopy $remoteCopy,
     ) {}
 
     /**
@@ -130,6 +132,7 @@ final class MonitoringChecks
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
             ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
             ['key' => 'wal-archief', 'title' => 'WAL-archief en herstel tot op de minuut', 'interval' => 15, 'run' => $this->walArchive(...)],
+            ['key' => 'kopie-thuis', 'title' => 'Kopie van de back-ups op de Proxmox', 'interval' => 60, 'run' => $this->remoteCopy(...)],
             ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
@@ -447,6 +450,25 @@ final class MonitoringChecks
         }
 
         return self::ok();
+    }
+
+    /**
+     * The copies kept at home (servertaak 0026, ADR 0184). A server without them has nothing to check.
+     *
+     * @return Result
+     */
+    private function remoteCopy(): array
+    {
+        $copy = $this->remoteCopy->last();
+        if ($copy === null) {
+            return self::skip();
+        }
+        if (! $this->remoteCopy->overdue()) {
+            return self::ok();
+        }
+        $reason = $copy['state'] === 'fout' ? 'Laatste melding: '.$copy['message'] : 'De VM meldt zich niet meer: controleer of hij aan staat.';
+
+        return self::problem('waarschuwing', 'Er is al meer dan '.RemoteCopy::MAX_AGE_HOURS.' uur geen goede kopie van de back-ups op de Proxmox gemaakt (servertaak 0026). '.$reason);
     }
 
     /**
