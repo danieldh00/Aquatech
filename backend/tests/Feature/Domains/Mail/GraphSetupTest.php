@@ -173,6 +173,7 @@ final class GraphSetupTest extends TestCase
         Http::fake(['graph.microsoft.com/v1.0/oauth2PermissionGrants' => Http::response(['id' => 'x'], 201)]);
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin);
+        (new Settings)->set('microsoftLoginTrustMfa', true); // of an earlier tenant
         $id = $this->postJson('/api/admin/microsoft-login/setup')->assertOk()->json('id');
         $this->assertIsString($id);
 
@@ -184,6 +185,7 @@ final class GraphSetupTest extends TestCase
         $settings = new Settings;
         $this->assertSame([self::ORG, self::APP_ID, 'nieuw-geheim-123'], [$settings->string('microsoftLoginTenantId'), $settings->string('microsoftLoginClientId'), $settings->string('microsoftLoginSecret')]);
         $this->assertSame('', $settings->string('mailGraphSecret'));
+        $this->assertFalse($settings->bool('microsoftLoginTrustMfa'));
         $this->assertDatabaseMissing('settings', ['key' => 'microsoftLoginSecret', 'value' => json_encode('nieuw-geheim-123')]);
         $this->assertDatabaseHas('audit_log', ['event' => 'auth.microsoft_setup_done', 'user_id' => $admin->id]);
         $this->getJson('/api/admin/microsoft-login')->assertOk()->assertJsonPath('configured', true)

@@ -14,6 +14,7 @@ const settings: SettingsMap = {
   microsoftLoginClientId: text,
   microsoftLoginSecret: { ...text, type: 'secret', value: null, default: null },
   microsoftLoginSecretUntil: text,
+  microsoftLoginTrustMfa: { ...text, type: 'bool', value: false, default: false },
 }
 const off = { configured: false, redirect_uri: 'https://hub.example.nl/app/microsoft', secret_until: null }
 
@@ -36,6 +37,17 @@ describe('MicrosoftInloggenView', () => {
     expect(wrapper.text()).toContain('Inloggen met Microsoft staat uit')
     expect(wrapper.text()).toContain('https://hub.example.nl/app/microsoft')
     for (const label of ['Tenant-id', 'Client-id', 'Clientgeheim', 'Geheim geldig tot']) expect(wrapper.text()).toContain(label)
+  })
+
+  it('leaves the second step to Microsoft only after a tick, with the condition next to it', async () => {
+    const { calls, wrapper } = await mountWith({ [`GET ${base}`]: [200, off], 'PUT /api/admin/settings': [200, { data: settings }] })
+    const tick = wrapper.get<HTMLInputElement>('input[name="microsoftLoginTrustMfa"]')
+    expect(tick.element.checked).toBe(false)
+    expect(wrapper.text()).toContain('Zet dit alleen aan als Microsoft voor al je accounts een tweede stap (MFA) verplicht.')
+    await tick.setValue(true)
+    await wrapper.get('form#settings-form').trigger('submit')
+    await flushPromises()
+    expect(calls.sent('PUT /api/admin/settings')).toEqual({ microsoftLoginTrustMfa: true })
   })
 
   it('warns in the last month of the secret and when the day is unknown', async () => {

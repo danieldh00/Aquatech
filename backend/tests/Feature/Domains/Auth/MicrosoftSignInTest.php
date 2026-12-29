@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Auth;
 
+use App\Domains\Audit\AuditEntry;
 use App\Domains\Auth\SecurityChangeMail;
 use App\Domains\Settings\Settings;
 use App\Models\User;
@@ -95,6 +96,52 @@ final class MicrosoftSignInTest extends TestCase
         $this->assertGuest();
         $this->browser('POST', '/api/auth/two-factor-challenge', ['code' => $this->otp()])->assertNoContent();
         $this->assertAuthenticatedAs($user);
+    }
+
+    /** Melding: TAK-0576. Microsoft reused an open session and reported nothing about a second step. */
+    public function test_with_the_second_step_left_to_microsoft_the_hub_asks_no_code(): void
+    {
+        $user = $this->linkedUser();
+        $query = self::parameters($this->startUrl());
+        $this->microsoftAnswers($query, ['amr' => null]);
+        $this->complete($query)->assertOk()->assertJsonPath('status', 'code');
+        $this->assertGuest();
+        $this->assertDatabaseHas('audit_log', ['event' => 'auth.microsoft_code_asked', 'user_id' => $user->id]);
+
+        (new Settings)->set('microsoftLoginTrustMfa', true);
+        $query = self::parameters($this->startUrl());
+        $this->microsoftAnswers($query, ['amr' => null]);
+        $this->complete($query)->assertOk()->assertJsonPath('status', 'signed_in');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_leaving_the_second_step_to_microsoft_lets_no_other_account_in_and_changes_nothing_for_the_password(): void
+    {
+        (new Settings)->set('microsoftLoginTrustMfa', true);
+        $user = $this->linkedUser();
+        foreach ([['acct' => 1], ['oid' => self::OTHER], ['tid' => self::OTHER]] as $claims) {
+            $query = self::parameters($this->startUrl());
+            $this->microsoftAnswers($query, ['amr' => null, ...$claims]);
+            $this->complete($query)->assertConflict();
+            $this->assertGuest();
+        }
+        $this->browser('POST', '/api/auth/login', ['email' => $user->email, 'password' => 'password'])->assertOk()->assertJsonPath('two_factor', true);
+        $this->assertGuest();
+    }
+
+    public function test_only_an_administrator_leaves_the_second_step_to_microsoft_and_another_tenant_starts_without(): void
+    {
+        $this->putJson('/api/admin/settings', ['microsoftLoginTrustMfa' => true])->assertUnauthorized();
+        $this->actingAs(User::factory()->staff()->create());
+        $this->putJson('/api/admin/settings', ['microsoftLoginTrustMfa' => true])->assertUnprocessable()->assertJsonValidationErrors(['microsoftLoginTrustMfa']);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/settings', ['microsoftLoginTrustMfa' => true])->assertOk()->assertJsonPath('data.microsoftLoginTrustMfa.value', true);
+        $this->putJson('/api/admin/settings', ['microsoftLoginTenantId' => self::TENANT])->assertOk()->assertJsonPath('data.microsoftLoginTrustMfa.value', true);
+        $this->putJson('/api/admin/settings', ['microsoftLoginTenantId' => self::OTHER])->assertOk()->assertJsonPath('data.microsoftLoginTrustMfa.value', false);
+        // Ticked for the new tenant in the same save.
+        $this->putJson('/api/admin/settings', ['microsoftLoginTenantId' => self::TENANT, 'microsoftLoginTrustMfa' => true])->assertOk()->assertJsonPath('data.microsoftLoginTrustMfa.value', true);
+        $this->assertSame([true, false, true], AuditEntry::query()->where('event', 'settings.updated')->orderBy('id')->get()->map(fn (AuditEntry $entry): mixed => $entry->context['left_to_microsoft'] ?? null)->reject(fn (mixed $value): bool => $value === null)->values()->all());
     }
 
     public function test_an_account_that_is_not_linked_is_refused_also_with_the_same_address(): void

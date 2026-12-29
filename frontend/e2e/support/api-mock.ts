@@ -398,6 +398,7 @@ async function mockSettings(page: Page): Promise<void> {
     microsoftLoginClientId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a004'),
     microsoftLoginSecret: setting('secret', null, { default: null, set: true, hint: null }),
     microsoftLoginSecretUntil: setting('text', '2099-12-31'),
+    microsoftLoginTrustMfa: setting('bool', false),
   }
   await page.route('**/api/admin/microsoft-login', (route) =>
     route.fulfill({ json: { configured: true, redirect_uri: 'https://hub.example.com/app/microsoft', secret_until: '2099-12-31' } }),

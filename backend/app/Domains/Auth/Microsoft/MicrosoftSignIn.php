@@ -104,7 +104,7 @@ final class MicrosoftSignIn
         }
         $account = self::text($claims, 'preferred_username');
 
-        return new MicrosoftIdentity($tenant, $object, mb_substr($account !== '' ? $account : self::text($claims, 'name'), 0, 255), in_array('mfa', (array) ($claims['amr'] ?? []), true));
+        return new MicrosoftIdentity($tenant, $object, mb_substr($account !== '' ? $account : self::text($claims, 'name'), 0, 255), array_values(array_filter((array) ($claims['amr'] ?? []), 'is_string')));
     }
 
     /**
