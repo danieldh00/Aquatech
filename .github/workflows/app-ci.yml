@@ -16,7 +16,9 @@ permissions:
   checks: read
 
 concurrency:
-  group: app-ci-${{ github.event.pull_request.number || github.ref }}
+  # Every push has its own group: a pending push that a newer one cancels would never be tested, and the newer one may skip a
+  # job because its own pull request did not touch that part (al-getest.sh).
+  group: app-ci-${{ github.event.pull_request.number || github.sha }}
   # Only a newer push to the same PR may cancel a run, never a master push or the other CI workflow.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

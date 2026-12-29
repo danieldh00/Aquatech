@@ -19,7 +19,9 @@ permissions:
   checks: read
 
 concurrency:
-  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # Every push has its own group: a pending push that a newer one cancels would never be tested, and the newer one may skip a
+  # job because its own pull request did not touch that part (al-getest.sh).
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

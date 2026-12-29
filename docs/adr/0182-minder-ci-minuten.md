@@ -12,6 +12,7 @@ push, and the smoke tests waited up to 50 minutes for the roll-out on a normal r
    `master` push that publishes nothing, `bouwen`. Only when the pushed tree equals the head of the pull request, that head contained its base,
    and the job was green there or its files were not touched. A push with only the files that `release.yml` writes skips too; the same commit goes
    onto `master` with `[skip ci]`. Any doubt or API error runs everything. A published image is always built and smoke tested first.
+   Each push has its own concurrency group in `app-ci.yml` and `e2e.yml`, so a newer push never cancels one that still had to be tested.
 2. **Small jobs together.** `guards` and `semgrep` are one job each, with steps instead of jobs.
 3. **Light jobs on `ubuntu-slim`** (one core, a third of the price, at most 15 minutes, no Docker): the scope and summary jobs,
    `version-must-increase` and the wait for the roll-out. `RUNS_ON` (ADR 0159) still goes first where it did.
