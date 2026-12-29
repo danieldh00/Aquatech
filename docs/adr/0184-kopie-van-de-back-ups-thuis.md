@@ -1,6 +1,6 @@
 # ADR 0184: Keep a copy of the backups at home
 
-Status: accepted (2026-12-29), builds on ADR 0165. Daniël, 2026-12-29: the backup of the Hub must also be put on the Proxmox,
+Status: accepted (2026-12-29), builds on ADR 0165. The owner asked: the backup of the Hub must also be put on the Proxmox,
 with as few server commands as possible.
 
 ## Context
@@ -16,7 +16,8 @@ lost or taken over, nothing older than a day is left.
 3. Every hour, over the existing pull API. The loss after a disaster is then about an hour plus 15 minutes.
 4. Kept: nightly dumps 30 days, full backups with WAL 14 days, always the newest three and two. It stops fetching when less than
    5 GB or 10% of the disk would stay free.
-5. Each round is reported (`POST /api/backups/copy-result`, same token). Bewaking warns after a day without a good round.
+5. Each round is reported (`POST /api/backups/copy-result`, same token). Bewaking warns after a day without a good round, or a day
+   after the first report when none succeeded yet.
 
 ## Not chosen
 - A script on the Proxmox host itself. The starter there on purpose runs nothing from the repository on the host, so that a bad

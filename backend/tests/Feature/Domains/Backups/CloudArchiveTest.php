@@ -287,10 +287,33 @@ final class CloudArchiveTest extends TestCase
         CarbonImmutable::setTestNow('2026-12-22 22:00:00');
         $late = $this->walCheck('kopie-thuis');
         $this->assertSame('waarschuwing', $late['severity'] ?? null);
-        $message = $late['message'] ?? null;
-        $this->assertIsString($message);
-        $this->assertStringContainsString('te vol', $message);
+        $this->assertStringContainsString('te vol', $this->copyMessage());
         $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('copy.overdue', true);
+
+        // Silent after a failed round: the old reason says nothing about now.
+        CarbonImmutable::setTestNow('2026-12-24 22:00:00');
+        $this->assertStringContainsString('meldt zich niet meer', $this->copyMessage());
+    }
+
+    public function test_a_copy_that_never_succeeded_only_warns_after_a_day(): void
+    {
+        $round = ['state' => 'fout', 'message' => 'Er mist een WAL-bestand.', 'dumps' => 0, 'bases' => 0, 'wal' => 0, 'used_mb' => 0, 'free_mb' => 20000];
+        $this->postJson('/api/backups/copy-result', [...$round, 'message' => ''], $this->auth())->assertUnprocessable()->assertJsonValidationErrors(['message']);
+        $this->postJson('/api/backups/copy-result', [...$round, 'dumps' => '4'], $this->auth())->assertUnprocessable()->assertJsonValidationErrors(['dumps']);
+        $this->postJson('/api/backups/copy-result', $round, $this->auth())->assertNoContent();
+        $this->assertTrue($this->walCheck('kopie-thuis')['ok']);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addHours(25));
+        $this->postJson('/api/backups/copy-result', $round, $this->auth())->assertNoContent();
+        $this->assertStringContainsString('mist een WAL-bestand', $this->copyMessage());
+    }
+
+    private function copyMessage(): string
+    {
+        $message = $this->walCheck('kopie-thuis')['message'] ?? null;
+        $this->assertIsString($message);
+
+        return $message;
     }
 
     public function test_bewaking_checks_the_wal_archive(): void

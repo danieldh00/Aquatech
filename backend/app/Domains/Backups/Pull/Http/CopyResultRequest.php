@@ -13,11 +13,11 @@ final class CopyResultRequest extends FormRequest
      */
     public function rules(): array
     {
-        $count = ['required', 'integer', 'min:0', 'max:1000000000'];
+        $count = ['required', 'integer:strict', 'min:0', 'max:1000000000'];
 
         return [
             'state' => ['required', 'string', 'in:'.implode(',', RemoteCopy::STATES)],
-            'message' => ['nullable', 'string', 'max:400'],
+            'message' => ['required_if:state,fout', 'nullable', 'string', 'max:400'],
             'newest_dump' => ['nullable', 'string', 'regex:/^[A-Za-z0-9.-]{1,80}$/'],
             'newest_base' => ['nullable', 'string', 'regex:/^[A-Za-z0-9.-]{1,80}$/'],
             'dumps' => $count,

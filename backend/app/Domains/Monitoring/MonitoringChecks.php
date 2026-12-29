@@ -466,7 +466,7 @@ final class MonitoringChecks
         if (! $this->remoteCopy->overdue()) {
             return self::ok();
         }
-        $reason = $copy['state'] === 'fout' ? 'Laatste melding: '.$copy['message'] : 'De VM meldt zich niet meer: controleer of hij aan staat.';
+        $reason = $this->remoteCopy->silent() ? 'De VM meldt zich niet meer: controleer of hij aan staat.' : 'Laatste melding: '.$copy['message'];
 
         return self::problem('waarschuwing', 'Er is al meer dan '.RemoteCopy::MAX_AGE_HOURS.' uur geen goede kopie van de back-ups op de Proxmox gemaakt (servertaak 0026). '.$reason);
     }
