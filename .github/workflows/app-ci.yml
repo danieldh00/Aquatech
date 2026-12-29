@@ -16,7 +16,9 @@ permissions:
   checks: read
 
 concurrency:
-  group: app-ci-${{ github.event.pull_request.number || github.ref }}
+  # Every push has its own group: a pending push that a newer one cancels would never be tested, and the newer one may skip a
+  # job because its own pull request did not touch that part (al-getest.sh).
+  group: app-ci-${{ github.event.pull_request.number || github.sha }}
   # Only a newer push to the same PR may cancel a run, never a master push or the other CI workflow.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -27,9 +29,10 @@ env:
 jobs:
   # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
   # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
-  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
+  # A push to master or develop skips what the pull request already ran on exactly the same content (al-getest.sh). On a
+  # schedule, by hand or after a failed comparison everything in the repo runs.
   wijzigingen:
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-slim"') }}
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.delen.outputs.backend }}
@@ -58,16 +61,18 @@ jobs:
           else
             files=ALLES
           fi
-          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen een workflow draait de zware jobs niet: zie de job `workflows` in guards.yml; een wijziging aan .github/scripts/ wel, want dat script bepaalt de scope).
+          # deel <naam> <pad dat moet bestaan> <patroon> <job>: true als het pad bestaat en het deel geraakt is (een wijziging aan alleen een workflow draait de zware jobs niet: zie de job `workflows` in guards.yml; een wijziging aan .github/scripts/ wel, want dat script bepaalt de scope).
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
               if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/scripts/" <<<"$files"; then waarde=true; fi
             fi
+            # A push does not repeat a job whose result is already known from the pull request (al-getest.sh).
+            if [ "$waarde" = true ] && [ "$EVENT" = push ] && bash .github/scripts/al-getest.sh "$4" "$3"; then waarde=false; fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
-          deel backend backend '^backend/'
-          deel frontend frontend '^frontend/'
+          deel backend backend '^backend/' backend
+          deel frontend frontend '^frontend/' frontend
 
   # Pint, PHPStan/Larastan en de tests tegen PostgreSQL met dekking (minimaal 80%).
   backend:
@@ -162,7 +167,7 @@ jobs:
     name: ci
     if: always()
     needs: [wijzigingen, backend, frontend]
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-slim"') }}
     timeout-minutes: 5
     steps:
       - name: Uitkomst van alle jobs
