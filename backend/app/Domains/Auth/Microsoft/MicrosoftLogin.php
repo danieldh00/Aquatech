@@ -21,6 +21,9 @@ final readonly class MicrosoftLogin
 
     public string $clientSecret;
 
+    /** An administrator left the second step to Microsoft: our own code is not asked, also when Microsoft reports none (ADR 0183). */
+    public bool $trustsMfa;
+
     private string $secretUntil;
 
     public function __construct()
@@ -30,6 +33,12 @@ final readonly class MicrosoftLogin
         $this->clientId = mb_strtolower($settings->string('microsoftLoginClientId'));
         $this->clientSecret = $settings->string('microsoftLoginSecret');
         $this->secretUntil = $settings->string('microsoftLoginSecretUntil');
+        $this->trustsMfa = $settings->bool('microsoftLoginTrustMfa');
+    }
+
+    public function isOtherTenant(string $tenantId): bool
+    {
+        return mb_strtolower($tenantId) !== $this->tenantId;
     }
 
     /** Only with all three does the button show and do the routes work. */

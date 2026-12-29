@@ -56,12 +56,16 @@ final class MicrosoftLoginSetupController
         }
 
         $settings = new Settings;
+        // Decided for one tenant, so another tenant starts without it (ADR 0183).
+        if ((new MicrosoftLogin)->isOtherTenant($result['tenantId'])) {
+            $settings->set('microsoftLoginTrustMfa', false);
+        }
         $settings->set('microsoftLoginTenantId', $result['tenantId']);
         $settings->set('microsoftLoginClientId', $result['clientId']);
         $settings->set('microsoftLoginSecret', $result['secret']);
         $settings->set('microsoftLoginSecretUntil', LocalDay::of($result['expiresAt']));
         $this->setup->cancel($id, $user->tenant_id, $user->id);
-        $audit->record('auth.microsoft_setup_done', $user->id, ['organization' => $result['organization'], 'client_id' => $result['clientId']]);
+        $audit->record('auth.microsoft_setup_done', $user->id, ['organization' => $result['organization'], 'client_id' => $result['clientId'], 'left_to_microsoft' => $settings->bool('microsoftLoginTrustMfa')]);
 
         return new JsonResponse(['status' => 'done', 'expiresAt' => $result['expiresAt'], 'organization' => $result['organization']]);
     }
