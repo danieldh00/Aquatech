@@ -762,3 +762,10 @@ wait_wal_replay() { # <container> <seconds>
 wal_replayed() { # <container> <segment>
   docker logs "$1" 2>&1 | grep -c "restored log file \"$2\"" >/dev/null
 }
+
+wal_next() { # <segment name>: the name of the segment after it on the same timeline (16 MB segments: 256 per log file)
+  [[ "${1:-}" =~ ^[0-9A-F]{24}$ ]] || return 0
+  local log=$((16#${1:8:8})) seg=$((16#${1:16:8} + 1))
+  [ "$seg" -le 255 ] || { seg=0; log=$((log + 1)); }
+  printf '%s%08X%08X' "${1:0:8}" "$log" "$seg"
+}

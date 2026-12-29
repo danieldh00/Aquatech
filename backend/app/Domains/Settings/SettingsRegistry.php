@@ -202,6 +202,8 @@ final class SettingsRegistry
             // Restore test on the home Proxmox (ADR 0165): the hash of its pull API token and the runs it reported.
             'backupPullApi' => SettingDefinition::internal(),
             'backupRestoreTestRemote' => SettingDefinition::internal(),
+            // The last report of the copies kept at home (RemoteCopy, ADR 0184).
+            'backupRemoteCopy' => SettingDefinition::internal(),
             // A known value encrypted with the app key, to prove that the key in the vault opens a backup (KeyProof).
             'backupKeyProof' => SettingDefinition::internal(),
 

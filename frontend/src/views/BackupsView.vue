@@ -108,6 +108,7 @@ const serverRows = computed(() => (server.value?.items ?? []).slice((serverPage.
 const restoreTest = computed(() => overview.value?.restore_test ?? null)
 const disk = computed(() => overview.value?.disk ?? null)
 const host = computed(() => overview.value?.host ?? null)
+const copy = computed(() => overview.value?.copy ?? null)
 const records = useTemplateRef<{ refresh: () => void }>('records')
 
 /** Reloads the overview after a change the server will pick up (schedule, back-up now, restore). */
@@ -320,6 +321,34 @@ function fileNotes(run: CheckRun): string[] {
             <RouterLink :to="{ name: 'backups', hash: '#drive' }">
               Instellingen van de Drive-kopie
             </RouterLink>
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-if="copy !== null || host?.wal"
+          title="Kopie op de Proxmox"
+        >
+          <template v-if="copy !== null">
+            <p>
+              <UiPill :tone="copy.overdue ? 'danger' : copy.state === 'ok' ? 'success' : 'warning'">
+                {{ copy.overdue ? 'Te oud' : copy.state === 'ok' ? 'Actueel' : 'Laatste ronde mislukt' }}
+              </UiPill>
+            </p>
+            <p class="muted">
+              {{ copy.last_ok_at === '' ? 'Nog nooit gelukt.' : `Laatste goede kopie: ${moment(copy.last_ok_at)}.` }}
+            </p>
+            <p v-if="copy.state !== 'ok' && copy.message !== ''">
+              {{ copy.message }}
+            </p>
+            <p class="muted">
+              Bewaard: {{ copy.dumps }} nachtelijke en {{ copy.bases }} volledige back-ups, {{ megabytes(copy.used_mb) }}. Nog {{ megabytes(copy.free_mb) }} vrij.
+            </p>
+          </template>
+          <p
+            v-else
+            class="muted"
+          >
+            Nog niet ingericht (servertaak 0026 op de VM van de hersteltest).
           </p>
         </UiCard>
 

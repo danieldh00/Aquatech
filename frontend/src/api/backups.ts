@@ -82,6 +82,20 @@ const diskSchema = z.object({
 })
 export type DiskUsage = z.infer<typeof diskSchema>
 
+/** The copies kept at home, as servertaak 0026 reports them every hour (ADR 0184). */
+const copySchema = z.object({
+  /** `ok` or `fout`, of the last round. */
+  state: z.string(),
+  message: z.string(),
+  last_ok_at: z.string(),
+  dumps: z.int(),
+  bases: z.int(),
+  used_mb: z.int(),
+  free_mb: z.int(),
+  /** The last good round is more than a day ago. */
+  overdue: z.boolean(),
+})
+
 const overviewSchema = z.object({
   server: z.object({
     configured: z.boolean(),
@@ -111,6 +125,8 @@ const overviewSchema = z.object({
   host: z.optional(hostSchema),
   /** The disk usage report of servertaak 0008; null while it never ran. */
   disk: z.nullish(diskSchema),
+  /** The copies at home; null while they were never set up. */
+  copy: z.nullish(copySchema),
 })
 export type BackupsOverview = z.infer<typeof overviewSchema>
 
