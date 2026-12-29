@@ -167,6 +167,82 @@ final class GraphSetupTest extends TestCase
         $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'expired');
     }
 
+    public function test_the_app_for_signing_in_gets_only_sign_in_rights_and_its_own_settings(): void
+    {
+        $this->fakeMicrosoft();
+        Http::fake(['graph.microsoft.com/v1.0/oauth2PermissionGrants' => Http::response(['id' => 'x'], 201)]);
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $id = $this->postJson('/api/admin/microsoft-login/setup')->assertOk()->json('id');
+        $this->assertIsString($id);
+
+        // A sign-in for this purpose never sets up the mail.
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'expired');
+
+        $done = $this->postJson("/api/admin/microsoft-login/setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'done');
+        $this->assertStringNotContainsString('nieuw-geheim-123', (string) $done->getContent());
+        $settings = new Settings;
+        $this->assertSame([self::ORG, self::APP_ID, 'nieuw-geheim-123'], [$settings->string('microsoftLoginTenantId'), $settings->string('microsoftLoginClientId'), $settings->string('microsoftLoginSecret')]);
+        $this->assertSame('', $settings->string('mailGraphSecret'));
+        $this->assertDatabaseMissing('settings', ['key' => 'microsoftLoginSecret', 'value' => json_encode('nieuw-geheim-123')]);
+        $this->assertDatabaseHas('audit_log', ['event' => 'auth.microsoft_setup_done', 'user_id' => $admin->id]);
+        $this->getJson('/api/admin/microsoft-login')->assertOk()->assertJsonPath('configured', true)
+            ->assertJsonPath('redirect_uri', rtrim(config()->string('app.url'), '/').'/app/microsoft')
+            ->assertJsonPath('secret_until', LocalDay::of(now()->addMonths(12)->toIso8601ZuluString()));
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://graph.microsoft.com/v1.0/applications'
+            && $request['signInAudience'] === 'AzureADMyOrg' && $request['tags'] === [GraphSetup::SIGN_IN_APP_TAG]
+            && array_column((array) data_get($request->data(), 'requiredResourceAccess.0.resourceAccess'), 'type') === ['Scope', 'Scope']
+            && array_column((array) data_get($request->data(), 'optionalClaims.idToken'), 'name') === ['amr', 'acct']);
+        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/oauth2PermissionGrants') && $request['scope'] === 'openid profile' && $request['consentType'] === 'AllPrincipals');
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'appRoleAssignedTo'));
+        // A secret typed by hand without a date has none.
+        $this->putJson('/api/admin/settings', ['microsoftLoginSecret' => 'ander-geheim-456'])->assertOk()->assertJsonPath('data.microsoftLoginSecretUntil.value', '');
+    }
+
+    public function test_a_second_server_of_the_organisation_keeps_the_address_of_the_first(): void
+    {
+        $this->fakeMicrosoft(existingApps: [['id' => self::APP_OBJECT, 'appId' => self::APP_ID, 'tags' => [GraphSetup::SIGN_IN_APP_TAG], 'web' => ['redirectUris' => ['https://eerste.example.test/app/microsoft']]]]);
+        Http::fake([
+            'graph.microsoft.com/v1.0/applications/'.self::APP_OBJECT => Http::response(null, 204),
+            'graph.microsoft.com/v1.0/oauth2PermissionGrants' => Http::response(['error' => ['message' => 'Permission entry already exists.']], 409),
+        ]);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/admin/microsoft-login/setup')->assertOk()->json('id');
+        $this->assertIsString($id);
+        $this->postJson("/api/admin/microsoft-login/setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'done');
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
+            && data_get($request->data(), 'web.redirectUris') === ['https://eerste.example.test/app/microsoft', rtrim(config()->string('app.url'), '/').'/app/microsoft']);
+    }
+
+    public function test_only_an_administrator_sets_up_signing_in(): void
+    {
+        $id = str_repeat('a', 32);
+        $this->getJson('/api/admin/microsoft-login')->assertUnauthorized();
+        $this->postJson('/api/admin/microsoft-login/setup')->assertUnauthorized();
+        $this->postJson("/api/admin/microsoft-login/setup/{$id}/poll")->assertUnauthorized();
+        $this->deleteJson("/api/admin/microsoft-login/setup/{$id}")->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/admin/microsoft-login')->assertForbidden();
+        $this->actingAs(User::factory()->staff()->create());
+        $this->getJson('/api/admin/microsoft-login')->assertOk()->assertJsonPath('configured', false);
+        $this->postJson('/api/admin/microsoft-login/setup')->assertForbidden();
+        $this->postJson("/api/admin/microsoft-login/setup/{$id}/poll")->assertForbidden();
+        $this->deleteJson("/api/admin/microsoft-login/setup/{$id}")->assertForbidden();
+        $this->putJson('/api/admin/settings', ['microsoftLoginTenantId' => self::ORG])->assertUnprocessable()->assertJsonValidationErrors(['microsoftLoginTenantId']);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/microsoft-login/setup/NIET-GELDIG/poll')->assertNotFound();
+        // A setup belongs to the administrator who started it.
+        $this->fakeMicrosoft();
+        $started = $this->postJson('/api/admin/microsoft-login/setup')->assertOk()->json('id');
+        $this->assertIsString($started);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson("/api/admin/microsoft-login/setup/{$started}/poll")->assertOk()->assertJsonPath('status', 'expired');
+        // A domain name is not enough: the tenant in the answer of Microsoft is compared with this value.
+        $this->putJson('/api/admin/settings', ['microsoftLoginTenantId' => 'voorbeeld.nl'])->assertUnprocessable();
+    }
+
     private function startedId(): string
     {
         $id = $this->postJson('/api/admin/mail/graph-setup')->assertOk()->json('id');

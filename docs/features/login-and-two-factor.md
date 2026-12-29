@@ -1,7 +1,7 @@
 # Login and two-step verification
 Staff and customers sign in with a password; accounts can (and admins must) add a second code from an authenticator app, and the very first owner account is made on the first-start screen.
 Where: frontend/src/views/LoginView.vue, frontend/src/views/EersteStartView.vue, frontend/src/components/security/, backend/app/Domains/Auth/OwnerSetup.php, backend/app/Domains/Auth/
-ADR: 0013, 0137, 0147
+ADR: 0013, 0137, 0147, 0182 (Microsoft: see login-with-microsoft.md)
 - Customer accounts stay out of the back office (TAK-0170): a user whose role is of kind `klant` cannot log in at /app (Fortify `authenticateUsing` gives a 422 with `auth.customer_account`) and every api-group request of such a session gets 403 `customer_account` with `shop: '/account/'` (`Team/Http/RejectCustomerAccount`, after `RejectDisabledUser`). Open: `api/shop/*`, `api/public/*`, status and theme css. The SPA sends such a session to the shop account (`onAuthFailure` 'customer-account'). The customer portal, planner and portal payments in /app are therefore closed for customers; the shop account replaces them.
 - Links to choose a password (Melding: TAK-0392): the invitation (7 days) and the recovery link (short) each have their own broker and table (`invitation_tokens`, `password_reset_tokens`), so a link only works on its own page. Every new password withdraws all open links of the account (`Auth/PasswordTokens`).
 - Ending sessions: everything that signs an account out (new password, administrator, "Overal elders uitloggen", emergency brakes) also ends its shop sessions (`Webshop/Accounts/ShopSessions::endAll`).

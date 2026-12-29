@@ -2,6 +2,7 @@
 
 namespace App\Domains\Mail;
 
+use App\Domains\Auth\Microsoft\MicrosoftLogin;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -13,7 +14,8 @@ use Illuminate\Support\Str;
 /**
  * Sets up mail via Microsoft Graph automatically (ADR 0047, port of hub/backend/src/platform/mail-graph-setup.js): the
  * administrator signs in at Microsoft with a code and a link (device code flow), after which this class creates in the
- * same Microsoft 365 tenant an app registration, a client secret and the application permission Mail.Send. The
+ * same Microsoft 365 tenant an app registration, a client secret and the application permission Mail.Send. The same
+ * steps set up the app for signing in with Microsoft (purpose SIGN_IN, ADR 0182). The
  * administrator's sign-in is used only for this and never stored in the settings; only tenant ID, client ID and the
  * (encrypted) client secret of the new app are kept. Fixed Microsoft hosts only.
  *
@@ -33,7 +35,16 @@ final class GraphSetup
      */
     public const string CLIENT = '14d82eec-204b-4c2f-b7e8-296a70dab67e';
 
-    private const array SCOPES = ['Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'Organization.Read.All'];
+    /** What an administrator sets up: mail, or signing in with Microsoft (ADR 0182). Each has its own app registration. */
+    public const string MAIL = 'mail';
+
+    public const string SIGN_IN = 'sign-in';
+
+    /** The rights the administrator's own sign-in asks for, per purpose; the last one of each gives the consent. */
+    private const array SCOPES = [
+        self::MAIL => ['Application.ReadWrite.All', 'Organization.Read.All', 'AppRoleAssignment.ReadWrite.All'],
+        self::SIGN_IN => ['Application.ReadWrite.All', 'Organization.Read.All', 'DelegatedPermissionGrant.ReadWrite.All'],
+    ];
 
     private const string GRAPH_APP_ID = '00000003-0000-0000-c000-000000000000';
 
@@ -41,6 +52,13 @@ final class GraphSetup
 
     /** Tag by which an app created by AquaTech is recognised; an app with only the same name is never touched. */
     public const string APP_TAG = 'aquatech-hub-mail';
+
+    public const string SIGN_IN_APP_NAME = 'AquaTech Hub inloggen';
+
+    public const string SIGN_IN_APP_TAG = 'aquatech-hub-sign-in';
+
+    /** The delegated permissions `openid` and `profile` of Microsoft Graph: fixed ids, the same in every tenant. */
+    private const array SIGN_IN_PERMISSIONS = ['37f7f235-527c-4136-accd-4a02d197296e', '14dad69e-099b-42c9-810b-d002981feec1'];
 
     private const int SESSION_SECONDS = 900;
 
@@ -53,11 +71,11 @@ final class GraphSetup
      *
      * @throws GraphSetupError When Microsoft is unreachable or refuses.
      */
-    public function start(string $tenantId, string $userId, string $sender = ''): array
+    public function start(string $tenantId, string $userId, string $sender = '', string $purpose = self::MAIL): array
     {
         $response = $this->send(fn () => Http::asForm()->timeout(20)->withoutRedirecting()->post(self::LOGIN.'/devicecode', [
             'client_id' => self::CLIENT,
-            'scope' => implode(' ', array_map(fn (string $scope): string => 'https://graph.microsoft.com/'.$scope, self::SCOPES)),
+            'scope' => implode(' ', array_map(fn (string $scope): string => 'https://graph.microsoft.com/'.$scope, self::SCOPES[$purpose])),
         ]));
         $deviceCode = $response->json('device_code');
         $userCode = $response->json('user_code');
@@ -77,6 +95,7 @@ final class GraphSetup
             'tenant' => $tenantId,
             'user' => $userId,
             'sender' => $sender,
+            'purpose' => $purpose,
             'device_code' => $deviceCode,
             'interval' => $interval,
             'next_poll' => 0,
@@ -101,7 +120,7 @@ final class GraphSetup
      *
      * @throws GraphSetupError When a Graph step fails; the session stays, so the same sign-in can try again.
      */
-    public function poll(string $id, string $tenantId, string $userId): array
+    public function poll(string $id, string $tenantId, string $userId, string $purpose = self::MAIL): array
     {
         $lock = Cache::lock('mail_graph_setup_lock:'.$id, 120);
         if (! $lock->get()) {
@@ -110,7 +129,7 @@ final class GraphSetup
 
         try {
             $session = $this->load($id);
-            if ($session === null || $session['tenant'] !== $tenantId || $session['user'] !== $userId) {
+            if ($session === null || $session['tenant'] !== $tenantId || $session['user'] !== $userId || $session['purpose'] !== $purpose) {
                 return ['status' => 'expired', 'message' => __('mail.graph_setup.session_gone')];
             }
             if ($session['expires_at'] <= time()) {
@@ -146,7 +165,7 @@ final class GraphSetup
                 $this->save($id, $session);
             }
 
-            return ['status' => 'done', 'result' => $this->provision($session['token']) + ['sender' => $session['sender']]];
+            return ['status' => 'done', 'result' => ($purpose === self::SIGN_IN ? $this->provisionSignIn($session['token']) : $this->provision($session['token'])) + ['sender' => $session['sender']]];
         } finally {
             $lock->release();
         }
@@ -171,54 +190,31 @@ final class GraphSetup
      */
     public function provision(#[\SensitiveParameter] string $token): array
     {
-        $organisation = $this->graph($token, 'GET', '/organization?$select=id,displayName', null, 'organization');
-        $organisationRow = $organisation->json('value.0');
-        if (! is_array($organisationRow) || ! is_string($organisationRow['id'] ?? null) || preg_match(MailPatterns::GUID, $organisationRow['id']) !== 1) {
-            throw new GraphSetupError(__('mail.graph_setup.no_organization'));
-        }
-
-        $resource = $this->graph($token, 'GET', "/servicePrincipals?\$filter=appId eq '".self::GRAPH_APP_ID."'&\$select=id,appRoles", null, 'graph');
-        $graphPrincipal = $resource->json('value.0');
+        $organisation = $this->organisation($token);
+        $graphPrincipal = $this->graphPrincipal($token);
         $role = null;
-        foreach (is_array($graphPrincipal) ? (array) ($graphPrincipal['appRoles'] ?? []) : [] as $appRole) {
+        foreach ((array) ($graphPrincipal['appRoles'] ?? []) as $appRole) {
             if (is_array($appRole) && ($appRole['value'] ?? null) === 'Mail.Send' && in_array('Application', (array) ($appRole['allowedMemberTypes'] ?? []), true)) {
                 $role = $appRole;
                 break;
             }
         }
-        if (! is_array($graphPrincipal) || $role === null) {
+        if ($role === null) {
             throw new GraphSetupError(__('mail.graph_setup.no_mail_send'));
         }
 
-        $existing = $this->graph($token, 'GET', '/applications?$filter='.rawurlencode("displayName eq '".self::APP_NAME."'").'&$select=id,appId,tags', null, 'find_app');
-        $found = array_values(array_filter((array) $existing->json('value', []), 'is_array'));
-        if (count($found) > 1 || (count($found) === 1 && ! in_array(self::APP_TAG, (array) ($found[0]['tags'] ?? []), true))) {
-            throw new GraphSetupError(__('mail.graph_setup.foreign_app', ['name' => self::APP_NAME]), 409);
-        }
-        $application = $found[0] ?? null;
-        if ($application === null) {
-            $application = (array) $this->graph($token, 'POST', '/applications', [
-                'displayName' => self::APP_NAME,
-                'signInAudience' => 'AzureADMyOrg',
-                'tags' => [self::APP_TAG],
-                'requiredResourceAccess' => [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => [['id' => $role['id'], 'type' => 'Role']]]],
-            ], 'create_app')->json();
-        }
-        $appId = self::text($application['appId'] ?? null);
-        $applicationId = self::text($application['id'] ?? null);
-        if (preg_match(MailPatterns::GUID, $appId) !== 1 || preg_match(MailPatterns::GUID, $applicationId) !== 1) {
-            throw new GraphSetupError(__('mail.graph_setup.step_failed', ['step' => __('mail.graph_setup.steps.create_app'), 'status' => 200, 'code' => '']).' '.__('mail.graph_setup.manual_hint'));
-        }
-
-        $principals = $this->graph($token, 'GET', "/servicePrincipals?\$filter=appId eq '{$appId}'&\$select=id", null, 'principal');
-        $principal = $principals->json('value.0');
-        if (! is_array($principal)) {
-            $principal = (array) $this->graph($token, 'POST', '/servicePrincipals', ['appId' => $appId], 'create_principal')->json();
-        }
+        $application = $this->existingApplication($token, self::APP_NAME, self::APP_TAG) ?? (array) $this->graph($token, 'POST', '/applications', [
+            'displayName' => self::APP_NAME,
+            'signInAudience' => 'AzureADMyOrg',
+            'tags' => [self::APP_TAG],
+            'requiredResourceAccess' => [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => [['id' => $role['id'], 'type' => 'Role']]]],
+        ], 'create_app')->json();
+        [$applicationId, $appId] = self::applicationIds($application);
 
         $graphPrincipalId = self::text($graphPrincipal['id'] ?? null);
+        $principalId = $this->principalId($token, $appId);
         $assignment = $this->send(fn () => $this->graphRequest($token)->post(self::GRAPH."/servicePrincipals/{$graphPrincipalId}/appRoleAssignedTo", [
-            'principalId' => $principal['id'] ?? '',
+            'principalId' => $principalId,
             'resourceId' => $graphPrincipalId,
             'appRoleId' => $role['id'],
         ]));
@@ -227,6 +223,125 @@ final class GraphSetup
             $this->expectOk($assignment, 'mail_send');
         }
 
+        return $this->newSecret($token, $applicationId) + ['tenantId' => $organisation['id'], 'clientId' => $appId, 'organization' => $organisation['name']];
+    }
+
+    /**
+     * Creates the app for signing in with Microsoft (ADR 0182): only accounts of this tenant, only `openid` and `profile`,
+     * with consent for everybody, so nobody gets a question at the first sign-in. The ID token tells whether a second
+     * step was done (`amr`) and whether the account is a guest (`acct`). An existing app created by AquaTech is reused: it
+     * keeps the addresses it has (another server of the same organisation) and gets this one and a new secret.
+     *
+     * @return array{tenantId: string, clientId: string, secret: string, expiresAt: string, organization: string}
+     *
+     * @throws GraphSetupError When a step is refused.
+     */
+    public function provisionSignIn(#[\SensitiveParameter] string $token): array
+    {
+        $organisation = $this->organisation($token);
+        $graphPrincipalId = self::text($this->graphPrincipal($token)['id'] ?? null);
+        $found = $this->existingApplication($token, self::SIGN_IN_APP_NAME, self::SIGN_IN_APP_TAG);
+        $web = is_array($found['web'] ?? null) ? $found['web'] : [];
+        $payload = [
+            'web' => ['redirectUris' => array_values(array_unique([...array_filter((array) ($web['redirectUris'] ?? []), 'is_string'), MicrosoftLogin::redirectUri()]))],
+            'optionalClaims' => ['idToken' => [['name' => 'amr', 'essential' => false], ['name' => 'acct', 'essential' => false]]],
+        ];
+        $application = $found ?? (array) $this->graph($token, 'POST', '/applications', $payload + [
+            'displayName' => self::SIGN_IN_APP_NAME,
+            'signInAudience' => 'AzureADMyOrg',
+            'tags' => [self::SIGN_IN_APP_TAG],
+            'requiredResourceAccess' => [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => array_map(static fn (string $id): array => ['id' => $id, 'type' => 'Scope'], self::SIGN_IN_PERMISSIONS)]],
+        ], 'create_app')->json();
+        [$applicationId, $appId] = self::applicationIds($application);
+        if ($found !== null) {
+            $this->expectOk($this->send(fn () => $this->graphRequest($token)->patch(self::GRAPH."/applications/{$applicationId}", $payload)), 'update_app');
+        }
+
+        $principalId = $this->principalId($token, $appId);
+        $grant = $this->send(fn () => $this->graphRequest($token)->post(self::GRAPH.'/oauth2PermissionGrants', [
+            'clientId' => $principalId,
+            'consentType' => 'AllPrincipals',
+            'resourceId' => $graphPrincipalId,
+            'scope' => 'openid profile',
+        ]));
+        $alreadyGranted = in_array($grant->status(), [400, 409], true) && preg_match('/already exists|MultipleObjects/i', $grant->body()) === 1;
+        if (! $alreadyGranted) {
+            $this->expectOk($grant, 'sign_in_consent');
+        }
+
+        return $this->newSecret($token, $applicationId) + ['tenantId' => $organisation['id'], 'clientId' => $appId, 'organization' => $organisation['name']];
+    }
+
+    /** @return array{id: string, name: string} */
+    private function organisation(#[\SensitiveParameter] string $token): array
+    {
+        $row = $this->graph($token, 'GET', '/organization?$select=id,displayName', null, 'organization')->json('value.0');
+        if (! is_array($row) || ! is_string($row['id'] ?? null) || preg_match(MailPatterns::GUID, $row['id']) !== 1) {
+            throw new GraphSetupError(__('mail.graph_setup.no_organization'));
+        }
+
+        return ['id' => $row['id'], 'name' => mb_substr(self::text($row['displayName'] ?? null), 0, 100)];
+    }
+
+    /**
+     * Microsoft Graph itself in this tenant: the owner of the permissions.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function graphPrincipal(#[\SensitiveParameter] string $token): array
+    {
+        $principal = $this->graph($token, 'GET', "/servicePrincipals?\$filter=appId eq '".self::GRAPH_APP_ID."'&\$select=id,appRoles", null, 'graph')->json('value.0');
+
+        return is_array($principal) ? $principal : [];
+    }
+
+    /**
+     * The app an earlier setup made; null when there is none.
+     *
+     * @return array<array-key, mixed>|null
+     *
+     * @throws GraphSetupError When an app with this name is not (or not only) ours.
+     */
+    private function existingApplication(#[\SensitiveParameter] string $token, string $name, string $tag): ?array
+    {
+        $existing = $this->graph($token, 'GET', '/applications?$filter='.rawurlencode("displayName eq '".$name."'").'&$select=id,appId,tags,web', null, 'find_app');
+        $found = array_values(array_filter((array) $existing->json('value', []), 'is_array'));
+        if (count($found) > 1 || (count($found) === 1 && ! in_array($tag, (array) ($found[0]['tags'] ?? []), true))) {
+            throw new GraphSetupError(__('mail.graph_setup.foreign_app', ['name' => $name]), 409);
+        }
+
+        return $found[0] ?? null;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $application
+     * @return array{0: string, 1: string} the object id and the client id
+     */
+    private static function applicationIds(array $application): array
+    {
+        $applicationId = self::text($application['id'] ?? null);
+        $appId = self::text($application['appId'] ?? null);
+        if (preg_match(MailPatterns::GUID, $appId) !== 1 || preg_match(MailPatterns::GUID, $applicationId) !== 1) {
+            throw new GraphSetupError(__('mail.graph_setup.step_failed', ['step' => __('mail.graph_setup.steps.create_app'), 'status' => 200, 'code' => '']).' '.__('mail.graph_setup.manual_hint'));
+        }
+
+        return [$applicationId, $appId];
+    }
+
+    /** The identity of the app in this tenant, made when it is not there yet. */
+    private function principalId(#[\SensitiveParameter] string $token, string $appId): string
+    {
+        $principal = $this->graph($token, 'GET', "/servicePrincipals?\$filter=appId eq '{$appId}'&\$select=id", null, 'principal')->json('value.0');
+        if (! is_array($principal)) {
+            $principal = (array) $this->graph($token, 'POST', '/servicePrincipals', ['appId' => $appId], 'create_principal')->json();
+        }
+
+        return self::text($principal['id'] ?? null);
+    }
+
+    /** @return array{secret: string, expiresAt: string} */
+    private function newSecret(#[\SensitiveParameter] string $token, string $applicationId): array
+    {
         $end = now()->addMonths(self::SECRET_MONTHS);
         $password = $this->graph($token, 'POST', "/applications/{$applicationId}/addPassword", [
             'passwordCredential' => ['displayName' => 'AquaTech Hub '.now()->toDateString(), 'endDateTime' => $end->toIso8601ZuluString()],
@@ -236,13 +351,7 @@ final class GraphSetup
             throw new GraphSetupError(__('mail.graph_setup.no_secret'));
         }
 
-        return [
-            'tenantId' => $organisationRow['id'],
-            'clientId' => $appId,
-            'secret' => $secret,
-            'expiresAt' => $end->toIso8601ZuluString(),
-            'organization' => mb_substr(self::text($organisationRow['displayName'] ?? null), 0, 100),
-        ];
+        return ['secret' => $secret, 'expiresAt' => $end->toIso8601ZuluString()];
     }
 
     /**
@@ -265,7 +374,7 @@ final class GraphSetup
     /**
      * The answer of the token endpoint while the administrator has not (yet) signed in.
      *
-     * @param  array{tenant: string, user: string, sender: string, device_code: string, interval: int, next_poll: int, expires_at: int, token: string|null}  $session
+     * @param  array{tenant: string, user: string, sender: string, purpose: string, device_code: string, interval: int, next_poll: int, expires_at: int, token: string|null}  $session
      * @param  array<array-key, mixed>  $body
      * @return array{status: 'pending'|'expired'|'denied', message?: string}
      */
@@ -342,7 +451,7 @@ final class GraphSetup
         }
     }
 
-    /** @return array{tenant: string, user: string, sender: string, device_code: string, interval: int, next_poll: int, expires_at: int, token: string|null}|null */
+    /** @return array{tenant: string, user: string, sender: string, purpose: string, device_code: string, interval: int, next_poll: int, expires_at: int, token: string|null}|null */
     private function load(string $id): ?array
     {
         $stored = Cache::get(self::key($id));
@@ -357,7 +466,7 @@ final class GraphSetup
         if (! is_array($session)) {
             return null;
         }
-        foreach (['tenant', 'user', 'sender', 'device_code'] as $field) {
+        foreach (['tenant', 'user', 'sender', 'purpose', 'device_code'] as $field) {
             if (! is_string($session[$field] ?? null)) {
                 return null;
             }
@@ -368,6 +477,7 @@ final class GraphSetup
             'tenant' => $session['tenant'],
             'user' => $session['user'],
             'sender' => $session['sender'],
+            'purpose' => $session['purpose'],
             'device_code' => $session['device_code'],
             'interval' => self::int($session['interval'] ?? null, 5),
             'next_poll' => self::int($session['next_poll'] ?? null, 0),
@@ -388,7 +498,7 @@ final class GraphSetup
         return is_int($value) || (is_string($value) && ctype_digit($value)) ? (int) $value : $default;
     }
 
-    /** @param  array{tenant: string, user: string, sender: string, device_code: string, interval: int, next_poll: int, expires_at: int, token: string|null}  $session */
+    /** @param  array{tenant: string, user: string, sender: string, purpose: string, device_code: string, interval: int, next_poll: int, expires_at: int, token: string|null}  $session */
     private function save(string $id, array $session): void
     {
         Cache::put(self::key($id), Crypt::encryptString((string) json_encode($session)), max(1, $session['expires_at'] - time()));

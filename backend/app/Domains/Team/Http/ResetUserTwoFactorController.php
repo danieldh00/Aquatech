@@ -3,6 +3,7 @@
 namespace App\Domains\Team\Http;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Auth\Microsoft\AccountLink;
 use App\Domains\Auth\SecurityChangeMail;
 use App\Domains\Team\TeamText;
 use App\Domains\Team\UserAccess;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 /**
- * An administrator removes the 2FA of another user (lost authenticator). All sessions of that user end and the
+ * An administrator removes the 2FA of another user (lost authenticator), with the linked Microsoft account that stands in for it. All sessions of that user end and the
  * user gets a mail; a user with the right `beheer` must set up 2FA again before using the app.
  */
 final class ResetUserTwoFactorController
@@ -33,7 +34,7 @@ final class ResetUserTwoFactorController
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
-        ])->save();
+        ] + AccountLink::NONE)->save();
         $sessions = $access->revoke($user);
 
         $audit->record('2fa.reset', $actor->id, ['target' => $user->id, 'sessions' => $sessions, 'via' => 'team']);

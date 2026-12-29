@@ -165,7 +165,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(21, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
+        $this->assertSame(22, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -227,7 +227,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 21);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 22);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)
@@ -357,6 +357,19 @@ final class MonitoringTest extends TestCase
         $incident = $this->incident('mail');
         $this->assertSame('waarschuwing', $incident?->severity);
         $this->assertStringContainsString('5 jan 2027', $incident->message);
+    }
+
+    public function test_the_end_of_the_sign_in_secret_is_announced_only_when_signing_in_with_microsoft_is_set_up(): void
+    {
+        $settings = new Settings;
+        $settings->set('microsoftLoginSecretUntil', '2027-01-05');
+        $this->assertNull($this->incident('microsoft-inloggen'));
+        $settings->set('microsoftLoginTenantId', '0193a1c2-7d4e-7f00-8a00-00000000c001');
+        $settings->set('microsoftLoginClientId', '0193a1c2-7d4e-7f00-8a00-00000000c002');
+        $settings->set('microsoftLoginSecret', 'geheim-geheim');
+        $this->assertStringContainsString('5 jan 2027', $this->incident('microsoft-inloggen')->message ?? '');
+        $settings->set('microsoftLoginSecretUntil', '2027-02-01');
+        $this->assertNull($this->incident('microsoft-inloggen'));
     }
 
     /**

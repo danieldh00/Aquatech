@@ -38,6 +38,7 @@ export const beheerScreens = {
   goExpress: { load: () => import('../views/koppelingen/GoExpressView.vue'), warm: () => void import('@/api/goExpress').then((go) => { go.goLinkPreload.warm() }) },
   aisStream: { load: () => import('../views/koppelingen/ScheepsvolgingView.vue'), warm: () => void import('@/api/aisStream').then((ais) => { ais.aisPreload.warm() }) },
   microsoftMail: { load: () => import('../views/koppelingen/MicrosoftMailView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
+  'microsoft-login': { load: () => import('../views/koppelingen/MicrosoftInloggenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   aiKey: { load: () => import('../views/koppelingen/AiSleutelView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   mollie: { load: () => import('../views/koppelingen/MollieView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   googleDriveReturn: { load: () => import('../views/koppelingen/GoogleDriveTerugView.vue') },
