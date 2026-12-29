@@ -109,6 +109,11 @@ grep -q 'inhoud van' "$COPIES/hub-20261201-013000.dump.enc" || fail "a copy is n
 [ ! -e "$COPIES/hub-20261202-013000.dump.enc" ] || fail "a file that fails its check is not kept"
 [ -f "$COPIES/$(wal 3)" ] || fail "a failed round removes nothing"
 report '"state":"fout","message":"hub-20261202-013000.dump.enc klopt niet' || fail "reported"
+# The bad dump stays the newest until the next night; WAL goes on coming in.
+serve "$(wal 5)"; latest base "$B1" "$(wal 3)" "$(wal 4)" "$(wal 5)"; run --nu && fail "still a damaged dump"
+[ -f "$COPIES/$(wal 5)" ] || fail "a bad dump does not hold up the WAL files"
+report 'hub-20261202-013000.dump.enc klopt niet' || fail "the first error is the one reported"
+rm -f "${COPIES:?}/$(wal 5)" "$COPIES/$(wal 5).hmac" "${FAKE_SERVER:?}/$(wal 5)"; latest base "$B1" "$(wal 3)" "$(wal 4)"
 latest dump '../../etc/passwd'; run --nu && fail "a strange name must fail"
 pass "a server that was taken over cannot change a copy or slip in a damaged file"
 
@@ -116,6 +121,12 @@ echo 8 >"$FAKE_STATE/free-gb"; serve hub-20261202-013000.dump.enc; latest dump h
 run --nu && fail "a full disk must stop the round"
 report '"state":"fout","message":"De schijf van de VM is te vol' || fail "full disk reported"
 grep -q '/files/' "$FAKE_STATE/calls" && fail "nothing fetched on a full disk"
+# Copies past their days (aged 60 days above) go, so that a full disk frees itself; the newest three always stay.
+for day in 21 22 23 24; do printf x >"$COPIES/hub-202611$day-013000.dump.enc"; printf x >"$COPIES/hub-202611$day-013000.dump.enc.hmac"; done
+age 'hub-*' 60; run --nu && fail "still full"
+[ "$(cd "$COPIES" && ls hub-*.dump.enc | xargs)" = "hub-20261123-013000.dump.enc hub-20261124-013000.dump.enc hub-20261201-013000.dump.enc" ] || fail "a full disk frees expired copies only"
+age 'hub-*' 5; serve hub-20261202-013000.dump.enc; run --nu && fail "still full, nothing expired"
+[ "$(cd "$COPIES" && ls hub-*.dump.enc | wc -l)" = 3 ] || fail "copies within their days stay on a full disk"
 echo 50 >"$FAKE_STATE/free-gb"
 pass "nothing is fetched when less than 10% of the disk would stay free"
 
@@ -130,15 +141,22 @@ pass "a missing WAL file is named and does not hold up the rest"
 # Clean-up: by the day it was fetched, and always the newest three dumps and two full backups.
 for day in 03 04 05 06; do serve "hub-202612$day-013000.dump.enc"; latest dump "hub-202612$day-013000.dump.enc"; run --nu || fail "day $day"; done
 B2=base-20261208-020000-000000010000000000000010.tar.enc; B3=base-20261215-020000-000000010000000000000020.tar.enc
-for name in "$B2" "$B3" "$(wal 16)" "$(wal 32)"; do serve "$name"; done
-latest base "$B2" "$(wal 16)"; run --nu || fail "second base"
+for name in "$B2" "$B3"; do serve "$name"; done
+for number in $(seq 5 32); do serve "$(wal "$number")"; done
+latest base "$B2" "$(wal 16)"; 
+# What was archived between the last round and the new full backup is in no list, but the older one needs it.
+rm "${FAKE_SERVER:?}/$(wal 9)"
+run --nu && fail "a hole before the new full backup must fail the round"
+report "$(wal 9) kon niet worden opgehaald" || fail "names the hole"
+serve "$(wal 9)"; run --nu || fail "second base"
+for number in $(seq 3 16); do [ -f "$COPIES/$(wal "$number")" ] || fail "WAL $number between two full backups"; done
 age '*' 13; latest base "$B3" "$(wal 32)"; run --nu || fail "third base"
 [ "$(find "$COPIES" -name 'base-*.tar.enc' | wc -l)" = 3 ] || fail "13 days old: everything stays"
 age 'base-*' 15; age 'wal-*' 15; age 'hub-*' 31; run --nu || fail "clean-up"
 [ "$(cd "$COPIES" && ls base-*.tar.enc | xargs)" = "$B2 $B3" ] || fail "newest two full backups stay"
-[ "$(cd "$COPIES" && ls wal-*.gz.enc | xargs)" = "$(wal 16) $(wal 32)" ] || fail "WAL from the oldest kept full backup on stays"
+[ "$(cd "$COPIES" && ls wal-*.gz.enc | xargs)" = "$(for number in $(seq 16 32); do wal "$number"; echo; done | xargs)" ] || fail "WAL from the oldest kept full backup on stays"
 [ "$(cd "$COPIES" && ls hub-*.dump.enc | xargs)" = "hub-20261204-013000.dump.enc hub-20261205-013000.dump.enc hub-20261206-013000.dump.enc" ] || fail "newest three dumps stay"
-[ "$(find "$COPIES" -name '*.hmac' | wc -l)" = 7 ] || fail "the .hmac goes with its file"
+[ "$(find "$COPIES" -name '*.hmac' | wc -l)" = 22 ] || fail "the .hmac goes with its file"
 pass "old copies go after 30 and 14 days, never the newest ones"
 
 # The database was rebuilt: the same WAL names with other content.
@@ -149,6 +167,15 @@ run --nu || fail "new row"
 [ -f "$(echo "$COPIES"/oud-*/"$B3")" ] && [ -f "$(echo "$COPIES"/oud-*/"$(wal 32)")" ] || fail "the old row is kept apart"
 find "$COPIES"/oud-* -type f -exec touch -d '-31 days' {} +; run --nu || fail "old row clean-up"
 [ -z "$(find "$COPIES" -name 'oud-*')" ] || fail "the old row goes after 30 days"
+# Rebuilt again, now with a first full backup past the last one: the WAL file under the same name has other content.
+B5=base-20261222-020000-000000010000000000000012.tar.enc; B6=base-20261223-020000-000000010000000000000012.tar.enc
+serve "$(wal 18)"; latest base "$B4" "$(wal 16)" "$(wal 17)" "$(wal 18)"; run --nu || fail "row before the rebuild"
+serve "$B5"; latest base "$B5" "$(wal 18)"; run --nu || fail "ordinary next full backup"
+[ -z "$(find "$COPIES" -name 'oud-*')" ] || fail "the same content is the same row"
+printf 'andere database' >"$FAKE_SERVER/$(wal 18)"
+openssl dgst -sha256 -mac HMAC -macopt "hexkey:$( { printf 'aquatech-dump-hmac\n'; cat "$CONFIG_DIR/master-key"; } | sha256sum | cut -d' ' -f1)" -r "$FAKE_SERVER/$(wal 18)" | cut -d' ' -f1 >"$FAKE_SERVER/$(wal 18).hmac"
+serve "$B6"; latest base "$B6" "$(wal 18)"; run --nu || fail "rebuilt past the last start"
+[ "$(cat "$COPIES/$(wal 18)")" = "andere database" ] && [ -f "$(echo "$COPIES"/oud-*/"$B5")" ] || fail "other content under a known name is a new row"
 pass "a rebuilt database gets a row of its own; the old one stays 30 days"
 
 rm "${COPIES:?}/.aquatech-kopie"
