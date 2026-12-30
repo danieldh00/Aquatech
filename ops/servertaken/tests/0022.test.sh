@@ -235,6 +235,7 @@ refused 0123456789ab 'dit is de vingerafdruk'
 refused "${APP_KEY#base64:}" "ontbreekt 'base64:'"
 refused "${APP_KEY%kkk=}" 'niet compleet'
 refused "$APP_KEY$APP_KEY" 'bevat te veel'
+refused "${APP_KEY%k=}-=" 'verkeerd teken'
 refused 'een-hoofdsleutel-van-minstens-tweeendertig-tekens-lang' 'niet de app-sleutel'
 refused '' 'geen sleutel geplakt'
 [ -z "$(find "$CONFIG_DIR" -name '.nieuw-*')" ] || fail "a refused key stays on disk"

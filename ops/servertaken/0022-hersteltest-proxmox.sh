@@ -77,6 +77,7 @@ app_key_problem() { # <file>
   elif [[ "$value" =~ ^[0-9a-f]{12}$ ]]; then echo "dit is de vingerafdruk (12 tekens), niet de app-sleutel zelf"
   elif [[ "$value" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then echo "voor deze sleutel ontbreekt 'base64:'; plak de hele app_key"
   elif [[ "$value" != base64:* ]]; then echo "dit is niet de app-sleutel: die begint met 'base64:'"
+  elif (( ${#value} == 51 )); then echo "de app-sleutel heeft de goede lengte, maar bevat een verkeerd teken; kopieer hem opnieuw uit de kluis"
   else echo "de app-sleutel is niet compleet of bevat te veel: na 'base64:' horen 44 tekens, dit zijn er $(( ${#value} - 7 ))"
   fi
 }
