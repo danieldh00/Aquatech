@@ -66,6 +66,10 @@ because of the page cache. The sizes are in `ops/wpshop/wordpress/php.ini` and g
 With a cache that is too small (128 MB, full) the average admin page took 1.26 instead of 0.77 seconds and a request up to 94 instead of 54 MB. Worst case, with a full cache and every
 request at 240 MB, 12 at once: 6 workers gave 15 failed requests of 120 (14 with the old sizes), 4 workers none, also not with 30 at once. **Way back:** `--installeren` with the commit that ran before. Fewer active plugins help too.
 
+**Where does the time of an admin page go (temporary, TAK-0588):** sign in as an administrator and add `?wpshop_meting=1` (or `&wpshop_meting=1`) to the address of an admin page. At the bottom
+stands how the time is divided: per phase, per plugin, database, other services, and processor time against waiting. `ops/wpshop/wordpress/meting.php` stores nothing, shows no data and does nothing without that parameter.
+Remove the file, its line in `compose.yaml` and `0024-meting.test.sh` after the measurement; `--installeren` then takes it off the server.
+
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
 visitor to look for the confirmation first. Status 503, so search engines wait and payment providers send their message again. Errors of WordPress itself (500, maintenance) pass.
