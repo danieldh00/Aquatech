@@ -301,7 +301,10 @@ apply_settings() {
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ] && ! tunnel_unchanged; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi
-  # Compose does not see a change inside the script, hence --force-recreate.
+  fill_page_cache
+}
+# Compose does not see a change inside the script or a new cache folder, hence --force-recreate. A test copy has no such service.
+fill_page_cache() {
   if [ "$(env_get MODE "$ENV_FILE")" = live ]; then
     dc up -d --no-deps --force-recreate voorverwarmen || log "LET OP: de paginacache wordt niet vooraf gevuld; de shop zelf werkt gewoon"
   fi
@@ -323,6 +326,8 @@ activate() { # <database> <image> <mode> <url>
   RESTORING=0
   old_db="$(env_get DB_NAME "$ENV_FILE")"
   dc stop wordpress wpshop-edge >/dev/null 2>&1 || true
+  # Only the live shop has this service; after the switch to a test copy compose no longer knows it.
+  dc rm -sf voorverwarmen >/dev/null 2>&1 || true
   rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/cache"; cp -p "$ENV_FILE" "$SHOP_DIR/.env.vorig"
   if [ -d "$SHOP_DIR/site" ]; then mv "$SHOP_DIR/site" "$SHOP_DIR/vorig"; old_site=1; fi
   mv "$SHOP_DIR/nieuw" "$SHOP_DIR/site"
@@ -338,11 +343,13 @@ activate() { # <database> <image> <mode> <url>
     rm -rf "$SHOP_DIR/cache"; page_cache
     restore_files
     dc up -d --force-recreate wordpress wpshop-edge
+    fill_page_cache
     db_sql -e "DROP DATABASE IF EXISTS \`$1\`"
     die "de nieuwe shop start niet goed; de vorige shop draait weer"
   fi
   accept_files
   check_closed
+  fill_page_cache
   rm -rf "$SHOP_DIR/vorig" "$SHOP_DIR/.env.vorig"
   if [ -n "$old_db" ] && [ "$old_db" != "$1" ]; then db_sql -e "DROP DATABASE IF EXISTS \`$old_db\`"; fi
 }
@@ -644,5 +651,5 @@ case "$MODE_ARG" in
   --back-up) make_backup; prune_backups ;;
   --back-up-terugzetten) sync_files; restore_backup "$EXTRA" ;;
   --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; tunnel_connected; fi ;;
-  --stoppen) dc --profile tunnel down; log "gestopt; de gegevens blijven staan. Weer starten: --installeren" ;;
+  --stoppen) dc --profile tunnel down --remove-orphans; log "gestopt; de gegevens blijven staan. Weer starten: --installeren" ;;
 esac

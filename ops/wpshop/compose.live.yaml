@@ -13,7 +13,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment: { SITE_URL: '${SITE_URL:?SITE_URL ontbreekt}' }
-    volumes: ['./edge/voorverwarmen.sh:/voorverwarmen.sh:ro']
+    volumes: ['./edge/voorverwarmen.sh:/voorverwarmen.sh:ro', '${SHOP_DIR}/cache:/var/cache/shop:ro']
     networks: [front]
     security_opt: ['no-new-privileges:true']
     cap_drop: [ALL]

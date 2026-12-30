@@ -29,7 +29,8 @@ http {
   }
 }
 CONF
-chmod 755 "$WORK"; chmod 644 "$WORK/wp.conf"
+mkdir "$WORK/cache"; echo '{"last":100,"due":0}' >"$WORK/cache/wijzigingen.json" # as paginacache.php writes it
+chmod 755 "$WORK" "$WORK/cache"; chmod 644 "$WORK/wp.conf"
 docker network create "$NAME" >/dev/null
 docker run -d --name "$NAME-wp" --network "$NAME" --network-alias wordpress -v "$WORK/wp.conf:/etc/nginx/nginx.conf:ro" "$IMAGE" >/dev/null
 docker run -d --name "$NAME-edge" --network "$NAME" --network-alias wpshop-edge --user 33:33 --read-only --tmpfs /tmp --tmpfs /var/cache/shop:uid=33,gid=33 \
@@ -39,7 +40,7 @@ for _ in $(seq 1 20); do docker exec "$NAME-edge" wget -qO /dev/null http://127.
 warm() { # [docker options]: as in compose.live.yaml
   docker rm -f "$NAME-warm" >/dev/null 2>&1 || true
   docker run --name "$NAME-warm" --init --network "$NAME" --user 33:33 --read-only --tmpfs /tmp --memory 32m --cap-drop ALL -e SITE_URL=https://shop.example -e PAUSE=0 -e MAX_LOAD=9999 \
-    -v "$SHOP/edge/voorverwarmen.sh:/voorverwarmen.sh:ro" --entrypoint sh "$@" "$IMAGE" /voorverwarmen.sh
+    -v "$SHOP/edge/voorverwarmen.sh:/voorverwarmen.sh:ro" -v "$WORK/cache:/var/cache/shop:ro" --entrypoint sh "$@" "$IMAGE" /voorverwarmen.sh
 }
 asked() { docker logs "$NAME-wp" 2>/dev/null | sed -n 's/^GEVRAAGD //p' | grep -v sitemap; }
 made() { asked | tail -n "+$((seen + 1))"; }
@@ -64,11 +65,21 @@ echo "ok - a page that is already kept costs WordPress nothing"
 # Emptied while it waits for the next round: noticed at the next look.
 warm -d -e LOOK=1 -e ROUND=9999 >/dev/null; sleep 4
 docker exec "$NAME-edge" find /var/cache/shop/paginas -type f -delete
+echo '{"last":200,"due":0}' >"$WORK/cache/wijzigingen.json"
+state / 'Mozilla/5.0 (iPhone) Mobile Safari' >/dev/null # a visitor who opens the home page first does not hide it
 sleep 5
 [ "$(state /product/a/ 'Mozilla/5.0 (Windows NT 10.0) Chrome/150')" = HIT ] || fail "an emptied cache is not filled again"
 before="$(date +%s)"; docker stop -t 20 "$NAME-warm" >/dev/null
 [ $(($(date +%s) - before)) -lt 10 ] || fail "it does not stop when asked"
 echo "ok - fills the cache again soon after it was emptied, and stops at once"
+
+# After a restart of the server WordPress answers later than this service starts.
+docker exec "$NAME-edge" find /var/cache/shop/paginas -type f -delete
+docker stop -t 1 "$NAME-wp" >/dev/null
+warm -d -e LOOK=1 -e ROUND=9999 >/dev/null; sleep 3
+docker start "$NAME-wp" >/dev/null; sleep 16
+[ "$(state /product/a/ 'Mozilla/5.0 (Windows NT 10.0) Chrome/150')" = HIT ] || fail "it does not try again when WordPress starts later"
+echo "ok - tries again when WordPress starts later"
 
 # A busy server: visitors and the Hub go first. One page is made, then it waits.
 docker exec "$NAME-edge" find /var/cache/shop/paginas -type f -delete

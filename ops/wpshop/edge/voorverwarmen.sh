@@ -7,10 +7,11 @@ set -u
 EDGE="${EDGE:-http://wpshop-edge:8080}"
 HOST="${SITE_URL#https://}"; HOST="${HOST%%/*}"
 PAUSE="${PAUSE:-1}"            # seconds of rest after a page WordPress had to make
-LOOK="${LOOK:-60}"             # seconds between two looks at the home page
+LOOK="${LOOK:-60}"             # seconds between two looks whether the cache was emptied
 ROUND="${ROUND:-15}"           # looks before the next full round: finds single pages that were removed or got too old
 MAX_LOAD="${MAX_LOAD:-$(nproc)}"
 LOADAVG="${LOADAVG:-/proc/loadavg}"
+CHANGES="${CHANGES:-/var/cache/shop/wijzigingen.json}"
 LIST=/tmp/paginas
 PHONE='Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/150 Mobile Safari/537.36 wpshop-voorverwarmen'
 DESKTOP='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150 Safari/537.36 wpshop-voorverwarmen'
@@ -32,14 +33,14 @@ list_pages() { # the addresses in the sitemaps, without the host
 wait_for_room() {
   while [ "$(cut -d. -f1 "$LOADAVG")" -ge "$MAX_LOAD" ]; do sleep 10; done
 }
-# The cache was emptied when the home page is gone. A home page that is never kept says nothing.
-home_kept=0
-emptied() { [ "$home_kept" = 1 ] && [ "$(state / "$PHONE")" != HIT ]; }
+# paginacache.php writes there when it last emptied everything. A visitor cannot change that, unlike the state of a page.
+last_emptied() { sed -n 's/.*"last":\([0-9]*\).*/\1/p' "$CHANGES" 2>/dev/null; }
+seen=""
+# An empty answer: never emptied yet, or just being written. The next look tells.
+emptied() { now="$(last_emptied)"; [ -n "$now" ] && [ "$now" != "$seen" ]; }
 
 round() { # 1 = emptied on the way, so start again with the pages that matter most
   local made=0 path browser
-  home_kept=0; state / "$PHONE" >/dev/null
-  if [ "$(state / "$PHONE")" = HIT ]; then home_kept=1; fi
   for browser in "$PHONE" "$DESKTOP"; do
     while read -r path <&3; do
       case "$(state "$path" "$browser")" in
@@ -54,7 +55,14 @@ round() { # 1 = emptied on the way, so start again with the pages that matter mo
 
 trap 'exit 0' TERM INT QUIT # the image of nginx stops with QUIT
 while :; do
+  seen="$(last_emptied)"
   list_pages >"$LIST"
+  # No sitemap: WordPress is still starting (after a restart of the server, for example).
+  if [ "$(wc -l <"$LIST")" -le 1 ]; then
+    echo 'de shop geeft nog geen lijst met pagina'"'"'s; straks opnieuw'
+    if [ -n "${ONCE:-}" ]; then exit 1; fi
+    sleep "$LOOK" & wait $!; continue
+  fi
   if round; then
     looks=0
     while [ "$looks" -lt "$ROUND" ]; do

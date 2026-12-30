@@ -111,7 +111,7 @@ in a page are valid for at least 12 hours. A new plugin that shows something per
 One page serves all countries: this shop does not look at the country of a visitor. When somebody ever sets WooCommerce > Settings > General > Default customer location to geolocate, the country
 has to come back in the key (`proxy_cache_key`) first.
 
-**Filling the page cache:** the service `voorverwarmen` (live shop only, `ops/wpshop/edge/voorverwarmen.sh`) looks once a minute whether the cache was emptied and then asks for the home page, pages, categories and products
+**Filling the page cache:** the service `voorverwarmen` (live shop only, `ops/wpshop/edge/voorverwarmen.sh`) looks once a minute whether everything was emptied (`last` in `cache/wijzigingen.json`) and then asks for the home page, pages, categories and products
 from the sitemaps, first as a phone and then as a computer. One page at a time with a second of rest, and it waits while the server is busy. About 1,000 pages, so after everything was emptied the last product is ready after roughly an
 hour. Every 15 minutes it looks for single pages that are missing. `docker logs wpshop-voorverwarmen-1` shows its rounds. Stop it with `docker stop`: the shop works the same, only the first visitor of a page waits.
 After the way back to a version without this service it keeps running until `docker rm -f wpshop-voorverwarmen-1`; that does no harm.
