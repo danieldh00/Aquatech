@@ -202,9 +202,9 @@ run_round() {
   fi
   if [ "$state" = ok ]; then prune; else log "FOUT: $ERROR"; fi
   log "kopie $state: $(list 'hub-*.dump.enc' | wc -l) dumps, $(list 'base-*.tar.enc' | wc -l) volledige back-ups, $(list 'wal-*.gz.enc' | wc -l) WAL-bestanden, $(used_mb) MB"
-  api_report /api/backups/copy-result "$(printf '{"state":"%s","message":"%s","newest_dump":"%s","newest_base":"%s","dumps":%d,"bases":%d,"wal":%d,"used_mb":%d,"free_mb":%d}' \
+  api_report /api/backups/copy-result "$(printf '{"state":"%s","message":"%s","newest_dump":"%s","newest_base":"%s","dumps":%d,"bases":%d,"wal":%d,"used_mb":%d,"free_mb":%d,"master_key":"%s","app_key":"%s"}' \
     "$state" "$(json_text "$ERROR")" "$(list 'hub-*.dump.enc' | tail -n1)" "$(list 'base-*.tar.enc' | tail -n1)" "$(list 'hub-*.dump.enc' | wc -l)" \
-    "$(list 'base-*.tar.enc' | wc -l)" "$(list 'wal-*.gz.enc' | wc -l)" "$(used_mb)" "$(( $(free_kb) / 1024 ))")" \
+    "$(list 'base-*.tar.enc' | wc -l)" "$(list 'wal-*.gz.enc' | wc -l)" "$(used_mb)" "$(( $(free_kb) / 1024 ))" "$(key_fingerprint)" "$(app_key_fingerprint "$CONFIG_DIR/app-key")")" \
     || log "LET OP: melden aan de app mislukt"
   [ "$state" = ok ]
 }

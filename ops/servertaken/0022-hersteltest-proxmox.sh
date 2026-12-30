@@ -54,8 +54,8 @@ source "$HERE/back-up-lib.sh"
 source "$HERE/pull-lib.sh"
 PG_IMAGE="${PG_IMAGE:-$(grep -o 'image: [^ ]*postgres:17[^ ]*' "$HERE/../compose.db.yaml" 2>/dev/null | head -n1 | cut -d' ' -f2)}"
 
-read_secret() { # <file> <minimum length> <what>
-  local tmp
+read_secret() { # <file> <minimum length> <what> [check: prints why a pasted value is wrong]
+  local tmp reason=""
   install -d -m 0700 "$CONFIG_DIR"
   tmp="$(mktemp "$CONFIG_DIR/.nieuw-XXXXXX")"
   # Same prompt as 0021: the key file is hashed byte for byte (mac_of), so a final Enter must be there on both or none.
@@ -63,8 +63,23 @@ read_secret() { # <file> <minimum length> <what>
   if [ -t 0 ]; then trap 'stty echo' EXIT; stty -echo; fi
   head -c 4096 | tr -d '\r' >"$tmp"
   if [ -t 0 ]; then stty echo; trap - EXIT; fi
+  [ -z "${4:-}" ] || reason="$("$4" "$tmp")"
+  [ -z "$reason" ] || { rm -f "$tmp"; die "$reason; niets opgeslagen"; }
   [ "$(tr -d '[:space:]' <"$tmp" | wc -c)" -ge "$2" ] || { rm -f "$tmp"; die "$3 te kort; niets opgeslagen"; }
   chmod 0400 "$tmp"; mv -f "$tmp" "$1"
+}
+# What is wrong with a pasted app key, or nothing (Melding: TAK-0581). 0001 and Laravel's key:generate both make
+# `base64:` with 32 bytes, so 43 characters and one `=`; anything else can never open the settings. Never prints the value.
+app_key_problem() { # <file>
+  local value; value="$(tr -d '[:space:]' <"$1")"
+  if [[ "$value" =~ ^base64:[A-Za-z0-9+/]{43}=$ ]]; then return 0; fi
+  if [ -z "$value" ]; then echo "er is geen sleutel geplakt"
+  elif [[ "$value" =~ ^[0-9a-f]{12}$ ]]; then echo "dit is de vingerafdruk (12 tekens), niet de app-sleutel zelf"
+  elif [[ "$value" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then echo "voor deze sleutel ontbreekt 'base64:'; plak de hele app_key"
+  elif [[ "$value" != base64:* ]]; then echo "dit is niet de app-sleutel: die begint met 'base64:'"
+  elif (( ${#value} == 51 )); then echo "de app-sleutel heeft de goede lengte, maar bevat een verkeerd teken; kopieer hem opnieuw uit de kluis"
+  else echo "de app-sleutel is niet compleet of bevat te veel: na 'base64:' horen 44 tekens, dit zijn er $(( ${#value} - 7 ))"
+  fi
 }
 
 report() { api_report /api/backups/restore-test-result "$1" || log "LET OP: uitslag melden aan de app mislukt"; } # <json>
@@ -341,7 +356,7 @@ case "$MODE" in
     log "hoofdsleutel opgeslagen (vingerafdruk $(key_fingerprint)); dezelfde als op de VPS (0021 --diagnose)"
     ;;
   --app-sleutel-zetten)
-    read_secret "$APP_KEY_FILE" 40 "de app-sleutel (app_key) uit de wachtwoordkluis"
+    read_secret "$APP_KEY_FILE" 40 "de app-sleutel (app_key) uit de wachtwoordkluis" app_key_problem
     log "app-sleutel opgeslagen (vingerafdruk $(app_key_fingerprint "$APP_KEY_FILE")); vergelijk hem met Beheer > Systeem > Back-ups"
     ;;
   --diagnose)

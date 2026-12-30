@@ -6,6 +6,7 @@ use App\Domains\Backups\CloudArchive;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveClient;
 use App\Domains\Backups\DriveSettings;
+use App\Domains\Backups\KeyProof;
 use App\Domains\Backups\Pull\BackupPullToken;
 use App\Domains\Backups\Pull\RequireBackupPullToken;
 use App\Domains\Backups\RestoreTest;
@@ -308,9 +309,46 @@ final class CloudArchiveTest extends TestCase
         $this->assertStringContainsString('mist een WAL-bestand', $this->copyMessage());
     }
 
+    public function test_the_keys_at_home_are_compared_with_those_of_the_server(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $round = ['state' => 'ok', 'message' => '', 'dumps' => 1, 'bases' => 1, 'wal' => 0, 'used_mb' => 1, 'free_mb' => 20000];
+        $master = 'a1b2c3d4e5f6';
+        file_put_contents($this->status.'/back-ups.json', (string) json_encode(['chains' => [], 'master_key' => $master]));
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertOk()->assertJsonPath('host.keys_home', null);
+        $this->assertTrue($this->walCheck('sleutels-thuis')['skip'] ?? false, 'no copies at home: nothing to compare');
+
+        // An older script does not send them; a key instead of a fingerprint is refused.
+        $this->postJson('/api/backups/copy-result', $round, $this->auth())->assertNoContent();
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('host.keys_home', ['master' => 'onbekend', 'app' => 'onbekend']);
+        $this->assertTrue($this->walCheck('sleutels-thuis')['skip'] ?? false);
+        $this->postJson('/api/backups/copy-result', [...$round, 'app_key' => 'base64:'.str_repeat('k', 43).'='], $this->auth())
+            ->assertUnprocessable()->assertJsonValidationErrors(['app_key']);
+
+        $same = [...$round, 'master_key' => $master, 'app_key' => KeyProof::fingerprint()];
+        $this->postJson('/api/backups/copy-result', $same, $this->auth())->assertNoContent();
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('host.keys_home', ['master' => 'gelijk', 'app' => 'gelijk'])->assertJsonMissingPath('copy.app_key');
+        $this->assertTrue($this->walCheck('sleutels-thuis')['ok']);
+
+        $this->postJson('/api/backups/copy-result', [...$same, 'app_key' => '000000000000'], $this->auth())->assertNoContent();
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('host.keys_home', ['master' => 'gelijk', 'app' => 'anders']);
+        $this->assertStringContainsString('app-sleutel op de Proxmox is een andere', $this->message('sleutels-thuis'));
+        $this->assertTrue($this->walCheck('kopie-thuis')['ok'], 'the copies themselves are fine');
+
+        // The app key was skipped at home: the master key still counts.
+        $this->postJson('/api/backups/copy-result', [...$same, 'master_key' => '000000000000', 'app_key' => ''], $this->auth())->assertNoContent();
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('host.keys_home', ['master' => 'anders', 'app' => 'onbekend']);
+        $this->assertStringContainsString('hoofdsleutel op de Proxmox is een andere', $this->message('sleutels-thuis'));
+    }
+
     private function copyMessage(): string
     {
-        $message = $this->walCheck('kopie-thuis')['message'] ?? null;
+        return $this->message('kopie-thuis');
+    }
+
+    private function message(string $check): string
+    {
+        $message = $this->walCheck($check)['message'] ?? null;
         $this->assertIsString($message);
 
         return $message;

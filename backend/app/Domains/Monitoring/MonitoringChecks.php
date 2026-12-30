@@ -133,6 +133,7 @@ final class MonitoringChecks
             ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
             ['key' => 'wal-archief', 'title' => 'WAL-archief en herstel tot op de minuut', 'interval' => 15, 'run' => $this->walArchive(...)],
             ['key' => 'kopie-thuis', 'title' => 'Kopie van de back-ups op de Proxmox', 'interval' => 60, 'run' => $this->remoteCopy(...)],
+            ['key' => 'sleutels-thuis', 'title' => 'Sleutels voor herstel op de Proxmox', 'interval' => 60, 'run' => $this->homeKeys(...)],
             ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
@@ -494,6 +495,25 @@ final class MonitoringChecks
         $reason = $this->remoteCopy->silent() ? 'De VM meldt zich niet meer: controleer of hij aan staat.' : 'Laatste melding: '.$copy['message'];
 
         return self::problem('waarschuwing', 'Er is al meer dan '.RemoteCopy::MAX_AGE_HOURS.' uur geen goede kopie van de back-ups op de Proxmox gemaakt (servertaak 0026). '.$reason);
+    }
+
+    /**
+     * The recovery keys at home against those of this server (Melding: TAK-0581): with another key a copy, or the
+     * encrypted settings in it, stays closed after a disaster. Not part of the copy check, which is about the files.
+     *
+     * @return Result
+     */
+    private function homeKeys(): array
+    {
+        $keys = $this->remoteCopy->keys($this->backupHost);
+        if ($keys['master'] === RemoteCopy::KEY_DIFFERENT) {
+            return self::problem('waarschuwing', 'De hoofdsleutel op de Proxmox is een andere dan die van deze server: de kopieën van de back-ups zijn er niet mee te openen. Vergelijk beide met de wachtwoordkluis.');
+        }
+        if ($keys['app'] === RemoteCopy::KEY_DIFFERENT) {
+            return self::problem('waarschuwing', 'De app-sleutel op de Proxmox is een andere dan die van deze server: na een herstel zijn opgeslagen instellingen er niet mee te openen. Zet de app_key van deze server in de wachtwoordkluis en op de VM (servertaak 0022 --app-sleutel-zetten).');
+        }
+
+        return in_array(RemoteCopy::KEY_SAME, $keys, true) ? self::ok() : self::skip();
     }
 
     /**

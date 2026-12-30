@@ -165,11 +165,19 @@ describe('UpdatesView', () => {
     expect(wrapper.text()).toContain('Er staat 1 servertaak open.')
     expect(wrapper.text()).toContain('✓ Server voorbereiden')
     expect(wrapper.text()).toContain('○ Back-ups inrichten')
-    expect(wrapper.text()).not.toContain('Proxmox-host')
-    const command = wrapper.find('[data-testid="servertaken-command"]').text()
-    expect(command).toContain('/$REF/deploy/vps/servertaken.sh')
-    expect(command).not.toContain('/master/')
+    expect(wrapper.text()).toContain('op deze server zelf (de VPS), dus niet op de Proxmox-host')
+    expect(wrapper.find('[data-testid="servertaken-command"]').text()).toBe('sudo aquatech-servertaken')
     wrapper.unmount()
+
+    // Nothing done yet: the command itself still has to be installed, with the script of the VPS and never that of the Proxmox host.
+    const fresh = tasks.map((task) => ({ ...task, done_at: null }))
+    const { wrapper: first } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ host_tasks: fresh })] })
+    const command = first.find('[data-testid="servertaken-command"]').text()
+    expect(command).toContain('/$REF/deploy/vps/servertaken.sh')
+    expect(command).not.toContain('/pve/')
+    expect(command).not.toContain('/master/')
+    expect(first.text()).toContain('Word daar eerst root met sudo -i.')
+    first.unmount()
 
     const done = tasks.map((task) => ({ ...task, done_at: '2026-12-22T08:00:00+00:00' }))
     const { wrapper: finished } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ host_tasks: done })] })
