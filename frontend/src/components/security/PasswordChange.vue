@@ -116,8 +116,12 @@ async function submit(): Promise<void> {
 .pw-form > * {
   margin: 0;
 }
-.pw-form label {
+.pw-form label,
+.pw-form .ui-help {
   margin-top: 8px;
+}
+.pw-form .ui-help label {
+  margin-top: 0;
 }
 #repeat-password {
   margin-bottom: 8px;

@@ -58,6 +58,17 @@ describe('UiHelp', () => {
     expect(escape.defaultPrevented).toBe(true)
   })
 
+  it('closes when the keyboard moves on to the field', async () => {
+    const wrapper = build()
+    const icon = wrapper.get<HTMLElement>('[role=button]')
+    icon.element.focus()
+    await icon.trigger('keydown', { key: 'Enter' })
+    expect(isOpen(wrapper)).toBe(true)
+    wrapper.get('input').element.focus()
+    await wrapper.vm.$nextTick()
+    expect(isOpen(wrapper)).toBe(false)
+  })
+
   it('follows the mouse, but stays open after a click', async () => {
     const wrapper = build()
     const icon = wrapper.get('[role=button]')

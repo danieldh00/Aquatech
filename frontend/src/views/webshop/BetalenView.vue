@@ -153,8 +153,11 @@ async function submit(): Promise<void> {
             />
           </UiField>
         </div>
-        <UiHelp text="Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens.">
-          <label class="toggle reminder">
+        <UiHelp
+          class="reminder"
+          text="Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens."
+        >
+          <label class="toggle">
             <input
               type="checkbox"
               name="payment_reminder"
@@ -198,12 +201,6 @@ async function submit(): Promise<void> {
 
 .reminder {
   margin-top: 14px;
-}
-
-.hint {
-  margin: 4px 0 0 34px;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
 }
 
 .toggle {

@@ -583,6 +583,11 @@ function clearPromo(): void {
   font-size: 1rem;
 }
 
+.subtitle h3 {
+  margin: 0;
+  font-size: inherit;
+}
+
 .tier {
   display: grid;
   grid-template-columns: 1fr 1fr auto;

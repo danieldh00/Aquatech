@@ -192,7 +192,7 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
           v-else
           v-slot="{ id, describedBy }"
           label="Code"
-          hint="Alleen een beheerder kan de code wijzigen."
+          status="Alleen een beheerder kan de code wijzigen."
         >
           <UiInput
             :id="id"

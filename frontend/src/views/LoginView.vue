@@ -144,6 +144,7 @@ function toggleRecovery(): void {
       </p>
       <UiHelp
         id="remember-hint"
+        class="remember-row"
         text="Dit apparaat blijft 30 dagen ingelogd, ook na sluiten van de browser. Alleen op je eigen apparaat."
       >
         <label class="remember">
@@ -275,12 +276,15 @@ h1 {
   width: 100%;
 }
 
+.remember-row {
+  margin-top: 4px;
+}
+
 .remember {
   display: flex;
   gap: 8px;
   align-items: center;
   min-height: var(--target-min);
-  margin-top: 4px;
   font-weight: 400;
   cursor: pointer;
 }

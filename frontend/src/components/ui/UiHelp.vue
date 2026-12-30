@@ -8,7 +8,7 @@ import { onBeforeUnmount, ref, useId } from 'vue'
 
 /**
  * The explanation of a field, checkbox or option behind a "?" (Melding: TAK-0592). Shows on hover, click and tap; closes
- * on a click elsewhere, Escape and scrolling. The browser's popover puts it above dialogs and scrolling tables. Put the
+ * on a click or focus elsewhere, Escape and scrolling. The browser's popover puts it above dialogs and scrolling tables. Put the
  * label of a checkbox in the slot: the button stays outside the label, so a click never changes the field.
  */
 const { id = useId(), text = '' } = defineProps<{
@@ -52,6 +52,8 @@ function show(): void {
   popup.value?.showPopover()
   place()
   document.addEventListener('pointerdown', onOutside, true)
+  // With the keyboard to the next field: the text would lie over it.
+  document.addEventListener('focusin', onOutside, true)
   document.addEventListener('scroll', onScroll, true)
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('resize', hide)
@@ -65,6 +67,7 @@ function hide(): void {
   if (closeOther === hide) closeOther = undefined
   if (popup.value?.isConnected) popup.value.hidePopover()
   document.removeEventListener('pointerdown', onOutside, true)
+  document.removeEventListener('focusin', onOutside, true)
   document.removeEventListener('scroll', onScroll, true)
   window.removeEventListener('keydown', onKey, true)
   window.removeEventListener('resize', hide)
