@@ -35,9 +35,11 @@ case "$*" in
   *"-e WINKEL_CODE"*)
     [ -f "$SHOP_DIR/site/.maintenance" ] || echo "FOUT open"
     printf 'GOED home\nZICHT bedragen %s\nEINDE bezoek ok\n' "$([ "$version" = 10.3.9 ] && echo "${FAKE_TOTAL:-10}" || echo 10)" ;;
-  *mariadb-dump*) printf 'data\n-- Dump completed\n' ;;
-  *DROP*) echo "drop" >>"$FAKE/calls"; echo active >"$FAKE/manager" ;;
-  *"exec mariadb "*) cat >/dev/null; echo "import" >>"$FAKE/calls" ;;
+  *mariadb-dump*) printf 'CREATE TABLE `wp_posts` (\n-- Dump completed\n' ;;
+  *information_schema*) printf 'wp_posts\nwp_new\n' ;;
+  *"DROP DATABASE"*) echo "empty" >>"$FAKE/calls" ;;
+  *"DROP TABLE"*) echo "drop ${@: -1}" >>"$FAKE/calls" ;;
+  *"exec mariadb "*) cat >/dev/null; echo "import" >>"$FAKE/calls"; [ -z "${FAKE_IMPORT:-}" ] || exit 1; echo active >"$FAKE/manager" ;;
   *"curl -sS"*) printf 200 ;;
 esac
 D
@@ -77,7 +79,11 @@ run --klein || fail "update"
 [ ! -e "$SHOP_DIR/plugin-ronde.sql.gz" ] && [ ! -e "$SHOP_DIR/cache/paginas/a" ] || fail "leftovers"
 is_open
 run --klein || fail "second run"; said 'niets te doen'; [ ! -s "$FAKE/calls" ] || fail "the second run does nothing"
-run --terug || fail "way back"; is_old
+echo active >"$FAKE/manager"
+run --klein || fail "only the file manager"; [ "$(cat "$FAKE/manager")" = inactive ] && [ ! -s "$FAKE/calls" ] || fail "only the switch"
+run --terug || fail "way back after that"; is_old
+[ -d "$PLUGIN" ] || fail "the plugins are gone"
+if run --terug; then fail "twice back"; fi
 [ ! -s "$FAKE/calls" ] || fail "the way back leaves the database alone"
 echo "ok - updates once, and the way back keeps the database"
 
@@ -85,19 +91,29 @@ for fault in FAKE_TOTAL=11 FAKE_UPDATE=1; do
   shop 10.3.5
   if (export "${fault?}"; run --klein); then fail "accepted: $fault"; fi
   said 'geen bestelling verloren'; is_old
-  [ "$(cat "$FAKE/calls")" = $'0024 --back-up\ndrop\nimport' ] || fail "database back"
+  [ "$(cat "$FAKE/calls")" = $'0024 --back-up\nimport\ndrop SET foreign_key_checks = 0; DROP TABLE `wp_new`;' ] || fail "database back"
 done
 echo "ok - another total or a failed database step puts plugins and database back"
 
 cut_off() { # <age of the maintenance page>: as after a power cut in the middle of a round
   shop 10.3.9; mkdir -p "$ROUND/oud/woocommerce" "$ROUND/nieuw"; echo 10.3.5 >"$ROUND/oud/woocommerce/version"
-  echo data | gzip >"$SHOP_DIR/plugin-ronde.sql.gz"; : >"$SHOP_DIR/plugin-ronde.bezig"
+  printf 'CREATE TABLE `wp_posts` (\n' | gzip >"$SHOP_DIR/plugin-ronde.sql.gz"; echo wpshop >"$SHOP_DIR/plugin-ronde.bezig"
   touch -d "$1" "$SHOP_DIR/site/.maintenance"
 }
 cut_off '-2 minutes'
 if run --terug; then fail "nothing to go back to"; fi
-is_old; [ "$(cat "$FAKE/calls")" = $'drop\nimport' ] || fail "nobody could order: the database goes back too"
+is_old; [ "$(cat "$FAKE/calls")" = $'import\ndrop SET foreign_key_checks = 0; DROP TABLE `wp_new`;' ] || fail "nobody could order: the database goes back too"
 cut_off '-20 minutes'
 if run --terug; then fail "nothing to go back to"; fi
 is_old; said 'er kan besteld zijn'; [ ! -s "$FAKE/calls" ] || fail "the shop was open: orders would be lost"
 echo "ok - the next run undoes a round that was cut off, without the database when the shop was open since"
+
+cut_off '-2 minutes'
+if FAKE_IMPORT=1 run --klein; then fail "a failed restore"; fi
+said 'blijft dicht'; grep -q 'time()' "$SHOP_DIR/site/.maintenance" || fail "the page may not end by itself on half a database"
+touch -d '-60 minutes' "$SHOP_DIR/site/.maintenance"
+if run --terug; then fail "nothing to go back to"; fi
+is_old; grep -qx import "$FAKE/calls" && [ ! -e "$SHOP_DIR/plugin-ronde.database" ] || fail "a restore that began is always finished"
+cut_off '-2 minutes'; echo wpshop_older >"$SHOP_DIR/plugin-ronde.bezig"
+run --klein || fail "after a restore with 0024"; [ ! -s "$FAKE/calls" ] || fail "a round of a database that was replaced is history"
+echo "ok - a restore of the database that failed is finished by the next run, and the shop stays closed until then"

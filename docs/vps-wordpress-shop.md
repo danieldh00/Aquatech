@@ -60,7 +60,7 @@ and switches WP File Manager off. Only from a version that was tried, and only t
 folder in place of the old one, checks behind the page, open. The checks (`ops/wpshop/update/`) compare pages, prices, stock, VAT, cart, total and payment methods with just before; what was
 already broken does not stop the update, a new fault does.
 - On a difference the script puts plugins and database back itself. Nobody could order in between, so nothing is lost.
-- Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders.
+- Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders. When the database itself could not be put back, the shop stays closed until a next run succeeds.
 - Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
 - Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.
 

@@ -99,11 +99,13 @@ unpack() { # <folder of www-data>: the new plugins ready in <folder>/nieuw
 
 # ---------- maintenance page ----------
 CODE="$(openssl rand -hex 16)" CLOSED=0
-# It ends by itself after 15 minutes, so a server that restarts halfway never leaves the shop closed.
-maintenance_page() {
+# It ends by itself after 15 minutes, so a server that restarts halfway never leaves the shop closed. With `lang` it stays: the
+# database is not whole then, so there is nothing to open.
+maintenance_page() { # [lang]
+  local since; since="$(($(date +%s) + 300))"; [ "${1:-}" != lang ] || since='time()'
   CLOSED=1
   # shellcheck disable=SC2016 # PHP code
-  printf '<?php $upgrading = hash_equals( "%s", $_SERVER["HTTP_X_WPSHOP_CONTROLE"] ?? "" ) ? 0 : %s;\n' "$CODE" "$(($(date +%s) + 300))" \
+  printf '<?php $upgrading = hash_equals( "%s", $_SERVER["HTTP_X_WPSHOP_CONTROLE"] ?? "" ) ? 0 : %s;\n' "$CODE" "$since" \
     | as_www sh -c 'cat >"$1/.maintenance.nieuw" && mv -f "$1/.maintenance.nieuw" "$1/.maintenance"' sh "$SITE"
 }
 # Visits that were already busy (an order, a payment) get time to finish.
@@ -139,7 +141,7 @@ swap() { # <from folder> <to folder>: the plugins of TODO out of the shop into <
   local line name plugins="$SITE/wp-content/plugins"
   for line in "${TODO[@]}"; do
     name="${line%%|*}"
-    [ -d "$1/$name" ] || return 1
+    [ -n "$name" ] && [ -d "$1/$name" ] || return 1
     as_www mv -T "$plugins/$name" "$2/$name" || return 1
     as_www mv -T "$1/$name" "$plugins/$name" || return 1
   done
@@ -165,11 +167,26 @@ update() { # <round folder>
   done
 }
 
+forget_round() { rm -f "$SHOP_DIR/plugin-ronde.bezig" "$SHOP_DIR/plugin-ronde.database" "$SHOP_DIR/plugin-ronde.sql.gz"; }
+# Every table is replaced by its copy, and tables the new plugins made go away. The database is never empty: WordPress would then offer
+# every visitor its install screen, also behind the maintenance page.
+database_back() {
+  local tables table
+  gzip -dc "$SHOP_DIR/plugin-ronde.sql.gz" | sql "$DB_NAME" || return 1
+  # shellcheck disable=SC2016 # backticks of SQL
+  tables="$(gzip -dc "$SHOP_DIR/plugin-ronde.sql.gz" | sed -n 's/^CREATE TABLE `\([A-Za-z0-9_]*\)`.*/\1/p')"; [ -n "$tables" ] || return 1
+  while read -r table; do
+    [ -z "$table" ] || grep -qx "$table" <<<"$tables" || sql "$DB_NAME" -e "SET foreign_key_checks = 0; DROP TABLE \`$table\`;" </dev/null || return 1
+  done < <(sql -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema = '$DB_NAME' AND table_type = 'BASE TABLE' AND table_name REGEXP '^[A-Za-z0-9_]+\$';" </dev/null)
+}
 # Back to the moment the maintenance page came up. The mark `bezig` says that this is needed, also after a run that was cut off.
+# The mark `database` says that putting the database back has begun: that is then always finished, however long ago it was.
 undo_round() {
   local folder name database=1 plugins="$SITE/wp-content/plugins"
   log "terug naar de stand van vóór deze ronde"
-  if still_closed; then maintenance_page; else database=0; close_shop; fi
+  if [ -f "$SHOP_DIR/plugin-ronde.database" ]; then maintenance_page lang
+  elif still_closed; then maintenance_page
+  else database=0; close_shop; fi
   for folder in "$ROUND_DIR"/oud/*/; do
     [ -d "$folder" ] || continue
     name="$(basename "$folder")"
@@ -178,11 +195,11 @@ undo_round() {
   done
   if [ "$database" = 0 ]; then
     log "de shop is intussen open geweest: alleen de plugins gaan terug, de database blijft, want er kan besteld zijn"
-    rm -f "$SHOP_DIR/plugin-ronde.bezig"; sleep 4; return 0
+    forget_round; sleep 4; return 0
   fi
-  sql -e "DROP DATABASE \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\` CHARACTER SET utf8mb4;" || return 1
-  gzip -dc "$SHOP_DIR/plugin-ronde.sql.gz" | sql "$DB_NAME" || return 1
-  rm -f "$SHOP_DIR/plugin-ronde.bezig" "$SHOP_DIR/plugin-ronde.sql.gz"
+  maintenance_page lang; : >"$SHOP_DIR/plugin-ronde.database"
+  database_back || return 1
+  forget_round
   sleep 4
 }
 empty_page_cache() {
@@ -212,16 +229,17 @@ update_live() {
   (umask 077; dump | gzip >"$SHOP_DIR/plugin-ronde.sql.gz") || { open_shop; die "de kopie van de database is mislukt; er is niets gewijzigd"; }
   # mariadb-dump writes this line last; the whole file is read, so gzip is checked too.
   [[ "$(gzip -dc "$SHOP_DIR/plugin-ronde.sql.gz" | tail -n 1)" == '-- Dump completed'* ]] || { open_shop; die "de kopie van de database is niet compleet; er is niets gewijzigd"; }
-  : >"$SHOP_DIR/plugin-ronde.bezig"
+  # The name of the database: 0024 puts a backup back in a new one, and then this round is history.
+  printf '%s\n' "$DB_NAME" >"$SHOP_DIR/plugin-ronde.bezig"
   if update "$ROUND_DIR" && measure "$WORK/na" && same "$WORK/voor" "$WORK/na"; then
-    rm -f "$SHOP_DIR/plugin-ronde.bezig" "$SHOP_DIR/plugin-ronde.sql.gz"
+    forget_round
     printf '%s\n' "${TODO[@]}" >"$SHOP_DIR/plugin-ronde.lijst"
     open_shop; empty_page_cache
     reachable || true
     log "klaar: de plugins zijn bijgewerkt. Terug kan met: aquatech-servertaken taak 0028 --terug"
     return 0
   fi
-  undo_round || die "TERUGZETTEN MISLUKT. De shop blijft dicht (hooguit 15 minuten). Draai: aquatech-servertaken taak 0024 --back-up-terugzetten <naam>, met de back-up die hierboven is gemaakt"
+  undo_round || die "TERUGZETTEN MISLUKT. De shop blijft dicht. Draai dit commando eerst opnieuw. Lukt dat niet: aquatech-servertaken taak 0024 --back-up-terugzetten <naam>, met de back-up die hierboven is gemaakt"
   measure "$WORK/terug" && same "$WORK/voor" "$WORK/terug" || answer=" Controleer de shop: na het terugzetten was niet alles hetzelfde (zie hierboven)."
   open_shop; empty_page_cache; reachable || true
   die "de update is niet doorgegaan; de shop draait weer op de oude versies en er is geen bestelling verloren.$answer"
@@ -229,11 +247,16 @@ update_live() {
 
 # ---------- the way back ----------
 plugins_back() {
-  local line ok=1
+  local line name to ok=1
   take_lock
   [ -s "$SHOP_DIR/plugin-ronde.lijst" ] || die "er is geen ronde om terug te draaien"
   mapfile -t TODO <"$SHOP_DIR/plugin-ronde.lijst"
-  for line in "${TODO[@]}"; do [ -d "$ROUND_DIR/oud/${line%%|*}" ] || die "de oude versie van ${line%%|*} staat er niet meer; er is niets gewijzigd"; done
+  PLUGINS="$(plugin_list)"
+  for line in "${TODO[@]}"; do
+    IFS='|' read -r name _ to _ <<<"$line"
+    [ -n "$name" ] && [ -d "$ROUND_DIR/oud/$name" ] || die "de oude versie van ${name:-de plugins} staat er niet meer; er is niets gewijzigd"
+    [ "$(version_of "$name")" = "$to" ] || die "$name is na deze ronde nog gewijzigd; er is niets teruggezet"
+  done
   as_www rm -rf "$ROUND_DIR/weg"; install -d -m 0700 -o 33 -g 33 "$ROUND_DIR/weg"
   close_shop
   measure "$WORK/voor" || true
@@ -262,18 +285,24 @@ get_file "$CLI_URL" "$WORK/wp.phar" "$CLI_SHA"; chmod 0755 "$WORK"; chmod 0644 "
 if [ "$ACTION" = --status ]; then
   PLUGINS="$(plugin_list)"
   printf '%s\n' "$PLUGINS" | grep -E "^(woocommerce|$SWITCH_OFF)," | sed 's/^/    /'
+  if [ -f "$SHOP_DIR/plugin-ronde.bezig" ]; then log "een ronde is afgebroken; draai --klein om dat te herstellen"; fi
   if [ -s "$SHOP_DIR/plugin-ronde.lijst" ]; then log "terug met --terug kan"; fi
   exit 0
 fi
+if [ -f "$SHOP_DIR/plugin-ronde.bezig" ] && [ "$(cat "$SHOP_DIR/plugin-ronde.bezig")" != "$DB_NAME" ]; then forget_round; fi
 if [ -f "$SHOP_DIR/plugin-ronde.bezig" ]; then
   log "een vorige ronde is afgebroken"
-  take_lock; undo_round || die "TERUGZETTEN MISLUKT; zet de laatste back-up terug met 0024 --back-up-terugzetten"
+  take_lock; undo_round || die "TERUGZETTEN MISLUKT; de shop blijft dicht. Zet de laatste back-up terug met 0024 --back-up-terugzetten"
   open_shop; empty_page_cache; exec 9>&-
 fi
 case "$ACTION" in
   --klein)
     choose "${KLEIN[@]}"
-    (( ${#TODO[@]} > 0 )) || grep -q "^$SWITCH_OFF,active," <<<"$PLUGINS" || { log "niets te doen"; exit 0; }
-    update_live ;;
+    if (( ${#TODO[@]} > 0 )); then update_live; exit 0; fi
+    grep -q "^$SWITCH_OFF,active," <<<"$PLUGINS" || { log "niets te doen"; exit 0; }
+    # No round for one switch, so the way back of the last round stays.
+    take_lock
+    wp plugin deactivate "$SWITCH_OFF" >/dev/null 2>"$WORK/fouten" || die "$SWITCH_OFF gaat niet uit"
+    log "$SWITCH_OFF staat uit" ;;
   --terug) plugins_back ;;
 esac
