@@ -144,6 +144,16 @@ describe('advertising in the shop', () => {
     expect(events().slice(1)).toEqual([conversion])
   })
 
+  it('still measures a purchase when Analytisch is allowed after Marketing on the thank-you page', () => {
+    choose({ analytics: false, marketing: true })
+    open({ analytics: GA, ads: ADS, events: [purchase] })
+    settings()
+    button('Alles accepteren')
+    settings()
+    button('Alles accepteren')
+    expect(events().map(([name, fields]) => [name, fields.send_to])).toEqual([['conversion', ADS], ['purchase', GA]])
+  })
+
   it('does not lose the purchase when only Clarity was allowed before Marketing', () => {
     choose({ analytics: true })
     open({ clarity: 'k1l2m3n4o5', tagManager: GTM, events: [purchase] })

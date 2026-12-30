@@ -328,6 +328,17 @@ function createGoogle({ window: win, document: doc, measurementId, ads, tagManag
      */
     convertsDirectly() { return !stopped && consent.marketing && !tagManagerId; },
     /**
+     * Whether Analytics takes events now.
+     * @returns {boolean} true with consent for Analytisch.
+     */
+    measures() { return !stopped && consent.analytics; },
+    /**
+     * Passes a purchase on to Analytics only, so Google Ads does not see the same purchase a second time.
+     * @param {object} fields The fields of the purchase.
+     * @returns {void}
+     */
+    measurePurchase(fields) { gtag('event', 'purchase', { ...fields, send_to: measurementId }); },
+    /**
      * Passes a purchase on to Google Ads as the one conversion of the settings.
      * @param {object} fields The fields of the purchase.
      * @returns {void}
@@ -347,8 +358,7 @@ function createGoogle({ window: win, document: doc, measurementId, ads, tagManag
         return true;
       }
       this.convert(fields);
-      // Addressed to Analytics only, so Google Ads does not see the same purchase a second time.
-      if (consent.analytics) gtag('event', name, { ...fields, send_to: measurementId });
+      if (consent.analytics) this.measurePurchase(fields);
       return true;
     },
     /**
@@ -596,23 +606,29 @@ function startAnalytics({ window: win, document: doc, storage }) {
     if (event.name === 'begin_checkout') checkoutEvent = event;
   }
   let pageEventsSent = false;
-  // Purchases of this page that went to Analytics while Marketing was not allowed yet.
+  // Purchases of this page that one of the two did not get, because its category was not allowed yet.
   let unconverted = [];
+  let unmeasured = [];
 
   /**
-   * Sends the events of this page, once. When Marketing is allowed only after that, on this same page, Google Ads still gets the
-   * purchase. A container needs no help: it reads the earlier events of the page itself when it loads.
+   * Sends the events of this page, once. When the other category is allowed only after that, on this same page, its service still gets
+   * the purchase. A container needs no help: it reads the earlier events of the page itself when it loads.
    * @returns {void}
    */
   function sendPageEvents() {
     const converts = google.convertsDirectly();
+    const measures = google.measures();
     if (pageEventsSent) {
       if (converts) for (const event of unconverted.splice(0)) google.convert(event.params);
+      if (measures) for (const event of unmeasured.splice(0)) google.measurePurchase(event.params);
       return;
     }
     pageEventsSent = true;
     const events = withoutRepeatedPurchases(storage, pageEvents);
-    if (!converts) unconverted = events.filter((event) => event.name === 'purchase');
+    const purchases = events.filter((event) => event.name === 'purchase');
+    if (!converts) unconverted = purchases;
+    // Not with a container: it would see the second event as a second purchase.
+    if (!measures && converts) unmeasured = purchases;
     for (const event of events) tracker.track(event.name, event.params);
   }
 
