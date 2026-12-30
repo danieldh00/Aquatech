@@ -24,6 +24,7 @@ use App\Domains\WorkOrders\WorkOrderPersonData;
 use App\Support\Database\MomentConnection;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\TenantDatabaseSession;
+use App\Support\TestStand;
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
@@ -93,6 +94,8 @@ class AppServiceProvider extends ServiceProvider
             $this->app->make(GraphTokenProvider::class),
             $this->app->make(LoggerInterface::class),
         ));
+
+        TestStand::register();
 
         // The SPA signs in with the session cookie only (ADR 0013); there are no Sanctum API tokens (no table
         // personal_access_tokens). Without this an `Authorization: Bearer` header made auth:sanctum query that table

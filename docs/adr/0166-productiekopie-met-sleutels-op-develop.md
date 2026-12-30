@@ -30,4 +30,5 @@ ADR 0164 put a develop stack on the VPS with test data only. Daniël wants devel
 - Not present, accepted by Daniël: Cloudflare Access or an IP allowlist in front of develop. Adding Access later needs
   no code change (Zero Trust application on the hostname) and is the first step if the risk is reassessed.
 - Closing the way out (`EGRESS=dicht`) is required by 0020 and must not be opened on this stack while it holds production keys.
+  One exception, chosen by the owner: the test stand of ADR 0185 (test services, no automatic mail).
 - To undo: run 0017 without `--geheimen-houden`, restore `secrets/app_key.oud`, run 0002 --force.

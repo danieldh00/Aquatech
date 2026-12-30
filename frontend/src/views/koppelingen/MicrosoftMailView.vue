@@ -162,6 +162,12 @@ onMounted(() => {
           De server verstuurt nu geen mail: alles wordt alleen in het serverlogboek geschreven (mailer <code>log</code>). Een testmail komt dus niet aan.
         </UiAlert>
         <UiAlert
+          v-if="mailStatus?.delivery === 'test'"
+          tone="info"
+        >
+          Dit is een testomgeving. Alleen mail die iemand zelf met een knop verstuurt, gaat echt weg. Mail die het systeem uit zichzelf verstuurt, komt alleen in het serverlogboek.
+        </UiAlert>
+        <UiAlert
           v-if="mailNotice"
           tone="success"
         >

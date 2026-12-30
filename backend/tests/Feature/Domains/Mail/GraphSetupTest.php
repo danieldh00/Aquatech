@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\LocalDay;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -154,7 +155,19 @@ final class GraphSetupTest extends TestCase
         ]);
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->postJson('/api/admin/mail/graph-setup')->assertStatus(502)->assertJsonPath('code', 'graph_setup_failed');
+        $this->postJson('/api/admin/mail/graph-setup')->assertStatus(422)->assertJsonPath('code', 'graph_setup_failed');
+    }
+
+    /** Melding: TAK-0580: the reason must reach the screen, so a status whose message the app shows and no proxy replaces. */
+    public function test_an_unreachable_microsoft_gives_its_reason_for_mail_and_for_signing_in(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('cURL error 7'));
+        $this->actingAs(User::factory()->admin()->create());
+
+        foreach (['/api/admin/mail/graph-setup', '/api/admin/microsoft-login/setup'] as $path) {
+            $this->postJson($path)->assertStatus(422)
+                ->assertExactJson(['code' => 'graph_setup_failed', 'message' => __('mail.graph_setup.unreachable')]);
+        }
     }
 
     public function test_cancel_removes_the_session(): void

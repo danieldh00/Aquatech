@@ -31,7 +31,7 @@ HUB_ROOT="${HUB_ROOT:-/opt/aquatech-hub}"
 APPS01_DIR="${APPS01_DIR:-/opt/apps/aquatech}"
 LEDGER="host-tasks.json"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
-TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 "
+TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 "
 TAAK_WITHOUT_STACK=" 0011 0015 0024 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }

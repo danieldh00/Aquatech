@@ -47,6 +47,7 @@ if [[ ! "$address" =~ ^https:// ]]; then red "adres: ${address:-ontbreekt} is ge
 elif [[ "$address" =~ ^https://(develop|test|staging)[.-] ]]; then red "adres: $address is nog het testadres (APP_URL en APP_DOMAIN in .env)"
 else green "adres: $address"; fi
 if [ "$(setting EGRESS)" = dicht ]; then red "uitgang: dicht, dus geen betalingen, mail en koppelingen; zet EGRESS=open in .env"
+elif [ "$(setting EGRESS)" = test ]; then red "uitgang: teststand, dus geen echte betalingen, geen echte koppelingen en geen automatische mail; zet EGRESS=open in .env"
 else green "uitgang: open voor de toegestane diensten"; fi
 if [ "$(setting MAIL_SETTINGS_WIN)" = false ]; then red "mail: de mailinstellingen uit de app tellen niet mee; haal MAIL_SETTINGS_WIN=false uit .env"
 elif [ -n "$(setting MAIL_ALWAYS_TO)" ]; then red "mail: alles gaat naar één testadres; maak MAIL_ALWAYS_TO leeg in .env"

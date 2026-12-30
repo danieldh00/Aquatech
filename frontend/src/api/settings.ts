@@ -150,7 +150,7 @@ const mailStatusSchema = z.object({
   /** The day the client secret of the settings ends (yyyy-mm-dd); null = unknown. */
   secret_until: z.optional(z.nullable(z.string())),
   /** Where mail really goes: Graph, `log` (only written to the server log; nothing is sent) or another mailer. */
-  delivery: z.enum(['graph', 'log', 'other']),
+  delivery: z.enum(['graph', 'test', 'log', 'other']),
   /** The automatic take-over from the old app at the first start, if it ran. */
   import: z.nullable(
     z.object({
