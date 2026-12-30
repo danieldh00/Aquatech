@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.121.7
+
+- `deploy/vps/servertaken.sh` haalt eerst zijn nieuwste versie op en controleert daarna pas de actie. Een ouder geïnstalleerd commando weigerde daardoor `bijwerken`. De opgehaalde versie vervangt voortaan ook het geïnstalleerde commando, behalve bij `status` en `controle` (Melding: TAK-0585).
+
+## 1.121.6
+
+- Kaart "Versie" op Updates: de waarde staat onder het label, zodat er niets meer midden in een woord afbreekt (Melding: TAK-0582).
+- Kaart "Servertaken" op een losse server: `sudo aquatech-servertaken` zodra er een taak is gedaan; de lange regel die het commando installeert alleen daarvoor (Melding: TAK-0583).
+
+## 1.121.5
+
+- Servertaak 0026 meldt bij elke ronde de vingerafdrukken van de hoofdsleutel en de app-sleutel (nooit de sleutels zelf). De kaart "Sleutels voor herstel" vergelijkt ze met die van de server, en de nieuwe controle `sleutels-thuis` waarschuwt bij een verschil. `0022 --app-sleutel-zetten` weigert een verkeerd geplakte waarde met de reden, bijvoorbeeld een vingerafdruk of een sleutel zonder `base64:` (Melding: TAK-0581).
+
 ## 1.121.4
 
 - `/health` geeft twee controles erbij: `back-up` (de laatste back-up op de server) en `back-up-kopie` (de kopie op de Proxmox en op Google Drive), met de grenzen van Bewaking en het laatste moment. Zonder geslaagde kopie is `back-up-kopie` nooit ok (Melding: TAK-0579).
