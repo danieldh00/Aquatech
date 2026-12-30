@@ -40,7 +40,7 @@ async function run(): Promise<void> {
   finished.value = false
   error.value = null
   try {
-    finished.value = await makeShopImages({
+    const result = await makeShopImages({
       stopped: () => closed,
       onProgress: (progress) => {
         pending.value = progress.pending
@@ -49,6 +49,7 @@ async function run(): Promise<void> {
       },
       onWaiting: (now) => { waiting.value = now },
     })
+    finished.value = result !== 'stopped'
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   } finally {

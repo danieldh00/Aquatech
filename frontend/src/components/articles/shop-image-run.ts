@@ -5,6 +5,9 @@ import { shopImages } from '@/utils/resize-image'
 /** How a run stands; `pending` is what is still to do. */
 export interface ShopImageProgress { pending: number; made: number; failed: number }
 
+/** `retry`: some requests got no good answer, so trying again later can help. */
+export type ShopImageResult = 'stopped' | 'retry' | 'done'
+
 export interface ShopImageRunOptions {
   /** Asked before every step: true ends the run. */
   stopped: () => boolean
@@ -23,11 +26,12 @@ const rest = (milliseconds: number): Promise<void> => new Promise((resolve) => s
 /**
  * Makes the smaller versions for the webshop (cards and product page) of every picture that misses one, portion by
  * portion in the browser, because the server has no image library (ADR 0041). Running it again does only what is still
- * missing. False when it was stopped before the end; an error in reading the list is thrown.
+ * missing. An error in reading the list is thrown.
  */
-export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0 }: ShopImageRunOptions): Promise<boolean> {
+export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0 }: ShopImageRunOptions): Promise<ShopImageResult> {
   let made = 0
   let failed = 0
+  let unanswered = 0
 
   /** Runs a request; when the server says it is asked too often, waits as long as it says and tries again. */
   async function patiently<T>(request: () => Promise<T>): Promise<T> {
@@ -48,9 +52,11 @@ export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0
       const picture = await patiently(() => downloadImage(articleId))
       const sizes = await shopImages(picture.blob)
       if (sizes === null) return false
-      await patiently(() => uploadSizes(articleId, sizes))
+      await patiently(() => uploadSizes(articleId, sizes, picture.hash))
       return true
-    } catch {
+    } catch (caught) {
+      // Refused by the server: the same picture gets the same answer. Anything else can go well later.
+      if (!(caught instanceof ApiError) || caught.status !== 422) unanswered += 1
       return false
     }
   }
@@ -62,7 +68,7 @@ export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0
     let pending = Math.max(0, part.pending - failed)
     onProgress?.({ pending, made, failed })
     for (const id of part.ids) {
-      if (stopped()) return false
+      if (stopped()) return 'stopped'
       if (await makeOne(id)) made += 1
       else failed += 1
       pending = Math.max(0, pending - 1)
@@ -71,7 +77,7 @@ export async function makeShopImages({ stopped, onProgress, onWaiting, pause = 0
     }
     after = part.next
   }
-  return true
+  return unanswered > 0 ? 'retry' : 'done'
 }
 
 /** The day of the last complete run in this browser. */
@@ -88,7 +94,7 @@ export async function makeShopImagesQuietly(stopped: () => boolean): Promise<voi
   try {
     if (localStorage.getItem(DAY_KEY) === today) return
     await navigator.locks.request('aquatech-shop-images', { ifAvailable: true }, async (lock) => {
-      if (lock !== null && await makeShopImages({ stopped, pause: QUIET_PAUSE })) localStorage.setItem(DAY_KEY, today)
+      if (lock !== null && await makeShopImages({ stopped, pause: QUIET_PAUSE }) === 'done') localStorage.setItem(DAY_KEY, today)
     })
   } catch {
     // No connection, no storage or no answer: nothing the user has to know.

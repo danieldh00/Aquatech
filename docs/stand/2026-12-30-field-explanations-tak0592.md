@@ -5,3 +5,4 @@
 - On the article screen the explanation of a whole block sits behind a "?" next to the block title as well.
 - Kept visible on purpose: introductions of a page or card on the other screens, empty lists ("Nog geen ..."), warnings, and the customer side (webshop, portal, guest planner).
 - Owner: nothing to do.
+- Along with it, from the review of PR 1341 (TAK-0594): smaller pictures carry the hash of the picture they were made from, so a picture that was replaced meanwhile keeps its own versions; and a background run in which requests failed tries again at the next start instead of the next day.

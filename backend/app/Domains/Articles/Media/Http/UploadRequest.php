@@ -23,8 +23,17 @@ final class UploadRequest extends FormRequest
         return [
             'image' => ['sometimes', 'file', 'max:3000'],
             'document' => ['sometimes', 'file', 'max:10000'],
+            'hash' => ['sometimes', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
             ...$this->sizedRules(),
         ];
+    }
+
+    /** Hash of the picture that the smaller versions were made from, when the browser sent it. */
+    public function madeFrom(): ?string
+    {
+        $hash = $this->validated('hash');
+
+        return is_string($hash) ? $hash : null;
     }
 
     /**

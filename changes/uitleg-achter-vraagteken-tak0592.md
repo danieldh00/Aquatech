@@ -8,3 +8,4 @@ titel: Uitleg bij velden achter een vraagteken
 
 ## Changelog
 Uitleg achter een vraagteken (Melding: TAK-0592): nieuw onderdeel `UiHelp`, gebruikt door `UiField` (`hint`), `UiCard` (`help`) en bij vinkjes. Werkt met muis, klik, tik en toetsenbord, sluit met Escape of een klik elders en valt nooit buiten het scherm. `UiField` heeft een nieuwe eigenschap `status` voor tekst die zichtbaar moet blijven; de losse ⓘ-tekens zijn vervangen.
+Naslag op de webshopfoto's (Melding: TAK-0594): een kleinere versie wordt geweigerd als de foto intussen is vervangen, en een mislukte achtergrondronde probeert het bij de volgende start opnieuw.

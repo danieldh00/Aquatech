@@ -80,8 +80,9 @@ final class ArticleMedia
      * the key of the reason in lang/nl/articles.php.
      *
      * @param  array<string, string>  $sizes  The bytes by the value of PictureSize.
+     * @param  string|null  $madeFrom  Hash of the picture they were made from: refused when it was replaced meanwhile.
      */
-    public function setSizes(Article $article, array $sizes): ?string
+    public function setSizes(Article $article, array $sizes, ?string $madeFrom = null): ?string
     {
         $values = [];
         foreach (PictureSize::cases() as $size) {
@@ -97,13 +98,13 @@ final class ArticleMedia
         if ($values === []) {
             return 'thumb_invalid';
         }
-        $image = ArticleImage::query()->where('article_id', $article->id)->first(['id']);
-        if ($image === null) {
-            return 'image_missing';
+        $image = ArticleImage::query()->where('article_id', $article->id);
+        // One statement, so a picture that a colleague uploads at this moment never gets the sizes of the old one.
+        if ((clone $image)->when($madeFrom !== null, fn ($builder) => $builder->where('content_hash', $madeFrom))->update($values) > 0) {
+            return null;
         }
-        $image->forceFill($values)->save();
 
-        return null;
+        return $image->exists() ? 'image_replaced' : 'image_missing';
     }
 
     /** A WebP or JPEG within the limits of the size, without metadata, or null. */
