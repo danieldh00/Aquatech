@@ -34,6 +34,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/koppelingen/dpd', 'dpd', 'instellingen.inzien'],
   ['/beheer/koppelingen/go-express', 'go-express', 'goExpress', 'instellingen.inzien'],
   ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream', 'instellingen.inzien'],
+  ['/beheer/koppelingen/google', 'measurement', 'instellingen.inzien'],
   ['/beheer/koppelingen/reistijd', 'route-service', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-inloggen', 'microsoft-login', 'instellingen.inzien'],

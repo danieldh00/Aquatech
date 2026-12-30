@@ -112,6 +112,10 @@ export interface ShopFlags {
   wholesale: boolean
   analytics: string
   clarity: string
+  /** The Google Ads ID with the conversion label ("AW-1/label"); only there when the shop advertises. */
+  ads?: string
+  /** The Tag Manager container ID; only there when the shop advertises. */
+  tagManager?: string
   captcha: string
 }
 

@@ -76,6 +76,8 @@ final class ShopLayout
                 'ordering' => $shop['ordering'], 'cartCount' => $shop['cartCount'], 'business' => $shop['business'],
                 'exclVat' => $shop['exclVat'], 'staff' => $shop['staff'], 'canStock' => $shop['canStock'], 'wholesale' => $shop['wholesale'],
                 'analytics' => $shop['analytics'], 'clarity' => $shop['clarity'], 'captcha' => $shop['captcha'],
+                // Only when the shop advertises (Melding: TAK-0596).
+                ...(ShopPageState::advertises($shop) ? ['ads' => $shop['ads'] ?? '', 'tagManager' => $shop['tagManager'] ?? ''] : []),
             ],
             // null = the fixed picture of payment methods; otherwise the chosen methods with their names.
             'payments' => $keys === null ? null : array_values(array_map(static fn (string $key): array => ['key' => $key, 'name' => self::FOOTER_METHODS[$key]], array_filter($keys, static fn (string $key): bool => isset(self::FOOTER_METHODS[$key])))),

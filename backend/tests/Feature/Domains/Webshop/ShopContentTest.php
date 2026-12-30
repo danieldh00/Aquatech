@@ -44,7 +44,7 @@ final class ShopContentTest extends TestCase
         $this->assertContains('hero-tuin.jpg', (array) $empty->json('assets'));
         $this->getJson('/api/shop/content', $headers)->assertOk()->assertExactJson([
             'site' => null, 'home' => null, 'menu' => null, 'pages' => [], 'features' => ['planner' => true, 'analytics' => false, 'clarity' => false],
-            'measurement' => ['analytics_id' => null, 'clarity_id' => null],
+            'measurement' => ['analytics_id' => null, 'clarity_id' => null, 'ads_id' => null, 'ads_label' => null, 'tag_manager_id' => null],
         ]);
 
         $this->putJson('/api/webshop/content/site', ['notice' => ['text' => 'Zomeractie', 'color' => 'green']])->assertOk()

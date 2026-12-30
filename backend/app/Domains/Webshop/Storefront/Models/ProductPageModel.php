@@ -179,7 +179,7 @@ final class ProductPageModel
             $pack !== null ? ($pack['price'] ?? null) : ShopCards::analyticsPrice($shop, $shown),
             ['subItem' => $chosen !== null ? ($chosen['label'] ?? null) : ''],
         );
-        $analytics = JsValue::truthy($shop['analytics']);
+        $analytics = ShopPageState::sendsEvents($shop);
         $leadText = $ownStock !== null && $ownStock['ownLead'] ? '' : ($options['leadText'])($shownCode, $inStock);
         $readMore = [];
         $articles = ShopKnowledge::articles($input['content']['pages'], $input['today']);

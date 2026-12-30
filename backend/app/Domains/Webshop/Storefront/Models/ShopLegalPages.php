@@ -11,7 +11,7 @@ namespace App\Domains\Webshop\Storefront\Models;
  * @phpstan-import-type Policy from ShopPolicyPage
  *
  * @phpstan-type Contact array<string, mixed>
- * @phpstan-type Services array{analytics: bool, clarity: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}
+ * @phpstan-type Services array{analytics: bool, clarity: bool, ads?: bool, tagManager?: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}
  */
 final class ShopLegalPages
 {
@@ -80,12 +80,18 @@ final class ShopLegalPages
     {
         $tools = array_values(array_filter([$services['analytics'] ? 'Google Analytics' : '', $services['clarity'] ? 'Microsoft Clarity' : '']));
         $processors = $services['analytics'] && $services['clarity'] ? 'Google en Microsoft verwerken' : ($services['analytics'] ? 'Google verwerkt' : 'Microsoft verwerkt');
+        $advertising = ShopCookieNotice::advertises($services);
         $measuring = $tools !== []
             ? '<li><strong>Analytisch</strong> (alleen met jouw toestemming): we meten anoniem hoe de webshop wordt gebruikt, met '.implode(' en ', $tools).'.'
                 .($services['clarity'] ? ' Clarity maakt schermopnames en heatmaps; alles wat je in een invoerveld typt wordt gemaskeerd.' : '')
                 .' Zonder toestemming laden we niets van '.(count($tools) > 1 ? 'deze partijen' : 'deze partij').' en worden er geen analytische cookies geplaatst. Intrekken van je toestemming verwijdert de cookies weer. '
-                .$processors.' deze gegevens in onze opdracht; gegevens kunnen buiten de EU worden verwerkt. Advertentiecookies gebruiken we niet.</li>'
-            : '<li>We gebruiken op dit moment geen analytische diensten en plaatsen geen analytische of advertentiecookies.</li>';
+                .$processors.' deze gegevens in onze opdracht; gegevens kunnen buiten de EU worden verwerkt.'.($advertising ? '' : ' Advertentiecookies gebruiken we niet.').'</li>'
+            : '<li>We gebruiken op dit moment geen analytische diensten en plaatsen geen analytische '.($advertising ? 'cookies' : 'of advertentiecookies').'.</li>';
+        if ($advertising) {
+            $measuring .= '<li><strong>Marketing</strong> (alleen met jouw toestemming): we meten met Google Ads of onze advertenties werken en laten advertenties zien die bij je passen. '
+                .'Van een bestelling geven we het bestelnummer, het bedrag en de artikelen door, nooit je naam, adres, e-mailadres of telefoonnummer. '
+                .'Zonder toestemming laden we hiervoor niets en worden er geen advertentiecookies geplaatst. Google kan deze gegevens buiten de EU verwerken en ook voor eigen doelen gebruiken.</li>';
+        }
 
         return '<p>Aquatechshop.nl gaat zorgvuldig om met je persoonsgegevens. In deze verklaring lees je welke gegevens we gebruiken en waarom.</p>
 <h2>Verwerkingsverantwoordelijke</h2><p>'

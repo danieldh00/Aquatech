@@ -232,8 +232,8 @@ final class ShopAccountNativePageTest extends TestCase
 
     public function test_a_page_behind_a_link_from_a_mail_is_never_measured(): void
     {
-        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-analytics' => true, 'webshop-clarity' => true]);
-        $this->actingAs(User::factory()->admin()->create())->putJson('/api/webshop/measurement', ['analytics_id' => 'G-ABC123DEF4', 'clarity_id' => 'k1l2m3n4o5'])->assertOk();
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-analytics' => true, 'webshop-clarity' => true, 'webshop-tagmanager' => true]);
+        $this->actingAs(User::factory()->admin()->create())->putJson('/api/webshop/measurement', ['analytics_id' => 'G-ABC123DEF4', 'clarity_id' => 'k1l2m3n4o5', 'tag_manager_id' => 'GTM-ABC1234'])->assertOk();
 
         $this->assertStringContainsString('googletagmanager', (string) $this->visit('/inloggen/')->assertOk()->headers->get('Content-Security-Policy'));
         $pages = [
@@ -250,11 +250,11 @@ final class ShopAccountNativePageTest extends TestCase
         $shops = [];
         Http::assertSent(static function (ClientRequest $request) use (&$shops): bool {
             if (str_starts_with($request->url(), 'http://ssr.test:13714/render')) {
-                $shops[] = data_get($request->data(), 'props.model.layout.shop.analytics');
+                $shops[] = [data_get($request->data(), 'props.model.layout.shop.analytics'), data_get($request->data(), 'props.model.layout.shop.tagManager') ?? ''];
             }
 
             return true;
         });
-        $this->assertSame(['G-ABC123DEF4', '', '', '', '', ''], $shops);
+        $this->assertSame([['G-ABC123DEF4', 'GTM-ABC1234'], ...array_fill(0, 5, ['', ''])], $shops);
     }
 }

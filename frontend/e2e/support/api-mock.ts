@@ -927,6 +927,9 @@ async function mockWebshopSettings(page: Page): Promise<void> {
       ],
     } }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/measurement'), (route) =>
+    route.fulfill({ json: { measurement: { analytics_id: 'G-ABC123DEF4', clarity_id: '', ads_id: 'AW-123456789', ads_label: 'AbC-dEfGhIjK', tag_manager_id: 'GTM-ABC1234', analytics_on: true, clarity_on: false, ads_on: true, tag_manager_on: true } } }),
+  )
   await page.route('**/api/admin/route-service', (route) => route.fulfill({ json: { route: { enabled: true, api_key_set: true, ready: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
     route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),

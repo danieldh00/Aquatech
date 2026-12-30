@@ -641,8 +641,8 @@ final class NativeShopPages
      * @param  string  $path  The page path with trailing slash, percent-encoding kept.
      * @param  string  $query  The search text (?q=) of the knowledge base.
      * @param  Input  $input  The page inputs.
-     * @param  array{analytics: bool, clarity: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}|null  $services  What the shop uses, for the
-     *                                                                                                                       default legal pages (null: no default legal pages).
+     * @param  array{analytics: bool, clarity: bool, ads?: bool, tagManager?: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}|null  $services  What the shop uses, for the
+     *                                                                                                                                                      default legal pages (null: no default legal pages).
      * @return array<string, mixed>|null The model; null for a page that does not exist.
      */
     public static function cmsModel(string $path, string $query, array $input, ?array $services = null): ?array
@@ -827,13 +827,15 @@ final class NativeShopPages
      * only services that are on are named.
      *
      * @param  Flags  $flags  The shop flags of this visitor.
-     * @return array{analytics: bool, clarity: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}
+     * @return array{analytics: bool, clarity: bool, ads?: bool, tagManager?: bool, captcha: bool, guestOrders: bool, onlinePayment: bool}
      */
     public static function cookieServices(array $flags): array
     {
         return [
             'analytics' => $flags['analytics'] !== '',
             'clarity' => $flags['clarity'] !== '',
+            'ads' => ($flags['ads'] ?? '') !== '',
+            'tagManager' => ($flags['tagManager'] ?? '') !== '',
             'captcha' => $flags['captcha'] !== '',
             'guestOrders' => CheckoutPage::guestAllowed(),
             'onlinePayment' => CheckoutPage::onlineAvailable(),
