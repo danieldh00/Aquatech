@@ -66,6 +66,8 @@ already broken does not stop the update, a new fault does.
   between the marks `formulier-footer`. Old submissions stay in the database, but Elementor > Submissions is gone without Pro: export them first. `--terug` puts the old form and Pro back.
 - Handled by the script: Stripe would switch on its new checkout form by itself, and YITH Request a Quote renamed its main file, which WordPress answers by switching the plugin off without a word.
 - On a difference the script puts plugins and database back itself. Nobody could order in between, so nothing is lost.
+- A page that changes by itself (random products, a counter) does not count: the script looks at it three times before the update. Amounts, stock, orders, VAT and payment methods always count.
+- Every way back also lets Elementor make its style files again, and the checks ask for those files, so a page without styling does not go unnoticed.
 - Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders. When the database itself could not be put back, the shop stays closed until a next run succeeds.
 - Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
 - Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.

@@ -32,9 +32,12 @@ case "$*" in
   *"wc update"*) echo "Success: ok"; exit "${FAKE_UPDATE:-0}" ;;
   *needs_db_update*) echo "OPEN=nee" ;;
   *OUD=*) echo "OUD=0" ;;
+  *clear_cache*) echo "styles $version" >>"$FAKE/calls" ;;
+  *active_plugins*) echo "main files $version" >>"$FAKE/calls" ;;
   *eval-file*) if [ "${FAKE_LIST:-}" = "$version" ]; then exit 1; fi; printf 'STAND prijzen 1\nEINDE stand ok\n' ;;
   *"-e WINKEL_CODE"*)
     [ -f "$SHOP_DIR/site/.maintenance" ] || echo "FOUT open"
+    [ -z "${FAKE_VARY:-}" ] || echo "ZICHT pagina-7 $(date +%N)"
     printf 'GOED home\nZICHT bedragen %s\nEINDE bezoek ok\n' "$([ "$version" = 10.3.9 ] && echo "${FAKE_TOTAL:-10}" || echo 10)" ;;
   *mariadb-dump*) printf 'CREATE TABLE `wp_posts` (\n-- Dump completed\n' ;;
   *information_schema*) printf 'wp_posts\nwp_new\n' ;;
@@ -76,7 +79,7 @@ echo "ok - unknown options, a test copy, an unknown version, another file and to
 
 run --klein || fail "update"
 [ "$(cat "$PLUGIN/version")" = 10.3.9 ] && [ "$(cat "$FAKE/manager")" = inactive ] || fail "new version on, file manager off"
-[ "$(cat "$FAKE/calls")" = '0024 --back-up' ] || fail "a backup first, and the database stays"
+[ "$(cat "$FAKE/calls")" = $'0024 --back-up\nmain files 10.3.9' ] || fail "a backup first, and the database stays"
 [ ! -e "$SHOP_DIR/plugin-ronde.sql.gz" ] && [ ! -e "$SHOP_DIR/cache/paginas/a" ] || fail "leftovers"
 is_open
 run --klein || fail "second run"; said 'niets te doen'; [ ! -s "$FAKE/calls" ] || fail "the second run does nothing"
@@ -87,16 +90,22 @@ run --terug || fail "way back after that"; is_old
 if run --terug; then fail "twice back"; fi
 run --klein || fail "again"
 FAKE_LIST=10.3.9 run --terug || fail "way back while the new version breaks WordPress"; said 'het terugzetten gaat door'; is_old
+[ "$(cat "$FAKE/calls")" = $'main files 10.3.5\nstyles 10.3.5' ] || fail "the way back leaves the database alone and renews the styles"
 if FAKE_LIST=10.3.5 run --klein; then fail "without a list"; fi; said 'niet te lezen'
-[ ! -s "$FAKE/calls" ] || fail "the way back leaves the database alone"
+[ ! -s "$FAKE/calls" ] || fail "nothing without a list"
 echo "ok - updates once, and the way back keeps the database"
 
 for fault in FAKE_TOTAL=11 FAKE_UPDATE=1; do
   shop 10.3.5
   if (export "${fault?}"; run --klein); then fail "accepted: $fault"; fi
   said 'geen bestelling verloren'; is_old
-  [ "$(cat "$FAKE/calls")" = $'0024 --back-up\nimport\ndrop SET foreign_key_checks = 0; DROP TABLE `wp_new`;' ] || fail "database back"
+  [ "$(cat "$FAKE/calls")" = $'0024 --back-up\nmain files 10.3.9\nimport\ndrop SET foreign_key_checks = 0; DROP TABLE `wp_new`;\nstyles 10.3.5' ] || fail "database back, then the styles of the old version"
 done
+shop 10.3.5
+FAKE_VARY=1 run --klein || fail "a page that always changes stops the update"; said 'telt niet mee.*pagina-7'
+FAKE_VARY=1 run --terug || fail "a page that always changes stops the way back"; is_old
+if FAKE_VARY=1 FAKE_TOTAL=11 run --klein; then fail "another total next to a page that changes"; fi; is_old
+echo "ok - a page that changes by itself does not count, the amounts always do"
 echo "ok - another total or a failed database step puts plugins and database back"
 
 cut_off() { # <age of the maintenance page>: as after a power cut in the middle of a round
@@ -106,10 +115,10 @@ cut_off() { # <age of the maintenance page>: as after a power cut in the middle 
 }
 cut_off '-2 minutes'
 if run --terug; then fail "nothing to go back to"; fi
-is_old; [ "$(cat "$FAKE/calls")" = $'import\ndrop SET foreign_key_checks = 0; DROP TABLE `wp_new`;' ] || fail "nobody could order: the database goes back too"
+is_old; [ "$(cat "$FAKE/calls")" = $'import\ndrop SET foreign_key_checks = 0; DROP TABLE `wp_new`;\nstyles 10.3.5' ] || fail "nobody could order: the database goes back too"
 cut_off '-20 minutes'
 if run --terug; then fail "nothing to go back to"; fi
-is_old; said 'er kan besteld zijn'; [ ! -s "$FAKE/calls" ] || fail "the shop was open: orders would be lost"
+is_old; said 'er kan besteld zijn'; [ "$(cat "$FAKE/calls")" = $'main files 10.3.5\nstyles 10.3.5' ] || fail "the shop was open: orders would be lost"
 echo "ok - the next run undoes a round that was cut off, without the database when the shop was open since"
 
 cut_off '-2 minutes'

@@ -79,15 +79,22 @@ function words( $html ) {
 	$html = preg_replace( '~<(script|style|noscript|svg|template)\b.*?</\1>|<!--.*?-->|<div class="screen-reader-response">.*?</div>~s', ' ', $html );
 	return plain( preg_replace( '~<~', ' <', substr( $html, (int) strpos( $html, '<body' ) ) ) );
 }
+// The style files Elementor makes per page: a link to one that is gone gives a page without styling, which the text does not show.
+$styles = array();
 foreach ( $paths as $name => $to ) {
 	if ( 0 === strpos( $name, 'pagina-' ) ) {
 		$answer = visit( $to );
 		check( $name, broken( $answer ) );
-		$text = words( $answer[1] );
+		preg_match_all( '~/wp-content/uploads/elementor/css/[\w.-]+\.css~', $answer[1], $m );
+		$styles += array_flip( $m[0] );
+		$text    = words( $answer[1] );
 		echo "TEKST $name $text\n";
 		echo "ZICHT $name " . strlen( $text ) . ' tekens, ' . substr( md5( $text ), 0, 12 ) . ', ' . preg_match_all( '/<img\b/', $answer[1] ) . " foto's\n";
 	}
 }
+$gone = array_filter( array_keys( $styles ), fn( $style ) => 200 !== visit( $style )[0] );
+sort( $gone );
+check( 'opmaak', $gone ? 'deze bestanden ontbreken: ' . implode( ' ', array_map( 'basename', $gone ) ) : '' );
 $answer = visit( '/' );
 preg_match_all( "/id='([\w-]*(?:consent|cookie-law)[\w-]*-js)'|id=\"([\w-]*(?:consent|cookie-law)[\w-]*-js)\"/", $answer[1], $m );
 $consent = array_filter( array_unique( array_merge( $m[1], $m[2] ) ) );

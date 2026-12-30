@@ -183,6 +183,19 @@ same() { # <before> <after>
   return 1
 }
 
+# A page that already changes between visits without any update (random products, a counter) says nothing, so it does not count. Only the
+# text of pages: prices, stock, orders, VAT and payment methods always count.
+unsteady() { # <file>...: the pages that differ between these
+  local first="$1" file; shift
+  for file in "$@"; do diff "$first" "$file" | sed -n 's/^[<>] \(ZICHT pagina-[0-9]*\) .*/\1/p' || true; done | sort -u
+}
+without() { # <file>: writes <file>.vast, without those pages
+  local name; cp "$1" "$1.vast"
+  while read -r name; do if [ -n "$name" ]; then awk -v n="$name " 'index($0, n) != 1' "$1.vast" >"$1.tmp"; mv "$1.tmp" "$1.vast"; fi; done <<<"$LOOSE"
+}
+set_loose() { LOOSE="$(unsteady "$@")"; [ -z "$LOOSE" ] || log "telt niet mee, want wisselt ook zonder update: ${LOOSE//$'\n'/, }"; }
+same_steady() { without "$1"; without "$2"; same "$1.vast" "$2.vast"; }
+
 # ---------- updating ----------
 swap() { # <from folder> <to folder>: the plugins of TODO out of the shop into <to>, those of <from> into the shop
   local line name plugins="$WHERE/wp-content/plugins"
@@ -264,6 +277,13 @@ form_back() { # the form of Elementor Pro again, when a round replaced it
   if [ "$open" = 0 ]; then return 0; fi
   wp plugin activate "$FORM_PLUGIN" >/dev/null 2>"$WORK/fouten" && form terug
 }
+# Elementor remembers in the database which style files it made and never looks whether they are there. After a way back these two can
+# differ, and a page then has no styling. This lets it make them again.
+fresh_styles() {
+  # shellcheck disable=SC2016 # PHP code
+  wp eval 'if ( class_exists( "\Elementor\Plugin" ) ) { \Elementor\Plugin::$instance->files_manager->clear_cache(); }' >/dev/null 2>"$WORK/fouten" \
+    || log "LET OP: de opmaak van Elementor is niet vernieuwd; doe dat in het beheer met Elementor > Hulpmiddelen"
+}
 undo_round() {
   WP="$LIVE_WP" DB="$LIVE_DB" WHERE="$SITE" NET=wpshop_data
   local folder name database=1 plugins="$SITE/wp-content/plugins"
@@ -279,13 +299,16 @@ undo_round() {
   done
   if [ "$database" = 0 ]; then
     log "de shop is intussen open geweest: alleen de plugins gaan terug, de database blijft, want er kan besteld zijn"
+    sleep 4
+    main_files || log "LET OP: kijk in het beheer bij Plugins of alles aan staat"
     form_back || log "LET OP: het formulier in de footer staat niet goed; kijk op de homepagina"
-    forget_round; sleep 4; return 0
+    fresh_styles; forget_round; return 0
   fi
   maintenance_page lang; : >"$SHOP_DIR/plugin-ronde.database"
   database_back || return 1
-  forget_round
   sleep 4
+  fresh_styles
+  forget_round
 }
 empty_page_cache() {
   [ -d "$SHOP_DIR/cache/paginas" ] || return 0
@@ -308,15 +331,18 @@ update_live() {
   bash "$HERE/0024-wordpress-shop.sh" --back-up
   take_lock
   unpack "$ROUND_DIR"
+  # Twice while the shop is still open, to see which pages change by themselves.
+  if ! measure "$WORK/open1" || ! measure "$WORK/open2" >/dev/null; then die "de shop werkt nu al niet goed; er is niets gewijzigd"; fi
   log "de onderhoudspagina gaat aan; bezoekers zien die 1 tot 5 minuten"
   close_shop
   if ! measure "$WORK/voor"; then open_shop; die "de shop werkt nu al niet goed (zie hierboven); er is niets gewijzigd"; fi
+  set_loose "$WORK/voor" "$WORK/open1" "$WORK/open2"
   (umask 077; dump | gzip >"$SHOP_DIR/plugin-ronde.sql.gz") || { open_shop; die "de kopie van de database is mislukt; er is niets gewijzigd"; }
   # mariadb-dump writes this line last; the whole file is read, so gzip is checked too.
   [[ "$(gzip -dc "$SHOP_DIR/plugin-ronde.sql.gz" | tail -n 1)" == '-- Dump completed'* ]] || { open_shop; die "de kopie van de database is niet compleet; er is niets gewijzigd"; }
   # The name of the database: 0024 puts a backup back in a new one, and then this round is history.
   printf '%s\n' "$DB_NAME" >"$SHOP_DIR/plugin-ronde.bezig"
-  if update "$ROUND_DIR" && measure "$WORK/na" && same "$WORK/voor" "$WORK/na"; then
+  if update "$ROUND_DIR" && measure "$WORK/na" && same_steady "$WORK/voor" "$WORK/na"; then
     forget_round
     printf '%s\n' "${TODO[@]}" >"$SHOP_DIR/plugin-ronde.lijst"
     open_shop; empty_page_cache
@@ -325,7 +351,7 @@ update_live() {
     return 0
   fi
   undo_round || die "TERUGZETTEN MISLUKT. De shop blijft dicht. Draai dit commando eerst opnieuw. Lukt dat niet: aquatech-servertaken taak 0024 --back-up-terugzetten <naam>, met de back-up die hierboven is gemaakt"
-  measure "$WORK/terug" && same "$WORK/voor" "$WORK/terug" || answer=" Controleer de shop: na het terugzetten was niet alles hetzelfde (zie hierboven)."
+  measure "$WORK/terug" && same_steady "$WORK/voor" "$WORK/terug" || answer=" Controleer de shop: na het terugzetten was niet alles hetzelfde (zie hierboven)."
   open_shop; empty_page_cache; reachable || true
   die "de update is niet doorgegaan; de shop draait weer op de oude versies en er is geen bestelling verloren.$answer"
 }
@@ -375,14 +401,6 @@ speed() {
   done < <(echo "home /"; sed -n 's/^PAD \(winkel\|categorie\|artikel\) /\1 /p' <<<"$STAND")
   printf '%.0f\n' "$sum"
 }
-# What already changes between two visits without any update says nothing, so those lines do not count.
-steady() { # <file> <file>: takes the lines that differ between these two out of the comparison
-  diff "$1" "$2" | sed -n 's/^[<>] \([A-Z]* [^ :]*\).*/\1/p' | sort -u
-}
-without() { # <file>: without the lines that are not steady
-  local name; cp "$1" "$1.vast"
-  while read -r name; do if [ -n "$name" ]; then awk -v n="$name" 'index($0 " ", n " ") != 1 && index($0, n ":") != 1' "$1.vast" >"$1.tmp"; mv "$1.tmp" "$1.vast"; fi; done <<<"$LOOSE"
-}
 trial() {
   local free used mark result=0 before after
   take_lock
@@ -404,15 +422,13 @@ trial() {
   measure "$WORK/voor1" || log "LET OP: dit gaat in de kopie nu al niet goed"
   measure "$WORK/voor" >/dev/null || true
   before="$(speed)"
-  LOOSE="$(steady "$WORK/voor1" "$WORK/voor")"
-  [ -z "$LOOSE" ] || log "telt niet mee, want wisselt ook zonder update: ${LOOSE//$'\n'/, }"
-  without "$WORK/voor"
+  set_loose "$WORK/voor1" "$WORK/voor"
   log "2. de kopie met de nieuwe versies"
   if update "$COPY_DIR/ronde"; then
     measure "$WORK/warm" >/dev/null || true
     measure "$WORK/na" || true
-    after="$(speed)"; without "$WORK/na"
-    same "$WORK/voor.vast" "$WORK/na.vast" || result=1
+    after="$(speed)"
+    same_steady "$WORK/voor" "$WORK/na" || result=1
     log "snelheid zonder paginacache (home, winkel, categorie en artikel samen): $before ms werd $after ms"
     [ "${after:-0}" -le $((${before:-0} * 125 / 100)) ] || { log "de shop is meer dan een kwart trager geworden"; result=1; }
     log "3. een proefbestelling in de kopie"
@@ -420,11 +436,12 @@ trial() {
     if grep -q '^GOED proefbestelling' <<<"$VISIT"; then log "de proefbestelling is gelukt"; else log "de proefbestelling is niet gelukt: $(grep proefbestelling <<<"$VISIT" || true)"; result=1; fi
     log "4. de oude plugins terug, met de bijgewerkte database"
     install -d -m 0700 -o 33 -g 33 "$COPY_DIR/ronde/weg"
-    measure "$WORK/voor-terug" >/dev/null || true; without "$WORK/voor-terug"
+    measure "$WORK/voor-terug" >/dev/null || true
     if swap "$COPY_DIR/ronde/oud" "$COPY_DIR/ronde/weg" && form_back; then
+      fresh_styles
       measure "$WORK/warm" >/dev/null || true
-      measure "$WORK/na-terug" || true; without "$WORK/na-terug"
-      same "$WORK/voor-terug.vast" "$WORK/na-terug.vast" || { log "LET OP: --terug is na de update geen goede weg terug"; result=1; }
+      measure "$WORK/na-terug" || true
+      same_steady "$WORK/voor-terug" "$WORK/na-terug" || { log "LET OP: --terug is na de update geen goede weg terug"; result=1; }
     else log "het terugzetten in de kopie is mislukt"; result=1; fi
   else result=1; fi
   remove_copy; COPYING=0
@@ -453,14 +470,17 @@ plugins_back() {
     [ -z "$PLUGINS" ] || [ "$(version_of "$name")" = "$to" ] || die "$name is na deze ronde nog gewijzigd; er is niets teruggezet"
   done
   as_www rm -rf "$ROUND_DIR/weg"; install -d -m 0700 -o 33 -g 33 "$ROUND_DIR/weg"
-  close_shop
   # A shop that is broken now has nothing to compare with.
+  if ! measure "$WORK/open1" >/dev/null || ! measure "$WORK/open2" >/dev/null; then compare=0; fi
+  close_shop
   measure "$WORK/voor" || compare=0
+  if [ "$compare" = 1 ]; then set_loose "$WORK/voor" "$WORK/open1" "$WORK/open2"; fi
   swap "$ROUND_DIR/oud" "$ROUND_DIR/weg" || die "het terugzetten is niet afgemaakt; draai --status en kijk in $ROUND_DIR"
   form_back || { log "het formulier in de footer is niet teruggezet"; ok=0; }
+  fresh_styles
   rm -f "$SHOP_DIR/plugin-ronde.lijst"
   measure "$WORK/na" || ok=0
-  [ "$compare" = 0 ] || same "$WORK/voor" "$WORK/na" || ok=0
+  [ "$compare" = 0 ] || same_steady "$WORK/voor" "$WORK/na" || ok=0
   open_shop; empty_page_cache; reachable || ok=0
   [ "$ok" = 1 ] || die "de oude plugins staan terug, maar niet alles is goed (zie hierboven)"
   log "klaar: de oude plugins staan terug; bestellingen en database zijn gebleven. WP Bestandsbeheer blijft uit"
@@ -472,7 +492,7 @@ finish() {
   if [ "$COPYING" = 1 ]; then remove_copy; fi
   # Ctrl-C or a lost connection in the middle of a round.
   if [ -f "$SHOP_DIR/plugin-ronde.bezig" ] && [ "$CLOSED" = 1 ]; then undo_round || log "TERUGZETTEN MISLUKT; draai dit commando opnieuw"; fi
-  if [ "$CLOSED" = 1 ] && [ ! -f "$SHOP_DIR/plugin-ronde.bezig" ]; then open_shop; fi
+  if [ "$CLOSED" = 1 ] && [ ! -f "$SHOP_DIR/plugin-ronde.bezig" ]; then open_shop; empty_page_cache; fi
   rm -rf "$WORK"
 }
 trap finish EXIT
