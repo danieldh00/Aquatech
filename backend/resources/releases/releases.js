@@ -13,6 +13,31 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.121.2',
+      date: '2026-12-30',
+      title: 'Kopie van de back-ups op de Proxmox',
+      items: [
+        { text: 'De back-ups van de server worden elk uur ook op de Proxmox bewaard. Bij Beheer > Systeem > Back-ups zie je of dat lukt, en Bewaking waarschuwt als er een dag geen goede kopie is gemaakt.', for: ['systeem.inzien'] },
+      ],
+    },
+    {
+      version: '1.121.1',
+      date: '2026-12-30',
+      title: 'Tweede stap overlaten aan Microsoft',
+      items: [
+        { text: 'Bij Beheer > Koppelingen > Microsoft (inloggen) kun je de tweede stap overlaten aan Microsoft. Wie met Microsoft inlogt, hoeft dan geen code uit de app meer in te vullen. Zet dit alleen aan als Microsoft voor al je accounts een tweede stap verplicht.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.121.0',
+      date: '2026-12-30',
+      title: 'Inloggen met Microsoft',
+      items: [
+        { text: 'Je kunt inloggen met Microsoft aanzetten bij Beheer > Koppelingen > Microsoft (inloggen). Alleen accounts van je eigen organisatie worden toegelaten.', for: ['beheer'] },
+        { text: 'Staat het aan, dan koppel je in Mijn profiel je Microsoft-account en log je daarna in met de knop "Inloggen met Microsoft". Vroeg Microsoft al om een tweede stap, dan is de code uit je app niet meer nodig.' },
+      ],
+    },
+    {
       version: '1.120.0',
       date: '2026-12-28',
       title: 'Lijsten blijven staan zoals je ze achterliet',
