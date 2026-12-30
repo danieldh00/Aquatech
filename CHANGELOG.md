@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.121.2
+
+- Servertaak 0026 haalt op de VM van de hersteltest elk uur nieuwe back-ups op via de pull-API, controleert ze met de hoofdsleutel en bewaart ze: dumps 30 dagen, volledige back-ups met WAL 14 dagen (ADR 0184, Melding: TAK-0577).
+- `POST /api/backups/copy-result`, kaart "Kopie op de Proxmox" en Bewaking-controle `kopie-thuis`.
+
+## 1.121.1
+
+- Instelling `microsoftLoginTrustMfa` (standaard uit, alleen Beheerder, ADR 0183): na inloggen met Microsoft geen eigen code, ook als Microsoft geen tweede stap meldt. Een andere tenant zet hem weer uit (Melding: TAK-0576).
+- Auditlog toont welke inlogmethoden Microsoft meldde.
+
+## 1.121.0
+
+- Inloggen met Microsoft Entra ID (OpenID Connect, ADR 0182) naast wachtwoord met tweestapsverificatie, met een eigen app-registratie en tenant per organisatie (Melding: TAK-0574).
+- Koppelen en ontkoppelen in Mijn profiel; automatisch inrichten deelt de code met de mailkoppeling.
+- Bewaking waarschuwt een maand voordat het clientgeheim verloopt.
+
 ## 1.120.0
 
 - Melding: TAK-0545. One composable `useListAddress` keeps search, filters, sort and page of every list in the address and replaces the watchers per screen. The trail in the top bar and a screen that closes itself go back to the last list with its filters (`listReturn.ts`). `UiTable` has `v-model:row-sort`; `UiPager` goes to the last page when the page asked for does not exist.
