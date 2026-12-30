@@ -20,6 +20,7 @@ http {
     listen 80;
     default_type text/html;
     location = /download/ { default_type application/pdf; return 200 "nr=$request_id"; }
+    location ~ ^/wp-content/.*weg { return 404; }
     location = /weg/ { return 404 "nr=$request_id"; }
     location / {
       add_header Cache-Control $ban;
@@ -95,6 +96,17 @@ phone="$(get /product/ -A 'Mozilla/5.0 (iPhone) Mobile Safari')"
 # WordPress believes this header before the browser name; a tablet must not put the page of a computer in the place for phones.
 shared 'a tablet that asks for the page of a computer' /product/ -A 'Mozilla/5.0 (Linux; Android 16) Chrome/150' -H 'Sec-CH-UA-Mobile: ?0'
 echo "ok - cart, account, checkout, login, forms, filters, API and unknown cookies never come from the cache"
+
+kept() { # <path> <seconds, or nothing>
+  local answer; answer="$(grep -i '^cache-control: max-age' <<<"$(get "$1")" | tr -dc 0-9 || true)"
+  [ "$answer" = "$2" ] || fail "$1 is kept for '$answer' seconds, not '$2'"
+}
+kept '/wp-content/themes/druco/style.css?ver=1.3.2' 2592000
+kept '/wp-includes/js/jquery/jquery.min.js?ver=3.7.1' 2592000
+kept /wp-content/uploads/2026/12/a.png.webp 604800
+kept '/wp-content/fonts/icons.woff2?w118d' 604800
+for path in /wp-content/themes/druco/style.css /wp-content/uploads/weg.png /wp-content/plugins/x/x.php /wp-content/uploads/handleiding.pdf /product/ '/winkelwagen/?x=/wp-content/a.css?ver=1' '/wp-admin/load-styles.php?ver=1'; do kept "$path" ''; done
+echo "ok - browsers keep files with a version and pictures, never a page, a script of PHP or an error"
 
 # A page that is removed, moved or made personal must not live on in the cache.
 export EDGE=kort

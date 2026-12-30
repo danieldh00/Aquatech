@@ -68,6 +68,8 @@ services:
       - ./wordpress/bezoek.php:/var/www/html/wp-content/mu-plugins/wpshop-bezoek.php:ro
       # Skips two slow parts of plugins on every admin page.
       - ./wordpress/beheer.php:/var/www/html/wp-content/mu-plugins/wpshop-beheer.php:ro
+      # Lighter home and product pages: photos as WebP, and nothing that does nothing there.
+      - ./wordpress/snelheid.php:/var/www/html/wp-content/mu-plugins/wpshop-snelheid.php:ro
       - ${SHOP_DIR}/cache:/var/cache/shop
     networks: [data, front]
     # 0024 sets these to the size of the server. Too little memory shows as error 502: the kernel stops workers during a request.
