@@ -1,6 +1,7 @@
 <?php
 /**
  * What must be the same before and after an update of the shop, for servertaak 0028. Run with `wp eval-file`.
+ * With the argument `beheer` (closed copy only) also a sign-in cookie of an administrator, as `COOKIE <value>`.
  * One `STAND <name> <value>` per line, and `PAD <name> <value>` for what bezoek.php visits. No names or addresses of customers.
  */
 
@@ -33,7 +34,8 @@ $line( 'STAND', 'winkelinstellingen', substr( md5( wp_json_encode( $settings ) )
 
 $on = array();
 foreach ( WC()->payment_gateways()->payment_gateways() as $gateway ) {
-	if ( 'yes' === $gateway->enabled ) {
+	// The new WooPayments lists its buttons apart; they show only when WooPayments itself is on.
+	if ( 'yes' === $gateway->enabled && 0 !== strpos( $gateway->id, 'woocommerce_payments_' ) ) {
 		$on[] = $gateway->id;
 	}
 }
@@ -70,5 +72,23 @@ if ( isset( $found['simple'] ) ) {
 }
 if ( isset( $found['variable'] ) ) {
 	$line( 'PAD', 'artikel-met-keuze', $path( $found['variable']->get_permalink() ) );
+	$line( 'PAD', 'bewerken', $found['variable']->get_id() );
+}
+// Every page made with Elementor or by hand: its text must stay the same.
+foreach ( get_pages( array( 'post_status' => 'publish' ) ) as $page ) {
+	if ( '' === $page->post_password && ! in_array( $page->ID, array( wc_get_page_id( 'cart' ), wc_get_page_id( 'checkout' ), wc_get_page_id( 'myaccount' ) ), true ) ) {
+		$line( 'PAD', 'pagina-' . $page->ID, $path( get_permalink( $page ) ) );
+	}
+}
+if ( in_array( 'beheer', $args ?? array(), true ) ) {
+	$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+	$orders = wc_get_orders( array( 'limit' => 1, 'return' => 'ids', 'type' => 'shop_order' ) );
+	if ( $orders ) {
+		$line( 'PAD', 'bestelling', $orders[0] );
+	}
+	$until = time() + HOUR_IN_SECONDS;
+	$token = WP_Session_Tokens::get_instance( $admins[0] )->create( $until );
+	// The shop runs behind https, so the admin wants the secure cookie.
+	$line( 'COOKIE', 'beheer', 'wordpress_sec_' . COOKIEHASH . '=' . wp_generate_auth_cookie( $admins[0], $until, 'secure_auth', $token ) . '; wordpress_logged_in_' . COOKIEHASH . '=' . wp_generate_auth_cookie( $admins[0], $until, 'logged_in', $token ) );
 }
 echo "\nEINDE stand ok\n";

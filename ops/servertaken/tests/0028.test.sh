@@ -31,6 +31,7 @@ case "$*" in
   *ZipArchive*) mkdir -p "$SHOP_DIR/plugin-ronde/nieuw/woocommerce"; echo 10.3.9 >"$SHOP_DIR/plugin-ronde/nieuw/woocommerce/version" ;;
   *"wc update"*) echo "Success: ok"; exit "${FAKE_UPDATE:-0}" ;;
   *needs_db_update*) echo "OPEN=nee" ;;
+  *OUD=*) echo "OUD=0" ;;
   *eval-file*) if [ "${FAKE_LIST:-}" = "$version" ]; then exit 1; fi; printf 'STAND prijzen 1\nEINDE stand ok\n' ;;
   *"-e WINKEL_CODE"*)
     [ -f "$SHOP_DIR/site/.maintenance" ] || echo "FOUT open"
@@ -57,7 +58,7 @@ is_open() { [ ! -e "$SHOP_DIR/site/.maintenance" ] || fail "the shop stays close
 is_old() { [ "$(cat "$PLUGIN/version")" = 10.3.5 ] || fail "the old version is not back"; [ ! -e "$SHOP_DIR/plugin-ronde.bezig" ] || fail "the mark stays"; is_open; }
 
 shop 10.3.5
-for options in '' '--groot' '--klein --terug'; do
+for options in '' '--alles' '--klein --terug'; do
   # shellcheck disable=SC2086 # split on purpose
   if run $options; then fail "accepted: $options"; fi
 done
@@ -120,3 +121,12 @@ is_old; grep -qx import "$FAKE/calls" && [ ! -e "$SHOP_DIR/plugin-ronde.database
 cut_off '-2 minutes'; echo wpshop_older >"$SHOP_DIR/plugin-ronde.bezig"
 run --klein || fail "after a restore with 0024"; [ ! -s "$FAKE/calls" ] || fail "a round of a database that was replaced is history"
 echo "ok - a restore of the database that failed is finished by the next run, and the shop stays closed until then"
+
+shop 10.3.9
+if run --groot; then fail "without a trial"; fi; said 'eerst de proef'
+said 'elementor staat niet aan en wordt overgeslagen'
+echo "another 1" >"$SHOP_DIR/proef-goed"
+if run --groot; then fail "a trial of other plugins"; fi; said 'veranderd na de proef'
+if MIN_MEM_MB=99999999 run --proef; then fail "a trial without memory"; fi; said 'De shop en de Hub gaan voor'
+[ "$(cat "$PLUGIN/version")" = 10.3.9 ] && [ ! -s "$FAKE/calls" ] || fail "a refusal changes nothing"
+echo "ok - the large round needs a trial of exactly these plugins, and the trial needs enough memory"
