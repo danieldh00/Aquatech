@@ -210,10 +210,10 @@ run --installeren || fail "a good run afterwards"
 grep -q 'compose.live.yaml .*--force-recreate voorverwarmen$' "$FAKE_CALLS" || fail "the live shop fills its page cache"
 sed -n '/^activate() {/,/^}/p' "$TASK" | grep -qx '  fill_page_cache' || fail "a restored shop gets a new cache folder, so the service that fills it starts again"
 sed -n '/^activate() {/,/set_env MODE/p' "$TASK" | grep -q '^  dc rm -sf voorverwarmen' || fail "a test copy leaves the service of the live shop running"
-run --stoppen || fail "stoppen"
-grep -q ' down --remove-orphans$' "$FAKE_CALLS" || fail "--stoppen also stops what another version of the shop started"
 [ ! -e "$SHOP_DIR/cache/paginas/1/ab/oud" ] && [ -d "$SHOP_DIR/cache/paginas" ] && grep -q 'setpriv --reuid=33 .*find .* in /$' "$FAKE_CALLS" || fail "pages of the old settings go, as the user of the folder"
 if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
+run --stoppen || fail "stoppen"
+grep -q ' down --remove-orphans$' "$FAKE_CALLS" || fail "--stoppen also stops what another version of the shop started"
 echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
 # WordPress can write in its own folder, so nothing there is made or changed as root.
 mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
