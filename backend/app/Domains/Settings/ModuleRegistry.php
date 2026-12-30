@@ -69,6 +69,8 @@ final class ModuleRegistry
             new ModuleDefinition('webshop-planner', 'Planner in de webshop', partOf: 'webshop'),
             new ModuleDefinition('webshop-analytics', 'Google Analytics', partOf: 'webshop', default: false),
             new ModuleDefinition('webshop-clarity', 'Microsoft Clarity', partOf: 'webshop', default: false),
+            new ModuleDefinition('webshop-ads', 'Google Ads', partOf: 'webshop', default: false),
+            new ModuleDefinition('webshop-tagmanager', 'Google Tag Manager', partOf: 'webshop', default: false),
             new ModuleDefinition('webshop-voorraadmelding', 'Mail mij als het weer op voorraad is', partOf: 'webshop'),
             // Klantcontact
             new ModuleDefinition('portaal', 'Klantportaal', category: 'klantcontact', summary: 'Klanten zien hun offertes, afspraken, werkorders en facturen.'),

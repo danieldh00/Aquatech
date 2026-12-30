@@ -120,7 +120,7 @@ final class BrowsePageModel
             $subItems = ShopKnowledge::listOf($product['subItems'] ?? null);
             $items[] = ShopCards::analyticsItem($product, ShopCards::analyticsPrice($shop, $subItems[0] ?? $product), ['listName' => $subject['name'] ?? null, 'index' => $index + 1]);
         }
-        $events = JsValue::truthy($shop['analytics']) ? self::listEvents($subjectName, $items) : '';
+        $events = ShopPageState::sendsEvents($shop) ? self::listEvents($subjectName, $items) : '';
         $hiddenOf = static fn (bool $withPrices): array => [
             ...($onlyInStock ? [['name' => 'voorraad', 'value' => '1']] : []),
             ...($withPrices && $min !== null ? [['name' => 'min', 'value' => JsValue::numberString($min)]] : []),

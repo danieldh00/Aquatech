@@ -1,5 +1,5 @@
 # Zoekmachines
-Admins control indexing, robots, sitemap, product feed and the Google Analytics and cookie settings of the shop.
+Admins control indexing, robots, sitemap and product feed of the shop. The IDs for measuring and advertising: webshop-measuring.md.
 Where: frontend/src/views/webshop/ZoekmachinesView.vue, backend/app/Domains/Webshop/SeoSettings.php, backend/app/Domains/Webshop/CatalogueFeed.php
 ADR: 0123
 Search keywords (TAK-0039): the Excel export and import have a column Zoekwoorden (cleaned: trimmed, no doubles, max 500; an empty cell leaves the keywords alone; the import preview shows the change). Shop search ranks name hits above keyword hits (`NAME_WORD_BONUS` in `hub/backend/src/webshop/search.js`, change approved by Daniël 2026-12-16).

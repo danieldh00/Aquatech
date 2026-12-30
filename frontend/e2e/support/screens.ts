@@ -104,6 +104,7 @@ export const screens: Screen[] = [
   { name: 'monitoring', path: './beheer/systeem/bewaking', view: 'src/views/BewakingView.vue' },
   { name: 'payment-schedules', path: './beheer/betaalschemas', view: 'src/views/BetaalschemasView.vue' },
   { name: 'installation-templates', path: './beheer/installatiesjablonen', view: 'src/views/offertes/InstallatiesjablonenView.vue' },
+  { name: 'measurement', path: './beheer/koppelingen/google', view: 'src/views/koppelingen/GoogleMetenView.vue' },
   { name: 'route-service', path: './beheer/koppelingen/reistijd', view: 'src/views/koppelingen/ReistijdView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
   { name: 'purchase-orders', path: './inkooporders', view: 'src/views/inkoop/InkoopordersView.vue' },

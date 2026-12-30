@@ -1,30 +1,37 @@
-// Metingen in de webshop (Google Analytics GA4 en Microsoft Clarity), alleen na toestemming van de bezoeker voor de categorie
-// Analytisch. Zonder toestemming wordt er niets van die diensten geladen (geen script, geen cookie, geen verbinding): de
-// toestemmingsbalk bepaalt alles. De keuze wordt met datum en versie van de tekst bewaard en is altijd te wijzigen of in te trekken. Consent Mode v2 staat
-// standaard op "geweigerd"; alleen analytics_storage gaat bij Accepteren op "toegestaan", advertentie-opslag nooit.
-// De pagina geeft meet-ID, klantgroep en de gebeurtenissen van de pagina mee als data-attributen op <body> (shop-analytics.js);
-// kliks (select_item, add_to_cart, remove_from_cart) en het verzenden van het afrekenformulier meet dit script zelf.
-// Zonder cookies of opslag in de browser vraagt de balk op elke pagina opnieuw.
-// Let op (besluit Daniël 2026-11-20): in het instellingenvenster staat Analytisch vooraf aan zolang er geen eerdere keuze is; er wordt pas iets
-// geladen na een klik. Een vooraf aangevinkt vakje is volgens de AVG (Planet49) geen geldige toestemming: opnieuw beoordelen vóór go-live.
+// Measuring and advertising in the shop: Google Analytics (GA4) and Microsoft Clarity for the category Analytisch, Google Ads and
+// Google Tag Manager for the category Marketing. Nothing of these services loads without consent for their category (no script, no
+// cookie, no connection): the consent banner decides everything. The choice is kept with its date and the version of the text, and can
+// always be changed or withdrawn. Consent Mode v2 starts at "denied"; analytics_storage follows Analytisch, the ad_* signals Marketing.
+// The page passes the IDs, the customer group and the events of the page as data attributes on <body> (src/shop/head.ts); this script
+// itself measures clicks (select_item, add_to_cart, remove_from_cart) and the submit of the checkout form.
+// With Tag Manager on, the server leaves the Google Ads ID out: the container loads Google Ads, so a purchase counts once.
+// Without storage in the browser the banner asks again on every page.
+// Note (decision Daniël 2026-11-20): in the settings window Analytisch is ticked beforehand while there is no earlier choice; nothing
+// loads before a click. Under the GDPR (Planet49) a pre-ticked box is no valid consent: judge again before go-live. Marketing is
+// never ticked beforehand.
 
-/** Sleutel in localStorage voor de keuze van de bezoeker (JSON met versie, keuze en datum). */
+/** Key in localStorage for the visitor's choice (JSON with version, choice per category and date). */
 const CONSENT_KEY = 'aquatech_shop_consent';
-/** Versie van de toestemmingstekst en de categorieën; een andere versie in de opslag telt als geen keuze en vraagt opnieuw. */
+/** Version of the consent text; another version in the storage counts as no choice and asks again. */
 const CONSENT_VERSION = 1;
-/** Cookies van Clarity (eigen domein) die bij weigeren of intrekken worden gewist. */
+/** Cookies of Clarity (own domain) that are removed on refusal or withdrawal. */
 const CLARITY_COOKIES = ['_clck', '_clsk', 'CLID', 'ANONCHK', 'MR', 'SM', 'MUID'];
-/** Sleutel in localStorage voor de bestelnummers waarvoor de aankoop al is doorgegeven (tegen dubbel tellen na een herlading). */
+/** Key in localStorage for the order numbers whose purchase was already passed on (against counting twice after a reload). */
 const PURCHASED_KEY = 'aquatech_shop_purchased';
-/** Hoeveel bestelnummers `PURCHASED_KEY` onthoudt. */
+/** How many order numbers `PURCHASED_KEY` remembers. */
 const PURCHASED_KEEP = 20;
-/** Toegestane namen van gebeurtenissen (GA4: letters, cijfers en onderstrepingen). */
+/** Allowed event names (GA4: letters, digits and underscores). */
 const EVENT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 
 /**
- * Geeft de opslag van de browser terug, of null als die niet beschikbaar is (privévenster, geblokkeerd).
- * @param {Window} win Het venster.
- * @returns {?Storage} localStorage, of null.
+ * The choice of a visitor per category; null = never asked about that category.
+ * @typedef {{ analytics: ?boolean, marketing: ?boolean, at: string }} ConsentRecord
+ */
+
+/**
+ * The storage of the browser, or null when it is not available (private window, blocked).
+ * @param {Window} win The window.
+ * @returns {?Storage} localStorage, or null.
  */
 function safeStorage(win) {
   try {
@@ -37,44 +44,35 @@ function safeStorage(win) {
 }
 
 /**
- * Leest de eerder vastgelegde keuze met de datum waarop die is gemaakt.
- * @param {?Storage} storage De opslag van de browser.
- * @returns {?{ decision: string, at: string }} De keuze ("granted" of "denied") en het tijdstip (ISO), of null als de bezoeker nog niet koos of de versie niet meer klopt.
+ * Reads the earlier choice with the date on which it was made.
+ * @param {?Storage} storage The storage of the browser.
+ * @returns {?ConsentRecord} The choice per category, or null when the visitor did not choose yet or the version is outdated.
  */
 function readConsentRecord(storage) {
   try {
     const parsed = JSON.parse((storage && storage.getItem(CONSENT_KEY)) || 'null');
-    if (!parsed || parsed.v !== CONSENT_VERSION || typeof parsed.analytics !== 'boolean') return null;
-    return { decision: parsed.analytics ? 'granted' : 'denied', at: typeof parsed.at === 'string' ? parsed.at : '' };
+    if (!parsed || parsed.v !== CONSENT_VERSION) return null;
+    const answer = (value) => (typeof value === 'boolean' ? value : null);
+    return { analytics: answer(parsed.analytics), marketing: answer(parsed.marketing), at: typeof parsed.at === 'string' ? parsed.at : '' };
   } catch (error) {
     return null;
   }
 }
 
 /**
- * Leest de eerder gekozen toestemming.
- * @param {?Storage} storage De opslag van de browser.
- * @returns {?string} "granted", "denied" of null als de bezoeker nog niet koos.
- */
-function readConsent(storage) {
-  const record = readConsentRecord(storage);
-  return record ? record.decision : null;
-}
-
-/**
- * Legt de keuze van de bezoeker vast met versie en datum; lukt dat niet, dan geldt hij alleen voor deze pagina.
- * @param {?Storage} storage De opslag van de browser.
- * @param {string} decision "granted" of "denied".
+ * Keeps the visitor's choice with version and date; if that fails it only counts for this page.
+ * @param {?Storage} storage The storage of the browser.
+ * @param {{ analytics: ?boolean, marketing: ?boolean }} choice The choice per category.
  * @returns {void}
  */
-function writeConsent(storage, decision) {
-  try { if (storage) storage.setItem(CONSENT_KEY, JSON.stringify({ v: CONSENT_VERSION, analytics: decision === 'granted', at: new Date().toISOString() })); } catch (error) { /* niet bewaren kan; de balk komt dan terug */ }
+function writeConsent(storage, choice) {
+  try { if (storage) storage.setItem(CONSENT_KEY, JSON.stringify({ v: CONSENT_VERSION, analytics: choice.analytics, marketing: choice.marketing, at: new Date().toISOString() })); } catch (error) { /* not keeping it is fine; the banner then returns */ }
 }
 
 /**
- * Leest de gebeurtenissen die de server in de pagina zette en gooit alles weg wat er niet uitziet als een gebeurtenis.
- * @param {?string} text De JSON uit data-shop-events.
- * @returns {{ name: string, params: object }[]} De bruikbare gebeurtenissen.
+ * Reads the events the server put in the page and drops everything that does not look like an event.
+ * @param {?string} text The JSON of data-shop-events.
+ * @returns {{ name: string, params: object }[]} The usable events.
  */
 function parseEvents(text) {
   if (!text) return [];
@@ -87,10 +85,10 @@ function parseEvents(text) {
 }
 
 /**
- * Laat de bestelnummers weg waarvoor de aankoop al is doorgegeven en onthoudt de nieuwe.
- * @param {?Storage} storage De opslag van de browser.
- * @param {{ name: string, params: object }[]} events De te versturen gebeurtenissen.
- * @returns {{ name: string, params: object }[]} De gebeurtenissen zonder dubbele aankopen.
+ * Leaves out the order numbers whose purchase was already passed on and remembers the new ones.
+ * @param {?Storage} storage The storage of the browser.
+ * @param {{ name: string, params: object }[]} events The events to send.
+ * @returns {{ name: string, params: object }[]} The events without repeated purchases.
  */
 function withoutRepeatedPurchases(storage, events) {
   let known = [];
@@ -104,14 +102,14 @@ function withoutRepeatedPurchases(storage, events) {
     known.push(id);
     fresh.push(event);
   }
-  try { if (storage) storage.setItem(PURCHASED_KEY, JSON.stringify(known.slice(-PURCHASED_KEEP))); } catch (error) { /* niet bewaren kan */ }
+  try { if (storage) storage.setItem(PURCHASED_KEY, JSON.stringify(known.slice(-PURCHASED_KEEP))); } catch (error) { /* not keeping it is fine */ }
   return fresh;
 }
 
 /**
- * Het artikel van een bestelformulier: de gegevens van de server, met de nu gekozen uitvoering en het gekozen aantal.
- * @param {HTMLFormElement} form Een formulier met data-item (productkaart of productpagina).
- * @returns {?{ item: object, quantity: number }} Het artikel (met aantal) en het aantal, of null als het formulier geen artikel bevat.
+ * The article of an order form: the data of the server, with the variant and the quantity chosen now.
+ * @param {HTMLFormElement} form A form with data-item (product card or product page).
+ * @returns {?{ item: object, quantity: number }} The article (with quantity) and the quantity, or null when the form has no article.
  */
 function itemFromForm(form) {
   let item;
@@ -134,9 +132,9 @@ function itemFromForm(form) {
 }
 
 /**
- * Bouwt de gtag-functie: zet alle aanroepen in de dataLayer, zoals Google het verwacht (het object arguments, geen lijst).
- * @param {Window} win Het venster.
- * @returns {Function} De functie gtag(...).
+ * Builds the gtag function: puts every call in the dataLayer the way Google expects it (the arguments object, not a list).
+ * @param {Window} win The window.
+ * @returns {Function} The function gtag(...).
  */
 function createGtag(win) {
   win.dataLayer = win.dataLayer || [];
@@ -144,31 +142,33 @@ function createGtag(win) {
 }
 
 /**
- * Wist cookies van deze site waarvan de naam bij de test past, op alle paden en de bovenliggende domeinen.
- * @param {Window} win Het venster.
- * @param {Document} doc Het document.
- * @param {Function} matches Krijgt een cookienaam en geeft terug of die gewist moet worden.
+ * Removes the cookies of this site whose name matches the test, on this host and the parent domains.
+ * @param {Window} win The window.
+ * @param {Document} doc The document.
+ * @param {Function} matches Gets a cookie name and tells whether it must be removed.
  * @returns {void}
  */
 function clearCookiesWhere(win, doc, matches) {
   const names = String(doc.cookie || '').split(';').map((part) => part.split('=')[0].trim()).filter((name) => name && matches(name));
   const host = (win.location && win.location.hostname) || '';
-  const domains = ['', host, `.${host}`];
+  // Google puts its cookies on the highest domain it may use, so on a subdomain they stand on a parent.
+  const labels = host.split('.');
+  const domains = ['', host, ...labels.slice(0, -1).map((label, index) => `.${labels.slice(index).join('.')}`)];
   for (const name of names) for (const domain of domains) doc.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain ? `; domain=${domain}` : ''}`;
 }
 
 /**
- * Microsoft Clarity: het script wordt pas bij toestemming geladen; invoervelden en formulieren worden gemaskeerd.
- * Bij weigeren of intrekken wordt Clarity gestopt en worden de cookies gewist.
- * @param {{ window: Window, document: Document, projectId: string }} environment De browseromgeving en het project-ID.
- * @returns {{ grant: Function, deny: Function, isLoaded: Function }} De bediening.
+ * Microsoft Clarity: the script only loads after consent; input fields and forms are masked.
+ * On refusal or withdrawal Clarity stops and its cookies are removed.
+ * @param {{ window: Window, document: Document, projectId: string }} environment The browser and the project ID.
+ * @returns {{ grant: Function, deny: Function, isLoaded: Function }} The controls.
  */
 function createClarity({ window: win, document: doc, projectId }) {
   let loaded = false;
   let watching = false;
 
   /**
-   * Zet de wachtrij van Clarity klaar (zoals het standaardscript doet) en laadt het script één keer.
+   * Prepares the queue of Clarity (as its standard snippet does) and loads the script once.
    * @returns {void}
    */
   function load() {
@@ -182,7 +182,7 @@ function createClarity({ window: win, document: doc, projectId }) {
   }
 
   /**
-   * Zet alle invoervelden en formulieren op gemaskeerd, zodat Clarity nooit wat iemand typt opneemt.
+   * Masks all input fields and forms, so Clarity never records what someone types.
    * @returns {void}
    */
   function maskInputs() {
@@ -191,7 +191,7 @@ function createClarity({ window: win, document: doc, projectId }) {
   }
 
   /**
-   * Maskeert ook velden die later in de pagina komen (bijvoorbeeld het adres van de postcodezoeker of een bijgewerkt formulier).
+   * Also masks fields that appear later (for example the address of the postcode search or an updated form).
    * @returns {void}
    */
   function watchNewInputs() {
@@ -202,7 +202,7 @@ function createClarity({ window: win, document: doc, projectId }) {
 
   return {
     /**
-     * De bezoeker staat meten toe: Clarity laden (alleen analytische opslag, nooit advertenties) en de velden maskeren.
+     * The visitor allows measuring: loads Clarity (analytics storage only, never advertising) and masks the fields.
      * @returns {void}
      */
     grant() {
@@ -212,7 +212,7 @@ function createClarity({ window: win, document: doc, projectId }) {
       win.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
     },
     /**
-     * De bezoeker weigert of trekt in: Clarity stoppen en de cookies wissen.
+     * The visitor refuses or withdraws: stops Clarity and removes its cookies.
      * @returns {void}
      */
     deny() {
@@ -223,105 +223,133 @@ function createClarity({ window: win, document: doc, projectId }) {
       clearCookiesWhere(win, doc, (name) => CLARITY_COOKIES.includes(name));
     },
     /**
-     * Of het Clarity-script is gevraagd (alleen na toestemming).
-     * @returns {boolean} true als het script is gevraagd.
+     * Whether the Clarity script was requested (only after consent).
+     * @returns {boolean} true when the script was requested.
      */
     isLoaded() { return loaded; },
   };
 }
 
 /**
- * De meting van deze pagina: houdt bij of er toestemming is, laadt Google pas na Accepteren en verstuurt gebeurtenissen.
- * @param {{ window: Window, document: Document, storage: ?Storage, measurementId: string, customerGroup: string, internal: boolean }} environment De browseromgeving en de instellingen van de pagina.
- * @returns {{ grant: Function, deny: Function, track: Function, isGranted: Function, isLoaded: Function }} De bediening.
+ * Everything of Google on this page: loads each service once after consent for its category and sends the events.
+ * @param {{ window: Window, document: Document, measurementId: string, ads: string, tagManagerId: string, customerGroup: string, internal: boolean }} environment
+ *   The browser and the settings of the page; `ads` is the Google Ads ID with the label of the purchase conversion ("AW-1/label").
+ * @returns {{ apply: Function, track: Function, isLoaded: Function }} The controls.
  */
-function createTracker({ window: win, document: doc, storage, measurementId, customerGroup, internal }) {
+function createGoogle({ window: win, document: doc, measurementId, ads, tagManagerId, customerGroup, internal }) {
   const gtag = createGtag(win);
-  let granted = false;
-  let loaded = false;
-  // Consent Mode v2: alles geweigerd tot de bezoeker kiest. Dit zet alleen een regel in de dataLayer; er wordt niets geladen.
+  const adsId = ads.split('/')[0];
+  const configured = new Set();
+  let consent = { analytics: false, marketing: false };
+  let tagLoaded = false;
+  let containerLoaded = false;
+  let stopped = false;
+  // Consent Mode v2: everything denied until the visitor chooses. This only puts a line in the dataLayer; nothing is loaded.
   gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500 });
+  // Google can be set to look for e-mail addresses, phone numbers and addresses on the page by itself (automatic detection of user
+  // data, on by default for some accounts). Our order page shows those, so we say explicitly that there is none to use.
+  gtag('set', 'user_data', null);
 
   /**
-   * Laadt het Google-script (één keer) en stelt de meting in zonder advertentiefuncties.
+   * Adds a script of Google to the page.
+   * @param {string} file The script with its ID, for example "gtag/js?id=G-1".
    * @returns {void}
    */
-  function load() {
-    if (loaded) return;
-    loaded = true;
+  function addScript(file) {
     const script = doc.createElement('script');
     script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
+    script.src = `https://www.googletagmanager.com/${file}`;
     doc.head.appendChild(script);
-    gtag('js', new Date());
-    gtag('set', 'user_properties', { customer_group: customerGroup });
-    const config = { allow_google_signals: false, allow_ad_personalization_signals: false };
-    if (internal) config.traffic_type = 'internal';
-    gtag('config', measurementId, config);
   }
 
   /**
-   * Verwijdert de cookies van Google Analytics (_ga en _ga_*) van deze site, op alle paden en de bovenliggende domeinen.
+   * Starts one destination of the Google tag (once); the script itself is shared by all destinations.
+   * @param {string} id The measurement ID or the Google Ads ID.
+   * @param {object} config The settings of this destination.
    * @returns {void}
    */
-  function clearCookies() {
-    clearCookiesWhere(win, doc, (name) => name === '_ga' || name.indexOf('_ga_') === 0);
+  function configure(id, config) {
+    if (configured.has(id)) return;
+    configured.add(id);
+    if (!tagLoaded) {
+      tagLoaded = true;
+      addScript(`gtag/js?id=${encodeURIComponent(id)}`);
+      gtag('js', new Date());
+      gtag('set', 'user_properties', { customer_group: customerGroup });
+    }
+    gtag('config', id, config);
+  }
+
+  /**
+   * Loads the Tag Manager container (once), as its standard snippet does.
+   * @returns {void}
+   */
+  function loadContainer() {
+    if (containerLoaded) return;
+    containerLoaded = true;
+    win.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+    addScript(`gtm.js?id=${encodeURIComponent(tagManagerId)}`);
   }
 
   return {
     /**
-     * De bezoeker staat meten toe: Google laden (alleen analytics_storage) en de meting starten.
+     * Applies the visitor's choice: loads what is allowed, and stops and cleans up what is not.
+     * @param {{ analytics: ?boolean, marketing: ?boolean }} choice The choice per category.
      * @returns {void}
      */
-    grant() {
-      granted = true;
-      win[`ga-disable-${measurementId}`] = false;
-      gtag('consent', 'update', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-      load();
-    },
-    /**
-     * De bezoeker weigert of trekt de toestemming in: niets meer sturen en de cookies van Google weghalen.
-     * @returns {void}
-     */
-    deny() {
-      granted = false;
-      if (loaded) {
-        win[`ga-disable-${measurementId}`] = true;
-        gtag('consent', 'update', { analytics_storage: 'denied' });
-        clearCookies();
+    apply(choice) {
+      const before = consent;
+      consent = { analytics: Boolean(measurementId) && choice.analytics === true, marketing: Boolean(ads || tagManagerId) && !internal && choice.marketing === true };
+      // The signals go first, so a service that loads below starts with the right ones.
+      const signal = (granted) => (granted ? 'granted' : 'denied');
+      if (consent.analytics || consent.marketing || before.analytics || before.marketing) {
+        gtag('consent', 'update', { analytics_storage: signal(consent.analytics), ad_storage: signal(consent.marketing), ad_user_data: signal(consent.marketing), ad_personalization: signal(consent.marketing) });
       }
+      if (measurementId) win[`ga-disable-${measurementId}`] = !consent.analytics;
+      if (consent.analytics) configure(measurementId, { allow_google_signals: false, allow_ad_personalization_signals: false, ...(internal ? { traffic_type: 'internal' } : {}) });
+      else clearCookiesWhere(win, doc, (name) => name === '_ga' || name.indexOf('_ga_') === 0);
+      if (consent.marketing) {
+        if (tagManagerId) loadContainer(); else configure(adsId, {});
+      } else {
+        clearCookiesWhere(win, doc, (name) => name.indexOf('_gcl_') === 0 || name.indexOf('_gac_') === 0);
+      }
+      // A loaded script cannot be unloaded: after a withdrawal of Marketing this page sends nothing more, the next page starts clean.
+      stopped = before.marketing && !consent.marketing;
     },
     /**
-     * Verstuurt een gebeurtenis, alleen met toestemming.
-     * @param {string} name De GA4-naam, bijvoorbeeld "add_to_cart".
-     * @param {object} params De velden van de gebeurtenis.
-     * @returns {boolean} true als de gebeurtenis is doorgegeven.
+     * Sends an event to the services the visitor allows. A purchase goes to Google Ads as the one conversion of the settings.
+     * @param {string} name The GA4 name, for example "add_to_cart".
+     * @param {object} params The fields of the event.
+     * @returns {boolean} true when the event was passed on.
      */
     track(name, params) {
-      if (!granted || !loaded || !EVENT_NAME_PATTERN.test(name)) return false;
-      gtag('event', name, params || {});
+      if (stopped || (!consent.analytics && !consent.marketing) || !EVENT_NAME_PATTERN.test(name)) return false;
+      const fields = params || {};
+      const direct = consent.marketing && !tagManagerId;
+      if (name !== 'purchase' || !direct) {
+        gtag('event', name, fields);
+        return true;
+      }
+      gtag('event', 'conversion', { send_to: ads, value: fields.value, currency: fields.currency, transaction_id: fields.transaction_id });
+      // Addressed to Analytics only, so Google Ads does not see the same purchase a second time.
+      if (consent.analytics) gtag('event', name, { ...fields, send_to: measurementId });
       return true;
     },
     /**
-     * Of de bezoeker op dit moment toestemming heeft gegeven.
-     * @returns {boolean} true zolang de bezoeker toestemming gaf.
+     * Whether a script of Google was requested (only after consent).
+     * @returns {boolean} true when a script of Google was requested.
      */
-    isGranted() { return granted; },
-    /**
-     * Of het Google-script is gevraagd (alleen na toestemming).
-     * @returns {boolean} true als het Google-script is gevraagd.
-     */
-    isLoaded() { return loaded; },
+    isLoaded() { return tagLoaded || containerLoaded; },
   };
 }
 
 /**
- * Maakt een element met een klasse en tekst.
- * @param {Document} doc Het document.
- * @param {string} tag De tagnaam.
- * @param {string} className De klasse (leeg = geen).
- * @param {string} text De tekst (leeg = geen).
- * @returns {Element} Het nieuwe element.
+ * Creates an element with a class and text.
+ * @param {Document} doc The document.
+ * @param {string} tag The tag name.
+ * @param {string} className The class (empty = none).
+ * @param {string} text The text (empty = none).
+ * @returns {Element} The new element.
  */
 function makeElement(doc, tag, className, text) {
   const element = doc.createElement(tag);
@@ -331,12 +359,12 @@ function makeElement(doc, tag, className, text) {
 }
 
 /**
- * Maakt een knop. Accepteren en Weigeren krijgen dezelfde stijl en grootte (gelijkwaardig); Instellingen is een tekstlink.
- * @param {Document} doc Het document.
- * @param {string} label Het opschrift.
- * @param {string} className De klasse(n) van de knop.
- * @param {Function} onClick Wat er bij een klik gebeurt.
- * @returns {Element} De knop.
+ * Creates a button. Accepteren and Weigeren get the same style and size (equal); Instellingen is a text link.
+ * @param {Document} doc The document.
+ * @param {string} label The label.
+ * @param {string} className The class(es) of the button.
+ * @param {Function} onClick What a click does.
+ * @returns {Element} The button.
  */
 function makeButton(doc, label, className, onClick) {
   const button = makeElement(doc, 'button', className, label);
@@ -346,12 +374,34 @@ function makeButton(doc, label, className, onClick) {
 }
 
 /**
- * Toont het instellingenvenster: Noodzakelijk (altijd aan) en Analytisch (aan of uit; vooraf aan zolang er geen eerdere keuze is), met de datum van de vorige keuze.
- * @param {Document} doc Het document.
- * @param {{ privacyUrl: string, current: ?{ decision: string, at: string }, onChoice: Function }} options De privacyverklaring, de huidige keuze en wat er bij een keuze gebeurt.
+ * The categories a visitor can choose: name, explanation and the start position of the switch while there is no earlier choice.
+ * Decision Daniël 2026-11-20: Analytisch starts ticked; Marketing never does.
+ */
+const CATEGORIES = [
+  { key: 'analytics', label: 'Analytisch', text: 'Anonieme statistieken en schermopnames om de webshop te verbeteren. Invoervelden worden gemaskeerd.', preset: true },
+  { key: 'marketing', label: 'Marketing', text: 'Meten of onze advertenties werken en advertenties tonen die bij je passen.', preset: false },
+];
+
+/**
+ * The same answer for every category this shop offers; a category that is not offered keeps its earlier answer.
+ * @param {string[]} offered The offered categories.
+ * @param {?ConsentRecord} current The earlier choice.
+ * @param {(key: string) => boolean} answer The answer per category.
+ * @returns {{ analytics: ?boolean, marketing: ?boolean }} The choice per category.
+ */
+function choiceOf(offered, current, answer) {
+  const of = (key) => (offered.includes(key) ? answer(key) : (current ? current[key] : null));
+  return { analytics: of('analytics'), marketing: of('marketing') };
+}
+
+/**
+ * Shows the settings window: Noodzakelijk (always on) and a switch per offered category, with the date of the earlier choice.
+ * @param {Document} doc The document.
+ * @param {{ privacyUrl: string, offered: string[], current: ?ConsentRecord, onChoice: Function }} options The privacy statement, the
+ *   offered categories, the current choice and what a choice does.
  * @returns {void}
  */
-function showConsentSettings(doc, { privacyUrl, current, onChoice }) {
+function showConsentSettings(doc, { privacyUrl, offered, current, onChoice }) {
   const existing = doc.querySelector('[data-consent-settings-dialog]');
   if (existing) existing.remove();
   const overlay = makeElement(doc, 'div', 'consent-overlay');
@@ -365,26 +415,34 @@ function showConsentSettings(doc, { privacyUrl, current, onChoice }) {
   dialog.appendChild(title);
   dialog.appendChild(makeElement(doc, 'p', 'consent-lead', 'Kies zelf welke cookies we mogen gebruiken. Je kunt dit altijd wijzigen via Cookie-instellingen onderaan de pagina.'));
 
-  const necessary = makeElement(doc, 'div', 'consent-category');
-  const necessaryText = makeElement(doc, 'div', 'consent-category-text');
-  necessaryText.appendChild(makeElement(doc, 'strong', '', 'Noodzakelijk'));
-  necessaryText.appendChild(makeElement(doc, 'span', '', 'Winkelwagen, inloggen en veiligheid. Altijd aan, hier is geen toestemming voor nodig.'));
-  necessary.appendChild(necessaryText);
-  necessary.appendChild(makeElement(doc, 'span', 'consent-always', 'Altijd aan'));
-  dialog.appendChild(necessary);
-
-  const analytical = makeElement(doc, 'label', 'consent-category');
-  const analyticalText = makeElement(doc, 'div', 'consent-category-text');
-  analyticalText.appendChild(makeElement(doc, 'strong', '', 'Analytisch'));
-  analyticalText.appendChild(makeElement(doc, 'span', '', 'Anonieme statistieken en schermopnames om de webshop te verbeteren. Invoervelden worden gemaskeerd.'));
-  analytical.appendChild(analyticalText);
-  const toggle = makeElement(doc, 'input', 'consent-toggle');
-  toggle.type = 'checkbox';
-  toggle.setAttribute('data-consent-analytics', '');
-  // Besluit Daniël 2026-11-20: zonder eerdere keuze staat Analytisch vooraf aangevinkt; een eerdere keuze blijft zoals bezoekers die kozen.
-  toggle.checked = current ? current.decision === 'granted' : true;
-  analytical.appendChild(toggle);
-  dialog.appendChild(analytical);
+  /**
+   * Adds a row with a name and an explanation to the window.
+   * @param {string} tag The tag of the row.
+   * @param {string} label The name of the category.
+   * @param {string} text The explanation.
+   * @param {Element} control What stands at the end of the row.
+   * @returns {void}
+   */
+  const addRow = (tag, label, text, control) => {
+    const row = makeElement(doc, tag, 'consent-category');
+    const words = makeElement(doc, 'div', 'consent-category-text');
+    words.appendChild(makeElement(doc, 'strong', '', label));
+    words.appendChild(makeElement(doc, 'span', '', text));
+    row.appendChild(words);
+    row.appendChild(control);
+    dialog.appendChild(row);
+  };
+  addRow('div', 'Noodzakelijk', 'Winkelwagen, inloggen en veiligheid. Altijd aan, hier is geen toestemming voor nodig.', makeElement(doc, 'span', 'consent-always', 'Altijd aan'));
+  const toggles = {};
+  for (const category of CATEGORIES.filter((entry) => offered.includes(entry.key))) {
+    const toggle = makeElement(doc, 'input', 'consent-toggle');
+    toggle.type = 'checkbox';
+    toggle.setAttribute(`data-consent-${category.key}`, '');
+    // An earlier answer stays as the visitor gave it.
+    toggle.checked = current && current[category.key] !== null ? current[category.key] : category.preset;
+    toggles[category.key] = toggle;
+    addRow('label', category.label, category.text, toggle);
+  }
 
   const note = makeElement(doc, 'p', 'consent-note');
   if (current && current.at) note.appendChild(doc.createTextNode(`Je keuze is opgeslagen op ${current.at.slice(0, 10).split('-').reverse().join('-')}. `));
@@ -395,28 +453,37 @@ function showConsentSettings(doc, { privacyUrl, current, onChoice }) {
 
   const actions = makeElement(doc, 'div', 'consent-actions');
   /**
-   * Verwerkt de keuze: venster en balk sluiten en de keuze doorgeven.
-   * @param {string} decision "granted" of "denied".
+   * Handles the choice: closes the window and the banner and passes the choice on.
+   * @param {(key: string) => boolean} answer The answer per category.
    * @returns {void}
    */
-  const choose = (decision) => { overlay.remove(); const banner = doc.querySelector('[data-consent-banner]'); if (banner) banner.remove(); onChoice(decision); };
-  actions.appendChild(makeButton(doc, 'Alles accepteren', 'button', () => choose('granted')));
-  actions.appendChild(makeButton(doc, 'Alles weigeren', 'button', () => choose('denied')));
-  actions.appendChild(makeButton(doc, 'Keuze opslaan', 'button', () => choose(toggle.checked ? 'granted' : 'denied')));
+  const choose = (answer) => { overlay.remove(); const banner = doc.querySelector('[data-consent-banner]'); if (banner) banner.remove(); onChoice(choiceOf(offered, current, answer)); };
+  actions.appendChild(makeButton(doc, 'Alles accepteren', 'button', () => choose(() => true)));
+  actions.appendChild(makeButton(doc, 'Alles weigeren', 'button', () => choose(() => false)));
+  actions.appendChild(makeButton(doc, 'Keuze opslaan', 'button', () => choose((key) => toggles[key].checked)));
   dialog.appendChild(actions);
   overlay.appendChild(dialog);
   overlay.addEventListener('keydown', (event) => { if (event.key === 'Escape') overlay.remove(); });
   doc.body.appendChild(overlay);
-  if (toggle.focus) toggle.focus();
+  const first = Object.values(toggles)[0];
+  if (first && first.focus) first.focus();
 }
 
+/** What the banner says, by the offered categories. It names the purposes, never the services (Daniël). */
+const BANNER_TEXT = {
+  analytics: 'Met jouw toestemming meten we ook anoniem hoe de webshop wordt gebruikt om hem te verbeteren. ',
+  marketing: 'Met jouw toestemming meten we ook of onze advertenties werken en tonen we advertenties die bij je passen. ',
+  both: 'Met jouw toestemming meten we ook anoniem hoe de webshop wordt gebruikt om hem te verbeteren, meten we of onze advertenties werken en tonen we advertenties die bij je passen. ',
+};
+
 /**
- * Bouwt of toont de toestemmingsbalk. Accepteren en Weigeren zijn even duidelijk (zelfde knopstijl); Instellingen opent het venster per categorie.
- * @param {Document} doc Het document.
- * @param {{ privacyUrl: string, current: ?{ decision: string, at: string }, onChoice: Function }} options Het adres van de privacyverklaring, de huidige keuze en wat er bij een keuze gebeurt.
+ * Builds or shows the consent banner. Accepteren and Weigeren are equally clear (same button style); Instellingen opens the window per category.
+ * @param {Document} doc The document.
+ * @param {{ privacyUrl: string, offered: string[], current: ?ConsentRecord, onChoice: Function }} options The address of the privacy
+ *   statement, the offered categories, the current choice and what a choice does.
  * @returns {void}
  */
-function showConsentBanner(doc, { privacyUrl, current, onChoice }) {
+function showConsentBanner(doc, { privacyUrl, offered, current, onChoice }) {
   const existing = doc.querySelector('[data-consent-banner]');
   if (existing) existing.remove();
   const banner = makeElement(doc, 'section', 'consent-banner');
@@ -425,7 +492,7 @@ function showConsentBanner(doc, { privacyUrl, current, onChoice }) {
   const text = makeElement(doc, 'div', 'consent-text');
   text.appendChild(makeElement(doc, 'h2', '', 'Cookies op AquaTech Shop'));
   const paragraph = makeElement(doc, 'p', '');
-  paragraph.appendChild(doc.createTextNode('We gebruiken noodzakelijke cookies voor je winkelwagen en inloggen. Met jouw toestemming meten we ook anoniem hoe de webshop wordt gebruikt om hem te verbeteren. '));
+  paragraph.appendChild(doc.createTextNode(`We gebruiken noodzakelijke cookies voor je winkelwagen en inloggen. ${BANNER_TEXT[offered.length > 1 ? 'both' : offered[0]]}`));
   const link = makeElement(doc, 'a', '', 'Privacyverklaring');
   link.setAttribute('href', privacyUrl);
   paragraph.appendChild(link);
@@ -433,65 +500,70 @@ function showConsentBanner(doc, { privacyUrl, current, onChoice }) {
   banner.appendChild(text);
   const actions = makeElement(doc, 'div', 'consent-actions');
   /**
-   * Verwerkt de keuze: de balk sluiten en de keuze doorgeven.
-   * @param {string} decision "granted" of "denied".
+   * Handles the choice: closes the banner and passes the same answer on for every offered category.
+   * @param {boolean} granted Whether the visitor accepts.
    * @returns {void}
    */
-  const choose = (decision) => { banner.remove(); onChoice(decision); };
-  actions.appendChild(makeButton(doc, 'Accepteren', 'button', () => choose('granted')));
-  actions.appendChild(makeButton(doc, 'Weigeren', 'button button-secondary', () => choose('denied')));
-  actions.appendChild(makeButton(doc, 'Instellingen', 'link-button', () => showConsentSettings(doc, { privacyUrl, current, onChoice })));
+  const choose = (granted) => { banner.remove(); onChoice(choiceOf(offered, current, () => granted)); };
+  actions.appendChild(makeButton(doc, 'Accepteren', 'button', () => choose(true)));
+  actions.appendChild(makeButton(doc, 'Weigeren', 'button button-secondary', () => choose(false)));
+  actions.appendChild(makeButton(doc, 'Instellingen', 'link-button', () => showConsentSettings(doc, { privacyUrl, offered, current, onChoice })));
   banner.appendChild(actions);
   doc.body.appendChild(banner);
 }
 
 /**
- * Start de meting op deze pagina: toestemming lezen, de balk tonen als de bezoeker nog niet koos, gebeurtenissen van de
- * pagina versturen en kliks en formulieren volgen.
- * @param {{ window: Window, document: Document, storage: ?Storage }} environment De browseromgeving.
- * @returns {?object} De bediening van de meting, of null als de pagina geen meting vraagt (geen data-shop-analytics).
+ * Starts the measuring on this page: reads the consent, shows the banner while a category is unanswered, sends the events of
+ * the page and follows clicks and forms.
+ * @param {{ window: Window, document: Document, storage: ?Storage }} environment The browser.
+ * @returns {?object} The controls, or null when the page asks for no measuring at all.
  */
 function startAnalytics({ window: win, document: doc, storage }) {
   const body = doc.body;
-  const measurementId = body && body.getAttribute('data-shop-analytics');
-  const clarityId = body && body.getAttribute('data-shop-clarity');
-  if (!measurementId && !clarityId) return null;
-  const internal = body.getAttribute('data-internal') === '1';
-  const analyticsTracker = measurementId ? createTracker({ window: win, document: doc, storage, measurementId, customerGroup: body.getAttribute('data-customer-group') || 'particulier', internal }) : null;
-  // Medewerkers worden niet opgenomen: Clarity laadt alleen voor bezoekers.
+  const setting = (name) => (body && body.getAttribute(name)) || '';
+  const measurementId = setting('data-shop-analytics');
+  const clarityId = setting('data-shop-clarity');
+  const ads = setting('data-shop-ads');
+  const tagManagerId = setting('data-shop-tag-manager');
+  const offered = [...(measurementId || clarityId ? ['analytics'] : []), ...(ads || tagManagerId ? ['marketing'] : [])];
+  if (!offered.length) return null;
+  const internal = setting('data-internal') === '1';
+  const google = measurementId || ads || tagManagerId ? createGoogle({ window: win, document: doc, measurementId, ads, tagManagerId, customerGroup: setting('data-customer-group') || 'particulier', internal }) : null;
+  // Staff are not recorded and their orders are no result of an advertisement: Clarity and Marketing only load for visitors.
   const clarity = clarityId && !internal ? createClarity({ window: win, document: doc, projectId: clarityId }) : null;
-  let analyticsGranted = false;
+  let choice = { analytics: null, marketing: null };
   const tracker = {
     /**
-     * De bezoeker staat analytisch toe: elke actieve dienst starten.
+     * Applies a choice to every service of the page.
+     * @param {{ analytics: ?boolean, marketing: ?boolean }} next The choice per category.
      * @returns {void}
      */
-    grant() { analyticsGranted = true; if (analyticsTracker) analyticsTracker.grant(); if (clarity) clarity.grant(); },
+    apply(next) {
+      choice = next;
+      if (google) google.apply(next);
+      if (clarity) { if (next.analytics) clarity.grant(); else clarity.deny(); }
+    },
     /**
-     * De bezoeker weigert of trekt in: elke dienst stoppen en de cookies wissen.
-     * @returns {void}
+     * Sends an event to Google, only with consent.
+     * @param {string} name The GA4 name.
+     * @param {object} params The fields of the event.
+     * @returns {boolean} true when the event was passed on.
      */
-    deny() { analyticsGranted = false; if (analyticsTracker) analyticsTracker.deny(); if (clarity) clarity.deny(); },
+    track(name, params) { return google ? google.track(name, params) : false; },
     /**
-     * Verstuurt een gebeurtenis naar Google Analytics, alleen met toestemming.
-     * @param {string} name De GA4-naam.
-     * @param {object} params De velden van de gebeurtenis.
-     * @returns {boolean} true als de gebeurtenis is doorgegeven.
+     * Whether the visitor allows a category at this moment.
+     * @param {string} category "analytics" or "marketing".
+     * @returns {boolean} true while the visitor allows it.
      */
-    track(name, params) { return analyticsTracker ? analyticsTracker.track(name, params) : false; },
+    isGranted(category) { return choice[category] === true; },
     /**
-     * Of de bezoeker op dit moment analytisch toestaat.
-     * @returns {boolean} true zolang de bezoeker toestemming gaf.
+     * Whether a script of Google was requested (only after consent).
+     * @returns {boolean} true when a script of Google was requested.
      */
-    isGranted() { return analyticsGranted; },
+    isLoaded() { return Boolean(google && google.isLoaded()); },
     /**
-     * Of het Google-script is gevraagd (alleen na toestemming).
-     * @returns {boolean} true als het Google-script is gevraagd.
-     */
-    isLoaded() { return Boolean(analyticsTracker && analyticsTracker.isLoaded()); },
-    /**
-     * Of het Clarity-script is gevraagd (alleen na toestemming, nooit voor medewerkers).
-     * @returns {boolean} true als het Clarity-script is gevraagd.
+     * Whether the Clarity script was requested (only after consent, never for staff).
+     * @returns {boolean} true when the Clarity script was requested.
      */
     isClarityLoaded() { return Boolean(clarity && clarity.isLoaded()); },
   };
@@ -508,7 +580,7 @@ function startAnalytics({ window: win, document: doc, storage }) {
   let pageEventsSent = false;
 
   /**
-   * Verstuurt de gebeurtenissen van deze pagina, één keer.
+   * Sends the events of this page, once.
    * @returns {void}
    */
   function sendPageEvents() {
@@ -518,30 +590,32 @@ function startAnalytics({ window: win, document: doc, storage }) {
   }
 
   /**
-   * Verwerkt een keuze van de bezoeker: bewaren, de meting aan- of uitzetten en bij toestemming de gebeurtenissen sturen.
-   * @param {string} decision "granted" of "denied".
+   * Applies a choice and sends the events of the page once a category is allowed.
+   * @param {{ analytics: ?boolean, marketing: ?boolean }} next The choice per category.
    * @returns {void}
    */
-  function choose(decision) {
-    writeConsent(storage, decision);
-    if (decision === 'granted') { tracker.grant(); sendPageEvents(); } else tracker.deny();
+  function use(next) {
+    tracker.apply(next);
+    if (offered.some((category) => tracker.isGranted(category))) sendPageEvents();
   }
 
   /**
-   * Toont de balk, met het adres van de privacyverklaring uit de pagina.
-   * @returns {void}
+   * What the banner and the settings window need, with the choice as it is stored now.
+   * @returns {{ privacyUrl: string, offered: string[], current: ?ConsentRecord, onChoice: Function }} The options.
    */
-  function askConsent() {
-    showConsentBanner(doc, { privacyUrl: body.getAttribute('data-privacy-url') || '#', current: readConsentRecord(storage), onChoice: choose });
+  function consentOptions() {
+    return { privacyUrl: setting('data-privacy-url') || '#', offered, current: readConsentRecord(storage), onChoice: (next) => { writeConsent(storage, next); use(next); } };
   }
 
-  const earlier = readConsent(storage);
-  if (earlier === 'granted') { tracker.grant(); sendPageEvents(); } else if (earlier === null) askConsent();
+  const earlier = readConsentRecord(storage);
+  if (earlier) use(earlier);
+  // Also when a category was added after the earlier choice: that one was never asked, and stays off until there is an answer.
+  if (!earlier || offered.some((category) => earlier[category] === null)) showConsentBanner(doc, consentOptions());
 
   doc.addEventListener('click', (event) => {
     const target = event.target && event.target.closest ? event.target : null;
     if (!target) return;
-    if (target.closest('[data-consent-settings]')) { showConsentSettings(doc, { privacyUrl: body.getAttribute('data-privacy-url') || '#', current: readConsentRecord(storage), onChoice: choose }); return; }
+    if (target.closest('[data-consent-settings]')) { showConsentSettings(doc, consentOptions()); return; }
     const link = target.closest('.product-card a.product-name, .product-card a.product-image');
     if (!link) return;
     const form = link.closest('.product-card').querySelector('form[data-item]');
