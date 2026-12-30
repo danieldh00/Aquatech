@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domains\Monitoring;
 
+use App\Domains\Backups\DriveSettings;
+use App\Domains\Backups\RemoteCopy;
 use App\Domains\Monitoring\Health\HealthLog;
 use App\Domains\Monitoring\Health\HealthLogEntry;
 use App\Domains\Monitoring\Health\HealthToken;
@@ -17,6 +19,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
@@ -34,6 +37,8 @@ final class HealthApiTest extends TestCase
 
     private string $token = '';
 
+    private string $directory = '';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,14 +46,29 @@ final class HealthApiTest extends TestCase
         RequireHealthToken::limiter()->clear(RequireHealthToken::key('127.0.0.1', false));
         $this->token = app(HealthToken::class)->generate();
         app(SchedulerHeartbeat::class)->beat();
+        // A server where the backup and its copy are fine; the tests about them change this.
+        $this->directory = sys_get_temp_dir().'/health-'.bin2hex(random_bytes(6));
+        File::makeDirectory($this->directory.'/status', 0700, true);
+        config(['filesystems.server_backups' => $this->directory, 'filesystems.update_status' => $this->directory.'/status']);
+        $this->dump(CarbonImmutable::now()->subHours(2));
+        app(RemoteCopy::class)->record(['state' => 'ok']);
     }
 
     protected function tearDown(): void
     {
+        File::deleteDirectory($this->directory);
         @unlink(storage_path('app/private/health-api-token.sha256'));
         Cache::store('file')->forget(HealthToken::CACHE_KEY);
         CarbonImmutable::setTestNow();
         parent::tearDown();
+    }
+
+    private function dump(CarbonImmutable $at): void
+    {
+        $name = $this->directory.'/hub-'.$at->timezone('Europe/Amsterdam')->format('Ymd-His').'.dump.enc';
+        file_put_contents($name, 'x');
+        file_put_contents($name.'.hmac', 'x');
+        touch($name, $at->getTimestamp());
     }
 
     /** @return array<string, string> */
@@ -140,7 +160,7 @@ final class HealthApiTest extends TestCase
         $this->assertSame(1, $body['contract']);
         $this->assertSame('ok', $body['status']);
         $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+$/', $this->text($body['version']));
-        $this->assertSame(['database', 'queue', 'scheduler', 'disk', 'monitoring'], array_column($this->rows($body, 'checks'), 'name'));
+        $this->assertSame(['database', 'queue', 'scheduler', 'disk', 'back-up', 'back-up-kopie', 'monitoring'], array_column($this->rows($body, 'checks'), 'name'));
         foreach ($this->rows($body, 'checks') as $check) {
             $this->assertSame([], array_diff(array_keys($check), ['name', 'status', 'detail']));
             $this->assertContains($check['status'], ['ok', 'degraded', 'down']);
@@ -245,6 +265,81 @@ final class HealthApiTest extends TestCase
         $this->assertSame('The scheduler last reported 20 minutes ago.', $checks['scheduler']['detail']);
         $this->assertSame('degraded', $checks['monitoring']['status']);
         $this->assertSame('ok', $checks['database']['status']);
+    }
+
+    public function test_the_backup_is_ok_with_its_moment_and_degraded_when_missing_old_or_failed(): void
+    {
+        File::cleanDirectory($this->directory);
+        File::makeDirectory($this->directory.'/status');
+        $this->assertSame(['degraded', 'The nightly backup is missing or too old.'], $this->checkNow('back-up'));
+
+        CarbonImmutable::setTestNow('2026-12-30 08:00:00');
+        $this->dump(CarbonImmutable::parse('2026-12-30 00:30:00'));
+        $this->assertSame(['ok', 'Last backup: 30-12-2026 01:30.'], $this->checkNow('back-up'));
+
+        file_put_contents($this->directory.'/status/wal.json', json_encode(['archive_mode' => 'on', 'checked_at' => '2026-12-30T07:58:00Z', 'not_on_drive' => 31, 'not_on_drive_oldest_minutes' => 430]));
+        $this->assertSame('ok', $this->checkNow('back-up')[0], 'files waiting for a Drive that is not connected say nothing about the backup');
+        file_put_contents($this->directory.'/status/wal.json', json_encode(['archive_mode' => 'on', 'checked_at' => '2026-12-30T07:58:00Z', 'error' => 'disk full on db.internal']));
+        $this->assertSame(['degraded', 'The archive of changes between backups does not work. Last backup: 30-12-2026 01:30.'], $this->checkNow('back-up'));
+        unlink($this->directory.'/status/wal.json');
+
+        CarbonImmutable::setTestNow('2027-01-01 08:00:00');
+        $this->assertSame(['degraded', 'The nightly backup is missing or too old. Last backup: 30-12-2026 01:30.'], $this->checkNow('back-up'));
+
+        config(['filesystems.server_backups' => '']);
+        $this->assertSame(['degraded', 'No backup is set up on this server.'], $this->checkNow('back-up'));
+    }
+
+    public function test_the_copy_is_never_ok_before_one_succeeded_and_degraded_after_a_day_without(): void
+    {
+        (new Settings)->forget('backupRemoteCopy');
+        $this->assertSame(['degraded', 'No copy outside this server is set up yet.'], $this->checkNow('back-up-kopie'));
+
+        CarbonImmutable::setTestNow('2026-12-30 08:00:00');
+        app(RemoteCopy::class)->record(['state' => 'fout', 'message' => 'hub-x.dump.enc klopt niet']);
+        $this->assertSame(['degraded', 'Proxmox failed or too old, last good copy: none yet.'], $this->checkNow('back-up-kopie'));
+
+        app(RemoteCopy::class)->record(['state' => 'ok']);
+        $this->assertSame(['ok', 'Proxmox, last good copy: 30-12-2026 09:00.'], $this->checkNow('back-up-kopie'));
+        $this->assertSame('ok', $this->checkNow('back-up')[0]);
+
+        CarbonImmutable::setTestNow('2026-12-31 09:00:00');
+        $this->assertSame(['degraded', 'Proxmox failed or too old, last good copy: 30-12-2026 09:00.'], $this->checkNow('back-up-kopie'));
+    }
+
+    public function test_a_google_drive_copy_counts_only_a_recent_dump_that_is_really_there(): void
+    {
+        (new Settings)->forget('backupRemoteCopy');
+        CarbonImmutable::setTestNow('2026-12-30 08:00:00');
+        $drive = app(DriveSettings::class);
+        $drive->saveConfig(['enabled' => true, 'client_id' => 'x']);
+        $drive->setRefreshToken('fake-refresh-token');
+        $drive->record(true, 'test', 'Verbinding werkt');
+        $this->assertSame(['degraded', 'Google Drive failed or too old, last good copy: none yet.'], $this->checkNow('back-up-kopie'), 'a connection test is not a copy');
+
+        $drive->saveState(['uploaded' => [['name' => 'hub-20261230-013000.dump.enc', 'drive_id' => 'a', 'size' => 1, 'at' => '2026-12-30T01:00:00Z']]]);
+        $this->assertSame(['ok', 'Google Drive, last good copy: 30-12-2026 02:00.'], $this->checkNow('back-up-kopie'));
+
+        // The Proxmox fine and Drive refused: one bad copy is enough.
+        app(RemoteCopy::class)->record(['state' => 'ok']);
+        $drive->saveState(['needs_reconnect' => true]);
+        $this->assertSame(['degraded', 'Proxmox, last good copy: 30-12-2026 09:00. Google Drive failed or too old, last good copy: 30-12-2026 02:00.'], $this->checkNow('back-up-kopie'));
+
+        // A round that stopped records no failure: the age tells.
+        $drive->saveState(['needs_reconnect' => false]);
+        CarbonImmutable::setTestNow('2026-12-31 14:00:00');
+        app(RemoteCopy::class)->record(['state' => 'ok']);
+        $this->assertSame('degraded', $this->checkNow('back-up-kopie')[0]);
+    }
+
+    /**
+     * @return array{0: mixed, 1: mixed} status and detail
+     */
+    private function checkNow(string $name): array
+    {
+        $check = $this->checksByName($this->body($this->get('/api/health', $this->bearer())->assertOk()))[$name];
+
+        return [$check['status'], $check['detail'] ?? ''];
     }
 
     public function test_logs_shape_level_filter_and_default_critical(): void

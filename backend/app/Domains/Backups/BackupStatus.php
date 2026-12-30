@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
  * A short read-only summary of the back-ups (ADR 0114, 0115) for other parts of the app, such as the monitoring that
  * follows: the newest server dump and its age, the state of the Drive copy and the last check. Never a secret.
  *
- * @phpstan-type BackupSummary array{server: array{configured: bool, readable: bool, latest_name: string, latest_at: string, age_hours: int|null, stale: bool}, drive: array{connected: bool, enabled: bool, needs_reconnect: bool, last_ok_at: string, last_fail_at: string, failing: bool}, check: array{enabled: bool, state: string, at: string}, restore_test: array{state: string, started_at: string, at: string, message: string}}
+ * @phpstan-type BackupSummary array{server: array{configured: bool, readable: bool, latest_name: string, latest_at: string, age_hours: int|null, stale: bool}, drive: array{connected: bool, enabled: bool, needs_reconnect: bool, last_ok_at: string, last_copy_at: string, last_fail_at: string, failing: bool}, check: array{enabled: bool, state: string, at: string}, restore_test: array{state: string, started_at: string, at: string, message: string}}
  */
 final class BackupStatus
 {
@@ -45,6 +45,8 @@ final class BackupStatus
                 'enabled' => $config['enabled'],
                 'needs_reconnect' => $state['needs_reconnect'],
                 'last_ok_at' => $state['last_ok_at'],
+                // last_ok_at also counts a connection test and a round without a new dump; this only a dump that is on Drive.
+                'last_copy_at' => $state['uploaded'][0]['at'] ?? '',
                 'last_fail_at' => $state['last_fail_at'],
                 'failing' => $state['last_fail_at'] !== '' && $state['last_fail_at'] > $state['last_ok_at'],
             ],
