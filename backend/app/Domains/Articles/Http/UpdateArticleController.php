@@ -9,6 +9,7 @@ use App\Domains\Articles\Composition\CompositionInput;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Stock\PhaseOut;
 use App\Models\User;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -24,13 +25,13 @@ final class UpdateArticleController
     /** Fields a sub-article takes over from its group. */
     private const array INHERITED = ['unit', 'vat_rate', 'revenue_group', 'category_id'];
 
-    public function __invoke(UpdateArticleRequest $request, Article $article, PriceFactors $prices, Compositions $compositions, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(UpdateArticleRequest $request, Article $article, PriceFactors $prices, Compositions $compositions, PhaseOut $phaseOut, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
 
         // A new sale price from a chosen factor is written in the same transaction: never saved with a price of the old factor.
-        DB::transaction(function () use ($request, $article, $prices, $compositions, $actor): void {
+        DB::transaction(function () use ($request, $article, $prices, $compositions, $phaseOut, $actor): void {
             // Read again under the locks (first the compositions, then the article), so nobody changes a price in between.
             $compositions->lock();
             Article::query()->select('id')->whereKey($article->id)->lockForUpdate()->first();
@@ -70,6 +71,7 @@ final class UpdateArticleController
                 }
             }
             $prices->reprice($actor->id, 'artikel', $ids, direct: $priceChosen);
+            $phaseOut->later();
         });
 
         $audit->record('articles.updated', $actor->id, ['article' => $article->code]);

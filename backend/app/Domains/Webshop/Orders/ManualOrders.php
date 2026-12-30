@@ -2,9 +2,11 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\AddressParser;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Stock\PhaseOutLimit;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
@@ -23,7 +25,7 @@ use Illuminate\Support\Str;
  * order (OrderDraft): it has no number.
  *
  * @phpstan-type EntryInput array{customer_id: string, shipping_method: string, shipping_excl_cents: int, vat_shift: bool, lines: list<array{code?: string|null, name?: string|null, qty: int, unit_excl_cents?: int|null, vat_rate?: int|null}>}
- * @phpstan-type EntryLine array{code: string|null, article_id: string|null, base_code: string|null, name: string, unit: string, qty: int, stock_per: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, list_excl_cents: int|null, overridden: bool, price_source: string|null, available: int|null, backorder: int}
+ * @phpstan-type EntryLine array{code: string|null, article_id: string|null, base_code: string|null, name: string, unit: string, qty: int, stock_per: int, vat_rate: int, unit_excl_cents: int, unit_incl_cents: int, line_excl_cents: int, line_incl_cents: int, list_excl_cents: int|null, overridden: bool, price_source: string|null, available: int|null, backorder: int, phase_out: bool}
  * @phpstan-type EntryTotals array{excl_cents: int, vat_cents: int, incl_cents: int, shipping_excl_cents: int, shipping_vat_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>}
  * @phpstan-type Entry array{lines: list<EntryLine>, totals: EntryTotals, business: bool, payment: array{method: string, reason: string|null}}
  */
@@ -40,6 +42,8 @@ final class ManualOrders
         private readonly Tenancy $tenancy,
         private readonly OnAccount $onAccount,
         private readonly OrderReservations $reservations,
+        private readonly ArticleDirectory $articles,
+        private readonly PhaseOutLimit $phaseOut,
     ) {}
 
     /**
@@ -75,6 +79,7 @@ final class ManualOrders
             }
         }
 
+        $articles = $this->articles->byIds(array_values(array_unique(array_column($priced, 'article_id'))));
         $lines = [];
         foreach ($input['lines'] as $line) {
             $code = $line['code'] ?? null;
@@ -103,6 +108,8 @@ final class ManualOrders
                     'price_source' => $found['discount_source'] ?? ($found['promo'] !== null ? 'actie' : null),
                     'available' => $found['available'],
                     'backorder' => $found['available'] === null ? 0 : max(0, $found['qty'] - $found['available']),
+                    // Never more than there is (Melding: TAK-0589): the screen says so before confirm() refuses.
+                    'phase_out' => $articles[$found['article_id']]['phase_out'] ?? false,
                 ];
 
                 continue;
@@ -123,6 +130,7 @@ final class ManualOrders
                 'price_source' => null,
                 'available' => null,
                 'backorder' => 0,
+                'phase_out' => false,
             ];
         }
         if ($input['vat_shift']) {
@@ -240,6 +248,8 @@ final class ManualOrders
                 }
             }
             WebOrderLine::query()->insert($rows);
+            $this->stock->lock();
+            $this->phaseOut->guard(PhaseOutLimit::perArticle($stockLines));
             $shortages = $this->stock->reserveAvailable($order, $stockLines);
             $orderId = $order->id;
             DB::afterCommit(static fn () => WebOrderPlaced::dispatch($orderId));

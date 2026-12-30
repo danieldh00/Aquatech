@@ -239,7 +239,7 @@ final class KpiValues
     {
         $count = DB::table('stock_levels as level')->join('articles as article', 'article.id', '=', 'level.article_id')
             ->where('level.tenant_id', $this->tenancy->id())->where('article.tenant_id', $this->tenancy->id())
-            ->whereNull('article.archived_at')->where('article.is_group', false)->where('article.stock_managed', true)
+            ->whereNull('article.archived_at')->where('article.is_group', false)->where('article.stock_managed', true)->where('article.phase_out', false)
             ->where('level.min_qty', '>', 0)->whereColumn('level.on_hand', '<', 'level.min_qty')->count();
 
         return ['value' => $count, 'unit' => 'count', 'detail' => self::plural($count, 'artikel moet', 'artikelen moeten').' worden bijbesteld'];

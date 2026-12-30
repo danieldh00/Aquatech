@@ -12,6 +12,7 @@ export interface ArticleFormState {
   installMinutes: string
   stockManaged: boolean
   supplierDelivers: boolean
+  phaseOut: boolean
   noCustomerDiscount: boolean
   stockDisplay: string
   stockDisplayDays: string

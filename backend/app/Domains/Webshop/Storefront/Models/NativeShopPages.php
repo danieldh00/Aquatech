@@ -255,7 +255,7 @@ final class NativeShopPages
             'utcToday' => gmdate('Y-m-d'),
         ], ['related' => $modules->isOn('gerelateerde-artikelen'), 'alerts' => $modules->isOn('webshop-voorraadmelding')]);
         if ($model === null) {
-            return $this->moved($request, ShopRedirects::PRODUCT, $slug) ?? self::renamed($request, $slug, $pack, $input['catalogue']) ?? self::missing($request);
+            return $this->moved($request, ShopRedirects::PRODUCT, $slug) ?? self::renamed($request, $slug, $pack, $input['catalogue']) ?? self::ended($request, $slug, $input['catalogue']) ?? self::missing($request);
         }
         $response = $this->draw($request, $model, 'Shop/ProductPage', $rootPrefix, $input['shop'], null, $started);
         // Counted once the page is there: a page that could not be drawn is answered by the fallback, which counts it.
@@ -756,6 +756,28 @@ final class NativeShopPages
         $now = $article === null ? null : ShopCatalogue::slugOfArticle($article, $catalogue);
 
         return $now === null || $now === $slug ? null : self::permanent($request, '/product/'.rawurlencode($now).'/'.($pack === null ? '' : rawurlencode($pack).'/'));
+    }
+
+    /**
+     * The redirect of an article that was phased out and is sold out for good (Melding: TAK-0589): a sub-article to its
+     * main product while the shop still shows that, any other to the nearest category above it that has a page.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $slug  The slug from the address.
+     * @param  array<string, mixed>  $catalogue  The catalogue.
+     */
+    private static function ended(Request $request, string $slug, array $catalogue): ?Response
+    {
+        $articles = app(ArticleDirectory::class);
+        $id = $articles->idByAddressEnd($slug);
+        $ended = $id === null ? null : $articles->phasedOut($id);
+        if ($ended === null) {
+            return null;
+        }
+        $group = $ended['group_id'] === null ? null : ShopCatalogue::slugOfArticle($ended['group_id'], $catalogue);
+        $path = $group !== null ? '/product/'.rawurlencode($group).'/' : ShopCatalogue::pathOfCategory($ended['categories'], $catalogue);
+
+        return $path === null ? null : self::permanent($request, $path);
     }
 
     /**

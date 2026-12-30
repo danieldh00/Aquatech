@@ -27,7 +27,7 @@ final class CopySubItemController
     /** What the copy never takes over from the original row. */
     private const array NOT_COPIED = [
         'id', 'code', 'name', 'ean', 'sub_values', 'sub_sort', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents', 'business_price_cents',
-        'price_proposal_dismissed_cents',
+        'price_proposal_dismissed_cents', 'phase_out', 'phase_out_archived',
         'created_at', 'updated_at', 'specs_looked_up_at', 'related_looked_up_at',
     ];
 

@@ -5,12 +5,16 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, signIn, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { cataloguePreload } from '@/api/articles'
+import { askConfirm as askConfirmDialog } from '@/components/ui/ask-confirm'
 import { refreshSession, resetSessionForTests } from '@/session'
 
 import ArticleShipping from '@/components/articles/ArticleShipping.vue'
 import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
 
 import ArtikelView from '../ArtikelView.vue'
+
+vi.mock('@/components/ui/ask-confirm', () => ({ askConfirm: vi.fn(() => Promise.resolve(true)) }))
+const askConfirm = vi.mocked(askConfirmDialog)
 
 const articleId = '0193a1c2-7d4e-7f00-8a00-0000000000a1'
 const groupId = '0193a1c2-7d4e-7f00-8a00-0000000000a2'
@@ -183,6 +187,53 @@ describe('ArtikelView', () => {
     expect(calls).toContain(`PUT /api/articles/${articleId}`)
     expect(wrapper.text()).toContain('De gegevens zijn opgeslagen.')
     expect(wrapper.get('h1').text()).toBe('UD.KBI.20.12 Nieuwe naam')
+  })
+
+  describe('Uitlopend (Melding: TAK-0589)', () => {
+    const facts = { no_stock: false, purchase_orders: [], used_in: [] }
+
+    async function tick(wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper']): Promise<void> {
+      await wrapper.findAll('label').find((label) => label.text() === 'Uitlopend')?.find('input').setValue(true)
+    }
+
+    async function save(wrapper: Awaited<ReturnType<typeof mountWith>>['wrapper']): Promise<void> {
+      await wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))?.trigger('submit')
+      await flushPromises()
+    }
+
+    it('warns about composed products and open purchase orders, and saves without a question while there is stock', async () => {
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${articleId}`]: [200, article({ phase_out_facts: { ...facts, purchase_orders: ['IO-0001'], used_in: ['SET-1'] } })],
+        [`PUT /api/articles/${articleId}`]: [200, article({ phase_out: true, phase_out_facts: facts })],
+      })
+      expect(wrapper.text()).not.toContain('IO-0001')
+      await tick(wrapper)
+      expect(wrapper.text()).toContain('Dit artikel zit in SET-1.')
+      expect(wrapper.text()).toContain('Er staat nog voorraad in bestelling: IO-0001.')
+      await save(wrapper)
+      expect(calls).toContain(`PUT /api/articles/${articleId}`)
+      expect(askConfirm).not.toHaveBeenCalled()
+    })
+
+    it('asks first when there is no stock, because saving archives it at once', async () => {
+      const { wrapper, calls } = await mountWith({
+        [`GET /api/articles/${articleId}`]: [200, article({ phase_out_facts: { ...facts, no_stock: true } })],
+        [`PUT /api/articles/${articleId}`]: [200, article({ phase_out: true, archived: true, phase_out_archived: true, phase_out_facts: { ...facts, no_stock: true } })],
+      })
+      askConfirm.mockResolvedValueOnce(false)
+      await tick(wrapper)
+      await save(wrapper)
+      expect(calls).not.toContain(`PUT /api/articles/${articleId}`)
+      askConfirm.mockResolvedValueOnce(true)
+      await save(wrapper)
+      expect(calls).toContain(`PUT /api/articles/${articleId}`)
+      expect(wrapper.text()).toContain('Het artikel is op en staat nu in het archief.')
+    })
+
+    it('is not offered on an article group', async () => {
+      const { wrapper } = await mountWith({ [`GET /api/articles/${groupId}`]: [200, groupArticle] }, groupId)
+      expect(wrapper.findAll('label').map((label) => label.text())).not.toContain('Uitlopend')
+    })
   })
 
   describe('another block changes the article while Gegevens is open (TAK-0391)', () => {

@@ -86,9 +86,9 @@ final class BulkBooking
                 continue;
             }
             $plan['name'] = $line['name'];
-            if ($article['archived'] || $article['is_group']) {
+            if (! $article['bookable'] || $article['is_group']) {
                 $plan['status'] = CountImport::ERROR;
-                $plan['problems'][] = StockText::get($article['archived'] ? 'import_archived' : 'import_group');
+                $plan['problems'][] = StockText::get(! $article['bookable'] ? 'import_archived' : 'import_group');
                 $plans[] = $plan;
 
                 continue;

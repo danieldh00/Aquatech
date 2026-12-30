@@ -89,13 +89,15 @@ const concept = ref(false)
 const specDrafts = ref(false)
 /** "Laten leveren": '' = all, 'aan' or 'uit' (TAK-0145). */
 const supplierDelivers = ref('')
+/** Only phased-out articles (Melding: TAK-0589). */
+const phaseOut = ref(false)
 const deliversOptions = [
   { value: '', label: 'Laten leveren: alle' },
   { value: 'aan', label: 'Laten leveren: aan' },
   { value: 'uit', label: 'Laten leveren: uit' },
 ]
 /** How many of the checkbox filters in the Filters menu are on. */
-const activeFilters = computed(() => [low, inStock, withoutCategory, concept, specDrafts, archived].filter((flag) => flag.value).length + (supplierDelivers.value === '' ? 0 : 1))
+const activeFilters = computed(() => [low, inStock, withoutCategory, concept, specDrafts, phaseOut, archived].filter((flag) => flag.value).length + (supplierDelivers.value === '' ? 0 : 1))
 const page = ref(1)
 const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
@@ -185,7 +187,7 @@ function toggleAll(on: boolean): void {
 
 /** The filters of the list as a query, without the page. */
 function currentQuery(): ArticleQuery {
-  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, specDrafts: specDrafts.value, supplierDelivers: supplierDelivers.value }
+  return { search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, specDrafts: specDrafts.value, supplierDelivers: supplierDelivers.value, phaseOut: phaseOut.value }
 }
 
 /**
@@ -270,6 +272,7 @@ const { filtered } = useListAddress({
   zonder_categorie: flagField(withoutCategory),
   concept: flagField(concept),
   kenmerken: flagField(specDrafts),
+  uitlopend: flagField(phaseOut),
   laten_leveren: choiceField(supplierDelivers, deliversOptions),
   sorteer: rowSortField(sort, () => columns),
 }, { page, pageSize, load })
@@ -390,6 +393,10 @@ onMounted(async () => {
           v-model="specDrafts"
           type="checkbox"
         > Alleen kenmerken te controleren</label>
+        <label class="chk"><input
+          v-model="phaseOut"
+          type="checkbox"
+        > Alleen uitlopend</label>
         <UiSelect
           id="a-supplier-delivers"
           v-model="supplierDelivers"
@@ -505,6 +512,12 @@ onMounted(async () => {
             </UiPill>
             <UiPill v-if="row.archived">
               Gearchiveerd
+            </UiPill>
+            <UiPill
+              v-if="row.phase_out"
+              tone="warning"
+            >
+              Uitlopend
             </UiPill>
             <UiPill
               v-if="(row.spec_draft_count ?? 0) > 0"

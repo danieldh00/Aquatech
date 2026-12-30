@@ -58,6 +58,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import { COLLAPSIBLE_CARDS } from '@/components/ui/collapsible-cards'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+import { askConfirm } from '@/components/ui/ask-confirm'
 import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
@@ -109,6 +110,7 @@ const form = ref<ArticleFormState>({
   installMinutes: '',
   stockManaged: true,
   supplierDelivers: false,
+  phaseOut: false,
   noCustomerDiscount: false,
   stockDisplay: 'auto',
   stockDisplayDays: '',
@@ -219,6 +221,7 @@ function formOf(source: Article): ArticleFormState {
     installMinutes: numberToInput(source.install_minutes_hundredths),
     stockManaged: source.stock_managed,
     supplierDelivers: source.supplier_delivers ?? false,
+    phaseOut: source.phase_out ?? false,
     noCustomerDiscount: source.no_customer_discount ?? false,
     stockDisplay: source.stock_display,
     stockDisplayDays: source.stock_display_days === null ? '' : String(source.stock_display_days),
@@ -468,6 +471,14 @@ async function saveForm(): Promise<void> {
     await saveNew(input)
     return
   }
+  if (!isGroup.value) input.phase_out = values.phaseOut
+  // Nothing is left: saving sends it to the archive at once (Melding: TAK-0589). A part of a composed product stays.
+  const facts = current.phase_out_facts
+  if (input.phase_out === true && current.phase_out !== true && !current.archived && facts?.no_stock === true && facts.used_in.length === 0
+    && !(await askConfirm({
+      title: 'Artikel zonder voorraad', confirm: 'Opslaan en archiveren',
+      text: 'Dit artikel heeft geen voorraad. Als uitlopend artikel gaat het na het opslaan meteen naar het archief en uit de webshop. Staat er nog een bestelling open, dan gebeurt dat na de levering.',
+    }))) return
   const result: { article: Article | null } = { article: null }
   const { cost_price_cents, transport_cost_cents, sale_price_cents, business_price_cents, price_mode, price_factor, weight_grams } = current
   const ok = await saving.run(async () => {
@@ -480,7 +491,11 @@ async function saveForm(): Promise<void> {
     }
   })
   if (!ok) cardState.openAllToken += 1
-  if (ok && result.article !== null) replaceArticle(result.article, 'De gegevens zijn opgeslagen.')
+  if (ok && result.article !== null) {
+    const gone = result.article.archived && !current.archived ? ' Het artikel is op en staat nu in het archief.' : ''
+    const back = !result.article.archived && current.archived ? ' Het artikel staat weer tussen de gewone artikelen.' : ''
+    replaceArticle(result.article, `De gegevens zijn opgeslagen.${gone}${back}`)
+  }
 }
 
 /** The create payload: the typed fields plus what only a new article has (group, kind, code). */
@@ -825,6 +840,12 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         tone="neutral"
       >
         Gearchiveerd
+      </UiPill>
+      <UiPill
+        v-if="article.phase_out"
+        tone="warning"
+      >
+        Uitlopend
       </UiPill>
     </p>
 

@@ -56,6 +56,7 @@ const FIELD_LABELS: Record<string, string> = {
   stock_display: 'Voorraadstatus',
   stock_display_days: 'Dagen nalevering',
   supplier_delivers: 'Laten leveren door leverancier',
+  phase_out: 'Uitlopend',
   brand: 'Merk',
   promo: 'Aanbieding',
   shipping_class_id: 'Verzendklasse',
@@ -68,6 +69,7 @@ const stockManaged = ref(KEEP)
 const stockDisplay = ref(KEEP)
 const stockDisplayDays = ref('')
 const supplierDelivers = ref(KEEP)
+const phaseOut = ref(KEEP)
 const FOLLOWS = '__follows__'
 const shippingClass = ref(KEEP)
 const brand = ref('')
@@ -131,6 +133,7 @@ function articleChanges(): { changes: BulkArticleChanges; problem: string | null
   if (unit.value !== KEEP) changes.unit = unit.value
   if (stockManaged.value !== KEEP) changes.stock_managed = stockManaged.value === 'yes'
   if (supplierDelivers.value !== KEEP) changes.supplier_delivers = supplierDelivers.value === 'yes'
+  if (phaseOut.value !== KEEP) changes.phase_out = phaseOut.value === 'yes'
   if (shippingClass.value === FOLLOWS) changes.shipping_class_clear = true
   else if (shippingClass.value !== KEEP) changes.shipping_class_id = shippingClass.value
   if (stockDisplay.value !== KEEP) {
@@ -160,6 +163,7 @@ function resetFields(): void {
   stockDisplay.value = KEEP
   stockDisplayDays.value = ''
   supplierDelivers.value = KEEP
+  phaseOut.value = KEEP
   shippingClass.value = KEEP
   brand.value = ''
   brandClear.value = false
@@ -226,6 +230,17 @@ const changingText = computed(() => {
   if (first !== undefined && others.length > 0) return `Aantal artikelen per onderdeel: ${parts.value.map((part) => `${part.label} ${String(part.count)}`).join(', ')}.`
   const count = first?.count ?? 0
   return `${String(count)} ${count === 1 ? 'artikel wordt' : 'artikelen worden'} aangepast.`
+})
+/** What switching "Uitlopend" on means for this selection (Melding: TAK-0589). */
+const phaseOutWarning = computed(() => {
+  const facts = setPreview.value?.phase_out
+  if (!facts) return ''
+  const some = (items: string[]): string => `${items.slice(0, 5).join(', ')}${items.length > 5 ? ' en meer' : ''}`
+  return [
+    facts.no_stock > 0 ? `${String(facts.no_stock)} ${facts.no_stock === 1 ? 'artikel heeft' : 'artikelen hebben'} geen voorraad en ${facts.no_stock === 1 ? 'gaat' : 'gaan'} meteen naar het archief (een onderdeel van een samengesteld product blijft).` : '',
+    facts.used_in.length > 0 ? `Onderdeel van: ${some(facts.used_in)}.` : '',
+    facts.purchase_orders.length > 0 ? `Nog in bestelling: ${some(facts.purchase_orders)}.` : '',
+  ].filter((text) => text !== '').join(' ')
 })
 const blocked = computed(() => [...(setPreview.value?.blocked ?? []), ...(archivePreview.value?.blocked ?? [])])
 
@@ -512,6 +527,17 @@ function step(row: { before: number | string | null; after: number | string | nu
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
+            label="Uitlopend"
+          >
+            <UiSelect
+              :id="id"
+              v-model="phaseOut"
+              :described-by="describedBy"
+              :options="keepOptions('Aan', 'Uit')"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
             label="Verzendklasse (webshop)"
           >
             <UiSelect
@@ -567,6 +593,12 @@ function step(row: { before: number | string | null; after: number | string | nu
       >
         {{ pricePreview.deviating.items.length }} {{ pricePreview.deviating.items.length === 1 ? 'artikel heeft' : 'artikelen hebben' }} een andere factor dan de rest ({{ formatFactor(pricePreview.deviating.common) }}):
         {{ pricePreview.deviating.items.slice(0, 5).map((item) => `${item.code} (${formatFactor(item.factor)})`).join(', ') }}<template v-if="pricePreview.deviating.items.length > 5"> en meer</template>.
+      </UiAlert>
+      <UiAlert
+        v-if="phaseOutWarning"
+        tone="warning"
+      >
+        {{ phaseOutWarning }}
       </UiAlert>
       <UiAlert
         v-if="blocked.length > 0"

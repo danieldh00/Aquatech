@@ -42,7 +42,7 @@ final class StockData
             'available' => Quantity::format($available),
             'min_qty' => Quantity::format($minimum),
             'reorder_qty' => $level?->reorder_qty === null ? null : Quantity::format(Quantity::parse($level->reorder_qty)),
-            'below_minimum' => $minimum > 0 && $available < $minimum,
+            'below_minimum' => $minimum > 0 && ! $article['phase_out'] && $available < $minimum,
             'shortage' => $available < 0,
             'value_cents' => $value['value_cents'] ?? 0,
             'value_complete' => ($value['unknown'] ?? 0) === 0,

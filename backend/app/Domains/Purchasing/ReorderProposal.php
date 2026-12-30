@@ -69,7 +69,7 @@ final class ReorderProposal
         $items = [];
         foreach ($below as $articleId => $numbers) {
             $article = $articles[$articleId] ?? null;
-            if ($article === null || $article['is_group'] || $article['archived']) {
+            if ($article === null || $article['is_group'] || $article['archived'] || $article['phase_out']) {
                 continue;
             }
             $preferred = $links[$articleId][0] ?? null;

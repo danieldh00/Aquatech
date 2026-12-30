@@ -47,6 +47,8 @@ export const articleSummarySchema = z.object({
   )),
   /** Published in the webshop ("Gekoppeld"). */
   shop_published: z.optional(z.boolean()),
+  /** "Uitlopend": sold until it is gone, never bought again (Melding: TAK-0589). */
+  phase_out: z.optional(z.boolean()),
   /** The temporary price change for private customers (Melding: TAK-0013); absent or null without one. */
   promo: z.optional(z.nullable(z.object({ lowered: z.boolean(), status: z.enum(['gepland', 'actief', 'verlopen']) }))),
 })
@@ -60,6 +62,9 @@ const specificationSchema = z.object({ name: z.string(), value: z.string() })
 /** A specification the AI found: it waits with its source and quote until an admin accepts it (Melding: TAK-0311, S-04). */
 export const specDraftSchema = z.object({ name: z.string(), value: z.string(), source: z.string(), quote: z.string() })
 export type SpecDraft = z.infer<typeof specDraftSchema>
+
+/** What somebody has to know before articles are phased out: without stock, still on order, and used in composed products (Melding: TAK-0589). */
+const phaseOutFactsSchema = z.object({ no_stock: z.boolean(), purchase_orders: z.array(z.string()), used_in: z.array(z.string()) })
 
 /** What a composed product is made of, with the amounts of its parts (Melding: TAK-0373). Internal: never shown to a customer. */
 export const compositionSchema = z.object({
@@ -98,6 +103,9 @@ export const articleSchema = z.extend(articleSummarySchema, {
   stock_managed: z.boolean(),
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
   supplier_delivers: z.optional(z.boolean()),
+  /** Archived by the app because it was phased out and sold out; such an article comes back by itself when there is stock again. */
+  phase_out_archived: z.optional(z.boolean()),
+  phase_out_facts: z.optional(z.nullable(phaseOutFactsSchema)),
   no_customer_discount: z.optional(z.boolean()),
   /** Installation time per unit in hundredths of a minute, and what the article group or category gives without one (Melding: TAK-0362). */
   install_minutes_hundredths: z.optional(z.nullable(z.int())),
@@ -262,6 +270,8 @@ export interface ArticleQuery {
   specDrafts?: boolean
   /** "Laten leveren": only articles the supplier delivers (aan) or not (uit); empty = all (TAK-0145). */
   supplierDelivers?: string
+  /** Only articles that are phased out, sub-articles as loose rows (Melding: TAK-0589). */
+  phaseOut?: boolean
   /** List the sub-articles of this article group. */
   group?: string
   /** The article list: a search shows the group of a matching sub-article, never the sub-article as a loose row. */
@@ -291,6 +301,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.concept === true) params.set('concept', '1')
   if (query.specDrafts === true) params.set('spec_drafts', '1')
   if (query.supplierDelivers === 'aan' || query.supplierDelivers === 'uit') params.set('supplier_delivers', query.supplierDelivers)
+  if (query.phaseOut === true) params.set('phase_out', '1')
   if (query.group !== undefined && query.group !== '') params.set('group', query.group)
   if (query.grouped === true && search !== '') params.set('grouped', '1')
   if (query.pick !== undefined) params.set('pick', query.pick)
@@ -325,6 +336,8 @@ export interface ArticleInput {
   stock_managed: boolean
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
   supplier_delivers?: boolean
+  /** Left out = unchanged. */
+  phase_out?: boolean
   no_customer_discount?: boolean
   install_minutes_hundredths?: number | null
   /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
@@ -694,6 +707,7 @@ export interface BulkArticleChanges {
   stock_display?: string
   stock_display_days?: number
   supplier_delivers?: boolean
+  phase_out?: boolean
   brand?: string
   brand_clear?: boolean
   promo?: { percent: number; from?: string; until?: string }
@@ -712,6 +726,8 @@ const bulkArticlesPreviewSchema = z.object({
   action: z.enum(BULK_ARTICLE_ACTIONS),
   changing: z.int().check(z.nonnegative()),
   blocked: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), reason: z.string() })),
+  /** Only when "Uitlopend" is switched on: how many go to the archive at once, open purchase orders and composed products. */
+  phase_out: z.optional(z.nullable(z.object({ no_stock: z.int(), purchase_orders: z.array(z.string()), used_in: z.array(z.string()) }))),
   /** The first articles with old and new value per changed field; `changing` counts all of them. */
   rows: z.array(z.object({
     id: z.string(),

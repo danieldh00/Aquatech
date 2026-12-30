@@ -20,7 +20,7 @@ final class PurchasePrices
      * Article facts by id, also archived ones and groups (the caller refuses those).
      *
      * @param  list<string>  $articleIds
-     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
+     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, bookable: bool, phase_out: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
      */
     public function articles(array $articleIds): array
     {
@@ -34,7 +34,7 @@ final class PurchasePrices
     /**
      * Every article of the organisation, for matching a price list on code and EAN.
      *
-     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
+     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, bookable: bool, phase_out: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
      */
     public function allArticles(): array
     {
@@ -262,7 +262,7 @@ final class PurchasePrices
         }
 
         $ids = [];
-        foreach (Article::query()->whereIn('id', array_values(array_unique($articleIds)))->where('supplier_delivers', true)
+        foreach (Article::query()->whereIn('id', array_values(array_unique($articleIds)))->where('supplier_delivers', true)->where('phase_out', false)
             ->where('is_group', false)->whereNull('archived_at')->select(['id'])->get() as $article) {
             $ids[] = $article->id;
         }
@@ -353,12 +353,12 @@ final class PurchasePrices
 
     /**
      * @param  Builder<Article>  $query
-     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
+     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, bookable: bool, phase_out: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
      */
     private function read(Builder $query): array
     {
         $articles = [];
-        foreach ($query->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'is_group', 'archived_at', 'cost_price_cents', 'sale_price_cents', 'price_mode'])->get() as $article) {
+        foreach ($query->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'is_group', 'archived_at', 'phase_out', 'phase_out_archived', 'cost_price_cents', 'sale_price_cents', 'price_mode'])->get() as $article) {
             $articles[$article->id] = [
                 'id' => $article->id,
                 'code' => $article->code,
@@ -368,6 +368,8 @@ final class PurchasePrices
                 'category_id' => $article->category_id,
                 'is_group' => $article->is_group,
                 'archived' => $article->archived_at !== null,
+                'bookable' => $article->isBookable(),
+                'phase_out' => $article->phase_out,
                 'cost_price_cents' => $article->cost_price_cents,
                 'sale_price_cents' => $article->sale_price_cents,
                 'price_mode' => $article->price_mode,

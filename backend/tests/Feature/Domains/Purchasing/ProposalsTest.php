@@ -62,6 +62,26 @@ final class ProposalsTest extends TestCase
             ->assertJsonPath('total_cents', 5500);
     }
 
+    public function test_a_phased_out_article_is_never_ordered_again_by_the_app_but_can_be_by_hand(): void
+    {
+        // Melding: TAK-0589.
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $ending = $this->article('A-1');
+        $normal = $this->article('B-2');
+        foreach ([$ending, $normal] as $article) {
+            $this->link($article, [[$bosta, 100]]);
+        }
+        DB::table('articles')->where('id', $ending)->update(['phase_out' => true]);
+        $this->fakeStock([$ending => $this->level('0', '5', null, '3'), $normal => $this->level('0', '5')]);
+
+        $this->getJson('/api/purchasing/proposal')->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.code', 'B-2');
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
+        $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(1, 'orders.0.lines');
+        $this->order($bosta, [['article_id' => $ending, 'quantity' => '5']]);
+        $this->getJson("/api/articles/{$ending}")->assertOk()->assertJsonCount(1, 'phase_out_facts.purchase_orders');
+    }
+
     public function test_open_backorder_comes_on_top_also_above_the_minimum(): void
     {
         $this->stockUser();

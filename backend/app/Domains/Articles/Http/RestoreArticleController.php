@@ -5,6 +5,7 @@ namespace App\Domains\Articles\Http;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Stock\PhaseOut;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Takes an article out of the archive; an article group takes the sub-articles along that were archived with it.
+ * What the app archived because it was sold out becomes a normal article: it would go again at once (Melding: TAK-0589).
  * The check and the update run under the lock of the compositions (Melding: TAK-0455).
  */
 final class RestoreArticleController
@@ -36,8 +38,8 @@ final class RestoreArticleController
             if ($problem !== null) {
                 throw ValidationException::withMessages(['article' => [$problem]]);
             }
-            Article::query()->whereIn('id', $ids)->whereKeyNot($article->id)->update(['archived_at' => null]);
-            $article->forceFill(['archived_at' => null])->save();
+            Article::query()->whereIn('id', $ids)->update(PhaseOut::byHand());
+            $article->refresh();
         });
         $audit->record('articles.restored', $actor->id, ['article' => $article->code]);
 

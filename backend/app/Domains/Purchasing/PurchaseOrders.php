@@ -303,7 +303,7 @@ final class PurchaseOrders
             if ($article['is_group']) {
                 throw ValidationException::withMessages([$field => [PurchasingText::get('article_group', ['code' => $article['code']])]]);
             }
-            if ($article['archived']) {
+            if (! $article['bookable']) {
                 throw ValidationException::withMessages([$field => [PurchasingText::get('article_archived', ['code' => $article['code']])]]);
             }
             $link = null;

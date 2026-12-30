@@ -63,6 +63,8 @@ const entryLineSchema = z.object({
   price_source: z.nullable(z.string()),
   available: z.nullable(z.int()),
   backorder: z.int(),
+  /** Phased out: no more than what is free can be ordered (Melding: TAK-0589). */
+  phase_out: z.optional(z.boolean()),
 })
 export type EntryLine = z.infer<typeof entryLineSchema>
 

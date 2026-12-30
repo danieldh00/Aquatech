@@ -37,7 +37,7 @@ final class BookArticles
             return [];
         }
         $query = Article::query()->select(['id', 'code', 'name', 'unit', 'group_id', 'cost_price_cents', 'transport_cost_cents'])
-            ->where('is_group', false)->whereNull('archived_at');
+            ->where('is_group', false)->bookable();
         $wanted = CategoryScope::withChildren($categoryIds);
         if ($wanted !== null) {
             $query->whereIn('category_id', $wanted);
