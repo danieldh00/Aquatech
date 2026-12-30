@@ -66,9 +66,10 @@ because of the page cache. The sizes are in `ops/wpshop/wordpress/php.ini` and g
 With a cache that is too small (128 MB, full) the average admin page took 1.26 instead of 0.77 seconds and a request up to 94 instead of 54 MB. Worst case, with a full cache and every
 request at 240 MB, 12 at once: 6 workers gave 15 failed requests of 120 (14 with the old sizes), 4 workers none, also not with 30 at once. **Way back:** `--installeren` with the commit that ran before. Fewer active plugins help too.
 
-**Where does the time of an admin page go (temporary, TAK-0588):** sign in as an administrator and add `?wpshop_meting=1` (or `&wpshop_meting=1`) to the address of an admin page. At the bottom
-stands how the time is divided: per phase, per plugin, database, other services, and processor time against waiting. `ops/wpshop/wordpress/meting.php` stores nothing, shows no data and does nothing without that parameter.
-Remove the file, its line in `compose.yaml` and `0024-meting.test.sh` after the measurement; `--installeren` then takes it off the server.
+**Two slow parts of the admin are skipped:** `ops/wpshop/wordpress/beheer.php` (must-use plugin) skips on every admin page the number of notifications of Google for WooCommerce in the menu and the
+tracking script of WooCommerce Tax. Measured on the live shop (2026-12-30): 0.9 to 1.1 and 0.3 seconds of the 2.2 seconds of an empty page. The plugins stay on: VAT rates and product feed are not touched. The latest WooCommerce Tax
+fetches its part in the background, so after an update of that plugin its line can go. The database took 0.1 to 0.3 seconds, so an object cache (Redis) brings little. Measure again:
+the script of PR 1335 (`git show 06d96c0291dd:ops/wpshop/wordpress/meting.php`) shows per plugin and function where the time goes.
 
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the

@@ -145,6 +145,13 @@ empty_page_cache() {
   (cd / && setpriv --reuid=33 --regid=33 --clear-groups find "$SHOP_DIR/cache/paginas" -type f -delete) || log "LET OP: de paginacache is niet geleegd; bezoekers zien tot 8 uur lang pagina's van voor deze wijziging"
 }
 
+# Docker leaves an empty file behind where a removed plugin was mounted, and WordPress keeps listing it. Only an empty one goes.
+remove_old_plugins() {
+  [ -d "$SHOP_DIR/site/wp-content/mu-plugins" ] || return 0
+  (cd / && setpriv --reuid=33 --regid=33 --clear-groups find "$SHOP_DIR/site/wp-content/mu-plugins" -maxdepth 1 -name wpshop-meting.php -type f -empty -delete) \
+    || log "LET OP: het lege bestand wpshop-meting.php staat nog in mu-plugins; dat kan geen kwaad"
+}
+
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
 
 store_token() {
@@ -290,6 +297,7 @@ apply_settings() {
   shop_answers || keep_old "De shop" 0
   accept_files
   empty_page_cache
+  remove_old_plugins
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi
