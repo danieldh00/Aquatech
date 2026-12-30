@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.123.2',
+      date: '2026-12-30',
+      title: 'WordPress-shop: lichtere homepagina en productpagina\'s',
+      items: [],
+    },
+    {
+      version: '1.123.1',
+      date: '2026-12-30',
+      title: 'Beheer van de WordPress-shop sneller, tweede stap',
+      items: [],
+    },
+    {
       version: '1.123.0',
       date: '2026-12-30',
       title: 'Uitlopende artikelen',
