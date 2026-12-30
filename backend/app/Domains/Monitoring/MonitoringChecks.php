@@ -924,7 +924,7 @@ final class MonitoringChecks
         return match ($this->systemUpdate->serverFilesBehind()) {
             null => ['ok' => true, 'skip' => true, 'info' => 'De server meldt niet of zijn bestanden bij deze versie horen'],
             false => ['ok' => true, 'info' => 'De serverbestanden horen bij deze versie'],
-            true => $this->problem('waarschuwing', 'De servertaken lopen achter op deze versie van de app. Draai op de server het vaste commando: aquatech-servertaken bijwerken. De app herstart daarbij één keer.'),
+            true => $this->problem('waarschuwing', 'De servertaken lopen achter op deze versie van de app. Draai op de server zelf (de VPS): sudo aquatech-servertaken bijwerken. De app herstart daarbij één keer.'),
         };
     }
 
