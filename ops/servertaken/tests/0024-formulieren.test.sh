@@ -81,7 +81,7 @@ $review = function ( $token ) { $_POST = null === $token ? array() : array( '_wp
 $shown = function ( $hook ) { ob_start(); run( $hook, 1 ); return ob_get_clean(); };
 same( 'without keys everything goes on', array( array(), 'placed', '', '' ), array( $register( null ), $review( null ), $shown( 'woocommerce_register_form' ), $shown( 'comment_form' ) ) );
 WPCF7_Turnstile::$keys = true;
-$box = '<div class="wpcf7-turnstile" data-sitekey="k"></div>';
+$box = '<div class="wpcf7-turnstile" data-sitekey="k"></div><style>form.submitting [type=submit]{opacity:.5;cursor:progress}</style>';
 same( 'the place in both forms', array( $box, $box ), array( $shown( 'woocommerce_register_form' ), $shown( 'comment_form' ) ) );
 same( 'a good answer', array( array(), 'placed' ), array( $register( 'good' ), $review( 'good' ) ) );
 foreach ( array( null, '', 'bad', array( 'good' ) ) as $token ) {
@@ -159,7 +159,8 @@ const arrive = async () => { window.turnstile = { render: (box, options) => { wi
   form.press(); await arrive();
   const [timer] = timers;
   for (let i = 0; i < 3; i++) widget['error-callback']();
-  same('failures do not make the wait longer', true, timers.length === 1 && timers[0] === timer);
+  form.press();
+  same('failures and pressing again do not make the wait longer', true, timers.length === 1 && timers[0] === timer);
   await later(15000);
   same('Turnstile keeps failing: the shop decides', 1, form.sent);
 

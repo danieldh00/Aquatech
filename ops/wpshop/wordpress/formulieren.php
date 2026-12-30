@@ -99,6 +99,8 @@ document.addEventListener("submit",function(e){
 	if(!state||state.ready||state.pass)return;
 	e.preventDefault();
 	e.stopImmediatePropagation();
+	// Pressing again does not make the wait longer.
+	if(state.waiting)return;
 	state.waiting={button:e.submitter};
 	limit(state);
 },true);
@@ -172,11 +174,11 @@ function wpshop_turnstile() {
 	return $service && $service->is_active() ? $service : null;
 }
 
-/** The place of the check in a form of another plugin, the same as Contact Form 7 makes. */
+/** The place of the check in a form of another plugin, the same as Contact Form 7 makes. Those forms have no spinner for the wait. */
 function wpshop_turnstile_box() {
 	$service = wpshop_turnstile();
 	if ( $service ) {
-		echo '<div class="wpcf7-turnstile" data-sitekey="' . esc_attr( $service->get_sitekey() ) . '"></div>';
+		echo '<div class="wpcf7-turnstile" data-sitekey="' . esc_attr( $service->get_sitekey() ) . '"></div><style>form.submitting [type=submit]{opacity:.5;cursor:progress}</style>';
 	}
 }
 
