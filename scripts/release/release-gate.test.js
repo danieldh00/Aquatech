@@ -73,7 +73,7 @@ function makeWorld() {
 }
 
 /**
- * A request as the dashboard returns it.
+ * A request as get-request returns it, approved by a person right after it was set to testing.
  * @param {string} code Code.
  * @param {string} status Label of the status.
  * @param {string} [approvedAt] Moment of the approval.
@@ -81,7 +81,8 @@ function makeWorld() {
  * @returns {object} The request.
  */
 const request = (code, status, approvedAt, extra = {}) => ({
-  code, status, title: code, updated_at: '2026-12-22T09:00:00+00:00', approval: approvedAt ? { state: 'approved', approved_by: 'Tester', approved_at: approvedAt } : (status === 'te testen' ? { state: 'waiting' } : null), ...extra,
+  code, status, title: code, updated_at: '2026-12-22T09:00:00+00:00', approval: approvedAt ? { state: 'approved', approved_by: 'Tester', approved_at: approvedAt, approved_via: 'dashboard' } : (status === 'te testen' ? { state: 'waiting' } : null),
+  comments: approvedAt ? [{ kind: 'status', body: 'Status: PR open → te testen.', created_at: approvedAt }] : [], ...extra,
 });
 const LATER = '2026-12-22T11:00:00+00:00';
 
@@ -350,12 +351,61 @@ test('a follow-up that only puts a file back to master also outdates the approva
   assert.strictEqual(world.run([request('TAK-0001', 'te testen', LATER)]).code, 0);
 });
 
-test('an approval on the old build, or left on a melding that is not in testing, does not count', () => {
+test('an approval right after the change counts, one left on a melding that is not in testing does not', () => {
   const world = makeWorld();
   world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001'); // 08:02
-  assert.match(world.run([request('TAK-0001', 'te testen', '2026-12-22T08:20:00+00:00')]).text, /set testing again/);
-  assert.strictEqual(world.run([request('TAK-0001', 'te testen', '2026-12-22T08:30:00+00:00')]).code, 0);
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', '2026-12-22T08:03:00+00:00')]).code, 0);
   for (const status of ['afgewezen', 'in bouw', 'vraag open']) assert.strictEqual(world.run([request('TAK-0001', status, LATER)]).code, 3);
+});
+
+test('a person approved a round from before the change: set testing again', () => {
+  const world = makeWorld();
+  world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001'); // 08:02
+  const offered = (...moments) => ({ comments: moments.map((moment) => ({ kind: 'status', body: 'Status: PR open → te testen.', created_at: moment })) });
+  const early = '2026-12-22T08:00:00+00:00';
+  assert.match(world.run([request('TAK-0001', 'te testen', LATER, offered(early))]).text, /BLOCKED: TAK-0001: approved by a person, but not set to testing after/);
+  assert.match(world.run([request('TAK-0001', 'te testen', LATER, offered())]).text, /BLOCKED/);
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', LATER, offered('2026-12-22T10:00:00+00:00', early))]).code, 0);
+  // A comment that only says so is not the status change.
+  const talk = { comments: [{ kind: 'comment', body: 'Status: PR open → te testen.', created_at: LATER }] };
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', LATER, talk)]).code, 3);
+});
+
+test('an approval by Claude counts only for a tested commit that has the last change', () => {
+  const world = makeWorld();
+  const first = world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  const last = world.commit('develop', { 'c.txt': 'c2' }, 'Herstel', 'Melding: TAK-0001');
+  const newer = world.commit('develop', { 'd.txt': 'd' }, 'Techniek', '');
+  world.git('checkout', '-q', '-b', 'side', first);
+  const branch = world.commit('side', { 'c.txt': 'c2' }, 'Herstel op de eigen branch');
+  const approved = (body, extra = {}) => request('TAK-0001', 'te testen', LATER, {
+    approval: { state: 'approved', approved_by: 'Tester', approved_at: LATER, approved_via: 'mcp', test_report_comment_id: 'r1' },
+    comments: [{ id: 'r0', kind: 'comment', body: `Geteste commit: \`${newer}\`` }, { id: 'r1', kind: 'comment', body }], ...extra,
+  });
+  const report = (sha) => `Getest.\n\nGeteste commit: \`${sha}\``;
+  for (const sha of [last, newer, last.slice(0, 8)]) assert.strictEqual(world.run([approved(report(sha))]).code, 0, sha);
+  for (const sha of [first, branch, 'f'.repeat(40)]) assert.match(world.run([approved(report(sha))]).text, /BLOCKED: TAK-0001: tested on \w+, which does not have/, sha);
+  assert.match(world.run([approved('Getest.')]).text, /names no tested commit/);
+  // The last one counts: the dashboard adds it below the text of the report.
+  assert.strictEqual(world.run([approved(`${report(last)}\n\n${report(first)}`)]).code, 3);
+});
+
+test('the list alone does not say what was tested: the gate asks for the get-request answer and closes nothing', () => {
+  const world = makeWorld();
+  const head = world.commit('develop', { 'c.txt': 'c' }, 'Een', 'Melding: TAK-0001');
+  const listed = request('TAK-0001', 'te testen', LATER, { comments: 2 });
+  assert.match(world.run([listed], true).text, /BLOCKED: TAK-0001: status unknown: .*get-request answer of TAK-0001/);
+  // In either order the conversation is kept, as long as it belongs to the same approval.
+  const full = request('TAK-0001', 'te testen', LATER);
+  assert.strictEqual(world.run([listed, full]).code, 0);
+  assert.strictEqual(world.run([full, listed]).code, 0);
+  assert.strictEqual(world.run([request('TAK-0001', 'te testen', '2026-12-22T10:00:00+00:00'), listed]).code, 3);
+  world.open.push({ number: 5, html_url: 'https://github.test/5', labels: [], auto_merge: {}, head: { ref: 'release/x', sha: head, repo: { full_name: 'danieldh00/aquatech' } } });
+  assert.match(world.run([listed], true).text, /UNDECIDED RELEASE PR/);
+  assert.deepStrictEqual(world.writes, []);
+  // The same for a test round.
+  const round = request('TAK-0009', 'te testen', LATER, { title: 'Test round (covers TAK-0001)', comments: 1 });
+  assert.match(world.run([round, request('TAK-0001', 'te testen')]).text, /get-request answer of TAK-0009/);
 });
 
 test('a commit that only claims to be a revert still needs approval', () => {

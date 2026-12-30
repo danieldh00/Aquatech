@@ -10,9 +10,8 @@ enough to release, without the owner.
 ## Decision
 1. **Gate as a script** (`scripts/release/release-gate.js`, with tests), run by the hourly run. GitHub cannot read the
    dashboard, so the session passes the raw answer of the dashboard tools; the script decides, not the session.
-2. **Only an approval after the last change counts**, at least 25 minutes later (before that the test environment still
-   runs the old build) and only while the melding is "te testen" or done. Meldingen come from the PR title and the `Melding:` line. One
-   melding without it stops itself and everything newer (point 9). Work without a melding is listed in the release PR and does not block.
+2. **Only an approval after the last change counts**, of a test that saw that change, and only while the melding is "te testen" or done. Meldingen come from the PR title and the `Melding:` line. One
+   melding without it stops itself and everything newer (point 9). See point 12 for how the gate knows what was tested. Work without a melding is listed in the release PR and does not block.
 3. **Frozen branch.** The release PR comes from `release/<date>-<sha>` on the checked commit, not from `develop`, so a
    later merge into `develop` never travels along. Auto-merge with a merge commit; never squash.
    The branch holds a commit of its own on top, a merge of `master`, so only the runs of the PR itself count (Melding: TAK-0452).
@@ -38,7 +37,14 @@ enough to release, without the owner.
 11. **Claude may approve too** (decision of the owner, 2026-12-23): only in the dashboard, in the owner's session, and only
     when it tested every part of the melding in the browser on the test environment and saw it working. The comment on the
     melding says so. Anything it could not test completely, or that does not work, waits for the tester, and a rejection by
-    the tester stands. The gate does not look at who approved.
+    the tester stands. The gate looks at how it was approved only to know what was tested (point 12).
+12. **No fixed waiting time** (decision of the owner, 2026-12-30, Melding: TAK-0599). Until then an approval counted only 25
+    minutes after the last change, because the development environment still ran the old build before that. The gate now
+    checks it directly, from the conversation in the `get-request` answer: Claude's test report names a commit of `develop`
+    that has the last change, and for a person the melding was set to `testing` after it, which the builder does once the
+    environment runs the merge. Without that answer the gate says "status unknown": the melding waits, and no open release PR is closed over it.
+13. **The old WordPress shop does not wait for a release** (same decision). A change that touches only that shop goes live by a
+    VPS command pinned to its merge commit on `develop`; conditions in the runbook.
 
 ## Consequences
 - With a partial release the tester tried the change on a newer `develop` than what goes to `master`. Accepted: `master` is
