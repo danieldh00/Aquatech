@@ -280,11 +280,15 @@ function contentOf(template: InstallationTemplate): string {
       </UiFormGrid>
 
       <div>
-        <UiHelp text="Zo begint een post van dit sjabloon op de offerte. De klant ziet dan aantal, eenheid en naam, nooit prijzen, uren of kosten.">
+        <UiHelp
+          v-slot="{ describedBy }"
+          text="Zo begint een post van dit sjabloon op de offerte. De klant ziet dan aantal, eenheid en naam, nooit prijzen, uren of kosten."
+        >
           <label class="qt-check">
             <input
               v-model="form.show_contents"
               type="checkbox"
+              :aria-describedby="describedBy"
               role="switch"
               :disabled="!can('instellingen.bewerken')"
             >

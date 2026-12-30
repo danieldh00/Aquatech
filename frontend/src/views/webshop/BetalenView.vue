@@ -113,10 +113,14 @@ async function submit(): Promise<void> {
       @submit.prevent="submit"
     >
       <UiCard title="Betalen">
-        <UiHelp text="Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten betalen vooraf; staat online betalen uit, dan kunnen zij in de webshop niet bestellen.">
+        <UiHelp
+          v-slot="{ describedBy }"
+          text="Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten betalen vooraf; staat online betalen uit, dan kunnen zij in de webshop niet bestellen."
+        >
           <label class="toggle">
             <input
               type="checkbox"
+              :aria-describedby="describedBy"
               name="online"
               :checked="online"
               @change="setOnline"
@@ -154,12 +158,14 @@ async function submit(): Promise<void> {
           </UiField>
         </div>
         <UiHelp
+          v-slot="{ describedBy }"
           class="reminder"
           text="Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens."
         >
           <label class="toggle">
             <input
               type="checkbox"
+              :aria-describedby="describedBy"
               name="payment_reminder"
               :checked="paymentReminder"
               @change="setReminder"

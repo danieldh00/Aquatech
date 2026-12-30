@@ -198,11 +198,15 @@ function toggleLink(key: string): void {
       class="qt-post__body"
     >
       <div>
-        <UiHelp :text="post.show_contents ? contentsHint : 'Alleen intern: de klant ziet niets van dit blok.'">
+        <UiHelp
+          v-slot="{ describedBy }"
+          :text="post.show_contents ? contentsHint : 'Alleen intern: de klant ziet niets van dit blok.'"
+        >
           <label class="qt-check">
             <input
               v-model="post.show_contents"
               type="checkbox"
+              :aria-describedby="describedBy"
               role="switch"
             >
             Inhoud tonen aan klant

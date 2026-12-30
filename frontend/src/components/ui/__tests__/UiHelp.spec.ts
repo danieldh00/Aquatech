@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,6 +32,25 @@ const mouse = (type: string): Event => Object.assign(new Event(type), { pointerT
 const isOpen = (wrapper: ReturnType<typeof build>): boolean => wrapper.get('[role=button]').attributes('aria-expanded') === 'true'
 
 describe('UiHelp', () => {
+  it('gives the slot the id of the text, and nothing without a text', () => {
+    const slots = { default: '<template #default="{ describedBy }"><input :aria-describedby="describedBy"></template>' }
+    const wrapper = mount(UiHelp, { props: { text: 'Uitleg.' }, slots })
+    const id = wrapper.get('input').attributes('aria-describedby')
+    expect(id).toBeTruthy()
+    expect(wrapper.get('[popover]').attributes('id')).toBe(id)
+    expect(mount(UiHelp, { slots }).get('input').attributes('aria-describedby')).toBeUndefined()
+  })
+
+  // Melding: TAK-0602: without the link a screen reader reads only the name of the checkbox.
+  it('is linked to every input that stands in it, on every screen', () => {
+    const missing = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.vue'))
+      .flatMap((path) => [...readFileSync(join('src', path), 'utf8').matchAll(/<UiHelp\b(?:"[^"]*"|[^>"])*>(.*?)<\/UiHelp>/gs)]
+        .filter(([, content = '']) => /<(input|select|textarea)\b/.test(content) && !content.includes('aria-describedby'))
+        .map(() => path))
+    expect(missing).toEqual([])
+  })
+
   it('shows the text on a click without changing the checkbox, and closes on a click elsewhere', async () => {
     const wrapper = build()
     expect(isOpen(wrapper)).toBe(false)
