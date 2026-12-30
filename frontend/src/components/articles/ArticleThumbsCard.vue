@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { downloadImage, fetchPendingThumbs, uploadSizes } from '@/api/articleMedia'
+import { fetchPendingThumbs } from '@/api/articleMedia'
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { shopImages } from '@/utils/resize-image'
+
+import { makeShopImages } from './shop-image-run'
 
 /**
- * Miniaturen aanmaken on the Import and export page: the smaller pictures for the webshop (cards and product page) are made in the browser
- * (the server has no image library). Pictures that miss one are fetched, shrunk and stored portion by portion; running
- * it again does only what is still missing.
+ * Miniaturen aanmaken on the Import and export page: shows how many pictures still miss a smaller version for the
+ * webshop. The app makes them by itself behind the screens (`makeShopImagesQuietly`); the button does it at once.
  */
 
 const pending = ref<number | null>(null)
@@ -27,23 +27,6 @@ onBeforeUnmount(() => {
   closed = true
 })
 
-/** At most this often in a row for one request; the server names the seconds itself. */
-const MAX_WAITS = 5
-
-/** Runs a request; when the server says it is asked too often, waits as long as it says and tries again. */
-async function patiently<T>(request: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await request()
-    } catch (caught) {
-      if (!(caught instanceof ApiError) || caught.status !== 429 || attempt >= MAX_WAITS || closed) throw caught
-      waiting.value = true
-      await new Promise((resolve) => setTimeout(resolve, (caught.retryAfter ?? 10) * 1000))
-      waiting.value = false
-    }
-  }
-}
-
 onMounted(async () => {
   try {
     pending.value = (await fetchPendingThumbs()).pending
@@ -52,40 +35,20 @@ onMounted(async () => {
   }
 })
 
-async function makeOne(articleId: string): Promise<boolean> {
-  try {
-    const picture = await patiently(() => downloadImage(articleId))
-    const sizes = await shopImages(picture.blob)
-    if (sizes === null) return false
-    await patiently(() => uploadSizes(articleId, sizes))
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function run(): Promise<void> {
   busy.value = true
   finished.value = false
   error.value = null
-  made.value = 0
-  failed.value = 0
   try {
-    let after = ''
-    for (;;) {
-      const from = after
-      const part = await patiently(() => fetchPendingThumbs(from))
-      pending.value = part.pending - made.value - failed.value
-      for (const id of part.ids) {
-        if (closed) return
-        if (await makeOne(id)) made.value += 1
-        else failed.value += 1
-        pending.value = Math.max(0, part.pending - made.value - failed.value)
-      }
-      if (part.next === null) break
-      after = part.next
-    }
-    finished.value = true
+    finished.value = await makeShopImages({
+      stopped: () => closed,
+      onProgress: (progress) => {
+        pending.value = progress.pending
+        made.value = progress.made
+        failed.value = progress.failed
+      },
+      onWaiting: (now) => { waiting.value = now },
+    })
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   } finally {
@@ -97,7 +60,7 @@ async function run(): Promise<void> {
 <template>
   <UiCard title="Miniaturen aanmaken">
     <p>
-      De webshop toont verkleinde afbeeldingen op de kaartjes en op de productpagina. Deze worden in je browser gemaakt van de bestaande afbeeldingen.
+      De webshop toont verkleinde afbeeldingen op de kaartjes en op de productpagina. De app maakt ze vanzelf op de achtergrond. Met de knop gebeurt het meteen.
     </p>
     <UiAlert
       v-if="error"

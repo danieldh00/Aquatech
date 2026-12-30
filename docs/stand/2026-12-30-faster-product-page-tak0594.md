@@ -5,4 +5,5 @@
 - Compared with the old shop code at 1440 and 375 px on home, search and eight product pages: every product picture has the same place and size (at most 1 px difference), for wide, tall, square and tiny pictures.
 - Left out: splitting `winkel.css` into a part for the first view (about 0.3 s on a slow phone). That needs a rebuild of the stylesheet.
 - Migration 0683 adds one empty column; until a medium picture exists, the shop gives the original.
-- Owner: after the release, click "Miniaturen aanmaken" once on Artikelen > Import en export.
+- Existing pictures: made by the browser of whoever has the app open with `artikelen.volledig`, behind the screens, so no button. Chosen over a job on the server, because that needs an image library in the server image (ADR 0041 leaves it out on purpose, and the melding asks for no new dependency).
+- Owner: nothing to do.
