@@ -91,6 +91,10 @@ tracking script of WooCommerce Tax. Measured on the live shop (2026-12-30): 0.9 
 fetches its part in the background, so after an update of that plugin its line can go. The database took 0.1 to 0.3 seconds, so an object cache (Redis) brings little. Measure again:
 the script of PR 1335 (`git show 06d96c0291dd:ops/wpshop/wordpress/meting.php`) shows per plugin and function where the time goes.
 
+**Calm menu in the admin:** `ops/wpshop/wordpress/zijmenu.php` (must-use plugin) hides 30 of the 42 main items of the menu (2026-12-30) that are rarely needed. Nothing is switched off: a hidden page works through its
+address and shows in the menu while it is open. The button *Volledig menu* under the menu shows everything; WordPress remembers that per user. The list is `WPSHOP_HIDDEN_MENU`, with the id of the item in the page
+(`#adminmenu > li`), so the item of a new plugin always shows.
+
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
 visitor to look for the confirmation first. Status 503, so search engines wait and payment providers send their message again. Errors of WordPress itself (500, maintenance) pass.
