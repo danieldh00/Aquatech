@@ -10,7 +10,7 @@ const GA = 'G-TEST1234'
 const ADS = 'AW-123456789/AbC-dEf'
 const GTM = 'GTM-TEST123'
 
-interface Page { analytics?: string; ads?: string; tagManager?: string; internal?: boolean; events?: { name: string; params: Record<string, unknown> }[] }
+interface Page { analytics?: string; clarity?: string; ads?: string; tagManager?: string; internal?: boolean; events?: { name: string; params: Record<string, unknown> }[] }
 interface Win { dataLayer?: ArrayLike<unknown>[] }
 
 const purchase = { name: 'purchase', params: { transaction_id: 'WEB-1', value: 121, currency: 'EUR', items: [] } }
@@ -24,7 +24,7 @@ function open(page: Page): void {
   const fresh = document.implementation.createHTMLDocument('')
   document.documentElement.replaceChildren(...fresh.documentElement.childNodes)
   const values: Record<string, string | undefined> = {
-    'data-shop-analytics': page.analytics, 'data-shop-ads': page.ads, 'data-shop-tag-manager': page.tagManager,
+    'data-shop-analytics': page.analytics, 'data-shop-clarity': page.clarity, 'data-shop-ads': page.ads, 'data-shop-tag-manager': page.tagManager,
     'data-internal': page.internal ? '1' : undefined, 'data-shop-events': page.events ? JSON.stringify(page.events) : undefined,
   }
   for (const [name, value] of Object.entries(values)) if (value) document.body.setAttribute(name, value)
@@ -45,6 +45,11 @@ const layer = (): unknown[][] => [...((window as unknown as Win).dataLayer ?? []
 const events = (): [string, Record<string, unknown>][] => layer().filter((entry) => entry[0] === 'event').map((entry) => [entry[1] as string, entry[2] as Record<string, unknown>])
 const lastConsent = (): unknown => layer().filter((entry) => entry[0] === 'consent' && entry[1] === 'update').pop()?.[2]
 const button = (label: string): void => { [...document.querySelectorAll('button')].filter((element) => element.textContent === label).pop()?.click() }
+/** Opens the settings window as the link in the footer does. */
+const settings = (): void => {
+  document.body.insertAdjacentHTML('beforeend', '<button type="button" data-consent-settings>Cookie-instellingen</button>')
+  document.querySelector<HTMLElement>('[data-consent-settings]')?.click()
+}
 const banner = (): Element | null => document.querySelector('[data-consent-banner]')
 const checked = (category: string): boolean | undefined => document.querySelector<HTMLInputElement>(`[data-consent-${category}]`)?.checked
 
@@ -118,6 +123,35 @@ describe('advertising in the shop', () => {
     expect(banner()).toBeNull()
   })
 
+  it('asks only about the new category and keeps the earlier answer about the other', () => {
+    choose({ analytics: false })
+    open({ analytics: GA, ads: ADS })
+    expect(banner()?.textContent).not.toContain('anoniem')
+    button('Accepteren')
+    expect(JSON.parse(localStorage.getItem(CONSENT) ?? '{}')).toMatchObject({ analytics: false, marketing: true })
+    expect(scripts()).toEqual(['gtag/js?id=AW-123456789'])
+  })
+
+  it('still converts a purchase when Marketing is allowed on the thank-you page itself, once', () => {
+    choose({ analytics: true })
+    open({ analytics: GA, ads: ADS, events: [purchase] })
+    expect(events()).toEqual([['purchase', purchase.params]])
+    button('Accepteren')
+    const conversion = ['conversion', { send_to: ADS, value: 121, currency: 'EUR', transaction_id: 'WEB-1' }]
+    expect(events().slice(1)).toEqual([conversion])
+    settings()
+    button('Alles accepteren')
+    expect(events().slice(1)).toEqual([conversion])
+  })
+
+  it('does not lose the purchase when only Clarity was allowed before Marketing', () => {
+    choose({ analytics: true })
+    open({ clarity: 'k1l2m3n4o5', tagManager: GTM, events: [purchase] })
+    expect(events()).toEqual([])
+    button('Accepteren')
+    expect(events()).toEqual([['purchase', purchase.params]])
+  })
+
   it('does not ask again in a shop without advertising', () => {
     choose({ analytics: false })
     open({ analytics: GA })
@@ -127,10 +161,12 @@ describe('advertising in the shop', () => {
   it('stops and removes the advertising cookies after a withdrawal', () => {
     document.cookie = '_gcl_au=1; path=/'
     choose({ analytics: false, marketing: true })
-    open({ ads: ADS })
-    document.body.insertAdjacentHTML('beforeend', '<button type="button" data-consent-settings>Cookie-instellingen</button><form data-item=\'{"item_id":"A","price":1}\'><input name="action" value="add"></form>')
-    document.querySelector<HTMLElement>('[data-consent-settings]')?.click()
+    open({ analytics: GA, ads: ADS })
+    document.body.insertAdjacentHTML('beforeend', '<form data-item=\'{"item_id":"A","price":1}\'><input name="action" value="add"></form>')
+    settings()
     expect(checked('marketing')).toBe(true)
+    button('Alles weigeren')
+    settings()
     button('Alles weigeren')
     document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true }))
     expect(lastConsent()).toMatchObject({ ad_storage: 'denied' })

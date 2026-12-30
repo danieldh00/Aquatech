@@ -286,7 +286,7 @@ final class OrderPageModel
     }
 
     /**
-     * The common part of every model (baseOf): layout, head (always noindex) with the analytics events, root, page
+     * The common part of every model (baseOf): layout, head (always noindex) with the events for Google, root, page
      * scripts and the address of an automatic redirect.
      *
      * @param  Input  $input  The page inputs.
@@ -300,7 +300,7 @@ final class OrderPageModel
 
         return [
             'layout' => ShopLayout::layout($input['content'], $shop, $input['groups'], $input['plannerOn'], $input['version'], $input['today']),
-            'head' => [...ShopLayout::head($shop, ['title' => $title, 'description' => $description, 'canonicalPath' => null, 'ogImage' => '', 'ogType' => 'website', 'jsonLd' => []], $input['version']), 'events' => $shop['analytics'] !== '' && $events !== [] ? JsValue::stringify($events) : ''],
+            'head' => [...ShopLayout::head($shop, ['title' => $title, 'description' => $description, 'canonicalPath' => null, 'ogImage' => '', 'ogType' => 'website', 'jsonLd' => []], $input['version']), 'events' => ShopPageState::sendsEvents($shop) && $events !== [] ? JsValue::stringify($events) : ''],
             'canonical' => false,
             'root' => $root,
             'scripts' => $scripts,

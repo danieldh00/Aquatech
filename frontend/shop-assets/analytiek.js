@@ -314,8 +314,25 @@ function createGoogle({ window: win, document: doc, measurementId, ads, tagManag
         clearCookiesWhere(win, doc, (name) => name.indexOf('_gcl_') === 0 || name.indexOf('_gac_') === 0);
       }
       // A loaded script cannot be unloaded: after a withdrawal of Marketing this page sends nothing more, the next page starts clean.
-      stopped = before.marketing && !consent.marketing;
+      if (consent.marketing) stopped = false;
+      else if (before.marketing) stopped = true;
     },
+    /**
+     * Whether events go anywhere now: a service of Google is allowed and not stopped.
+     * @returns {boolean} true when an event would be sent.
+     */
+    isActive() { return !stopped && (consent.analytics || consent.marketing); },
+    /**
+     * Whether a purchase goes to Google Ads from this page itself, not through a container.
+     * @returns {boolean} true with direct Google Ads and consent for Marketing.
+     */
+    convertsDirectly() { return !stopped && consent.marketing && !tagManagerId; },
+    /**
+     * Passes a purchase on to Google Ads as the one conversion of the settings.
+     * @param {object} fields The fields of the purchase.
+     * @returns {void}
+     */
+    convert(fields) { gtag('event', 'conversion', { send_to: ads, value: fields.value, currency: fields.currency, transaction_id: fields.transaction_id }); },
     /**
      * Sends an event to the services the visitor allows. A purchase goes to Google Ads as the one conversion of the settings.
      * @param {string} name The GA4 name, for example "add_to_cart".
@@ -323,14 +340,13 @@ function createGoogle({ window: win, document: doc, measurementId, ads, tagManag
      * @returns {boolean} true when the event was passed on.
      */
     track(name, params) {
-      if (stopped || (!consent.analytics && !consent.marketing) || !EVENT_NAME_PATTERN.test(name)) return false;
+      if (!this.isActive() || !EVENT_NAME_PATTERN.test(name)) return false;
       const fields = params || {};
-      const direct = consent.marketing && !tagManagerId;
-      if (name !== 'purchase' || !direct) {
+      if (name !== 'purchase' || !this.convertsDirectly()) {
         gtag('event', name, fields);
         return true;
       }
-      gtag('event', 'conversion', { send_to: ads, value: fields.value, currency: fields.currency, transaction_id: fields.transaction_id });
+      this.convert(fields);
       // Addressed to Analytics only, so Google Ads does not see the same purchase a second time.
       if (consent.analytics) gtag('event', name, { ...fields, send_to: measurementId });
       return true;
@@ -383,8 +399,8 @@ const CATEGORIES = [
 ];
 
 /**
- * The same answer for every category this shop offers; a category that is not offered keeps its earlier answer.
- * @param {string[]} offered The offered categories.
+ * An answer for the given categories; the others keep their earlier answer.
+ * @param {string[]} offered The categories that are answered.
  * @param {?ConsentRecord} current The earlier choice.
  * @param {(key: string) => boolean} answer The answer per category.
  * @returns {{ analytics: ?boolean, marketing: ?boolean }} The choice per category.
@@ -469,7 +485,7 @@ function showConsentSettings(doc, { privacyUrl, offered, current, onChoice }) {
   if (first && first.focus) first.focus();
 }
 
-/** What the banner says, by the offered categories. It names the purposes, never the services (Daniël). */
+/** What the banner says, by the categories it asks about. It names the purposes, never the services (Daniël). */
 const BANNER_TEXT = {
   analytics: 'Met jouw toestemming meten we ook anoniem hoe de webshop wordt gebruikt om hem te verbeteren. ',
   marketing: 'Met jouw toestemming meten we ook of onze advertenties werken en tonen we advertenties die bij je passen. ',
@@ -492,7 +508,9 @@ function showConsentBanner(doc, { privacyUrl, offered, current, onChoice }) {
   const text = makeElement(doc, 'div', 'consent-text');
   text.appendChild(makeElement(doc, 'h2', '', 'Cookies op AquaTech Shop'));
   const paragraph = makeElement(doc, 'p', '');
-  paragraph.appendChild(doc.createTextNode(`We gebruiken noodzakelijke cookies voor je winkelwagen en inloggen. ${BANNER_TEXT[offered.length > 1 ? 'both' : offered[0]]}`));
+  // Only what was never asked: an earlier answer about another category stays as it is.
+  const asked = offered.filter((key) => !current || current[key] === null);
+  paragraph.appendChild(doc.createTextNode(`We gebruiken noodzakelijke cookies voor je winkelwagen en inloggen. ${BANNER_TEXT[asked.length > 1 ? 'both' : asked[0]]}`));
   const link = makeElement(doc, 'a', '', 'Privacyverklaring');
   link.setAttribute('href', privacyUrl);
   paragraph.appendChild(link);
@@ -500,11 +518,11 @@ function showConsentBanner(doc, { privacyUrl, offered, current, onChoice }) {
   banner.appendChild(text);
   const actions = makeElement(doc, 'div', 'consent-actions');
   /**
-   * Handles the choice: closes the banner and passes the same answer on for every offered category.
+   * Handles the choice: closes the banner and passes the same answer on for every category it asks about.
    * @param {boolean} granted Whether the visitor accepts.
    * @returns {void}
    */
-  const choose = (granted) => { banner.remove(); onChoice(choiceOf(offered, current, () => granted)); };
+  const choose = (granted) => { banner.remove(); onChoice(choiceOf(asked, current, () => granted)); };
   actions.appendChild(makeButton(doc, 'Accepteren', 'button', () => choose(true)));
   actions.appendChild(makeButton(doc, 'Weigeren', 'button button-secondary', () => choose(false)));
   actions.appendChild(makeButton(doc, 'Instellingen', 'link-button', () => showConsentSettings(doc, { privacyUrl, offered, current, onChoice })));
@@ -578,25 +596,34 @@ function startAnalytics({ window: win, document: doc, storage }) {
     if (event.name === 'begin_checkout') checkoutEvent = event;
   }
   let pageEventsSent = false;
+  // Purchases of this page that went to Analytics while Marketing was not allowed yet.
+  let unconverted = [];
 
   /**
-   * Sends the events of this page, once.
+   * Sends the events of this page, once. When Marketing is allowed only after that, on this same page, Google Ads still gets the
+   * purchase. A container needs no help: it reads the earlier events of the page itself when it loads.
    * @returns {void}
    */
   function sendPageEvents() {
-    if (pageEventsSent) return;
+    const converts = google.convertsDirectly();
+    if (pageEventsSent) {
+      if (converts) for (const event of unconverted.splice(0)) google.convert(event.params);
+      return;
+    }
     pageEventsSent = true;
-    for (const event of withoutRepeatedPurchases(storage, pageEvents)) tracker.track(event.name, event.params);
+    const events = withoutRepeatedPurchases(storage, pageEvents);
+    if (!converts) unconverted = events.filter((event) => event.name === 'purchase');
+    for (const event of events) tracker.track(event.name, event.params);
   }
 
   /**
-   * Applies a choice and sends the events of the page once a category is allowed.
+   * Applies a choice and sends the events of the page once a service that takes them is allowed.
    * @param {{ analytics: ?boolean, marketing: ?boolean }} next The choice per category.
    * @returns {void}
    */
   function use(next) {
     tracker.apply(next);
-    if (offered.some((category) => tracker.isGranted(category))) sendPageEvents();
+    if (google && google.isActive()) sendPageEvents();
   }
 
   /**
