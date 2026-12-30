@@ -68,6 +68,8 @@ services:
       - ./wordpress/bezoek.php:/var/www/html/wp-content/mu-plugins/wpshop-bezoek.php:ro
       # Skips two slow parts of plugins on every admin page.
       - ./wordpress/beheer.php:/var/www/html/wp-content/mu-plugins/wpshop-beheer.php:ro
+      # Hides the menu items of the admin that are rarely needed, with a button for the full menu.
+      - ./wordpress/zijmenu.php:/var/www/html/wp-content/mu-plugins/wpshop-zijmenu.php:ro
       # Lighter pages: photos as WebP, and nothing that does nothing there.
       - ./wordpress/snelheid.php:/var/www/html/wp-content/mu-plugins/wpshop-snelheid.php:ro
       # Google, Clarity and Leadinfo only after a visitor accepts cookies.
