@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http;
 
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\Media\PictureSize;
 use App\Domains\Webshop\ShopVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,7 +17,7 @@ final class ShopArticleImageController
 {
     public function __invoke(Request $request, string $article, ShopVisibility $visibility, ArticleMedia $media): Response
     {
-        $image = $visibility->visible($article) ? $media->imageOfArticle($article, $request->query('size') === 'klein') : null;
+        $image = $visibility->visible($article) ? $media->imageOfArticle($article, $request->query('size') === 'klein' ? PictureSize::Small : null) : null;
         if ($image === null) {
             abort(404);
         }

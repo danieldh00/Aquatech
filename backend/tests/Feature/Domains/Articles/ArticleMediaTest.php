@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\Media\ArticleImage;
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\Media\PictureSize;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -140,22 +141,28 @@ final class ArticleMediaTest extends TestCase
         $this->putJson("/api/articles/{$article->id}/image/thumb", ['thumb' => $this->upload('t.png', base64_decode(self::PNG, true))])->assertUnprocessable()->assertJsonValidationErrors('thumb');
         $this->putJson("/api/articles/{$article->id}/image/thumb", [])->assertUnprocessable()->assertJsonValidationErrors('thumb');
         $this->putJson("/api/articles/{$article->id}/image/thumb", ['thumb' => $this->upload('t.webp', $webp)])->assertOk()->assertJsonPath('image.has_thumb', true);
+        // The medium one for the product page still misses (TAK-0594); a wrong one is refused with its own reason.
+        $this->getJson('/api/articles/image-thumbs')->assertOk()->assertJsonPath('pending', 1);
+        $this->putJson("/api/articles/{$article->id}/image/thumb", ['medium' => $this->upload('m.png', base64_decode(self::PNG, true))])->assertUnprocessable()->assertJsonValidationErrors('medium');
+        $this->putJson("/api/articles/{$article->id}/image/thumb", ['medium' => $this->upload('m.webp', $webp)])->assertOk();
         $this->getJson('/api/articles/image-thumbs')->assertOk()->assertJsonPath('pending', 0);
         $stored = ArticleImage::query()->where('article_id', $article->id)->value('thumb');
         $this->assertIsString($stored);
         $this->assertStringNotContainsString('RIFF', $stored);
 
         $media = app(ArticleMedia::class);
-        $small = $media->imageOfArticle($article->id, true);
+        $small = $media->imageOfArticle($article->id, PictureSize::Small);
         $this->assertNotNull($small);
         $this->assertSame('image/webp', $small['mime']);
         $this->assertStringEndsWith('-klein', $small['hash']);
+        $this->assertStringEndsWith('-middel', $media->imageOfArticle($article->id, PictureSize::Medium)['hash'] ?? '');
         $this->assertSame('image/jpeg', $media->imageOfArticle($article->id)['mime'] ?? '');
 
         // The same picture again keeps the small one; a different picture drops it; a new upload may bring its own.
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk()->assertJsonPath('image.has_thumb', true);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('b.webp', $webp)])->assertOk()->assertJsonPath('image.has_thumb', false);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg), 'thumb' => $this->upload('t.webp', $webp)])->assertOk()->assertJsonPath('image.has_thumb', true);
+        $this->assertStringEndsNotWith('-middel', $media->imageOfArticle($article->id, PictureSize::Medium)['hash'] ?? '');
         // A broken small picture is skipped; the picture itself counts.
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('c.webp', $webp), 'thumb' => $this->upload('t.webp', 'geen plaatje')])->assertOk()->assertJsonPath('image.has_thumb', false);
         // Without a picture there is nothing to attach it to.

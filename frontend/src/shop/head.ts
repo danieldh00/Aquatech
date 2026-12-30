@@ -16,6 +16,12 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ENTITIES[character] ?? character)
 }
 
+/**
+ * The fonts of the text at the top of a page (normal, bold and extra bold), at the exact addresses in brand.css. Without
+ * the preload the browser finds them only after that stylesheet.
+ */
+export const PRELOADED_FONTS = ['400', '700', '800'].map((weight) => `fonts/montserrat-latin-${weight}-normal.woff2?v=1`)
+
 /** What the page tells the head about its body. */
 export interface HeadOptions {
   /** Whether the page loads the script for the subartikel and packaging choice lists. */
@@ -101,7 +107,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
 <meta name="description" content="${escapeHtml(head.description)}">
 <meta name="google-site-verification" content="F-Mvae4wYP79oJ8bT2t-gPrw6Jr-dgUAFkOBetYB1ic">
 ${seoLines(head)}${options.refresh ? `<meta http-equiv="refresh" content="0;url=${escapeHtml(options.refresh)}">\n` : ''}<link rel="icon" type="image/png" href="${asset('favicon.png')}">
-<link rel="stylesheet" href="${asset('brand.css')}">
+${PRELOADED_FONTS.map((font) => `<link rel="preload" as="font" type="font/woff2" href="${root}assets/${font}" crossorigin>\n`).join('')}<link rel="stylesheet" href="${asset('brand.css')}">
 <link rel="stylesheet" href="${asset('winkel.css')}">
 ${scripts.map((name) => `<script src="${asset(name)}" defer></script>\n`).join('')}`
   return { head: html, bodyOpen: `<body${analyticsAttributes(layout, root, head.events, !options.canonical)}>` }

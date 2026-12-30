@@ -66,6 +66,22 @@ const signedIn = computed(() => session.user !== null)
 const customerOnly = computed(() => session.user?.role?.kind === 'klant')
 const hasSidebar = computed(() => signedIn.value && !customerOnly.value)
 
+/** A while after signing in, so it never competes with the first screen. */
+const SHOP_IMAGES_DELAY = 20_000
+/** Makes missing webshop pictures behind the screens (Melding: TAK-0594); stops when the user signs out or the shell goes away. */
+watch(signedIn, (now, _before, onCleanup) => {
+  if (!now) return
+  let gone = false
+  const timer = setTimeout(() => {
+    if (!can('artikelen.volledig')) return
+    import('./articles/shop-image-run').then(({ makeShopImagesQuietly }) => makeShopImagesQuietly(() => gone)).catch(() => undefined)
+  }, SHOP_IMAGES_DELAY)
+  onCleanup(() => {
+    gone = true
+    clearTimeout(timer)
+  })
+}, { immediate: true })
+
 // The old app marks the page with these classes on <body>; the shell stylesheet keys its layout on them.
 watchEffect(() => {
   const body = document.body

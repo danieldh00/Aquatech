@@ -58,6 +58,7 @@ $segments = ['slug' => '[A-Za-z0-9][A-Za-z0-9._~-]*', 'pack' => '[A-Za-z0-9][A-Z
 Route::get('/media/{id}', [ShopFileController::class, 'media']);
 Route::get('/artikelfoto/{id}', [ShopFileController::class, 'articlePicture']);
 Route::get('/artikelfoto/{id}/miniatuur', [ShopFileController::class, 'smallArticlePicture']);
+Route::get('/artikelfoto/{id}/middel', [ShopFileController::class, 'mediumArticlePicture']);
 // The address of the small picture before TAK-0533, in pages that are still open.
 Route::get('/artikelfoto/{id}/klein', [ShopFileController::class, 'smallArticlePicture']);
 Route::get('/artikel-pdf/{id}/{name}', [ShopFileController::class, 'articleDocument']);
@@ -71,7 +72,7 @@ Route::get('/adres', [ShopLookupController::class, 'address']);
 Route::get('/btw', [ShopLookupController::class, 'vat']);
 Route::post('/uitloggen', [ShopUtilityController::class, 'logout']);
 Route::match(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], '/uitloggen', [ShopGate::class, 'unknown']);
-foreach (['/media/{id}', '/artikelfoto/{id}', '/artikelfoto/{id}/miniatuur', '/artikelfoto/{id}/klein', '/artikel-pdf/{id}/{name}', '/btw/{keuze}', '/robots.txt', '/sitemap.xml', '/llms.txt', '/productfeed.xml', '/zoeken/suggesties', '/adres', '/btw'] as $filePath) {
+foreach (['/media/{id}', '/artikelfoto/{id}', '/artikelfoto/{id}/miniatuur', '/artikelfoto/{id}/middel', '/artikelfoto/{id}/klein', '/artikel-pdf/{id}/{name}', '/btw/{keuze}', '/robots.txt', '/sitemap.xml', '/llms.txt', '/productfeed.xml', '/zoeken/suggesties', '/adres', '/btw'] as $filePath) {
     Route::match(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], $filePath, [ShopGate::class, 'notAllowed']);
 }
 

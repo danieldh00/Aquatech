@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 
 import { specDraftSchema } from './articles'
 import { api, type ApiClient } from './http'
+import type { ShopImages } from '@/utils/resize-image'
 
 /**
  * Client for the picture and the PDFs of an article (domain Articles), under /api/articles/{id}. Files go up as
@@ -36,11 +37,10 @@ function mediaPath(articleId: string): string {
   return `/api/articles/${encodeURIComponent(articleId)}`
 }
 
-/** The server reads the file from the field named after its kind: `image`, `document` or `thumb`. */
-function upload(field: 'image' | 'document' | 'thumb', file: File, thumb?: File | null): FormData {
+/** The server reads each file from the field named after its kind: `image`, `document`, `thumb` or `medium`. */
+function upload(files: Partial<Record<'image' | 'document' | keyof ShopImages, File>>): FormData {
   const body = new FormData()
-  body.set(field, file)
-  if (thumb) body.set('thumb', thumb)
+  for (const [field, file] of Object.entries(files)) body.set(field, file)
   return body
 }
 
@@ -53,26 +53,26 @@ export function fetchMedia(articleId: string, client: ApiClient = api): Promise<
   return client.request(`${mediaPath(articleId)}/media`, { schema: mediaSchema })
 }
 
-/** Sets the picture; the small picture for the webshop cards goes along when the browser could make one. */
-export function uploadImage(articleId: string, file: File, thumb: File | null = null, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/image`, { method: 'POST', body: upload('image', file, thumb), schema: mediaSchema })
+/** Sets the picture; the smaller versions for the webshop go along when the browser could make them. */
+export function uploadImage(articleId: string, file: File, sizes: ShopImages | null = null, client: ApiClient = api): Promise<ArticleMediaState> {
+  return client.request(`${mediaPath(articleId)}/image`, { method: 'POST', body: upload({ image: file, ...sizes }), schema: mediaSchema })
 }
 
 const thumbsSchema = z.object({ pending: z.int(), ids: z.array(z.guid()), next: z.nullable(z.string()) })
 export type PendingThumbs = z.infer<typeof thumbsSchema>
 
-/** Which pictures still lack a small picture: how many in all and the next portion of article ids. */
+/** Which pictures miss a smaller version for the webshop: how many in all and the next portion of article ids. */
 export function fetchPendingThumbs(after = '', client: ApiClient = api): Promise<PendingThumbs> {
   const query = after === '' ? '' : `?after=${encodeURIComponent(after)}`
   return client.request(`/api/articles/image-thumbs${query}`, { schema: thumbsSchema })
 }
 
-/** Stores the small picture of an existing picture. */
-export function uploadThumb(articleId: string, thumb: File, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/image/thumb`, { method: 'PUT', body: upload('thumb', thumb), schema: mediaSchema })
+/** Stores the smaller versions of an existing picture. */
+export function uploadSizes(articleId: string, sizes: ShopImages, client: ApiClient = api): Promise<ArticleMediaState> {
+  return client.request(`${mediaPath(articleId)}/image/thumb`, { method: 'PUT', body: upload(sizes), schema: mediaSchema })
 }
 
-/** The picture itself, to make its small picture from. */
+/** The picture itself, to make its smaller versions from. */
 export function downloadImage(articleId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`${mediaPath(articleId)}/image`)
 }
@@ -82,7 +82,7 @@ export function deleteImage(articleId: string, client: ApiClient = api): Promise
 }
 
 export function uploadDocument(articleId: string, file: File, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/documents`, { method: 'POST', body: upload('document', file), schema: mediaSchema })
+  return client.request(`${mediaPath(articleId)}/documents`, { method: 'POST', body: upload({ document: file }), schema: mediaSchema })
 }
 
 export function setDocumentPublic(articleId: string, documentId: string, isPublic: boolean, client: ApiClient = api): Promise<ArticleMediaState> {
