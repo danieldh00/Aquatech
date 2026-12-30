@@ -163,7 +163,8 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
   Saving empties the page cache. Send both forms right after. **Off:** the same screen, "Remove Keys".
 - What is refused is not mailed, but stays in Flamingo > Inbound Messages > Spam with the reason. Look there when a customer says that a form does not work: an ad blocker can stop Turnstile.
 - When Cloudflare gives no answer or refuses our key, a form goes through without the check. The log of the WordPress container then says `Turnstile: Cloudflare gaf geen oordeel`.
-- Turnstile does not wait for the cookie banner: it is there for security and only starts when somebody uses a form. Login, registration, reviews and checkout are not checked.
+- Turnstile does not wait for the cookie banner: it is there for security and only starts when somebody uses a form.
+- Registration on the account page and reviews of visitors who are not signed in get the same check with the same keys. Refused there: a message on the page, and nothing is kept. Login and checkout (also an account made during the checkout) are not checked.
 
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
 name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;

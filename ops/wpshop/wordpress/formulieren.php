@@ -1,11 +1,12 @@
 <?php
 /**
  * Plugin Name: Formulieren zonder bots
- * Description: Laadt de controle van Cloudflare Turnstile pas als een bezoeker een formulier van Contact Form 7 gebruikt, en laat geen aanvraag verloren gaan als Cloudflare zelf niet werkt.
+ * Description: Laadt de controle van Cloudflare Turnstile pas als een bezoeker een formulier gebruikt (contact, zakelijk account, registreren, review), en laat geen aanvraag verloren gaan als Cloudflare zelf niet werkt.
  *
  * Contact Form 7 has Turnstile built in: it adds the widget and checks the answer on the server. The keys are in WordPress (Contact >
  * Integration), never here; without keys this plugin does nothing. But it loads Turnstile on every page, because the form for
- * business accounts is in the footer. Mounted as a must-use plugin by ops/wpshop/compose.yaml.
+ * business accounts is in the footer. The same check, with the same keys, is added here to registration (WooCommerce) and to reviews
+ * and comments of visitors who are not signed in. Signing in and the checkout have none. Mounted as a must-use plugin by ops/wpshop/compose.yaml.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -26,7 +27,7 @@ add_action(
 		// visitor is asked to click.
 		$script = <<<'JS'
 (function(){
-var LIMIT=15000,loading,forms=new WeakMap();
+var LIMIT=15000,loading,forms=new Map();
 function api(){
 	return loading=loading||load(3).catch(function(){loading=null;throw 0});
 }
@@ -83,23 +84,33 @@ function start(form){
 	}).catch(function(){state.busy=false;send(state)});
 	return state;
 }
+/** An answer counts once. */
+function again(state){
+	if(state.id===undefined)return;
+	state.ready=false;
+	window.turnstile.reset(state.id);
+}
 document.addEventListener("focusin",function(e){
-	var form=e.target.closest&&e.target.closest(".wpcf7-form");
+	var form=e.target.closest&&e.target.closest("form");
 	if(form)start(form);
 });
 document.addEventListener("submit",function(e){
-	var form=e.target,state=form.matches(".wpcf7-form")&&start(form);
+	var state=start(e.target);
 	if(!state||state.ready||state.pass)return;
 	e.preventDefault();
 	e.stopImmediatePropagation();
+	// Pressing again does not make the wait longer.
+	if(state.waiting)return;
 	state.waiting={button:e.submitter};
 	limit(state);
 },true);
 document.addEventListener("wpcf7submit",function(e){
 	var state=forms.get(e.target);
-	// An answer counts once. A field that was not filled in properly comes before the check, so then it is still good.
-	if(state&&state.id!==undefined&&e.detail.status!=="validation_failed"){state.ready=false;window.turnstile.reset(state.id)}
+	// A field that was not filled in properly comes before the check, so then the answer is still good.
+	if(state&&e.detail.status!=="validation_failed")again(state);
 });
+// Back from the next page: the browser shows the page as it was, with an answer that was used.
+window.addEventListener("pageshow",function(e){if(e.persisted)forms.forEach(again)});
 })();
 JS;
 		wp_add_inline_script( 'contact-form-7', $script );
@@ -119,34 +130,97 @@ function wpshop_turnstile_is_down( $response ) {
 	return (bool) array_intersect( (array) ( $body['error-codes'] ?? array() ), array( 'internal-error', 'missing-input-secret', 'invalid-input-secret' ) );
 }
 
+/** Whether the last question to Cloudflare failed. Empty when read, so it only counts for that question. */
+function wpshop_turnstile_failed( $set = null ) {
+	static $failed = false;
+	$was    = $failed;
+	$failed = (bool) $set;
+	if ( null === $set && $was ) {
+		error_log( 'Turnstile: Cloudflare gaf geen oordeel, het formulier is zonder controle verstuurd. Blijft dit komen, controleer dan de sleutels bij Contact > Integratie.' ); // phpcs:ignore
+	}
+	return $was;
+}
+
+add_action(
+	'http_api_debug',
+	function ( $response, $context, $class, $request, $url ) {
+		if ( 'https://challenges.cloudflare.com/turnstile/v0/siteverify' === $url ) {
+			wpshop_turnstile_failed( wpshop_turnstile_is_down( $response ) );
+		}
+	},
+	10,
+	5
+);
+
 // Contact Form 7 adds its check (9) at plugins_loaded. Added later with the same number, so this comes right after that check and
 // before every other spam check (10).
 add_action(
 	'plugins_loaded',
 	function () {
-		$down = false;
-		add_action(
-			'http_api_debug',
-			function ( $response, $context, $class, $request, $url ) use ( &$down ) {
-				if ( 'https://challenges.cloudflare.com/turnstile/v0/siteverify' === $url ) {
-					$down = wpshop_turnstile_is_down( $response );
-				}
-			},
-			10,
-			5
-		);
 		add_filter(
 			'wpcf7_spam',
-			function ( $spam ) use ( &$down ) {
-				if ( ! $spam || ! $down ) {
-					return $spam;
-				}
-				$down = false;
-				error_log( 'Turnstile: Cloudflare gaf geen oordeel, het formulier is zonder controle verstuurd. Blijft dit komen, controleer dan de sleutels bij Contact > Integratie.' ); // phpcs:ignore
-				return false;
+			function ( $spam ) {
+				return $spam && ! wpshop_turnstile_failed();
 			},
 			9
 		);
 	},
 	1000
+);
+
+/** The part of Contact Form 7 that holds the keys and asks Cloudflare; null without keys. */
+function wpshop_turnstile() {
+	$service = class_exists( 'WPCF7_Turnstile' ) ? WPCF7_Turnstile::get_instance() : null;
+	return $service && $service->is_active() ? $service : null;
+}
+
+/** The place of the check in a form of another plugin, the same as Contact Form 7 makes. Those forms have no spinner for the wait. */
+function wpshop_turnstile_box() {
+	$service = wpshop_turnstile();
+	if ( $service ) {
+		echo '<div class="wpcf7-turnstile" data-sitekey="' . esc_attr( $service->get_sitekey() ) . '"></div><style>form.submitting [type=submit]{opacity:.5;cursor:progress}</style>';
+	}
+}
+
+/** Whether a form of another plugin may go on. */
+function wpshop_turnstile_passes() {
+	$service = wpshop_turnstile();
+	if ( ! $service ) {
+		return true;
+	}
+	$answer = $_POST['_wpcf7_turnstile_response'] ?? ''; // phpcs:ignore
+	return is_string( $answer ) && '' !== $answer && ( $service->verify( $answer ) || wpshop_turnstile_failed() );
+}
+
+const WPSHOP_TURNSTILE_REFUSED = 'We konden niet controleren of je een mens bent. Probeer het opnieuw, zo nodig zonder adblocker, of neem contact met ons op.';
+
+// Registration on the account page. An account that is made during the checkout does not pass here.
+add_action( 'woocommerce_register_form', 'wpshop_turnstile_box', 30 );
+add_filter(
+	'woocommerce_process_registration_errors',
+	function ( $errors ) {
+		if ( ! $errors->has_errors() && ! wpshop_turnstile_passes() ) {
+			$errors->add( 'wpshop_turnstile', WPSHOP_TURNSTILE_REFUSED );
+		}
+		return $errors;
+	},
+	1000
+);
+
+// Reviews and comments through the form on the page; an answer from the admin comes in another way.
+add_action(
+	'comment_form',
+	function () {
+		if ( ! is_user_logged_in() ) {
+			wpshop_turnstile_box();
+		}
+	}
+);
+add_action(
+	'pre_comment_on_post',
+	function () {
+		if ( ! is_user_logged_in() && ! wpshop_turnstile_passes() ) {
+			wp_die( esc_html( WPSHOP_TURNSTILE_REFUSED ), '', array( 'response' => 403, 'back_link' => true ) );
+		}
+	}
 );
