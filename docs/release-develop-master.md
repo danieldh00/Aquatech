@@ -57,10 +57,14 @@ Decision of the owner, 2026-12-30 (Melding: TAK-0599). A change that touches onl
 its server task, tests and docs) reaches the shop by a command on the VPS, not by the Hub images. It does not wait for a release:
 1. The PR is merged into `develop` with CI and both Claude reviews green, and the change was tested completely.
 2. Take the full SHA of that merge commit on `develop`. Never a branch name.
-3. Look for server files of the Hub that are not released yet: `git diff --name-only origin/master <sha> -- deploy ops`.
-   Only files of the old shop in the answer: go on. Any other file: do not give the command; wait for the release, or
-   take an earlier commit without that file.
-4. Give the owner the one VPS command, pinned to that SHA. How: skill `/servertaak-toevoegen`.
+3. The command also moves the checkout of the Hub on the VPS to that commit, so look for server files of the Hub that are
+   not released yet: `git diff --name-only origin/master <sha> -- deploy ops`. Files of the old shop, docs, tests and
+   `deploy/vps/servertaken.sh` with only a change for a shop task are fine. Anything else, such as a compose file, `lib.sh`
+   or another server task: do not give the command; wait for the release, or take an earlier commit without that file.
+4. Give the owner the one VPS command with that SHA, for example
+   `sudo TASKS_REF=<sha> /usr/local/sbin/aquatech-servertaken taak 0024 --installeren` (another task: only the end differs).
+   Without `TASKS_REF` it takes `master`, which does not have the change yet. Never `bijwerken` or the command without
+   `taak`: those also restart or change the Hub.
 
 The melding still follows the normal route: `testing`, approval, and `done` with the version of the next release.
 
