@@ -129,6 +129,8 @@ On a product card the price, the stock and the space around them open the produc
 Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter until then. Who refuses or does not choose is not in the figures (owner, 2026-12-30), so visitors in Analytics and Clarity drop from the day this is live.
 - CookieYes does the holding back; this plugin gives it the list of addresses. Google and Clarity follow the category `analytics`, Leadinfo `advertisement`. What Google may do for advertisements follows from that choice.
 - **A new service that measures (a pixel, a chat with tracking): add its address to the list in this file.** A tag inside Tag Manager needs nothing: Tag Manager itself waits.
+- Elementor 4.4 switches off that WordPress collects the finished page (`wp_should_output_buffer_template_for_enhancement`), and then nothing in this section, "Lighter pages" and "The first screen sooner"
+  works. This plugin puts it on again for pages that need it. Check after every update of plugins: the source of a page has no `<script ... src="https://www.googletagmanager.com`.
 - Without CookieYes, nothing is held back. Way back: `--installeren` with the commit that ran before.
 
 **Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the product, category and shop pages, the home page and ordinary pages. Cart, checkout and account stay as they are.

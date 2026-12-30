@@ -13,6 +13,7 @@ function fail( $text ) { fwrite( STDERR, "FAIL: $text\n" ); exit( 1 ); }
 function same( $what, $want, $got ) { if ( $want !== $got ) { fail( "$what: " . var_export( $got, true ) ); } }
 function add_action( $hook, $call, $priority = 10 ) { global $hooks; $hooks[ $hook ] = $call; }
 function add_filter( $hook, $call, $priority = 10 ) { add_action( $hook, $call ); }
+function has_filter( $hook ) { global $hooks; return isset( $hooks[ $hook ] ); }
 function is_feed() { global $feed; return $feed; }
 function wp_json_encode( $value, $flags = 0 ) { return json_encode( $value, $flags ); }
 function wp_add_inline_script( $name, $text, $place ) { global $script; same( 'the place of the script', 'cookie-law-info before', "$name $place" ); $script = $text; }
@@ -20,12 +21,15 @@ require getenv( 'PLUGIN' );
 $hooks['wp_enqueue_scripts']();
 file_put_contents( getenv( 'WORK' ) . '/before.js', $script );
 
+$collect = $hooks['wp_should_output_buffer_template_for_enhancement'];
+same( 'nobody listens: the answer of another plugin stands', false, $collect( false ) );
 $feed = true;
 $hooks['template_redirect']();
 same( 'a feed', false, isset( $hooks['wp_template_enhancement_output_buffer'] ) );
 $feed = false;
 $hooks['template_redirect']();
 $page = $hooks['wp_template_enhancement_output_buffer'];
+same( 'WordPress collects the page, also when Elementor switched that off', true, $collect( false ) );
 
 $banner = '<script id="cookie-law-info-js" src="https://shop.example/script.min.js"></script>';
 $google = '<script id="google_gtagjs-js" src="https://www.googletagmanager.com/gtag/js?id=GT-1&#038;l=x" async></script><script async src="https://www.googletagmanager.com/gtag/js?id=AW-1"></script>';
