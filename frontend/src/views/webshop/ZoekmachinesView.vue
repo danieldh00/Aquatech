@@ -86,11 +86,15 @@ async function submit(): Promise<void> {
       @submit.prevent="submit"
     >
       <UiCard title="Zoekmachines">
-        <UiHelp text="Zolang dit uit staat, is de webshop onzichtbaar voor Google en andere zoekmachines: elke pagina krijgt noindex, robots.txt blokkeert alles en sitemap en productfeed bestaan niet. Zet dit pas aan als de webshop live gaat. Het webadres van de webshop (bij Betalen) moet dan ingevuld zijn; daarmee worden de canonical-links, de sitemap en de gestructureerde gegevens (prijs, voorraad, merk, EAN) gemaakt. De titel en omschrijving voor zoekmachines stel je per artikel, categorie en pagina in.">
+        <UiHelp
+          id="indexing-hint"
+          text="Zolang dit uit staat, is de webshop onzichtbaar voor Google en andere zoekmachines: elke pagina krijgt noindex, robots.txt blokkeert alles en sitemap en productfeed bestaan niet. Zet dit pas aan als de webshop live gaat. Het webadres van de webshop (bij Betalen) moet dan ingevuld zijn; daarmee worden de canonical-links, de sitemap en de gestructureerde gegevens (prijs, voorraad, merk, EAN) gemaakt. De titel en omschrijving voor zoekmachines stel je per artikel, categorie en pagina in."
+        >
           <label class="toggle">
             <input
               type="checkbox"
               name="indexing"
+              aria-describedby="indexing-hint"
               :checked="indexing"
               @change="setIndexing"
             >

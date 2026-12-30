@@ -111,11 +111,15 @@ async function submit(): Promise<void> {
             class="kpi-row"
             :data-key="item.key"
           >
-            <UiHelp :text="item.description">
+            <UiHelp
+              :id="`kpi-${item.key}-hint`"
+              :text="item.description"
+            >
               <label class="toggle">
                 <input
                   type="checkbox"
                   :name="item.key"
+                  :aria-describedby="`kpi-${item.key}-hint`"
                   :checked="item.enabled"
                   :disabled="!item.available"
                   @change="toggle(item, $event)"

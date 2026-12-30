@@ -99,7 +99,10 @@ function isNeeded(right: Right): boolean {
         :data-domain="row.key"
       >
         <div class="rm-name">
-          <UiHelp :text="row.description">
+          <UiHelp
+            :id="`rm-${row.key}-hint`"
+            :text="row.description"
+          >
             <b>{{ row.label }}</b>
           </UiHelp>
           <RightDifference
@@ -119,6 +122,7 @@ function isNeeded(right: Right): boolean {
           class="rm-levels"
           role="radiogroup"
           :aria-label="`Niveau ${row.label}`"
+          :aria-describedby="`rm-${row.key}-hint`"
         >
           <label
             v-for="[level, label] in levels"

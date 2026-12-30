@@ -293,6 +293,7 @@ async function submit(): Promise<void> {
           >
             <div class="md-head">
               <UiHelp
+                :id="`module-${module.key}-hint`"
                 class="md-name"
                 :text="module.summary"
               >
@@ -304,6 +305,7 @@ async function submit(): Promise<void> {
                   role="switch"
                   :name="module.key"
                   :aria-label="module.label"
+                  :aria-describedby="`module-${module.key}-hint`"
                   :checked="flags[module.key] === true"
                   :disabled="!can('instellingen.bewerken')"
                   @change="toggle(module.key, $event)"
