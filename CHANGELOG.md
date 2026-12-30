@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.123.9
+
+Uitleg achter een vraagteken op de laatste schermen van Beheer (Melding: TAK-0592): KPI's op het dashboard, Modules, Zoekmachines en de rechten van een rol of gebruiker gebruiken nu ook `UiHelp`.
+
+## 1.123.8
+
+- Servertaak 0028 werkt met `--groot` alle gratis plugins van de WordPress-shop bij, waaronder WooCommerce 11.4.2, Stripe en Elementor. Eerst draait `--proef` dat op een afgesloten kopie zonder internet, met een proefbestelling, de tekst van alle pagina's, het beheer, de snelheid en de weg terug. Het formulier in de footer gaat van Elementor Pro naar Contact Form 7, en Elementor Pro gaat uit (Melding: TAK-0598).
+
+## 1.123.7
+
+Uitleg achter een vraagteken (Melding: TAK-0592): nieuw onderdeel `UiHelp`, gebruikt door `UiField` (`hint`), `UiCard` (`help`) en bij vinkjes. Werkt met muis, klik, tik en toetsenbord, sluit met Escape of een klik elders en valt nooit buiten het scherm. `UiField` heeft een nieuwe eigenschap `status` voor tekst die zichtbaar moet blijven; de losse ⓘ-tekens zijn vervangen.
+Naslag op de webshopfoto's (Melding: TAK-0594): een kleinere versie wordt geweigerd als de foto intussen is vervangen, en een mislukte achtergrondronde probeert het bij de volgende start opnieuw.
+
+## 1.123.6
+
+- WordPress-shop: Google, Clarity en Leadinfo laden pas nadat een bezoeker cookies accepteert. Wie weigert of niets kiest, telt niet mee in de cijfers. (Melding: TAK-0600)
+- WordPress-shop: prijs en voorraad op een productkaart openen het product, en de WhatsApp-knop ligt niet meer over "Alles afwijzen". (Melding: TAK-0600)
+- WordPress-shop: achtergrondfoto's van Elementor als WebP, en de foto in de footer laadt pas als de rest er is. Gaat in met servertaak 0024. (Melding: TAK-0600)
+
+## 1.123.5
+
+Google Ads (conversion with label) and Google Tag Manager in the shop behind a new consent category Marketing in `analytiek.js`; with Tag Manager on, the direct Google Ads tag is left out. Automatic user data detection of Google is switched off in the page. New modules `webshop-ads` and `webshop-tagmanager` (off by default). The IDs moved from Beheer > Webshop > Zoekmachines to Beheer > Koppelingen > Google en meten. Cookie and privacy statement and the Content-Security-Policy follow what is on (ADR 0188). Melding: TAK-0596
+
+## 1.123.4
+
+- Servertaak 0028 werkt WooCommerce in de WordPress-shop bij naar 10.3.9 (beveiligingsfixes, zonder databasestappen) en zet WP Bestandsbeheer uit. De taak maakt eerst een back-up, vergelijkt pagina's, prijzen, btw, winkelwagen en betaalmethoden voor en na, en zet bij een verschil alles zelf terug (Melding: TAK-0597).
+
+## 1.123.3
+
+Productpagina sneller (Melding: TAK-0594): een middelgrote versie (1100 px, WebP of JPEG) van elke artikelafbeelding op `/artikelfoto/<id>/middel`, gemaakt in de browser zoals de miniatuur; migratie 0683. Ontbrekende versies worden gemaakt zodra iemand met het recht `artikelen.volledig` de app open heeft, één per 3 seconden. De hoofdfoto krijgt `fetchpriority="high"`, productafbeeldingen krijgen `width` en `height`, drie lettertypen worden vooraf geladen en alle lettertypen blijven een jaar in de browser. De server leest per verzoek alleen nog de gevraagde versie uit de database.
+
 ## 1.123.2
 
 - De homepagina, productpagina's, categorieën en gewone pagina's zoals Over ons van de WordPress-shop laden minder: foto's als WebP, geen slider die nergens staat, geen muiszoom op telefoons en geen Stripe bij een uitverkocht product. De winkelmelding verschuift de pagina niet meer, en browsers bewaren plaatjes en scripts 7 tot 30 dagen. Gaat in met servertaak 0024 (Melding: TAK-0595).

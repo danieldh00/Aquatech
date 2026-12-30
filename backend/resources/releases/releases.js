@@ -13,6 +13,59 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.123.9',
+      date: '2026-12-30',
+      title: 'Uitleg achter een vraagteken bij KPI\'s, Modules, Zoekmachines en rechten',
+      items: [
+        { text: 'Ook bij Beheer > KPI\'s, Modules, Zoekmachines en bij de rechten van een rol of gebruiker staat de uitleg nu achter het vraagteken naast de naam.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.123.8',
+      date: '2026-12-30',
+      title: 'Plugins van de WordPress-shop bijwerken, tweede stap',
+      items: [],
+    },
+    {
+      version: '1.123.7',
+      date: '2026-12-30',
+      title: 'Uitleg bij velden achter een vraagteken',
+      items: [
+        { text: 'De uitleg bij velden, vinkjes en keuzes staat niet meer vast in beeld. Hij zit achter een klein vraagteken naast de naam van het veld: wijs het aan, klik of tik erop.' },
+        { text: 'Huidige waarden, berekende waarden, waarschuwingen en foutmeldingen blijven gewoon zichtbaar.' },
+      ],
+    },
+    {
+      version: '1.123.6',
+      date: '2026-12-30',
+      title: 'WordPress-shop: lichter, en meten pas na toestemming',
+      items: [],
+    },
+    {
+      version: '1.123.5',
+      date: '2026-12-30',
+      title: 'Google Ads en Tag Manager in de webshop',
+      items: [
+        { text: 'Bij Beheer > Koppelingen > Google en meten vul je de ID\'s in van Google Analytics, Clarity, Google Ads en Google Tag Manager. Aanzetten doe je bij Beheer > Modules.', for: ['instellingen.inzien'] },
+        { text: 'Bezoekers van de webshop kiezen apart of ze Marketing toestaan. Zonder toestemming laadt er niets. Een bestelling telt één keer als aankoop, zonder klantgegevens.', for: ['instellingen.inzien'] },
+      ],
+    },
+    {
+      version: '1.123.4',
+      date: '2026-12-30',
+      title: 'WooCommerce in de WordPress-shop bijwerken, eerste stap',
+      items: [],
+    },
+    {
+      version: '1.123.3',
+      date: '2026-12-30',
+      title: 'Productpagina in de webshop laadt sneller',
+      items: [
+        { text: 'De productpagina van de webshop laadt een kleinere, even scherpe foto en toont die als eerste.' },
+        { text: 'De app maakt de kleinere foto\'s vanzelf op de achtergrond, ook voor bestaande artikelen. Hoeveel er nog te doen zijn, staat bij Artikelen > Import en export.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
       version: '1.123.2',
       date: '2026-12-30',
       title: 'WordPress-shop: lichtere homepagina en productpagina\'s',
