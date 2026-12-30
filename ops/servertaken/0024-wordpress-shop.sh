@@ -34,7 +34,8 @@ HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
 # Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
-if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=12; else WP_MEM_MB=1400 WP_WORKERS=6; fi
+# Workers x memory_limit (256 MB) + OPcache (320 MB) has to fit, otherwise the kernel stops a worker and a visitor gets error 502.
+if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=8; else WP_MEM_MB=1400 WP_WORKERS=4; fi
 WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
 export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
 MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"

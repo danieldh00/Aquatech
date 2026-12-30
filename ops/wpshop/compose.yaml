@@ -56,7 +56,7 @@ services:
     user: '33:33'
     read_only: true
     tmpfs: ['/tmp', '/var/run/apache2:uid=33,gid=33']
-    environment: { TZ: Europe/Amsterdam, WP_WORKERS: '${WP_WORKERS:-6}' }
+    environment: { TZ: Europe/Amsterdam, WP_WORKERS: '${WP_WORKERS:-4}' }
     volumes:
       - ${SHOP_DIR:?SHOP_DIR ontbreekt}/site:/var/www/html
       - ./wordpress/apache.conf:/etc/apache2/conf-enabled/zz-wpshop.conf:ro

@@ -117,20 +117,23 @@ refused 'onderhoudsmodus'
 if FAKE_HTTP=503 FAKE_LOGIN=503 run --installeren; then fail "503 on every page is no maintenance mode"; fi
 refused 'antwoordt niet goed'
 echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
+ini() { sed -n "s/^$1 *= *\([0-9]*\)M\{0,1\}$/\1/p" "$SHOP/wordpress/php.ini"; }
 size() { # <MB in the server> <memory/with swap/workers>
   printf 'MemTotal: %s kB\nMemAvailable: 99999999 kB\n' "$(($1 * 1024))" >"$WORK/meminfo"
   MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
   grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
+  # Every worker at the memory_limit of PHP plus a full OPcache has to fit, otherwise the kernel stops workers: error 502 for a visitor.
+  [ $((${2##*/} * $(ini memory_limit) + $(ini opcache.memory_consumption))) -le "${2%%/*}" ] || fail "the workers of $2 do not fit in the memory"
 }
-size 3862 1400/1656/6
+size 3862 1400/1656/4
 grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
 [ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
-size 7900 2600/2856/12
+size 7900 2600/2856/8
 printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
 if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
 refused 'nodig is 3000 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
-echo "ok - memory and workers follow the size of the server"
+echo "ok - memory and workers follow the size of the server, and the worst case fits"
 # New settings on a shop with visitors: the old container goes only after the new one answers, and stays when it does not.
 # shellcheck disable=SC1090 # the functions alone, from the task itself
 (
