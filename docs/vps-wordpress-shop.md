@@ -59,7 +59,15 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 and switches WP File Manager off. Only from a version that was tried, and only the file with the known checksum. Order of work: full backup, maintenance page (1 to 3 minutes), copy of the database, the new
 folder in place of the old one, checks behind the page, open. The checks (`ops/wpshop/update/`) compare pages, prices, stock, VAT, cart, total and payment methods with just before; what was
 already broken does not stop the update, a new fault does.
+- **All other free plugins:** first `--proef` (about 15 minutes, visitors notice nothing), then `--groot`. The trial runs on a copy without internet or address on the same server: the same checks, plus the text of every
+  page, ten admin pages, a test order, the speed without page cache and the way back. The copy is removed. It needs 1 GB of free memory and refuses otherwise. `--groot` only starts for exactly the plugins of the trial.
+  What is off or gone is skipped. Paid plugins and the theme keep their version: there is no licence for them.
+- `--groot` also replaces the form in the footer (business account) by Contact Form 7 (Contact > Zakelijk account aanvragen) with the same recipient, and switches Elementor Pro off. The style is in Appearance > Customize > Additional CSS,
+  between the marks `formulier-footer`. Old submissions stay in the database, but Elementor > Submissions is gone without Pro: export them first. `--terug` puts the old form and Pro back.
+- Handled by the script: Stripe would switch on its new checkout form by itself, and YITH Request a Quote renamed its main file, which WordPress answers by switching the plugin off without a word.
 - On a difference the script puts plugins and database back itself. Nobody could order in between, so nothing is lost.
+- A page that changes by itself (random products, a counter) does not count: the script looks at it three times before the update. Amounts, stock, orders, VAT and payment methods always count.
+- Every way back also lets Elementor make its style files again, and the checks ask for those files, so a page without styling does not go unnoticed.
 - Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders. When the database itself could not be put back, the shop stays closed until a next run succeeds.
 - Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
 - Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.
@@ -140,3 +148,5 @@ Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same
 price, stock count, sold-out product, removed product, saved setting and a price changed with SQL showed at the next visit.
 Updating WooCommerce (2026-12-30): a shop with WordPress 7.2, PHP 8.5 and 34 of the public plugins in the versions of the live shop. Good: the update, a second run, the way back, a changed total and a fatal error
 (both undone), and a run that was killed halfway, also with the maintenance page already over. Not in that test: the theme, the paid plugins, a real payment.
+All free plugins (2026-12-30): trial, update and way back in the same sandbox, with a stand-in for Elementor Pro and Twenty Twenty-One as theme. Pages, prices, VAT, cart and a test order the same; without page cache
+1,326 ms became 1,438 ms for four pages. The new form measured against the live one in a browser at 1440 and 375 px: every field at the same place and size.
