@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.122.0
+
+- Tijdelijk meetscript voor wp-admin van de WordPress-shop (`ops/wpshop/wordpress/meting.php`): een beheerder die `?wpshop_meting=1` achter het adres van een beheerpagina zet, ziet onderaan waar de tijd blijft (per fase, per plugin, database, andere diensten, processor). Bewaart niets, toont geen gegevens van klanten en doet zonder die toevoeging niets. Gaat in met servertaak 0024 (Melding: TAK-0588).
+
 ## 1.121.9
 
 - PHP in de WordPress-shop op de VPS krijgt meer ruimte voor vertaalde code: OPcache van 192 naar 320 MB, de buffer voor teksten van 16 naar 48 MB (`ops/wpshop/wordpress/php.ini`). Hij zat vol, waardoor wp-admin bij elke klik een deel van de plugins opnieuw vertaalde. De geheugengrens van de container blijft gelijk; er werken nu 4 processen tegelijk in plaats van 6 (vanaf 8 GB 8 in plaats van 12), zodat het geheugen ook op het drukste moment past en een bezoeker geen fout 502 krijgt. Gaat in met servertaak 0024 (Melding: TAK-0587).
