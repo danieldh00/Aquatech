@@ -55,6 +55,15 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
   The names then get another number (`wpshop-wordpress-2`). Settings of the database itself only change after `--stoppen`, at a quiet moment.
   Never from an older version, except on purpose as the way back: that puts the old settings back.
 
+**Updating WooCommerce:** `aquatech-servertaken taak 0028 --klein`, at a quiet moment. It brings WooCommerce to 10.3.9, the last version of its present series (security fixes, no database steps),
+and switches WP File Manager off. Only from a version that was tried, and only the file with the known checksum. Order of work: full backup, maintenance page (1 to 3 minutes), copy of the database, the new
+folder in place of the old one, checks behind the page, open. The checks (`ops/wpshop/update/`) compare pages, prices, stock, VAT, cart, total and payment methods with just before; what was
+already broken does not stop the update, a new fault does.
+- On a difference the script puts plugins and database back itself. Nobody could order in between, so nothing is lost.
+- Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders.
+- Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
+- Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.
+
 **Error 502 now and then:** the WordPress container is out of memory, so the kernel stops an Apache worker in the middle of a request. `--diagnose` shows the
 memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' <container>` says `true`. The script sets the limit to the size of the server
 (at the top of 0024): 1400 MB and 4 workers on 4 GB, 2600 MB and 8 workers from 8 GB. The rule: workers x `memory_limit` (256 MB) + OPcache
@@ -120,3 +129,5 @@ Memory: 8 visitors at once with requests of about 120 MB gave 5 errors 502 in 32
 Replacing the containers from the version that was live, with a visit and a form about every half second: 125 requests, no error, longest 1.3 seconds. With a mistake in a file of the stack and then the right one: 156 requests, no error. Not tested: replacing the tunnel with a real token.
 Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same time (guest with a cart, two guests without, administrator) saw nothing of each other. Emptying: a changed
 price, stock count, sold-out product, removed product, saved setting and a price changed with SQL showed at the next visit.
+Updating WooCommerce (2026-12-30): a shop with WordPress 7.2, PHP 8.5 and 34 of the public plugins in the versions of the live shop. Good: the update, a second run, the way back, a changed total and a fatal error
+(both undone), and a run that was killed halfway, also with the maintenance page already over. Not in that test: the theme, the paid plugins, a real payment.
