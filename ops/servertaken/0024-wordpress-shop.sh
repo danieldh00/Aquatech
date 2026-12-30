@@ -140,7 +140,8 @@ page_cache() {
 # Pages made with the old settings would stay for up to 8 hours. As the user of the folder; the folders stay, nginx is running.
 empty_page_cache() {
   [ -d "$SHOP_DIR/cache/paginas" ] || return 0
-  setpriv --reuid=33 --regid=33 --clear-groups find "$SHOP_DIR/cache/paginas" -type f -delete || log "LET OP: de paginacache is niet geleegd; bezoekers zien tot 8 uur lang pagina's van voor deze wijziging"
+  # find goes back to where it started, and this user may not enter /root.
+  (cd / && setpriv --reuid=33 --regid=33 --clear-groups find "$SHOP_DIR/cache/paginas" -type f -delete) || log "LET OP: de paginacache is niet geleegd; bezoekers zien tot 8 uur lang pagina's van voor deze wijziging"
 }
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
