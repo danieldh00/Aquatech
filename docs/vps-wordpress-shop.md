@@ -94,7 +94,20 @@ in a page are valid for at least 12 hours. A new plugin that shows something per
 **Clicks that did nothing:** `ops/wpshop/wordpress/bezoek.php` (also a must-use plugin) switches off the loading screen of the theme, which lay over every page until the images were in,
 and puts the store notice of WooCommerce above the header instead of over the logo, cart and menu. The text of the notice, or no notice at all: WooCommerce > Settings or Appearance > Customize.
 
-**Static files:** a cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
+The notice is in its place from the first moment; WooCommerce showed it with a script, which pushed the whole page down.
+
+**Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the product, category and shop pages, the home page and ordinary pages. Cart, checkout and account stay as they are.
+- Photos (png, jpg) in the page are shown as WebP. The copy is `<photo>.webp` next to the original in `wp-content/uploads`, made at the first page that shows the photo (at most 1.5 seconds per page, the next
+  page goes on). An empty copy means: keep the original (broken, turned, for print, over 7 million pixels, or not smaller). Replace or delete a photo in WordPress and the copy follows. Links, previews for social media
+  and product feeds keep the original. A background photo set in Elementor is in a stylesheet and is not changed.
+- Phones get no zoom that follows the mouse, because it fetched the original photo. A tap on the photo opens it large.
+- A sold-out product does not load Stripe (1.8 MB): there is no button for Apple Pay or Google Pay on it.
+- Slider Revolution is not loaded there, because no slider is in use. **To use a slider there again, first remove `wpshop_skip_slider` from this file.**
+- Way back: `--installeren` with the commit that ran before. The copies then stay unused; `find <uploads> -name '*.png.webp' -o -name '*.jp*g.webp'` lists them.
+
+**Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
+name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;
+an answer that WordPress itself forbids to store gets no time either. A cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
 `Cf-Cache-Status: BYPASS`; that says nothing about visitors. The cache statistics of the zone do.
 
 ## Tested (2026-12-28, sandbox)
