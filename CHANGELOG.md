@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.121.9
+
+- PHP in de WordPress-shop op de VPS krijgt meer ruimte voor vertaalde code: OPcache van 192 naar 320 MB, de buffer voor teksten van 16 naar 48 MB (`ops/wpshop/wordpress/php.ini`). Hij zat vol, waardoor wp-admin bij elke klik een deel van de plugins opnieuw vertaalde. De geheugengrens van de container blijft gelijk; er werken nu 4 processen tegelijk in plaats van 6 (vanaf 8 GB 8 in plaats van 12), zodat het geheugen ook op het drukste moment past en een bezoeker geen fout 502 krijgt. Gaat in met servertaak 0024 (Melding: TAK-0587).
+
+## 1.121.8
+
+- De WordPress-shop op de VPS toont geen laadscherm van het thema meer over de pagina, en de winkelmelding staat boven de header in plaats van over logo, winkelwagen en menu (`ops/wpshop/wordpress/bezoek.php`). Bezoekers met een cookie van Clarity of Leadinfo, of die de melding hebben weggeklikt, krijgen pagina's weer uit de paginacache. Servertaak 0024 leegt die cache na nieuwe instellingen (Melding: TAK-0586).
+
 ## 1.121.7
 
 - `deploy/vps/servertaken.sh` haalt eerst zijn nieuwste versie op en controleert daarna pas de actie. Een ouder geïnstalleerd commando weigerde daardoor `bijwerken`. De opgehaalde versie vervangt voortaan ook het geïnstalleerde commando, behalve bij `status` en `controle` (Melding: TAK-0585).

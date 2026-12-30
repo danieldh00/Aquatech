@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.121.9',
+      date: '2026-12-30',
+      title: 'Beheer van de WordPress-shop sneller',
+      items: [],
+    },
+    {
+      version: '1.121.8',
+      date: '2026-12-30',
+      title: 'WordPress-shop reageert meteen op kliks',
+      items: [],
+    },
+    {
       version: '1.121.7',
       date: '2026-12-30',
       title: 'Servertaken-commando op de VPS blijft vanzelf actueel',
