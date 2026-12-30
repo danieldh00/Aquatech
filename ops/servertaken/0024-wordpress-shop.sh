@@ -298,9 +298,22 @@ apply_settings() {
   accept_files
   empty_page_cache
   remove_old_plugins
-  if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then
+  if [ -s "$SHOP_DIR/secrets/tunnel_token" ] && ! tunnel_unchanged; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi
+  # Compose does not see a change inside the script, hence --force-recreate.
+  if [ "$(env_get MODE "$ENV_FILE")" = live ]; then
+    dc up -d --no-deps --force-recreate voorverwarmen || log "LET OP: de paginacache wordt niet vooraf gevuld; de shop zelf werkt gewoon"
+  fi
+}
+# Every visit goes through the tunnel, so a container that works and already has the right settings stays: replacing it can cost a
+# visitor a file.
+tunnel_unchanged() {
+  local id wanted; id="$(dc ps -q tunnel)"
+  [ "$(wc -w <<<"$id")" = 1 ] || return 1
+  wanted="$(dc config --hash tunnel | awk '$1 == "tunnel" { print $2 }')"
+  [ -n "$wanted" ] && [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")" = "$wanted" ] || return 1
+  docker exec "$id" cloudflared tunnel --metrics 127.0.0.1:20241 ready >/dev/null 2>&1 && log "de tunnel is niet gewijzigd en blijft draaien"
 }
 
 # ---------- switching to a new shop ----------

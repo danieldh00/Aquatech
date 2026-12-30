@@ -2,3 +2,24 @@
 services:
   wordpress:
     networks: [data, front, egress]
+
+  # Fills the page cache after it was emptied. Without it the shop works the same, only the first visitor of a page waits.
+  voorverwarmen:
+    image: mirror.gcr.io/library/nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    user: '33:33'
+    entrypoint: ['sh', '/voorverwarmen.sh']
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    environment: { SITE_URL: '${SITE_URL:?SITE_URL ontbreekt}' }
+    volumes: ['./edge/voorverwarmen.sh:/voorverwarmen.sh:ro']
+    networks: [front]
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    oom_score_adj: 900
+    cpu_shares: 128
+    mem_limit: 32m
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: '2' }

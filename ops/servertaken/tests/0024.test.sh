@@ -152,6 +152,19 @@ echo "ok - memory and workers follow the size of the server, and the worst case 
   : >"$WORK/running"; : >"$FAKE_CALLS"; replace wordpress check
   grep -q 'other up .*--force-recreate wordpress' "$FAKE_CALLS" || fail "a stopped shop starts with the new settings"
 ) || exit 1
+# Every visit goes through the tunnel: a container that works and has the right settings stays.
+# shellcheck disable=SC1090
+(
+  source <(echo 'log() { :; }'; sed -n '/^tunnel_unchanged() {/,/^}/p' "$TASK")
+  dc() { case "$*" in 'ps -q tunnel') printf '%s\n' "$IDS" ;; 'config --hash tunnel') echo "$WANTED" ;; esac; }
+  docker() { case "$1" in inspect) echo abc ;; exec) [ "$READY" = 1 ] ;; esac; }
+  IDS=t1 WANTED='tunnel abc' READY=1; tunnel_unchanged || fail "a tunnel with the right settings stays"
+  for case in 'WANTED="tunnel other"' 'WANTED=' 'READY=0' 'IDS=' 'IDS=$(printf "t1\nt2")'; do
+    IDS=t1 WANTED='tunnel abc' READY=1; eval "$case"
+    if tunnel_unchanged; then fail "the tunnel has to be replaced: $case"; fi
+  done
+) || exit 1
+echo "ok - the tunnel is only replaced when its settings changed or it does not work"
 # WordPress that does not work with the new settings never gets a visitor.
 mkdir -p "$SHOP_DIR/site"
 sed -i 's/^case "\$\*" in/case "$*" in "exec wpshop-proef "*) exit "${FAKE_TRIAL:-0}" ;;/' "$WORK/bin/docker"
@@ -194,6 +207,7 @@ mkdir "$SHOP_DIR/stack.vorig"; mkdir -p "$SHOP_DIR/cache/paginas/1/ab"; : >"$SHO
 if FAKE_HTTP=500 run --installeren; then fail "a shop that does not answer"; fi
 [ -f "$SHOP_DIR/cache/paginas/1/ab/oud" ] || fail "known pages stay while the new settings are not accepted"
 run --installeren || fail "a good run afterwards"
+grep -q 'compose.live.yaml .*--force-recreate voorverwarmen$' "$FAKE_CALLS" || fail "the live shop fills its page cache"
 [ ! -e "$SHOP_DIR/cache/paginas/1/ab/oud" ] && [ -d "$SHOP_DIR/cache/paginas" ] && grep -q 'setpriv --reuid=33 .*find .* in /$' "$FAKE_CALLS" || fail "pages of the old settings go, as the user of the folder"
 if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
 echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
@@ -231,6 +245,10 @@ for name, block in blocks.items():
     if name != "tunnel" and "egress" in re.search(r"^    networks: (.*)$", block, re.M).group(1): sys.exit(f"{name} may not reach the internet")
 for name in ("data", "front", "ingang"):
     if f"{name}: {{ internal: true }}" not in networks: sys.exit(f"network {name} must be internal")
+live = open(f"{sys.argv[1]}/compose.live.yaml").read()
+warmer = live.split("\n  voorverwarmen:\n")[1]
+if "networks: [front]" not in warmer or "mem_limit:" not in warmer or "read_only: true" not in warmer or "ports:" in live: sys.exit("the service that fills the page cache stays inside, with a limit")
+if re.search(r"^    image: (.*)$", warmer, re.M).group(1) != re.search(r"^    image: (.*)$", blocks["wpshop-edge"], re.M).group(1): sys.exit("voorverwarmen uses the image of nginx")
 test = open(f"{sys.argv[1]}/edge/toegang-test.conf").read()
 if "auth_basic_user_file" not in test or "noindex" not in test: sys.exit("the test copy needs a password and noindex")
 PY
