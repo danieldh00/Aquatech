@@ -201,6 +201,14 @@ echo "ok - replaces a container only after the new one answers, and the files th
 mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
 run --installeren || fail "folder for the plugin"
 grep -q 'setpriv --reuid=33 .*mkdir' "$FAKE_CALLS" && [ -d "$SHOP_DIR/site/wp-content/mu-plugins" ] || fail "the folder for the plugin is made as the user of WordPress"
+# What Docker leaves behind of a plugin that is no longer mounted.
+: >"$SHOP_DIR/site/wp-content/mu-plugins/wpshop-meting.php"; : >"$SHOP_DIR/site/wp-content/mu-plugins/wpshop-beheer.php"
+run --installeren || fail "an empty file of a removed plugin"
+[ "$(ls "$SHOP_DIR/site/wp-content/mu-plugins")" = wpshop-beheer.php ] || fail "only the empty file of the removed plugin goes"
+echo '<?php' >"$SHOP_DIR/site/wp-content/mu-plugins/wpshop-meting.php"
+run --installeren || fail "a file with something in it"
+[ -s "$SHOP_DIR/site/wp-content/mu-plugins/wpshop-meting.php" ] || fail "a file with something in it stays"
+rm "$SHOP_DIR/site/wp-content/mu-plugins/"*
 rmdir "$SHOP_DIR/site/wp-content/mu-plugins"; ln -s "$WORK/geheim" "$SHOP_DIR/site/wp-content/mu-plugins"
 run --installeren || fail "a symlink in place of the folder"
 [ "$(stat -c %a "$WORK/geheim")" = 700 ] || fail "a symlink of WordPress changed a folder outside the shop"
