@@ -52,6 +52,8 @@ grep -qx 'MODE=test' "$SHOP_DIR/.env" || fail "starts as a test copy"
 grep -q '^test:\$6\$' "$SHOP_DIR/secrets/htpasswd" || fail "password file"
 grep -qF -e "$(cat "$SHOP_DIR/secrets/db_password")" -e "$(cat "$WORK/token")" "$WORK/out" "$FAKE_CALLS" && fail "a secret was shown"
 grep -q "$SHOP_DIR/bin/0024-wordpress-shop.sh --back-up" "$SYSTEMD_DIR/wpshop-back-up.service" && [ -x "$SHOP_DIR/bin/0024-wordpress-shop.sh" ] && [ -f "$SHOP_DIR/bin/lib.sh" ] || fail "backup unit runs its own copy"
+grep -A1 -- ' --back-up$' "$SYSTEMD_DIR/wpshop-back-up.service" | grep -q -- ' --kopie$' && [ -f "$SHOP_DIR/bin/wpshop-kopie-lib.sh" ] || fail "the copy for home follows the backup"
+[ -d "$SHOP_DIR/uitgifte" ] && [ ! -e "$SHOP_DIR/secrets/kopie_sleutel" ] || fail "only a live shop makes a copy for home"
 grep -q 'enable --now wpshop-back-up.timer' "$FAKE_CALLS" || fail "timer"
 [ ! -e "$SHOP_DIR/stand/token.sha256" ] || fail "only a live shop has a status monitor"
 kept() { cat "$SHOP_DIR"/secrets/{db_root_password,db_password,toegang,tunnel_token} "$SHOP_DIR/.env" | sha256sum; }
@@ -247,6 +249,11 @@ run --installeren || fail "the live shop again"
 run --status-token || fail "another token"
 [ -n "$(shown)" ] && [ "$(shown)" != "$first" ] && [ "$(cat "$SHOP_DIR/stand/token.sha256")" = "$(hash_of "$(shown)")" ] || fail "a new token takes the place of the old one"
 [ "$(stat -c %a "$SHOP_DIR/stand" "$SHOP_DIR/stand/token.sha256" | paste -sd' ')" = '755 444' ] || fail "WordPress can read what is in the folder of the monitor"
+# A backup from another server brings the password of the database there; the real line of the task repairs it.
+line="$(grep 'sed -i .*DB_PASSWORD' "$HERE/../0024-wordpress-shop.sh")" || fail "the password of the database after a restore"
+printf "%s\n" "define('DB_NAME', 'x');" "define( 'DB_PASSWORD', 'o\\'ud)&;' ); // oud" 'define("DB_PASSWORD","a");' >"$WORK/wp-config.php"
+(config="$WORK/wp-config.php"; eval "$line")
+[ "$(grep -c "'$(cat "$SHOP_DIR/secrets/db_password")' )" "$WORK/wp-config.php")" = 2 ] || fail "the password of the database after a restore"
 echo "ok - one token for the status monitor, of which only the hash stays, and the moment of the last backup"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 

@@ -26,7 +26,7 @@ backup of the plugin Duplicator, with the database and WordPress in separate con
    shows our own page; the setting for own error pages is not in the free plan of Cloudflare.
 
 ## Consequences
-- The nightly backups stay on the VPS (newest 3). A copy elsewhere is still to be arranged before the shop goes live here.
+- The nightly backups stay on the VPS (newest 3). A copy at home: ADR 0189.
 - WordPress has no mail server in the container: the live shop needs a mail plugin with an SMTP or API account.
 - PHP versions without support (8.1 and older) get an image without security updates; upgrade WordPress and its plugins afterwards.
 - Hub (staging), later the production Hub, and the shop do not fit together on 4 GB.

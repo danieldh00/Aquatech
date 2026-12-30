@@ -47,6 +47,7 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 ## Daily use
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
 - Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`; a backup of the live shop comes back as the live shop, after typing `live`.
+- A copy of every night, encrypted, stands on the VM of the restore test at home; see *Copy at home* below.
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
 - **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays, and visitors notice nothing: WordPress is first
   tried in a container without visitors (`wpshop-proef`), then a new container starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
@@ -185,3 +186,18 @@ Updating WooCommerce (2026-12-30): a shop with WordPress 7.2, PHP 8.5 and 34 of 
 (both undone), and a run that was killed halfway, also with the maintenance page already over. Not in that test: the theme, the paid plugins, a real payment.
 All free plugins (2026-12-30): trial, update and way back in the same sandbox, with a stand-in for Elementor Pro and Twenty Twenty-One as theme. Pages, prices, VAT, cart and a test order the same; without page cache
 1,326 ms became 1,438 ms for four pages. The new form measured against the live one in a browser at 1440 and 375 px: every field at the same place and size.
+
+## Copy at home (ADR 0189, TAK-0608)
+After the nightly backup the server puts an encrypted copy ready in `/opt/aquatech-wpshop/uitgifte`; servertaak 0029 on the VM of the restore test fetches it within the hour, to
+`/var/lib/aquatech-wpshop-kopie`. Dumps stay 30 days, files 14 days. The shop warns through `/health` (`back-up-thuis`) when the newest one is older than 30 hours.
+- State: `0029-wordpress-kopie-bewaren.sh --diagnose` on the VM, `taak 0024 --diagnose` on the VPS. The program is in `/usr/local/lib/aquatech-wpshop-kopie`.
+- **"te weinig ruimte":** the message says how much is needed. Enlarge the disk of the VM, or choose another folder with `COPY_DIR` at `--installeren`.
+- First time, or after a new master key: first `taak 0024 --installeren` on the VPS, then `0029 --installeren https://<shop>` on the VM.
+
+**Restore from home**, on the same server or a new one:
+1. On the VM: `--diagnose` names the nights, `--uitpakken <name> <folder>` makes a backup of one. Was the server taken over? Take a night from before that moment.
+2. A new server first gets `taak 0024 --installeren`, with the token of the tunnel.
+3. Put the folder there as `/opt/aquatech-wpshop/back-ups/<name>`, owned by root, and run `taak 0024 --back-up-terugzetten <name>`. It sets the database password of that server and the copy for home by itself. Then run `taak 0024 --installeren` once more: it makes a new token for the status monitor.
+4. The page cache of plugins and the archives of Duplicator are not in the copy; the shop makes the first again.
+
+A dump older than 14 days has no files with it: `--uitpakken` then gives only the database. Unpack the oldest night with files too and put its `site.tar.gz` in the folder of the dump.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every servertaak script (ops/servertaken/NNNN-*.sh) must have the git exec bit: the fixed command and the runbooks run
-# them directly (Melding: TAK-0344). lib.sh and back-up-lib.sh are sourced and stay non-executable.
+# them directly (Melding: TAK-0344). The files *lib.sh are sourced and stay non-executable.
 # Run: bash ops/servertaken/tests/uitvoerbaar.test.sh
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)/../../.."
