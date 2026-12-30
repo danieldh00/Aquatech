@@ -123,6 +123,7 @@ size() { # <MB in the server> <memory/with swap/workers>
   MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
   grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
   # Every worker at the memory_limit of PHP plus a full OPcache has to fit, otherwise the kernel stops workers: error 502 for a visitor.
+  [[ $(ini memory_limit) && $(ini opcache.memory_consumption) ]] || fail "memory_limit or the OPcache size in php.ini is no number of MB"
   [ $((${2##*/} * $(ini memory_limit) + $(ini opcache.memory_consumption))) -le "${2%%/*}" ] || fail "the workers of $2 do not fit in the memory"
 }
 size 3862 1400/1656/4
