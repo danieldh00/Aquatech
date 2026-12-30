@@ -11,7 +11,7 @@ printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
 printf '#!/usr/bin/env bash\necho "systemctl $*" >>"$FAKE_CALLS"\n' >"$WORK/bin/systemctl"
 printf '#!/usr/bin/env bash\necho "docker $*" >>"$FAKE_CALLS"\ncase "$*" in *Health.Status*) printf healthy ;; *" logs "*tunnel) cat "$FAKE_LOG" ;; *" ready") [ ! -s "$FAKE_LOG" ] ;; *WPMailSMTP*) printf "%%b" "${FAKE_MAILER:-}" >&2 ;; *fsockopen*) exit "${FAKE_PORT:-0}" ;; *wp-login.php) printf "${FAKE_LOGIN:-200}" ;; *" up "*) echo "size $WP_MEM_MB/$WP_MEMSWAP_MB/$WP_WORKERS" >>"$FAKE_CALLS" ;; *"curl -sS -m 60"*) printf "${FAKE_HTTP:-200}" ;; esac\n' >"$WORK/bin/docker"
 printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
-printf '#!/usr/bin/env bash\necho "setpriv $*" >>"$FAKE_CALLS"\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
+printf '#!/usr/bin/env bash\necho "setpriv $* in $PWD" >>"$FAKE_CALLS"\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
 # CI is not root, so without the owner.
 printf '#!/usr/bin/env bash\nargs=()\nwhile [ $# -gt 0 ]; do case "$1" in -o | -g) shift 2 ;; *) args+=("$1"); shift ;; esac; done\nexec /usr/bin/install "${args[@]}"\n' >"$WORK/bin/install"
 chmod +x "$WORK"/bin/*
@@ -117,20 +117,23 @@ refused 'onderhoudsmodus'
 if FAKE_HTTP=503 FAKE_LOGIN=503 run --installeren; then fail "503 on every page is no maintenance mode"; fi
 refused 'antwoordt niet goed'
 echo "ok - tells how the shop sends mail and accepts a shop in maintenance mode"
+ini() { sed -n "s/^$1 *= *\([0-9]*\)M\{0,1\}$/\1/p" "$SHOP/wordpress/php.ini"; }
 size() { # <MB in the server> <memory/with swap/workers>
   printf 'MemTotal: %s kB\nMemAvailable: 99999999 kB\n' "$(($1 * 1024))" >"$WORK/meminfo"
   MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
   grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
+  # Every worker at the memory_limit of PHP plus a full OPcache has to fit, otherwise the kernel stops workers: error 502 for a visitor.
+  [ $((${2##*/} * $(ini memory_limit) + $(ini opcache.memory_consumption))) -le "${2%%/*}" ] || fail "the workers of $2 do not fit in the memory"
 }
-size 3862 1400/1656/6
+size 3862 1400/1656/4
 grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
 [ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
-size 7900 2600/2856/12
+size 7900 2600/2856/8
 printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
 if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
 refused 'nodig is 3000 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
-echo "ok - memory and workers follow the size of the server"
+echo "ok - memory and workers follow the size of the server, and the worst case fits"
 # New settings on a shop with visitors: the old container goes only after the new one answers, and stays when it does not.
 # shellcheck disable=SC1090 # the functions alone, from the task itself
 (
@@ -186,8 +189,11 @@ for signal in HUP TERM; do
   grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ ! -e "$SHOP_DIR/stack.werkend" ] || fail "a run that was cut off puts the files back ($signal)"
   [ "$(tail -n 1 "$FAKE_CALLS")" = 'docker rm -f wpshop-proef' ] || fail "the trial container stays behind ($signal)"
 done
-mkdir "$SHOP_DIR/stack.vorig"
+mkdir "$SHOP_DIR/stack.vorig"; mkdir -p "$SHOP_DIR/cache/paginas/1/ab"; : >"$SHOP_DIR/cache/paginas/1/ab/oud"
+if FAKE_HTTP=500 run --installeren; then fail "a shop that does not answer"; fi
+[ -f "$SHOP_DIR/cache/paginas/1/ab/oud" ] || fail "known pages stay while the new settings are not accepted"
 run --installeren || fail "a good run afterwards"
+[ ! -e "$SHOP_DIR/cache/paginas/1/ab/oud" ] && [ -d "$SHOP_DIR/cache/paginas" ] && grep -q 'setpriv --reuid=33 .*find .* in /$' "$FAKE_CALLS" || fail "pages of the old settings go, as the user of the folder"
 if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
 echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
 # WordPress can write in its own folder, so nothing there is made or changed as root.

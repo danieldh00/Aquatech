@@ -64,6 +64,7 @@ first="$(id "$page")"; [ -n "$first" ] || fail "no answer"
 if grep -q -e geheim -e length=3 <<<"$page"; then fail "something of the first visitor is in the page"; fi
 shared 'the second visitor' /product/
 shared 'a visitor with statistics, consent and empty sessions' /product/ -b 'PHPSESSID=x; wp_woocommerce_session_a1=t_1%7C2; yith_ywraq_session_a1=3; _ga=1; _ga_AB=2; sbjs_first=a|b; cookieyes-consent=a:b,c:d'
+shared 'a visitor of Clarity and Leadinfo who dismissed the notice' /product/ -b '_clck=a%5E2%5Eg; _clsk=b^1^c; _li_id.1fff=d.1.2; _li_ses.1fff=*; store_noticebadfeaff44b0b24d=hidden'
 shared 'a click on an advertisement' '/product/?gclid=1&utm_source=x'
 shared 'a client without gzip' /product/ -H 'Accept-Encoding: identity'
 echo "ok - one page for every visitor without a cart, with nothing of the first visitor in it"
@@ -74,6 +75,8 @@ own 'a login' /product/ -b '_ga=1; wordpress_logged_in_a1=x'
 own 'a login without a space' /product/ -b '_ga=1;wordpress_logged_in_a1=x'
 own 'an unknown cookie' /product/ -b 'iets=1'
 own 'a cookie that looks known' /product/ -b 'x_ga=1'
+own 'a cookie that starts like Clarity' /product/ -b '_clckx=1'
+own 'a cart next to Clarity' /product/ -b '_clck=1; woocommerce_items_in_cart=1'
 own 'an API key' /product/ -H 'Authorization: Basic eDp5'
 own 'a script request' /product/ -H 'X-Requested-With: XMLHttpRequest'
 ACCEPT=application/json own 'a request for JSON' /product/

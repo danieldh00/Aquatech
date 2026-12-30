@@ -34,7 +34,8 @@ HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
 # Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
-if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=12; else WP_MEM_MB=1400 WP_WORKERS=6; fi
+# Workers x memory_limit (256 MB) + OPcache (320 MB) has to fit, otherwise the kernel stops a worker and a visitor gets error 502.
+if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=8; else WP_MEM_MB=1400 WP_WORKERS=4; fi
 WP_MEMSWAP_MB=$((WP_MEM_MB + 256))
 export WP_MEM_MB WP_WORKERS WP_MEMSWAP_MB
 MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
@@ -135,6 +136,13 @@ page_cache() {
   if [ -d "$SHOP_DIR/site/wp-content" ] && [ ! -e "$plugins" ] && [ ! -L "$plugins" ]; then
     setpriv --reuid=33 --regid=33 --clear-groups mkdir -m 0755 "$plugins" || log "LET OP: de map mu-plugins is niet aangemaakt; de paginacache leegt zich dan niet vanzelf"
   fi
+}
+
+# Pages made with the old settings would stay for up to 8 hours. As the user of the folder; the folders stay, nginx is running.
+empty_page_cache() {
+  [ -d "$SHOP_DIR/cache/paginas" ] || return 0
+  # find goes back to where it started, and this user may not enter /root.
+  (cd / && setpriv --reuid=33 --regid=33 --clear-groups find "$SHOP_DIR/cache/paginas" -type f -delete) || log "LET OP: de paginacache is niet geleegd; bezoekers zien tot 8 uur lang pagina's van voor deze wijziging"
 }
 
 need_install() { [ -f "$ENV_FILE" ] || die "de shop is nog niet ingericht; draai eerst --installeren"; }
@@ -281,6 +289,7 @@ apply_settings() {
   # The first visit through all the new containers. The old ones are gone, so the old files get new containers.
   shop_answers || keep_old "De shop" 0
   accept_files
+  empty_page_cache
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then
     replace tunnel cloudflared tunnel --metrics 127.0.0.1:20241 ready || log "LET OP: de nieuwe tunnelcontainer krijgt geen verbinding; de oude blijft draaien"
   fi
