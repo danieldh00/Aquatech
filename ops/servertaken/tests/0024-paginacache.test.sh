@@ -21,6 +21,8 @@ http {
     default_type text/html;
     location = /download/ { default_type application/pdf; return 200 "nr=$request_id"; }
     location ~ ^/wp-content/.*weg { return 404; }
+    location ~ ^/wp-content/.*verzonnen { add_header Cache-Control "no-store, private"; return 200 "nr=$request_id cookie=$http_cookie"; }
+    location ~ ^/wp-(content|includes)/ { return 200 "nr=$request_id cookie=$http_cookie"; }
     location = /weg/ { return 404 "nr=$request_id"; }
     location / {
       add_header Cache-Control $ban;
@@ -106,6 +108,13 @@ kept '/wp-includes/js/jquery/jquery.min.js?ver=3.7.1' 2592000
 kept /wp-content/uploads/2026/12/a.png.webp 604800
 kept '/wp-content/fonts/icons.woff2?w118d' 604800
 for path in /wp-content/themes/druco/style.css /wp-content/uploads/weg.png /wp-content/plugins/x/x.php /wp-content/uploads/handleiding.pdf /product/ '/winkelwagen/?x=/wp-content/a.css?ver=1' '/wp-admin/load-styles.php?ver=1'; do kept "$path" ''; done
+# An address that looks like a file and is answered by WordPress: not kept, and nothing of the visitor in it.
+for path in '/wp-content/verzonnen.png?wc-ajax=get_refreshed_fragments' /wp-content/verzonnen.png '/wp-content/verzonnen.css?ver=1' /wp-content/verzonnen%2Epng /wp-content/uploads/verzonnen '/wp-content/uploads/..%2f..%2fwinkelwagen/' /winkelwagen/x.css '/winkelwagen/a%7C.css' /mijn-account/x.JPG; do
+  kept "$path" ''
+  if grep -q 'cookie=.*geheim' <<<"$(get "$path" --path-as-is -b 'woocommerce_items_in_cart=1; x=geheim')"; then fail "$path is made for one visitor"; fi
+done
+kept '/wp-content/a.png?wc-ajax=get_refreshed_fragments' ''
+grep -q 'cookie=.*geheim' <<<"$(get /winkelwagen/ -b 'woocommerce_items_in_cart=1; x=geheim')" || fail "the cart loses the cookies of the visitor"
 echo "ok - browsers keep files with a version and pictures, never a page, a script of PHP or an error"
 
 # A page that is removed, moved or made personal must not live on in the cache.

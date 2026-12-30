@@ -106,7 +106,8 @@ The notice is in its place from the first moment; WooCommerce showed it with a s
 - Way back: `--installeren` with the commit that ran before. The copies then stay unused; `find <uploads> -name '*.png.webp' -o -name '*.jp*g.webp'` lists them.
 
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
-name, or it can take a week before everybody sees it. A cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
+name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;
+an answer that WordPress itself forbids to store gets no time either. A cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
 `Cf-Cache-Status: BYPASS`; that says nothing about visitors. The cache statistics of the zone do.
 
 ## Tested (2026-12-28, sandbox)
