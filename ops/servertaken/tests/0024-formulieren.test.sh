@@ -115,6 +115,19 @@ const arrive = async () => { window.turnstile = { render: (box, options) => { wi
   same('no answer: the shop decides', 1, form.sent);
 
   form = open();
+  form.press(); await arrive();
+  const [timer] = timers;
+  for (let i = 0; i < 3; i++) widget['error-callback']();
+  same('failures do not make the wait longer', true, timers.length === 1 && timers[0] === timer);
+  await later(15000);
+  same('Turnstile keeps failing: the shop decides', 1, form.sent);
+
+  form = open();
+  form.press(); await arrive();
+  widget['before-interactive-callback'](); widget['error-callback'](); await later(15000);
+  same('a failure while the visitor has to click', 1, form.sent);
+
+  form = open();
   form.press();
   for (let i = 1; i <= 2; i++) { scripts.at(-1).onerror(); await settle(); same('a failed load does not send the form', 0, form.sent); await later(1000); same('a new try', i + 1, scripts.length); }
   scripts.at(-1).onerror(); for (let i = 0; i < 5; i++) await settle();

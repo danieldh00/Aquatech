@@ -77,7 +77,8 @@ function start(form){
 			"expired-callback":function(){state.ready=false},
 			"before-interactive-callback":function(){state.asking=true;limit(state)},
 			"after-interactive-callback":function(){state.asking=false;limit(state)},
-			"error-callback":function(){state.ready=false;state.asking=false;limit(state)}
+			// Turnstile tries again by itself, so a failure may not start the limit again; only when none ran, after a question.
+			"error-callback":function(){var asked=state.asking;state.ready=false;state.asking=false;if(asked)limit(state)}
 		});
 	}).catch(function(){state.busy=false;send(state)});
 	return state;
