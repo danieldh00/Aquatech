@@ -6,7 +6,7 @@ use App\Domains\Settings\Settings;
 use Carbon\CarbonImmutable;
 
 /**
- * The app registration for "Inloggen met Microsoft" of this organisation (ADR 0182, Beheer > Koppelingen > Microsoft
+ * The app registration for "Inloggen met Microsoft" of this organisation (ADR 0186, Beheer > Koppelingen > Microsoft
  * (inloggen)). It is another registration than the one of the mail: that one may send mail, this one may do nothing
  * but sign people in. Read once per instance.
  */

@@ -5,7 +5,7 @@ use App\Domains\Auth\Http\Microsoft\MicrosoftLoginSetupController;
 use App\Domains\Auth\Http\Microsoft\MicrosoftSignInController;
 use Illuminate\Support\Facades\Route;
 
-// "Inloggen met Microsoft" (ADR 0182, Melding: TAK-0574). Public, because nobody is signed in yet: strictly limited.
+// "Inloggen met Microsoft" (ADR 0186, Melding: TAK-0574). Public, because nobody is signed in yet: strictly limited.
 Route::middleware('throttle:60,1,microsoft-status')->get('/auth/microsoft', [MicrosoftSignInController::class, 'show'])->name('microsoft.show');
 Route::middleware('throttle:10,1,microsoft-sign-in')->group(function (): void {
     Route::post('/auth/microsoft', [MicrosoftSignInController::class, 'start'])->name('microsoft.start');

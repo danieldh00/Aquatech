@@ -9,7 +9,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 
 /**
- * Beheer > Koppelingen > Microsoft (inloggen) (ADR 0182): lets colleagues sign in with the Microsoft account of the own
+ * Beheer > Koppelingen > Microsoft (inloggen) (ADR 0186): lets colleagues sign in with the Microsoft account of the own
  * organisation. It has its own app registration, apart from the one for mail, so neither can do what the other may.
  */
 const sections: SettingsSection[] = [

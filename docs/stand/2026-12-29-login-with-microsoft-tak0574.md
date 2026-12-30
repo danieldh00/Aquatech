@@ -5,7 +5,7 @@
 - Tested in a browser against a simulated Microsoft: link, sign in with and without a second step there, guest, not linked, cancelled, forged state, unlink.
 
 ## Choices
-- See ADR 0182. Resetting someone's two-step verification also removes the link.
+- See ADR 0186. Resetting someone's two-step verification also removes the link.
 - The mobile app (/pwa) uses the same sign-in page, so it has the button too.
 
 ## Not in this PR

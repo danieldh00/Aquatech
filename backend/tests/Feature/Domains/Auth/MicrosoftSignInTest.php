@@ -20,7 +20,7 @@ use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
-/** "Inloggen met Microsoft" (ADR 0182, Melding: TAK-0574) with a simulated Microsoft. */
+/** "Inloggen met Microsoft" (ADR 0186, Melding: TAK-0574) with a simulated Microsoft. */
 final class MicrosoftSignInTest extends TestCase
 {
     use RefreshDatabase;

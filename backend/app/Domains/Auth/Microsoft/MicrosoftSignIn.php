@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * OpenID Connect with Microsoft Entra ID (ADR 0182): authorization code flow with PKCE and a client secret, on the
+ * OpenID Connect with Microsoft Entra ID (ADR 0186): authorization code flow with PKCE and a client secret, on the
  * endpoints of the one allowed tenant.
  *
  * The signature of the ID token is not checked on purpose: the token never passes the browser, it comes straight from

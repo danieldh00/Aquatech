@@ -2,7 +2,7 @@ import * as z from 'zod/mini'
 
 import { api, type ApiClient } from './http'
 
-/** Client for "Inloggen met Microsoft" (ADR 0182): signing in, and the link between the own account and a Microsoft account. */
+/** Client for "Inloggen met Microsoft" (ADR 0186): signing in, and the link between the own account and a Microsoft account. */
 
 const enabledSchema = z.object({ enabled: z.boolean() })
 /** The browser only ever leaves for Microsoft itself. */

@@ -11,7 +11,7 @@ import { session } from '@/session'
 import { openAfterSignIn } from '@/utils/after-sign-in'
 
 /**
- * Return page after signing in at Microsoft (ADR 0182), for a sign-in and for linking an account in Mijn profiel. The
+ * Return page after signing in at Microsoft (ADR 0186), for a sign-in and for linking an account in Mijn profiel. The
  * page makes the call itself, because the session cookie (SameSite=Strict) does not come along on the way back from
  * Microsoft. The code never stays in the address bar: the page replaces its address before anything else.
  */

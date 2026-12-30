@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Inloggen met Microsoft (ADR 0182): waarom een inlog of koppeling niet doorgaat.
+ * Inloggen met Microsoft (ADR 0186): waarom een inlog of koppeling niet doorgaat.
  */
 return [
     'not_configured' => 'Inloggen met Microsoft staat niet aan. Log in met je wachtwoord.',
