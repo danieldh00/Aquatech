@@ -477,14 +477,16 @@ plugins_back() {
   if [ "$again" = 0 ]; then as_www rm -rf "$ROUND_DIR/weg"; install -d -m 0700 -o 33 -g 33 "$ROUND_DIR/weg"; fi
   # A shop that is broken now has nothing to compare with.
   if [ "$again" = 1 ]; then compare=0; elif ! measure "$WORK/open1" >/dev/null || ! measure "$WORK/open2" >/dev/null; then compare=0; fi
-  close_shop
+  # Half a way back keeps the page that never ends, also while visits finish.
+  if [ "$again" = 1 ]; then maintenance_page lang; sleep "$DRAIN_SECONDS"; else close_shop; fi
   [ "$again" = 1 ] || measure "$WORK/voor" || compare=0
   if [ "$compare" = 1 ]; then set_loose "$WORK/voor" "$WORK/open1" "$WORK/open2"; fi
   printf '%s\n' "$DB_NAME" >"$SHOP_DIR/plugin-ronde.terug"; maintenance_page lang
   swap "$ROUND_DIR/oud" "$ROUND_DIR/weg" || die "het terugzetten is niet afgemaakt"
   form_back || { log "het formulier in de footer is niet teruggezet"; ok=0; }
   fresh_styles
-  rm -f "$SHOP_DIR/plugin-ronde.lijst" "$SHOP_DIR/plugin-ronde.terug"; maintenance_page
+  # In this order: a cut in between never leaves the shop closed for good without a mark, or a mark without its list.
+  maintenance_page; rm -f "$SHOP_DIR/plugin-ronde.terug" "$SHOP_DIR/plugin-ronde.lijst"
   measure "$WORK/na" || ok=0
   [ "$compare" = 0 ] || same_steady "$WORK/voor" "$WORK/na" || ok=0
   open_shop; empty_page_cache; reachable || ok=0

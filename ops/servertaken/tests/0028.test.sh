@@ -13,7 +13,7 @@ TASK="$WORK/ops/servertaken/0028-wordpress-plugins-bijwerken.sh"
 printf '#!/usr/bin/env bash\necho "0024 $*" >>"$FAKE/calls"\n' >"$WORK/ops/servertaken/0024-wordpress-shop.sh"
 
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
-printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
+printf '#!/usr/bin/env bash\nif [[ -n "${FAKE_CUT:-}" ]]; then kill -TERM "$PPID"; fi\n' >"$WORK/bin/sleep"
 printf '#!/usr/bin/env bash\nif [[ -n "${FAKE_MV:-}" && "$*" == *"$FAKE_MV"* ]]; then exit 1; fi\nexec /bin/mv "$@"\n' >"$WORK/bin/mv"
 printf '#!/usr/bin/env bash\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
 printf '#!/usr/bin/env bash\nprintf "head\\nx 1 1 999999999\\n"\n' >"$WORK/bin/df"
@@ -119,6 +119,8 @@ for stop in 'plugin-ronde/oud/woocommerce /' ' /nowhere'; do
   fi
   if run --klein; then fail "another round on half a way back"; fi; said 'eerst af met --terug'
   if FAKE_LIST="$(cat "$PLUGIN/version" 2>/dev/null)" run --status; then fail "a list that cannot be read"; fi; said 'terugzetten is afgebroken'
+  if FAKE_CUT=1 run --terug; then fail "the second way back is cut off while visits finish"; fi
+  grep -q 'time()' "$SHOP_DIR/site/.maintenance" && [ -e "$SHOP_DIR/plugin-ronde.terug" ] || fail "the shop opens by itself with mixed plugins"
   run --terug || fail "the second time finishes it"; is_old
   [ ! -e "$SHOP_DIR/plugin-ronde.terug" ] && [ -d "$ROUND/weg/woocommerce" ] || fail "the way back is not finished"
 done
