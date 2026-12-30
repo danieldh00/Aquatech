@@ -59,6 +59,12 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' <container>` says `true`. The script sets the limit to the size of the server
 (at the top of 0024): 1400 MB and 6 workers on 4 GB, 2600 MB and 12 workers from 8 GB. A request of the real shop takes about 120 MB.
 
+**Slow admin:** look in WordPress at Tools > Site Health > Info > Server. "Opcode cache" full, or its strings at 100%, means PHP compiles part of the code again at every click; visitors notice little,
+because of the page cache. The sizes are in `ops/wpshop/wordpress/php.ini` and go live with `--installeren`. They count for the 1400 MB of the container, so first measure (2026-12-30, sandbox, WordPress 7.2 with 35 of the
+42 active plugins in the versions of the shop, about 55 pages): 193 of the 320 MB in use, 33 of the 48 MB for strings. The rest is room for the paid plugins and the theme (estimate: at most 35 MB) and for updates, which leave their old code behind.
+With a cache that is too small the average admin page took 1.26 instead of 0.85 seconds and a request up to 94 instead of 52 MB. Worst case: cache completely filled, 12 visitors for 6 workers and 110 to 156 MB per request: peak 1255 MB, 240
+requests without an error. Fewer active plugins help too.
+
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
 visitor to look for the confirmation first. Status 503, so search engines wait and payment providers send their message again. Errors of WordPress itself (500, maintenance) pass.
