@@ -7,6 +7,7 @@ import ArticleCodeChange from '@/components/articles/ArticleCodeChange.vue'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { OPTION_VALUE_INFO, OPTION_VALUE_LABEL, OPTION_VALUE_PLACEHOLDER } from '@/components/articles/optionValue'
+import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -45,6 +46,17 @@ function toggleComposed(): void {
   if (form.value.composed && form.value.sale.trim() === '') form.value.priceMode = 'onderdelen'
   if (!form.value.composed && form.value.priceMode === 'onderdelen') form.value.priceMode = 'vast'
 }
+/** What still needs attention while "Uitlopend" is ticked: goods on their way and composed products that need it (Melding: TAK-0589). */
+const phaseOutWarning = computed(() => {
+  const facts = props.article.phase_out_facts
+  if (!form.value.phaseOut || !facts) return ''
+  const texts: string[] = []
+  if (facts.used_in.length > 0) {
+    texts.push(`Dit artikel zit in ${facts.used_in.join(', ')}. ${facts.no_stock ? 'Het is op: vervang het onderdeel daar. Daarna gaat dit artikel vanzelf naar het archief.' : 'Vervang het onderdeel daar voordat het op is.'}`)
+  }
+  if (facts.purchase_orders.length > 0) texts.push(`Er staat nog voorraad in bestelling: ${facts.purchase_orders.join(', ')}. Annuleer die zelf als je het artikel niet meer wilt ontvangen.`)
+  return texts.join(' ')
+})
 const inheritedMinutes = computed(() => numberToInput(props.article.install_minutes_inherited))
 </script>
 
@@ -366,6 +378,37 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
             Een webshopbestelling met dit artikel zet een inkooporder klaar bij de voorkeursleverancier, met het adres van de klant.
           </p>
         </div>
+        <div
+          v-if="!isNew && !isGroup && (!form.composed || form.phaseOut)"
+          class="full checkbox"
+        >
+          <label>
+            <input
+              v-model="form.phaseOut"
+              type="checkbox"
+              aria-describedby="phase-out-hint"
+            >
+            Uitlopend
+          </label>
+          <p
+            id="phase-out-hint"
+            class="hint"
+          >
+            Wordt niet meer bijbesteld en is te koop zolang de voorraad strekt. Is alles verkocht en geleverd, dan gaat het vanzelf naar het archief.
+          </p>
+          <UiAlert
+            v-if="fieldError('phase_out')"
+            tone="error"
+          >
+            {{ fieldError('phase_out') }}
+          </UiAlert>
+          <UiAlert
+            v-if="phaseOutWarning"
+            tone="warning"
+          >
+            {{ phaseOutWarning }}
+          </UiAlert>
+        </div>
         <UiField
           v-slot="{ id, describedBy, invalid }"
           class="full"
@@ -400,6 +443,10 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
   align-items: center;
   gap: 8px;
   min-height: var(--target-min);
+}
+
+.checkbox .hint + :deep(.ui-alert) {
+  margin-top: 8px;
 }
 
 .card-actions {

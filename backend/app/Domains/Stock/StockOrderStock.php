@@ -200,7 +200,7 @@ final class StockOrderStock implements OrderStock
     {
         $article = $this->articles->find($articleId);
         if ($article !== null) {
-            DB::transaction(fn (): string => $this->ledger->bookFor([...$article, 'archived' => false], $quantity, StockMovement::RETURN, self::fractionSource($order), 'Order geannuleerd '.$order->number, null));
+            DB::transaction(fn (): string => $this->ledger->bookFor([...$article, 'bookable' => true], $quantity, StockMovement::RETURN, self::fractionSource($order), 'Order geannuleerd '.$order->number, null));
         }
     }
 

@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Storefront\Models;
 
+use App\Domains\Articles\ArticleDirectory;
+
 /**
  * Product cards of the shop page models (Melding: TAK-0183): a port of pickItem, cardModelOf and listCardOf in
  * hub/backend/src/webshop/storefront-vue-model.js, with the stock line of a card (stockLabelOf in storefront-pages.js,
@@ -13,6 +15,9 @@ final class ShopCards
 {
     /** The fields of a catalogue product or subartikel that a card or the page reads, in this order. */
     private const array ITEM_FIELDS = ['code', 'name', 'label', 'meta', 'slug', 'unit', 'image', 'inStock', 'priceIncl', 'priceExcl', 'priceBusiness', 'priceBusinessIncl', 'vatRate', 'promo', 'itemId', 'categoryName', 'categorySlug', 'attributeName'];
+
+    /** Behind the stock line of an article that is phased out (Melding: TAK-0589). */
+    public const string ENDING = ' · Uitlopend';
 
     /** Item fields only a business customer may see. */
     private const array BUSINESS_FIELDS = ['priceBusiness', 'priceBusinessIncl'];
@@ -94,6 +99,8 @@ final class ShopCards
         $card['packagings'] = array_map(static fn (array $packaging): array => [
             'packCode' => $packaging['packCode'] ?? null, 'cartCode' => $packaging['cartCode'] ?? null, 'name' => $packaging['name'] ?? null, 'factor' => $packaging['factor'] ?? null, 'price' => $packaging['price'] ?? null,
             'inStock' => JsValue::truthy($packaging['inStock'] ?? null), 'staffOnly' => JsValue::truthy($packaging['staffOnly'] ?? null),
+            // The chosen packaging keeps the label of its article (Melding: TAK-0589).
+            ...(($entry['stockDisplay'] ?? null) === ArticleDirectory::PHASE_OUT ? ['stockLabel' => self::stockText(JsValue::truthy($packaging['inStock'] ?? null)).self::ENDING] : []),
             'note' => ShopPrices::packNote($packaging['unitPrice'] ?? null, $packaging['price'] ?? null, $packaging['factor'] ?? null, $entry['unit'] ?? null),
         ], $packagings);
 
@@ -129,6 +136,8 @@ final class ShopCards
             'voorraad' => ['text' => 'Op voorraad', 'available' => true, 'ownLead' => false],
             'aantal' => ['text' => self::atLeastOne($quantity) ? JsValue::string($quantity).' op voorraad' : 'Op voorraad', 'available' => true, 'ownLead' => false],
             'nalevering' => ['text' => $days === null ? 'In nalevering' : 'In nalevering, levertijd ca. '.JsValue::string($days).' '.($days === 1 ? 'dag' : 'dagen'), 'available' => true, 'ownLead' => true],
+            // Phased out (Melding: TAK-0589): what is left is all there is, so the quantity and the label stand there and no delivery time.
+            'uitlopend' => ['text' => self::stockText(self::atLeastOne($quantity), $quantity).self::ENDING, 'available' => self::atLeastOne($quantity), 'ownLead' => true],
             'niet_leverbaar' => ['text' => 'Niet leverbaar', 'available' => false, 'ownLead' => true],
             'samengesteld' => ['text' => 'Wordt samengesteld', 'available' => true, 'ownLead' => true],
             default => null,
@@ -192,7 +201,7 @@ final class ShopCards
     }
 
     /** The automatic stock text (stockText in storefront-pages.js). */
-    private static function stockText(bool $inStock, mixed $quantity): string
+    public static function stockText(bool $inStock, mixed $quantity = null): string
     {
         if (! $inStock) {
             return 'Niet op voorraad';

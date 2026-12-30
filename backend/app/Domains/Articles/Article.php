@@ -4,6 +4,8 @@ namespace App\Domains\Articles;
 
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $transport_cost_cents
  * @property int|null $price_proposal_dismissed_cents proposed price the user chose to ignore (Negeren, TAK-0165)
  * @property bool $supplier_delivers
+ * @property bool $phase_out "Uitlopend": sold until the stock is gone, never bought again (Melding: TAK-0589)
+ * @property bool $phase_out_archived archived by the app because of that (PhaseOut), so it also comes back by itself
  * @property int $sub_sort order of a sub-article in its group, set by dragging (0 = not set)
  * @property string $stock_display
  * @property int|null $stock_display_days
@@ -91,7 +95,7 @@ final class Article extends Model
     public const array EDITABLE = [
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
-        'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'supplier_delivers',
+        'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'supplier_delivers', 'phase_out',
         'no_customer_discount', 'install_minutes_hundredths', 'composition_fixed_cents',
     ];
 
@@ -123,6 +127,8 @@ final class Article extends Model
             'no_customer_discount' => 'boolean',
             'install_minutes_hundredths' => 'integer',
             'supplier_delivers' => 'boolean',
+            'phase_out' => 'boolean',
+            'phase_out_archived' => 'boolean',
             'specifications' => 'array',
             'specifications_draft' => 'array',
             'delivery_rules' => 'array',
@@ -136,6 +142,24 @@ final class Article extends Model
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * Whether stock may still be booked: active, or archived by the app because it was sold out (Melding: TAK-0589). Such an
+     * article comes back when goods come in, so a receipt, return or count must be possible.
+     */
+    public function isBookable(): bool
+    {
+        return $this->archived_at === null || $this->phase_out_archived;
+    }
+
+    /**
+     * @param  Builder<Article>  $query
+     */
+    #[Scope]
+    protected function bookable(Builder $query): void
+    {
+        $query->where(static fn (Builder $open): Builder => $open->whereNull('archived_at')->orWhere('phase_out_archived', true));
     }
 
     /**

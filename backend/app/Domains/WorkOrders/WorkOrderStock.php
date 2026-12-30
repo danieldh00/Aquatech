@@ -169,7 +169,7 @@ final class WorkOrderStock
     {
         $planned = [];
         foreach ($this->plannedLines($workOrders) as [$material, $article, $workOrderId]) {
-            if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
+            if ($article !== null && ! $article['is_group'] && $article['bookable']) {
                 $planned[$workOrderId][$article['id']] = ($planned[$workOrderId][$article['id']] ?? 0) + $material['quantity_hundredths'] * self::PER_HUNDREDTH;
             }
         }
@@ -248,10 +248,10 @@ final class WorkOrderStock
     {
         $result = ['not_in_stock' => [], 'choose_sub_item' => []];
         foreach ($this->plannedLines([$workOrder]) as [$material, $article]) {
-            if ($article !== null && ! $article['is_group'] && ! $article['archived']) {
+            if ($article !== null && ! $article['is_group'] && $article['bookable']) {
                 continue;
             }
-            $key = $article !== null && $article['is_group'] && ! $article['archived'] ? 'choose_sub_item' : 'not_in_stock';
+            $key = $article !== null && $article['is_group'] && $article['bookable'] ? 'choose_sub_item' : 'not_in_stock';
             $result[$key][] = [
                 'code' => $material['code'] !== '' ? $material['code'] : ($article['code'] ?? ''),
                 'description' => $material['description'],

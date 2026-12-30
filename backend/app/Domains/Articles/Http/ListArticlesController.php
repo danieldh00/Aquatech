@@ -23,7 +23,7 @@ final class ListArticlesController
     public function __invoke(ListArticlesRequest $request, StockDirectory $stock, StockLedger $ledger, ArticlePromos $promos, CostLayers $layers): JsonResponse
     {
         $query = Article::query()
-            ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'sub_sort', 'archived_at'])
+            ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'phase_out', 'sub_sort', 'archived_at'])
             ->selectRaw('jsonb_array_length(specifications_draft) as spec_draft_count')
             ->withCount('subItems');
 
@@ -38,8 +38,12 @@ final class ListArticlesController
         $articleIds = [];
         $groupIds = [];
         $plainIds = [];
+        $ending = [];
         foreach ($page->items() as $article) {
             $articleIds[] = $article->id;
+            if ($article->phase_out) {
+                $ending[$article->id] = true;
+            }
             if ($article->is_group) {
                 $groupIds[] = $article->id;
             } elseif ($article->stock_managed) {
@@ -49,8 +53,11 @@ final class ListArticlesController
         // The stock of an article group is the sum of its sub-articles; a plain article shows its own.
         $subOf = [];
         if ($groupIds !== []) {
-            foreach (Article::query()->select(['id', 'group_id'])->whereIn('group_id', $groupIds)->where('stock_managed', true)->whereNull('archived_at')->get() as $sub) {
+            foreach (Article::query()->select(['id', 'group_id', 'phase_out'])->whereIn('group_id', $groupIds)->where('stock_managed', true)->whereNull('archived_at')->get() as $sub) {
                 $subOf[$sub->id] = (string) $sub->group_id;
+                if ($sub->phase_out) {
+                    $ending[$sub->id] = true;
+                }
             }
         }
         $stockIds = [...$plainIds, ...array_keys($subOf)];
@@ -65,7 +72,7 @@ final class ListArticlesController
         $data = [];
         foreach ($page->items() as $article) {
             $members = $article->is_group ? array_keys(array_filter($subOf, static fn (string $group): bool => $group === $article->id)) : [$article->id];
-            $stockRow = $members === [] || (! $article->is_group && ! $article->stock_managed) ? null : self::stockOf($members, $levels, $reserved, $values, $orderCounts);
+            $stockRow = $members === [] || (! $article->is_group && ! $article->stock_managed) ? null : self::stockOf($members, $ending, $levels, $reserved, $values, $orderCounts);
             $data[] = [
                 ...ArticleData::summary($article),
                 'promo' => $promoStatus[$article->id] ?? null,
@@ -103,13 +110,14 @@ final class ListArticlesController
      * location, value in cents and the number of work orders that reserve (a missing level = nothing in stock).
      *
      * @param  list<string>  $members
+     * @param  array<string, true>  $ending  what is phased out: it has no minimum any more
      * @param  Collection<string, StockLevel>  $levels
      * @param  array<string, int>  $reserved
      * @param  array<string, array{value_cents: int, unknown: int}>  $values
      * @param  array<string, list<string>>  $orderIds
      * @return array{on_hand: string, reserved: string, available: string, min_qty: string, location: string, below_minimum: bool, value_cents: int, orders: int}
      */
-    private static function stockOf(array $members, Collection $levels, array $reserved, array $values, array $orderIds): array
+    private static function stockOf(array $members, array $ending, Collection $levels, array $reserved, array $values, array $orderIds): array
     {
         $onHand = 0;
         $minimum = 0;
@@ -120,7 +128,7 @@ final class ListArticlesController
         foreach ($members as $id) {
             $level = $levels->get($id);
             $onHand += $level === null ? 0 : Quantity::parse($level->on_hand);
-            $minimum += $level === null ? 0 : Quantity::parse($level->min_qty);
+            $minimum += $level === null || isset($ending[$id]) ? 0 : Quantity::parse($level->min_qty);
             $location = $location !== '' ? $location : ($level->location ?? '');
             $held += $reserved[$id] ?? 0;
             $value += $values[$id]['value_cents'] ?? 0;

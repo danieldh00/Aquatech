@@ -25,6 +25,7 @@ use App\Domains\Quotes\Instalments\InstalmentRound;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Domains\Stock\PhaseOut;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
@@ -194,6 +195,11 @@ Schedule::call(fn () => app(ArticleCostChanges::class)->applyDue())
 // proposals per preferred supplier follow the purchase proposal. Never placed without approval.
 Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch') ? app(AutoProposals::class)->refresh(null) : null)
     ->hourly()->name('inkoop-bestelvoorstellen')->withoutOverlapping(60);
+
+// Articles that are phased out (Melding: TAK-0589) go to the archive or come back right after a booking or an order; this run
+// catches what that missed, such as an order that was cancelled in another way.
+Schedule::call(fn () => app(PhaseOut::class)->settle())
+    ->everyFifteenMinutes()->name('artikelen-uitlopend')->withoutOverlapping(10);
 
 // Push notifications (Melding: TAK-0146): new items of "Aandacht nodig" (purchasing) go to the phones every 5 minutes.
 Schedule::call(fn () => app(AttentionPush::class)->run())

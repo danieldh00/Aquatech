@@ -3,6 +3,8 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Stock\PhaseOutLimit;
+use App\Domains\Stock\Quantity;
 use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Tenancy\Tenancy;
@@ -16,7 +18,8 @@ use Illuminate\Support\Str;
  * domain Quotes builds the order (QuoteOrderConverter): lines, amounts and totals come from the quote and are never
  * priced again, so the customer pays what was accepted. The order is on account when the customer may (OnAccount) and
  * otherwise prepaid (Melding: TAK-0371), and is delivered with own transport;
- * the stock that is free is reserved, the rest waits (never a refusal for stock). A quote can be converted in parts
+ * the stock that is free is reserved, the rest waits. Only more of a phased-out
+ * article than there is, is refused (Melding: TAK-0589). A quote can be converted in parts
  * (TAK-0144): every order line remembers its quote line and the quantity of it, so the rest stays open on the quote.
  * A quote line with a fractional quantity (2,5 m) cannot be an order line with an article (orders count whole units):
  * its stock is booked off when the order is made and comes back when the order is cancelled (Melding: TAK-0331).
@@ -36,6 +39,7 @@ final class QuoteOrderPlacer
         private readonly OrderReservations $reservations,
         private readonly OrderPayments $payments,
         private readonly ArticleDirectory $articles,
+        private readonly PhaseOutLimit $phaseOut,
     ) {}
 
     /** The first order made from this quote, if any (cancelled ones included). */
@@ -107,6 +111,8 @@ final class QuoteOrderPlacer
      *
      * @param  QuoteOrderSpec  $spec
      * @return array{order: WebOrder, shortages: list<array{article_id: string, wanted: int, reserved: int}>}
+     *
+     * @throws OrderRefused
      */
     public function create(array $spec): array
     {
@@ -180,6 +186,12 @@ final class QuoteOrderPlacer
             }
         }
         WebOrderLine::query()->insert($rows);
+        $this->stock->lock();
+        $wanted = PhaseOutLimit::perArticle($stockLines);
+        foreach ($fractions as $fraction) {
+            $wanted[$fraction['article_id']] = ($wanted[$fraction['article_id']] ?? 0) + $fraction['hundredths'] * intdiv(Quantity::SCALE, 100);
+        }
+        $this->phaseOut->guard($wanted);
         $shortages = $this->stock->reserveAvailable($order, $stockLines);
         $this->stock->issueFractions($order, $fractions);
         if (! $onAccount) {

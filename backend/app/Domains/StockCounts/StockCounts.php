@@ -467,7 +467,7 @@ final class StockCounts
                     if ($difference !== null && $difference !== 0) {
                         $article = $articles[$line['article_id']] ?? throw new CountConflict(CountText::get('changed'), 'item_missing');
                         // An archived article still gets its difference booked: the count is the truth.
-                        $movementId = $this->ledger->bookFor([...$article, 'archived' => false], $difference, StockMovement::COUNT, 'telling:'.$current->number, $note, $actor,
+                        $movementId = $this->ledger->bookFor([...$article, 'bookable' => true], $difference, StockMovement::COUNT, 'telling:'.$current->number, $note, $actor,
                             $difference > 0 && $line['unit_cost_cents'] !== null ? $line['unit_cost_cents'] : false);
                         $booked++;
                         $bookedCents += $line['unit_cost_cents'] === null ? 0 : Quantity::valueCents($difference, $line['unit_cost_cents']);

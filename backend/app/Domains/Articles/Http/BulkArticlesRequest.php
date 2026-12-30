@@ -43,6 +43,7 @@ final class BulkArticlesRequest extends FormRequest
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'supplier_delivers' => ['nullable', 'boolean'],
+            'phase_out' => ['nullable', 'boolean'],
             'brand' => ['nullable', 'string', 'max:60'],
             'brand_clear' => ['nullable', 'boolean'],
             'promo' => ['nullable', 'array:percent,from,until'],
@@ -172,6 +173,9 @@ final class BulkArticlesRequest extends FormRequest
         }
         if ($this->has('supplier_delivers') && $this->input('supplier_delivers') !== null) {
             $changes['supplier_delivers'] = $this->boolean('supplier_delivers');
+        }
+        if ($this->has('phase_out') && $this->input('phase_out') !== null) {
+            $changes['phase_out'] = $this->boolean('phase_out');
         }
 
         if ($this->boolean('shipping_class_auto')) {

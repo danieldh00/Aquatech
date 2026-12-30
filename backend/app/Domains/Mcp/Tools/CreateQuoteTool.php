@@ -11,6 +11,7 @@ use App\Domains\Quotes\QuoteDrafts;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\Modules;
+use App\Domains\Stock\PhaseOutLimit;
 
 /**
  * maak_concept_offerte: a quote as CONCEPT (ADR 0070). Prices, VAT and units of articles come from AquaTech, never from
@@ -30,6 +31,7 @@ final class CreateQuoteTool implements McpTool
         private readonly QuoteSettings $settings,
         private readonly QuoteDrafts $drafts,
         private readonly Modules $modules,
+        private readonly PhaseOutLimit $phaseOut,
     ) {}
 
     public function name(): string
@@ -152,6 +154,10 @@ final class CreateQuoteTool implements McpTool
                 $problems[] = ['regel' => $number, 'omschrijving' => $line['description'], 'notitie' => $line['note']];
             }
             $lines[] = $line;
+        }
+        // Of a phased-out article nobody can quote more than there is (Melding: TAK-0589).
+        foreach ($this->phaseOut->shortOnLines(array_map(static fn (array $line): array => ['article_id' => null, 'code' => $line['code'], 'quantity_hundredths' => $line['quantity_hundredths']], $lines)) as $short) {
+            $questions[] = ['onderwerp' => $short['code'], 'vraag' => PhaseOutLimit::message($short)];
         }
 
         if ($questions !== [] && ($arguments['ookMetOpenPunten'] ?? false) !== true) {

@@ -66,6 +66,7 @@ final class ArticleFields
             'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
             'stock_managed' => ['nullable', 'boolean'],
             'supplier_delivers' => ['nullable', 'boolean'],
+            'phase_out' => ['nullable', 'boolean'],
             'no_customer_discount' => ['nullable', 'boolean'],
             'install_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationTimes::MAX],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
@@ -139,6 +140,19 @@ final class ArticleFields
             }
         } elseif (self::mayPrice($request) && ! $isGroup && ! $request->exists('components') && $request->string('price_mode')->toString() === Article::PRICE_PARTS) {
             $validator->errors()->add('price_mode', ArticleText::get('composition_needed'));
+        }
+
+        // Without a stock figure nobody knows when it is gone, and a composed product has none of its own (ADR 0187).
+        $phaseOut = ! $isGroup && ($request->exists('phase_out') ? $request->boolean('phase_out') : $articleId !== null && Article::query()->whereKey($articleId)->where('phase_out', true)->exists());
+        if ($phaseOut) {
+            $problem = match (true) {
+                $request->has('stock_managed') && ! $request->boolean('stock_managed') => 'phase_out_needs_stock',
+                $composed || ($articleId !== null && ! $request->exists('components') && app(Compositions::class)->partsOf([$articleId]) !== []) => 'phase_out_composed',
+                default => null,
+            };
+            if ($problem !== null) {
+                $validator->errors()->add('phase_out', ArticleText::get($problem));
+            }
         }
 
         if (self::mayPrice($request) && $request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $composed && ! $request->filled('cost_price_cents')) {
@@ -277,6 +291,10 @@ final class ArticleFields
         // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
         if ($request->exists('supplier_delivers')) {
             $values['supplier_delivers'] = ! $isGroup && $request->boolean('supplier_delivers');
+        }
+        // "Uitlopend" (Melding: TAK-0589): only changed when the caller sends the field; the sub-articles carry it, not their group.
+        if ($request->exists('phase_out')) {
+            $values['phase_out'] = ! $isGroup && $request->boolean('phase_out');
         }
         // Without the right to change prices they keep their value (and a new article starts without): the screen of
         // such a user does not know the cost price, so what it sends must never overwrite it.

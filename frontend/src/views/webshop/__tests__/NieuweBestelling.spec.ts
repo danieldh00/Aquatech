@@ -92,6 +92,20 @@ describe('NieuweBestellingView', () => {
     expect(wrapper.findAll('input').map((input) => input.element.value)).toContain('Werfweg')
   })
 
+  it('blocks more than there is of a phased-out article (Melding: TAK-0589)', async () => {
+    calculateClassShipping.mockResolvedValue(quote)
+    manual.priceEntry.mockImplementation((input: { shipping_excl_cents: number }) => {
+      const answer = priced(input) as { lines: object[] }
+      return Promise.resolve({ ...answer, lines: [{ ...answer.lines[0], qty: 8, available: 5, backorder: 3, phase_out: true }] })
+    })
+    const wrapper = await open()
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(wrapper.text()).toContain('KOP-25 (nog 5): uitlopend en wordt niet meer besteld. Verlaag het aantal.')
+    expect(wrapper.text()).toContain('uitlopend, nog 5 vrij')
+    expect(confirmButton(wrapper).disabled).toBe(true)
+  })
+
   it('confirms only once the shipping cost is in the price on the screen', async () => {
     let answer: (quote: ClassQuote) => void = () => {}
     calculateClassShipping.mockReturnValue(new Promise<ClassQuote>((resolve) => { answer = resolve }))

@@ -214,7 +214,7 @@ final class CountImport
             return [...$group, 'status' => self::ERROR, 'problems' => [StockText::get('import_unknown', ['code' => $group['code']]), ...$group['problems']]];
         }
         $group['name'] = $article['name'];
-        if ($article['archived']) {
+        if (! $article['bookable']) {
             return [...$group, 'status' => self::ERROR, 'problems' => [StockText::get('import_archived'), ...$group['problems']]];
         }
         if ($article['is_group']) {

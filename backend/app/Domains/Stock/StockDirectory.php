@@ -21,10 +21,13 @@ final class StockDirectory
         return $this->levels()->where('on_hand', '>', 0);
     }
 
-    /** Ids of articles whose available stock (on hand − reserved) is below their minimum. */
+    /** Ids of articles whose available stock (on hand − reserved) is below their minimum; what is phased out has no minimum any more. */
     public function belowMinimum(): Builder
     {
-        return $this->levels()->where('min_qty', '>', 0)->whereRaw('on_hand - '.$this->reservedSql().' < min_qty');
+        return $this->levels()->where('min_qty', '>', 0)->whereRaw('on_hand - '.$this->reservedSql().' < min_qty')
+            ->whereNotExists(function (Builder $article): void {
+                $article->selectRaw('1')->from('articles as ending')->whereColumn('ending.id', 'levels.article_id')->where('ending.tenant_id', app(Tenancy::class)->id())->where('ending.phase_out', true);
+            });
     }
 
     /**

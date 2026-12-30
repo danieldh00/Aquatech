@@ -207,7 +207,7 @@ describe('ArtikelenView', () => {
   it('keeps the checkbox filters in one Filters menu with an active count, and one link to Import / export', async () => {
     const { wrapper } = await mountWith()
     const labels = wrapper.findAll('.art-filters .ui-filter-menu label.chk').map((label) => label.text())
-    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd', 'Alleen kenmerken te controleren'])
+    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd', 'Alleen kenmerken te controleren', 'Alleen uitlopend'])
     expect(wrapper.find('.ui-filter-menu__badge').exists()).toBe(false)
     await wrapper.find('.ui-filter-menu input[type="checkbox"]').setValue(true)
     expect(wrapper.find('.ui-filter-menu__badge').text()).toBe('1')
@@ -256,6 +256,15 @@ describe('ArtikelenView', () => {
     await wrapper.find('#a-supplier-delivers').setValue('aan')
     await flushPromises()
     expect(calls).toContain('GET /api/articles?supplier_delivers=aan&page=1&per_page=25')
+  })
+
+  it('filters on phased-out articles and marks them (Melding: TAK-0589)', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/articles?phase_out=1&page=1&per_page=25': [200, page([summary({ code: 'OUD-1', phase_out: true })])] })
+    expect(wrapper.findAll('tbody tr').map((row) => row.text()).join()).not.toContain('Uitlopend')
+    await wrapper.findAll('.art-filters label.chk').find((label) => label.text() === 'Alleen uitlopend')?.find('input').setValue(true)
+    await flushPromises()
+    expect(wrapper.findAll('tbody tr').map((row) => row.text()).join()).toContain('OUD-1')
+    expect(wrapper.findAll('tbody tr').map((row) => row.text()).join()).toContain('Uitlopend')
   })
 
   it('shows a found sub-article under its opened group, never as a loose row (TAK-0081, TAK-0143)', async () => {

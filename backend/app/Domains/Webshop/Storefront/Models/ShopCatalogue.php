@@ -675,6 +675,28 @@ final class ShopCatalogue
     }
 
     /**
+     * The page of the first of these categories that the shop shows (Melding: TAK-0589).
+     *
+     * @param  list<string>  $names  Category names, the nearest one first.
+     * @param  array<string, mixed>  $catalogue  The catalogue (build).
+     * @return string|null The path; null when none of them has a page.
+     */
+    public static function pathOfCategory(array $names, array $catalogue): ?string
+    {
+        foreach ($names as $name) {
+            foreach (['categories' => 'categorie', 'groups' => 'groep'] as $list => $kind) {
+                foreach (ShopKnowledge::listOf($catalogue[$list] ?? null) as $category) {
+                    if (self::normalizeName($category['name'] ?? null) === self::normalizeName($name)) {
+                        return '/'.$kind.'/'.rawurlencode(self::text($category['slug'] ?? null)).'/';
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Puts the products into categories and builds the tree (arrangeCategories): tree categories with their count
      * including subcategories (empty ones left out) and loose categories for what is not in the tree. Sets
      * `categorySlug` on every product and drops the temporary `categoryKey` and `treeSlug`.

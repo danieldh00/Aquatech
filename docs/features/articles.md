@@ -34,3 +34,4 @@ Unsaved changes (TAK-0053): `useUnsavedChanges` (`provideUnsavedGuard` per scree
 - Supplier filter (TAK-0525): the filter also finds the group of a sub-article that has the supplier. "Kies alle artikelen binnen dit filter, subartikelen los" then selects the matching sub-articles themselves.
 - Copying a sub-article (TAK-0525) also leaves out the transport cost and an ignored price proposal.
 The supplier filter alone lists matching sub-articles loose; they appear under their group only together with a search (`grouped` is only sent with a search).
+Phased out ("Uitlopend", TAK-0589): see phase-out-articles.md.

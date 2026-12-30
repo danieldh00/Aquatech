@@ -4,6 +4,8 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Orderpick\ShipmentLine;
+use App\Domains\Stock\PhaseOutLimit;
+use App\Domains\Stock\Quantity;
 use App\Domains\Webshop\OnAccount\OnAccount;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Tenancy\Tenancy;
@@ -46,6 +48,7 @@ final class OrderEditor
         private readonly OnAccount $onAccount,
         private readonly OrderPayments $payments,
         private readonly OrderReservations $reservations,
+        private readonly PhaseOutLimit $phaseOut,
     ) {}
 
     /**
@@ -108,6 +111,7 @@ final class OrderEditor
             $customer = $actor['kind'] === self::CUSTOMER;
             $shopOrder = $order->source === WebOrder::SOURCE_SHOP;
             $linesBefore = array_map(self::changeLine(...), array_values($lines));
+            $openBefore = $this->openPerArticle(array_values($lines), [], $shipped);
             /** @var array<string, true> $touched codes whose quantity changes */
             $touched = [];
             /** @var array<string, true> $raised codes that are ordered more of */
@@ -262,7 +266,7 @@ final class OrderEditor
                 $order->forceFill(['reserved_until' => $order->payment_method === WebOrder::ON_ACCOUNT ? $this->reservations->accountHoldUntil() : null, 'reservation_released_at' => null]);
             }
             $order->save();
-            $this->reserve($order, $shipped);
+            $this->reserve($order, $shipped, $openBefore);
             // With fewer lines the deposit of the quote may cover the order.
             if (! $paid && $order->quote_id !== null && $order->isPrepaidSale()) {
                 $this->payments->settleCovered($order);
@@ -475,13 +479,15 @@ final class OrderEditor
      * Holds the stock of what is still to ship (ordered minus shipped, in the base unit) again, as far as it is free;
      * the rest waits as backorder. An order whose hold was released stays released.
      *
+     * More of a phased-out article than there is, is refused; what the order waited for already may stay (Melding: TAK-0589).
+     *
      * @param  array<string, int>  $shipped
+     * @param  array<string, int>  $openBefore  article id => what the order still needed before the change, in the base unit
+     *
+     * @throws OrderRefused
      */
-    private function reserve(WebOrder $order, array $shipped): void
+    private function reserve(WebOrder $order, array $shipped, array $openBefore): void
     {
-        if ($order->reservation_released_at !== null) {
-            return;
-        }
         $wanted = [];
         foreach (WebOrderLine::query()->select(['id', 'article_id', 'qty', 'stock_per'])->where('web_order_id', $order->id)->whereNotNull('article_id')->get() as $line) {
             $open = $line->qty - ($shipped[$line->id] ?? 0);
@@ -490,8 +496,15 @@ final class OrderEditor
             }
         }
         // Free what the order holds first: the free stock counts that hold as taken.
-        $this->stock->release($order);
-        $this->stock->reserveAvailable($order, $wanted);
+        $this->stock->lock();
+        $released = $order->reservation_released_at !== null;
+        if (! $released) {
+            $this->stock->release($order);
+        }
+        $this->phaseOut->guard(PhaseOutLimit::perArticle($wanted), array_map(static fn (int $qty): int => $qty * Quantity::SCALE, $openBefore));
+        if (! $released) {
+            $this->stock->reserveAvailable($order, $wanted);
+        }
     }
 
     /**

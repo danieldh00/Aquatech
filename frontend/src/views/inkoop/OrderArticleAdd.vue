@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 
 import { fetchArticles, type ArticleSummary } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import { askConfirm } from '@/components/ui/ask-confirm'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -49,11 +50,13 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
 
-function pick(article: ArticleSummary): void {
+async function pick(article: ArticleSummary): Promise<void> {
   if (props.taken(article)) {
     emit('error', `${article.code} staat al op de order.`)
     return
   }
+  // The app never orders it again by itself; a buyer still can (Melding: TAK-0589).
+  if (article.phase_out === true && !(await askConfirm({ title: 'Uitlopend artikel', text: `${article.code} is uitlopend en wordt niet meer bijbesteld. Toch op deze order zetten?`, confirm: 'Toch toevoegen' }))) return
   emit('add', article)
   articleSearch.value = ''
   articleResults.value = []
