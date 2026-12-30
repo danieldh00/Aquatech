@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.121.3',
+      date: '2026-12-30',
+      title: 'Duidelijke melding als inrichten met Microsoft niet lukt',
+      items: [
+        { text: 'Lukt "Automatisch inrichten met Microsoft" niet, dan zie je nu de reden in plaats van alleen "Er ging iets mis". Dat geldt voor mail en voor inloggen.', for: ['beheer'] },
+        { text: 'Op een testomgeving staat bij Microsoft 365 welke mail echt weggaat: alleen mail die je zelf met een knop verstuurt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.121.2',
       date: '2026-12-30',
       title: 'Kopie van de back-ups op de Proxmox',

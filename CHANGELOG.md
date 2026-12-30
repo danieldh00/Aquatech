@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.121.3
+
+- Een mislukte stap van het automatisch inrichten geeft 422 met de reden in plaats van 502, waarvan het scherm de tekst niet toonde (Melding: TAK-0580).
+- Nieuwe stand `EGRESS=test` voor een server met een kopie van productie: koppelingen werken met testaccounts, mail met een knop gaat echt weg en automatische mail blijft in het log. Te kiezen met servertaak 0027 (ADR 0185).
+
 ## 1.121.2
 
 - Servertaak 0026 haalt op de VM van de hersteltest elk uur nieuwe back-ups op via de pull-API, controleert ze met de hoofdsleutel en bewaart ze: dumps 30 dagen, volledige back-ups met WAL 14 dagen (ADR 0184, Melding: TAK-0577).
