@@ -153,7 +153,11 @@ final class PhaseOutShopTest extends TestCase
 
         $displays = app(ArticleDirectory::class)->stockDisplays([$own->id, $sub->id]);
         $this->assertSame(['niet_leverbaar', 'niet_leverbaar'], [$displays[$own->id]['display'], $displays[$sub->id]['display']]);
-        $this->assertFalse(data_get($this->model('/product/sproeier-spr-1/'), 'ownStock.available'));
+        $model = $this->model('/product/sproeier-spr-1/');
+        $this->assertSame([false, null], [data_get($model, 'ownStock.available'), $model['stockAlert']]);
+        // Without "Uitlopend" it may come back, so the alert stays.
+        $own->forceFill(['phase_out' => false])->save();
+        $this->assertNotNull($this->model('/product/sproeier-spr-1/')['stockAlert']);
     }
 
     public function test_nobody_gets_a_mail_about_stock_that_never_returns(): void
