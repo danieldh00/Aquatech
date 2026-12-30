@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.123.0',
+      date: '2026-12-30',
+      title: 'Uitlopende artikelen',
+      items: [
+        { text: 'Nieuw vinkje "Uitlopend" op een artikel of subartikel, ook via "Bulk bewerken". Zo\'n artikel wordt niet meer bijbesteld en is te koop zolang de voorraad strekt. Is alles verkocht en geleverd, dan gaat het vanzelf naar het archief. Komt er weer voorraad, dan komt het artikel terug.', for: ['artikelen.inzien'] },
+        { text: 'Van een uitlopend artikel kun je niet meer bestellen of offreren dan er vrij op voorraad is.', for: ['verkooporders.inzien'] },
+        { text: 'In de webshop staat "Uitlopend" achter de voorraad van zo\'n artikel.' },
+      ],
+    },
+    {
       version: '1.122.0',
       date: '2026-12-30',
       title: 'Meting van het trage beheer in de WordPress-shop',
