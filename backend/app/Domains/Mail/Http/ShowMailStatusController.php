@@ -5,6 +5,7 @@ namespace App\Domains\Mail\Http;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Mail\MailerSwitch;
 use App\Domains\Settings\Settings;
+use App\Support\TestStand;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -21,7 +22,7 @@ final class ShowMailStatusController
             'source' => $account->source(),
             // The day the client secret ends (yyyy-mm-dd), null when unknown (Melding: TAK-0527).
             'secret_until' => $account->secretUntil()?->toDateString(),
-            // Where mail really goes: `graph`, `log` (nothing is sent) or `other` (another mailer, such as smtp).
+            // Where mail really goes: `graph`, `test` (only what a person sends), `log` (nothing is sent) or `other` (another mailer, such as smtp).
             'delivery' => $this->delivery($account),
             // The automatic take-over from the old app at the first start, if it ran: when, and what it found.
             'import' => $import === [] ? null : [
@@ -32,12 +33,16 @@ final class ShowMailStatusController
         ]);
     }
 
-    /** `graph` when a send goes through Microsoft Graph, `log` when it is only written to the server log, else `other`. */
+    /** `graph` when a send goes through Microsoft Graph, `test` when only mail sent with a button goes (TestStand), `log` when nothing goes, else `other`. */
     private function delivery(MailAccount $account): string
     {
         $mailer = config()->string('mail.default');
         if ($mailer === 'log') {
-            return MailerSwitch::usesGraph($account) ? 'graph' : 'log';
+            if (MailerSwitch::usesGraph($account)) {
+                return 'graph';
+            }
+
+            return TestStand::on() && $account->hasOwnSettings() ? 'test' : 'log';
         }
 
         return match ($mailer) {

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Mail;
 
+use App\Support\TestStand;
 use Illuminate\Mail\Transport\LogTransport;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\SentMessage;
@@ -11,7 +12,7 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
  * The transport of the `log` mailer. Server environment says `log` (the default of ops/stack.env.example), but when
  * the organisation has filled in Microsoft Graph in the settings (ADR 0047) the mail must really go out: the choice is
  * made on every send, so a change of the settings applies without restarting the queue worker. The test stack
- * switches this off (MAIL_SETTINGS_WIN=0) and always logs.
+ * switches this off (MAIL_SETTINGS_WIN=false) and logs; as a test stand it still sends what TestStand lets through.
  */
 final class MailerSwitch extends AbstractTransport
 {
@@ -39,7 +40,8 @@ final class MailerSwitch extends AbstractTransport
 
     protected function doSend(SentMessage $message): void
     {
-        $transport = self::usesGraph($this->account) ? new GraphTransport($this->tokens, $this->account) : $this->log;
+        $real = self::usesGraph($this->account) || (TestStand::maySend($message->getEnvelope()) && $this->account->hasOwnSettings());
+        $transport = $real ? new GraphTransport($this->tokens, $this->account) : $this->log;
         $transport->send($message->getOriginalMessage(), $message->getEnvelope());
     }
 }

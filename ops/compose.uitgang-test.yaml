@@ -1,0 +1,18 @@
+# Test stand (EGRESS=test in <stack>/.env, ADR 0185): a develop stack with a copy of production where everything can be tested.
+# Use together with compose.yaml. The way out leads to the services with a test environment only (docker/web/egress.test.conf).
+# TESTSTAND makes the app send only mail that a person sends with a button (backend/app/Support/TestStand.php).
+# MAIL_SETTINGS_WIN stays false: an image that does not know TESTSTAND keeps all mail in the log instead of sending it all.
+services:
+  uitgang:
+    volumes:
+      - ./docker/web/egress.test.conf:/etc/nginx/egress.conf:ro
+  app:
+    environment: &teststand
+      MAIL_MAILER: log
+      MAIL_SETTINGS_WIN: 'false'
+      TESTSTAND: 'aan'
+      TESTSTAND_MAIL_TO: ${TESTSTAND_MAIL_TO:-}
+  queue:
+    environment: *teststand
+  scheduler:
+    environment: *teststand
