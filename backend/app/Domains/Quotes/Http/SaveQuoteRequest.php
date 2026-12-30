@@ -5,6 +5,7 @@ namespace App\Domains\Quotes\Http;
 use App\Domains\Adres\AddressText;
 use App\Domains\Adres\AddressVerifier;
 use App\Domains\Adres\VerifiedAddress;
+use App\Domains\Invoices\Http\InvoiceRequest;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\VatChecker;
 use App\Domains\Klanten\VatCheckResult;
@@ -12,8 +13,10 @@ use App\Domains\Klanten\VatNumber;
 use App\Domains\Planner\PlanStore;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteText;
+use App\Domains\Stock\PhaseOutLimit;
 use App\Models\User;
 use Closure;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -55,6 +58,50 @@ final class SaveQuoteRequest extends QuoteRequest
         $rules['draft_version'] = ['nullable', 'string', 'max:64'];
 
         return $rules;
+    }
+
+    /**
+     * Of an article that is phased out nobody can quote more than there is (Melding: TAK-0589).
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+                $short = array_first(app(PhaseOutLimit::class)->shortOnLines($this->articleLines()));
+                if ($short !== null) {
+                    $validator->errors()->add('lines', PhaseOutLimit::message($short));
+                }
+            },
+        ];
+    }
+
+    /**
+     * Every article on the quote with its quantity: the lines that count and the parts behind a post.
+     *
+     * @return list<array{article_id: string|null, code: string|null, quantity_hundredths: int}>
+     */
+    private function articleLines(): array
+    {
+        $rows = [];
+        foreach ($this->array('lines') as $line) {
+            if (! is_array($line) || (($line['optional'] ?? false) && ! ($line['selected'] ?? false))) {
+                continue;
+            }
+            $post = is_array($line['post'] ?? null) ? $line['post'] : [];
+            foreach ([$line, ...self::parts($post['parts'] ?? null)] as $row) {
+                $rows[] = [
+                    'article_id' => self::text($row['article_id'] ?? null), 'code' => self::text($row['code'] ?? null),
+                    'quantity_hundredths' => InvoiceRequest::hundredths((string) self::text($row['quantity'] ?? '0')),
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     public function version(): ?string

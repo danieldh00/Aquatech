@@ -186,6 +186,24 @@ describe('ArticleBulkEdit', () => {
     expect(wrapper.emitted('done')?.[0]?.[0]).toContain('velden: 1 aangepast')
   })
 
+  it('says before saving which phased-out articles go to the archive at once (Melding: TAK-0589)', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(init?.body as string) as Record<string, unknown>)
+      const answer = { ...setPreview, rows: [{ ...setPreview.rows[0], fields: [{ field: 'phase_out', before: false, after: true }] }], phase_out: { no_stock: 1, purchase_orders: ['IO-0001'], used_in: ['SET-1'] } }
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }))
+    })
+    document.cookie = 'XSRF-TOKEN=test'
+    const wrapper = mountDialog()
+    await selectOf(wrapper, 'Uitlopend').setValue('yes')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[0]).toMatchObject({ action: 'set', preview: true, phase_out: true })
+    expect(wrapper.text()).toContain('1 artikel heeft geen voorraad en gaat meteen naar het archief')
+    expect(wrapper.text()).toContain('Onderdeel van: SET-1.')
+    expect(wrapper.text()).toContain('Nog in bestelling: IO-0001.')
+  })
+
   it('sets the shipping class, or lets it follow the group or category again', async () => {
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {

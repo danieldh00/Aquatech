@@ -3,6 +3,9 @@
 return [
     'not_found' => 'Artikel niet gevonden.',
     'archived' => 'Dit artikel is gearchiveerd.',
+    'phase_out_on_order' => 'een inkooporder',
+    'phase_out_short' => 'Van :article zijn er nog :available. Het artikel is uitlopend en wordt niet meer besteld, dus meer kan niet.',
+    'phase_out_gone' => 'Van :article is er niets meer vrij. Het artikel is uitlopend en wordt niet meer besteld.',
     'group' => 'Een artikelgroep heeft zelf geen voorraad: boek op een subartikel.',
     'receipt_positive' => 'Een ontvangst is een aantal groter dan 0.',
     'correction_nonzero' => 'Een correctie is een aantal erbij (+) of eraf (−).',

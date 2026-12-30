@@ -6,9 +6,13 @@ import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
 import { handDocumentToNewOrder } from '@/api/purchasing'
 import { articleId, lineId, orderDetail, orderId, supplierId } from '@/__tests__/purchasing-fixtures'
+import { askConfirm as askConfirmDialog } from '@/components/ui/ask-confirm'
 import { refreshSession, resetSessionForTests } from '@/session'
 
 import InkooporderView from '../InkooporderView.vue'
+
+vi.mock('@/components/ui/ask-confirm', () => ({ askConfirm: vi.fn(() => Promise.resolve(true)) }))
+const askConfirm = vi.mocked(askConfirmDialog)
 
 const show = `GET /api/purchasing/orders/${orderId}`
 const receive = `POST /api/purchasing/orders/${orderId}/receive`
@@ -136,6 +140,26 @@ describe('InkooporderView', () => {
       [show]: [200, orderDetail({ status: 'concept' }, { pack: { name: 'zak', qty: 10, count: null } })],
     })
     expect(wrapper.text()).toContain('Verpakking: zak van 10 st')
+  })
+
+  it('asks before a phased-out article goes on the order (Melding: TAK-0589)', async () => {
+    const article = {
+      id: articleId, code: 'OUD-1', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,
+      sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false, phase_out: true,
+    }
+    const { wrapper } = await mountAt('nieuw', { 'GET /api/articles?q=oud&page=1&per_page=20': [200, { data: [article], total: 1, page: 1, per_page: 20 }] }, { direct: '1' })
+    await wrapper.get('select').setValue(supplierId)
+    await wrapper.get('input[type="search"]').setValue('oud')
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+    askConfirm.mockResolvedValueOnce(false)
+    await button(wrapper, 'Toevoegen').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('input[aria-label="Aantal OUD-1"]').exists()).toBe(false)
+    askConfirm.mockResolvedValueOnce(true)
+    await button(wrapper, 'Toevoegen').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('input[aria-label="Aantal OUD-1"]').exists()).toBe(true)
   })
 
   it('creates a receipt without an order from a searched article', async () => {

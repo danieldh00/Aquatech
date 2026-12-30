@@ -16,7 +16,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ArticleResponse
 {
-    public function __construct(private readonly PriceFactors $prices, private readonly SupplierDirectory $suppliers, private readonly Compositions $compositions) {}
+    public function __construct(private readonly PriceFactors $prices, private readonly SupplierDirectory $suppliers, private readonly Compositions $compositions, private readonly PhaseOutFacts $phaseOut) {}
 
     public function make(Article $article, int $status = 200): JsonResponse
     {
@@ -26,7 +26,7 @@ final class ArticleResponse
             'supplierLinks:id,article_id,supplier_id,supplier_sku,cost_price_cents,order_qty,lead_days,lead_days_min,preferred,supplier_product_name,supplier_note,created_at',
             'supplierLinks.packs:id,article_supplier_id,name,qty,supplier_sku,cost_price_cents,sort',
             'packagings:id,article_id,code,name,parent_id,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active,location,sort',
-            'subItems:id,group_id,code,name,sub_values,sub_sort,sale_price_cents,archived_at',
+            'subItems:id,group_id,code,name,sub_values,sub_sort,sale_price_cents,archived_at,phase_out',
             'articleGroup:id,code,name',
         ]);
         $supplierIds = [];
@@ -39,6 +39,8 @@ final class ArticleResponse
 
         return new JsonResponse([
             ...ArticleData::detail($article, $this->prices->forArticle($article), $names, $this->onHand($article), $this->lastFreight($article)),
+            // What the user must know before ticking "Uitlopend" (Melding: TAK-0589).
+            'phase_out_facts' => $article->is_group ? null : $this->phaseOut->of($article->id),
             // Only here, behind the right for articles: the webshop and customer documents never show the parts (Melding: TAK-0373).
             'composition' => $parts === [] ? null : $this->compositions->overview($parts, $article->composition_fixed_cents),
         ], $status);

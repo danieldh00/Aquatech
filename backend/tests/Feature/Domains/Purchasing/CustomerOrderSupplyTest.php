@@ -87,6 +87,18 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->putJson("/api/articles/{$id}", $this->articleInput(['name' => 'Netto']))->assertOk()->assertJsonPath('no_customer_discount', true);
     }
 
+    public function test_a_phased_out_article_is_not_delivered_by_the_supplier(): void
+    {
+        // Melding: TAK-0589.
+        $this->stockUser();
+        $article = $this->article('A-1');
+        $this->link($article, [[$this->supplier('Bosta'), 250]]);
+        $this->supplierDelivers($article);
+        DB::table('articles')->where('id', $article)->update(['phase_out' => true]);
+        app(PrepareSupplierOrders::class)->handle(new WebOrderPlaced($this->webOrder([[$article, 2]])));
+        $this->assertSame(0, PurchaseOrder::query()->count());
+    }
+
     public function test_linking_a_supplier_never_ticks_the_flag(): void
     {
         $this->stockUser();

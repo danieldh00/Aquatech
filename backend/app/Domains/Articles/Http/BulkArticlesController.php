@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Stock\PhaseOut;
 use App\Domains\Webshop\BulkShopTerms;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -25,21 +26,25 @@ final class BulkArticlesController
     /** How many articles the check step lists; the counts are for all of them. */
     private const int PREVIEW_ROWS = 25;
 
-    public function __invoke(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions): JsonResponse
+    public function __invoke(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions, PhaseOut $phaseOut, PhaseOutFacts $facts): JsonResponse
     {
-        return DB::transaction(function () use ($request, $audit, $shopTerms, $compositions): JsonResponse {
+        return DB::transaction(function () use ($request, $audit, $shopTerms, $compositions, $phaseOut, $facts): JsonResponse {
             // A composition that is saved meanwhile is seen by the check (Melding: TAK-0455). Before any row lock, the order of
             // saving an article.
-            if ($request->action() !== BulkArticlesRequest::SET && ! $request->isPreview()) {
+            if (($request->action() !== BulkArticlesRequest::SET || $request->has('phase_out')) && ! $request->isPreview()) {
                 $compositions->lock();
             }
 
-            return $this->change($request, $audit, $shopTerms, $compositions);
+            if (! $request->isPreview()) {
+                $phaseOut->later();
+            }
+
+            return $this->change($request, $audit, $shopTerms, $compositions, $facts);
         });
     }
 
     /** Judges every selected article and stores or only shows the change. */
-    private function change(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions): JsonResponse
+    private function change(BulkArticlesRequest $request, AuditLog $audit, BulkShopTerms $shopTerms, Compositions $compositions, PhaseOutFacts $facts): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -47,7 +52,7 @@ final class BulkArticlesController
         $ids = $request->ids();
 
         $found = [];
-        foreach (Article::query()->select(['id', 'code', 'name', 'is_group', 'group_id', 'archived_at'])->whereIn('id', $ids)->get() as $article) {
+        foreach (Article::query()->select(['id', 'code', 'name', 'is_group', 'group_id', 'archived_at', 'stock_managed', 'phase_out'])->whereIn('id', $ids)->get() as $article) {
             $found[$article->id] = $article;
         }
         $selected = array_flip($ids);
@@ -79,6 +84,7 @@ final class BulkArticlesController
         $change = [];
         $changes = $request->changes();
         $terms = $request->termsChanges();
+        $composed = ($changes['phase_out'] ?? false) === true ? $compositions->partsOf($ids) : [];
         $restoreProblems = $action === BulkArticlesRequest::RESTORE ? $this->restoreProblems($found, $archivedGroups, $compositions) : [];
         foreach ($ids as $id) {
             $article = $found[$id] ?? null;
@@ -92,6 +98,10 @@ final class BulkArticlesController
                 $action === BulkArticlesRequest::SET && $article->is_group && array_key_exists('stock_managed', $changes) => ArticleText::get('bulk_group_no_stock'),
                 // As the article form: a group never carries "Laten leveren door leverancier", its sub-articles do (TAK-0145).
                 $action === BulkArticlesRequest::SET && $article->is_group && ($changes['supplier_delivers'] ?? false) === true => ArticleText::get('bulk_group_no_supplier_delivers'),
+                // The same rules as the article form (Melding: TAK-0589).
+                $action === BulkArticlesRequest::SET && $article->is_group && ($changes['phase_out'] ?? false) === true => ArticleText::get('bulk_group_no_phase_out'),
+                isset($composed[$id]) => ArticleText::get('phase_out_composed'),
+                $action === BulkArticlesRequest::SET && ($changes['phase_out'] ?? $article->phase_out) === true && ($changes['stock_managed'] ?? $article->stock_managed) !== true => ArticleText::get('phase_out_needs_stock'),
                 default => null,
             };
             if ($reason !== null) {
@@ -107,6 +117,7 @@ final class BulkArticlesController
                 'action' => $action,
                 'changing' => count($change),
                 'blocked' => $blocked,
+                'phase_out' => ($changes['phase_out'] ?? false) === true ? $facts->ofAll($change) : null,
                 'rows' => $action === BulkArticlesRequest::SET ? $this->previewRows(array_slice($change, 0, self::PREVIEW_ROWS), $changes, $terms, $shopTerms) : [],
             ]);
         }
@@ -145,14 +156,14 @@ final class BulkArticlesController
         }
         $archive = $action === BulkArticlesRequest::ARCHIVE;
         $now = now();
-        Article::query()->whereIn('id', $change)->update(['archived_at' => $archive ? $now : null]);
+        Article::query()->whereIn('id', $change)->update($archive ? ['archived_at' => $now] : PhaseOut::byHand());
         $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
         if ($groups !== [] && ! $archive) {
             // Sub-articles that were archived together with their group come back with it.
             foreach ($groups as $groupId) {
                 $archivedAt = $found[$groupId]->archived_at;
                 if ($archivedAt !== null) {
-                    Article::query()->where('group_id', $groupId)->where('archived_at', $archivedAt)->update(['archived_at' => null]);
+                    Article::query()->where('group_id', $groupId)->where('archived_at', $archivedAt)->update(PhaseOut::byHand());
                 }
             }
         }

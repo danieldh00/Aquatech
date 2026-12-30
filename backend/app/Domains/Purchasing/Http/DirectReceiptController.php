@@ -43,7 +43,7 @@ final class DirectReceiptController
     {
         $code = mb_strtoupper(mb_substr(trim((string) preg_replace('/[\x00-\x1f\x7f]/', '', $request->string('code')->toString())), 0, 80));
         $article = $code === '' ? null : Article::query()->select(['id', 'code', 'name', 'unit'])
-            ->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at')
+            ->where('is_group', false)->where('stock_managed', true)->bookable()
             ->where(fn ($match) => $match->whereIn('ean', Ean::forms($code))->orWhereRaw('upper(code) = ?', [$code]))
             ->orderBy('code')->first();
         if ($article === null) {
@@ -107,7 +107,7 @@ final class DirectReceiptController
         }
         $lines = [];
         $ids = array_values(array_unique(array_column($given, 'article_id')));
-        $valid = Article::query()->whereIn('id', $ids)->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at')->count();
+        $valid = Article::query()->whereIn('id', $ids)->where('is_group', false)->where('stock_managed', true)->bookable()->count();
         if ($valid !== count($ids)) {
             throw ValidationException::withMessages(['lines' => 'Een artikel bestaat niet, is gearchiveerd of houdt geen voorraad bij.']);
         }

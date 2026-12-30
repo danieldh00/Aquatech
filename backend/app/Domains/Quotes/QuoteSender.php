@@ -6,6 +6,8 @@ use App\Domains\Account\ProfileData;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\MailAccount;
+use App\Domains\Quotes\Installation\InstallationInput;
+use App\Domains\Stock\PhaseOutLimit;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 
@@ -13,6 +15,8 @@ use Illuminate\Support\Facades\Mail;
  * Mails a quote to the customer (ADR 0070): the subject and text come from the quote settings with the placeholders
  * filled in ({klant}, {nummer}, {titel}, {link}, {geldig_tot}, {bedrijf}). Sending makes the public link when there is
  * none yet, so the customer can accept online; the PDF is attached.
+ *
+ * @phpstan-import-type Part from InstallationInput
  */
 final class QuoteSender
 {
@@ -26,6 +30,7 @@ final class QuoteSender
         private readonly QuoteLink $link,
         private readonly AuditLog $audit,
         private readonly MailAccount $mail,
+        private readonly PhaseOutLimit $phaseOut,
     ) {}
 
     /**
@@ -55,6 +60,18 @@ final class QuoteSender
     }
 
     /**
+     * The material inside a post of an Installatie quote.
+     *
+     * @return list<Part>
+     */
+    private static function partsOf(QuoteLine $line): array
+    {
+        $post = $line->installation['post'] ?? null;
+
+        return is_array($post) ? InstallationInput::parts($post['parts'] ?? null) : [];
+    }
+
+    /**
      * Makes the link (or keeps it), queues the mail and remembers to whom and when.
      *
      * @throws QuoteRefused
@@ -66,6 +83,16 @@ final class QuoteSender
         }
         if ($quote->lines->isEmpty()) {
             throw QuoteRefused::text('no_lines', status: 422);
+        }
+        // Never offered to the customer when it can no longer be delivered: a quote from a plan or a copy, or stock that was sold since
+        // (Melding: TAK-0589).
+        $short = array_first($this->phaseOut->shortOnLines(array_values($quote->lines->filter(static fn (QuoteLine $line): bool => $line->counts())
+            ->flatMap(static fn (QuoteLine $line): array => [
+                ['article_id' => $line->article_id, 'code' => $line->code, 'quantity_hundredths' => $line->quantity_hundredths],
+                ...array_map(static fn (array $part): array => ['article_id' => $part['article_id'], 'code' => $part['code'], 'quantity_hundredths' => $part['quantity_hundredths']], self::partsOf($line)),
+            ])->all())));
+        if ($short !== null) {
+            throw new QuoteRefused(PhaseOutLimit::message($short), 409, 'phase_out_short');
         }
         if (! $this->mail->credentials()->complete()) {
             // Queued mail would never leave: refuse before the quote is shared or marked sent (TAK-0114).

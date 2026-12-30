@@ -9,3 +9,4 @@ Confirm button (Melding: TAK-0387): "Bestelling bevestigen" waits until the pric
 Confirming twice (Melding: TAK-0529): the form sends an Idempotency-Key and a concept can be confirmed once; the second time answers 409 `draft_gone`. Choosing another customer clears the contact person and the shifted VAT. Leaving with typed work asks first and offers "Opslaan als concept".
 
 Order again (Melding: TAK-0544): "Opnieuw bestellen" on an order opens this form filled in (right `verkooporders.bewerken`, `order-new?van=<id>`, `GET /api/webshop/order-entry/from-order/{order}`): customer, address, delivery method and lines. Articles get today's price for that customer, free lines keep their price. Articles that can no longer be ordered are left out and listed. Without a customer card (guest, archived) the customer still has to be chosen.
+Phased-out articles (Melding: TAK-0589): no more than what is free, for staff neither; the form names the article and blocks confirming.

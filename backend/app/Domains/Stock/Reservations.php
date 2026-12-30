@@ -17,7 +17,7 @@ final class Reservations
 
     public const string WEB_ORDER = 'web_order_id';
 
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly PhaseOut $phaseOut) {}
 
     /**
      * Replaces what an owner reserves.
@@ -35,6 +35,7 @@ final class Reservations
                 }
                 StockReservation::query()->create(['article_id' => $articleId, $ownerColumn => $ownerId, 'quantity' => Quantity::forDatabase($quantity)]);
             }
+            $this->phaseOut->later();
         });
     }
 
@@ -74,6 +75,7 @@ final class Reservations
     public function release(string $ownerColumn, string $ownerId): void
     {
         StockReservation::query()->where($ownerColumn, $ownerId)->delete();
+        $this->phaseOut->later();
     }
 
     /**

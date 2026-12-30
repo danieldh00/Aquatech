@@ -13,9 +13,9 @@ final class OrderRefused extends RuntimeException
     /**
      * @param  array<string, mixed>  $extra
      */
-    public function __construct(public readonly int $status, public readonly string $reason, public readonly array $extra = [])
+    public function __construct(public readonly int $status, public readonly string $reason, public readonly array $extra = [], ?string $message = null)
     {
-        parent::__construct(__('webshop.'.$reason));
+        parent::__construct($message ?? __('webshop.'.$reason));
     }
 
     public function render(): JsonResponse

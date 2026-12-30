@@ -598,7 +598,7 @@ final class InvoiceLifecycle
             return false;
         }
         $articles = $this->articles->byIds($ids);
-        $stocked = array_filter($articles, static fn (array $article): bool => ! $article['archived'] && ! $article['is_group'] && $article['stock_managed']);
+        $stocked = array_filter($articles, static fn (array $article): bool => $article['bookable'] && ! $article['is_group'] && $article['stock_managed']);
         $this->stock->lockArticles(array_keys($stocked));
         $sold = [];
         foreach ($original === null ? [] : $original->lines as $line) {

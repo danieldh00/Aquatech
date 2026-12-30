@@ -26,10 +26,12 @@ final class StockLedger
         private readonly CostLayers $layers,
         private readonly Compositions $compositions,
         private readonly ComponentDemand $demand,
+        private readonly PhaseOut $phaseOut,
     ) {}
 
     /**
-     * Books a change of stock for one article. Refuses an unknown or archived article and an article group.
+     * Books a change of stock for one article. Refuses an unknown or archived article (not one that was archived because it was
+     * sold out) and an article group.
      *
      * @param  int  $delta  change in ten-thousandths (positive = in, negative = out)
      * @param  int|null|false  $unitCostCents  purchase price per unit of an increase; false = not given (current price)
@@ -149,7 +151,7 @@ final class StockLedger
      */
     public function bookFor(array $article, int $delta, string $kind, string $source, string $note, ?User $actor, int|null|false $unitCostCents = false, ?string $workOrderId = null): string
     {
-        if ($article['archived']) {
+        if (! $article['bookable']) {
             throw new StockException(StockText::get('archived'));
         }
         if ($article['is_group']) {
@@ -176,6 +178,7 @@ final class StockLedger
             'created_at' => $at,
         ]);
         $this->layers->record($article['id'], $article['cost_price_cents'], $movement->id, $kind, $delta, $before, $unitCostCents, $at);
+        $this->phaseOut->later();
 
         return $movement->id;
     }
@@ -282,7 +285,7 @@ final class StockLedger
         $found = [];
         foreach ($parts as $part) {
             $article = $articles[$part['article_id']] ?? throw new StockException(StockText::get('not_found'));
-            if ($article['archived']) {
+            if (! $article['bookable']) {
                 throw new StockException(StockText::get('assemble_archived', ['code' => $article['code']]));
             }
             $found[] = [$article, $part['quantity']];

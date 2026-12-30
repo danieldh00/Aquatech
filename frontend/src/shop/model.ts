@@ -48,6 +48,8 @@ export interface CardPackaging {
   price: number
   inStock: boolean
   staffOnly: boolean
+  /** Only for an article that is ending: the stock line of this packaging (Melding: TAK-0589). */
+  stockLabel?: string
   note: { per: string; benefit: string }
 }
 

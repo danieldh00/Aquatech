@@ -317,9 +317,11 @@ watch(() => JSON.stringify(classInput.value), () => {
 })
 // Only what is on the screen can be confirmed: not while the shipping cost or the prices of a change are still coming, and
 // not without shipping cost because it could not be calculated (typing an amount, also 0, settles that).
-const canConfirm = computed(() => entry.value !== null && !pricing.value && !classBusy.value && (classError.value === null || shippingCents.value !== null)
+const canConfirm = computed(() => entry.value !== null && endingShort.value.length === 0 && !pricing.value && !classBusy.value && (classError.value === null || shippingCents.value !== null)
   && pricedInput.value === JSON.stringify(input.value))
-const shortageLines = computed(() => entry.value?.lines.filter((line) => line.backorder > 0) ?? [])
+const shortageLines = computed(() => entry.value?.lines.filter((line) => line.backorder > 0 && line.phase_out !== true) ?? [])
+/** Lines of a phased-out article with more than there is: the server refuses them (Melding: TAK-0589). */
+const endingShort = computed(() => entry.value?.lines.filter((line) => line.backorder > 0 && line.phase_out === true) ?? [])
 
 function addressInput(): { street: string; house_number: string; postcode: string; city: string; country: string } | null {
   if (!showAddress.value) return null
@@ -661,7 +663,7 @@ onBeforeUnmount(() => {
             <span
               v-if="(pricedLine(index)?.backorder ?? 0) > 0"
               class="wo-sub ne-short"
-            >vrij: {{ pricedLine(index)?.available }}, {{ pricedLine(index)?.backorder }} in backorder</span>
+            >{{ pricedLine(index)?.phase_out ? `uitlopend, nog ${String(pricedLine(index)?.available ?? 0)} vrij` : `vrij: ${String(pricedLine(index)?.available)}, ${String(pricedLine(index)?.backorder)} in backorder` }}</span>
             <span
               v-else-if="pricedLine(index)?.available != null"
               class="wo-sub"
@@ -698,6 +700,12 @@ onBeforeUnmount(() => {
         <span>Btw</span><strong>{{ formatCents(entry.totals.vat_cents) }}</strong>
         <span>Totaal incl. btw</span><strong>{{ formatCents(entry.totals.incl_cents) }}</strong>
       </div>
+      <UiAlert
+        v-if="endingShort.length > 0"
+        tone="error"
+      >
+        {{ endingShort.map((line) => `${line.code ?? ''} (nog ${String(line.available ?? 0)})`).join(', ') }}: uitlopend en wordt niet meer besteld. Verlaag het aantal.
+      </UiAlert>
       <UiAlert
         v-if="shortageLines.length > 0"
         tone="warning"

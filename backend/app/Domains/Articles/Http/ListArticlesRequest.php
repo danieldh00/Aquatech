@@ -55,6 +55,7 @@ final class ListArticlesRequest extends FormRequest
             'spec_drafts' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
             'supplier_delivers' => ['nullable', 'string', Rule::in([self::DELIVERS_ON, self::DELIVERS_OFF])],
+            'phase_out' => ['nullable', 'boolean'],
             'pick' => ['nullable', 'string', Rule::in([self::PICK_GROUP, self::PICK_LOOSE, self::PICK_SINGLE])],
             'grouped' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
@@ -106,6 +107,18 @@ final class ListArticlesRequest extends FormRequest
     public function supplierDelivers(): string
     {
         return $this->string('supplier_delivers')->toString();
+    }
+
+    /** Only articles that are phased out (Melding: TAK-0589). */
+    public function phaseOut(): bool
+    {
+        return $this->boolean('phase_out');
+    }
+
+    /** Whether the matching sub-articles are listed themselves, because a group never carries what is filtered on. */
+    public function loose(): bool
+    {
+        return $this->phaseOut() || $this->supplierDelivers() === self::DELIVERS_ON;
     }
 
     /** PICK_GROUP, PICK_LOOSE, PICK_SINGLE or '' (no filter): a picker filters before the page is cut off (TAK-0391). */

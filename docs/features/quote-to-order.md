@@ -15,3 +15,4 @@ Work order of a quote that also has a sales order: labour only, the material sta
 
 An accepted quote of a customer who may not order on account becomes an order that is paid up front (ADR 0173); see manual-sales-order.md.
 Packaging on a quote line (Melding: TAK-0387): a line with a packaging code (`CODE@PACK`) reserves and picks the pieces in it, also when that packaging is no longer active.
+Phased-out articles (Melding: TAK-0589): saving and sending a quote refuse more than is free. When the stock has gone by the time the customer accepts, the acceptance stays and no order is made (`phase_out_short`).

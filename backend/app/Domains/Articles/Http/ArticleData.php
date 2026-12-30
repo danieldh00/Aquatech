@@ -40,6 +40,7 @@ final class ArticleData
             'sale_price_cents' => $article->sale_price_cents,
             'price_mode' => $article->price_mode,
             'archived' => $article->archived_at !== null,
+            'phase_out' => $article->phase_out,
             // Only list queries load the count of AI specifications that wait for a check (spec_draft_count).
             'spec_draft_count' => is_numeric($draftCount = $article->getAttributes()['spec_draft_count'] ?? null) ? (int) $draftCount : 0,
         ];
@@ -77,6 +78,7 @@ final class ArticleData
             'weight_grams' => $article->weight_grams,
             'unit_content' => $article->unit_content,
             'stock_managed' => $article->stock_managed,
+            'phase_out_archived' => $article->phase_out_archived,
             'supplier_delivers' => $article->supplier_delivers,
             'no_customer_discount' => $article->no_customer_discount,
             'install_minutes_hundredths' => $article->install_minutes_hundredths,
@@ -141,6 +143,7 @@ final class ArticleData
                 'sub_values' => (object) $sub->sub_values,
                 'sale_price_cents' => $sub->sale_price_cents,
                 'archived' => $sub->archived_at !== null,
+                'phase_out' => $sub->phase_out,
             ], $subItems),
         ];
     }

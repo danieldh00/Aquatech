@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * The domain Stock reads code, name and unit, finds articles on code, pages through the stock articles and sets a new
  * purchase price through this service (ADR 0030); a changed purchase price makes the sale price follow the factor.
  *
- * @phpstan-type ArticleBrief array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, stock_managed: bool, cost_price_cents: int|null}
+ * @phpstan-type ArticleBrief array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, bookable: bool, phase_out: bool, stock_managed: bool, cost_price_cents: int|null}
  * @phpstan-type OrderableArticle array{id: string, code: string, name: string, unit: string, ean: string|null, group_id: string|null, sub_values: array<string, string>, vat_rate: int, sale_price_cents: int, business_price_cents: int|null, category_id: string|null, weight_grams: int|null, unit_content: string|null, stock_managed: bool, description: string, specifications: list<array{name: string, value: string}>, no_customer_discount: bool, sub_sort: int}
  * @phpstan-type ArticleGroupRow array{id: string, code: string, name: string, unit: string, options: list<array{name: string, values: list<string>}>, category_id: string|null, description: string}
  * @phpstan-type CategoryRow array{id: string, parent_id: string|null, name: string, level: int, sort: int}
@@ -28,6 +28,9 @@ final class ArticleDirectory
         'id', 'code', 'name', 'unit', 'ean', 'group_id', 'sub_values', 'vat_rate', 'sale_price_cents', 'business_price_cents',
         'category_id', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'specifications', 'no_customer_discount', 'sub_sort',
     ];
+
+    /** The stock display of an article that is phased out: always the quantity with "Uitlopend" (Melding: TAK-0589). */
+    public const string PHASE_OUT = 'uitlopend';
 
     /** Whether this organisation has any article yet (the take-over of old orders waits for them). */
     public function any(): bool
@@ -204,6 +207,30 @@ final class ArticleDirectory
     }
 
     /**
+     * Where an article that was phased out and archived for that reason belonged (Melding: TAK-0589).
+     *
+     * @return array{group_id: string|null, categories: list<string>}|null the names from its own category up; null for any other article
+     */
+    public function phasedOut(string $id): ?array
+    {
+        $article = Article::query()->select(['id', 'group_id', 'category_id'])->whereNotNull('archived_at')->where('phase_out_archived', true)->find($id);
+        if ($article === null) {
+            return null;
+        }
+        $names = [];
+        $categoryId = $article->category_id ?? Article::query()->whereKey($article->group_id)->value('category_id');
+        for ($depth = 0; is_string($categoryId) && $depth < 3; $depth++) {
+            $category = Category::query()->select(['id', 'parent_id', 'name'])->find($categoryId);
+            if ($category !== null) {
+                $names[] = $category->name;
+            }
+            $categoryId = $category?->parent_id;
+        }
+
+        return ['group_id' => $article->group_id, 'categories' => $names];
+    }
+
+    /**
      * How the shop shows the stock of the articles (Melding: TAK-0011): the own setting, or for `auto` that of the
      * article group the sub-article belongs to.
      *
@@ -215,12 +242,18 @@ final class ArticleDirectory
         if ($ids === []) {
             return [];
         }
-        $articles = Article::query()->select(['id', 'group_id', 'stock_display', 'stock_display_days'])->whereIn('id', $ids)->get();
+        $articles = Article::query()->select(['id', 'group_id', 'stock_display', 'stock_display_days', 'phase_out'])->whereIn('id', $ids)->get();
         $groupIds = $articles->pluck('group_id')->filter(fn ($groupId): bool => is_string($groupId))->unique()->values()->all();
         /** @var array<string, Article> $groups */
         $groups = $groupIds === [] ? [] : Article::query()->select(['id', 'stock_display', 'stock_display_days'])->whereIn('id', $groupIds)->get()->keyBy('id')->all();
         $result = [];
         foreach ($articles as $article) {
+            if ($article->phase_out) {
+                // What is left is all there is, so no other text and no delivery time may stand there (Melding: TAK-0589).
+                $result[$article->id] = ['display' => self::PHASE_OUT, 'days' => null];
+
+                continue;
+            }
             $source = $article;
             if ($article->stock_display === 'auto' && $article->group_id !== null) {
                 $group = $groups[$article->group_id] ?? null;
@@ -416,7 +449,7 @@ final class ArticleDirectory
         return $map;
     }
 
-    private const array COLUMNS = ['id', 'code', 'name', 'unit', 'ean', 'is_group', 'archived_at', 'stock_managed', 'cost_price_cents'];
+    private const array COLUMNS = ['id', 'code', 'name', 'unit', 'ean', 'is_group', 'archived_at', 'phase_out', 'phase_out_archived', 'stock_managed', 'cost_price_cents'];
 
     public function __construct(private readonly PriceFactors $prices) {}
 
@@ -705,6 +738,8 @@ final class ArticleDirectory
             'ean' => $article->ean,
             'is_group' => $article->is_group,
             'archived' => $article->archived_at !== null,
+            'bookable' => $article->isBookable(),
+            'phase_out' => $article->phase_out,
             'stock_managed' => $article->stock_managed,
             'cost_price_cents' => $article->cost_price_cents,
         ];

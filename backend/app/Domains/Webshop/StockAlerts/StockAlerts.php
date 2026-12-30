@@ -44,7 +44,7 @@ final class StockAlerts
     public function subscribe(string $code, string $email): string
     {
         $article = $this->articles->byCodes([$code])[mb_strtoupper($code)] ?? null;
-        if ($article === null || $article['archived'] || $article['is_group']) {
+        if ($article === null || $article['archived'] || $article['is_group'] || $article['phase_out']) {
             return 'unknown_article';
         }
         $free = $this->stock->available([$article['id']])[$article['id']] ?? 0;

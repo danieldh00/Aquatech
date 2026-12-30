@@ -7,6 +7,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\QuoteInvoices;
 use App\Domains\Klanten\AddressParser;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Webshop\Orders\OrderRefused;
 use App\Domains\Webshop\Orders\QuoteOrderPlacer;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\WorkOrders\QuoteWorkOrders;
@@ -104,12 +105,12 @@ final class QuoteOrderConverter
                     throw self::refused('totals_mismatch');
                 }
 
-                return [...$this->orders->create($spec), 'labour' => false];
+                return [...$this->place($spec), 'labour' => false];
             }
             $picks = self::picks($full, $this->orders->converted($full->id), $selection);
             $hasLabour = array_filter($full->lines->all(), static fn (QuoteLine $line): bool => $line->counts() && $line->section === 'arbeid') !== [];
 
-            return [...$this->orders->create($this->partialSpecOf($full, $picks)), 'labour' => $hasLabour];
+            return [...$this->place($this->partialSpecOf($full, $picks)), 'labour' => $hasLabour];
         });
         $this->audit->record('offerte_omgezet', $actor->id, ['quote' => $quote->id, 'number' => $quote->number, 'order' => $result['order']->number]);
 
@@ -297,7 +298,7 @@ final class QuoteOrderConverter
                 }
             }
 
-            $created = $this->orders->create($spec);
+            $created = $this->place($spec);
             // Inside the transaction: an audit failure rolls the order back, so the listener's fallback starts clean.
             $this->audit->record('offerte_automatisch_omgezet', null, ['quote' => $quoteId, 'order' => $created['order']->number]);
 
@@ -516,6 +517,22 @@ final class QuoteOrderConverter
         }
 
         return $excl === $spec['excl_cents'] && abs($incl - $spec['total_incl_cents']) <= count($spec['lines']);
+    }
+
+    /**
+     * @param  QuoteOrderSpec  $spec
+     * @return array{order: WebOrder, shortages: list<array{article_id: string, wanted: int, reserved: int}>}
+     *
+     * @throws QuoteRefused
+     */
+    private function place(array $spec): array
+    {
+        try {
+            return $this->orders->create($spec);
+        } catch (OrderRefused $refused) {
+            // Of a phased-out article less is left than the quote has (Melding: TAK-0589).
+            throw new QuoteRefused($refused->getMessage(), $refused->status, $refused->reason);
+        }
     }
 
     private static function refused(string $key): QuoteRefused

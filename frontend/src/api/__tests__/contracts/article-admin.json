@@ -13,6 +13,7 @@
     "sale_price_cents": 1995,
     "price_mode": "vast",
     "archived": false,
+    "phase_out": false,
     "spec_draft_count": 0,
     "description": "",
     "notes": "",
@@ -27,6 +28,7 @@
     "weight_grams": null,
     "unit_content": null,
     "stock_managed": true,
+    "phase_out_archived": false,
     "supplier_delivers": false,
     "no_customer_discount": false,
     "install_minutes_hundredths": null,
@@ -53,5 +55,10 @@
     "stock_split": [],
     "stock_loose": 0,
     "sub_items": [],
+    "phase_out_facts": {
+        "no_stock": true,
+        "purchase_orders": [],
+        "used_in": []
+    },
     "composition": null
 }

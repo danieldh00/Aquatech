@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleText;
 use App\Domains\Articles\Composition\Compositions;
 use App\Domains\Audit\AuditLog;
+use App\Domains\Stock\PhaseOut;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,11 +21,11 @@ use Illuminate\Validation\ValidationException;
  */
 final class ArchiveArticleController
 {
-    public function __invoke(Request $request, Article $article, Compositions $compositions, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(Request $request, Article $article, Compositions $compositions, PhaseOut $phaseOut, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $archived = DB::transaction(static function () use ($article, $compositions): bool {
+        $archived = DB::transaction(static function () use ($article, $compositions, $phaseOut): bool {
             $compositions->lock();
             // Read again: another session can have archived it while this one waited.
             $article->refresh();
@@ -47,6 +48,9 @@ final class ArchiveArticleController
             if ($article->is_group) {
                 Article::query()->where('group_id', $article->id)->whereNull('archived_at')->update(['archived_at' => $now]);
             }
+
+            // A part of a composed product that is archived now may be done too (Melding: TAK-0589).
+            $phaseOut->later();
 
             return true;
         });
