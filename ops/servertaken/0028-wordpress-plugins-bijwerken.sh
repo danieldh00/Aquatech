@@ -197,12 +197,14 @@ set_loose() { LOOSE="$(unsteady "$@")"; [ -z "$LOOSE" ] || log "telt niet mee, w
 same_steady() { without "$1"; without "$2"; same "$1.vast" "$2.vast"; }
 
 # ---------- updating ----------
-swap() { # <from folder> <to folder>: the plugins of TODO out of the shop into <to>, those of <from> into the shop
+swap() { # <from folder> <to folder>: the plugins of TODO out of the shop into <to>, those of <from> into the shop; run again it goes on where it stopped
   local line name plugins="$WHERE/wp-content/plugins"
   for line in "${TODO[@]}"; do
     name="${line%%|*}"
-    [ -n "$name" ] && [ -d "$1/$name" ] || return 1
-    as_www mv -T "$plugins/$name" "$2/$name" || return 1
+    [ -n "$name" ] || return 1
+    if [ ! -d "$1/$name" ] && [ -d "$2/$name" ] && [ -d "$plugins/$name" ]; then continue; fi
+    [ -d "$1/$name" ] || return 1
+    if [ -d "$plugins/$name" ] || [ ! -d "$2/$name" ]; then as_www mv -T "$plugins/$name" "$2/$name" || return 1; fi
     as_www mv -T "$1/$name" "$plugins/$name" || return 1
   done
   # PHP looks after 2 seconds whether a file changed.
@@ -459,26 +461,30 @@ require_trial() {
 
 # ---------- the way back ----------
 plugins_back() {
-  local line name to ok=1 compare=1
+  local line name to ok=1 compare=1 again=0
   take_lock
+  # The mark `terug` says that an earlier way back stopped halfway: old and new plugins are mixed, so this one finishes it.
+  if [ -f "$SHOP_DIR/plugin-ronde.terug" ]; then again=1; log "een vorige keer terugzetten is afgebroken en gaat nu verder"; fi
   [ -s "$SHOP_DIR/plugin-ronde.lijst" ] || die "er is geen ronde om terug te draaien"
   mapfile -t TODO <"$SHOP_DIR/plugin-ronde.lijst"
   PLUGINS="$(plugin_list)" || { PLUGINS=""; log "de lijst met plugins is niet te lezen; het terugzetten gaat door"; }
   for line in "${TODO[@]}"; do
     IFS='|' read -r name _ to _ <<<"$line"
+    if [ "$again" = 1 ] && [ -n "$name" ]; then continue; fi
     [ -n "$name" ] && [ -d "$ROUND_DIR/oud/$name" ] || die "de oude versie van ${name:-de plugins} staat er niet meer; er is niets gewijzigd"
     [ -z "$PLUGINS" ] || [ "$(version_of "$name")" = "$to" ] || die "$name is na deze ronde nog gewijzigd; er is niets teruggezet"
   done
-  as_www rm -rf "$ROUND_DIR/weg"; install -d -m 0700 -o 33 -g 33 "$ROUND_DIR/weg"
+  if [ "$again" = 0 ]; then as_www rm -rf "$ROUND_DIR/weg"; install -d -m 0700 -o 33 -g 33 "$ROUND_DIR/weg"; fi
   # A shop that is broken now has nothing to compare with.
-  if ! measure "$WORK/open1" >/dev/null || ! measure "$WORK/open2" >/dev/null; then compare=0; fi
+  if [ "$again" = 1 ]; then compare=0; elif ! measure "$WORK/open1" >/dev/null || ! measure "$WORK/open2" >/dev/null; then compare=0; fi
   close_shop
-  measure "$WORK/voor" || compare=0
+  [ "$again" = 1 ] || measure "$WORK/voor" || compare=0
   if [ "$compare" = 1 ]; then set_loose "$WORK/voor" "$WORK/open1" "$WORK/open2"; fi
-  swap "$ROUND_DIR/oud" "$ROUND_DIR/weg" || die "het terugzetten is niet afgemaakt; draai --status en kijk in $ROUND_DIR"
+  printf '%s\n' "$DB_NAME" >"$SHOP_DIR/plugin-ronde.terug"; maintenance_page lang
+  swap "$ROUND_DIR/oud" "$ROUND_DIR/weg" || die "het terugzetten is niet afgemaakt"
   form_back || { log "het formulier in de footer is niet teruggezet"; ok=0; }
   fresh_styles
-  rm -f "$SHOP_DIR/plugin-ronde.lijst"
+  rm -f "$SHOP_DIR/plugin-ronde.lijst" "$SHOP_DIR/plugin-ronde.terug"; maintenance_page
   measure "$WORK/na" || ok=0
   [ "$compare" = 0 ] || same_steady "$WORK/voor" "$WORK/na" || ok=0
   open_shop; empty_page_cache; reachable || ok=0
@@ -492,7 +498,8 @@ finish() {
   if [ "$COPYING" = 1 ]; then remove_copy; fi
   # Ctrl-C or a lost connection in the middle of a round.
   if [ -f "$SHOP_DIR/plugin-ronde.bezig" ] && [ "$CLOSED" = 1 ]; then undo_round || log "TERUGZETTEN MISLUKT; draai dit commando opnieuw"; fi
-  if [ "$CLOSED" = 1 ] && [ ! -f "$SHOP_DIR/plugin-ronde.bezig" ]; then open_shop; empty_page_cache; fi
+  if [ "$CLOSED" = 1 ] && [ -f "$SHOP_DIR/plugin-ronde.terug" ]; then log "LET OP: de shop blijft dicht, want oude en nieuwe plugins staan door elkaar. Draai --terug nog een keer; dat maakt het af"
+  elif [ "$CLOSED" = 1 ] && [ ! -f "$SHOP_DIR/plugin-ronde.bezig" ]; then open_shop; empty_page_cache; fi
   rm -rf "$WORK"
 }
 trap finish EXIT
@@ -501,19 +508,23 @@ take_lock() { exec 9>"$SHOP_DIR/.lock"; flock -n 9 || die "er loopt al een taak 
 get_file "$CLI_URL" "$WORK/wp.phar" "$CLI_SHA"; chmod 0755 "$WORK"; chmod 0644 "$WORK/wp.phar"
 
 if [ "$ACTION" = --status ]; then
+  # First, because a shop with half a round in it may not be able to give the list.
+  if [ -f "$SHOP_DIR/plugin-ronde.bezig" ]; then log "een ronde is afgebroken; draai --klein om dat te herstellen"; fi
+  if [ -f "$SHOP_DIR/plugin-ronde.terug" ]; then log "het terugzetten is afgebroken; draai --terug om het af te maken"; fi
   PLUGINS="$(plugin_list)" || die "de lijst met plugins is niet te lezen; kijk met: aquatech-servertaken taak 0024 --diagnose"
   printf '%s\n' "$PLUGINS" | grep -E "^($(printf '%s\n' "${GROOT[@]%%|*}" | paste -sd'|')|$SWITCH_OFF|$FORM_PLUGIN)," | sed 's/^/    /'
-  if [ -f "$SHOP_DIR/plugin-ronde.bezig" ]; then log "een ronde is afgebroken; draai --klein om dat te herstellen"; fi
   if [ -f "$PASSED" ] && [ "$(cut -d' ' -f1 "$PASSED")" = "$(fingerprint)" ]; then log "de proef is goed; --groot kan"; fi
   if [ -s "$SHOP_DIR/plugin-ronde.lijst" ]; then log "terug met --terug kan"; fi
   exit 0
 fi
 if [ -f "$SHOP_DIR/plugin-ronde.bezig" ] && [ "$(cat "$SHOP_DIR/plugin-ronde.bezig")" != "$DB_NAME" ]; then forget_round; fi
+if [ -f "$SHOP_DIR/plugin-ronde.terug" ] && [ "$(cat "$SHOP_DIR/plugin-ronde.terug")" != "$DB_NAME" ]; then rm -f "$SHOP_DIR/plugin-ronde.terug" "$SHOP_DIR/plugin-ronde.lijst"; fi
 if [ -f "$SHOP_DIR/plugin-ronde.bezig" ]; then
   log "een vorige ronde is afgebroken"
   take_lock; undo_round || die "TERUGZETTEN MISLUKT; de shop blijft dicht. Zet de laatste back-up terug met 0024 --back-up-terugzetten"
   open_shop; empty_page_cache; exec 9>&-
 fi
+if [ -f "$SHOP_DIR/plugin-ronde.terug" ] && [ "$ACTION" != --terug ]; then die "het terugzetten is afgebroken; maak dat eerst af met --terug. Er is niets gewijzigd"; fi
 case "$ACTION" in
   --klein)
     choose "${KLEIN[@]}"

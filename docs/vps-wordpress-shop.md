@@ -69,6 +69,9 @@ already broken does not stop the update, a new fault does.
 - A page that changes by itself (random products, a counter) does not count: the script looks at it three times before the update. Amounts, stock, orders, VAT and payment methods always count.
 - Every way back also lets Elementor make its style files again, and the checks ask for those files, so a page without styling does not go unnoticed.
 - Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders. When the database itself could not be put back, the shop stays closed until a next run succeeds.
+- `--terug` that stops halfway keeps the shop closed: run `--terug` again, it goes on where it stopped. `--status` says which run was cut off.
+- After an update WordPress fetches the Dutch texts itself, 2026-12-30 within 15 minutes; until then a new text can be English. New payment methods can appear by themselves: Stripe follows what is on in the Stripe account. Look at the checkout.
+- Notice "Druco bevat verouderde kopieën" of WooCommerce templates: `content-product`, `loop/orderby`, `single-product-reviews`, and since 11.4 `loop/add-to-cart`. They keep working (what they call still exists in 11.4.2, output is escaped). No licence, so no theme update; do not edit its files.
 - Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
 - Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.
 
