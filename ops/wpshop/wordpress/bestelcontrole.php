@@ -36,6 +36,13 @@ final class Wpshop_Order_Watch {
 
 	/** Every quarter. A second try right away, so that a restart is no warning and a real fault does not wait for the next quarter. */
 	public function check() {
+		// The monitor looks at the age of the last result, so a check that dies halfway is seen, also the very first one.
+		$this->store->change(
+			function ( $state ) {
+				$state['order'] += array( 'at' => time() );
+				return $state;
+			}
+		);
 		if ( ! function_exists( 'wc_get_products' ) ) {
 			$this->keep( self::result( false, 'WooCommerce staat uit.' ) );
 			return;
@@ -51,9 +58,12 @@ final class Wpshop_Order_Watch {
 
 	/** What a visitor does until the button to pay. */
 	private function visit( $before ) {
-		$products = $this->products( isset( $before['product'] ) ? (int) $before['product'] : 0 );
+		$last     = isset( $before['product'] ) ? (int) $before['product'] : 0;
+		$stock    = wc_get_products( array( 'type' => 'simple', 'status' => 'publish', 'stock_status' => 'instock', 'orderby' => 'ID', 'order' => 'ASC', 'limit' => 50 ) );
+		$products = $this->products( $stock, $last );
 		if ( ! $products ) {
-			return self::result( true, 'Niet gecontroleerd: er is geen los artikel op voorraad.' );
+			// It could before: then a plugin or setting stops every sale.
+			return $stock && $last ? self::result( false, 'Geen enkel artikel op voorraad is te bestellen.' ) : self::result( true, 'Niet gecontroleerd: er is geen los artikel dat te bestellen is.' );
 		}
 		$cookies = array();
 		$added   = 0;
@@ -86,8 +96,7 @@ final class Wpshop_Order_Watch {
 	}
 
 	/** The product of the last time first, so that the payment methods can be compared. Some cannot be ordered, so a few more. */
-	private function products( $last ) {
-		$found = wc_get_products( array( 'type' => 'simple', 'status' => 'publish', 'stock_status' => 'instock', 'orderby' => 'ID', 'order' => 'ASC', 'limit' => 20 ) );
+	private function products( $found, $last ) {
 		if ( $last ) {
 			array_unshift( $found, wc_get_product( $last ) );
 		}
@@ -150,7 +159,7 @@ final class Wpshop_Order_Watch {
 					$state = Wpshop_Mail_Watch::log( $state, 'winkel.betaalmethode.' . implode( '-', $gone ), 'Niet meer op de afrekenpagina: ' . implode( ', ', $gone ) . '. Heb je die betaalmethode zelf uitgezet, dan hoef je niets te doen.', true );
 				}
 				// What was offered stays known during a fault or without a product.
-				$state['order'] = $result + ( is_array( $before ) ? array_intersect_key( $before, array( 'product' => 1, 'methods' => 1 ) ) : array() );
+				$state['order'] = array( 'at' => time() ) + $result + ( is_array( $before ) ? array_intersect_key( $before, array( 'product' => 1, 'methods' => 1 ) ) : array() );
 				return $state;
 			}
 		);
@@ -190,11 +199,13 @@ final class Wpshop_Order_Watch {
 		);
 	}
 
-	/** Not the admin, a background task or the monitor itself, which tells it in its own way. */
+	/** Not the admin (also its requests to the REST API), a background task or the monitor itself, which tells it in its own way. */
 	private function visitor() {
 		$from = isset( $_SERVER['HTTP_REFERER'] ) ? (string) $_SERVER['HTTP_REFERER'] : ''; // phpcs:ignore
-		return 'cli' !== PHP_SAPI && ! wp_doing_cron()
-			&& ( ! is_admin() || ( wp_doing_ajax() && false === strpos( $from, '/wp-admin/' ) ) )
+		$task = isset( $_REQUEST['action'] ) ? $_REQUEST['action'] : ''; // phpcs:ignore
+		return 'cli' !== PHP_SAPI && ! wp_doing_cron() && false === strpos( $from, '/wp-admin/' )
+			// The queue of WooCommerce is a request of the shop to itself.
+			&& ( ! is_admin() || ( wp_doing_ajax() && 'as_async_request_queue_runner' !== $task ) )
 			&& ( ! isset( $_SERVER['HTTP_USER_AGENT'] ) || self::AGENT !== $_SERVER['HTTP_USER_AGENT'] );
 	}
 

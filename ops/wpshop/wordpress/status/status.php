@@ -160,8 +160,16 @@ function backup() {
 /** Whether a customer can order. The warning itself is a line of /health/logs, so this is amber. */
 function orders( $mail ) {
 	$order = isset( $mail['order'] ) ? $mail['order'] : array();
+	if ( isset( $order['at'] ) && $order['at'] < time() - HOUR ) {
+		// Like the background tasks: after 3 hours an outage, because the dashboard sends no warning for less.
+		$page = check( 'afrekenen', $order['at'] < time() - 3 * HOUR ? 'down' : 'degraded', 'De controle van het afrekenen loopt niet meer, dus een fout daar valt niet op.' );
+	} elseif ( isset( $order['ok'], $order['detail'] ) ) {
+		$page = check( 'afrekenen', $order['ok'] ? 'ok' : 'degraded', (string) $order['detail'] );
+	} else {
+		$page = check( 'afrekenen', 'ok', 'Nog niet gecontroleerd.' );
+	}
 	return array(
-		isset( $order['ok'], $order['detail'] ) ? check( 'afrekenen', $order['ok'] ? 'ok' : 'degraded', (string) $order['detail'] ) : check( 'afrekenen', 'ok', 'Nog niet gecontroleerd.' ),
+		$page,
 		counted( 'php-fouten', $mail, 'crashed', 'Bezoekers die een foutpagina kregen' ),
 	);
 }

@@ -87,7 +87,7 @@ function wc_get_checkout_url() { return 'https://shop.example/afrekenen/'; }
 function wp_parse_url( $url, $part ) { return parse_url( $url, $part ); }
 class Item { public function __construct( public $id, public $sale = true ) {} public function __call( $name, $x ) { return array( 'get_id' => $this->id, 'get_price' => '5', 'is_purchasable' => $this->sale )[ $name ] ?? true; } }
 function wc_get_products( $x ) { global $items; return $items; }
-function wc_get_product( $id ) { return new Item( $id ); }
+function wc_get_product( $id ) { global $sale; return new Item( $id, $sale ); }
 class WC_Session_Handler { public function delete_session( $id ) { global $removed; $removed[] = $id; } }
 function wp_remote_request( $url, $args ) {
 	global $page, $refused, $asked;
@@ -103,7 +103,7 @@ $store = new Wpshop_Mail_Watch( getenv( 'FILE' ) ); $watch = new Wpshop_Order_Wa
 $pay   = function ( ...$methods ) { return array( 200, '<form name="checkout">' . implode( '', array_map( function ( $m ) { return '<input type="radio" name="payment_method" value="' . $m . '" />'; }, $methods ) ) . '<button id="place_order">' ); };
 $kinds = function () use ( $store ) { return implode( ' ', array_map( function ( $e ) { return preg_replace( '/\.\d.*$/', '', $e['fingerprint'] ); }, $store->read( 'entries' ) ) ); };
 function same( $what, $want, $got ) { if ( $want !== $got ) { fwrite( STDERR, "FAIL: $what: " . var_export( $got, true ) . "\n" ); exit( 1 ); } }
-$items = array( new Item( 1, false ), new Item( 2 ), new Item( 3 ) ); $refused = array( 2 ); $asked = $removed = array();
+$items = array( new Item( 1, false ), new Item( 2 ), new Item( 3 ) ); $refused = array( 2 ); $sale = true; $asked = $removed = array();
 
 $page = array( $pay( 'bank', 'ideal' ) ); $watch->check();
 same( 'a product that can be ordered, and the checkout with its cart', array( 'POST http://127.0.0.1/?wc-ajax=add_to_cart -', 'POST http://127.0.0.1/?wc-ajax=add_to_cart wp_woocommerce_session_1=t_abc%7C1%7C2', 'GET http://127.0.0.1/afrekenen/ wp_woocommerce_session_1=t_abc%7C1%7C2' ), $asked );
@@ -118,6 +118,17 @@ unlink( getenv( 'FILE' ) );
 $page = array( $pay(), $pay() ); $watch->check();
 same( 'no payment method', array( 'winkel.afrekenen', 'Op de afrekenpagina staat geen enkele betaalmethode.' ), array( $kinds(), $store->read( 'order' )['detail'] ) );
 $refused = array( 2, 3 ); $watch->check(); same( 'nothing goes into the cart', 'Een artikel gaat niet in het winkelmandje.', $store->read( 'order' )['detail'] );
+$items = array( new Item( 1, false ) ); unlink( getenv( 'FILE' ) ); $watch->check(); same( 'never sold anything', true, $store->read( 'order' )['ok'] );
+$store->change( function ( $state ) { $state['order']['product'] = 1; return $state; } );
+class Hidden extends Item { public function __call( $name, $x ) { return 'is_purchasable' !== $name && parent::__call( $name, $x ); } }
+$items = array( new Hidden( 1 ) ); $sale = false; $watch->check(); same( 'nothing in stock can be ordered any more', array( false, 'Geen enkel artikel op voorraad is te bestellen.' ), array( $store->read( 'order' )['ok'], $store->read( 'order' )['detail'] ) );
+$sale = true;
+class Dies extends Item { public function __call( $name, $x ) { throw new Error( 'plugin' ); } }
+$items = array( new Dies( 1 ) ); unlink( getenv( 'FILE' ) );
+try { $watch->check(); } catch ( Error $e ) {}
+same( 'a check that dies leaves its time', array( 'at' ), array_keys( $store->read( 'order' ) ) );
+$store->change( function ( $state ) { $state['order']['at'] = 5; return $state; } ); try { $watch->check(); } catch ( Error $e ) {}
+same( 'and that time stays old', 5, $store->read( 'order' )['at'] );
 $items = array(); unlink( getenv( 'FILE' ) ); $watch->check(); same( 'nothing in stock is no fault', array( true, '' ), array( $store->read( 'order' )['ok'], $kinds() ) );
 PHP
 SHOP="$SHOP" FILE="$WORK/order.json" php "$WORK/order.php" || fail "ordering"
@@ -148,6 +159,11 @@ answer="$(ask "Authorization: Bearer $TOKEN")"
 [ "$(value 'all(len(c["name"]) <= 60 and len(c.get("detail", "")) <= 200 for c in d["checks"])' <<<"$answer")" = True ] || fail "longer than the contract allows"
 date -u -d '-53 hours' +%Y%m%dT%H%M%SZ >"$WORK/kept/back-up"
 [ "$(ask "Authorization: Bearer $TOKEN" | value '[c["status"] for c in d["checks"] if c["name"] == "back-up"]')" = "['down']" ] || fail "two missed backups are an outage"
+for age in 60:ok 4000:degraded 11000:down; do
+  printf '{"order":{"ok":true,"detail":"","at":%s}}' "$((now - ${age%:*}))" >"$WORK/cache/order.json"; cp "$WORK/cache/mail.json" "$WORK/cache/keep"; mv "$WORK/cache/order.json" "$WORK/cache/mail.json"
+  [ "$(ask "Authorization: Bearer $TOKEN" | value '[c["status"] for c in d["checks"] if c["name"] == "afrekenen"]')" = "['${age#*:}']" ] || fail "a check of ordering that stopped, $age"
+  mv "$WORK/cache/keep" "$WORK/cache/mail.json"
+done
 logs() { ask "Authorization: Bearer $TOKEN" "/logs$1" | value '[e["id"] for e in d["entries"]], d["next_cursor"]'; }
 [ "$(logs '')" = "(['5', '7'], '7')" ] && [ "$(logs '?limit=1')" = "(['5'], '5')" ] && [ "$(logs '?cursor=5&since_time=2000-01-01T00:00:00Z')" = "(['7'], '7')" ] \
   && [ "$(logs '?cursor=7')" = "([], '7')" ] && [ "$(logs '?since_time=2026-12-30T10:30:00Z')" = "(['7'], '7')" ] && [ "$(logs '?min_level=alert')" = '([], None)' ] || fail "lines since the last time"

@@ -10,6 +10,7 @@
   sends it with its own mail, so it arrives when the shop cannot mail.
 - Ordering is the must-use plugin `bestelcontrole.php`, in the same file and run as the mail part. Every 15 minutes it does what a visitor does: a product from stock goes into a cart, the checkout page opens with its form and at
   least one payment method. It stops there: no order, no payment, and it removes the cart. A fault is tried again after 20 seconds and then gives a warning. A payment method that is gone gives one warning too, also when somebody switched it off.
+  A result older than an hour is amber, older than 3 hours an outage: then the check itself no longer runs.
 - Fatal PHP errors that visitors run into are counted, with only the time and the plugin or theme; the full text is in the log of the container. One at the cart or checkout is a warning, elsewhere three within an hour.
 - Not seen: a payment that Stripe or the bank refuses, and a fault in the browser of the visitor. The check places no order.
 - Returned mails need an SMTP2GO key with the permission for `/activity/search` (SMTP2GO > Sending > API Keys). Without it that check says "Niet gecontroleerd". Not seen: a mail that is accepted and ends up in the spam folder.
