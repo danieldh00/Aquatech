@@ -7,6 +7,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -110,15 +111,15 @@ async function submit(): Promise<void> {
             class="kpi-row"
             :data-key="item.key"
           >
-            <label class="toggle">
-              <input
-                type="checkbox"
-                :name="item.key"
-                :checked="item.enabled"
-                :disabled="!item.available"
-                @change="toggle(item, $event)"
-              >
-              <span>
+            <UiHelp :text="item.description">
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  :name="item.key"
+                  :checked="item.enabled"
+                  :disabled="!item.available"
+                  @change="toggle(item, $event)"
+                >
                 <span class="toggle-label">
                   {{ item.title }}
                   <UiPill v-if="item.periodic">periode</UiPill>
@@ -127,9 +128,8 @@ async function submit(): Promise<void> {
                     tone="warning"
                   >module uit</UiPill>
                 </span>
-                <span class="hint">{{ item.description }}</span>
-              </span>
-            </label>
+              </label>
+            </UiHelp>
             <span class="move">
               <UiButton
                 variant="ghost"
@@ -212,23 +212,21 @@ async function submit(): Promise<void> {
 
 .kpi-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: flex-start;
+  gap: 8px;
+  align-items: center;
   justify-content: space-between;
 }
 
 .move {
   display: flex;
+  flex: none;
   gap: 4px;
 }
 
 .toggle {
   display: flex;
-  flex: 1;
   gap: 10px;
-  align-items: flex-start;
-  min-width: min(100%, 16rem);
+  align-items: center;
   min-height: var(--target-min);
   padding: 6px 0;
   cursor: pointer;
@@ -249,11 +247,5 @@ async function submit(): Promise<void> {
   gap: 8px;
   align-items: center;
   font-weight: 500;
-}
-
-.toggle .hint {
-  display: block;
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
 }
 </style>

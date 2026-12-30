@@ -6,6 +6,7 @@ import { neededBy } from '@/utils/rights'
 import { actionsOf, backToRole, isAdmin, isLockedFor, keysOfDomain, levelOf, mobileOf, shortLabel, withLevel, withRight } from '@/utils/role-rights'
 
 import RightDifference from './RightDifference.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 
 /** Domains by group with a level, extra actions and the mobile app per domain (option A, Melding: TAK-0338). */
 const props = withDefaults(defineProps<{ catalogue: RightsCatalogue; role?: readonly string[] | null }>(), { role: null })
@@ -84,8 +85,9 @@ function isNeeded(right: Right): boolean {
           class="rm-row"
         >
           <div class="rm-name">
-            <b>{{ right.label }}</b>
-            <span class="hint">{{ right.description }}</span>
+            <UiHelp :text="right.description">
+              <b>{{ right.label }}</b>
+            </UiHelp>
           </div>
           <span class="rm-locked">🔒 Alleen Beheerder</span>
         </div>
@@ -97,8 +99,9 @@ function isNeeded(right: Right): boolean {
         :data-domain="row.key"
       >
         <div class="rm-name">
-          <b>{{ row.label }}</b>
-          <span class="hint">{{ row.description }}</span>
+          <UiHelp :text="row.description">
+            <b>{{ row.label }}</b>
+          </UiHelp>
           <RightDifference
             :name="row.label"
             :keys="row.keys"
@@ -201,15 +204,6 @@ function isNeeded(right: Right): boolean {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-text-muted);
-}
-
-.rm-name b,
-.rm-name .hint {
-  display: block;
-}
-
-.rm-name .hint {
-  font-size: 0.8125rem;
 }
 
 .rm-locked {
