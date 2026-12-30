@@ -59,7 +59,7 @@ its server task, tests and docs) reaches the shop by a command on the VPS, not b
    holds up the release of the Hub. So with auto-merge still off: update the branch from `develop`, wait until CI and both
    Claude reviews are green on that head commit, then test that commit in the sandbox. A trial on the VPS on a closed copy
    (`--proef`) may run from that commit too, with the check of step 3, and only when `taak 0028 --status` with the same SHA
-   does not say `een ronde is afgebroken`: any other action, `--proef` too, first repairs such a round on the live shop, so
+   ends without an error and does not say `een ronde is afgebroken`: any other action, `--proef` too, first repairs such a round on the live shop, so
    do that from a commit of `develop`. Nothing else may run from an open PR.
    Then turn on auto-merge. After the merge, set `testing` and approve at once with the merge commit as `tested_commit`,
    but only when `git diff <tested commit> <merge commit> -- <files of the change>` is empty. Otherwise test again.
