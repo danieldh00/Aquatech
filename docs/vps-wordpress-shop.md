@@ -157,6 +157,14 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - Stylesheets of what is below the first screen (`LATER` in the file) load after the rest, only on the pages of "Lighter pages".
 - Way back: `--installeren` with the commit that ran before.
 
+**Forms without bots:** Contact Form 7 (contact page and the form for business accounts in the footer) checks visitors with Cloudflare Turnstile, which it has built in. `ops/wpshop/wordpress/formulieren.php`
+(must-use plugin) makes it load only when somebody touches a form; otherwise it would load on every page. Without keys nothing changes.
+- **Switch on:** first `--installeren` with this version, then Contact > Integration > Turnstile with the site key and secret key of the widget in the Cloudflare dashboard (Turnstile). The hostname of the shop has to be in that widget.
+  Saving empties the page cache. Send both forms right after. **Off:** the same screen, "Remove Keys".
+- What is refused is not mailed, but stays in Flamingo > Inbound Messages > Spam with the reason. Look there when a customer says that a form does not work: an ad blocker can stop Turnstile.
+- When Cloudflare gives no answer or refuses our key, a form goes through without the check. The log of the WordPress container then says `Turnstile: Cloudflare gaf geen oordeel`.
+- Turnstile does not wait for the cookie banner: it is there for security and only starts when somebody uses a form. Login, registration, reviews and checkout are not checked.
+
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
 name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;
 an answer that WordPress itself forbids to store gets no time either. A cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
