@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Tests the status monitor of the WordPress shop with stand-ins: ops/wpshop/wordpress/status/status.php (who gets an answer, what is in it
-# without a database) and mailcontrole.php (login, failed and returned mails, and nothing about a person in the file). The checks of
-# the database and the home page were tested in real containers (docs/vps-wordpress-shop.md). Run: bash ops/servertaken/tests/0024-status.test.sh
+# without a database) and mailcontrole.php (login, failed and returned mails, and nothing about a person in the file) and
+# bestelcontrole.php (a cart and the checkout page, payment methods, PHP errors). The checks of
+# the database and the home page were tested in real containers (docs/features/wordpress-shop-status.md). Run: bash ops/servertaken/tests/0024-status.test.sh
 set -euo pipefail
 SHOP="$(cd "$(dirname "$0")/../../wpshop" && pwd)"
 WORK="$(mktemp -d)"; SERVER=""
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
-for mount in 'mailcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-mailcontrole.php:ro' 'status:/usr/local/share/wpshop:ro'; do
+for mount in 'bestelcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-bestelcontrole.php:ro' 'mailcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-mailcontrole.php:ro' 'status:/usr/local/share/wpshop:ro'; do
   grep -qF "wordpress/$mount" "$SHOP/compose.yaml" || fail "not mounted: $mount"
 done
 grep -qF '${SHOP_DIR}/stand:/var/lib/wpshop:ro' "$SHOP/compose.yaml" || fail "the folder with the hash is not mounted read-only"
@@ -76,6 +77,52 @@ PHP
 PLUGIN="$SHOP/wordpress/mailcontrole.php" FILE="$WORK/state.json" php "$WORK/mail.php" || fail "mail"
 echo "ok - checks the login without a mail, tells failed and returned mails once a day, and keeps nothing about a person"
 
+cat >"$WORK/order.php" <<'PHP'
+<?php
+define( 'ABSPATH', '/' ); define( 'WPSHOP_MAIL_WATCH_TEST', true );
+function wp_json_encode( $x ) { return json_encode( $x ); }
+function wp_date( $format ) { return '2026-12-30'; }
+function home_url() { return 'https://shop.example'; }
+function wc_get_checkout_url() { return 'https://shop.example/afrekenen/'; }
+function wp_parse_url( $url, $part ) { return parse_url( $url, $part ); }
+class Item { public function __construct( public $id, public $sale = true ) {} public function __call( $name, $x ) { return array( 'get_id' => $this->id, 'get_price' => '5', 'is_purchasable' => $this->sale )[ $name ] ?? true; } }
+function wc_get_products( $x ) { global $items; return $items; }
+function wc_get_product( $id ) { return new Item( $id ); }
+class WC_Session_Handler { public function delete_session( $id ) { global $removed; $removed[] = $id; } }
+function wp_remote_request( $url, $args ) {
+	global $page, $refused, $asked;
+	$asked[] = $args['method'] . ' ' . $url . ' ' . ( $args['headers']['Cookie'] ?? '-' );
+	if ( $args['body'] ) { return array( 200, in_array( $args['body']['product_id'], $refused, true ) ? '{"error":true}' : '{"cart_hash":"x"}', array( (object) array( 'name' => 'wp_woocommerce_session_1', 'value' => 't_abc|1|2' ) ) ); }
+	return array_shift( $page ) + array( 2 => array() );
+}
+function wp_remote_retrieve_response_code( $x ) { return $x[0]; }
+function wp_remote_retrieve_body( $x ) { return $x[1]; }
+function wp_remote_retrieve_cookies( $x ) { return $x[2]; }
+require getenv( 'SHOP' ) . '/wordpress/mailcontrole.php'; require getenv( 'SHOP' ) . '/wordpress/bestelcontrole.php';
+$store = new Wpshop_Mail_Watch( getenv( 'FILE' ) ); $watch = new Wpshop_Order_Watch( $store, 0 );
+$pay   = function ( ...$methods ) { return array( 200, '<form name="checkout">' . implode( '', array_map( function ( $m ) { return '<input type="radio" name="payment_method" value="' . $m . '" />'; }, $methods ) ) . '<button id="place_order">' ); };
+$kinds = function () use ( $store ) { return implode( ' ', array_map( function ( $e ) { return preg_replace( '/\.\d.*$/', '', $e['fingerprint'] ); }, $store->read( 'entries' ) ) ); };
+function same( $what, $want, $got ) { if ( $want !== $got ) { fwrite( STDERR, "FAIL: $what: " . var_export( $got, true ) . "\n" ); exit( 1 ); } }
+$items = array( new Item( 1, false ), new Item( 2 ), new Item( 3 ) ); $refused = array( 2 ); $asked = $removed = array();
+
+$page = array( $pay( 'bank', 'ideal' ) ); $watch->check();
+same( 'a product that can be ordered, and the checkout with its cart', array( 'POST http://127.0.0.1/?wc-ajax=add_to_cart -', 'POST http://127.0.0.1/?wc-ajax=add_to_cart wp_woocommerce_session_1=t_abc%7C1%7C2', 'GET http://127.0.0.1/afrekenen/ wp_woocommerce_session_1=t_abc%7C1%7C2' ), $asked );
+same( 'good, and the cart is gone', array( true, 3, array( 't_abc' ), '' ), array( $store->read( 'order' )['ok'], $store->read( 'order' )['product'], $removed, $kinds() ) );
+$page = array( array( 500, '' ), $pay( 'bank', 'ideal' ) ); $watch->check();
+same( 'one hiccup is no warning', '', $kinds() );
+$page = array_fill( 0, 4, array( 500, '' ) ); $watch->check(); $watch->check();
+same( 'one warning while the checkout is broken', array( 'winkel.afrekenen', false ), array( $kinds(), $store->read( 'order' )['ok'] ) );
+$page = array( $pay( 'bank' ), $pay( 'bank' ), $pay( 'bank' ) ); $watch->check(); $watch->check();
+same( 'a payment method that is gone, told once, also after a fault', 'winkel.afrekenen winkel.betaalmethode.ideal', $kinds() );
+unlink( getenv( 'FILE' ) );
+$page = array( $pay(), $pay() ); $watch->check();
+same( 'no payment method', array( 'winkel.afrekenen', 'Op de afrekenpagina staat geen enkele betaalmethode.' ), array( $kinds(), $store->read( 'order' )['detail'] ) );
+$refused = array( 2, 3 ); $watch->check(); same( 'nothing goes into the cart', 'Een artikel gaat niet in het winkelmandje.', $store->read( 'order' )['detail'] );
+$items = array(); unlink( getenv( 'FILE' ) ); $watch->check(); same( 'nothing in stock is no fault', array( true, '' ), array( $store->read( 'order' )['ok'], $kinds() ) );
+PHP
+SHOP="$SHOP" FILE="$WORK/order.json" php "$WORK/order.php" || fail "ordering"
+echo "ok - fills a cart until the button to pay and removes it, and tells once what stops a customer"
+
 mkdir -p "$WORK/kept" "$WORK/cache" "$WORK/site"
 sed "s#'/var/lib/wpshop'#'$WORK/kept'#; s#'/var/cache/shop/mail.json'#'$WORK/cache/mail.json'#; s#'/var/www/html'#'$WORK/site'#" "$SHOP/wordpress/status/status.php" >"$WORK/status.php"
 PORT="${PORT:-18931}"
@@ -92,13 +139,15 @@ echo "ok - the same empty answer for everybody without the right token"
 
 value() { python3 -c 'import json,sys; d=json.loads(sys.stdin.read().rsplit(" ",1)[0]); print(eval(sys.argv[1]))' "$1"; }
 now="$(date +%s)"
-printf '{"at":%s,"login":{"ok":false,"detail":"Kapot."},"failed":[%s,%s],"bounced":{"a":%s},"bounces_read":true,"entries":[{"id":"5","level":"critical","time":"2026-12-30T10:00:00Z","message":"een","fingerprint":"x"},{"id":"7","level":"critical","time":"2026-12-30T11:00:00Z","message":"twee","fingerprint":"x"}]}' \
-  "$now" "$((now - 90000))" "$((now - 60))" "$((now - 90000))" >"$WORK/cache/mail.json"
+printf '{"order":{"ok":false,"detail":"Dicht."},"crashed":[%s],"at":%s,"login":{"ok":false,"detail":"Kapot."},"failed":[%s,%s],"bounced":{"a":%s},"bounces_read":true,"entries":[{"id":"5","level":"critical","time":"2026-12-30T10:00:00Z","message":"een","fingerprint":"x"},{"id":"7","level":"critical","time":"2026-12-30T11:00:00Z","message":"twee","fingerprint":"x"}]}' \
+ "$now" "$now" "$((now - 90000))" "$((now - 60))" "$((now - 90000))" >"$WORK/cache/mail.json"
 date -u -d '-30 hours' +%Y%m%dT%H%M%SZ >"$WORK/kept/back-up"
 answer="$(ask "Authorization: Bearer $TOKEN")"
 [ "$(value 'd["contract"], d["status"], {c["name"]: c["status"] for c in d["checks"] if c["name"] != "schijf"}' <<<"$answer")" = \
-  "(1, 'down', {'database': 'down', 'back-up': 'degraded', 'mail': 'degraded', 'mail-verzenden': 'degraded', 'mail-teruggekomen': 'ok'})" ] || fail "answer without a database: $answer"
+  "(1, 'down', {'database': 'down', 'back-up': 'degraded', 'afrekenen': 'degraded', 'php-fouten': 'degraded', 'mail': 'degraded', 'mail-verzenden': 'degraded', 'mail-teruggekomen': 'ok'})" ] || fail "answer without a database: $answer"
 [ "$(value 'all(len(c["name"]) <= 60 and len(c.get("detail", "")) <= 200 for c in d["checks"])' <<<"$answer")" = True ] || fail "longer than the contract allows"
+date -u -d '-53 hours' +%Y%m%dT%H%M%SZ >"$WORK/kept/back-up"
+[ "$(ask "Authorization: Bearer $TOKEN" | value '[c["status"] for c in d["checks"] if c["name"] == "back-up"]')" = "['down']" ] || fail "two missed backups are an outage"
 logs() { ask "Authorization: Bearer $TOKEN" "/logs$1" | value '[e["id"] for e in d["entries"]], d["next_cursor"]'; }
 [ "$(logs '')" = "(['5', '7'], '7')" ] && [ "$(logs '?limit=1')" = "(['5'], '5')" ] && [ "$(logs '?cursor=5&since_time=2000-01-01T00:00:00Z')" = "(['7'], '7')" ] \
   && [ "$(logs '?cursor=7')" = "([], '7')" ] && [ "$(logs '?since_time=2026-12-30T10:30:00Z')" = "(['7'], '7')" ] && [ "$(logs '?min_level=alert')" = '([], None)' ] || fail "lines since the last time"

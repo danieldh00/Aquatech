@@ -8,7 +8,7 @@
  * - does the mail service accept the login of WP Mail SMTP? Asked without sending a mail;
  * - mails that WordPress could not hand over (wp_mail_failed);
  * - mails that came back later (bounces), when the mail service is SMTP2GO and the key of the shop may read them.
- * No address, name or subject is ever stored: only a time, a number and the cause.
+ * No address, name or subject is ever stored: only a time, a number and the cause. bestelcontrole.php keeps its results in the same file.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -217,7 +217,7 @@ final class Wpshop_Mail_Watch {
 	 * A line that makes the dashboard send a warning. It warns once per fingerprint, so the date in it gives one warning per day per
 	 * kind; the times and numbers of a day are in the checks.
 	 */
-	private static function log( $state, $kind, $message, $once = false ) {
+	public static function log( $state, $kind, $message, $once = false ) {
 		$print = $kind . '.' . wp_date( 'Y-m-d' );
 		if ( $once && in_array( $print, array_column( $state['entries'], 'fingerprint' ), true ) ) {
 			return $state;
@@ -229,13 +229,18 @@ final class Wpshop_Mail_Watch {
 	}
 
 	private static function whole( $state ) {
-		return array_merge( array( 'at' => 0, 'last' => 0, 'login' => array(), 'failed' => array(), 'bounced' => array(), 'bounces_read' => null, 'entries' => array() ), is_array( $state ) ? $state : array() );
+		return array_merge( array( 'at' => 0, 'last' => 0, 'login' => array(), 'failed' => array(), 'bounced' => array(), 'bounces_read' => null, 'order' => array(), 'crashed' => array(), 'entries' => array() ), is_array( $state ) ? $state : array() );
 	}
 
-	private function change( $how ) {
+	/** One part of what is kept, to look at. */
+	public function read( $part ) {
+		return self::whole( json_decode( (string) @file_get_contents( $this->file ), true ) )[ $part ]; // phpcs:ignore
+	}
+
+	public function change( $how ) {
 		$file = @fopen( $this->file, 'c+' ); // phpcs:ignore
 		if ( ! $file || ! flock( $file, LOCK_EX ) ) {
-			error_log( 'Mailcontrole: de map is niet schrijfbaar, dus de statusmonitor ziet geen mislukte mails' ); // phpcs:ignore
+			error_log( 'Mailcontrole: de map is niet schrijfbaar, dus de statusmonitor ziet geen mislukte mails en fouten' ); // phpcs:ignore
 			return;
 		}
 		$state = $how( self::whole( json_decode( (string) stream_get_contents( $file ), true ) ) );
@@ -245,6 +250,7 @@ final class Wpshop_Mail_Watch {
 		};
 		$state['failed']  = array_slice( array_filter( $state['failed'], $young ), -self::MOST );
 		$state['bounced'] = array_slice( array_filter( $state['bounced'], $young ), -self::MOST * 2, null, true );
+		$state['crashed'] = array_slice( array_filter( $state['crashed'], $young ), -self::MOST );
 		$state['entries'] = array_slice( $state['entries'], -self::ENTRIES );
 		ftruncate( $file, 0 );
 		rewind( $file );
