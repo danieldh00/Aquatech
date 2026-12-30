@@ -57,6 +57,41 @@ same( 'no answer sent, right after a failure', true, $is_spam( null ) );
 $asks = true;
 $address = 'https://example.com/';
 same( 'a failure of something else', true, $is_spam( null ) );
+
+// Registration and reviews ask through the part of Contact Form 7.
+function esc_attr( $text ) { return $text; }
+function esc_html( $text ) { return $text; }
+function is_user_logged_in() { global $signed_in; return $signed_in; }
+function wp_die( $text, $title, $args ) { throw new Exception( (string) $args['response'] ); }
+final class WPCF7_Turnstile {
+	public static $keys = false;
+	public static function get_instance() { return new self(); }
+	public function is_active() { return self::$keys; }
+	public function get_sitekey() { return 'k'; }
+	public function verify( $token ) {
+		global $down;
+		run( 'http_api_debug', $down ? null : array( 200, '{"success":' . ( 'good' === $token ? 'true' : 'false' ) . '}' ), 'response', '', array(), 'https://challenges.cloudflare.com/turnstile/v0/siteverify' );
+		return ! $down && 'good' === $token;
+	}
+}
+final class Problems { public $list = array(); function has_errors() { return (bool) $this->list; } function add( $code ) { $this->list[] = $code; } }
+$signed_in = false; $down = false;
+$register = function ( $token ) { $_POST = null === $token ? array() : array( '_wpcf7_turnstile_response' => $token ); return run( 'woocommerce_process_registration_errors', new Problems() )->list; };
+$review = function ( $token ) { $_POST = null === $token ? array() : array( '_wpcf7_turnstile_response' => $token ); try { run( 'pre_comment_on_post', 1 ); return 'placed'; } catch ( Exception $e ) { return $e->getMessage(); } };
+$shown = function ( $hook ) { ob_start(); run( $hook, 1 ); return ob_get_clean(); };
+same( 'without keys everything goes on', array( array(), 'placed', '', '' ), array( $register( null ), $review( null ), $shown( 'woocommerce_register_form' ), $shown( 'comment_form' ) ) );
+WPCF7_Turnstile::$keys = true;
+$box = '<div class="wpcf7-turnstile" data-sitekey="k"></div>';
+same( 'the place in both forms', array( $box, $box ), array( $shown( 'woocommerce_register_form' ), $shown( 'comment_form' ) ) );
+same( 'a good answer', array( array(), 'placed' ), array( $register( 'good' ), $review( 'good' ) ) );
+foreach ( array( null, '', 'bad', array( 'good' ) ) as $token ) {
+	same( 'refused: ' . json_encode( $token ), array( array( 'wpshop_turnstile' ), '403' ), array( $register( $token ), $review( $token ) ) );
+}
+$down = true;
+same( 'Cloudflare is down', array( array(), 'placed' ), array( $register( 'x' ), $review( 'x' ) ) );
+same( 'no answer while Cloudflare is down', array( array( 'wpshop_turnstile' ), '403' ), array( $register( null ), $review( null ) ) );
+$down = false; $signed_in = true;
+same( 'signed in: no check on a review', array( 'placed', '' ), array( $review( null ), $shown( 'comment_form' ) ) );
 PHP
 WORK="$WORK" PLUGIN="$SHOP/wordpress/formulieren.php" php "$WORK/test.php"
 
@@ -69,13 +104,13 @@ const later = async (ms) => { const due = timers.filter((t) => t.ms === ms); tim
 /** A page with one form; `sent` counts what reaches Contact Form 7. */
 const open = () => {
   on = {}; timers = []; scripts = []; resets = 0; widget = null;
-  global.window = {};
+  global.window = { addEventListener: (name, call) => { on[name] = call; } };
   global.setTimeout = (call, ms, arg) => { const t = { ms, run: () => call(arg) }; timers.push(t); return t; };
   global.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
   global.document = { addEventListener: (name, call) => { on[name] = call; }, createElement: () => ({ remove() {} }), head: { appendChild: (s) => scripts.push(s) } };
   const box = { dataset: { sitekey: 'k' } };
   const busy = new Set();
-  const form = { sent: 0, busy, matches: () => true, classList: { remove: (c) => busy.delete(c), toggle: (c, yes) => (yes ? busy.add(c) : busy.delete(c)) },
+  const form = { sent: 0, busy, classList: { remove: (c) => busy.delete(c), toggle: (c, yes) => (yes ? busy.add(c) : busy.delete(c)) },
     querySelector: (s) => (s === '.wpcf7-turnstile' ? box : { parentNode: { insertBefore: () => {} } }), requestSubmit: () => form.press() };
   form.press = () => { let stopped = false; on.submit({ target: form, submitter: null, preventDefault() {}, stopImmediatePropagation: () => { stopped = true; } }); if (!stopped) form.sent++; };
   form.touch = () => on.focusin({ target: { closest: () => form } });
@@ -101,6 +136,12 @@ const arrive = async () => { window.turnstile = { render: (box, options) => { wi
   same('a second message waits for a new answer', [2, 1, true], [form.sent, resets, form.busy.has('submitting')]);
   widget.callback();
   same('and then goes', [3, false], [form.sent, form.busy.has('submitting')]);
+
+  on.pageshow({ persisted: false });
+  same('a new page keeps the answer', 1, resets);
+  on.pageshow({ persisted: true });
+  form.press();
+  same('back from the next page: a new answer first', [3, 2], [form.sent, resets]);
 
   form = open();
   form.press(); await arrive();
