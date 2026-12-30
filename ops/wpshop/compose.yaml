@@ -106,6 +106,8 @@ services:
       - ./edge/nginx.conf:/etc/edge/nginx.conf:ro
       - ./edge/toegang-${MODE:?MODE ontbreekt}.conf:/etc/edge/toegang.conf:ro
       - ./edge/lettertypen:/etc/edge/lettertypen:ro
+      # Encrypted backups for the VM at home (ADR 0189).
+      - ${SHOP_DIR}/uitgifte:/srv/uitgifte:ro
       - ${SHOP_DIR}/cache:/var/cache/shop
     secrets: [htpasswd]
     networks: [front, ingang]

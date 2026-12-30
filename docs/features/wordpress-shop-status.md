@@ -2,7 +2,7 @@
 
 `https://<shop>/health` and `/health/logs` answer the dashboard of the owner (contract 1, as in `docs/features/health-api.md`) with a secret token. Apache leads both addresses to
 `ops/wpshop/wordpress/status/status.php`, outside WordPress, so a broken plugin does not break the message about it.
-- Checks: `database`, `pagina-opbouw` (WordPress makes the home page itself, past the page cache), `achtergrondtaken` (WP-Cron runs, WooCommerce tasks wait less than 3 hours), `back-up` (younger than 28 hours; an outage from 52 hours), `schijf`,
+- Checks: `database`, `pagina-opbouw` (WordPress makes the home page itself, past the page cache), `achtergrondtaken` (WP-Cron runs, WooCommerce tasks wait less than 3 hours), `back-up` (younger than 28 hours; an outage from 52 hours), `back-up-thuis` (the copy at home, ADR 0189: amber from 30 hours, an outage from 52 hours; only when the copy is set up), `schijf`,
   `afrekenen` and `php-fouten` (below),
   `mail` (the mail service accepts the login of WP Mail SMTP; asked every 15 minutes without sending a mail), `mail-verzenden` (could not be sent) and `mail-teruggekomen` (bounced or refused later), the last two over 24 hours.
 - The mail part is the must-use plugin `mailcontrole.php`. It keeps times and causes in `cache/mail.json`, never an address, name or subject. Which mail it was: WP Mail SMTP > Tools > Debug Events, or SMTP2GO > Reports > Activity.
@@ -22,3 +22,4 @@
 mails, a service that does not answer, sending switched off, a broken plugin, maintenance, a page of 8 seconds, an old backup, a late task and a stopped database. Also a login on an SMTP server, right and wrong. Not tested: the real SMTP2GO account.
 Ordering (TAK-0607), same day, WordPress with WooCommerce 11.4.2: a good checkout, a fault that passes, a checkout with a PHP error, no payment method, one that is gone, a cart that refuses, nothing in stock, and PHP errors of visitors (checkout, home page,
 full memory, before the page, admin). No order, no cart left, stock unchanged. Not tested: the plugins of the real shop; its checkout page has the form and the fields that are looked for.
+- `/health/kopie/<file>` and `POST /health/kopie` are for the copy of the backups at home (servertaak 0029) and have a token of their own: `docs/vps-wordpress-shop.md`, *Copy at home*.
