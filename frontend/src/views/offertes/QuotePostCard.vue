@@ -374,13 +374,14 @@ function toggleLink(key: string): void {
           </UiField>
         </template>
         <UiField
-          v-slot="{ id }"
+          v-slot="{ id, describedBy }"
           label="Interne notitie"
           hint="De monteur ziet dit op de werkorder."
         >
           <UiInput
             :id="id"
             v-model="line.note"
+            :described-by="describedBy"
           />
         </UiField>
         <UiField

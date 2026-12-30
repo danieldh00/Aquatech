@@ -41,14 +41,18 @@ describe('UiHelp', () => {
     expect(mount(UiHelp, { slots }).get('input').attributes('aria-describedby')).toBeUndefined()
   })
 
-  // Melding: TAK-0602: without the link a screen reader reads only the name of the checkbox.
-  it('is linked to every input that stands in it, on every screen', () => {
-    const missing = readdirSync('src', { recursive: true, encoding: 'utf8' })
+  // Melding: TAK-0602: without the link a screen reader reads only the name of the field.
+  it.each([
+    ['input in UiHelp', /<UiHelp\b(?:"[^"]*"|[^>"])*>(.*?)<\/UiHelp>/gs, /<(input|select|textarea)\b/],
+    ['UiField with a hint or status', /<UiField\b(?=(?:"[^"]*"|[^>"])*\s:?(?:hint|status)=)(?:"[^"]*"|[^>"])*>(.*?)<\/UiField>/gs, /<\w/],
+  ])('is linked on every screen: %s', (_name, block, control) => {
+    const blocks = readdirSync('src', { recursive: true, encoding: 'utf8' })
       .filter((path) => path.endsWith('.vue'))
-      .flatMap((path) => [...readFileSync(join('src', path), 'utf8').matchAll(/<UiHelp\b(?:"[^"]*"|[^>"])*>(.*?)<\/UiHelp>/gs)]
-        .filter(([, content = '']) => /<(input|select|textarea)\b/.test(content) && !content.includes('aria-describedby'))
-        .map(() => path))
-    expect(missing).toEqual([])
+      .flatMap((path) => [...readFileSync(join('src', path), 'utf8').matchAll(block)].map(([, content = '']) => ({ path, content })))
+      .filter(({ content }) => control.test(content))
+    expect(blocks.length).toBeGreaterThan(5)
+    // v-bind="field" passes on all slot props of UiField, describedBy included.
+    expect(blocks.filter(({ content }) => !/described-?by="|v-bind="field"/i.test(content)).map(({ path }) => path)).toEqual([])
   })
 
   it('shows the text on a click without changing the checkbox, and closes on a click elsewhere', async () => {

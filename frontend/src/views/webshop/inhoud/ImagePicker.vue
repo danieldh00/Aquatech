@@ -21,9 +21,11 @@ const props = withDefaults(defineProps<{
   assets: string[]
   optional?: boolean
   label?: string
+  /** Id of the explanation of the field. */
+  describedBy?: string
   /** Only the upload button (the picture goes straight into a text). */
   uploadOnly?: boolean
-}>(), { optional: false, label: 'Afbeelding kiezen', uploadOnly: false })
+}>(), { optional: false, label: 'Afbeelding kiezen', describedBy: undefined, uploadOnly: false })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -71,6 +73,7 @@ async function upload(event: Event): Promise<void> {
       v-if="!uploadOnly"
       :value="modelValue"
       :aria-label="label"
+      :aria-describedby="describedBy"
       @change="choose"
     >
       <option

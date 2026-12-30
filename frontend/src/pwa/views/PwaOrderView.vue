@@ -235,24 +235,26 @@ onMounted(() => {
               />
             </UiField>
             <UiField
-              v-slot="{ id: fieldId }"
+              v-slot="{ id: fieldId, describedBy }"
               label="Nieuwe datum"
               hint="Leeg laten wist de datum."
             >
               <UiInput
                 :id="fieldId"
                 v-model="day"
+                :described-by="describedBy"
                 type="date"
               />
             </UiField>
             <UiField
-              v-slot="{ id: fieldId }"
+              v-slot="{ id: fieldId, describedBy }"
               label="Opmerking"
               hint="Bijvoorbeeld wat de leverancier zei."
             >
               <UiTextarea
                 :id="fieldId"
                 v-model="note"
+                :described-by="describedBy"
                 :maxlength="500"
                 :rows="3"
               />
