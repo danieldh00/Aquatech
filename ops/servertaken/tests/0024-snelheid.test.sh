@@ -23,6 +23,10 @@ function wp_get_upload_dir() { global $dir; return array( 'basedir' => $dir, 'ba
 function wp_dequeue_script( $name ) { global $queue; unset( $queue[ $name ] ); }
 function wp_dequeue_style( $name ) { wp_dequeue_script( $name ); }
 function is_front_page() { global $now; return 'home' === $now['page']; }
+function is_page() { global $now; return in_array( $now['page'], array( 'home', 'about', 'cart', 'checkout', 'account' ), true ); }
+function is_cart() { global $now; return 'cart' === $now['page']; }
+function is_checkout() { global $now; return 'checkout' === $now['page']; }
+function is_account_page() { global $now; return 'account' === $now['page']; }
 function is_woocommerce() { global $now; return in_array( $now['page'], array( 'product', 'shop' ), true ); }
 function is_product() { global $now; return 'product' === $now['page']; }
 function is_feed() { global $now; return ! empty( $now['feed'] ); }
@@ -63,7 +67,8 @@ $want = '<meta property="og:image" content="' . $url . 'a.png"><a href="' . $url
 	. '<img src="' . $url . 'gone.png"><img src="' . $url . '../a.png"><img src="https://other.example/wp-content/uploads/a.png"><script>{"image":"' . $url . 'a.png"}</script>';
 same( 'the addresses in a product page', $want, visit( $product, $page ) );
 same( 'the home page', $want, visit( array( 'page' => 'home' ), $page ) );
-same( 'another page', $page, visit( array( 'page' => 'contact' ), $page ) );
+same( 'an ordinary page', $want, visit( array( 'page' => 'about' ), $page ) );
+foreach ( array( 'cart', 'checkout', 'account', 'blog' ) as $other ) { same( $other, $page, visit( array( 'page' => $other ), $page ) ); }
 same( 'a feed', $page, visit( $product + array( 'feed' => true ), $page ) );
 same( 'the copy', IMAGETYPE_WEBP, getimagesize( "$dir/a.png.webp" )[2] );
 same( 'nothing left behind', array(), glob( "$dir/*.nieuw" ) );
@@ -112,12 +117,13 @@ same( 'a product in stock', "jquery$stripe", $left( $product ) );
 same( 'a sold-out product', 'jquery', $left( array( 'page' => 'product' ) ) );
 same( 'the shop', "jquery$stripe", $left( array( 'page' => 'shop' ) ) );
 same( 'the home page', "jquery$stripe", $left( array( 'page' => 'home' ) ) );
-same( 'checkout', "sr7css sr7 tp-tools jquery$stripe", $left( array( 'page' => 'checkout' ) ) );
+same( 'an ordinary page', "jquery$stripe", $left( array( 'page' => 'about' ) ) );
+foreach ( array( 'cart', 'checkout', 'account' ) as $other ) { same( $other, "sr7css sr7 tp-tools jquery$stripe", $left( array( 'page' => $other ) ) ); }
 $now = array( 'page' => 'product', 'phone' => true );
 same( 'the zoom on a phone', false, run( 'woocommerce_single_product_zoom_enabled', true ) );
 $now = $product;
 same( 'the zoom on a computer', true, run( 'woocommerce_single_product_zoom_enabled', true ) );
-echo "ok - no slider in the shop, no Stripe for a sold-out product, no mouse zoom on a phone; checkout keeps everything\n";
+echo "ok - no slider in the shop, no Stripe for a sold-out product, no mouse zoom on a phone; cart, checkout and account keep everything\n";
 PHP
 WORK="$WORK" PLUGIN="$SHOP/wordpress/snelheid.php" php "$WORK/test.php"
 echo "all speed tests passed"

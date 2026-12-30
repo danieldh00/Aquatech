@@ -96,7 +96,7 @@ and puts the store notice of WooCommerce above the header instead of over the lo
 
 The notice is in its place from the first moment; WooCommerce showed it with a script, which pushed the whole page down.
 
-**Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the home page and on the product, category and shop pages. Checkout, cart, account and other pages stay as they are.
+**Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the product, category and shop pages, the home page and ordinary pages. Cart, checkout and account stay as they are.
 - Photos (png, jpg) in the page are shown as WebP. The copy is `<photo>.webp` next to the original in `wp-content/uploads`, made at the first page that shows the photo (at most 1.5 seconds per page, the next
   page goes on). An empty copy means: keep the original (broken, turned, for print, over 7 million pixels, or not smaller). Replace or delete a photo in WordPress and the copy follows. Links, previews for social media
   and product feeds keep the original. A background photo set in Elementor is in a stylesheet and is not changed.

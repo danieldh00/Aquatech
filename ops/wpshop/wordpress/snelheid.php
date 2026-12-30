@@ -1,18 +1,19 @@
 <?php
 /**
  * Plugin Name: Lichtere pagina's
- * Description: Toont foto's als WebP en laat op de homepagina en in de winkel weg wat daar niets doet: de slider, de muiszoom op telefoons en Stripe bij uitverkocht.
+ * Description: Toont foto's als WebP en laat in de winkel en op gewone pagina's weg wat daar niets doet: de slider, de muiszoom op telefoons en Stripe bij uitverkocht.
  *
  * A product page was 5.9 MB on a phone (measured 2026-12-30); about 3.9 MB of it goes. Mounted as a must-use plugin by
- * ops/wpshop/compose.yaml. Only on the home page and the pages of WooCommerce: product, category, shop.
+ * ops/wpshop/compose.yaml. On product, category and shop pages, the home page and ordinary pages such as "Over ons".
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/** Not cart, checkout and account: nothing changes where somebody pays or is signed in. */
 function wpshop_is_light_page() {
-	return is_front_page() || ( function_exists( 'is_woocommerce' ) && is_woocommerce() );
+	return function_exists( 'is_woocommerce' ) && ( is_woocommerce() || is_front_page() || is_page() ) && ! is_cart() && ! is_checkout() && ! is_account_page();
 }
 
 /** Copies of pictures in WebP, made at the first page that shows them. The originals stay as they are. */
@@ -136,7 +137,7 @@ add_filter(
 
 // Right before the styles and scripts are printed, so after every plugin.
 function wpshop_skip_slider() {
-	// No slider is in use (2026-12-30). To show one on the home page or in the shop again, remove this function and its two lines below.
+	// No slider is in use (2026-12-30). To show one again, remove this function and its two lines below.
 	if ( wpshop_is_light_page() ) {
 		wp_dequeue_style( 'sr7css' );
 		wp_dequeue_script( 'sr7' );
