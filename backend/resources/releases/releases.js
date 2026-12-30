@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.122.0',
+      date: '2026-12-30',
+      title: 'Meting van het trage beheer in de WordPress-shop',
+      items: [],
+    },
+    {
       version: '1.121.9',
       date: '2026-12-30',
       title: 'Beheer van de WordPress-shop sneller',
