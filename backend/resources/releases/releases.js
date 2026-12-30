@@ -13,6 +13,31 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.121.7',
+      date: '2026-12-30',
+      title: 'Servertaken-commando op de VPS blijft vanzelf actueel',
+      items: [
+        { text: 'De waarschuwing over de serverbestanden in Bewaking noemt nu het volledige commando voor de VPS, met sudo.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.121.6',
+      date: '2026-12-30',
+      title: 'Scherm Updates leesbaar, met het juiste commando',
+      items: [
+        { text: 'Op Beheer > Systeem > Updates staan versie, datum en schijfruimte weer op één regel, onder hun naam.', for: ['beheer'] },
+        { text: 'Op de VPS staat bij Servertaken nu het korte commando voor die server zelf, met erbij dat het niet voor de Proxmox-host is.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.121.5',
+      date: '2026-12-30',
+      title: 'Zien of de sleutels voor herstel kloppen',
+      items: [
+        { text: 'Bij Beheer > Systeem > Back-ups staat nu bij elke sleutel voor herstel of de Proxmox dezelfde heeft. Is dat niet zo, dan waarschuwt Bewaking.', for: ['systeem.inzien'] },
+      ],
+    },
+    {
       version: '1.121.4',
       date: '2026-12-30',
       title: 'Back-up zichtbaar in de statusmonitor',
