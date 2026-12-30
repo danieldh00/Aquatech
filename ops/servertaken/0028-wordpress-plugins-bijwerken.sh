@@ -62,14 +62,15 @@ sql() { docker exec -i "$LIVE_DB" sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_p
 # shellcheck disable=SC2016 # expanded in the container
 dump() { docker exec "$LIVE_DB" sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)" exec mariadb-dump -uroot --single-transaction --routines --triggers --events --default-character-set=utf8mb4 --max-allowed-packet=128M "$1"' sh "$DB_NAME"; }
 
-plugin_list() { wp plugin list --fields=name,status,version --format=csv --skip-update-check 2>/dev/null | grep -E '^[A-Za-z0-9._-]+,(active|inactive),' | sort; }
+# Without loading them: a plugin that breaks WordPress may not hide the list, least of all on the way back.
+plugin_list() { wp plugin list --skip-plugins --skip-themes --fields=name,status,version --format=csv --skip-update-check 2>/dev/null | grep -E '^[A-Za-z0-9._-]+,(active|inactive),' | sort; }
 version_of() { sed -n "s/^$1,[a-z]*,//p" <<<"$PLUGINS"; }
 
 # ---------- preparing ----------
 TODO=()
 choose() { # <plan lines>: fills TODO with what is not there yet; stops at a version nobody tried
   local line name from to now
-  PLUGINS="$(plugin_list)"; [ -n "$PLUGINS" ] || die "de lijst met plugins is niet te lezen; er is niets gewijzigd"
+  PLUGINS="$(plugin_list)" || PLUGINS=""; [ -n "$PLUGINS" ] || die "de lijst met plugins is niet te lezen; er is niets gewijzigd"
   for line in "$@"; do
     IFS='|' read -r name from to _ <<<"$line"; now="$(version_of "$name")"
     if [ "$now" = "$to" ]; then log "$name is al $to"; continue; fi
@@ -160,7 +161,7 @@ update() { # <round folder>
     wp plugin deactivate "$SWITCH_OFF" >/dev/null 2>"$WORK/fouten" || { log "$SWITCH_OFF gaat niet uit"; return 1; }
     log "$SWITCH_OFF staat uit"
   fi
-  PLUGINS="$(plugin_list)"
+  PLUGINS="$(plugin_list)" || { log "de lijst met plugins is niet te lezen"; return 1; }
   for line in "${TODO[@]}"; do
     IFS='|' read -r name _ to _ <<<"$line"
     grep -q "^$name,active,$to$" <<<"$PLUGINS" || { log "$name staat niet aan met versie $to"; return 1; }
@@ -247,23 +248,24 @@ update_live() {
 
 # ---------- the way back ----------
 plugins_back() {
-  local line name to ok=1
+  local line name to ok=1 compare=1
   take_lock
   [ -s "$SHOP_DIR/plugin-ronde.lijst" ] || die "er is geen ronde om terug te draaien"
   mapfile -t TODO <"$SHOP_DIR/plugin-ronde.lijst"
-  PLUGINS="$(plugin_list)"
+  PLUGINS="$(plugin_list)" || { PLUGINS=""; log "de lijst met plugins is niet te lezen; het terugzetten gaat door"; }
   for line in "${TODO[@]}"; do
     IFS='|' read -r name _ to _ <<<"$line"
     [ -n "$name" ] && [ -d "$ROUND_DIR/oud/$name" ] || die "de oude versie van ${name:-de plugins} staat er niet meer; er is niets gewijzigd"
-    [ "$(version_of "$name")" = "$to" ] || die "$name is na deze ronde nog gewijzigd; er is niets teruggezet"
+    [ -z "$PLUGINS" ] || [ "$(version_of "$name")" = "$to" ] || die "$name is na deze ronde nog gewijzigd; er is niets teruggezet"
   done
   as_www rm -rf "$ROUND_DIR/weg"; install -d -m 0700 -o 33 -g 33 "$ROUND_DIR/weg"
   close_shop
-  measure "$WORK/voor" || true
+  # A shop that is broken now has nothing to compare with.
+  measure "$WORK/voor" || compare=0
   swap "$ROUND_DIR/oud" "$ROUND_DIR/weg" || die "het terugzetten is halverwege gestopt; kijk in $ROUND_DIR"
   rm -f "$SHOP_DIR/plugin-ronde.lijst"
   measure "$WORK/na" || ok=0
-  same "$WORK/voor" "$WORK/na" || ok=0
+  [ "$compare" = 0 ] || same "$WORK/voor" "$WORK/na" || ok=0
   open_shop; empty_page_cache; reachable || ok=0
   [ "$ok" = 1 ] || die "de oude plugins staan terug, maar niet alles is goed (zie hierboven)"
   log "klaar: de oude plugins staan terug; bestellingen en database zijn gebleven. Wat deze taak uitzette, blijft uit"
@@ -283,7 +285,7 @@ take_lock() { exec 9>"$SHOP_DIR/.lock"; flock -n 9 || die "er loopt al een taak 
 get_file "$CLI_URL" "$WORK/wp.phar" "$CLI_SHA"; chmod 0755 "$WORK"; chmod 0644 "$WORK/wp.phar"
 
 if [ "$ACTION" = --status ]; then
-  PLUGINS="$(plugin_list)"
+  PLUGINS="$(plugin_list)" || die "de lijst met plugins is niet te lezen; kijk met: aquatech-servertaken taak 0024 --diagnose"
   printf '%s\n' "$PLUGINS" | grep -E "^(woocommerce|$SWITCH_OFF)," | sed 's/^/    /'
   if [ -f "$SHOP_DIR/plugin-ronde.bezig" ]; then log "een ronde is afgebroken; draai --klein om dat te herstellen"; fi
   if [ -s "$SHOP_DIR/plugin-ronde.lijst" ]; then log "terug met --terug kan"; fi

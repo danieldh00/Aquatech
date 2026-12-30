@@ -26,12 +26,12 @@ cat >"$WORK/bin/docker" <<'D'
 version="$(cat "$SHOP_DIR/site/wp-content/plugins/woocommerce/version" 2>/dev/null)"
 case "$*" in
   ps*) echo "id" ;;
-  *"plugin list"*) printf 'name,status,version\nwoocommerce,active,%s\nwp-file-manager,%s,8.0.2\n' "$version" "$(cat "$FAKE/manager")" ;;
+  *"plugin list"*) if [ "${FAKE_LIST:-}" = "$version" ]; then exit 1; fi; printf 'name,status,version\nwoocommerce,active,%s\nwp-file-manager,%s,8.0.2\n' "$version" "$(cat "$FAKE/manager")" ;;
   *"plugin deactivate wp-file-manager"*) echo inactive >"$FAKE/manager" ;;
   *ZipArchive*) mkdir -p "$SHOP_DIR/plugin-ronde/nieuw/woocommerce"; echo 10.3.9 >"$SHOP_DIR/plugin-ronde/nieuw/woocommerce/version" ;;
   *"wc update"*) echo "Success: ok"; exit "${FAKE_UPDATE:-0}" ;;
   *needs_db_update*) echo "OPEN=nee" ;;
-  *eval-file*) printf 'STAND prijzen 1\nEINDE stand ok\n' ;;
+  *eval-file*) if [ "${FAKE_LIST:-}" = "$version" ]; then exit 1; fi; printf 'STAND prijzen 1\nEINDE stand ok\n' ;;
   *"-e WINKEL_CODE"*)
     [ -f "$SHOP_DIR/site/.maintenance" ] || echo "FOUT open"
     printf 'GOED home\nZICHT bedragen %s\nEINDE bezoek ok\n' "$([ "$version" = 10.3.9 ] && echo "${FAKE_TOTAL:-10}" || echo 10)" ;;
@@ -84,6 +84,9 @@ run --klein || fail "only the file manager"; [ "$(cat "$FAKE/manager")" = inacti
 run --terug || fail "way back after that"; is_old
 [ -d "$PLUGIN" ] || fail "the plugins are gone"
 if run --terug; then fail "twice back"; fi
+run --klein || fail "again"
+FAKE_LIST=10.3.9 run --terug || fail "way back while the new version breaks WordPress"; said 'het terugzetten gaat door'; is_old
+if FAKE_LIST=10.3.5 run --klein; then fail "without a list"; fi; said 'niet te lezen'
 [ ! -s "$FAKE/calls" ] || fail "the way back leaves the database alone"
 echo "ok - updates once, and the way back keeps the database"
 
