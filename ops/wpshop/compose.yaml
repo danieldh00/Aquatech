@@ -76,6 +76,8 @@ services:
       - ./wordpress/toestemming.php:/var/www/html/wp-content/mu-plugins/wpshop-toestemming.php:ro
       # The first screen sooner: cookie banner, own fonts, and stylesheets that can wait.
       - ./wordpress/eerstebeeld.php:/var/www/html/wp-content/mu-plugins/wpshop-eerstebeeld.php:ro
+      # The bot check of the forms loads only when somebody uses a form.
+      - ./wordpress/formulieren.php:/var/www/html/wp-content/mu-plugins/wpshop-formulieren.php:ro
       # Watches whether the shop can mail, for the status monitor.
       - ./wordpress/mailcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-mailcontrole.php:ro
       # The status monitor itself (/health), outside WordPress, and what it may know of the server: hash of its token, last backup.
