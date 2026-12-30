@@ -54,6 +54,7 @@ one_red() { # <text of the line> <what>
 set_env IMAGE_CHANNEL develop; one_red 'versies' "channel"
 set_env APP_URL https://develop.example; one_red 'adres' "test address"
 set_env EGRESS dicht; one_red 'uitgang' "closed egress"
+set_env EGRESS microsoft; one_red 'uitgang: alleen Microsoft' "egress for Microsoft only"
 set_env MAIL_SETTINGS_WIN false; one_red 'mail' "mail settings"
 set_env MAIL_ALWAYS_TO test@example.test; one_red 'mail' "mail to one address"
 set_env TESTDATA aan; one_red 'testdata' "test data"

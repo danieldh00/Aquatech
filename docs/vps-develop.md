@@ -53,6 +53,12 @@ API (make new ones on develop when needed). Passwords of users stay, so log in w
 keys in Beheer. After a good run 0017 deletes the dump (and the key, unless a 0019 archive waits next to it) and 0020
 deletes the archive and the key; running 0017 again with a new copy replaces everything.
 
+### Only Microsoft through the closed way out (0027)
+
+Setting up and signing in with Microsoft needs `login.microsoftonline.com` and `graph.microsoft.com`. `aquatech-servertaken taak 0027 --microsoft` opens
+only those two and keeps every mail in the log; `taak 0027 --dicht` closes them again, `taak 0027` shows the state (ADR 0185). A new
+copy with 0017 closes everything again, and 0020 needs it closed.
+
 ### App key and uploaded files (0019 + 0020)
 
 The database copy alone is not 1-to-1: 2FA secrets and encrypted files need the production `app_key`, and photos and
