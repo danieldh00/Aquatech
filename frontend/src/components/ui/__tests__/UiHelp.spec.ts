@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,6 +32,29 @@ const mouse = (type: string): Event => Object.assign(new Event(type), { pointerT
 const isOpen = (wrapper: ReturnType<typeof build>): boolean => wrapper.get('[role=button]').attributes('aria-expanded') === 'true'
 
 describe('UiHelp', () => {
+  it('gives the slot the id of the text, and nothing without a text', () => {
+    const slots = { default: '<template #default="{ describedBy }"><input :aria-describedby="describedBy"></template>' }
+    const wrapper = mount(UiHelp, { props: { text: 'Uitleg.' }, slots })
+    const id = wrapper.get('input').attributes('aria-describedby')
+    expect(id).toBeTruthy()
+    expect(wrapper.get('[popover]').attributes('id')).toBe(id)
+    expect(mount(UiHelp, { slots }).get('input').attributes('aria-describedby')).toBeUndefined()
+  })
+
+  // Melding: TAK-0602: without the link a screen reader reads only the name of the field.
+  it.each([
+    ['input in UiHelp', /<UiHelp\b(?:"[^"]*"|[^>"])*>(.*?)<\/UiHelp>/gs, /<(input|select|textarea)\b/],
+    ['UiField with a hint or status', /<UiField\b(?=(?:"[^"]*"|[^>"])*\s:?(?:hint|status)=)(?:"[^"]*"|[^>"])*>(.*?)<\/UiField>/gs, /<\w/],
+  ])('is linked on every screen: %s', (_name, block, control) => {
+    const blocks = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.vue'))
+      .flatMap((path) => [...readFileSync(join('src', path), 'utf8').matchAll(block)].map(([, content = '']) => ({ path, content })))
+      .filter(({ content }) => control.test(content))
+    expect(blocks.length).toBeGreaterThan(5)
+    // v-bind="field" passes on all slot props of UiField, describedBy included.
+    expect(blocks.filter(({ content }) => !/described-?by="|v-bind="field"/i.test(content)).map(({ path }) => path)).toEqual([])
+  })
+
   it('shows the text on a click without changing the checkbox, and closes on a click elsewhere', async () => {
     const wrapper = build()
     expect(isOpen(wrapper)).toBe(false)

@@ -261,11 +261,15 @@ function uploadFailed(message: string): void {
               />
             </div>
             <div class="sc-field">
-              <UiHelp text="Eigen foto's upload je eerst bij het tabblad Afbeeldingen.">
+              <UiHelp
+                :id="`menu-image-${String(row.node.uid)}-hint`"
+                text="Eigen foto's upload je eerst bij het tabblad Afbeeldingen."
+              >
                 <span>Afbeelding in het blok</span>
               </UiHelp>
               <ImagePicker
                 v-model="row.node.image"
+                :described-by="`menu-image-${String(row.node.uid)}-hint`"
                 :images="view.images"
                 :assets="view.assets"
                 optional

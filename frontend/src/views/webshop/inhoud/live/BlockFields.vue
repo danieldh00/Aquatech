@@ -72,11 +72,15 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
         v-else-if="field.kind === 'link'"
         class="sc-field"
       >
-        <UiHelp :text="field.hint">
+        <UiHelp
+          :id="`${listId}-${pathOf(field.key)}-hint`"
+          :text="field.hint"
+        >
           <label :for="`${listId}-${pathOf(field.key)}`">{{ field.label }}</label>
         </UiHelp>
         <input
           :id="`${listId}-${pathOf(field.key)}`"
+          :aria-describedby="field.hint ? `${listId}-${pathOf(field.key)}-hint` : undefined"
           :value="asText(data[field.key])"
           :list="listId"
           maxlength="300"

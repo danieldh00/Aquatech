@@ -13,7 +13,7 @@ import { useWorkOrderEditorContext } from './useWorkOrderEditor'
  * and a text that cannot be read shows a message and stops saving instead of leaving the old number in place unseen.
  */
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ modelValue: number | null; money?: boolean; nullable?: boolean }>()
+const props = defineProps<{ modelValue: number | null; money?: boolean; nullable?: boolean; describedBy?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
 
 const { unreadableFields } = useWorkOrderEditorContext()
@@ -32,6 +32,7 @@ function read(value: string): number | null | undefined {
 
 const text = ref(format(props.modelValue))
 const invalid = computed(() => read(text.value) === undefined)
+const descriptions = computed(() => [props.describedBy, invalid.value ? errorId : ''].filter(Boolean).join(' ') || undefined)
 
 // A number that changes from outside (after saving, or another work order) replaces the text. Some cards
 // pass 0 as empty, so those two count as the same number; otherwise the "0" of "0,5" would disappear while typing.
@@ -59,7 +60,7 @@ function type(value: string): void {
       v-bind="{ ...$attrs, class: undefined }"
       :model-value="text"
       inputmode="decimal"
-      :described-by="invalid ? errorId : undefined"
+      :described-by="descriptions"
       :invalid="invalid"
       @update:model-value="type"
     />

@@ -361,10 +361,14 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
         </UiCard>
 
         <UiCard title="Automatisch bijwerken">
-          <UiHelp text="Aan: de server installeert een nieuwe versie zelf binnen een kwartier. Uit: alleen als je hier op Nu updaten drukt.">
+          <UiHelp
+            v-slot="{ describedBy }"
+            text="Aan: de server installeert een nieuwe versie zelf binnen een kwartier. Uit: alleen als je hier op Nu updaten drukt."
+          >
             <label class="toggle">
               <input
                 type="checkbox"
+                :aria-describedby="describedBy"
                 name="auto"
                 :checked="view.auto !== false"
                 :disabled="savingAuto.busy.value"
@@ -384,6 +388,7 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
         <UiCard title="Uitrolvenster">
           <UiFormGrid :columns="2">
             <UiHelp
+              v-slot="{ describedBy }"
               class="full"
               text="Tijden in Nederlandse tijd. Nieuwe versies wachten tot het venster open is en gaan dan in één keer mee, zodat klanten niet midden in het afrekenen een onderbreking zien. Nu updaten gaat altijd meteen."
             >
@@ -391,6 +396,7 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
                 <input
                   v-model="windowForm.enabled"
                   type="checkbox"
+                  :aria-describedby="describedBy"
                   name="window-enabled"
                 >
                 <span class="toggle-label">Automatisch alleen installeren binnen dit venster</span>

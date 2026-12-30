@@ -47,7 +47,10 @@ async function open(): Promise<void> {
 
 <template>
   <div class="terms">
-    <UiHelp text="Gaat mee met elke offertemail en staat bij de online offerte. Wie al akkoord gaf, houdt de versie van dat moment.">
+    <UiHelp
+      :id="`terms-${kind}-hint`"
+      text="Gaat mee met elke offertemail en staat bij de online offerte. Wie al akkoord gaf, houdt de versie van dat moment."
+    >
       <span class="terms-title">Algemene voorwaarden (PDF)</span>
     </UiHelp>
     <p
@@ -78,6 +81,7 @@ async function open(): Promise<void> {
     <template v-if="mayEdit">
       <UiButton
         :busy="submit.busy.value"
+        :aria-describedby="`terms-${kind}-hint`"
         @click="input?.click()"
       >
         {{ file ? 'Vervangen' : 'PDF kiezen' }}
