@@ -56,9 +56,11 @@ turns auto-merge on, or merges it at once when all checks are already green.
 Decision of the owner, 2026-12-30 (Melding: TAK-0599). A change that touches only the old WordPress shop (`ops/wpshop/`,
 its server task, tests and docs) reaches the shop by a command on the VPS, not by the Hub images. It does not wait for a release:
 1. Its PR stays open until the change is tested completely, and merges last. A change that is merged but not approved
-   holds up the release of the Hub. So with CI and both Claude reviews green and auto-merge still off: update the branch
-   from `develop`, then test the head commit of the PR in the sandbox. A trial on the VPS on a closed copy (`--proef`) may
-   run from that head commit too, with the check of step 3. Nothing else may: the live shop only gets a commit of `develop`.
+   holds up the release of the Hub. So with auto-merge still off: update the branch from `develop`, wait until CI and both
+   Claude reviews are green on that head commit, then test that commit in the sandbox. A trial on the VPS on a closed copy
+   (`--proef`) may run from that commit too, with the check of step 3, and only when `taak 0028 --status` with the same SHA
+   does not say `een ronde is afgebroken`: any other action, `--proef` too, first repairs such a round on the live shop, so
+   do that from a commit of `develop`. Nothing else may run from an open PR.
    Then turn on auto-merge. After the merge, set `testing` and approve at once with the merge commit as `tested_commit`,
    but only when `git diff <tested commit> <merge commit> -- <files of the change>` is empty. Otherwise test again.
 2. Take the full SHA of that merge commit on `develop`. Never a branch name.
