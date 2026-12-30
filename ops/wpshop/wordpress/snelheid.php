@@ -56,6 +56,10 @@ final class Wpshop_Webp {
 		if ( ! is_file( $copy ) || filemtime( $copy ) < filemtime( $file ) ) {
 			$this->until = null === $this->until ? microtime( true ) + self::BUDGET : $this->until;
 			if ( microtime( true ) > $this->until ) {
+				// Not in the page cache (`$keep_out` in nginx.conf), or everybody would get the heavy page for 8 hours.
+				if ( ! headers_sent() ) {
+					header( 'Cache-Control: private, max-age=0' );
+				}
 				return false;
 			}
 			$this->make( $file, $copy );
@@ -91,7 +95,7 @@ final class Wpshop_Webp {
 		imagepalettetotruecolor( $image );
 		imagealphablending( $image, false );
 		imagesavealpha( $image, true );
-		$new = $copy . '.nieuw';
+		$new = $copy . '.' . getmypid() . '.nieuw'; // Its own file per request, so two never write in the same one.
 		// Only worth it when it is clearly smaller.
 		if ( @imagewebp( $image, $new, self::QUALITY ) && filesize( $new ) > 0 && filesize( $new ) < 0.9 * filesize( $file ) ) { // phpcs:ignore
 			rename( $new, $copy ); // phpcs:ignore

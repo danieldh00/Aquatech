@@ -126,4 +126,27 @@ same( 'the zoom on a computer', true, run( 'woocommerce_single_product_zoom_enab
 echo "ok - no slider in the shop, no Stripe for a sold-out product, no mouse zoom on a phone; cart, checkout and account keep everything\n";
 PHP
 WORK="$WORK" PLUGIN="$SHOP/wordpress/snelheid.php" php "$WORK/test.php"
+
+# A page that ran out of time keeps the originals and stays out of the page cache. Only a web server shows the headers.
+cat >"$WORK/web.php" <<'PHP'
+<?php
+define( 'ABSPATH', '/' );
+function add_action() {}
+function add_filter() {}
+function wp_get_upload_dir() { return array( 'basedir' => getenv( 'WORK' ) . '/uploads', 'baseurl' => 'https://shop.example/wp-content/uploads' ); }
+ob_start();
+require getenv( 'PLUGIN' );
+if ( isset( $_GET['late'] ) ) { ( new ReflectionProperty( $wpshop_webp, 'until' ) )->setValue( $wpshop_webp, 1.0 ); }
+echo $wpshop_webp->page( '<img src="https://shop.example/wp-content/uploads/late.png">' );
+PHP
+cp "$WORK/uploads/lazy.png" "$WORK/uploads/late.png"
+PORT=$((20000 + $$ % 20000))
+WORK="$WORK" PLUGIN="$SHOP/wordpress/snelheid.php" php -S "127.0.0.1:$PORT" "$WORK/web.php" >/dev/null 2>&1 & SERVER=$!
+trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+page() { curl -s -i --noproxy 127.0.0.1 --retry 10 --retry-connrefused --retry-delay 1 -m 10 "http://127.0.0.1:$PORT/$1"; }
+late="$(page '?late=1')"
+grep -qi '^cache-control: private' <<<"$late" && grep -q 'late.png">' <<<"$late" || { echo "FAIL: an unfinished page can end up in the page cache: $late" >&2; exit 1; }
+done="$(page '')"
+if grep -qi '^cache-control: private' <<<"$done" || ! grep -q 'late.png.webp">' <<<"$done"; then echo "FAIL: a finished page belongs in the page cache: $done" >&2; exit 1; fi
+echo "ok - a page that ran out of time stays out of the page cache until its copies are there"
 echo "all speed tests passed"
