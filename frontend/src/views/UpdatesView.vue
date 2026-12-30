@@ -41,8 +41,12 @@ const SERVERTAKEN_COMMAND = [
   '&& TASKS_REF="$REF" /usr/local/sbin/aquatech-servertaken; fi',
 ].join(' ')
 
-/** The same for a stand-alone server (the VPS, Melding: TAK-0335): run it as root on that server itself. */
-const VPS_COMMAND = [
+/**
+ * A stand-alone server (the VPS, Melding: TAK-0335) runs its own command on that server itself. Once a task was done
+ * there the command is installed, and the short form is all it takes; before that the long form installs it, as root.
+ */
+const VPS_COMMAND = 'sudo aquatech-servertaken'
+const VPS_INSTALL_COMMAND = [
   'if [ -x /usr/local/sbin/aquatech-servertaken ]; then /usr/local/sbin/aquatech-servertaken;',
   "else REF=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danieldh00/Aquatech/commits/master)",
   '&& T=$(mktemp) && trap \'rm -f "$T"\' EXIT',
@@ -76,6 +80,10 @@ const newer = computed(() => view.value?.newer === true)
 const pending = computed(() => view.value?.pending ?? null)
 /** The task list of a stand-alone server; null next to a Proxmox host. */
 const hostTasks = computed(() => view.value?.host_tasks ?? null)
+const command = computed(() => {
+  if (hostTasks.value === null) return SERVERTAKEN_COMMAND
+  return hostTasks.value.some((task) => task.done_at !== null) ? VPS_COMMAND : VPS_INSTALL_COMMAND
+})
 const openTasks = computed(() => (hostTasks.value ?? []).filter((task) => task.done_at === null).length)
 
 /** Is something going on that the screen has to keep following? */
@@ -437,8 +445,9 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
           <template v-if="hostTasks !== null">
             <p class="muted">
               {{ openTasks === 0 ? 'Alle servertaken zijn gedaan.' : `Er ${openTasks === 1 ? 'staat 1 servertaak' : `staan ${String(openTasks)} servertaken`} open.` }}
-              Open taken voer je uit met dit ene vaste commando, als root op deze server. Het haalt zelf de nieuwste
-              taken op en voert alleen uit wat nog open staat.
+              Open taken voer je uit met dit ene vaste commando, op deze server zelf (de VPS), dus niet op de
+              Proxmox-host.{{ command === VPS_INSTALL_COMMAND ? ' Word daar eerst root met sudo -i.' : '' }} Het haalt zelf de
+              nieuwste taken op en voert alleen uit wat nog open staat.
             </p>
             <ul class="tasks">
               <li
@@ -460,7 +469,7 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
           <pre
             class="command"
             data-testid="servertaken-command"
-          >{{ hostTasks === null ? SERVERTAKEN_COMMAND : VPS_COMMAND }}</pre>
+          >{{ command }}</pre>
         </UiCard>
       </div>
     </template>
@@ -503,10 +512,8 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
   color: var(--color-text-muted);
 }
 
+/* The value below its label: next to the longest label the card has no room left for a date or a version. */
 .facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 16px;
   margin: 0 0 12px;
 }
 
@@ -515,9 +522,9 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
 }
 
 .facts dd {
-  margin: 0;
+  margin: 0 0 8px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .actions {
