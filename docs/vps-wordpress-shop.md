@@ -63,7 +63,7 @@ memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' <container>`
 **Slow admin:** look in WordPress at Tools > Site Health > Info > Server. "Opcode cache" full, or its strings at 100%, means PHP compiles part of the code again at every click; visitors notice little,
 because of the page cache. The sizes are in `ops/wpshop/wordpress/php.ini` and go live with `--installeren`. They count for the 1400 MB of the container, so first measure (2026-12-30, sandbox, WordPress 7.2 with 35 of the
 42 active plugins in the versions of the shop, about 55 pages): 193 of the 320 MB in use, 33 of the 48 MB for strings. The rest is room for the paid plugins and the theme (estimate: at most 35 MB) and for updates, which leave their old code behind.
-With a cache that is too small the average admin page took 1.26 instead of 0.85 seconds and a request up to 94 instead of 52 MB. Worst case, with a full cache and every
+With a cache that is too small (128 MB, full) the average admin page took 1.26 instead of 0.77 seconds and a request up to 94 instead of 54 MB. Worst case, with a full cache and every
 request at 240 MB, 12 at once: 6 workers gave 15 failed requests of 120 (14 with the old sizes), 4 workers none, also not with 30 at once. **Way back:** `--installeren` with the commit that ran before. Fewer active plugins help too.
 
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
