@@ -9,7 +9,7 @@ payments, shipping and mail cannot be tested. `EGRESS=open` would also mail real
 
 ## Decision
 1. A third value, `EGRESS=test` (servertaak 0027 `--test`). `egress.test.conf` has every host of the normal list except the real hosts of
-   DPD, GO! and Visma, and Slack and Healthchecks, where the copied addresses belong to the other server. A test compares both lists, so
+   DPD, GO! and Visma, Google Drive, and Slack and Healthchecks, where the copied addresses belong to the other server. A test compares both lists, so
    a new host is always a choice.
 2. `TESTSTAND=aan` (set only by `compose.uitgang-test.yaml`) switches on `App\Support\TestStand`. A mail leaves when it was made in a
    request to one of the send buttons in `SEND_BUTTONS`; Laravel's hidden Context carries that along with the queued mail. All other
@@ -25,7 +25,7 @@ payments, shipping and mail cannot be tested. `EGRESS=open` would also mail real
 | Visma sync and sending final invoices | real Visma unreachable, sandbox works |
 | Expiring unpaid orders, refunds and payment checks (Mollie) | only with a test key |
 | Bewaking to Slack and Healthchecks | unreachable |
-| Google Drive | only after somebody links Drive on this server |
+| Google Drive back-ups | unreachable: a copy with production's keys has its Drive token and folder, and would upload and prune there |
 | GO! status and ship positions | read only, GO! only from its test host |
 
 ## Not chosen
@@ -38,4 +38,5 @@ payments, shipping and mail cannot be tested. `EGRESS=open` would also mail real
 - A held mail counts as sent in the app (as with the log mailer before), so screens may say "verstuurd".
 - Remaining risk: whoever takes over this stack can use the copied mail key against Graph. `--dicht` closes it with one command.
 - Visma refuses going back to its sandbox when the copy already has invoices or customers in the real books.
+- Back-ups to Google Drive cannot be tested or made from a test stand, as with `EGRESS=dicht` before.
 - A new copy of production (0017) closes everything again.

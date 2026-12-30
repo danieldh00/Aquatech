@@ -58,7 +58,7 @@ deletes the archive and the key; running 0017 again with a new copy replaces eve
 `aquatech-servertaken taak 0027 --test [address]` opens the way out for testing (ADR 0185): Microsoft, and every service that has a test
 environment. Fill in test keys in Beheer (Mollie `test_...`, DPD and GO! on test, Visma sandbox). Mail sent with a button really goes
 to the address on the document; everything automatic stays in the log, except mail to only the given address.
-`taak 0027 --dicht` closes it again, `taak 0027` shows the state. A new copy with 0017 closes everything again, and 0020 needs it closed.
+Google Drive stays closed, because the copy may hold production's Drive token. `taak 0027 --dicht` closes it again, `taak 0027` shows the state. A new copy with 0017 closes everything again, and 0020 needs it closed.
 
 ### App key and uploaded files (0019 + 0020)
 
