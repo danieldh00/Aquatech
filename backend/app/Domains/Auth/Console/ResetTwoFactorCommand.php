@@ -3,6 +3,7 @@
 namespace App\Domains\Auth\Console;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Auth\Microsoft\AccountLink;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Models\User;
 use Illuminate\Console\Command;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Emergency brake for a lost authenticator: removes 2FA and ends all sessions. Only from the server CLI.
+ * Emergency brake for a lost authenticator: removes 2FA and the linked Microsoft account, and ends all sessions. Only from the server CLI.
  */
 final class ResetTwoFactorCommand extends Command
 {
@@ -39,7 +40,7 @@ final class ResetTwoFactorCommand extends Command
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
             'remember_token' => null,
-        ])->save();
+        ] + AccountLink::NONE)->save();
         // The sessions table is the framework's and has no tenant_id; the user id is a uuid, unique over all organisations.
         DB::table('sessions')->where('user_id', $user->id)->delete();
         $shopSessions->endAll($user->id);

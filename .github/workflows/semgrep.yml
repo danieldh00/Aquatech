@@ -2,7 +2,7 @@
 # TypeScript maar kent geen PHP; de open PHP- en Laravel-regels van Semgrep vullen dat gat. De regels komen uit
 # semgrep/semgrep-rules op een vaste commit (geen account, geen registeraanroep, herhaalbaar): RULES_REF en het
 # image samen bijwerken in een eigen PR. Een vondst laat de job falen en staat onder Security > Code scanning.
-# De samenvattende job `semgrep` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+# Everything is one job with the required name `semgrep`: GitHub bills every job as at least one whole minute. Acties staan vast op commit-SHA.
 name: Semgrep
 
 on:
@@ -23,18 +23,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
-  # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
-  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
-  wijzigingen:
+  semgrep:
+    name: semgrep
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 5
-    outputs:
-      backend: ${{ steps.delen.outputs.backend }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      security-events: write
+    env:
+      SEMGREP_IMAGE: mirror.gcr.io/semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+      RULES_REF: 8eb1ac1eaf0926a8b0434a68552f74edcda40db4
     steps:
+      # Does the PR touch the backend (.github/scripts/eigen-wijzigingen.sh)? On a push, on schedule or after a failed
+      # comparison the scan always runs.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -64,25 +69,8 @@ jobs:
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
           deel backend backend/app '^backend/'
-
-  scan:
-    needs: wijzigingen
-    if: needs.wijzigingen.outputs.backend == 'true'
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      security-events: write
-    container:
-      image: mirror.gcr.io/semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
-    env:
-      SEMGREP_SEND_METRICS: 'off'
-      RULES_REF: 8eb1ac1eaf0926a8b0434a68552f74edcda40db4
-    steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.delen.outputs.backend == 'true'
         with:
           repository: semgrep/semgrep-rules
           ref: ${{ env.RULES_REF }}
@@ -92,7 +80,9 @@ jobs:
             php/lang
             php/laravel
       - name: Backend scannen
+        if: steps.delen.outputs.backend == 'true'
         run: >-
+          docker run --rm -e SEMGREP_SEND_METRICS=off -v "$PWD:/src" -w /src "$SEMGREP_IMAGE"
           semgrep scan --metrics=off --disable-version-check --error
           --config .semgrep-rules/php/lang --config .semgrep-rules/php/laravel
           --exclude vendor --exclude storage
@@ -104,18 +94,3 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep-php
-
-  # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
-  semgrep:
-    name: semgrep
-    if: always()
-    needs: [wijzigingen, scan]
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 5
-    steps:
-      - name: Uitkomst van alle jobs
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

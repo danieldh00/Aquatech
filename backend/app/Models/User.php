@@ -34,6 +34,10 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property CarbonImmutable|null $two_factor_confirmed_at
+ * @property string|null $microsoft_tenant_id
+ * @property string|null $microsoft_object_id
+ * @property string|null $microsoft_account
+ * @property CarbonImmutable|null $microsoft_linked_at
  */
 #[Fillable(['name', 'email', 'password', 'phone'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
@@ -51,6 +55,10 @@ class User extends Authenticatable
         'two_factor_secret' => null,
         'two_factor_recovery_codes' => null,
         'two_factor_confirmed_at' => null,
+        'microsoft_tenant_id' => null,
+        'microsoft_object_id' => null,
+        'microsoft_account' => null,
+        'microsoft_linked_at' => null,
         'phone' => null,
         'role_id' => null,
         'right_changes' => null,
@@ -72,6 +80,7 @@ class User extends Authenticatable
             'email_verified_at' => 'immutable_datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'immutable_datetime',
+            'microsoft_linked_at' => 'immutable_datetime',
             'disabled_at' => 'immutable_datetime',
             'must_change_password' => 'boolean',
             'preferences' => 'array',

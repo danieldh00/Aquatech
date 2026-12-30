@@ -159,6 +159,7 @@ final class CloudArchiveTest extends TestCase
         $this->getJson('/api/backups/latest?kind=dump')->assertUnauthorized();
         $this->getJson('/api/backups/latest?kind=dump', ['Authorization' => 'Bearer '.str_repeat('0', 64)])->assertUnauthorized();
         $this->postJson('/api/backups/restore-test-result', [])->assertUnauthorized();
+        $this->postJson('/api/backups/copy-result', [])->assertUnauthorized();
         $this->get('/api/backups/files/hub-20261221-013000.dump.enc')->assertUnauthorized();
         // A user session is no token.
         $this->actingAs(User::factory()->admin()->create());
@@ -265,6 +266,56 @@ final class CloudArchiveTest extends TestCase
         $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('restore_test.kind', 'keten');
     }
 
+    public function test_the_copies_at_home_report_each_round(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertOk()->assertJsonPath('copy', null);
+        $this->assertTrue($this->walCheck('kopie-thuis')['skip'] ?? false, 'never set up: nothing to check');
+
+        $this->postJson('/api/backups/copy-result', ['state' => 'kapot', 'newest_dump' => '../x', 'dumps' => -1], $this->auth())
+            ->assertUnprocessable()->assertJsonValidationErrors(['state', 'newest_dump', 'dumps', 'used_mb']);
+        $round = ['state' => 'ok', 'message' => '', 'newest_dump' => 'hub-20261221-013000.dump.enc', 'newest_base' => self::BASE_NEW, 'dumps' => 4, 'bases' => 2, 'wal' => 31, 'used_mb' => 900, 'free_mb' => 20000];
+        $this->postJson('/api/backups/copy-result', $round, $this->auth())->assertNoContent();
+        $this->assertTrue($this->walCheck('kopie-thuis')['ok']);
+
+        // A failed round keeps the moment of the last good one; only after a day it is a warning, with the reason.
+        CarbonImmutable::setTestNow('2026-12-22 20:00:00');
+        $this->postJson('/api/backups/copy-result', [...$round, 'state' => 'fout', 'message' => 'De schijf van de VM is te vol.'], $this->auth())->assertNoContent();
+        $this->assertTrue($this->walCheck('kopie-thuis')['ok']);
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('copy.state', 'fout')->assertJsonPath('copy.last_ok_at', '2026-12-21T21:00:00Z')
+            ->assertJsonPath('copy.dumps', 4)->assertJsonPath('copy.overdue', false);
+        CarbonImmutable::setTestNow('2026-12-22 22:00:00');
+        $late = $this->walCheck('kopie-thuis');
+        $this->assertSame('waarschuwing', $late['severity'] ?? null);
+        $this->assertStringContainsString('te vol', $this->copyMessage());
+        $this->actingAs($admin)->getJson('/api/admin/backups')->assertJsonPath('copy.overdue', true);
+
+        // Silent after a failed round: the old reason says nothing about now.
+        CarbonImmutable::setTestNow('2026-12-24 22:00:00');
+        $this->assertStringContainsString('meldt zich niet meer', $this->copyMessage());
+    }
+
+    public function test_a_copy_that_never_succeeded_only_warns_after_a_day(): void
+    {
+        $round = ['state' => 'fout', 'message' => 'Er mist een WAL-bestand.', 'dumps' => 0, 'bases' => 0, 'wal' => 0, 'used_mb' => 0, 'free_mb' => 20000];
+        $this->postJson('/api/backups/copy-result', [...$round, 'message' => ''], $this->auth())->assertUnprocessable()->assertJsonValidationErrors(['message']);
+        $this->postJson('/api/backups/copy-result', [...$round, 'dumps' => '4'], $this->auth())->assertUnprocessable()->assertJsonValidationErrors(['dumps']);
+        $this->postJson('/api/backups/copy-result', $round, $this->auth())->assertNoContent();
+        $this->assertTrue($this->walCheck('kopie-thuis')['ok']);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addHours(25));
+        $this->postJson('/api/backups/copy-result', $round, $this->auth())->assertNoContent();
+        $this->assertStringContainsString('mist een WAL-bestand', $this->copyMessage());
+    }
+
+    private function copyMessage(): string
+    {
+        $message = $this->walCheck('kopie-thuis')['message'] ?? null;
+        $this->assertIsString($message);
+
+        return $message;
+    }
+
     public function test_bewaking_checks_the_wal_archive(): void
     {
         $this->assertTrue($this->walCheck()['skip'] ?? false, 'no wal.json: nothing to check (apps01)');
@@ -296,14 +347,14 @@ final class CloudArchiveTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function walCheck(): array
+    private function walCheck(string $key = 'wal-archief'): array
     {
         foreach (app(MonitoringChecks::class)->all() as $check) {
-            if ($check['key'] === 'wal-archief') {
+            if ($check['key'] === $key) {
                 return ($check['run'])(app(MonitoringSettings::class)->config());
             }
         }
-        $this->fail('check wal-archief missing');
+        $this->fail("check {$key} missing");
     }
 
     /**

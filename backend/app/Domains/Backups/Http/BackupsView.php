@@ -9,6 +9,7 @@ use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\DriveClient;
 use App\Domains\Backups\DriveSettings;
 use App\Domains\Backups\KeyProof;
+use App\Domains\Backups\RemoteCopy;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,7 @@ final class BackupsView
      *
      * @return array<string, mixed>
      */
-    public static function overview(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest, DiskUsage $disk, BackupHost $host): array
+    public static function overview(ServerBackups $backups, DriveSettings $drive, BackupStatus $status, RestoreTest $restoreTest, DiskUsage $disk, BackupHost $host, RemoteCopy $copy): array
     {
         $summary = $status->summary();
 
@@ -43,6 +44,8 @@ final class BackupsView
             'restore_test' => $restoreTest->last(),
             'restore_test_history' => $restoreTest->history(),
             'disk' => $disk->last(),
+            // The copies at home (ADR 0184); null while they were never set up.
+            'copy' => ($last = $copy->last()) === null ? null : [...$last, 'overdue' => $copy->overdue()],
             'host' => [
                 'configured' => $host->configured(),
                 'schedule' => $host->schedule(),

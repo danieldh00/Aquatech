@@ -80,6 +80,14 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await page.route('**/api/account/profile', (route) =>
     route.fulfill({ json: { name: owner.name, email: owner.email, phone: '', start_page: '', mail_copy: false, username: owner.email, role: 'Beheerder', created_at: '2026-10-19T10:00:00+00:00', version: '1.77.7', recovery_codes_left: 10 } }),
   )
+  // Inloggen met Microsoft (ADR 0182): on, with a refusal on the return page so its buttons are checked.
+  await page.route('**/api/auth/microsoft', (route) => route.fulfill({ json: { enabled: true } }))
+  await page.route('**/api/auth/microsoft/complete', (route) =>
+    route.fulfill({ status: 409, json: { message: 'Dit Microsoft-account is nog niet gekoppeld. Log in met je wachtwoord en koppel het in Mijn profiel.', code: 'microsoft_not_linked' } }),
+  )
+  await page.route('**/api/account/microsoft', (route) =>
+    route.fulfill({ json: { available: true, account: 'eigenaar@example.com', linked_at: '2026-12-29T10:00:00+00:00' } }),
+  )
   await page.route('**/api/auth/logout', (route) => {
     state.visitor = 'guest'
     return route.fulfill({ status: 204 })
@@ -386,7 +394,15 @@ async function mockSettings(page: Page): Promise<void> {
     mailGraphClientId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a002'),
     mailSender: setting('text', 'info@voorbeeld.nl'),
     mailGraphSecret: setting('secret', null, { default: null, set: true, hint: null }),
+    microsoftLoginTenantId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a003'),
+    microsoftLoginClientId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a004'),
+    microsoftLoginSecret: setting('secret', null, { default: null, set: true, hint: null }),
+    microsoftLoginSecretUntil: setting('text', '2099-12-31'),
+    microsoftLoginTrustMfa: setting('bool', false),
   }
+  await page.route('**/api/admin/microsoft-login', (route) =>
+    route.fulfill({ json: { configured: true, redirect_uri: 'https://hub.example.com/app/microsoft', secret_until: '2099-12-31' } }),
+  )
   await page.route('**/api/admin/settings', (route) => route.fulfill({ json: { data: settings } }))
   await page.route('**/api/admin/mail', (route) => route.fulfill({ json: { source: 'settings', import: null } }))
   const modules = {

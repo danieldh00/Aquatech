@@ -2,8 +2,10 @@
 
 namespace App\Domains\Monitoring;
 
+use App\Domains\Auth\Microsoft\MicrosoftLogin;
 use App\Domains\Backups\BackupHost;
 use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\RemoteCopy;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
 use App\Domains\Invoices\Visma\VismaSettings;
@@ -112,6 +114,7 @@ final class MonitoringChecks
         private readonly Tenancy $tenancy,
         private readonly SystemUpdate $systemUpdate,
         private readonly RestoreTest $restoreTests,
+        private readonly RemoteCopy $remoteCopy,
     ) {}
 
     /**
@@ -129,11 +132,13 @@ final class MonitoringChecks
             ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
             ['key' => 'fysieke-back-up', 'title' => 'Back-upschema (volledig en incrementeel)', 'interval' => 15, 'run' => $this->physicalBackup(...)],
             ['key' => 'wal-archief', 'title' => 'WAL-archief en herstel tot op de minuut', 'interval' => 15, 'run' => $this->walArchive(...)],
+            ['key' => 'kopie-thuis', 'title' => 'Kopie van de back-ups op de Proxmox', 'interval' => 60, 'run' => $this->remoteCopy(...)],
             ['key' => 'hersteltest', 'title' => 'Hersteltest van de back-up', 'interval' => 60, 'run' => $this->restoreTest(...)],
             ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
             ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
             ['key' => 'serverfouten', 'title' => 'Mislukte achtergrondtaken', 'interval' => 5, 'run' => $this->failedJobs(...)],
             ['key' => 'mail', 'title' => 'Mail (Microsoft Graph)', 'interval' => 15, 'run' => $this->mailCheck(...)],
+            ['key' => 'microsoft-inloggen', 'title' => 'Inloggen met Microsoft', 'interval' => 720, 'run' => $this->microsoftLogin(...)],
             ['key' => 'mollie', 'title' => 'Online betalen (Mollie)', 'interval' => 15, 'run' => $this->mollie(...)],
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
@@ -448,6 +453,25 @@ final class MonitoringChecks
     }
 
     /**
+     * The copies kept at home (servertaak 0026, ADR 0184). A server without them has nothing to check.
+     *
+     * @return Result
+     */
+    private function remoteCopy(): array
+    {
+        $copy = $this->remoteCopy->last();
+        if ($copy === null) {
+            return self::skip();
+        }
+        if (! $this->remoteCopy->overdue()) {
+            return self::ok();
+        }
+        $reason = $this->remoteCopy->silent() ? 'De VM meldt zich niet meer: controleer of hij aan staat.' : 'Laatste melding: '.$copy['message'];
+
+        return self::problem('waarschuwing', 'Er is al meer dan '.RemoteCopy::MAX_AGE_HOURS.' uur geen goede kopie van de back-ups op de Proxmox gemaakt (servertaak 0026). '.$reason);
+    }
+
+    /**
      * The weekly restore tests (servertaak 0007, or 0022 on the Proxmox: the dump and the base backup with WAL): every
      * current run counts and the worst is reported. A server where the task never ran has nothing to check yet.
      *
@@ -590,6 +614,25 @@ final class MonitoringChecks
         }
 
         return self::problem('waarschuwing', 'Het clientgeheim van Microsoft 365 verloopt op '.LocalDay::label($until->toIso8601String()).': daarna gaat er geen mail meer uit, ook geen melding van Bewaking. Richt de koppeling opnieuw in (Beheer > Koppelingen > Microsoft 365).');
+    }
+
+    /**
+     * When signing in with Microsoft is set up: its client secret must not end within a month (ADR 0182).
+     *
+     * @return Result
+     */
+    private function microsoftLogin(): array
+    {
+        $login = new MicrosoftLogin;
+        if (! $login->configured()) {
+            return self::skip();
+        }
+        $until = $login->secretUntil();
+        if ($until === null || $until->greaterThan(CarbonImmutable::now()->addDays(self::SECRET_WARNING_DAYS))) {
+            return self::ok();
+        }
+
+        return self::problem('waarschuwing', 'Het clientgeheim voor Inloggen met Microsoft verloopt op '.LocalDay::label($until->toIso8601String()).': daarna kan iedereen alleen nog met wachtwoord en code inloggen. Richt de koppeling opnieuw in (Beheer > Koppelingen > Microsoft (inloggen)).');
     }
 
     /**

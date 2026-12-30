@@ -21,7 +21,7 @@ final class RuleConstantsTest extends TestCase
     /** Who can send mail as the organisation decides where every link and password reset goes. */
     public function test_the_mail_account_settings_are_only_for_a_beheerder(): void
     {
-        $this->assertEqualsCanonicalizing(['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil'], SettingsRegistry::ADMIN_ONLY);
+        $this->assertEqualsCanonicalizing(['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa'], SettingsRegistry::ADMIN_ONLY);
     }
 
     public function test_purchase_prices_and_margins_are_only_for_a_beheerder(): void

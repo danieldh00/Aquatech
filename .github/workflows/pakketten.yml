@@ -1,8 +1,9 @@
 name: Pakketten
 
 # Every day: are there security advisories for the packages of the backend, the frontend or the smoke tests? If so, one PR
-# to develop that updates only those packages, with the usual checks and reviews (Melding: TAK-0547). A run turns red when
-# an advisory has no update within the version limits; the summary of the run names the package.
+# to develop that updates only those packages (Melding: TAK-0547). It merges by itself once the required checks and both
+# Claude reviews are green; set the pull request to draft to hold it. A run turns red when an advisory has no update within
+# the version limits; the summary of the run names the package.
 on:
   schedule:
     - cron: "23 4 * * *"
@@ -77,22 +78,29 @@ jobs:
           auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           remote() { git -c "http.https://github.com/.extraheader=$auth_header" "$@"; }
           # Never a pull request from a fork with the same branch name.
-          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base develop --state open --limit 100 --json number,isCrossRepository \
+          pull="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base develop --state open --limit 100 --json number,isCrossRepository \
             --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
-          # The open PR already holds exactly these lock files: leave it alone, so its reviews stay valid.
-          if [ -n "$number" ] && remote fetch --quiet --depth=1 origin "$BRANCH" \
+          # The open PR already holds exactly these lock files: no new commit, so its reviews stay valid.
+          if [ -n "$pull" ] && remote fetch --quiet --depth=1 origin "$BRANCH" \
             && git diff --cached --quiet FETCH_HEAD -- backend/composer.lock frontend/package-lock.json tests/smoke/package-lock.json; then
-            echo "Pull request $number heeft deze update al."; exit 0
-          fi
-          git checkout --quiet -B "$BRANCH"
-          git commit --quiet -m "Update packages with a security advisory"
-          remote push --force origin "HEAD:refs/heads/$BRANCH" # this workflow is the only writer of this branch
-          { echo "Beveiligingsadvies voor een of meer pakketten. Alleen de lock-bestanden zijn bijgewerkt:"; echo; base64 -d <<<"$VERSLAG"; } >"$RUNNER_TEMP/tekst.md"
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/tekst.md"
+            echo "Pull request $pull heeft deze update al."
           else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$BRANCH" --title "Pakketten met een beveiligingsadvies bijwerken" \
-              --body-file "$RUNNER_TEMP/tekst.md" --label geen-releasenotes
+            git checkout --quiet -B "$BRANCH"
+            git commit --quiet -m "Update packages with a security advisory"
+            remote push --force origin "HEAD:refs/heads/$BRANCH" # this workflow is the only writer of this branch
+            { echo "Beveiligingsadvies voor een of meer pakketten. Alleen de lock-bestanden zijn bijgewerkt:"; echo; base64 -d <<<"$VERSLAG"; } >"$RUNNER_TEMP/tekst.md"
+            if [ -n "$pull" ]; then
+              gh pr edit "$pull" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/tekst.md"
+            else
+              pull="$(gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$BRANCH" --title "Pakketten met een beveiligingsadvies bijwerken" \
+                --body-file "$RUNNER_TEMP/tekst.md" --label geen-releasenotes)"
+            fi
+          fi
+          # GitHub merges only when every required check is green, both Claude reviews included. A draft is on hold.
+          if [ "$(gh pr view "$pull" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            echo "Pull request $pull is een concept en blijft staan."
+          else
+            gh pr merge "$pull" --repo "$GITHUB_REPOSITORY" --auto --squash
           fi
 
   # Last, so an advisory without an update never holds back the updates that do exist.

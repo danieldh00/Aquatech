@@ -36,6 +36,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/koppelingen/scheepsvolging', 'ais-stream', 'aisStream', 'instellingen.inzien'],
   ['/beheer/koppelingen/reistijd', 'route-service', 'instellingen.inzien'],
   ['/beheer/koppelingen/microsoft-365', 'microsoft-mail', 'microsoftMail', 'instellingen.inzien'],
+  ['/beheer/koppelingen/microsoft-inloggen', 'microsoft-login', 'instellingen.inzien'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey', 'instellingen.inzien'],
   ['/beheer/koppelingen/mollie', 'mollie', 'instellingen.inzien'],
   ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn', 'systeem.inzien'],
@@ -149,6 +150,7 @@ const rightRoutes: RouteRecordRaw[] = rightScreens.map((entry) => {
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: screenLoader('home') },
   { path: '/inloggen', name: 'login', component: screenLoader('login'), meta: { public: true } },
+  { path: '/microsoft', name: 'microsoft-return', component: screenLoader('microsoftReturn'), meta: { public: true, anyone: true } },
   { path: '/eerste-start', name: 'first-start', component: screenLoader('firstStart'), meta: { public: true } },
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },

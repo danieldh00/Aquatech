@@ -29,6 +29,8 @@ return [
             'create_app' => 'het aanmaken van de app',
             'principal' => 'het opvragen van de app-identiteit',
             'create_principal' => 'het aanmaken van de app-identiteit',
+            'update_app' => 'het bijwerken van de app',
+            'sign_in_consent' => 'het geven van toestemming voor het inloggen',
             'mail_send' => 'het verlenen van de machtiging Mail.Send',
             'secret' => 'het aanmaken van het clientgeheim',
         ],

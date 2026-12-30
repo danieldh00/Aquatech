@@ -10,7 +10,7 @@ import LoginView from '../LoginView.vue'
 const stub = { template: '<div />' }
 
 async function mountAt(path: string, routes: Routes) {
-  stubFetch(routes)
+  const calls = stubFetch(routes)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -23,7 +23,7 @@ async function mountAt(path: string, routes: Routes) {
   })
   await router.push(path)
   const wrapper = mount(LoginView, { global: { plugins: [router] }, attachTo: document.body })
-  return { router, wrapper }
+  return { calls, router, wrapper }
 }
 
 async function signIn(wrapper: ReturnType<typeof mount>) {
@@ -66,6 +66,41 @@ describe('LoginView', () => {
     const { router } = await mountAt('/inloggen', { 'GET /api/setup': [200, { data: { open: false } }] })
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('offers Microsoft only when the organisation uses it, and passes on where the person was going', async () => {
+    const without = await mountAt('/inloggen', { 'GET /api/auth/microsoft': [200, { enabled: false }] })
+    await flushPromises()
+    expect(without.wrapper.text()).not.toContain('Inloggen met Microsoft')
+    without.wrapper.unmount()
+
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign })
+    const { calls, wrapper } = await mountAt('/inloggen?terug=/projecten', {
+      'GET /api/auth/microsoft': [200, { enabled: true }],
+      'POST /api/auth/microsoft': [200, { url: 'https://login.microsoftonline.com/t/oauth2/v2.0/authorize' }],
+    })
+    await flushPromises()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.findAll('button').find((button) => button.text() === 'Inloggen met Microsoft')?.trigger('click')
+    await flushPromises()
+    expect(calls.sent('POST /api/auth/microsoft')).toEqual({ remember: true, choose: false, back: '/projecten' })
+    expect(assign).toHaveBeenCalledWith('https://login.microsoftonline.com/t/oauth2/v2.0/authorize')
+  })
+
+  it('opens at the code after Microsoft without a second step, once', async () => {
+    const { calls, router, wrapper } = await mountAt('/inloggen?stap=code&terug=/projecten', {
+      'POST /api/auth/two-factor-challenge': [204],
+      'GET /api/me': [200, owner],
+    })
+    await flushPromises()
+    expect(document.activeElement?.id).toBe('code')
+    expect(router.currentRoute.value.fullPath).toBe('/inloggen?terug=/projecten')
+    await wrapper.get('#code').setValue('123456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls.sent('POST /api/auth/two-factor-challenge')).toEqual({ code: '123456' })
+    expect(router.currentRoute.value.fullPath).toBe('/projecten')
   })
 
   it('asks for the code, then returns to the requested page', async () => {

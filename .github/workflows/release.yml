@@ -6,12 +6,10 @@ name: Release
 # The images of the app are built and published by images.yml; the old app's image (ghcr.io/danieldh00/aquatech)
 # is no longer built (Melding: TAK-0201).
 
-# Batched, without relying on the schedule alone (GitHub may delay or skip scheduled runs). A push to
-# master starts a run whose `prepare` job first sleeps 10 minutes and only then checks out master, so
-# every fragment merged in that window gets its version in this one run (the checkout picks them all up).
-# The sleeping run holds the `release` concurrency group; later pushes wait as one pending run (a newer
-# push replaces an older pending one), which then ends as a no-op after its own wait. The half-hourly
-# schedule and a manual run are a safety net; without fragments and with the image already in GHCR a run ends after `prepare`.
+# A push to master starts a run right away. It does not wait for other merges: a release is one pull request with everything
+# approved (ADR 0169), and a waiting job costs minutes (ADR 0182). The running run holds the `release` concurrency group; a push
+# in the meantime waits as one pending run and takes along whatever is on master by then. The schedule and a manual run are a
+# safety net; without fragments such a run ends after `prepare`.
 on:
   push:
     branches: [master]
@@ -21,7 +19,7 @@ on:
       # can stop with "Workflow validation failed". Without files in changes/ such a run makes no version (Melding: TAK-0450).
       - ".github/workflows/**"
   schedule:
-    - cron: "0,30 * * * *"
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -51,9 +49,6 @@ jobs:
       contents: write
       actions: write # start images.yml and rooktests.yml after the bump
     steps:
-      - name: Wait so merges close together share one release
-        if: ${{ github.event_name == 'push' }}
-        run: sleep 600
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: master
@@ -105,7 +100,7 @@ jobs:
           done
           echo "::error::Images niet gestart na de versie-commit; start images.yml met de hand op master."
           exit 1
-      # Only after a real release: the half-hourly run without fragments starts no smoke tests (Melding: TAK-0336). They
+      # Only after a real release: the scheduled run without fragments starts no smoke tests (Melding: TAK-0336). They
       # wait themselves until the live environment runs this version.
       - name: Rooktests starten
         if: ${{ steps.bump.outputs.bumped == 'true' }}
@@ -128,7 +123,7 @@ jobs:
             git checkout --quiet --detach origin/develop
             if ! git merge --no-ff -m "Merge master $(git show origin/master:VERSION) into develop" origin/master; then
               git merge --abort
-              # The half-hourly run only warns: the release gate reports it every hour, a red run each half hour adds nothing.
+              # The scheduled run only warns: the release gate reports it every hour, a red run every time adds nothing.
               if [ "$BUMPED" != true ]; then echo "::warning::master en develop conflicteren; voeg master met de hand samen in develop."; exit 0; fi
               echo "::error::master en develop conflicteren; voeg master met de hand samen in develop."
               exit 1

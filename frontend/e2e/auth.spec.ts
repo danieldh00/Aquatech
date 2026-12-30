@@ -16,7 +16,7 @@ test('sends a guest to the login screen and back to the requested page afterward
 
   await page.getByLabel('E-mailadres').fill('eigenaar@example.com')
   await page.getByLabel('Wachtwoord').fill('een lang wachtwoord')
-  await page.getByRole('button', { name: 'Inloggen' }).click()
+  await page.getByRole('button', { name: 'Inloggen', exact: true }).click()
 
   const code = page.getByLabel('Code uit je authenticator-app')
   await expect(code).toBeFocused()
@@ -37,7 +37,7 @@ test('shows the server message for a wrong 2FA code', async ({ page }) => {
   await page.goto('./inloggen')
   await page.getByLabel('E-mailadres').fill('eigenaar@example.com')
   await page.getByLabel('Wachtwoord').fill('een lang wachtwoord')
-  await page.getByRole('button', { name: 'Inloggen' }).click()
+  await page.getByRole('button', { name: 'Inloggen', exact: true }).click()
   await page.getByLabel('Code uit je authenticator-app').fill('000000')
   await page.getByRole('button', { name: 'Bevestigen' }).click()
 
