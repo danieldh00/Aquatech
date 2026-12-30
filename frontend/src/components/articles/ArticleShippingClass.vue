@@ -278,10 +278,6 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
-.muted {
-  color: var(--color-text-muted);
-}
-
 .form-actions {
   display: flex;
   margin-top: 12px;

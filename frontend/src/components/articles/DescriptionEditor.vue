@@ -156,10 +156,4 @@ function prefix(mark: string): void {
 .preview ul {
   margin: 0 0 8px;
 }
-
-.hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-}
 </style>

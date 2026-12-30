@@ -11,7 +11,7 @@ import { onBeforeUnmount, ref, useId } from 'vue'
  * on a click elsewhere, Escape and scrolling. The browser's popover puts it above dialogs and scrolling tables. Put the
  * label of a checkbox in the slot: the button stays outside the label, so a click never changes the field.
  */
-const { id = useId(), text = undefined } = defineProps<{
+const { id = useId(), text = '' } = defineProps<{
   /** Without a text only the slot shows. */
   text?: string
   /** Id of the text, for aria-describedby of the field itself. */

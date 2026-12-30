@@ -135,11 +135,6 @@ function remove(row: PartFormRow): void {
 </template>
 
 <style scoped>
-.muted {
-  margin: 0 0 8px;
-  color: var(--color-text-muted);
-}
-
 .code {
   text-decoration: underline;
 }

@@ -368,10 +368,6 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   color: var(--color-danger);
 }
 
-.spec-grid__hint {
-  margin: 8px 0 0;
-}
-
 .spec-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);

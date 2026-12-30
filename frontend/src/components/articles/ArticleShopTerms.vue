@@ -583,11 +583,6 @@ function clearPromo(): void {
   font-size: 1rem;
 }
 
-.muted {
-  margin: 8px 0 0;
-  color: var(--color-text-muted);
-}
-
 .tier {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
