@@ -33,7 +33,7 @@ INSTALLED="${INSTALLED:-/usr/local/sbin/aquatech-servertaken}"
 LEDGER="host-tasks.json"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
 TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 "
-TAAK_WITHOUT_STACK=" 0011 0015 0024 "
+TAAK_WITHOUT_STACK=" 0011 0015 0024 0028 "
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
