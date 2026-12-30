@@ -136,12 +136,12 @@ compose() {
     *) die "INGRESS in $STACK_DIR/.env moet none of cloudflared zijn" ;;
   esac
   # EGRESS=dicht: the way out has an empty allowlist (a develop stack with a copy of production data, ADR 0164).
-  # EGRESS=microsoft: only the two hosts of Microsoft, and mail stays in the log (ADR 0185).
+  # EGRESS=test: test services only, and only mail that a person sends (ADR 0185).
   case "$(env_get EGRESS "$STACK_DIR/.env")" in
     dicht) files+=(-f "$OPS_DIR/compose.uitgang-dicht.yaml") ;;
-    microsoft) files+=(-f "$OPS_DIR/compose.uitgang-microsoft.yaml") ;;
+    test) files+=(-f "$OPS_DIR/compose.uitgang-test.yaml") ;;
     '' | open) ;;
-    *) die "EGRESS in $STACK_DIR/.env moet open, dicht of microsoft zijn" ;;
+    *) die "EGRESS in $STACK_DIR/.env moet open, dicht of test zijn" ;;
   esac
   # Shared with the app (read-only status, writable requests) for Beheer > Systeem > Updates (0006).
   UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
@@ -184,7 +184,7 @@ container_health_json() {
 # moves with `aquatech-servertaken bijwerken`. Only for a stack that follows master or stable: a `develop` stack runs newer
 # work than the fixed command can fetch. The checkout itself is not touched, only its known commits.
 OPS_RUN_PATHS=(ops/compose.yaml ops/compose.db.yaml ops/compose.tunnel.yaml ops/compose.naast-oud.yaml ops/compose.uitgang-dicht.yaml
-  ops/docker/db ops/servertaken/lib.sh ops/servertaken/back-up-lib.sh ops/servertaken/0002-stack-bijwerken.sh
+  ops/compose.uitgang-test.yaml ops/docker/web/egress.test.conf ops/docker/db ops/servertaken/lib.sh ops/servertaken/back-up-lib.sh ops/servertaken/0002-stack-bijwerken.sh
   ops/servertaken/0005-back-ups-zichtbaar.sh ops/servertaken/0006-updaten-vanuit-de-app.sh ops/servertaken/0008-schijfgebruik.sh
   ops/servertaken/0009-back-ups-beheren.sh ops/servertaken/0010-schijfruimte-vrijmaken.sh ops/servertaken/0021-wal-archief-vps.sh
   deploy/apps01/localdb/pg-backup.sh)

@@ -20,7 +20,7 @@ ARCH="${2:-}"; KEYFILE="${3:-}"
 require_cmd docker openssl
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt"
 [ "$(env_get DB_MODE "$STACK_DIR/.env")" = eigen ] || die "alleen voor een stack met een eigen database (DB_MODE=eigen)"
-[ "$(env_get EGRESS "$STACK_DIR/.env")" = dicht ] || die "EGRESS is niet dicht; draai eerst 0017"
+[ "$(env_get EGRESS "$STACK_DIR/.env")" = dicht ] || die "EGRESS is niet dicht; draai eerst 0017, of taak 0027 --dicht als de kopie er al staat"
 VOLUME="${STACK}_storage"
 docker volume inspect "$VOLUME" >/dev/null 2>&1 || die "volume $VOLUME bestaat niet; draai eerst 0002 hub-test"
 IMAGE="$(compose config --images 2>/dev/null | grep -i postgres | head -n1 || true)"

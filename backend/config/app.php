@@ -146,6 +146,16 @@ return [
 
     'testdata' => env('TESTDATA') === 'aan',
 
+    /*
+    | Test stand (ADR 0185): a server with a copy of production where only mail sent with a button leaves, and no real
+    | payment is touched. Set by compose.uitgang-test.yaml only. `mail_to`: every mail to just this address leaves too.
+    */
+
+    'test_stand' => [
+        'on' => env('TESTSTAND') === 'aan',
+        'mail_to' => (string) env('TESTSTAND_MAIL_TO', ''),
+    ],
+
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),

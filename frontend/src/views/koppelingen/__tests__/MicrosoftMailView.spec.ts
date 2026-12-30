@@ -76,6 +76,15 @@ describe('MicrosoftMailView', () => {
     expect(wrapper.text()).toContain('De server verstuurt nu geen mail')
   })
 
+  it('says on a test stand which mail really goes', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/settings': [200, { data: settingsMap }],
+      'GET /api/admin/mail': [200, { source: 'settings', delivery: 'test', import: null }],
+    })
+    expect(wrapper.text()).toContain('Alleen mail die iemand zelf met een knop verstuurt')
+    expect(wrapper.text()).not.toContain('De server verstuurt nu geen mail')
+  })
+
   it('sets up automatically: shows the Microsoft code, polls, and reports the organisation', async () => {
     vi.useFakeTimers()
     const { wrapper, fetchSpy } = await mountWith({

@@ -53,18 +53,19 @@ API (make new ones on develop when needed). Passwords of users stay, so log in w
 keys in Beheer. After a good run 0017 deletes the dump (and the key, unless a 0019 archive waits next to it) and 0020
 deletes the archive and the key; running 0017 again with a new copy replaces everything.
 
-### Only Microsoft through the closed way out (0027)
+### Test stand: everything works, no automatic mail (0027)
 
-Setting up and signing in with Microsoft needs `login.microsoftonline.com` and `graph.microsoft.com`. `aquatech-servertaken taak 0027 --microsoft` opens
-only those two and keeps every mail in the log; `taak 0027 --dicht` closes them again, `taak 0027` shows the state (ADR 0185). A new
-copy with 0017 closes everything again, and 0020 needs it closed.
+`aquatech-servertaken taak 0027 --test [address]` opens the way out for testing (ADR 0185): Microsoft, and every service that has a test
+environment. Fill in test keys in Beheer (Mollie `test_...`, DPD and GO! on test, Visma sandbox). Mail sent with a button really goes
+to the address on the document; everything automatic stays in the log, except mail to only the given address.
+`taak 0027 --dicht` closes it again, `taak 0027` shows the state. A new copy with 0017 closes everything again, and 0020 needs it closed.
 
 ### App key and uploaded files (0019 + 0020)
 
 The database copy alone is not 1-to-1: 2FA secrets and encrypted files need the production `app_key`, and photos and
 documents live in the `storage` volume. Run 0017 with `--geheimen-houden` to keep the service keys (inert while egress is closed). Run `0019` on apps01 (after 0016; same folder), copy `*.bestanden.enc` next to
 the other two files, then `aquatech-servertaken taak 0020 <bestanden.enc> <sleutel>` on the VPS. Develop then holds the production key:
-keep it closed (egress `dicht`, no real mail) and treat the VPS like production for access.
+keep it closed or a test stand (never `EGRESS=open`) and treat the VPS like production for access.
 
 ## Backups on the VPS and the restore test at home (ADR 0165)
 
