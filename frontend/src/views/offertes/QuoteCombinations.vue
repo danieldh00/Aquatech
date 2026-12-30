@@ -63,7 +63,7 @@ function withoutTime(row: RowForm): boolean {
         :key="choice.key"
         v-slot="{ id, describedBy }"
         :label="choice.name"
-        :hint="partOf(row, choice.key) === undefined ? 'Nog kiezen' : optionsFor(row, choice).unlinked ? 'Niet gekoppeld aan deze keuze: alles staat in de lijst' : undefined"
+        :status="partOf(row, choice.key) === undefined ? 'Nog kiezen' : optionsFor(row, choice).unlinked ? 'Niet gekoppeld aan deze keuze: alles staat in de lijst' : undefined"
       >
         <UiSelect
           :id="id"

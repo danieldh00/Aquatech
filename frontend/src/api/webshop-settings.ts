@@ -98,19 +98,24 @@ export async function saveSeo(indexing: boolean, client: ApiClient = api): Promi
 }
 
 const measurementSchema = z.object({
-  measurement: z.object({ analytics_id: z.string(), clarity_id: z.string(), analytics_on: z.boolean(), clarity_on: z.boolean() }),
+  measurement: z.object({
+    analytics_id: z.string(), clarity_id: z.string(), ads_id: z.string(), ads_label: z.string(), tag_manager_id: z.string(),
+    analytics_on: z.boolean(), clarity_on: z.boolean(), ads_on: z.boolean(), tag_manager_on: z.boolean(),
+  }),
 })
 export type MeasurementSettings = z.infer<typeof measurementSchema>['measurement']
+/** The IDs an admin fills in; an empty text means not set. */
+export type MeasurementIds = Pick<MeasurementSettings, 'analytics_id' | 'clarity_id' | 'ads_id' | 'ads_label' | 'tag_manager_id'>
 
-/** The Google Analytics and Clarity IDs of the shop and whether their modules are on (the switch is in Beheer > Modules). */
+/** The measurement and advertising IDs of the shop and whether their modules are on (the switch is in Beheer > Modules). */
 export async function fetchMeasurement(client: ApiClient = api): Promise<MeasurementSettings> {
   return (await client.request('/api/webshop/measurement', { schema: measurementSchema })).measurement
 }
 
-/** Saves both IDs; an empty text clears one. */
-export async function saveMeasurement(analyticsId: string, clarityId: string, client: ApiClient = api): Promise<MeasurementSettings> {
+/** Saves the IDs; an empty text clears one. */
+export async function saveMeasurement(ids: MeasurementIds, client: ApiClient = api): Promise<MeasurementSettings> {
   return (await client.request('/api/webshop/measurement', {
-    method: 'PUT', body: { analytics_id: analyticsId.trim(), clarity_id: clarityId.trim() }, schema: measurementSchema,
+    method: 'PUT', body: Object.fromEntries(Object.entries(ids).map(([field, id]) => [field, id.trim()])), schema: measurementSchema,
   })).measurement
 }
 

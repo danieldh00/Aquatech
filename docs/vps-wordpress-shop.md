@@ -55,6 +55,23 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
   The names then get another number (`wpshop-wordpress-2`). Settings of the database itself only change after `--stoppen`, at a quiet moment.
   Never from an older version, except on purpose as the way back: that puts the old settings back.
 
+**Updating WooCommerce:** `aquatech-servertaken taak 0028 --klein`, at a quiet moment. It brings WooCommerce to 10.3.9, the last version of its present series (security fixes, no database steps),
+and switches WP File Manager off. Only from a version that was tried, and only the file with the known checksum. Order of work: full backup, maintenance page (1 to 3 minutes), copy of the database, the new
+folder in place of the old one, checks behind the page, open. The checks (`ops/wpshop/update/`) compare pages, prices, stock, VAT, cart, total and payment methods with just before; what was
+already broken does not stop the update, a new fault does.
+- **All other free plugins:** first `--proef` (about 15 minutes, visitors notice nothing), then `--groot`. The trial runs on a copy without internet or address on the same server: the same checks, plus the text of every
+  page, ten admin pages, a test order, the speed without page cache and the way back. The copy is removed. It needs 1 GB of free memory and refuses otherwise. `--groot` only starts for exactly the plugins of the trial.
+  What is off or gone is skipped. Paid plugins and the theme keep their version: there is no licence for them.
+- `--groot` also replaces the form in the footer (business account) by Contact Form 7 (Contact > Zakelijk account aanvragen) with the same recipient, and switches Elementor Pro off. The style is in Appearance > Customize > Additional CSS,
+  between the marks `formulier-footer`. Old submissions stay in the database, but Elementor > Submissions is gone without Pro: export them first. `--terug` puts the old form and Pro back.
+- Handled by the script: Stripe would switch on its new checkout form by itself, and YITH Request a Quote renamed its main file, which WordPress answers by switching the plugin off without a word.
+- On a difference the script puts plugins and database back itself. Nobody could order in between, so nothing is lost.
+- A page that changes by itself (random products, a counter) does not count: the script looks at it three times before the update. Amounts, stock, orders, VAT and payment methods always count.
+- Every way back also lets Elementor make its style files again, and the checks ask for those files, so a page without styling does not go unnoticed.
+- Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders. When the database itself could not be put back, the shop stays closed until a next run succeeds.
+- Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
+- Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.
+
 **Error 502 now and then:** the WordPress container is out of memory, so the kernel stops an Apache worker in the middle of a request. `--diagnose` shows the
 memory next to its limit; `docker inspect -f '{{.State.OOMKilled}}' <container>` says `true`. The script sets the limit to the size of the server
 (at the top of 0024): 1400 MB and 4 workers on 4 GB, 2600 MB and 8 workers from 8 GB. The rule: workers x `memory_limit` (256 MB) + OPcache
@@ -96,10 +113,19 @@ and puts the store notice of WooCommerce above the header instead of over the lo
 
 The notice is in its place from the first moment; WooCommerce showed it with a script, which pushed the whole page down.
 
+On a product card the price, the stock and the space around them open the product, like the photo and the name. The WhatsApp button lies behind the cookie banner until a choice is made; it lay over "Alles afwijzen".
+
+**Measuring after consent:** `ops/wpshop/wordpress/toestemming.php` (must-use plugin) holds back Google (Site Kit, Google Ads, Tag Manager), Clarity and Leadinfo until a visitor accepts cookies in the banner of CookieYes.
+Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter until then. Who refuses or does not choose is not in the figures (owner, 2026-12-30), so visitors in Analytics and Clarity drop from the day this is live.
+- CookieYes does the holding back; this plugin gives it the list of addresses. Google and Clarity follow the category `analytics`, Leadinfo `advertisement`. What Google may do for advertisements follows from that choice.
+- **A new service that measures (a pixel, a chat with tracking): add its address to the list in this file.** A tag inside Tag Manager needs nothing: Tag Manager itself waits.
+- Without CookieYes, nothing is held back. Way back: `--installeren` with the commit that ran before.
+
 **Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the product, category and shop pages, the home page and ordinary pages. Cart, checkout and account stay as they are.
 - Photos (png, jpg) in the page are shown as WebP. The copy is `<photo>.webp` next to the original in `wp-content/uploads`, made at the first page that shows the photo (at most 1.5 seconds per page, the next
   page goes on). An empty copy means: keep the original (broken, turned, for print, over 7 million pixels, or not smaller). Replace or delete a photo in WordPress and the copy follows. Links, previews for social media
-  and product feeds keep the original. A background photo set in Elementor is in a stylesheet and is not changed.
+  and product feeds keep the original.
+- Background photos set in Elementor are in a small stylesheet per page (`uploads/elementor/css/post-<number>.css`). A stylesheet with a photo goes into the page itself, with the WebP copy; the photo in the footer loads when the rest is there.
 - Phones get no zoom that follows the mouse, because it fetched the original photo. A tap on the photo opens it large.
 - A sold-out product does not load Stripe (1.8 MB): there is no button for Apple Pay or Google Pay on it.
 - Slider Revolution is not loaded there, because no slider is in use. **To use a slider there again, first remove `wpshop_skip_slider` from this file.**
@@ -120,3 +146,7 @@ Memory: 8 visitors at once with requests of about 120 MB gave 5 errors 502 in 32
 Replacing the containers from the version that was live, with a visit and a form about every half second: 125 requests, no error, longest 1.3 seconds. With a mistake in a file of the stack and then the right one: 156 requests, no error. Not tested: replacing the tunnel with a real token.
 Page cache: a page of 1 second came in 2 milliseconds; four browsers at the same time (guest with a cart, two guests without, administrator) saw nothing of each other. Emptying: a changed
 price, stock count, sold-out product, removed product, saved setting and a price changed with SQL showed at the next visit.
+Updating WooCommerce (2026-12-30): a shop with WordPress 7.2, PHP 8.5 and 34 of the public plugins in the versions of the live shop. Good: the update, a second run, the way back, a changed total and a fatal error
+(both undone), and a run that was killed halfway, also with the maintenance page already over. Not in that test: the theme, the paid plugins, a real payment.
+All free plugins (2026-12-30): trial, update and way back in the same sandbox, with a stand-in for Elementor Pro and Twenty Twenty-One as theme. Pages, prices, VAT, cart and a test order the same; without page cache
+1,326 ms became 1,438 ms for four pages. The new form measured against the live one in a browser at 1440 and 375 px: every field at the same place and size.

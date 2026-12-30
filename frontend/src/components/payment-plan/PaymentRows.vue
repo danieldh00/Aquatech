@@ -134,7 +134,7 @@ function removeRow(index: number): void {
         <UiField
           v-slot="{ id, describedBy }"
           label="Omschrijving"
-          info="Komt achter het nummer van de termijn op de factuur en in het betaalverzoek. Mag leeg blijven."
+          hint="Komt achter het nummer van de termijn op de factuur en in het betaalverzoek. Mag leeg blijven."
         >
           <UiInput
             :id="id"

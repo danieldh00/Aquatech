@@ -301,7 +301,7 @@ async function send(): Promise<void> {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Volgcode van de leverancier"
-            :hint="order.delivery?.kind === 'klant' ? 'De klant krijgt een nieuwe volgcode één keer per mail.' : 'De klant krijgt geen mail: de leverancier levert niet bij de klant.'"
+            :status="order.delivery?.kind === 'klant' ? 'De klant krijgt een nieuwe volgcode één keer per mail.' : 'De klant krijgt geen mail: de leverancier levert niet bij de klant.'"
             :error="acting.fieldError('code')"
           >
             <UiInput

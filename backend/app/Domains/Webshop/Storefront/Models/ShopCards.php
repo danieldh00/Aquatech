@@ -50,7 +50,7 @@ final class ShopCards
     }
 
     /**
-     * A product as a card with, when analytics is on, the GA4 item of its preselected subartikel (cardModelOf).
+     * A product as a card with, when the shop measures, the GA4 item of its preselected subartikel (cardModelOf).
      *
      * @param  array<string, mixed>  $entry  A product of the catalogue.
      * @param  Flags  $shop  The shop flags of this visitor.
@@ -75,7 +75,7 @@ final class ShopCards
             ['subItem' => $subItems !== [] ? ($selected['label'] ?? null) : ''],
         );
 
-        return [...self::pickItem($entry, $shop['business']), 'analyticsItem' => $shop['analytics'] !== '' ? JsValue::stringify((object) $item) : ''];
+        return [...self::pickItem($entry, $shop['business']), 'analyticsItem' => ShopPageState::sendsEvents($shop) ? JsValue::stringify((object) $item) : ''];
     }
 
     /**

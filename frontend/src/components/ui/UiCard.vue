@@ -2,12 +2,18 @@
 import { inject, ref, watch } from 'vue'
 
 import { COLLAPSIBLE_CARDS, READ_ONLY } from './collapsible-cards'
+import UiHelp from './UiHelp.vue'
 
 /**
  * Card with an optional title (h2) and an actions slot next to it. Below a screen that provides COLLAPSIBLE_CARDS a
  * titled card starts closed (unless `startOpen`) and the title opens and closes it; the content stays mounted, so a form keeps its state.
  */
-const props = defineProps<{ title?: string, startOpen?: boolean }>()
+const props = defineProps<{
+  title?: string
+  startOpen?: boolean
+  /** Explanation of the whole card, behind a "?" next to the title. */
+  help?: string
+}>()
 
 const collapsing = inject(COLLAPSIBLE_CARDS, null)
 const collapsible = collapsing !== null && collapsing.enabled && props.title !== undefined && props.title !== ''
@@ -33,33 +39,41 @@ defineSlots<{
       class="ui-card__head"
       :class="{ 'ui-card__head--closed': !open }"
     >
-      <h2
+      <div
         v-if="title"
-        class="ui-card__title"
+        class="ui-card__heading"
       >
-        <component
-          :is="readOnly ? 'span' : 'button'"
-          v-if="collapsible"
-          :type="readOnly ? undefined : 'button'"
-          :role="readOnly ? 'button' : undefined"
-          :tabindex="readOnly ? 0 : undefined"
-          class="ui-card__toggle"
-          :aria-expanded="open"
-          :aria-controls="bodyId"
-          @click="open = !open"
-          @keydown.enter="readOnly && (open = !open)"
-          @keydown.space="readOnly && ($event.preventDefault(), open = !open)"
+        <h2
+          class="ui-card__title"
         >
-          <span
-            class="ui-card__chevron"
-            aria-hidden="true"
-          >{{ open ? '▾' : '▸' }}</span>
-          {{ title }}
-        </component>
-        <template v-else>
-          {{ title }}
-        </template>
-      </h2>
+          <component
+            :is="readOnly ? 'span' : 'button'"
+            v-if="collapsible"
+            :type="readOnly ? undefined : 'button'"
+            :role="readOnly ? 'button' : undefined"
+            :tabindex="readOnly ? 0 : undefined"
+            class="ui-card__toggle"
+            :aria-expanded="open"
+            :aria-controls="bodyId"
+            @click="open = !open"
+            @keydown.enter="readOnly && (open = !open)"
+            @keydown.space="readOnly && ($event.preventDefault(), open = !open)"
+          >
+            <span
+              class="ui-card__chevron"
+              aria-hidden="true"
+            >{{ open ? '▾' : '▸' }}</span>
+            {{ title }}
+          </component>
+          <template v-else>
+            {{ title }}
+          </template>
+        </h2>
+        <UiHelp
+          v-if="help"
+          :text="help"
+        />
+      </div>
       <div
         v-if="$slots.actions"
         class="ui-card__actions"
@@ -97,6 +111,13 @@ defineSlots<{
 
 .ui-card__head--closed {
   margin-bottom: 0;
+}
+
+.ui-card__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
 }
 
 .ui-card__title {

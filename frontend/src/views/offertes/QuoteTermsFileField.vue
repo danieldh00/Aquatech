@@ -6,6 +6,7 @@ import { downloadQuoteTermsFile, TERMS_MAX_BYTES, uploadQuoteTermsFile, type Quo
 import { quoteDate } from '@/api/quotes'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { saveFile } from '@/utils/save-file'
 
@@ -46,9 +47,9 @@ async function open(): Promise<void> {
 
 <template>
   <div class="terms">
-    <p class="terms-title">
-      Algemene voorwaarden (PDF)
-    </p>
+    <UiHelp text="Gaat mee met elke offertemail en staat bij de online offerte. Wie al akkoord gaf, houdt de versie van dat moment.">
+      <span class="terms-title">Algemene voorwaarden (PDF)</span>
+    </UiHelp>
     <p
       v-if="file"
       class="terms-file"
@@ -90,9 +91,6 @@ async function open(): Promise<void> {
         @change="choose"
       >
     </template>
-    <p class="qt-sub">
-      Gaat mee met elke offertemail en staat bij de online offerte. Wie al akkoord gaf, houdt de versie van dat moment.
-    </p>
   </div>
 </template>
 

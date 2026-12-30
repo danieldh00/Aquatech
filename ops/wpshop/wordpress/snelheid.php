@@ -27,24 +27,54 @@ final class Wpshop_Webp {
 	/** @var float|null */
 	private $until = null;
 
-	/** Only in <img> and in the thumbnails of the gallery: links, product data and previews for social media keep the original. */
+	/** Only in <img>, the thumbnails of the gallery and backgrounds: links, product data and previews for social media keep the original. */
 	public function page( $html ) {
-		$uploads = wp_get_upload_dir();
-		$base    = preg_quote( preg_replace( '/^https?:/', '', $uploads['baseurl'] ), '~' );
-		$result  = preg_replace_callback(
+		$html = $this->replace(
 			'~<img\b[^>]*>|\sdata-thumb(?:-srcset)?="[^"]*"~i',
-			function ( $part ) use ( $base, $uploads ) {
-				return preg_replace_callback(
-					'~(?:https?:)?' . $base . '(/[^\s"\'<>?&,]+\.(?:png|jpe?g))(?=[\s"\',]|$)~i',
-					function ( $url ) use ( $uploads ) {
-						return $url[0] . ( $this->has_copy( $uploads['basedir'] . rawurldecode( $url[1] ) ) ? '.webp' : '' );
-					},
-					$part[0]
-				);
+			function ( $part ) {
+				return $this->addresses( $part[0] );
 			},
 			$html
 		);
-		return null === $result ? $html : $result;
+		return $this->replace( '~<link\b[^>]*\bid=(["\'])elementor-post-(\d+)-css\1[^>]*>~i', array( $this, 'backgrounds' ), $html );
+	}
+
+	/**
+	 * Elementor keeps the background photos of a page in a stylesheet of its own. That goes into the page itself, with the copies in it.
+	 * The photos of the footer wait until the page is there: they are out of sight and took the line from the photos that are not.
+	 */
+	private function backgrounds( $link ) {
+		$uploads = wp_get_upload_dir();
+		$file    = $uploads['basedir'] . '/elementor/css/post-' . $link[2] . '.css';
+		$css     = is_file( $file ) && filesize( $file ) < 100000 ? file_get_contents( $file ) : ''; // phpcs:ignore
+		$photo   = '~url\((["\']?)[^"\')]*/uploads/[^"\')]+\1\)~i';
+		if ( ! preg_match( $photo, $css ) || false !== stripos( $css, '</' ) || ! preg_match( '~\bmedia=(["\'])all\1~i', $link[0] ) ) {
+			return $link[0];
+		}
+		$css = $this->addresses( $css );
+		if ( (int) $link[2] === get_queried_object_id() ) {
+			return "<style>$css</style>";
+		}
+		return '<style>' . preg_replace( $photo, 'none', $css ) . "</style><style media=\"not all\">$css</style>"
+			. '<script>addEventListener("load",function(s){return function(){s.media="all"}}(document.currentScript.previousElementSibling))</script>';
+	}
+
+	private function replace( $pattern, $call, $text ) {
+		$result = preg_replace_callback( $pattern, $call, $text );
+		return null === $result ? $text : $result;
+	}
+
+	/** The text with the address of the copy for every photo that has one. */
+	private function addresses( $text ) {
+		$uploads = wp_get_upload_dir();
+		$base    = preg_quote( preg_replace( '/^https?:/', '', $uploads['baseurl'] ), '~' );
+		return $this->replace(
+			'~(?:https?:)?' . $base . '(/[^\s"\'<>?&,]+\.(?:png|jpe?g))(?=[\s"\',)]|$)~i',
+			function ( $url ) use ( $uploads ) {
+				return $url[0] . ( $this->has_copy( $uploads['basedir'] . rawurldecode( $url[1] ) ) ? '.webp' : '' );
+			},
+			$text
+		);
 	}
 
 	/** Whether there is a copy to show, made now when it is missing or older than the picture. An empty copy says: use the original. */
@@ -56,16 +86,27 @@ final class Wpshop_Webp {
 		if ( ! is_file( $copy ) || filemtime( $copy ) < filemtime( $file ) ) {
 			$this->until = null === $this->until ? microtime( true ) + self::BUDGET : $this->until;
 			if ( microtime( true ) > $this->until ) {
-				// Not in the page cache (`$keep_out` in nginx.conf), or everybody would get the heavy page for 8 hours.
-				if ( ! headers_sent() ) {
-					header( 'Cache-Control: private, max-age=0' );
-				}
+				$this->not_in_cache();
 				return false;
 			}
 			$this->make( $file, $copy );
 			clearstatcache( true, $copy );
 		}
-		return is_file( $copy ) && filesize( $copy ) > 0;
+		if ( is_file( $copy ) && filesize( $copy ) > 0 ) {
+			return true;
+		}
+		// An empty copy of just now can be the work of another visitor that is not finished.
+		if ( is_file( $copy ) && time() - filemtime( $copy ) < 60 ) {
+			$this->not_in_cache();
+		}
+		return false;
+	}
+
+	/** Out of the page cache (`$keep_out` in nginx.conf), or everybody would get the heavy page for 8 hours. */
+	private function not_in_cache() {
+		if ( ! headers_sent() ) {
+			header( 'Cache-Control: private, max-age=0' );
+		}
 	}
 
 	private function make( $file, $copy ) {

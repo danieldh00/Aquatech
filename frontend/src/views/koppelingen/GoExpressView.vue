@@ -222,7 +222,7 @@ async function check(): Promise<void> {
           <UiField
             v-slot="{ id, describedBy }"
             label="Wachtwoord"
-            :hint="status.password_set ? 'Ingesteld. Laat leeg om het te behouden.' : 'Nog niet ingesteld.'"
+            :status="status.password_set ? 'Ingesteld. Laat leeg om het te behouden.' : 'Nog niet ingesteld.'"
             :error="saving.fieldError('password')"
           >
             <UiInput

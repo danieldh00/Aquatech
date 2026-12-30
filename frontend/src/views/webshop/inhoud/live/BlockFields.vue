@@ -2,6 +2,7 @@
 import { inject, useId } from 'vue'
 
 import UiButton from '@/components/ui/UiButton.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 
 import { rowKey } from '@/utils/row-key'
 
@@ -67,12 +68,15 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
         :model-value="asText(data[field.key])"
         @update:model-value="emit('change', pathOf(field.key), $event)"
       />
-      <label
+      <div
         v-else-if="field.kind === 'link'"
         class="sc-field"
       >
-        {{ field.label }}
+        <UiHelp :text="field.hint">
+          <label :for="`${listId}-${pathOf(field.key)}`">{{ field.label }}</label>
+        </UiHelp>
         <input
+          :id="`${listId}-${pathOf(field.key)}`"
           :value="asText(data[field.key])"
           :list="listId"
           maxlength="300"
@@ -80,11 +84,7 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
           autocomplete="off"
           @input="emit('change', pathOf(field.key), input($event))"
         >
-        <span
-          v-if="field.hint"
-          class="sc-hint"
-        >{{ field.hint }}</span>
-      </label>
+      </div>
       <div
         v-else-if="field.kind === 'image'"
         class="sc-field"
@@ -137,20 +137,14 @@ const input = (event: Event): string => (event.target as HTMLInputElement | HTML
           @change="emit('change', pathOf(field.key), Number(input($event)) || field.min)"
         >
       </label>
-      <template v-else-if="field.kind === 'products'">
-        <ProductPicker
-          :label="field.label"
-          :max="field.max"
-          :model-value="asCodes(data[field.key])"
-          @update:model-value="emit('change', pathOf(field.key), $event)"
-        />
-        <p
-          v-if="field.hint"
-          class="live-note"
-        >
-          {{ field.hint }}
-        </p>
-      </template>
+      <ProductPicker
+        v-else-if="field.kind === 'products'"
+        :label="field.label"
+        :hint="field.hint"
+        :max="field.max"
+        :model-value="asCodes(data[field.key])"
+        @update:model-value="emit('change', pathOf(field.key), $event)"
+      />
       <label
         v-else-if="field.kind === 'category' || field.kind === 'group'"
         class="sc-field"

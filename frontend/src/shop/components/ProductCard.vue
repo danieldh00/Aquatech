@@ -26,7 +26,7 @@ const packagings = subItems.length ? [] : (props.product.packagings ?? [])
 
 <template>
   <article class="product-card" :data-sub-item-row="subItems.length ? '' : undefined" :data-pack-row="packagings.length ? '' : undefined">
-    <a class="product-image" :href="href" data-sub-item-link tabindex="-1" aria-hidden="true"><img v-if="product.image" :src="productImageSrc(root, product.image, true)" alt="" loading="lazy"><span v-else class="no-image" aria-hidden="true"></span></a>
+    <a class="product-image" :href="href" data-sub-item-link tabindex="-1" aria-hidden="true"><img v-if="product.image" :src="productImageSrc(root, product.image, 'miniatuur')" alt="" width="480" height="480" loading="lazy"><span v-else class="no-image" aria-hidden="true"></span></a>
     <a class="product-name" :href="href" data-sub-item-link :title="product.name">{{ product.name }}</a>
     <template v-if="subItems.length"><form class="sub-item-pick" method="get" :action="`${root}product/${slug}/`">
       <label>{{ product.attributeName }}<select name="v" data-sub-item-select><option v-for="subItem in subItems" :key="subItem.code" :value="subItem.code" :data-code="subItem.code" :data-meta="subItem.meta ?? ''" :data-price="formatPrice(shownPrice(layout.shop, subItem))" :data-price-incl="businessExcl ? formatPrice(subItem.priceBusinessIncl) : undefined" :data-stock="subItem.inStock ? 'in' : 'out'" :data-stock-label="stockOf(subItem).text" :data-stock-state="stockOf(subItem).state" :data-promo-old="promoOf(subItem)?.old" :data-promo-badge="promoOf(subItem)?.badge" :data-value="String(shownPrice(layout.shop, subItem))" :data-label="subItem.label ?? ''" :data-href="hrefOf(subItem)" :selected="subItem === selected">{{ subItem.label }}</option></select></label>

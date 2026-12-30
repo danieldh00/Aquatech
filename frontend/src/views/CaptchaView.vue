@@ -208,7 +208,7 @@ async function submit(): Promise<void> {
           <UiField
             v-slot="{ id, describedBy }"
             label="Geheime sleutel"
-            :hint="status.secret_set ? 'Ingesteld. Leeg laten om hem te houden.' : 'Nog niet ingesteld.'"
+            :status="status.secret_set ? 'Ingesteld. Leeg laten om hem te houden.' : 'Nog niet ingesteld.'"
             :error="saving.fieldError('secret')"
           >
             <UiInput

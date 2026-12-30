@@ -19,15 +19,15 @@ final class ShopCookieNotice
      */
     public static function body(array $contact, array $services): string
     {
-        $measuring = $services['analytics'] || $services['clarity'];
+        $asks = $services['analytics'] || $services['clarity'] || self::advertises($services);
         $phone = $contact['phone'] ?? null;
 
         return '<p>Aquatechshop.nl gebruikt cookies en vergelijkbare technieken (zoals opslag in je browser). Hieronder staat per dienst en per cookie wat we gebruiken, waarvoor, hoe lang en bij wie.</p>'."\n"
             .self::necessary($services)."\n"
             .self::analytics($services)."\n"
             .self::thirdParty($services)."\n"
-            .'<h2>Marketing en advertenties</h2><p>We gebruiken geen marketing- of advertentiecookies en volgen je niet voor advertenties.</p>'."\n"
-            .'<h2>Je keuze wijzigen</h2><p>'.($measuring ? 'Je kunt je keuze altijd wijzigen of intrekken via <em>Cookie-instellingen</em> onderaan elke pagina. Weigeren is net zo makkelijk als accepteren.' : 'Er is niets om toestemming voor te geven, dus er is ook geen cookiekeuze. Zodra we een analytische dienst gebruiken, vragen we eerst je toestemming.').' Cookies verwijderen kan ook in de instellingen van je browser. Noodzakelijke cookies verwijderen betekent dat je winkelwagen leeg is en dat je opnieuw moet inloggen.</p>'."\n"
+            .self::marketing($services)."\n"
+            .'<h2>Je keuze wijzigen</h2><p>'.($asks ? 'Je kunt je keuze altijd wijzigen of intrekken via <em>Cookie-instellingen</em> onderaan elke pagina. Weigeren is net zo makkelijk als accepteren.' : 'Er is niets om toestemming voor te geven, dus er is ook geen cookiekeuze. Zodra we een analytische dienst gebruiken, vragen we eerst je toestemming.').' Cookies verwijderen kan ook in de instellingen van je browser. Noodzakelijke cookies verwijderen betekent dat je winkelwagen leeg is en dat je opnieuw moet inloggen.</p>'."\n"
             .'<h2>Meer informatie</h2><p>Hoe we met persoonsgegevens omgaan staat in onze <a href="../privacyverklaring/">privacyverklaring</a>. Vragen over cookies? Mail ons via '
             .ShopLegalPages::escape(ShopLegalPages::orText($contact, 'email', 'het adres in de privacyverklaring'))
             .(JsValue::truthy($phone) ? ' of bel '.ShopLegalPages::escape($phone) : '').'.</p>';
@@ -64,7 +64,7 @@ final class ShopCookieNotice
                 ['Aanbieder', 'AquaTech Shop zelf.'],
             ]);
         }
-        if ($services['analytics'] || $services['clarity']) {
+        if ($services['analytics'] || $services['clarity'] || self::advertises($services)) {
             $blocks[] = self::facts('aquatech_shop_consent (opslag in je browser)', [
                 ['Doel', 'Bewaart je cookiekeuze, met de datum en de versie van deze tekst, zodat we je niet bij elk bezoek opnieuw vragen.'],
                 ['Bewaartermijn', 'Tot je je keuze wijzigt of je browsergegevens wist.'],
@@ -92,7 +92,9 @@ final class ShopCookieNotice
                 ['Doel', 'Anoniem meten hoe de webshop wordt gebruikt: welke pagina\'s en artikelen worden bekeken, wat er in de winkelwagen gaat en waar bezoekers afhaken, om de webshop te verbeteren. We meten nooit je naam, e-mailadres of adres. Je bestelling telt mee als aankoop (het bestelnummer en het bedrag), zonder gegevens over jou.'],
                 ['Cookies', '_ga en _ga_ gevolgd door het meet-ID. De opslag aquatech_shop_purchased in je browser onthoudt welke bestellingen al zijn doorgegeven, zodat een aankoop niet dubbel telt.'],
                 ['Bewaartermijn', 'De cookies 2 jaar. De gegevens in Google Analytics zelf hoogstens 14 maanden (de termijn die wij daar hebben ingesteld).'],
-                ['Instellingen', 'Alleen analytische opslag. Advertentieopslag staat uit, er worden geen advertentiegegevens gebruikt en Google Signals staat uit.'],
+                ['Instellingen', self::advertises($services)
+                    ? 'Google Signals en advertentiepersonalisatie staan voor deze dienst uit. Advertentieopslag staat alleen aan als je ook Marketing toestaat.'
+                    : 'Alleen analytische opslag. Advertentieopslag staat uit, er worden geen advertentiegegevens gebruikt en Google Signals staat uit.'],
                 ['Buiten de EU', 'Google kan gegevens in de Verenigde Staten verwerken, onder het EU-VS Data Privacy Framework en standaardcontractbepalingen.'],
                 ['Privacybeleid', '<a href="https://policies.google.com/privacy" rel="noopener noreferrer">policies.google.com/privacy</a>'],
                 ['Categorie', 'Analytisch, alleen met jouw toestemming.'],
@@ -112,6 +114,46 @@ final class ShopCookieNotice
         }
 
         return '<h2>Analytische cookies (alleen met toestemming)</h2><p>Deze diensten laden we pas nadat je op <em>Accepteren</em> hebt gedrukt. Zonder toestemming wordt er niets van deze partijen geladen en worden hun cookies niet geplaatst. Trek je je toestemming in, dan stoppen ze direct en verwijderen we hun cookies van deze site.</p>'.implode('', $blocks);
+    }
+
+    /**
+     * Whether the shop uses a service for advertising: Google Ads itself or through Tag Manager.
+     *
+     * @param  Services  $services  What the shop uses.
+     */
+    public static function advertises(array $services): bool
+    {
+        return ($services['ads'] ?? false) || ($services['tagManager'] ?? false);
+    }
+
+    /**
+     * The advertising services, only when they are on (Melding: TAK-0596).
+     *
+     * @param  Services  $services  What the shop uses.
+     */
+    private static function marketing(array $services): string
+    {
+        if (! self::advertises($services)) {
+            return '<h2>Marketing en advertenties</h2><p>We gebruiken geen marketing- of advertentiecookies en volgen je niet voor advertenties.</p>';
+        }
+        $blocks = [self::facts('Google Ads', [
+            ['Aanbieder', 'Google Ireland Limited (Google LLC in de Verenigde Staten).'],
+            ['Doel', 'Meten of een bezoek of bestelling via een advertentie van ons komt, en advertenties laten zien die passen bij wat je hier bekeek. Van een bestelling geven we het bestelnummer, het bedrag en de artikelen door, nooit je naam, adres, e-mailadres of telefoonnummer.'],
+            ['Cookies', '_gcl_au, en na een klik op een advertentie ook andere cookies die met _gcl_ beginnen (zoals _gcl_aw). Google kan op zijn eigen domein doubleclick.net de cookie IDE plaatsen.'],
+            ['Bewaartermijn', 'De cookies die met _gcl_ beginnen 90 dagen, IDE ongeveer 13 maanden.'],
+            ['Buiten de EU', 'Google kan gegevens in de Verenigde Staten verwerken, onder het EU-VS Data Privacy Framework en standaardcontractbepalingen.'],
+            ['Privacybeleid', '<a href="https://policies.google.com/privacy" rel="noopener noreferrer">policies.google.com/privacy</a>'],
+            ['Categorie', 'Marketing, alleen met jouw toestemming.'],
+        ])];
+        if ($services['tagManager'] ?? false) {
+            $blocks[] = self::facts('Google Tag Manager', [
+                ['Aanbieder', 'Google Ireland Limited (Google LLC in de Verenigde Staten).'],
+                ['Doel', 'Laadt de advertentiemeting hierboven. Google Tag Manager plaatst zelf geen cookies.'],
+                ['Categorie', 'Marketing, alleen met jouw toestemming.'],
+            ]);
+        }
+
+        return '<h2>Marketing en advertenties (alleen met toestemming)</h2><p>Deze diensten laden we pas nadat je Marketing hebt toegestaan. Zonder toestemming wordt er niets van geladen en worden hun cookies niet geplaatst. Trek je je toestemming in, dan geven we niets meer door en verwijderen we hun cookies van deze site.</p>'.implode('', $blocks);
     }
 
     /**

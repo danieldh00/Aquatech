@@ -84,7 +84,10 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <UiCard title="Past bij">
+  <UiCard
+    title="Past bij"
+    :help="`Dit artikel wordt in de webshop getoond bij deze artikelen (Past bij) en zij staan ook bij dit artikel; hoogstens ${String(max)}.`"
+  >
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -110,9 +113,6 @@ async function save(): Promise<void> {
       >
         {{ notice }}
       </UiAlert>
-      <p class="related__hint">
-        Dit artikel wordt in de webshop getoond bij deze artikelen (Past bij) en zij staan ook bij dit artikel; hoogstens {{ max }}.
-      </p>
       <ol
         v-if="related.length > 0"
         class="related__list"

@@ -7,6 +7,7 @@ import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
 import { formatCents } from '@/utils/money'
@@ -203,14 +204,9 @@ async function confirm(): Promise<void> {
               <th>Naam</th>
               <th>Uit</th>
               <th>
-                {{ OPTION_VALUE_LABEL }}
-                <span
-                  class="info"
-                  role="img"
-                  tabindex="0"
-                  :title="OPTION_VALUE_INFO"
-                  :aria-label="OPTION_VALUE_INFO"
-                >ⓘ</span>
+                <UiHelp :text="OPTION_VALUE_INFO">
+                  {{ OPTION_VALUE_LABEL }}
+                </UiHelp>
               </th>
               <th>Prijs</th>
               <th />
@@ -311,12 +307,6 @@ h3 {
 
 .hint {
   color: var(--color-text-muted);
-}
-
-.info {
-  margin-left: 4px;
-  color: var(--color-text-muted);
-  cursor: help;
 }
 
 .choices {

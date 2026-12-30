@@ -50,11 +50,11 @@ export function assetUrl(root: string, version: string, name: string): string {
  * The address of a product image: an own image ('own:<id>') comes from the shop itself, otherwise the https address.
  * @param root Relative path to the shop start page.
  * @param image The catalog value.
- * @param small Whether the thumbnail is meant (own images only).
+ * @param size The small picture for a card or the medium one for the product page (own images only).
  * @returns The address.
  */
-export function productImageSrc(root: string, image: string, small = false): string {
-  return image.startsWith('own:') ? `${root}artikelfoto/${image.slice(4)}${small ? '/miniatuur' : ''}` : image
+export function productImageSrc(root: string, image: string, size: 'miniatuur' | 'middel'): string {
+  return image.startsWith('own:') ? `${root}artikelfoto/${image.slice(4)}/${size}` : image
 }
 
 /**

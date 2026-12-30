@@ -163,8 +163,8 @@ async function saveAndAgain(): Promise<void> {
           :key="option.name"
           v-slot="{ id, describedBy, invalid }"
           :label="(group.options ?? []).length === 1 ? OPTION_VALUE_LABEL : option.name"
-          :info="(group.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
-          :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
+          :hint="(group.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
+          :status="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
           :error="submit.fieldError(`values.${option.name}`)"
         >
           <UiInput

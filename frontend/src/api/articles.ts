@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { preloaded } from '@/preload'
+import type { ShopImages } from '@/utils/resize-image'
 
 import { api, type ApiClient } from './http'
 import { record } from './record'
@@ -744,11 +745,11 @@ export function previewBulkArticles(action: BulkArticleAction, ids: readonly str
 }
 
 /** Sets one picture on up to 100 articles; an existing picture is replaced. */
-export function bulkSetImage(ids: readonly string[], image: File, thumb: File | null = null, client: ApiClient = api): Promise<{ done: number; unknown: number }> {
+export function bulkSetImage(ids: readonly string[], image: File, sizes: ShopImages | null = null, client: ApiClient = api): Promise<{ done: number; unknown: number }> {
   const body = new FormData()
   for (const id of ids) body.append('ids[]', id)
   body.append('image', image)
-  if (thumb !== null) body.append('thumb', thumb)
+  for (const [size, file] of Object.entries(sizes ?? {})) body.append(size, file)
   return client.request('/api/articles/bulk-image', { method: 'POST', body, schema: z.object({ done: z.int(), unknown: z.int() }) })
 }
 

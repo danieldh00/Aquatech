@@ -94,7 +94,7 @@ const shares = computed(() => {
         v-if="work.mode !== 'niet'"
         v-slot="{ id, describedBy, invalid }"
         label="Km per bezoek"
-        :hint="`Heen en terug vanaf ${settings?.departure_address ?? 'het vertrekpunt'}`"
+        :status="`Heen en terug vanaf ${settings?.departure_address ?? 'het vertrekpunt'}`"
         :error="numberError(work.km)"
       >
         <UiInput
@@ -124,7 +124,7 @@ const shares = computed(() => {
       <UiField
         v-slot="{ id, describedBy, invalid }"
         label="Monteurs in de prijs"
-        :hint="`Standaard ${settings?.default_installers ?? 1}`"
+        :status="`Standaard ${settings?.default_installers ?? 1}`"
         :error="numberError(work.installers, 'whole')"
       >
         <UiInput

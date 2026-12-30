@@ -111,7 +111,8 @@ const vatId = computed(() => `${props.idPrefix}-vat-note`)
   <UiField
     v-slot="{ id, describedBy, invalid }"
     label="Klantgroep"
-    :hint="mayManage ? 'Zakelijk geeft zakelijke prijzen (excl. btw).' : 'Alleen een beheerder wijzigt de klantgroep.'"
+    hint="Zakelijk geeft zakelijke prijzen (excl. btw)."
+    :status="mayManage ? undefined : 'Alleen een beheerder wijzigt de klantgroep.'"
     :error="fieldError('customer_group')"
   >
     <UiSelect

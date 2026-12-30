@@ -67,6 +67,7 @@ const STOCK_DISPLAYS = [
           v-slot="{ id, describedBy, invalid }"
           class="full"
           label="Omschrijving"
+          hint="Een lege regel begint een nieuwe alinea. Een regel die met *, - of • begint is een lijstpunt. Met ## maak je een tussenkop."
           :error="fieldError('description')"
         >
           <DescriptionEditor

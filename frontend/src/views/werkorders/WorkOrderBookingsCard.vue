@@ -184,7 +184,7 @@ const summary = computed(() => {
         <UiField
           v-slot="{ id: fieldId, describedBy, invalid }"
           label="Of aantal uren"
-          :hint="hoursPreview ? `Volgens de tijden: ${formatMinutes(hoursPreview)}` : undefined"
+          :status="hoursPreview ? `Volgens de tijden: ${formatMinutes(hoursPreview)}` : undefined"
           :error="booking.fieldError('minutes')"
         >
           <UiInput

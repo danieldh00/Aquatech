@@ -152,7 +152,10 @@ async function save(): Promise<void> {
     novalidate
     @submit.prevent="save"
   >
-    <UiCard title="Verzending (webshop)">
+    <UiCard
+      title="Verzending (webshop)"
+      help="De verzendklasse bepaalt de verzendkosten in de webshop. Automatisch kiest de eerste klasse waar gewicht, gordelmaat en lengte binnen de grenzen vallen (Beheer > Webshop > Verzenden); een gekozen klasse gaat altijd voor. Maten en gewicht staan bij Verzendgegevens."
+    >
       <UiAlert
         v-if="notice"
         tone="success"
@@ -165,11 +168,6 @@ async function save(): Promise<void> {
       >
         {{ localError ?? saving.error.value }}
       </UiAlert>
-      <p class="muted">
-        De verzendklasse bepaalt de verzendkosten in de webshop. Automatisch kiest de eerste klasse waar gewicht, gordelmaat
-        en lengte binnen de grenzen vallen (Beheer &gt; Webshop &gt; Verzenden); een gekozen klasse gaat altijd voor. Maten
-        en gewicht staan bij Verzendgegevens.
-      </p>
       <div
         class="table-wrap"
         data-layout-scroll-x
@@ -280,10 +278,6 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
-.muted {
-  color: var(--color-text-muted);
-}
-
 .form-actions {
   display: flex;
   margin-top: 12px;

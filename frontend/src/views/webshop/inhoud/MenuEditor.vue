@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { saveMenu, type ContentImage, type ContentView } from '@/api/webshop-content'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 
 import ImagePicker from './ImagePicker.vue'
@@ -209,40 +210,60 @@ function uploadFailed(message: string): void {
           :class="`mn-depth-${String(row.depth)}`"
         >
           <div class="mn-detail">
-            <label class="sc-field">
-              Uitleg boven de pagina
+            <div class="sc-field">
+              <UiHelp
+                :id="`menu-intro-${String(row.node.uid)}-hint`"
+                text="Een lege regel begint een nieuwe alinea; een regel die met ## begint is een tussenkop."
+              >
+                <label :for="`menu-intro-${String(row.node.uid)}`">Uitleg boven de pagina</label>
+              </UiHelp>
               <textarea
+                :id="`menu-intro-${String(row.node.uid)}`"
+                :aria-describedby="`menu-intro-${String(row.node.uid)}-hint`"
                 :value="row.node.intro"
                 rows="3"
                 maxlength="2000"
                 @input="setText(row.node, 'intro', $event)"
               />
-              <span class="sc-hint">Een lege regel begint een nieuwe alinea; een regel die met ## begint is een tussenkop.</span>
-            </label>
-            <label class="sc-field">
-              Titel voor zoekmachines
+            </div>
+            <div class="sc-field">
+              <UiHelp
+                :id="`menu-title-${String(row.node.uid)}-hint`"
+                text="Maximaal 70 tekens; langere titels worden in zoekresultaten afgekapt."
+              >
+                <label :for="`menu-title-${String(row.node.uid)}`">Titel voor zoekmachines</label>
+              </UiHelp>
               <input
+                :id="`menu-title-${String(row.node.uid)}`"
+                :aria-describedby="`menu-title-${String(row.node.uid)}-hint`"
                 :value="row.node.seoTitle"
                 maxlength="70"
                 autocomplete="off"
                 :placeholder="`Leeg = ${row.node.name} – Aquatechshop.nl`"
                 @input="setText(row.node, 'seoTitle', $event)"
               >
-              <span class="sc-hint">Maximaal 70 tekens; langere titels worden in zoekresultaten afgekapt.</span>
-            </label>
-            <label class="sc-field">
-              Omschrijving voor zoekmachines
+            </div>
+            <div class="sc-field">
+              <UiHelp
+                :id="`menu-description-${String(row.node.uid)}-hint`"
+                text="Maximaal 160 tekens. Zichtbaar in zoekresultaten, niet op de pagina."
+              >
+                <label :for="`menu-description-${String(row.node.uid)}`">Omschrijving voor zoekmachines</label>
+              </UiHelp>
               <textarea
+                :id="`menu-description-${String(row.node.uid)}`"
+                :aria-describedby="`menu-description-${String(row.node.uid)}-hint`"
                 :value="row.node.seoDescription"
                 rows="2"
                 maxlength="160"
                 placeholder="Leeg = een korte tekst met de naam en het aantal producten"
                 @input="setText(row.node, 'seoDescription', $event)"
               />
-              <span class="sc-hint">Maximaal 160 tekens. Zichtbaar in zoekresultaten, niet op de pagina.</span>
-            </label>
+            </div>
             <div class="sc-field">
-              <span>Afbeelding in het blok</span>
+              <UiHelp text="Eigen foto's upload je eerst bij het tabblad Afbeeldingen.">
+                <span>Afbeelding in het blok</span>
+              </UiHelp>
               <ImagePicker
                 v-model="row.node.image"
                 :images="view.images"
@@ -251,22 +272,27 @@ function uploadFailed(message: string): void {
                 @images="emit('images', $event)"
                 @error="uploadFailed"
               />
-              <span class="sc-hint">Eigen foto's upload je eerst bij het tabblad Afbeeldingen.</span>
             </div>
-            <label
+            <div
               v-if="row.depth > 0"
               class="sc-field"
             >
-              Webshopcategorieën
+              <UiHelp
+                :id="`menu-match-${String(row.node.uid)}-hint`"
+                text="Producten met een van deze categorieën in de webshop komen in deze categorie; meerdere namen scheid je met |. Een andere naam hierboven verandert dit niet."
+              >
+                <label :for="`menu-match-${String(row.node.uid)}`">Webshopcategorieën</label>
+              </UiHelp>
               <input
+                :id="`menu-match-${String(row.node.uid)}`"
+                :aria-describedby="`menu-match-${String(row.node.uid)}-hint`"
                 :value="row.node.match.join(' | ')"
                 maxlength="400"
                 autocomplete="off"
                 placeholder="Leeg = de naam hierboven"
                 @change="setMatch(row.node, $event)"
               >
-              <span class="sc-hint">Producten met een van deze categorieën in de webshop komen in deze categorie; meerdere namen scheid je met |. Een andere naam hierboven verandert dit niet.</span>
-            </label>
+            </div>
             <p
               v-if="!row.node.isNew"
               class="sc-muted sc-small"

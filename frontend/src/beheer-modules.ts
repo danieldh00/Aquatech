@@ -6,6 +6,7 @@ export const beheerScreenModules: Readonly<Record<string, string>> = {
   sprinklers: 'beregening',
   dpd: 'orderpick',
   mollie: 'webshop',
+  measurement: 'webshop',
   'quote-follow-up': 'offerte-opvolging',
   'installation-templates': 'offertes',
   'payment-schedules': 'offertes',

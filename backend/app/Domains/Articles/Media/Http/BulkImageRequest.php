@@ -11,6 +11,8 @@ use Illuminate\Http\UploadedFile;
  */
 final class BulkImageRequest extends FormRequest
 {
+    use ReadsSizedPictures;
+
     public const int MAX = 100;
 
     /**
@@ -22,7 +24,7 @@ final class BulkImageRequest extends FormRequest
             'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX],
             'ids.*' => ['required', 'uuid', 'distinct'],
             'image' => ['required', 'file', 'max:3000'],
-            'thumb' => ['sometimes', 'file', 'max:100'],
+            ...$this->sizedRules(),
         ];
     }
 
@@ -47,14 +49,5 @@ final class BulkImageRequest extends FormRequest
         $bytes = $file instanceof UploadedFile ? $file->get() : false;
 
         return $file instanceof UploadedFile && is_string($bytes) ? ['bytes' => $bytes, 'name' => $file->getClientOriginalName()] : null;
-    }
-
-    /** The optional small picture, or null. */
-    public function thumbBytes(): ?string
-    {
-        $file = $this->file('thumb');
-        $bytes = $file instanceof UploadedFile ? $file->get() : false;
-
-        return is_string($bytes) && $bytes !== '' ? $bytes : null;
     }
 }

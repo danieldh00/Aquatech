@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiHelp from '@/components/ui/UiHelp.vue'
 import type { Right } from '@/api/team'
 
 /** One right as a switch with its name and explanation; the slot holds a remark under it. */
@@ -9,20 +10,19 @@ const emit = defineEmits<{ change: [on: boolean] }>()
 
 <template>
   <div class="rs">
-    <label class="rs-label">
-      <input
-        type="checkbox"
-        role="switch"
-        :name="right.key"
-        :checked="checked"
-        :disabled="disabled"
-        @change="emit('change', ($event.target as HTMLInputElement).checked)"
-      >
-      <span>
+    <UiHelp :text="right.description">
+      <label class="rs-label">
+        <input
+          type="checkbox"
+          role="switch"
+          :name="right.key"
+          :checked="checked"
+          :disabled="disabled"
+          @change="emit('change', ($event.target as HTMLInputElement).checked)"
+        >
         <b>{{ right.label }}</b>
-        <span class="hint">{{ right.description }}</span>
-      </span>
-    </label>
+      </label>
+    </UiHelp>
     <div class="rs-note">
       <slot />
     </div>
@@ -41,7 +41,7 @@ const emit = defineEmits<{ change: [on: boolean] }>()
 .rs-label {
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
   cursor: pointer;
 }
 
@@ -79,15 +79,6 @@ const emit = defineEmits<{ change: [on: boolean] }>()
 .rs input:disabled {
   cursor: not-allowed;
   opacity: 0.6;
-}
-
-.rs b,
-.rs .hint {
-  display: block;
-}
-
-.rs .hint {
-  font-size: 0.8125rem;
 }
 
 .rs-note {

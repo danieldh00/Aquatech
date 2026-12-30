@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class UploadRequest extends FormRequest
 {
+    use ReadsSizedPictures;
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -21,17 +23,17 @@ final class UploadRequest extends FormRequest
         return [
             'image' => ['sometimes', 'file', 'max:3000'],
             'document' => ['sometimes', 'file', 'max:10000'],
-            'thumb' => ['sometimes', 'file', 'max:100'],
+            'hash' => ['sometimes', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
+            ...$this->sizedRules(),
         ];
     }
 
-    /** The optional small picture that came with the picture, or null. */
-    public function thumbBytes(): ?string
+    /** Hash of the picture that the smaller versions were made from, when the browser sent it. */
+    public function madeFrom(): ?string
     {
-        $file = $this->file('thumb');
-        $bytes = $file instanceof UploadedFile ? $file->get() : false;
+        $hash = $this->validated('hash');
 
-        return is_string($bytes) && $bytes !== '' ? $bytes : null;
+        return is_string($hash) ? $hash : null;
     }
 
     /**

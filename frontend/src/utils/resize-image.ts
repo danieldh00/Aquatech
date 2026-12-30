@@ -35,19 +35,45 @@ export async function resizedImage(file: File, maxSide: number = MAX_IMAGE_SIDE)
 /** The small picture for the webshop cards: at most this wide or high. */
 export const THUMB_SIDE = 480
 
+/** The smaller versions of an article picture for the webshop: the names and limits of PictureSize in the backend. */
+const SHOP_SIZES = {
+  /** For the product cards. */
+  thumb: { side: THUMB_SIDE, maxBytes: 102_400 },
+  /** For the product page, sharp on a phone and on a screen with double pixels. */
+  medium: { side: 1100, maxBytes: 307_200 },
+}
+export type ShopImages = Record<keyof typeof SHOP_SIZES, File>
+
+/** From good to smaller: the first quality that stays within the limit is used. */
+const QUALITIES = [0.82, 0.7, 0.55]
+
+/** The canvas as WebP, or as JPEG where the browser cannot make WebP; null when it can do neither within `maxBytes`. */
+async function encoded(canvas: HTMLCanvasElement, maxBytes: number): Promise<Blob | null> {
+  for (const quality of QUALITIES) {
+    for (const type of ['image/webp', 'image/jpeg']) {
+      const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, type, quality) })
+      if (blob?.type !== type) continue
+      if (blob.size <= maxBytes) return blob
+      break
+    }
+  }
+  return null
+}
+
 /**
- * A small picture of `source` (a file or a downloaded blob) for the cards of the webshop: at most THUMB_SIDE on a
- * white canvas, as WebP, or JPEG where the browser cannot make WebP. Null when the browser cannot read the picture.
+ * The smaller versions of `source` (a file or a downloaded blob) for the webshop, on a white canvas and never enlarged.
+ * Null when the browser cannot read or draw the picture.
  */
-export async function thumbnailImage(source: Blob, name = 'miniatuur'): Promise<File | null> {
+export async function shopImages(source: Blob): Promise<ShopImages | null> {
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(source)
   } catch {
     return null
   }
-  try {
-    const scale = Math.min(1, THUMB_SIDE / Math.max(bitmap.width, bitmap.height))
+  const draw = async (name: keyof ShopImages): Promise<File | null> => {
+    const { side, maxBytes } = SHOP_SIZES[name]
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
@@ -55,11 +81,15 @@ export async function thumbnailImage(source: Blob, name = 'miniatuur'): Promise<
     if (context === null) return null
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
+    context.imageSmoothingQuality = 'high'
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    let blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/webp', 0.8) })
-    if (blob === null || blob.type !== 'image/webp') blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 0.8) })
-    if (blob === null || !/^image\/(webp|jpeg)$/.test(blob.type)) return null
-    return new File([blob], `${name}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type })
+    const blob = await encoded(canvas, maxBytes)
+    return blob === null ? null : new File([blob], `${name}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type })
+  }
+  try {
+    const thumb = await draw('thumb')
+    const medium = await draw('medium')
+    return thumb === null || medium === null ? null : { thumb, medium }
   } finally {
     bitmap.close()
   }

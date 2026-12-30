@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 /**
- * Which pictures still lack a small picture: how many in all and the next portion of article ids.
+ * Which pictures miss a smaller version: how many in all and the next portion of article ids.
  */
 final class ListThumbsPendingController
 {

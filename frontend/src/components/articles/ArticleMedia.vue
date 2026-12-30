@@ -20,7 +20,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { resizedImage, thumbnailImage } from '@/utils/resize-image'
+import { resizedImage, shopImages } from '@/utils/resize-image'
 import { saveFile } from '@/utils/save-file'
 
 import { allMessages } from './submit-errors'
@@ -57,7 +57,7 @@ async function pickImage(event: Event): Promise<void> {
   const file = chosen(event)
   if (file === null) return
   await submit.run(async () => {
-    media.value = await uploadImage(props.articleId, await resizedImage(file), await thumbnailImage(file))
+    media.value = await uploadImage(props.articleId, await resizedImage(file), await shopImages(file))
   })
 }
 

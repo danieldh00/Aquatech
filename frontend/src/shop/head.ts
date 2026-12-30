@@ -3,6 +3,7 @@
 // body attributes for analytics. Built as text because Vue does not render <head> or <script> elements.
 import type { HeadModel, LayoutModel } from './model'
 import { assetUrl } from './format'
+import { asksConsent, sendsEvents } from './measuring'
 
 /** The HTML entity per character that must be escaped. */
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -15,6 +16,12 @@ const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ENTITIES[character] ?? character)
 }
+
+/**
+ * The fonts of the text at the top of a page (normal, bold and extra bold), at the exact addresses in brand.css. Without
+ * the preload the browser finds them only after that stylesheet.
+ */
+export const PRELOADED_FONTS = ['400', '700', '800'].map((weight) => `fonts/montserrat-latin-${weight}-normal.woff2?v=1`)
 
 /** What the page tells the head about its body. */
 export interface HeadOptions {
@@ -36,16 +43,16 @@ export interface HeadOptions {
  * The attributes on <body> with which analytiek.js loads the measurements after consent; empty without measuring.
  * @param layout The layout model.
  * @param root Relative path to the shop start page.
- * @param events The events of the page as JSON (empty without analytics).
+ * @param events The events of the page as JSON (empty without measuring).
  * @param privatePage Whether all text is masked for Clarity.
  * @returns The attributes with a leading space, or empty text.
  */
 function analyticsAttributes(layout: LayoutModel, root: string, events: string, privatePage: boolean): string {
   const { shop } = layout
-  if (!shop.analytics && !shop.clarity) return ''
+  if (!asksConsent(shop)) return ''
   const group = shop.wholesale ? 'groothandel' : shop.business ? 'zakelijk' : 'particulier'
-  const json = shop.analytics ? events : ''
-  const tools = `${shop.analytics ? ` data-shop-analytics="${escapeHtml(shop.analytics)}"` : ''}${shop.clarity ? ` data-shop-clarity="${escapeHtml(shop.clarity)}"` : ''}`
+  const json = sendsEvents(shop) ? events : ''
+  const tools = `${shop.analytics ? ` data-shop-analytics="${escapeHtml(shop.analytics)}"` : ''}${shop.clarity ? ` data-shop-clarity="${escapeHtml(shop.clarity)}"` : ''}${shop.ads ? ` data-shop-ads="${escapeHtml(shop.ads)}"` : ''}${shop.tagManager ? ` data-shop-tag-manager="${escapeHtml(shop.tagManager)}"` : ''}`
   const mask = privatePage ? ' data-clarity-mask="True"' : ''
   return `${tools}${mask} data-customer-group="${group}" data-privacy-url="${escapeHtml(root)}pagina/privacyverklaring/"${shop.staff ? ' data-internal="1"' : ''}${json ? ` data-shop-events="${escapeHtml(json)}"` : ''}`
 }
@@ -91,7 +98,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
     'btw-wissel.js',
     ...(options.productCards ? ['kaartaantal.js'] : []),
     ...(shop.ordering && (options.productCards || options.cartForm) ? ['in-winkelwagen.js'] : []),
-    ...(shop.analytics || shop.clarity ? ['analytiek.js'] : []),
+    ...(asksConsent(shop) ? ['analytiek.js'] : []),
     ...(shop.captcha ? ['captcha.js'] : []),
   ]
   const html = `
@@ -101,7 +108,7 @@ export function renderHead(head: HeadModel, layout: LayoutModel, root: string, o
 <meta name="description" content="${escapeHtml(head.description)}">
 <meta name="google-site-verification" content="F-Mvae4wYP79oJ8bT2t-gPrw6Jr-dgUAFkOBetYB1ic">
 ${seoLines(head)}${options.refresh ? `<meta http-equiv="refresh" content="0;url=${escapeHtml(options.refresh)}">\n` : ''}<link rel="icon" type="image/png" href="${asset('favicon.png')}">
-<link rel="stylesheet" href="${asset('brand.css')}">
+${PRELOADED_FONTS.map((font) => `<link rel="preload" as="font" type="font/woff2" href="${root}assets/${font}" crossorigin>\n`).join('')}<link rel="stylesheet" href="${asset('brand.css')}">
 <link rel="stylesheet" href="${asset('winkel.css')}">
 ${scripts.map((name) => `<script src="${asset(name)}" defer></script>\n`).join('')}`
   return { head: html, bodyOpen: `<body${analyticsAttributes(layout, root, head.events, !options.canonical)}>` }

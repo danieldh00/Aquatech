@@ -109,7 +109,7 @@ kept /wp-content/uploads/2026/12/a.png.webp 604800
 kept '/wp-content/fonts/icons.woff2?w118d' 604800
 for path in /wp-content/themes/druco/style.css /wp-content/uploads/weg.png /wp-content/plugins/x/x.php /wp-content/uploads/handleiding.pdf /product/ '/winkelwagen/?x=/wp-content/a.css?ver=1' '/wp-admin/load-styles.php?ver=1'; do kept "$path" ''; done
 # An address that looks like a file and is answered by WordPress: not kept, and nothing of the visitor in it.
-for path in '/wp-content/verzonnen.png?wc-ajax=get_refreshed_fragments' /wp-content/verzonnen.png '/wp-content/verzonnen.css?ver=1' /wp-content/verzonnen%2Epng /wp-content/uploads/verzonnen '/wp-content/uploads/..%2f..%2fwinkelwagen/' /winkelwagen/x.css '/winkelwagen/a%7C.css' /mijn-account/x.JPG; do
+for path in '/wp-content/verzonnen.png?wc-ajax=get_refreshed_fragments' /wp-content/verzonnen.png '/wp-content/verzonnen.css?ver=1' /wp-content/verzonnen%2Epng /wp-content/uploads/verzonnen '/wp-content/uploads/..%2f..%2fwinkelwagen/' /winkelwagen/x.css '/winkelwagen/a%7C.css' /mijn-account/x.JPG /mijn-account/x.exe /mijn-account/x.tar; do
   kept "$path" ''
   if grep -q 'cookie=.*geheim' <<<"$(get "$path" --path-as-is -b 'woocommerce_items_in_cart=1; x=geheim')"; then fail "$path is made for one visitor"; fi
 done

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { resizedImage, thumbnailImage } from '../resize-image'
+import { resizedImage, shopImages } from '../resize-image'
 
 interface Canvas { width: number; height: number }
 
@@ -22,43 +22,49 @@ function stubBitmap(width: number, height: number): void {
   vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width, height, close: vi.fn() }))
 }
 
-describe('thumbnailImage', () => {
+describe('shopImages', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  it('shrinks to 480 pixels and gives a WebP', async () => {
-    stubBitmap(1200, 600)
-    const canvases = stubCanvas(['image/webp'])
-    const thumb = await thumbnailImage(new Blob(['x']), 'foto')
-    expect(thumb?.name).toBe('foto.webp')
-    expect(thumb?.type).toBe('image/webp')
-    expect(canvases[0]).toEqual({ width: 480, height: 240 })
+  it('makes a small one of 480 and a medium one of 1100 pixels as WebP', async () => {
+    stubBitmap(1536, 1024)
+    const canvases = stubCanvas(['image/webp', 'image/webp'])
+    const images = await shopImages(new Blob(['x']))
+    expect(images?.thumb.name).toBe('thumb.webp')
+    expect(images?.medium.type).toBe('image/webp')
+    expect(canvases).toEqual([{ width: 480, height: 320 }, { width: 1100, height: 733 }])
   })
 
   it('does not enlarge a small picture and falls back to JPEG', async () => {
     stubBitmap(100, 50)
-    const canvases = stubCanvas(['image/png', 'image/jpeg'])
-    const thumb = await thumbnailImage(new Blob(['x']))
-    expect(thumb?.name).toBe('miniatuur.jpg')
-    expect(canvases[0]).toEqual({ width: 100, height: 50 })
+    const canvases = stubCanvas(['image/png', 'image/jpeg', 'image/png', 'image/jpeg'])
+    const images = await shopImages(new Blob(['x']))
+    expect(images?.medium.name).toBe('medium.jpg')
+    expect(canvases[canvases.length - 1]).toEqual({ width: 100, height: 50 })
+  })
+
+  it('lowers the quality until the picture fits the limit of the server', async () => {
+    stubBitmap(1100, 1100)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (this: HTMLCanvasElement, callback, type, quality) {
+      callback(new Blob([new Uint8Array(this.width === 1100 && Number(quality) > 0.7 ? 400_000 : 90_000)], { type }))
+    })
+    expect((await shopImages(new Blob(['x'])))?.medium.size).toBe(90_000)
   })
 
   it('is null when the browser cannot read, draw or encode the picture', async () => {
     vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('geen plaatje')))
-    expect(await thumbnailImage(new Blob(['x']))).toBeNull()
+    expect(await shopImages(new Blob(['x']))).toBeNull()
 
     stubBitmap(10, 10)
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-    expect(await thumbnailImage(new Blob(['x']))).toBeNull()
+    expect(await shopImages(new Blob(['x']))).toBeNull()
 
     vi.restoreAllMocks()
-    stubCanvas([null, null])
-    expect(await thumbnailImage(new Blob(['x']))).toBeNull()
-    vi.restoreAllMocks()
-    stubCanvas(['image/png', 'image/gif'])
-    expect(await thumbnailImage(new Blob(['x']))).toBeNull()
+    stubCanvas([])
+    expect(await shopImages(new Blob(['x']))).toBeNull()
   })
 })
 

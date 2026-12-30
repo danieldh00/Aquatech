@@ -6,6 +6,7 @@ import { addPlaces, type PlacesAdded } from '@/api/webshop-content'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 
 /** Asks for a list of places and makes a draft page for each (ADR 0178). */
 const emit = defineEmits<{ close: [], added: [answer: PlacesAdded] }>()
@@ -51,15 +52,21 @@ async function add(): Promise<void> {
       autocomplete="off"
       @submit.prevent="add"
     >
-      <label class="sc-field">
-        Plaatsen
+      <div class="sc-field">
+        <UiHelp
+          id="add-places-hint"
+          text="Eén plaats per regel. Elke plaats krijgt een concept volgens het sjabloon."
+        >
+          <label for="add-places">Plaatsen</label>
+        </UiHelp>
         <textarea
+          id="add-places"
           v-model="list"
+          aria-describedby="add-places-hint"
           rows="8"
           placeholder="Rhenen&#10;Doorn&#10;Apeldoorn"
         />
-        <span class="sc-hint">Eén plaats per regel. Elke plaats krijgt een concept volgens het sjabloon.</span>
-      </label>
+      </div>
       <UiAlert
         v-if="error"
         tone="error"
