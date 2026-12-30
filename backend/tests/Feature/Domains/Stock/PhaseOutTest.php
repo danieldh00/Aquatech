@@ -167,6 +167,7 @@ final class PhaseOutTest extends TestCase
 
         $tasks = $this->getJson('/api/tasks')->assertOk()->getContent();
         $this->assertStringContainsString('uitlopend-onderdeel', (string) $tasks);
+        $this->assertStringContainsString('/artikelen/overzicht?uitlopend=1', stripslashes((string) $tasks));
         $this->getJson("/api/articles/{$part->id}")->assertOk()->assertJsonPath('phase_out_facts.no_stock', true)->assertJsonPath('phase_out_facts.used_in', ['SET']);
 
         $this->postJson("/api/articles/{$set->id}/archive")->assertOk();
@@ -259,6 +260,21 @@ final class PhaseOutTest extends TestCase
         $this->book($article, '-1');
         $this->postJson("/api/quotes/{$id}/status", ['status' => 'akkoord'])->assertOk();
         $this->assertSame(0, WebOrder::query()->count());
+        $this->postJson("/api/quotes/{$id}/order")->assertConflict()->assertJsonPath('code', 'phase_out_short');
+        $this->assertSame(0, WebOrder::query()->count());
+    }
+
+    public function test_a_quote_line_with_only_a_code_has_the_limit_too_once_the_article_is_archived(): void
+    {
+        $article = $this->ending('SPR-1', '2');
+        $this->fakePdok();
+        $id = $this->postJson('/api/quotes', ['title' => 'Tuin', 'customer' => ['name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"], 'lines' => [
+            ['article_id' => null, 'code' => 'SPR-1', 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1000, 'vat_rate' => 21, 'section' => 'materiaal'],
+        ]])->assertCreated()->json('id');
+        $this->assertIsString($id);
+        $this->book($article, '-2');
+        $this->assertTrue($this->archived($article));
+        $this->postJson("/api/quotes/{$id}/status", ['status' => 'akkoord'])->assertOk();
         $this->postJson("/api/quotes/{$id}/order")->assertConflict()->assertJsonPath('code', 'phase_out_short');
         $this->assertSame(0, WebOrder::query()->count());
     }

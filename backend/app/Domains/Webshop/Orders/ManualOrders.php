@@ -79,7 +79,7 @@ final class ManualOrders
             }
         }
 
-        $displays = $this->articles->stockDisplays(array_values(array_unique(array_column($priced, 'article_id'))));
+        $articles = $this->articles->byIds(array_values(array_unique(array_column($priced, 'article_id'))));
         $lines = [];
         foreach ($input['lines'] as $line) {
             $code = $line['code'] ?? null;
@@ -109,7 +109,7 @@ final class ManualOrders
                     'available' => $found['available'],
                     'backorder' => $found['available'] === null ? 0 : max(0, $found['qty'] - $found['available']),
                     // Never more than there is (Melding: TAK-0589): the screen says so before confirm() refuses.
-                    'phase_out' => ($displays[$found['article_id']]['display'] ?? '') === ArticleDirectory::PHASE_OUT,
+                    'phase_out' => $articles[$found['article_id']]['phase_out'] ?? false,
                 ];
 
                 continue;

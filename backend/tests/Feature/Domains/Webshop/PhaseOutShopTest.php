@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Stock\PhaseOut;
 use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Domains\Webshop\Storefront\Models\ShopCards;
@@ -142,6 +143,17 @@ final class PhaseOutShopTest extends TestCase
         $this->page('/product/bocht-grp/')->assertStatus(301)->assertHeader('Location', $to);
         $this->page('/product/bocht-20-grp-20/')->assertStatus(301)->assertHeader('Location', $to);
         self::answeredHere($this->page('/product/'.mb_strtolower($byHand->name.'-'.$byHand->code).'/'), 404);
+    }
+
+    public function test_what_staff_blocked_for_sale_stays_blocked(): void
+    {
+        $group = $this->shopArticle('GRP', 1000, ['name' => 'Bocht', 'is_group' => true, 'stock_display' => 'niet_leverbaar']);
+        $own = $this->ending('SPR-1', '10', ['stock_display' => 'niet_leverbaar']);
+        $sub = $this->ending('GRP-20', '10', ['name' => 'Bocht 20', 'group_id' => $group->id]);
+
+        $displays = app(ArticleDirectory::class)->stockDisplays([$own->id, $sub->id]);
+        $this->assertSame(['niet_leverbaar', 'niet_leverbaar'], [$displays[$own->id]['display'], $displays[$sub->id]['display']]);
+        $this->assertFalse(data_get($this->model('/product/sproeier-spr-1/'), 'ownStock.available'));
     }
 
     public function test_nobody_gets_a_mail_about_stock_that_never_returns(): void

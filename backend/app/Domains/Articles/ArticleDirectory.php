@@ -248,12 +248,6 @@ final class ArticleDirectory
         $groups = $groupIds === [] ? [] : Article::query()->select(['id', 'stock_display', 'stock_display_days'])->whereIn('id', $groupIds)->get()->keyBy('id')->all();
         $result = [];
         foreach ($articles as $article) {
-            if ($article->phase_out) {
-                // What is left is all there is, so no other text and no delivery time may stand there (Melding: TAK-0589).
-                $result[$article->id] = ['display' => self::PHASE_OUT, 'days' => null];
-
-                continue;
-            }
             $source = $article;
             if ($article->stock_display === 'auto' && $article->group_id !== null) {
                 $group = $groups[$article->group_id] ?? null;
@@ -261,7 +255,11 @@ final class ArticleDirectory
                     $source = $group;
                 }
             }
-            $result[$article->id] = ['display' => $source->stock_display, 'days' => $source->stock_display_days];
+            // What is left is all there is, so no other text and no delivery time may stand there (Melding: TAK-0589). Only what
+            // staff blocked for sale stays blocked.
+            $result[$article->id] = $article->phase_out && $source->stock_display !== 'niet_leverbaar'
+                ? ['display' => self::PHASE_OUT, 'days' => null]
+                : ['display' => $source->stock_display, 'days' => $source->stock_display_days];
         }
 
         return $result;

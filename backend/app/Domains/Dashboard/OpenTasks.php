@@ -135,7 +135,7 @@ final class OpenTasks
                 ->whereNotExists(fn (Builder $level): Builder => $level->selectRaw('1')->from('stock_levels as l')->whereColumn('l.article_id', 'articles.id')->where('l.tenant_id', $this->tenancy->id())->where('l.on_hand', '>', 0))
                 ->whereExists(fn (Builder $part): Builder => $part->selectRaw('1')->from('article_components as c')->join('articles as product', 'product.id', '=', 'c.article_id')
                     ->whereColumn('c.component_id', 'articles.id')->where('c.tenant_id', $this->tenancy->id())->where('product.tenant_id', $this->tenancy->id())->whereNull('product.archived_at'));
-            $tasks[] = $this->task('uitlopend-onderdeel', 'Uitlopende onderdelen die op zijn: vervang ze in het samengestelde product', $usedUp, '/artikelen?uitlopend=1', ['id', 'code', 'name'],
+            $tasks[] = $this->task('uitlopend-onderdeel', 'Uitlopende onderdelen die op zijn: vervang ze in het samengestelde product', $usedUp, '/artikelen/overzicht?uitlopend=1', ['id', 'code', 'name'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'code').' · '.Cells::text($row, 'name'), 'meta' => 'Zit nog in een samengesteld product', 'route' => '/artikelen/artikel/'.Cells::text($row, 'id')]);
             $tasks[] = $this->task('zonder-categorie', 'Artikelen zonder categorie indelen', $withoutCategory, '/artikelen/overzicht', [], null);
         }

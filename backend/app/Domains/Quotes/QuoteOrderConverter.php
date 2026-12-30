@@ -331,8 +331,8 @@ final class QuoteOrderConverter
 
     /**
      * Articles for lines that carry a code but no article (typed by hand, API or AI connector): the order reserves and
-     * picks them as the old app did through the code (old numbers count). Article groups and archived articles stay
-     * unlinked (Melding: TAK-0128).
+     * picks them as the old app did through the code (old numbers count). Article groups and articles archived by hand
+     * stay unlinked (Melding: TAK-0128); what the app archived because it is sold out is linked, so its limit counts (TAK-0589).
      *
      * @return array<string, string> upper-case code to article id
      */
@@ -347,7 +347,7 @@ final class QuoteOrderConverter
         }
         $ids = [];
         foreach ($codes === [] ? [] : $this->articles->byCodes($codes) as $code => $article) {
-            if (! $article['is_group'] && ! $article['archived']) {
+            if (! $article['is_group'] && $article['bookable']) {
                 $ids[$code] = $article['id'];
             }
         }
