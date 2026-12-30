@@ -122,15 +122,20 @@ size() { # <MB in the server> <memory/with swap/workers>
   MEMINFO="$WORK/meminfo" run --installeren || fail "installeren with $1 MB"
   grep -qx "size $2" "$FAKE_CALLS" || fail "size for $1 MB: $(grep size "$FAKE_CALLS")"
 }
-size 3862 1400/1656/6
+size 3862 1400/1656/4
 grep -q 'curl .*-b controle=1' "$FAKE_CALLS" || fail "the check of a new shop must not be answered by the page cache"
 [ "$(stat -c %a "$SHOP_DIR/cache")" = 700 ] || fail "folder of the page cache"
-size 7900 2600/2856/12
+size 7900 2600/2856/8
 printf 'MemTotal: 8089600 kB\nMemAvailable: 2560000 kB\n' >"$WORK/meminfo"
 if MIN_MEM_MB='' MEMINFO="$WORK/meminfo" run --installeren; then fail "2.5 GB free is too little for the larger size"; fi
 refused 'nodig is 3000 MB'
 grep -qx 'MaxRequestWorkers  *${WP_WORKERS}' "$SHOP/wordpress/mpm.conf" || fail "Apache takes the number of workers from 0024"
-echo "ok - memory and workers follow the size of the server"
+# Every worker at the memory_limit of PHP plus a full OPcache has to fit, otherwise the kernel stops workers: error 502 for a visitor.
+ini() { sed -n "s/^$1 *= *\([0-9]*\)M\{0,1\}$/\1/p" "$SHOP/wordpress/php.ini"; }
+while IFS=/ read -r mem _ workers; do
+  [ $((workers * $(ini memory_limit) + $(ini opcache.memory_consumption))) -le "$mem" ] || fail "$workers workers do not fit in $mem MB"
+done < <(sed -n 's/^size //p' "$FAKE_CALLS" | sort -u)
+echo "ok - memory and workers follow the size of the server, and the worst case fits"
 # New settings on a shop with visitors: the old container goes only after the new one answers, and stays when it does not.
 # shellcheck disable=SC1090 # the functions alone, from the task itself
 (
