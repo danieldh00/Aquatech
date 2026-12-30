@@ -7,6 +7,7 @@ import { modulesPreload, updateModules, type ModuleSwitch, type ModulesOverview 
 import ChoiceSwitch from '@/components/ChoiceSwitch.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { choiceField, textField, useListAddress } from '@/composables/useListAddress'
 import { useSubmit } from '@/composables/useSubmit'
@@ -291,29 +292,33 @@ async function submit(): Promise<void> {
             :class="{ off: !worksNow(module.key) }"
           >
             <div class="md-head">
-              <h4>{{ module.label }}</h4>
+              <UiHelp
+                :id="`module-${module.key}-hint`"
+                class="md-name"
+                :text="module.summary"
+              >
+                <h4>{{ module.label }}</h4>
+              </UiHelp>
               <label class="md-switch">
                 <input
                   type="checkbox"
                   role="switch"
                   :name="module.key"
                   :aria-label="module.label"
+                  :aria-describedby="`module-${module.key}-hint`"
                   :checked="flags[module.key] === true"
                   :disabled="!can('instellingen.bewerken')"
                   @change="toggle(module.key, $event)"
                 >
                 <span aria-hidden="true" />
               </label>
-              <p>
-                {{ module.summary }}
-                <RouterLink
-                  v-if="SETUP_ROUTE[module.key] && worksNow(module.key)"
-                  class="md-link"
-                  :to="{ name: SETUP_ROUTE[module.key] }"
-                >
-                  Instellen
-                </RouterLink>
-              </p>
+              <RouterLink
+                v-if="SETUP_ROUTE[module.key] && worksNow(module.key)"
+                class="md-link"
+                :to="{ name: SETUP_ROUTE[module.key] }"
+              >
+                Instellen
+              </RouterLink>
               <div
                 v-if="needsNote(module)"
                 class="md-tags"
@@ -536,7 +541,6 @@ async function submit(): Promise<void> {
 }
 
 .md-card.off .md-head h4,
-.md-card.off .md-head p,
 .md-card.off .md-part {
   color: var(--color-text-muted);
 }
@@ -545,25 +549,22 @@ async function submit(): Promise<void> {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 12px;
-  align-items: start;
+  align-items: center;
   padding: 14px 16px;
 }
 
-.md-head h4 {
+.md-name,
+.md-head .md-link {
   grid-column: 1;
+}
+
+.md-head h4 {
   margin: 0;
   font-size: 15px;
 }
 
-.md-head p {
-  grid-column: 1;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--color-text-muted);
-}
-
 .md-head .md-switch {
-  grid-row: 1 / span 2;
+  grid-row: 1;
   grid-column: 2;
   align-self: center;
 }

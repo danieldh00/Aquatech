@@ -6,6 +6,7 @@ import { fetchSeo, saveSeo } from '@/api/webshop-settings'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
@@ -85,18 +86,21 @@ async function submit(): Promise<void> {
       @submit.prevent="submit"
     >
       <UiCard title="Zoekmachines">
-        <p class="muted">
-          Zolang dit uit staat, is de webshop onzichtbaar voor Google en andere zoekmachines: elke pagina krijgt <code>noindex</code>, robots.txt blokkeert alles en sitemap en productfeed bestaan niet. Zet dit pas aan als de webshop live gaat. Het webadres van de webshop (bij Betalen) moet dan ingevuld zijn; daarmee worden de canonical-links, de sitemap en de gestructureerde gegevens (prijs, voorraad, merk, EAN) gemaakt. De titel en omschrijving voor zoekmachines stel je per artikel, categorie en pagina in.
-        </p>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            name="indexing"
-            :checked="indexing"
-            @change="setIndexing"
-          >
-          <span class="toggle-label">Zoekmachines mogen de webshop opnemen</span>
-        </label>
+        <UiHelp
+          id="indexing-hint"
+          text="Zolang dit uit staat, is de webshop onzichtbaar voor Google en andere zoekmachines: elke pagina krijgt noindex, robots.txt blokkeert alles en sitemap en productfeed bestaan niet. Zet dit pas aan als de webshop live gaat. Het webadres van de webshop (bij Betalen) moet dan ingevuld zijn; daarmee worden de canonical-links, de sitemap en de gestructureerde gegevens (prijs, voorraad, merk, EAN) gemaakt. De titel en omschrijving voor zoekmachines stel je per artikel, categorie en pagina in."
+        >
+          <label class="toggle">
+            <input
+              type="checkbox"
+              name="indexing"
+              aria-describedby="indexing-hint"
+              :checked="indexing"
+              @change="setIndexing"
+            >
+            <span class="toggle-label">Zoekmachines mogen de webshop opnemen</span>
+          </label>
+        </UiHelp>
         <UiAlert
           v-if="indexing && !saved"
           tone="warning"
