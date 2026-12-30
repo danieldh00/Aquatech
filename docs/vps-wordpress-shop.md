@@ -105,10 +105,19 @@ and puts the store notice of WooCommerce above the header instead of over the lo
 
 The notice is in its place from the first moment; WooCommerce showed it with a script, which pushed the whole page down.
 
+On a product card the price, the stock and the space around them open the product, like the photo and the name. The WhatsApp button lies behind the cookie banner until a choice is made; it lay over "Alles afwijzen".
+
+**Measuring after consent:** `ops/wpshop/wordpress/toestemming.php` (must-use plugin) holds back Google (Site Kit, Google Ads, Tag Manager), Clarity and Leadinfo until a visitor accepts cookies in the banner of CookieYes.
+Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter until then. Who refuses or does not choose is not in the figures (owner, 2026-12-30), so visitors in Analytics and Clarity drop from the day this is live.
+- CookieYes does the holding back; this plugin gives it the list of addresses. Google and Clarity follow the category `analytics`, Leadinfo `advertisement`. What Google may do for advertisements follows from that choice.
+- **A new service that measures (a pixel, a chat with tracking): add its address to the list in this file.** A tag inside Tag Manager needs nothing: Tag Manager itself waits.
+- Without CookieYes, nothing is held back. Way back: `--installeren` with the commit that ran before.
+
 **Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the product, category and shop pages, the home page and ordinary pages. Cart, checkout and account stay as they are.
 - Photos (png, jpg) in the page are shown as WebP. The copy is `<photo>.webp` next to the original in `wp-content/uploads`, made at the first page that shows the photo (at most 1.5 seconds per page, the next
   page goes on). An empty copy means: keep the original (broken, turned, for print, over 7 million pixels, or not smaller). Replace or delete a photo in WordPress and the copy follows. Links, previews for social media
-  and product feeds keep the original. A background photo set in Elementor is in a stylesheet and is not changed.
+  and product feeds keep the original.
+- Background photos set in Elementor are in a small stylesheet per page (`uploads/elementor/css/post-<number>.css`). A stylesheet with a photo goes into the page itself, with the WebP copy; the photo in the footer loads when the rest is there.
 - Phones get no zoom that follows the mouse, because it fetched the original photo. A tap on the photo opens it large.
 - A sold-out product does not load Stripe (1.8 MB): there is no button for Apple Pay or Google Pay on it.
 - Slider Revolution is not loaded there, because no slider is in use. **To use a slider there again, first remove `wpshop_skip_slider` from this file.**
