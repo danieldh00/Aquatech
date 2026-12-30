@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * "Inloggen met Microsoft" (ADR 0182). The browser goes to Microsoft and returns to the page /app/microsoft, which hands
+ * "Inloggen met Microsoft" (ADR 0186). The browser goes to Microsoft and returns to the page /app/microsoft, which hands
  * the one-time code to `complete` here. Because that page makes the call, the session cookie can stay SameSite=Strict.
  * The same return page finishes linking an account from Mijn profiel (LinkMicrosoftController).
  */

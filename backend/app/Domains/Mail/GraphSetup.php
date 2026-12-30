@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  * Sets up mail via Microsoft Graph automatically (ADR 0047, port of hub/backend/src/platform/mail-graph-setup.js): the
  * administrator signs in at Microsoft with a code and a link (device code flow), after which this class creates in the
  * same Microsoft 365 tenant an app registration, a client secret and the application permission Mail.Send. The same
- * steps set up the app for signing in with Microsoft (purpose SIGN_IN, ADR 0182). The
+ * steps set up the app for signing in with Microsoft (purpose SIGN_IN, ADR 0186). The
  * administrator's sign-in is used only for this and never stored in the settings; only tenant ID, client ID and the
  * (encrypted) client secret of the new app are kept. Fixed Microsoft hosts only.
  *
@@ -35,7 +35,7 @@ final class GraphSetup
      */
     public const string CLIENT = '14d82eec-204b-4c2f-b7e8-296a70dab67e';
 
-    /** What an administrator sets up: mail, or signing in with Microsoft (ADR 0182). Each has its own app registration. */
+    /** What an administrator sets up: mail, or signing in with Microsoft (ADR 0186). Each has its own app registration. */
     public const string MAIL = 'mail';
 
     public const string SIGN_IN = 'sign-in';
@@ -227,7 +227,7 @@ final class GraphSetup
     }
 
     /**
-     * Creates the app for signing in with Microsoft (ADR 0182): only accounts of this tenant, only `openid` and `profile`,
+     * Creates the app for signing in with Microsoft (ADR 0186): only accounts of this tenant, only `openid` and `profile`,
      * with consent for everybody, so nobody gets a question at the first sign-in. The ID token tells whether a second
      * step was done (`amr`) and whether the account is a guest (`acct`). An existing app created by AquaTech is reused: it
      * keeps the addresses it has (another server of the same organisation) and gets this one and a new secret.

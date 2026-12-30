@@ -14,7 +14,7 @@ final class SettingsRegistry
     /**
      * General settings only the fixed role Beheerder (right `beheer`) changes: whoever controls the mailbox of the app can
      * read the links with which a new administrator sets a password (ADR 0168), and whoever controls the sign-in with
-     * Microsoft decides who gets in (ADR 0182).
+     * Microsoft decides who gets in (ADR 0186).
      */
     public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa'];
 
@@ -90,7 +90,7 @@ final class SettingsRegistry
             'mailGraphSecret' => SettingDefinition::secret(8, 300),
             // The day that secret ends (yyyy-mm-dd): Bewaking warns a month before (Melding: TAK-0527). Set by the automatic setup.
             'mailGraphSecretUntil' => SettingDefinition::text(10, self::DAY),
-            // Sign-in with Microsoft (ADR 0182): an app registration of its own. The tenant is a GUID, never a domain name: it is
+            // Sign-in with Microsoft (ADR 0186): an app registration of its own. The tenant is a GUID, never a domain name: it is
             // compared with the tenant in the answer of Microsoft.
             'microsoftLoginTenantId' => SettingDefinition::text(36, MailPatterns::GUID),
             'microsoftLoginClientId' => SettingDefinition::text(36, MailPatterns::GUID),

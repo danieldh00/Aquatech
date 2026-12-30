@@ -12,7 +12,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
- * "Microsoft-account" on Mijn profiel (ADR 0182): link or unlink the own account. Linking adds a way in without the code of
+ * "Microsoft-account" on Mijn profiel (ADR 0186): link or unlink the own account. Linking adds a way in without the code of
  * the app, so it asks for the password and a code first. The card stays away when the organisation does not use it.
  */
 const route = useRoute()

@@ -2,7 +2,10 @@
 
 namespace App\Domains\Monitoring\Health;
 
+use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\RemoteCopy;
 use App\Domains\Monitoring\MonitorIncident;
+use App\Domains\Monitoring\MonitoringChecks;
 use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Webshop\Storefront\Models\ShopModelSource;
 use Carbon\CarbonImmutable;
@@ -13,7 +16,7 @@ use Throwable;
 
 /**
  * The answer of GET /health, contract v1 (Melding: TAK-0314): cheap checks of what the app needs, never business
- * logic and never a call to an outside service. The external services (mail, Mollie, Visma, DPD, back-ups) are
+ * logic and never a call to an outside service. The external services (mail, Mollie, Visma, DPD) are
  * covered by Bewaking, which checks them on its own schedule; an open error there makes this answer `degraded`.
  * Details are one short sentence without hostnames, addresses, paths, versions of dependencies or traces.
  *
@@ -39,6 +42,9 @@ final class HealthChecks
     public function __construct(
         private readonly MonitoringSettings $monitoring,
         private readonly SchedulerHeartbeat $heartbeat,
+        private readonly MonitoringChecks $bewaking,
+        private readonly BackupStatus $backups,
+        private readonly RemoteCopy $remoteCopy,
     ) {}
 
     /**
@@ -58,6 +64,8 @@ final class HealthChecks
             'queue' => fn (): array => $this->queue($thresholds['queue_max_minutes']),
             'scheduler' => fn (): array => $this->scheduler(),
             'disk' => fn (): array => $this->disk($thresholds['disk_min_free_pct'], $thresholds['disk_min_free_mb']),
+            'back-up' => fn (): array => $this->backup(),
+            'back-up-kopie' => fn (): array => $this->backupCopy($thresholds['backup_max_hours']),
             'monitoring' => fn (): array => $this->monitoringIncidents(),
         ] as $name => $check) {
             $checks[] = self::guarded($name, $check);
@@ -185,6 +193,65 @@ final class HealthChecks
         }
 
         return ['ok'];
+    }
+
+    /**
+     * The backups on the server, by the limits of Bewaking (Melding: TAK-0579). The names of this check and the next are
+     * those of the owner's other site. The app itself works without a backup, so never `down`. Warnings about the WAL
+     * archive are left out: they are about the copy on Google Drive or a slower restore, not about a missing backup.
+     *
+     * @return array{0: 'ok'|'degraded', 1?: string}
+     */
+    private function backup(): array
+    {
+        $outcomes = $this->bewaking->serverBackups();
+        $last = self::moment($this->backups->summary()['server']['latest_at']);
+        $none = array_filter($outcomes, static fn (array $outcome): bool => ! ($outcome['skip'] ?? false)) === [];
+        $problem = match (true) {
+            $none => 'No backup is set up on this server.',
+            ! $outcomes['dump']['ok'] => 'The nightly backup is missing or too old.',
+            ! $outcomes['schedule']['ok'] => 'The backup schedule stopped, or its last backup failed, was skipped or is overdue.',
+            ! $outcomes['archive']['ok'] && ($outcomes['archive']['severity'] ?? '') === 'fout' => 'Restoring to the minute is not assured: the archive of changes, its base backup or the trial restore has an error.',
+            default => '',
+        };
+
+        return [$problem === '' ? 'ok' : 'degraded', trim($problem.($last === '' ? '' : " Last backup: {$last}."))];
+    }
+
+    /**
+     * The copies outside the server: on the Proxmox at home and on Google Drive, each only when it is in use. Without a
+     * copy that succeeded at least once this is never `ok`. Bewaking has no age limit for Drive (a round that stopped
+     * leaves no failure behind), so the limit of the backup itself counts here.
+     *
+     * @return array{0: 'ok'|'degraded', 1?: string}
+     */
+    private function backupCopy(int $maxHours): array
+    {
+        $outcomes = $this->bewaking->backupCopies();
+        $onDrive = $this->backups->summary()['drive']['last_copy_at'];
+        $driveOld = $onDrive !== '' && CarbonImmutable::parse($onDrive)->lessThan(CarbonImmutable::now()->subHours($maxHours));
+        $copies = [
+            'Proxmox' => [$outcomes['home'], $outcomes['home']['ok'], $this->remoteCopy->last()['last_ok_at'] ?? ''],
+            'Google Drive' => [$outcomes['drive'], $outcomes['drive']['ok'] && ! $driveOld, $onDrive],
+        ];
+        $status = 'ok';
+        $details = [];
+        foreach ($copies as $name => [$outcome, $fine, $lastOk]) {
+            if ($outcome['skip'] ?? false) {
+                continue;
+            }
+            $good = $fine && $lastOk !== '';
+            $status = $good ? $status : 'degraded';
+            $details[] = $name.($good ? '' : ' failed or too old').', last good copy: '.($lastOk === '' ? 'none yet' : self::moment($lastOk)).'.';
+        }
+
+        return $details === [] ? ['degraded', 'No copy outside this server is set up yet.'] : [$status, implode(' ', $details)];
+    }
+
+    /** A moment as the owner reads it (Dutch time), or an empty string. */
+    private static function moment(string $at): string
+    {
+        return $at === '' ? '' : CarbonImmutable::parse($at)->timezone('Europe/Amsterdam')->format('d-m-Y H:i');
     }
 
     /**

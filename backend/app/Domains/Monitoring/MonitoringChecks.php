@@ -152,6 +152,31 @@ final class MonitoringChecks
     }
 
     /**
+     * What the checks of the backups on this server say now, for the health API (Melding: TAK-0579). They only read files and settings of this
+     * server, so they can run on every call instead of waiting for the next round.
+     *
+     * @return array{dump: Result, schedule: Result, archive: Result}
+     */
+    public function serverBackups(): array
+    {
+        return [
+            'dump' => $this->backup($this->settings->config()),
+            'schedule' => $this->physicalBackup(),
+            'archive' => $this->walArchive(),
+        ];
+    }
+
+    /**
+     * The same for the copies outside this server; `skip` for one that is not in use.
+     *
+     * @return array{home: Result, drive: Result}
+     */
+    public function backupCopies(): array
+    {
+        return ['home' => $this->remoteCopy(), 'drive' => $this->drive()];
+    }
+
+    /**
      * @param  MonitoringConfig  $config
      * @return Result
      */
@@ -617,7 +642,7 @@ final class MonitoringChecks
     }
 
     /**
-     * When signing in with Microsoft is set up: its client secret must not end within a month (ADR 0182).
+     * When signing in with Microsoft is set up: its client secret must not end within a month (ADR 0186).
      *
      * @return Result
      */

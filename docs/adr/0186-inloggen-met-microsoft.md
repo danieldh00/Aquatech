@@ -1,6 +1,8 @@
-# ADR 0182: Signing in with Microsoft next to the password
+# ADR 0186: Signing in with Microsoft next to the password
 
 Status: accepted (2026-12-29), requested by the owner; the choices below are the advised options of the builder (ADR 0018).
+
+Number: was 0182 until 2026-12-30, the same number as "Fewer CI minutes"; the changelog of the release that brought it still says 0182.
 
 ## Context
 Staff already do a second step at Microsoft and do not want to do another one here. Two-step verification stays mandatory in the app (ADR 0013).
