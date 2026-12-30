@@ -13,7 +13,8 @@ TASK="$WORK/ops/servertaken/0028-wordpress-plugins-bijwerken.sh"
 printf '#!/usr/bin/env bash\necho "0024 $*" >>"$FAKE/calls"\n' >"$WORK/ops/servertaken/0024-wordpress-shop.sh"
 
 printf '#!/usr/bin/env bash\necho 0\n' >"$WORK/bin/id"
-printf '#!/usr/bin/env bash\n' >"$WORK/bin/sleep"
+printf '#!/usr/bin/env bash\nif [[ -n "${FAKE_CUT:-}" ]]; then kill -TERM "$PPID"; fi\n' >"$WORK/bin/sleep"
+printf '#!/usr/bin/env bash\nif [[ -n "${FAKE_MV:-}" && "$*" == *"$FAKE_MV"* ]]; then exit 1; fi\nexec /bin/mv "$@"\n' >"$WORK/bin/mv"
 printf '#!/usr/bin/env bash\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n' >"$WORK/bin/setpriv"
 printf '#!/usr/bin/env bash\nprintf "head\\nx 1 1 999999999\\n"\n' >"$WORK/bin/df"
 # CI is not root, so without the owner.
@@ -107,6 +108,25 @@ FAKE_VARY=1 run --terug || fail "a page that always changes stops the way back";
 if FAKE_VARY=1 FAKE_TOTAL=11 run --klein; then fail "another total next to a page that changes"; fi; is_old
 echo "ok - a page that changes by itself does not count, the amounts always do"
 echo "ok - another total or a failed database step puts plugins and database back"
+
+for stop in 'plugin-ronde/oud/woocommerce /' ' /nowhere'; do
+  shop 10.3.5; run --klein || fail "before the way back"
+  if [ "$stop" = ' /nowhere' ]; then # cut off just after the swap, by hand
+    mkdir -p "$ROUND/weg"; /bin/mv "$PLUGIN" "$ROUND/weg/"; /bin/mv "$ROUND/oud/woocommerce" "$PLUGIN"; echo wpshop >"$SHOP_DIR/plugin-ronde.terug"
+  else
+    if FAKE_MV="$SHOP_DIR/$stop" run --terug; then fail "the way back stops halfway"; fi
+    said 'blijft dicht'; grep -q 'time()' "$SHOP_DIR/site/.maintenance" || fail "the shop may not open with half of the plugins"
+  fi
+  if run --klein; then fail "another round on half a way back"; fi; said 'eerst af met --terug'
+  if FAKE_LIST="$(cat "$PLUGIN/version" 2>/dev/null)" run --status; then fail "a list that cannot be read"; fi; said 'terugzetten is afgebroken'
+  if FAKE_CUT=1 run --terug; then fail "the second way back is cut off while visits finish"; fi
+  grep -q 'time()' "$SHOP_DIR/site/.maintenance" && [ -e "$SHOP_DIR/plugin-ronde.terug" ] || fail "the shop opens by itself with mixed plugins"
+  run --terug || fail "the second time finishes it"; is_old
+  [ ! -e "$SHOP_DIR/plugin-ronde.terug" ] && [ -d "$ROUND/weg/woocommerce" ] || fail "the way back is not finished"
+done
+run --klein || fail "again after a restore"; echo wpshop_older >"$SHOP_DIR/plugin-ronde.terug"
+run --klein || fail "a way back of a database that was replaced is history"
+echo "ok - a way back that stopped halfway keeps the shop closed, and the next --terug finishes it"
 
 cut_off() { # <age of the maintenance page>: as after a power cut in the middle of a round
   shop 10.3.9; mkdir -p "$ROUND/oud/woocommerce" "$ROUND/nieuw"; echo 10.3.5 >"$ROUND/oud/woocommerce/version"
