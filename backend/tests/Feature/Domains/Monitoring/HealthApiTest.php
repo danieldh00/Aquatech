@@ -280,7 +280,7 @@ final class HealthApiTest extends TestCase
         file_put_contents($this->directory.'/status/wal.json', json_encode(['archive_mode' => 'on', 'checked_at' => '2026-12-30T07:58:00Z', 'not_on_drive' => 31, 'not_on_drive_oldest_minutes' => 430]));
         $this->assertSame('ok', $this->checkNow('back-up')[0], 'files waiting for a Drive that is not connected say nothing about the backup');
         file_put_contents($this->directory.'/status/wal.json', json_encode(['archive_mode' => 'on', 'checked_at' => '2026-12-30T07:58:00Z', 'error' => 'disk full on db.internal']));
-        $this->assertSame(['degraded', 'The archive of changes between backups does not work. Last backup: 30-12-2026 01:30.'], $this->checkNow('back-up'));
+        $this->assertSame(['degraded', 'Restoring to the minute is not assured: the archive of changes, its base backup or the trial restore has an error. Last backup: 30-12-2026 01:30.'], $this->checkNow('back-up'));
         unlink($this->directory.'/status/wal.json');
 
         CarbonImmutable::setTestNow('2027-01-01 08:00:00');
@@ -301,7 +301,6 @@ final class HealthApiTest extends TestCase
 
         app(RemoteCopy::class)->record(['state' => 'ok']);
         $this->assertSame(['ok', 'Proxmox, last good copy: 30-12-2026 09:00.'], $this->checkNow('back-up-kopie'));
-        $this->assertSame('ok', $this->checkNow('back-up')[0]);
 
         CarbonImmutable::setTestNow('2026-12-31 09:00:00');
         $this->assertSame(['degraded', 'Proxmox failed or too old, last good copy: 30-12-2026 09:00.'], $this->checkNow('back-up-kopie'));

@@ -210,8 +210,8 @@ final class HealthChecks
         $problem = match (true) {
             $none => 'No backup is set up on this server.',
             ! $outcomes['dump']['ok'] => 'The nightly backup is missing or too old.',
-            ! $outcomes['schedule']['ok'] => 'The full backup failed, was skipped or is overdue.',
-            ! $outcomes['archive']['ok'] && ($outcomes['archive']['severity'] ?? '') === 'fout' => 'The archive of changes between backups does not work.',
+            ! $outcomes['schedule']['ok'] => 'The backup schedule stopped, or its last backup failed, was skipped or is overdue.',
+            ! $outcomes['archive']['ok'] && ($outcomes['archive']['severity'] ?? '') === 'fout' => 'Restoring to the minute is not assured: the archive of changes, its base backup or the trial restore has an error.',
             default => '',
         };
 
