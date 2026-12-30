@@ -642,7 +642,7 @@ final class MonitoringChecks
     }
 
     /**
-     * When signing in with Microsoft is set up: its client secret must not end within a month (ADR 0182).
+     * When signing in with Microsoft is set up: its client secret must not end within a month (ADR 0186).
      *
      * @return Result
      */

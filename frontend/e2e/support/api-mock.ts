@@ -80,7 +80,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await page.route('**/api/account/profile', (route) =>
     route.fulfill({ json: { name: owner.name, email: owner.email, phone: '', start_page: '', mail_copy: false, username: owner.email, role: 'Beheerder', created_at: '2026-10-19T10:00:00+00:00', version: '1.77.7', recovery_codes_left: 10 } }),
   )
-  // Inloggen met Microsoft (ADR 0182): on, with a refusal on the return page so its buttons are checked.
+  // Inloggen met Microsoft (ADR 0186): on, with a refusal on the return page so its buttons are checked.
   await page.route('**/api/auth/microsoft', (route) => route.fulfill({ json: { enabled: true } }))
   await page.route('**/api/auth/microsoft/complete', (route) =>
     route.fulfill({ status: 409, json: { message: 'Dit Microsoft-account is nog niet gekoppeld. Log in met je wachtwoord en koppel het in Mijn profiel.', code: 'microsoft_not_linked' } }),

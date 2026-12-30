@@ -1,6 +1,6 @@
 # ADR 0183: An administrator may leave the second step to Microsoft
 
-Status: accepted (2026-12-29), wish of the owner. Extends point 4 of ADR 0182.
+Status: accepted (2026-12-29), wish of the owner. Extends point 4 of ADR 0186.
 
 ## Context
 Signing in once must be enough, also when Microsoft reuses a session that is still open. Microsoft documents `amr` as an optional claim of
