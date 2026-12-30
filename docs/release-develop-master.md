@@ -55,16 +55,26 @@ turns auto-merge on, or merges it at once when all checks are already green.
 ## Old WordPress shop: live without a Hub release
 Decision of the owner, 2026-12-30 (Melding: TAK-0599). A change that touches only the old WordPress shop (`ops/wpshop/`,
 its server task, tests and docs) reaches the shop by a command on the VPS, not by the Hub images. It does not wait for a release:
-1. The PR is merged into `develop` with CI and both Claude reviews green, and the change was tested completely.
+1. Its PR stays open until the change is tested completely, and merges last. A change that is merged but not approved
+   holds up the release of the Hub. So with auto-merge still off: update the branch from `develop`, wait until CI and both
+   Claude reviews are green on that head commit, then test that commit in the sandbox. A trial on the VPS on a closed copy
+   (`--proef`) may run from that commit too, with the check of step 3, and only when `taak 0028 --status` with the same SHA
+   ends without an error and does not say `een ronde is afgebroken`: any other action, `--proef` too, first repairs such a round on the live shop, so
+   do that from a commit of `develop`. Nothing else may run from an open PR.
+   Then turn on auto-merge. After the merge, set `testing` and approve at once with the merge commit as `tested_commit`,
+   but only when `git diff <tested commit> <merge commit> -- <files of the change>` is empty. Otherwise test again.
 2. Take the full SHA of that merge commit on `develop`. Never a branch name.
 3. The command also moves the checkout of the Hub on the VPS to that commit, so look for server files of the Hub that are
-   not released yet: `git diff --name-only origin/master <sha> -- deploy ops`. Files of the old shop, docs, tests and
-   `deploy/vps/servertaken.sh` with only a change for a shop task are fine. Anything else, such as a compose file, `lib.sh`
+   not released yet: `git diff --name-only origin/master <sha> -- deploy ops`. Files of the old shop, docs, tests
+   (also `ops/smoke-test.sh`, which only CI runs) and `deploy/vps/servertaken.sh` with only a change for a shop task are fine. Anything else, such as a compose file, `lib.sh`
    or another server task: do not give the command; wait for the release, or take an earlier commit without that file.
 4. Give the owner the one VPS command with that SHA, for example
    `sudo TASKS_REF=<sha> /usr/local/sbin/aquatech-servertaken taak 0024 --installeren` (another task: only the end differs).
    Without `TASKS_REF` it takes `master`, which does not have the change yet. Never `bijwerken` or the command without
    `taak`: those also restart or change the Hub.
+5. Until that change is in a release, every later command for the shop (`taak 0024` or `taak 0028`, also `--terugzetten` or
+   `--terug`) needs the same SHA, or a newer one that passes step 3. Without it the checkout goes back to `master` and the
+   shop can lose the change without a message.
 
 The melding still follows the normal route: `testing`, approval, and `done` with the version of the next release.
 
