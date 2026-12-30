@@ -304,25 +304,27 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
       <UiCard title="Kenmerken per categorie">
         <div class="specs__pick">
           <UiField
-            v-slot="{ id }"
+            v-slot="{ id, describedBy }"
             label="Categorie"
             hint="Kies een categorie; subcategorieën erven automatisch."
           >
             <UiSelect
               :id="id"
               v-model="categoryId"
+              :described-by="describedBy"
               :options="categoryOptions"
             />
           </UiField>
           <UiField
             v-if="categoryId !== ''"
-            v-slot="{ id }"
+            v-slot="{ id, describedBy }"
             label="Kenmerk toevoegen"
             hint="Nog niet in de lijst? Maak het hieronder aan."
           >
             <UiSelect
               :id="id"
               v-model="addId"
+              :described-by="describedBy"
               :options="addOptions"
               @change="addAttribute"
             />

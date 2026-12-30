@@ -27,7 +27,7 @@ http {
     location / {
       add_header Cache-Control $ban;
       add_header Set-Cookie "PHPSESSID=$request_id";
-      return 200 "nr=$request_id uri=$request_uri cookie=$http_cookie referer=$http_referer forwarded=$http_x_forwarded_host ip=$http_x_real_ip taal=$http_accept_language length=$http_content_length";
+      return 200 "nr=$request_id uri=$request_uri cookie=$http_cookie referer=$http_referer forwarded=$http_x_forwarded_host ip=$http_x_real_ip taal=$http_accept_language land=$http_cf_ipcountry length=$http_content_length";
     }
   }
 }
@@ -39,7 +39,7 @@ sed 's/proxy_cache_valid 200 8h;/proxy_cache_valid 200 1s;/' "$SHOP/edge/nginx.c
 if cmp -s "$WORK/kort.conf" "$SHOP/edge/nginx.conf"; then fail "the time a page is kept was not found"; fi
 start_edge() { # <name> <configuration>
   docker run -d --name "$NAME-$1" --network "$NAME" --user 33:33 --read-only --tmpfs /tmp --tmpfs /var/cache/shop:uid=33,gid=33 \
-    -v "$2:/etc/edge/nginx.conf:ro" -v "$SHOP/edge/toegang-live.conf:/etc/edge/toegang.conf:ro" \
+    -v "$2:/etc/edge/nginx.conf:ro" -v "$SHOP/edge/lettertypen:/etc/edge/lettertypen:ro" -v "$SHOP/edge/toegang-live.conf:/etc/edge/toegang.conf:ro" \
     --entrypoint nginx "$IMAGE" -c /etc/edge/nginx.conf -g 'daemon off;' >/dev/null
   for _ in $(seq 1 20); do docker exec "$NAME-$1" wget -qO /dev/null http://127.0.0.1:8080/edge-healthz 2>/dev/null && break; sleep 0.5; done
 }
@@ -62,13 +62,15 @@ shared() { # <what> <path> [curl options]: the page of the first visitor
   if grep -qi '^set-cookie' <<<"$answer"; then fail "$1 got the session of somebody else"; fi
 }
 
-page="$(get '/product/?utm_source=geheim' -b '_ga=geheim; PHPSESSID=geheim' -e 'https://geheim.example/' -H 'X-Forwarded-Host: geheim' -H 'X-Real-IP: geheim' -H 'Accept-Language: geheim' -X GET -d abc)"
+page="$(get '/product/?utm_source=geheim' -H 'CF-IPCountry: US' -b '_ga=geheim; PHPSESSID=geheim' -e 'https://geheim.example/' -H 'X-Forwarded-Host: geheim' -H 'X-Real-IP: geheim' -H 'Accept-Language: geheim' -X GET -d abc)"
 first="$(id "$page")"; [ -n "$first" ] || fail "no answer"
 if grep -q -e geheim -e length=3 <<<"$page"; then fail "something of the first visitor is in the page"; fi
 shared 'the second visitor' /product/
 shared 'a visitor with statistics, consent and empty sessions' /product/ -b 'PHPSESSID=x; wp_woocommerce_session_a1=t_1%7C2; yith_ywraq_session_a1=3; _ga=1; _ga_AB=2; sbjs_first=a|b; cookieyes-consent=a:b,c:d'
 shared 'a visitor of Clarity and Leadinfo who dismissed the notice' /product/ -b '_clck=a%5E2%5Eg; _clsk=b^1^c; _li_id.1fff=d.1.2; _li_ses.1fff=*; store_noticebadfeaff44b0b24d=hidden'
 shared 'a click on an advertisement' '/product/?gclid=1&utm_source=x'
+grep -q 'land=NL ' <<<"$page" || fail "a page for everybody is made for the country of the first visitor"
+shared 'a visitor from another country' /product/ -H 'CF-IPCountry: DE'
 shared 'a client without gzip' /product/ -H 'Accept-Encoding: identity'
 echo "ok - one page for every visitor without a cart, with nothing of the first visitor in it"
 
@@ -107,6 +109,9 @@ kept '/wp-content/themes/druco/style.css?ver=1.3.2' 2592000
 kept '/wp-includes/js/jquery/jquery.min.js?ver=3.7.1' 2592000
 kept /wp-content/uploads/2026/12/a.png.webp 604800
 kept '/wp-content/fonts/icons.woff2?w118d' 604800
+font=/wp-content/wpshop-lettertypen/outfit-v15-latin.woff2
+kept "$font" 2592000
+[ "$(docker exec "$NAME-edge" curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "http://127.0.0.1:8080$font")" = "200 font/woff2 $(stat -c %s "$SHOP/edge/lettertypen/${font##*/}")" ] || fail "nginx does not give the fonts of the first screen"
 for path in /wp-content/themes/druco/style.css /wp-content/uploads/weg.png /wp-content/plugins/x/x.php /wp-content/uploads/handleiding.pdf /product/ '/winkelwagen/?x=/wp-content/a.css?ver=1' '/wp-admin/load-styles.php?ver=1'; do kept "$path" ''; done
 # An address that looks like a file and is answered by WordPress: not kept, and nothing of the visitor in it.
 for path in '/wp-content/verzonnen.png?wc-ajax=get_refreshed_fragments' /wp-content/verzonnen.png '/wp-content/verzonnen.css?ver=1' /wp-content/verzonnen%2Epng /wp-content/uploads/verzonnen '/wp-content/uploads/..%2f..%2fwinkelwagen/' /winkelwagen/x.css '/winkelwagen/a%7C.css' /mijn-account/x.JPG /mijn-account/x.exe /mijn-account/x.tar; do

@@ -68,10 +68,19 @@ services:
       - ./wordpress/bezoek.php:/var/www/html/wp-content/mu-plugins/wpshop-bezoek.php:ro
       # Skips two slow parts of plugins on every admin page.
       - ./wordpress/beheer.php:/var/www/html/wp-content/mu-plugins/wpshop-beheer.php:ro
+      # Hides the menu items of the admin that are rarely needed, with a button for the full menu.
+      - ./wordpress/zijmenu.php:/var/www/html/wp-content/mu-plugins/wpshop-zijmenu.php:ro
       # Lighter pages: photos as WebP, and nothing that does nothing there.
       - ./wordpress/snelheid.php:/var/www/html/wp-content/mu-plugins/wpshop-snelheid.php:ro
       # Google, Clarity and Leadinfo only after a visitor accepts cookies.
       - ./wordpress/toestemming.php:/var/www/html/wp-content/mu-plugins/wpshop-toestemming.php:ro
+      # The first screen sooner: cookie banner, own fonts, and stylesheets that can wait.
+      - ./wordpress/eerstebeeld.php:/var/www/html/wp-content/mu-plugins/wpshop-eerstebeeld.php:ro
+      # Watches whether the shop can mail, for the status monitor.
+      - ./wordpress/mailcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-mailcontrole.php:ro
+      # The status monitor itself (/health), outside WordPress, and what it may know of the server: hash of its token, last backup.
+      - ./wordpress/status:/usr/local/share/wpshop:ro
+      - ${SHOP_DIR}/stand:/var/lib/wpshop:ro
       - ${SHOP_DIR}/cache:/var/cache/shop
     networks: [data, front]
     # 0024 sets these to the size of the server. Too little memory shows as error 502: the kernel stops workers during a request.
@@ -92,6 +101,7 @@ services:
     volumes:
       - ./edge/nginx.conf:/etc/edge/nginx.conf:ro
       - ./edge/toegang-${MODE:?MODE ontbreekt}.conf:/etc/edge/toegang.conf:ro
+      - ./edge/lettertypen:/etc/edge/lettertypen:ro
       - ${SHOP_DIR}/cache:/var/cache/shop
     secrets: [htpasswd]
     networks: [front, ingang]

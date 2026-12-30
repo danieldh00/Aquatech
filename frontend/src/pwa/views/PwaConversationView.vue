@@ -345,13 +345,14 @@ onBeforeUnmount(() => {
         start-open
       >
         <UiField
-          v-slot="{ id: fieldId }"
+          v-slot="{ id: fieldId, describedBy }"
           label="Gesprek"
           hint="Deel een WhatsApp-bericht naar AquaTech, plak het of typ wat er gezegd is."
         >
           <UiTextarea
             :id="fieldId"
             v-model="text"
+            :described-by="describedBy"
             :maxlength="MAX_BODY"
             :rows="5"
             @update:model-value="onTextChange"
@@ -486,13 +487,14 @@ onBeforeUnmount(() => {
           class="pwa-date-row"
         >
           <UiField
-            v-slot="{ id: fieldId }"
+            v-slot="{ id: fieldId, describedBy }"
             :label="`${date.match} → ${formatDate(date.date)}`"
             :status="currentText(fields[index] ?? SKIP)"
           >
             <UiSelect
               :id="fieldId"
               v-model="fields[index]"
+              :described-by="describedBy"
               :options="fieldOptions"
             />
           </UiField>

@@ -69,6 +69,9 @@ already broken does not stop the update, a new fault does.
 - A page that changes by itself (random products, a counter) does not count: the script looks at it three times before the update. Amounts, stock, orders, VAT and payment methods always count.
 - Every way back also lets Elementor make its style files again, and the checks ask for those files, so a page without styling does not go unnoticed.
 - Cut off halfway (power, connection): run it again, it first undoes the old run. The maintenance page ends by itself after 15 minutes; if that happened, only the plugins go back and the database stays, because of new orders. When the database itself could not be put back, the shop stays closed until a next run succeeds.
+- `--terug` that stops halfway keeps the shop closed: run `--terug` again, it goes on where it stopped. `--status` says which run was cut off.
+- After an update WordPress fetches the Dutch texts itself, 2026-12-30 within 15 minutes; until then a new text can be English. New payment methods can appear by themselves: Stripe follows what is on in the Stripe account. Look at the checkout.
+- Notice "Druco bevat verouderde kopieën" of WooCommerce templates: `content-product`, `loop/orderby`, `single-product-reviews`, and since 11.4 `loop/add-to-cart`. They keep working (what they call still exists in 11.4.2, output is escaped). No licence, so no theme update; do not edit its files.
 - Way back later: `--terug`. Database and orders stay, WP File Manager stays off (switch it on under Plugins). A restore with 0024 loses the orders after that backup.
 - Do not update WooCommerce or the Stripe plugin with the button in the admin: the order matters, and newer Stripe versions change the checkout by themselves.
 
@@ -87,6 +90,10 @@ request at 240 MB, 12 at once: 6 workers gave 15 failed requests of 120 (14 with
 tracking script of WooCommerce Tax. Measured on the live shop (2026-12-30): 0.9 to 1.1 and 0.3 seconds of the 2.2 seconds of an empty page. The plugins stay on: VAT rates and product feed are not touched. The latest WooCommerce Tax
 fetches its part in the background, so after an update of that plugin its line can go. The database took 0.1 to 0.3 seconds, so an object cache (Redis) brings little. Measure again:
 the script of PR 1335 (`git show 06d96c0291dd:ops/wpshop/wordpress/meting.php`) shows per plugin and function where the time goes.
+
+**Calm menu in the admin:** `ops/wpshop/wordpress/zijmenu.php` (must-use plugin) hides 30 of the 42 main items of the menu (2026-12-30) that are rarely needed. Nothing is switched off: a hidden page works through its
+address and shows in the menu while it is open. The button *Volledig menu* under the menu shows everything; WordPress remembers that per user. The list is `WPSHOP_HIDDEN_MENU`, with the id of the item in the page
+(`#adminmenu > li`), so the item of a new plugin always shows.
 
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
@@ -108,6 +115,16 @@ Cart and checkout always use the present price, and who is logged in always sees
 in a page are valid for at least 12 hours. A new plugin that shows something personal in a page needs its cookie to be unknown here, or its page in the list. To see a change at once: log in.
 `--installeren` empties the cache after the new containers answer, so new settings show at once.
 
+One page serves all countries: this shop does not look at the country of a visitor. When somebody ever sets WooCommerce > Settings > General > Default customer location to geolocate, the country
+has to come back in the key (`proxy_cache_key`) first.
+
+**Filling the page cache:** the service `voorverwarmen` (live shop only, `ops/wpshop/edge/voorverwarmen.sh`) looks once a minute whether everything was emptied (`last` in `cache/wijzigingen.json`) and then asks for the home page, pages, categories and products
+from the sitemaps, first as a phone and then as a computer. One page at a time with a second of rest, and it waits while the server is busy. About 1,000 pages, so after everything was emptied the last product is ready after roughly an
+hour. Every 15 minutes it looks for single pages that are missing. `docker logs wpshop-voorverwarmen-1` shows its rounds. Stop it with `docker stop`: the shop works the same, only the first visitor of a page waits.
+After the way back to a version without this service it keeps running until `docker rm -f wpshop-voorverwarmen-1`; that does no harm.
+
+**The tunnel stays:** `--installeren` replaces the tunnel container only when its settings changed or it has no connection, because every visit goes through it. `--tunnel-token` always starts it again.
+
 **Clicks that did nothing:** `ops/wpshop/wordpress/bezoek.php` (also a must-use plugin) switches off the loading screen of the theme, which lay over every page until the images were in,
 and puts the store notice of WooCommerce above the header instead of over the logo, cart and menu. The text of the notice, or no notice at all: WooCommerce > Settings or Appearance > Customize.
 
@@ -119,6 +136,8 @@ On a product card the price, the stock and the space around them open the produc
 Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter until then. Who refuses or does not choose is not in the figures (owner, 2026-12-30), so visitors in Analytics and Clarity drop from the day this is live.
 - CookieYes does the holding back; this plugin gives it the list of addresses. Google and Clarity follow the category `analytics`, Leadinfo `advertisement`. What Google may do for advertisements follows from that choice.
 - **A new service that measures (a pixel, a chat with tracking): add its address to the list in this file.** A tag inside Tag Manager needs nothing: Tag Manager itself waits.
+- Elementor 4.4 switches off that WordPress collects the finished page (`wp_should_output_buffer_template_for_enhancement`), and then nothing in this section, "Lighter pages" and "The first screen sooner"
+  works. This plugin puts it on again for pages that need it. Check after every update of plugins: the source of a page has no `<script ... src="https://www.googletagmanager.com`.
 - Without CookieYes, nothing is held back. Way back: `--installeren` with the commit that ran before.
 
 **Lighter pages:** `ops/wpshop/wordpress/snelheid.php` (must-use plugin) works on the product, category and shop pages, the home page and ordinary pages. Cart, checkout and account stay as they are.
@@ -130,6 +149,13 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - A sold-out product does not load Stripe (1.8 MB): there is no button for Apple Pay or Google Pay on it.
 - Slider Revolution is not loaded there, because no slider is in use. **To use a slider there again, first remove `wpshop_skip_slider` from this file.**
 - Way back: `--installeren` with the commit that ran before. The copies then stay unused; `find <uploads> -name '*.png.webp' -o -name '*.jp*g.webp'` lists them.
+
+**The first screen sooner:** `ops/wpshop/wordpress/eerstebeeld.php` (must-use plugin) changes the finished page; theme and plugins stay as they are.
+- The cookie banner is shown at the start of the page instead of after all scripts. What it does stays the same.
+- The fonts of the theme (Outfit, Playfair Display) come from `ops/wpshop/edge/lettertypen` through nginx, so nothing goes to Google Fonts. **Another font in the theme options loads from Google again** until its files are added
+  here and in the plugin. Replace a file only under a new name: browsers keep it for 30 days.
+- Stylesheets of what is below the first screen (`LATER` in the file) load after the rest, only on the pages of "Lighter pages".
+- Way back: `--installeren` with the commit that ran before.
 
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
 name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;

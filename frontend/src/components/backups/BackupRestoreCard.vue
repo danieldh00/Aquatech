@@ -320,12 +320,13 @@ function stepKey(row: { name: string }): string {
       </h3>
       <UiFormGrid :columns="2">
         <UiField
-          v-slot="{ id }"
+          v-slot="{ id, describedBy }"
           label="Back-upbestand (.dump.enc)"
           hint="Bijvoorbeeld gedownload van Google Drive. Hoogstens 4 GB."
         >
           <input
             :id="id"
+            :aria-describedby="describedBy"
             class="file"
             type="file"
             accept=".enc"
@@ -333,12 +334,13 @@ function stepKey(row: { name: string }): string {
           >
         </UiField>
         <UiField
-          v-slot="{ id }"
+          v-slot="{ id, describedBy }"
           label="Controlebestand (.hmac, optioneel)"
           hint="Hiermee controleert de server dat het bestand onderweg niet veranderd is."
         >
           <input
             :id="id"
+            :aria-describedby="describedBy"
             class="file"
             type="file"
             accept=".hmac"

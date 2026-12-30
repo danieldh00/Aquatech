@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 import UiHelp from '@/components/ui/UiHelp.vue'
 import { fetchShopProducts, searchShopProducts, type PickedProduct } from '@/api/webshop-content'
@@ -14,6 +14,7 @@ import EditorIcon from './EditorIcon.vue'
 const props = defineProps<{ modelValue: string[], max: number, label: string, hint?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [codes: string[]] }>()
 
+const hintId = useId()
 const known = ref(new Map<string, PickedProduct>())
 const query = ref('')
 const found = ref<PickedProduct[]>([])
@@ -87,8 +88,12 @@ onBeforeUnmount(() => {
     class="live-field"
     role="group"
     :aria-label="label"
+    :aria-describedby="hint ? hintId : undefined"
   >
-    <UiHelp :text="hint">
+    <UiHelp
+      :id="hintId"
+      :text="hint"
+    >
       <span class="live-label">{{ label }} ({{ modelValue.length }} van {{ max }})</span>
     </UiHelp>
     <ul

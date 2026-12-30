@@ -53,6 +53,7 @@ grep -q '^test:\$6\$' "$SHOP_DIR/secrets/htpasswd" || fail "password file"
 grep -qF -e "$(cat "$SHOP_DIR/secrets/db_password")" -e "$(cat "$WORK/token")" "$WORK/out" "$FAKE_CALLS" && fail "a secret was shown"
 grep -q "$SHOP_DIR/bin/0024-wordpress-shop.sh --back-up" "$SYSTEMD_DIR/wpshop-back-up.service" && [ -x "$SHOP_DIR/bin/0024-wordpress-shop.sh" ] && [ -f "$SHOP_DIR/bin/lib.sh" ] || fail "backup unit runs its own copy"
 grep -q 'enable --now wpshop-back-up.timer' "$FAKE_CALLS" || fail "timer"
+[ ! -e "$SHOP_DIR/stand/token.sha256" ] || fail "only a live shop has a status monitor"
 kept() { cat "$SHOP_DIR"/secrets/{db_root_password,db_password,toegang,tunnel_token} "$SHOP_DIR/.env" | sha256sum; }
 before="$(kept)"
 run --installeren || fail "second run"
@@ -152,6 +153,19 @@ echo "ok - memory and workers follow the size of the server, and the worst case 
   : >"$WORK/running"; : >"$FAKE_CALLS"; replace wordpress check
   grep -q 'other up .*--force-recreate wordpress' "$FAKE_CALLS" || fail "a stopped shop starts with the new settings"
 ) || exit 1
+# Every visit goes through the tunnel: a container that works and has the right settings stays.
+# shellcheck disable=SC1090
+(
+  source <(echo 'log() { :; }'; sed -n '/^tunnel_unchanged() {/,/^}/p' "$TASK")
+  dc() { case "$*" in 'ps -q tunnel') printf '%s\n' "$IDS" ;; 'config --hash tunnel') echo "$WANTED" ;; esac; }
+  docker() { case "$1" in inspect) echo abc ;; exec) [ "$READY" = 1 ] ;; esac; }
+  IDS=t1 WANTED='tunnel abc' READY=1; tunnel_unchanged || fail "a tunnel with the right settings stays"
+  for case in 'WANTED="tunnel other"' 'WANTED=' 'READY=0' 'IDS=' 'IDS=$(printf "t1\nt2")'; do
+    IDS=t1 WANTED='tunnel abc' READY=1; eval "$case"
+    if tunnel_unchanged; then fail "the tunnel has to be replaced: $case"; fi
+  done
+) || exit 1
+echo "ok - the tunnel is only replaced when its settings changed or it does not work"
 # WordPress that does not work with the new settings never gets a visitor.
 mkdir -p "$SHOP_DIR/site"
 sed -i 's/^case "\$\*" in/case "$*" in "exec wpshop-proef "*) exit "${FAKE_TRIAL:-0}" ;;/' "$WORK/bin/docker"
@@ -194,8 +208,13 @@ mkdir "$SHOP_DIR/stack.vorig"; mkdir -p "$SHOP_DIR/cache/paginas/1/ab"; : >"$SHO
 if FAKE_HTTP=500 run --installeren; then fail "a shop that does not answer"; fi
 [ -f "$SHOP_DIR/cache/paginas/1/ab/oud" ] || fail "known pages stay while the new settings are not accepted"
 run --installeren || fail "a good run afterwards"
+grep -q 'compose.live.yaml .*--force-recreate voorverwarmen$' "$FAKE_CALLS" || fail "the live shop fills its page cache"
+sed -n '/^activate() {/,/^}/p' "$TASK" | grep -qx '  fill_page_cache' || fail "a restored shop gets a new cache folder, so the service that fills it starts again"
+sed -n '/^activate() {/,/set_env MODE/p' "$TASK" | grep -q '^  dc rm -sf voorverwarmen' || fail "a test copy leaves the service of the live shop running"
 [ ! -e "$SHOP_DIR/cache/paginas/1/ab/oud" ] && [ -d "$SHOP_DIR/cache/paginas" ] && grep -q 'setpriv --reuid=33 .*find .* in /$' "$FAKE_CALLS" || fail "pages of the old settings go, as the user of the folder"
 if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
+run --stoppen || fail "stoppen"
+grep -q ' down --remove-orphans$' "$FAKE_CALLS" || fail "--stoppen also stops what another version of the shop started"
 echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
 # WordPress can write in its own folder, so nothing there is made or changed as root.
 mkdir -p "$SHOP_DIR/site/wp-content" "$WORK/geheim"; chmod 700 "$WORK/geheim"
@@ -214,6 +233,21 @@ run --installeren || fail "a symlink in place of the folder"
 [ "$(stat -c %a "$WORK/geheim")" = 700 ] || fail "a symlink of WordPress changed a folder outside the shop"
 rm -r "$SHOP_DIR/site/wp-content"
 echo "ok - does nothing as root in the folder of WordPress"
+# The status monitor: only the hash of the token is kept, and it is shown once.
+rm -rf "$SHOP_DIR/stand"; mkdir -p "$SHOP_DIR/back-ups/20260102T000000Z"
+shown() { sed -n 's/.*getoond: \([0-9a-f]\{64\}\)$/\1/p' "$WORK/out"; }
+hash_of() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+run --installeren || fail "the live shop"
+first="$(shown)"
+[ "$(cat "$SHOP_DIR/stand/back-up")" = 20260102T000000Z ] || fail "the newest backup is known"
+[ -n "$first" ] && [ "$(cat "$SHOP_DIR/stand/token.sha256")" = "$(hash_of "$first")" ] || fail "the token is shown and its hash kept"
+grep -rqF -e "$first" "$SHOP_DIR" "$FAKE_CALLS" && fail "the token itself is kept somewhere"
+run --installeren || fail "the live shop again"
+[ -z "$(shown)" ] && [ "$(cat "$SHOP_DIR/stand/token.sha256")" = "$(hash_of "$first")" ] || fail "a second run keeps the token"
+run --status-token || fail "another token"
+[ -n "$(shown)" ] && [ "$(shown)" != "$first" ] && [ "$(cat "$SHOP_DIR/stand/token.sha256")" = "$(hash_of "$(shown)")" ] || fail "a new token takes the place of the old one"
+[ "$(stat -c %a "$SHOP_DIR/stand" "$SHOP_DIR/stand/token.sha256" | paste -sd' ')" = '755 444' ] || fail "WordPress can read what is in the folder of the monitor"
+echo "ok - one token for the status monitor, of which only the hash stays, and the moment of the last backup"
 echo "ok - prepares folders, passwords and the nightly backup; twice does no harm; explains what is missing; a live backup asks for live"
 
 grep -qx 'output_buffering = 4096' "$SHOP/wordpress/php.ini" || fail "without a buffer a stray blank line gives a white page at /wp-admin/"
@@ -231,6 +265,10 @@ for name, block in blocks.items():
     if name != "tunnel" and "egress" in re.search(r"^    networks: (.*)$", block, re.M).group(1): sys.exit(f"{name} may not reach the internet")
 for name in ("data", "front", "ingang"):
     if f"{name}: {{ internal: true }}" not in networks: sys.exit(f"network {name} must be internal")
+live = open(f"{sys.argv[1]}/compose.live.yaml").read()
+warmer = live.split("\n  voorverwarmen:\n")[1]
+if "networks: [front]" not in warmer or "mem_limit:" not in warmer or "read_only: true" not in warmer or "ports:" in live: sys.exit("the service that fills the page cache stays inside, with a limit")
+if re.search(r"^    image: (.*)$", warmer, re.M).group(1) != re.search(r"^    image: (.*)$", blocks["wpshop-edge"], re.M).group(1): sys.exit("voorverwarmen uses the image of nginx")
 test = open(f"{sys.argv[1]}/edge/toegang-test.conf").read()
 if "auth_basic_user_file" not in test or "noindex" not in test: sys.exit("the test copy needs a password and noindex")
 PY

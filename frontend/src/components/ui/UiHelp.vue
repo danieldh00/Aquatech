@@ -9,7 +9,8 @@ import { onBeforeUnmount, ref, useId } from 'vue'
 /**
  * The explanation of a field, checkbox or option behind a "?" (Melding: TAK-0592). Shows on hover, click and tap; closes
  * on a click or focus elsewhere, Escape and scrolling. The browser's popover puts it above dialogs and scrolling tables. Put the
- * label of a checkbox in the slot: the button stays outside the label, so a click never changes the field.
+ * label of a checkbox in the slot: the button stays outside the label, so a click never changes the field. The slot gives
+ * `describedBy` for the aria-describedby of that checkbox, so a screen reader reads the explanation with it.
  */
 const { id = useId(), text = '' } = defineProps<{
   /** Without a text only the slot shows. */
@@ -118,7 +119,7 @@ onBeforeUnmount(hide)
 
 <template>
   <span class="ui-help">
-    <slot />
+    <slot :described-by="text ? id : undefined" />
     <!-- Not a real button: a read-only screen (disabled fieldset) would switch that off. -->
     <template v-if="text">
       <span

@@ -10,10 +10,14 @@ const emit = defineEmits<{ change: [on: boolean] }>()
 
 <template>
   <div class="rs">
-    <UiHelp :text="right.description">
+    <UiHelp
+      v-slot="{ describedBy }"
+      :text="right.description"
+    >
       <label class="rs-label">
         <input
           type="checkbox"
+          :aria-describedby="describedBy"
           role="switch"
           :name="right.key"
           :checked="checked"

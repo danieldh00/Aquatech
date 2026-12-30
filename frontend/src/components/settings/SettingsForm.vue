@@ -231,12 +231,14 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
           >
             <UiHelp
               v-if="item.type === 'bool'"
+              v-slot="{ describedBy }"
               :text="field.hint"
               class="full"
             >
               <label class="toggle">
                 <input
                   type="checkbox"
+                  :aria-describedby="describedBy"
                   :name="field.key"
                   :checked="form[field.key] === true"
                   @change="setChecked(field.key, $event)"
