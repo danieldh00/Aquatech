@@ -13,6 +13,38 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.124.4',
+      date: '2026-12-30',
+      title: 'WordPress-shop: statusmonitor die ook de mail controleert',
+      items: [],
+    },
+    {
+      version: '1.124.3',
+      date: '2026-12-30',
+      title: 'WordPress-shop: rustiger menu in het beheer',
+      items: [],
+    },
+    {
+      version: '1.124.2',
+      date: '2026-12-30',
+      title: 'Terugzetten van plugins in de WordPress-shop is te hervatten',
+      items: [],
+    },
+    {
+      version: '1.124.1',
+      date: '2026-12-30',
+      title: 'Uitleg bij velden ook voor schermlezers',
+      items: [
+        { text: 'Een schermlezer leest de uitleg achter het vraagteken nu overal voor bij het veld zelf.' },
+      ],
+    },
+    {
+      version: '1.124.0',
+      date: '2026-12-30',
+      title: 'WordPress-shop: productpagina\'s sneller in beeld',
+      items: [],
+    },
+    {
       version: '1.123.9',
       date: '2026-12-30',
       title: 'Uitleg achter een vraagteken bij KPI\'s, Modules, Zoekmachines en rechten',
