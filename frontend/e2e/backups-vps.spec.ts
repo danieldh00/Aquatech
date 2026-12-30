@@ -25,6 +25,8 @@ test.beforeEach(async ({ page }) => {
           schedule: { fullDay: 0, fullTime: '02:00', incrementalTime: '02:00', keepChains: 4, testEnabled: true, testDay: 0, testTime: '04:30' },
           backups: { chains: [], last: null, space: null, summarize_wal: false, checked_at: at },
           wal: { not_on_drive: 31, not_on_drive_oldest_minutes: 430, checked_at: at },
+          keys: { master: 'a1b2c3d4e5f6', app: '0f1e2d3c4b5a' },
+          keys_home: { master: 'gelijk', app: 'anders' },
           pending: null,
           restore: null,
         },
@@ -57,6 +59,14 @@ test('the copy on the Proxmox shows the last good round and what is wrong now', 
   await expect(card.getByText('Laatste goede kopie:')).toBeVisible()
   await expect(card.getByText('De schijf van de VM is te vol')).toBeVisible()
   await expect(card.getByText('30 nachtelijke en 3 volledige back-ups, 9,2 GB')).toBeVisible()
+})
+
+test('the recovery keys say whether the Proxmox holds the same ones', async ({ page }) => {
+  await page.goto('./beheer/systeem/back-ups')
+  const card = page.locator('.ui-card', { hasText: 'Sleutels voor herstel' })
+  await expect(card.locator('dd').nth(0)).toContainText('Gelijk aan de Proxmox')
+  await expect(card.locator('dd').nth(1)).toContainText('Verschilt van de Proxmox')
+  expect(await findLayoutProblems(page)).toEqual([])
 })
 
 test('the overview explains the WAL back-ups and does not present an old Drive copy as current', async ({ page }) => {

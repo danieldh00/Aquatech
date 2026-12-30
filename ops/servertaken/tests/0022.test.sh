@@ -216,7 +216,7 @@ printf '{"kind":"dump","file":{"name":"hub-20261221-013000.dump.enc","size":15,"
 last_dump() { grep '"kind":"dump"' "$FAKE_STATE/reports" | tail -n1; }
 run --nu || true
 last_dump | grep -q '"state":"geslaagd".*0022 --app-sleutel-zetten' || fail "without the app key the test passes and says it was not tested"
-APP_KEY="base64:$(printf 'k%.0s' $(seq 1 44))"
+APP_KEY="base64:$(printf 'k%.0s' $(seq 1 43))="
 input "$APP_KEY"; run --app-sleutel-zetten || fail "store the app key"; STDIN_FILE=/dev/null
 [ "$(stat -c %a "$CONFIG_DIR/app-key")" = 400 ] || fail "app key 0400"
 grep -q "$(printf %s "$APP_KEY" | sha256sum | cut -c1-12)" "$WORK/out" || fail "fingerprint as the app shows it"
@@ -224,6 +224,20 @@ run --nu || true
 last_dump | grep -q '"state":"geslaagd".*app-sleutel uit de kluis","ok":true' || fail "the app key opens the settings"
 [ "$(cat "$FAKE_STATE/proof-env")" = "APP_KEY=$APP_KEY" ] || fail "the key goes in through a file"
 if grep -rqF "$APP_KEY" "$FAKE_STATE/calls" "$FAKE_STATE/reports" "$WORK/out"; then fail "app key on a command line, in a report or in the log"; fi
+# A wrong paste says what is wrong and leaves the stored key alone (Melding: TAK-0581).
+refused() { # <pasted> <expected text>
+  input "$1"; if run --app-sleutel-zetten; then fail "must be refused: $2"; fi; STDIN_FILE=/dev/null
+  grep -q "$2.*niets opgeslagen" "$WORK/out" || fail "reason: $2"
+  if [ -n "$1" ] && grep -qF "$1" "$WORK/out"; then fail "pasted value shown"; fi
+  [ "$(cat "$CONFIG_DIR/app-key")" = "$APP_KEY" ] || fail "stored key replaced by a refused one"
+}
+refused 0123456789ab 'dit is de vingerafdruk'
+refused "${APP_KEY#base64:}" "ontbreekt 'base64:'"
+refused "${APP_KEY%kkk=}" 'niet compleet'
+refused "$APP_KEY$APP_KEY" 'bevat te veel'
+refused 'een-hoofdsleutel-van-minstens-tweeendertig-tekens-lang' 'niet de app-sleutel'
+refused '' 'geen sleutel geplakt'
+[ -z "$(find "$CONFIG_DIR" -name '.nieuw-*')" ] || fail "a refused key stays on disk"
 FAKE_PROOF=dicht run --nu && fail "another app key must fail the run"
 last_dump | grep -q '"state":"mislukt".*app-sleutel uit de kluis","ok":false' || fail "a wrong app key is reported"
 FAKE_PROOF=ontbreekt run --nu || true

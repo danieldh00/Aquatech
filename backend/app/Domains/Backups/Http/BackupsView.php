@@ -44,8 +44,8 @@ final class BackupsView
             'restore_test' => $restoreTest->last(),
             'restore_test_history' => $restoreTest->history(),
             'disk' => $disk->last(),
-            // The copies at home (ADR 0184); null while they were never set up.
-            'copy' => ($last = $copy->last()) === null ? null : [...$last, 'overdue' => $copy->overdue()],
+            // The copies at home (ADR 0184); null while they were never set up. Their keys are compared under host.keys_home.
+            'copy' => ($last = $copy->last()) === null ? null : [...array_diff_key($last, ['master_key' => 0, 'app_key' => 0]), 'overdue' => $copy->overdue()],
             'host' => [
                 'configured' => $host->configured(),
                 'schedule' => $host->schedule(),
@@ -54,6 +54,8 @@ final class BackupsView
                 'wal' => self::wal($host),
                 // To compare with the copies in the vault; never a key itself (Melding: TAK-0539).
                 'keys' => ['master' => $host->masterKeyFingerprint(), 'app' => KeyProof::fingerprint()],
+                // Whether the machine at home holds the same keys (Melding: TAK-0581); null while there are no copies at home.
+                'keys_home' => $last === null ? null : $copy->keys($host),
                 'pending' => $host->pending(),
                 'restore' => $host->restore(),
             ],

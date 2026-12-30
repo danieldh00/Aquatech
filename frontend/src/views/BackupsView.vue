@@ -121,6 +121,13 @@ async function reload(): Promise<void> {
 }
 /** Megabytes as MB or GB, for the disk card. */
 const megabytes = (value: number): string => (value >= 1024 ? `${(value / 1024).toFixed(1).replace('.', ',')} GB` : `${String(value)} MB`)
+
+/** Whether a key at home is the one this server uses, next to its fingerprint (Melding: TAK-0581). */
+function keyMatch(match: string): { label: string; tone: 'success' | 'danger' | 'neutral' } {
+  if (match === 'gelijk') return { label: 'Gelijk aan de Proxmox', tone: 'success' }
+  if (match === 'anders') return { label: 'Verschilt van de Proxmox', tone: 'danger' }
+  return { label: 'Nog niet gemeld door de Proxmox', tone: 'neutral' }
+}
 const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
 const checking = computed(() => runs.value[0]?.state === 'bezig')
 
@@ -464,9 +471,19 @@ function fileNotes(run: CheckRun): string[] {
           </p>
           <dl class="keys">
             <dt>Hoofdsleutel (opent de back-up)</dt>
-            <dd>{{ host.keys.master || 'Nog niet gemeld door de server' }}</dd>
+            <dd>
+              {{ host.keys.master || 'Nog niet gemeld door de server' }}
+              <UiPill v-if="host.keys_home" :tone="keyMatch(host.keys_home.master).tone">
+                {{ keyMatch(host.keys_home.master).label }}
+              </UiPill>
+            </dd>
             <dt>App-sleutel (opent opgeslagen instellingen)</dt>
-            <dd>{{ host.keys.app || 'Ontbreekt' }}</dd>
+            <dd>
+              {{ host.keys.app || 'Ontbreekt' }}
+              <UiPill v-if="host.keys_home" :tone="keyMatch(host.keys_home.app).tone">
+                {{ keyMatch(host.keys_home.app).label }}
+              </UiPill>
+            </dd>
           </dl>
         </UiCard>
       </div>
@@ -708,6 +725,10 @@ function fileNotes(run: CheckRun): string[] {
 }
 
 .keys dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
   margin: 0 0 8px;
   font-weight: 600;
 }
