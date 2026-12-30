@@ -403,7 +403,7 @@ final class MonitoringTest extends TestCase
         file_put_contents($status.'/status.json', '{"current":"aaaaaaa","opsBehind":true}');
         $incident = $this->incident('serverbestanden');
         $this->assertSame('waarschuwing', $incident?->severity);
-        $this->assertStringContainsString('aquatech-servertaken bijwerken', $incident->message);
+        $this->assertStringContainsString('sudo aquatech-servertaken bijwerken', $incident->message);
 
         // Up to date, or a server that cannot tell: no warning.
         foreach (['false', 'null'] as $behind) {

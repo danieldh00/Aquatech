@@ -31,7 +31,7 @@ lives in Cloudflare and in the server's `.env`). Design: ADR 0164. Nothing here 
   newest version of the task is used (the checkout moves to the newest commit first).
 - Go-live check: `aquatech-servertaken controle` (servertaak 0025) prints a green or red line for the address, channel, mail, test data,
   tunnel, containers, backups, restore test, disk, memory and keys. It changes nothing. Run it before go-live and after every server change.
-- `aquatech-servertaken bijwerken` moves the checkout to the newest commit when Bewaking says "Serverbestanden horen bij deze versie" is
+- `sudo aquatech-servertaken bijwerken` moves the checkout to the newest commit when Bewaking says "Serverbestanden horen bij deze versie" is
   open; it shows the commits first and asks for a yes. It does not touch the project `wpshop`.
 - A change in `ops/` that the VPS needs = a new line in `backend/resources/servertaken/vps.txt` plus a function in
   `deploy/vps/servertaken.sh`; before it runs, the command moves the checkout to the newest commit.
