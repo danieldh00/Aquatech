@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
+import UiHelp from '@/components/ui/UiHelp.vue'
 import { fetchShopProducts, searchShopProducts, type PickedProduct } from '@/api/webshop-content'
 import { formatPrice, productImageSrc } from '@/shop/format'
 
@@ -10,7 +11,7 @@ import EditorIcon from './EditorIcon.vue'
  * Picks articles of the webshop by name, picture and price instead of typing codes (ADR 0177). The chosen ones stand on top
  * in their order; searching shows the articles that a visitor can buy.
  */
-const props = defineProps<{ modelValue: string[], max: number, label: string }>()
+const props = defineProps<{ modelValue: string[], max: number, label: string, hint?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [codes: string[]] }>()
 
 const known = ref(new Map<string, PickedProduct>())
@@ -87,7 +88,9 @@ onBeforeUnmount(() => {
     role="group"
     :aria-label="label"
   >
-    <span class="live-label">{{ label }} ({{ modelValue.length }} van {{ max }})</span>
+    <UiHelp :text="hint">
+      <span class="live-label">{{ label }} ({{ modelValue.length }} van {{ max }})</span>
+    </UiHelp>
     <ul
       v-if="chosen.length"
       class="live-products"

@@ -337,7 +337,7 @@ async function complete(): Promise<void> {
             v-if="mayRefund && detail.refundable_cents > 0"
             v-slot="{ id, describedBy, invalid }"
             label="Terug te betalen (incl. btw)"
-            :hint="`Voorstel ${formatCents(detail.suggested_refund_cents)}, hoogstens ${formatCents(detail.refundable_cents)}. Leeg of 0 betaalt niets terug.`"
+            :status="`Voorstel ${formatCents(detail.suggested_refund_cents)}, hoogstens ${formatCents(detail.refundable_cents)}. Leeg of 0 betaalt niets terug.`"
             :error="completing.fieldError('refund_cents')"
           >
             <UiInput

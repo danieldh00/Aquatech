@@ -4,6 +4,7 @@ import { POST_KIND_LABELS, POST_KINDS, SITUATION_LABELS } from '@/api/quote-inst
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -197,17 +198,16 @@ function toggleLink(key: string): void {
       class="qt-post__body"
     >
       <div>
-        <label class="qt-check">
-          <input
-            v-model="post.show_contents"
-            type="checkbox"
-            role="switch"
-          >
-          Inhoud tonen aan klant
-        </label>
-        <p class="qt-sub">
-          {{ post.show_contents ? contentsHint : 'Alleen intern: de klant ziet niets van dit blok.' }}
-        </p>
+        <UiHelp :text="post.show_contents ? contentsHint : 'Alleen intern: de klant ziet niets van dit blok.'">
+          <label class="qt-check">
+            <input
+              v-model="post.show_contents"
+              type="checkbox"
+              role="switch"
+            >
+            Inhoud tonen aan klant
+          </label>
+        </UiHelp>
       </div>
       <QuoteCombinations
         v-if="combined"

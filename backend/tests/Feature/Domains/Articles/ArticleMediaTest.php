@@ -171,6 +171,21 @@ final class ArticleMediaTest extends TestCase
         $this->putJson("/api/articles/{$other->id}/image/thumb", ['thumb' => $this->upload('t.webp', $webp)])->assertUnprocessable();
     }
 
+    public function test_smaller_versions_of_a_replaced_picture_are_refused(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article();
+        $webp = base64_decode(self::WEBP, true);
+        $path = "/api/articles/{$article->id}/image";
+        $old = $this->postJson($path, ['image' => $this->upload('a.jpg', base64_decode(self::JPEG, true))])->assertOk()->json('image.hash');
+        $new = $this->postJson($path, ['image' => $this->upload('b.webp', $webp)])->assertOk()->json('image.hash');
+
+        $this->putJson("{$path}/thumb", ['thumb' => $this->upload('t.webp', $webp), 'hash' => $old])->assertUnprocessable()->assertJsonValidationErrors('thumb');
+        $this->getJson("/api/articles/{$article->id}/media")->assertOk()->assertJsonPath('image.has_thumb', false);
+        $this->putJson("{$path}/thumb", ['thumb' => $this->upload('t.webp', $webp), 'hash' => 'x'])->assertUnprocessable()->assertJsonValidationErrors('hash');
+        $this->putJson("{$path}/thumb", ['thumb' => $this->upload('t.webp', $webp), 'hash' => $new])->assertOk()->assertJsonPath('image.has_thumb', true);
+    }
+
     public function test_something_that_is_not_a_picture_is_refused(): void
     {
         $this->actingAs(User::factory()->staff()->create());

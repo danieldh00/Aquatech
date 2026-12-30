@@ -191,7 +191,10 @@ const messages = computed(() => (localError.value === null ? allMessages(saving.
     novalidate
     @submit.prevent="save"
   >
-    <UiCard title="Verzendgegevens">
+    <UiCard
+      title="Verzendgegevens"
+      help="Maten en gewicht per eenheid, voor het voorstel en de controle van zendingen. Een rol meet je met buiten- en binnendiameter, zodat kleinere rollen in grotere passen."
+    >
       <UiAlert
         v-if="notice"
         tone="success"
@@ -205,12 +208,11 @@ const messages = computed(() => (localError.value === null ? allMessages(saving.
       >
         {{ message }}
       </UiAlert>
-      <p class="muted">
-        Maten en gewicht per eenheid, voor het voorstel en de controle van zendingen. Een rol meet je met buiten- en
-        binnendiameter, zodat kleinere rollen in grotere passen.
-        <template v-if="loaded.inherits_from_group">
-          Zonder eigen gegevens gebruikt dit subartikel die van zijn artikelgroep.
-        </template>
+      <p
+        v-if="loaded.inherits_from_group"
+        class="muted"
+      >
+        Zonder eigen gegevens gebruikt dit subartikel die van zijn artikelgroep.
       </p>
 
       <div
@@ -225,7 +227,7 @@ const messages = computed(() => (localError.value === null ? allMessages(saving.
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Vorm"
-            :hint="row.shape === NONE ? fallbackText(row.unit) : undefined"
+            :status="row.shape === NONE ? fallbackText(row.unit) : undefined"
             :error="unitError(row, 'shape')"
           >
             <UiSelect

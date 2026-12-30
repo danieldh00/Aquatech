@@ -102,7 +102,8 @@ const typedAmounts = computed(() => work.correction.trim() !== '' && lines.value
       <UiField
         v-slot="{ id, describedBy, invalid }"
         label="Correctie op totaal arbeid (%)"
-        :hint="typedAmounts ? 'Posten met een aangepast bedrag veranderen niet mee.' : 'Verandert alleen bedragen, geen uren.'"
+        hint="Verandert alleen bedragen, geen uren."
+        :status="typedAmounts ? 'Posten met een aangepast bedrag veranderen niet mee.' : undefined"
         :error="numberError(work.correction, 'correction')"
       >
         <UiInput

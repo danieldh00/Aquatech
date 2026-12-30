@@ -153,7 +153,7 @@ const assignee = computed(() => {
         <UiField
           v-slot="{ id: fieldId, describedBy }"
           label="Uitvoerder"
-          :hint="canPlan ? undefined : 'Inplannen vraagt het recht Planning.'"
+          :status="canPlan ? undefined : 'Inplannen vraagt het recht Planning.'"
         >
           <UiSelect
             :id="fieldId"

@@ -138,6 +138,7 @@ return [
     'related_unknown' => 'Een van de gekozen artikelen bestaat niet of is een subartikel.',
     'thumb_invalid' => 'Een miniatuur is een WebP of JPEG van hoogstens 480 pixels en 100 kB.',
     'medium_invalid' => 'Een middelgrote afbeelding is een WebP of JPEG van hoogstens 1100 pixels en 300 kB.',
+    'image_replaced' => 'De afbeelding is intussen vervangen.',
     'image_missing' => 'Dit artikel heeft geen afbeelding.',
     'spec_one_value' => 'Hier past één waarde.',
     'spec_not_a_number' => 'Vul een getal in, bijvoorbeeld 0,37.',

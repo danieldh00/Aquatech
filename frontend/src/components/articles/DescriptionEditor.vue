@@ -126,9 +126,6 @@ function prefix(mark: string): void {
         </ul>
       </template>
     </div>
-    <p class="hint">
-      Een lege regel begint een nieuwe alinea. Een regel die met *, - of • begint is een lijstpunt. Met ## maak je een tussenkop.
-    </p>
   </div>
 </template>
 
@@ -158,11 +155,5 @@ function prefix(mark: string): void {
 .preview p,
 .preview ul {
   margin: 0 0 8px;
-}
-
-.hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
 }
 </style>

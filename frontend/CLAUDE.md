@@ -85,6 +85,7 @@ measurement per PR.
 ## Base components and shell
 - A list keeps its search, filters, sort and page in the address with `useListAddress` (`docs/features/list-address.md`), never with watchers of its own.
 - Build screens with the parts in `src/components/ui/` (`UiButton`, `UiField`, `UiInput`, `UiSelect`, `UiFormGrid`, `UiCard`, `UiPageHeader`, `UiAlert`, `UiPill`, `UiTable`, `UiPager`, `UiDialog`, `UiEmpty`). Change style there or in `public/huisstijl.css`, never per screen.
+- An explanation of a field, checkbox or card goes behind the "?" (`hint` of `UiField`, `UiHelp`, `help` of `UiCard`), never as static text; a current value or warning is `status` of `UiField`. See `docs/features/reusable-ui-kit.md`.
 - Import every part directly from its file: no barrel file and no global registration (ADR 0014).
 - No `style` attribute or `:style`: the CSP allows only stylesheets. Use a class or a fixed choice as prop.
 - Rights (ADR 0168): `can('voorraad.bewerken')` hides or shows; `a|b` = one of them, `a+b` = both. Wrap the editable part of a

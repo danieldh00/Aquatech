@@ -15,7 +15,7 @@ final class StoreThumbController
 {
     public function __invoke(UploadRequest $request, Article $article, ArticleMedia $media): JsonResponse
     {
-        $problem = $media->setSizes($article, $request->sizedBytes());
+        $problem = $media->setSizes($article, $request->sizedBytes(), $request->madeFrom());
         if ($problem !== null) {
             throw ValidationException::withMessages([$problem === 'medium_invalid' ? 'medium' : 'thumb' => [ArticleText::get($problem)]]);
         }

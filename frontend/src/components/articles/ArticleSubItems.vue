@@ -9,6 +9,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiRowMenu from '@/components/ui/UiRowMenu.vue'
@@ -267,7 +268,10 @@ watch(previewOptions, (options) => {
 </script>
 
 <template>
-  <UiCard title="Subartikelen">
+  <UiCard
+    title="Subartikelen"
+    help="Sleep een rij aan het ⋮⋮-handvat om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop."
+  >
     <div class="sub-items">
       <div class="sub-items__head">
         <RouterLink
@@ -297,14 +301,9 @@ watch(previewOptions, (options) => {
         @drop="headerDrop"
       >
         <template #head-value>
-          {{ OPTION_VALUE_LABEL }}
-          <span
-            class="info"
-            role="img"
-            tabindex="0"
-            :title="OPTION_VALUE_INFO"
-            :aria-label="OPTION_VALUE_INFO"
-          >ⓘ</span>
+          <UiHelp :text="OPTION_VALUE_INFO">
+            {{ OPTION_VALUE_LABEL }}
+          </UiHelp>
         </template>
         <template #cell-handle="{ row }">
           <span
@@ -453,9 +452,6 @@ watch(previewOptions, (options) => {
           />
         </UiField>
       </div>
-      <p class="hint">
-        Sleep een rij aan het ⋮⋮-handvat om de volgorde te zetten: dit is de volgorde in de artikellijst en in de keuzelijst van de webshop.
-      </p>
 
       <ArticleSubItemCopy
         v-if="copying !== null"
@@ -497,7 +493,7 @@ watch(previewOptions, (options) => {
       <UiField
         v-slot="{ id, describedBy }"
         label="Optiewaarde in dropdown"
-        :info="OPTION_VALUE_INFO"
+        :hint="OPTION_VALUE_INFO"
       >
         <UiInput
           :id="id"
@@ -553,11 +549,6 @@ watch(previewOptions, (options) => {
 
 .sub-items :deep(.drop-after > td) {
   box-shadow: inset 0 -3px 0 var(--color-accent);
-}
-
-.info {
-  margin-left: 4px;
-  cursor: help;
 }
 
 /* Text that edits in place on a click: looks like the cell text, with a dashed line on hover. */

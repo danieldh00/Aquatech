@@ -3,6 +3,10 @@ Shared Vue building blocks (buttons, cards, fields, tables, dialogs, pager, pill
 Where: frontend/src/components/ui/, frontend/src/composables/useSubmit.ts, frontend/src/api/http.ts
 ADR: 0014
 `UiRowMenu` is the ⋯ action menu of a table row: its panel is placed fixed under the button (CSSOM, no style attribute), so the scrolling `UiTable` wrapper never clips it; it closes on a choice, an outside click, Escape, scroll and resize (Melding: TAK-0339). `UiTable` takes `rowAttrs(row, index)` for extra row attributes and listeners, such as drag-and-drop.
+`UiHelp` (Melding: TAK-0592) is the explanation behind a "?": it shows on hover, click, tap, Enter or Space and closes on a click elsewhere, Escape and scrolling. Never write a static explanation under a field:
+- A field: `hint` of `UiField` is the explanation behind the "?". `status` is what must stay visible under the field: a current or calculated value, "Ingesteld"/"Nog niet ingesteld", or a warning.
+- A checkbox or switch: put the `<label>` in the slot of `UiHelp` (never `UiHelp` inside the label) and give `id` for the `aria-describedby` of the input.
+- A whole card: `help` of `UiCard`.
 Room between blocks (Melding: TAK-0430) is solved once. `UiCard` and `.stack` space their content with a gap; the content of a `UiDialog`, a `<form>` without a class and a `.flow` box get 12 px between blocks (`src/assets/main.css`); buttons in one `UiTable` cell get 8 px; gaps in CSS use `--space-1` to `--space-4` from `public/huisstijl.css`. New screens use these instead of an own margin.
 Guards: `e2e/screens.spec.ts` fails when fields, notices, cards, tables or buttons are less than 4 px apart (a button below a field: 8 px) on any screen or in any of its dialogs at 1440 and 375 px (`findCrowding` in `e2e/support/layout.ts`; a deliberately joined group gets `data-layout-joined`). `e2e/crowding.spec.ts` does the same for states behind a click. `src/__tests__/css-variables.spec.ts` fails on a CSS variable that nobody defines.
 One style (Melding: TAK-0442), the same on every screen; `e2e/one-style.spec.ts` checks a set of screens:

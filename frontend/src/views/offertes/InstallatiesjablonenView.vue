@@ -12,6 +12,7 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -279,18 +280,17 @@ function contentOf(template: InstallationTemplate): string {
       </UiFormGrid>
 
       <div>
-        <label class="qt-check">
-          <input
-            v-model="form.show_contents"
-            type="checkbox"
-            role="switch"
-            :disabled="!can('instellingen.bewerken')"
-          >
-          Inhoud tonen aan klant
-        </label>
-        <p class="qt-sub">
-          Zo begint een post van dit sjabloon op de offerte. De klant ziet dan aantal, eenheid en naam, nooit prijzen, uren of kosten.
-        </p>
+        <UiHelp text="Zo begint een post van dit sjabloon op de offerte. De klant ziet dan aantal, eenheid en naam, nooit prijzen, uren of kosten.">
+          <label class="qt-check">
+            <input
+              v-model="form.show_contents"
+              type="checkbox"
+              role="switch"
+              :disabled="!can('instellingen.bewerken')"
+            >
+            Inhoud tonen aan klant
+          </label>
+        </UiHelp>
       </div>
 
       <TemplateChoices

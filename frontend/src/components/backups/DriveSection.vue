@@ -339,7 +339,7 @@ const kinds: Record<string, string> = {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Client secret"
-              :hint="drive.secret_set ? 'Ingesteld. Leeg laten om het te houden.' : 'Nog niet ingesteld.'"
+              :status="drive.secret_set ? 'Ingesteld. Leeg laten om het te houden.' : 'Nog niet ingesteld.'"
               :error="saving.fieldError('client_secret')"
             >
               <UiInput
@@ -355,7 +355,7 @@ const kinds: Record<string, string> = {
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Redirect URI"
-              :hint="`Leeg = ${drive.default_redirect || 'het openbare adres van de app (Beheer > Instellingen)'}. Zet dit adres ook in de Google Cloud Console.`"
+              :status="`Leeg = ${drive.default_redirect || 'het openbare adres van de app (Beheer > Instellingen)'}. Zet dit adres ook in de Google Cloud Console.`"
               :error="saving.fieldError('redirect_uri')"
             >
               <UiInput
@@ -502,8 +502,8 @@ const kinds: Record<string, string> = {
   overflow-wrap: anywhere;
 }
 
-/* A long address in a hint (the redirect URI) wraps instead of widening the page on a phone. */
-.settings :deep(.ui-field__hint) {
+/* A long address in a status (the redirect URI) wraps instead of widening the page on a phone. */
+.settings :deep(.ui-field__status) {
   overflow-wrap: anywhere;
 }
 

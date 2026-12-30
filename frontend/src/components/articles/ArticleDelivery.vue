@@ -114,7 +114,10 @@ async function save(): Promise<void> {
     novalidate
     @submit.prevent="save"
   >
-    <UiCard title="Levermethode en levertijd">
+    <UiCard
+      title="Levermethode en levertijd"
+      help="Een regel laat een levermethode toe voor dit aantal (in de basiseenheid). Alleen pallet toelaten kan voor zware of grote artikelen."
+    >
       <UiAlert
         v-if="notice"
         tone="success"
@@ -127,9 +130,10 @@ async function save(): Promise<void> {
       >
         {{ localError ?? saving.error.value }}
       </UiAlert>
-      <p class="muted">
-        Een regel laat een levermethode toe voor dit aantal (in de basiseenheid). Alleen pallet toelaten kan voor zware of
-        grote artikelen.
+      <p
+        v-if="rows.length === 0"
+        class="muted"
+      >
         <template v-if="inheritsFromGroup && rows.length === 0">
           Zonder eigen regels volgt dit subartikel de regels van zijn artikelgroep.
         </template>

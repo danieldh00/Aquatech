@@ -9,6 +9,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useDragOrder } from '@/composables/useDragOrder'
 import { can } from '@/session'
@@ -263,14 +264,9 @@ async function confirm(): Promise<void> {
             <th>Code</th>
             <th>Huidige naam</th>
             <th>
-              {{ OPTION_VALUE_LABEL }}
-              <span
-                class="info"
-                role="img"
-                tabindex="0"
-                :title="OPTION_VALUE_INFO"
-                :aria-label="OPTION_VALUE_INFO"
-              >ⓘ</span>
+              <UiHelp :text="OPTION_VALUE_INFO">
+                {{ OPTION_VALUE_LABEL }}
+              </UiHelp>
             </th>
             <th v-if="can('gegevens.artikelprijzen')">Prijs</th>
             <th />
@@ -390,12 +386,6 @@ async function confirm(): Promise<void> {
 h3 {
   margin: 16px 0 8px;
   font-size: 1rem;
-}
-
-.info {
-  margin-left: 4px;
-  color: var(--color-text-muted);
-  cursor: help;
 }
 
 .hint {

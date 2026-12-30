@@ -333,11 +333,12 @@ async function loadStock(source: Article): Promise<void> {
   }
 }
 
-/** Help text under Transportkosten inkoop: where the amount of the last delivery comes from. */
-const transportHint = computed(() => {
+/** Under Transportkosten inkoop: where the amount of the last delivery comes from. */
+const transportStatus = computed(() => {
   const origin = transportOrigin(article.value?.price.transport_source, article.value?.price.transport_at)
-  return origin === null ? '€ per eenheid, alleen intern. Volgt de vracht van de laatste levering.' : `€ per eenheid, alleen intern: ${origin}.`
+  return origin === null ? undefined : `€ per eenheid, alleen intern: ${origin}.`
 })
+const transportHint = computed(() => transportStatus.value === undefined ? '€ per eenheid, alleen intern. Volgt de vracht van de laatste levering.' : undefined)
 
 const leaveSignal = useLeaveSignal()
 
@@ -946,6 +947,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               :article="article"
               :is-group="isGroup"
               :transport-hint="transportHint"
+              :transport-status="transportStatus"
               :price-errors="priceErrors"
               :amounts="composition.amounts.value"
               :field-error="saving.fieldError"

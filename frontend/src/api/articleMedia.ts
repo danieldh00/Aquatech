@@ -67,14 +67,17 @@ export function fetchPendingThumbs(after = '', client: ApiClient = api): Promise
   return client.request(`/api/articles/image-thumbs${query}`, { schema: thumbsSchema })
 }
 
-/** Stores the smaller versions of an existing picture. */
-export function uploadSizes(articleId: string, sizes: ShopImages, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/image/thumb`, { method: 'PUT', body: upload(sizes), schema: mediaSchema })
+/** Stores the smaller versions of an existing picture; with `hash` the server refuses them when that picture was replaced meanwhile. */
+export function uploadSizes(articleId: string, sizes: ShopImages, hash: string | null = null, client: ApiClient = api): Promise<ArticleMediaState> {
+  const body = upload(sizes)
+  if (hash !== null) body.set('hash', hash)
+  return client.request(`${mediaPath(articleId)}/image/thumb`, { method: 'PUT', body, schema: mediaSchema })
 }
 
-/** The picture itself, to make its smaller versions from. */
-export function downloadImage(articleId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
-  return client.download(`${mediaPath(articleId)}/image`)
+/** The picture itself with its hash (the ETag), to make its smaller versions from. */
+export async function downloadImage(articleId: string, client: ApiClient = api): Promise<{ blob: Blob; hash: string | null }> {
+  const { blob, headers } = await client.download(`${mediaPath(articleId)}/image`)
+  return { blob, hash: /[0-9a-f]{64}/.exec(headers.get('ETag') ?? '')?.[0] ?? null }
 }
 
 export function deleteImage(articleId: string, client: ApiClient = api): Promise<void> {

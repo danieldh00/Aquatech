@@ -17,6 +17,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -360,20 +361,18 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
         </UiCard>
 
         <UiCard title="Automatisch bijwerken">
-          <label class="toggle">
-            <input
-              type="checkbox"
-              name="auto"
-              :checked="view.auto !== false"
-              :disabled="savingAuto.busy.value"
-              @change="setAuto"
-            >
-            <span class="toggle-label">Nieuwe versies vanzelf installeren</span>
-          </label>
-          <p class="muted">
-            Aan: de server installeert een nieuwe versie zelf binnen een kwartier. Uit: alleen als je hier op Nu
-            updaten drukt.
-          </p>
+          <UiHelp text="Aan: de server installeert een nieuwe versie zelf binnen een kwartier. Uit: alleen als je hier op Nu updaten drukt.">
+            <label class="toggle">
+              <input
+                type="checkbox"
+                name="auto"
+                :checked="view.auto !== false"
+                :disabled="savingAuto.busy.value"
+                @change="setAuto"
+              >
+              <span class="toggle-label">Nieuwe versies vanzelf installeren</span>
+            </label>
+          </UiHelp>
           <UiAlert
             v-if="savingAuto.error.value"
             tone="error"
@@ -384,14 +383,19 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
 
         <UiCard title="Uitrolvenster">
           <UiFormGrid :columns="2">
-            <label class="toggle full">
-              <input
-                v-model="windowForm.enabled"
-                type="checkbox"
-                name="window-enabled"
-              >
-              <span class="toggle-label">Automatisch alleen installeren binnen dit venster</span>
-            </label>
+            <UiHelp
+              class="full"
+              text="Tijden in Nederlandse tijd. Nieuwe versies wachten tot het venster open is en gaan dan in één keer mee, zodat klanten niet midden in het afrekenen een onderbreking zien. Nu updaten gaat altijd meteen."
+            >
+              <label class="toggle">
+                <input
+                  v-model="windowForm.enabled"
+                  type="checkbox"
+                  name="window-enabled"
+                >
+                <span class="toggle-label">Automatisch alleen installeren binnen dit venster</span>
+              </label>
+            </UiHelp>
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Van"
@@ -421,10 +425,6 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
           </UiFormGrid>
           <p class="muted">
             {{ windowState }}
-          </p>
-          <p class="muted">
-            Tijden in Nederlandse tijd. Nieuwe versies wachten tot het venster open is en gaan dan in één keer mee,
-            zodat klanten niet midden in het afrekenen een onderbreking zien. Nu updaten gaat altijd meteen.
           </p>
           <UiAlert
             v-if="savingWindow.error.value"

@@ -70,11 +70,10 @@ function dateTime(value: string): string {
 </script>
 
 <template>
-  <UiCard title="Inkoopprijs en voorraadlagen (FIFO)">
-    <p class="muted">
-      Elke ontvangst is een eigen partij met de inkoopprijs van dat moment; bij verkoop of verbruik gaat de oudste partij eerst.
-      Een nieuwe inkoopprijs leg je vast met een ontvangst hierboven of via Leveranciers.
-    </p>
+  <UiCard
+    title="Inkoopprijs en voorraadlagen (FIFO)"
+    help="Elke ontvangst is een eigen partij met de inkoopprijs van dat moment; bij verkoop of verbruik gaat de oudste partij eerst. Een nieuwe inkoopprijs leg je vast met een ontvangst hierboven of via Leveranciers."
+  >
     <UiTable
       :columns="layerColumns"
       :rows="stock.layers"

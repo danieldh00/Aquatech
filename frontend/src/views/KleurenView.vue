@@ -52,12 +52,13 @@ onMounted(async () => {
   }
 })
 
-function hintOf(key: ThemeField, hint: string): string {
+/** What applies now: the minimum contrast and the default colour. */
+function statusOf(key: ThemeField): string | undefined {
   const data = overview.value
-  if (data === null) return hint
+  if (data === null) return undefined
   const minimum = data.minimum_contrast[key]
-  const contrast = minimum > 0 ? ` Contrast met witte tekst minstens ${minimum.toLocaleString('nl-NL')}.` : ''
-  return `${hint}${contrast} Standaard ${data.defaults[key]}.`
+  const contrast = minimum > 0 ? `Contrast met witte tekst minstens ${minimum.toLocaleString('nl-NL')}. ` : ''
+  return `${contrast}Standaard ${data.defaults[key]}.`
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -132,7 +133,8 @@ function reset(): Promise<void> {
             :key="field.key"
             v-slot="{ id, describedBy, invalid }"
             :label="field.label"
-            :hint="hintOf(field.key, field.hint)"
+            :hint="field.hint"
+            :status="statusOf(field.key)"
             :error="saving.fieldError(field.key)"
           >
             <div class="kleur-pick">
