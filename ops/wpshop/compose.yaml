@@ -64,6 +64,8 @@ services:
       - ./wordpress/php.ini:/usr/local/etc/php/conf.d/zz-wpshop.ini:ro
       # Empties the page cache of nginx when something changes in the shop.
       - ./wordpress/paginacache.php:/var/www/html/wp-content/mu-plugins/wpshop-paginacache.php:ro
+      # No loading screen over the page, and the store notice above the header.
+      - ./wordpress/bezoek.php:/var/www/html/wp-content/mu-plugins/wpshop-bezoek.php:ro
       - ${SHOP_DIR}/cache:/var/cache/shop
     networks: [data, front]
     # 0024 sets these to the size of the server. Too little memory shows as error 502: the kernel stops workers during a request.

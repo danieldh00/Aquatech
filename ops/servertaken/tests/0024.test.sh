@@ -186,8 +186,11 @@ for signal in HUP TERM; do
   grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" && [ ! -e "$SHOP_DIR/stack.werkend" ] || fail "a run that was cut off puts the files back ($signal)"
   [ "$(tail -n 1 "$FAKE_CALLS")" = 'docker rm -f wpshop-proef' ] || fail "the trial container stays behind ($signal)"
 done
-mkdir "$SHOP_DIR/stack.vorig"
+mkdir "$SHOP_DIR/stack.vorig"; mkdir -p "$SHOP_DIR/cache/paginas/1/ab"; : >"$SHOP_DIR/cache/paginas/1/ab/oud"
+if FAKE_HTTP=500 run --installeren; then fail "a shop that does not answer"; fi
+[ -f "$SHOP_DIR/cache/paginas/1/ab/oud" ] || fail "known pages stay while the new settings are not accepted"
 run --installeren || fail "a good run afterwards"
+[ ! -e "$SHOP_DIR/cache/paginas/1/ab/oud" ] && [ -d "$SHOP_DIR/cache/paginas" ] && grep -q 'setpriv --reuid=33 .*find' "$FAKE_CALLS" || fail "pages of the old settings go, as the user of the folder"
 if grep -qx '# works' "$SHOP_DIR/stack/compose.yaml" || [ -e "$SHOP_DIR/stack.werkend" ] || [ -e "$SHOP_DIR/stack.vorig" ]; then fail "accepted files replace the old ones"; fi
 echo "ok - replaces a container only after the new one answers, and the files that work survive every failure"
 # WordPress can write in its own folder, so nothing there is made or changed as root.

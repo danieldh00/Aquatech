@@ -77,6 +77,10 @@ Pages stay for 8 hours, and `ops/wpshop/wordpress/paginacache.php` (a must-use p
 
 Cart and checkout always use the present price, and who is logged in always sees the present page. In doubt about an old page: save any setting. 8 hours is the maximum: codes of forms
 in a page are valid for at least 12 hours. A new plugin that shows something personal in a page needs its cookie to be unknown here, or its page in the list. To see a change at once: log in.
+`--installeren` empties the cache after the new containers answer, so new settings show at once.
+
+**Clicks that did nothing:** `ops/wpshop/wordpress/bezoek.php` (also a must-use plugin) switches off the loading screen of the theme, which lay over every page until the images were in,
+and puts the store notice of WooCommerce above the header instead of over the logo, cart and menu. The text of the notice, or no notice at all: WooCommerce > Settings or Appearance > Customize.
 
 **Static files:** a cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
 `Cf-Cache-Status: BYPASS`; that says nothing about visitors. The cache statistics of the zone do.
