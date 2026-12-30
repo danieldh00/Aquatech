@@ -22,7 +22,7 @@ final class StoreImageController
         $actor = $request->user();
         $file = $request->uploaded('image');
 
-        $problem = $media->setImage($article, $file['bytes'], $file['name'], $request->thumbBytes());
+        $problem = $media->setImage($article, $file['bytes'], $file['name'], $request->sizedBytes());
         if ($problem !== null) {
             throw ValidationException::withMessages(['image' => [ArticleText::get($problem)]]);
         }

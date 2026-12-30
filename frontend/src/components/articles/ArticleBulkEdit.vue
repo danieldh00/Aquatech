@@ -14,7 +14,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import { BULK_PRICE_LABELS, BULK_PRICE_MODES, BULK_PRICE_UNITS, useBulkPriceFields } from '@/composables/useBulkPriceFields'
 import { formatCents, formatFactor } from '@/utils/money'
 import { readNumber } from '@/utils/number-input'
-import { resizedImage, thumbnailImage } from '@/utils/resize-image'
+import { resizedImage, shopImages } from '@/utils/resize-image'
 import { shortDay } from '@/utils/day'
 
 /**
@@ -273,10 +273,10 @@ async function commit(): Promise<void> {
     }
     if (image.value !== null) {
       const file = await resizedImage(image.value)
-      const thumb = await thumbnailImage(image.value)
+      const sizes = await shopImages(image.value)
       let pictures = 0
       for (let start = 0; start < chosenIds.value.length; start += IMAGE_BATCH) {
-        pictures += (await bulkSetImage(chosenIds.value.slice(start, start + IMAGE_BATCH), file, thumb)).done
+        pictures += (await bulkSetImage(chosenIds.value.slice(start, start + IMAGE_BATCH), file, sizes)).done
       }
       done.push(`afbeelding: ${String(pictures)} artikelen`)
     }

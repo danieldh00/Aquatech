@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { downloadImage, fetchPendingThumbs, uploadThumb } from '@/api/articleMedia'
+import { downloadImage, fetchPendingThumbs, uploadSizes } from '@/api/articleMedia'
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { thumbnailImage } from '@/utils/resize-image'
+import { shopImages } from '@/utils/resize-image'
 
 /**
- * Miniaturen aanmaken on the Import and export page: the small pictures for the webshop cards are made in the browser
- * (the server has no image library). Pictures without one are fetched, shrunk and stored portion by portion; running
+ * Miniaturen aanmaken on the Import and export page: the smaller pictures for the webshop (cards and product page) are made in the browser
+ * (the server has no image library). Pictures that miss one are fetched, shrunk and stored portion by portion; running
  * it again does only what is still missing.
  */
 
@@ -55,9 +55,9 @@ onMounted(async () => {
 async function makeOne(articleId: string): Promise<boolean> {
   try {
     const picture = await patiently(() => downloadImage(articleId))
-    const thumb = await thumbnailImage(picture.blob)
-    if (thumb === null) return false
-    await patiently(() => uploadThumb(articleId, thumb))
+    const sizes = await shopImages(picture.blob)
+    if (sizes === null) return false
+    await patiently(() => uploadSizes(articleId, sizes))
     return true
   } catch {
     return false
@@ -97,7 +97,7 @@ async function run(): Promise<void> {
 <template>
   <UiCard title="Miniaturen aanmaken">
     <p>
-      De webshop toont kleine afbeeldingen op de kaartjes. Deze worden in je browser gemaakt van de bestaande afbeeldingen.
+      De webshop toont verkleinde afbeeldingen op de kaartjes en op de productpagina. Deze worden in je browser gemaakt van de bestaande afbeeldingen.
     </p>
     <UiAlert
       v-if="error"
@@ -109,7 +109,7 @@ async function run(): Promise<void> {
       v-if="pending !== null"
       class="thumbs__count"
     >
-      {{ pending === 0 ? 'Alle afbeeldingen hebben een miniatuur.' : `${pending} ${pending === 1 ? 'afbeelding heeft' : 'afbeeldingen hebben'} nog geen miniatuur.` }}
+      {{ pending === 0 ? 'Alle afbeeldingen hebben miniaturen.' : `${pending} ${pending === 1 ? 'afbeelding heeft' : 'afbeeldingen hebben'} nog niet alle miniaturen.` }}
     </p>
     <p
       v-if="waiting"
@@ -121,7 +121,7 @@ async function run(): Promise<void> {
       v-if="finished"
       tone="success"
     >
-      Klaar: {{ made }} {{ made === 1 ? 'miniatuur' : 'miniaturen' }} gemaakt<template v-if="failed > 0">, {{ failed }} niet gelukt (opnieuw uitvoeren probeert ze nog eens)</template>.
+      Klaar: {{ made }} {{ made === 1 ? 'afbeelding' : 'afbeeldingen' }} verkleind<template v-if="failed > 0">, {{ failed }} niet gelukt (opnieuw uitvoeren probeert ze nog eens)</template>.
     </UiAlert>
     <div class="thumbs__actions">
       <UiButton

@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Routes;
 
 use App\Domains\Articles\Media\ArticleMedia;
+use App\Domains\Articles\Media\PictureSize;
 use App\Domains\Webshop\Content\ShopImages;
 use App\Domains\Webshop\ShopVisibility;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The shop's files that the old storefront served (Melding: TAK-0184): pictures uploaded in Beheer (/media/<id>), article
- * pictures (/artikelfoto/<id>[/miniatuur]) and public article PDFs (/artikel-pdf/<id>/<name>). Same addresses, ids, checks
+ * pictures (/artikelfoto/<id>[/miniatuur|/middel]) and public article PDFs (/artikel-pdf/<id>/<name>). Same addresses, ids, checks
  * and headers as the storefront in API mode (storefront.js + api-media.js + api-shop-content.js).
  */
 final class ShopFileController
@@ -65,7 +66,20 @@ final class ShopFileController
      */
     public function smallArticlePicture(Request $request, string $id): Response
     {
-        return $this->articlePicture($request, $id, true);
+        return $this->articlePicture($request, $id, PictureSize::Small);
+    }
+
+    /**
+     * The medium picture of an article for the product page (Melding: TAK-0594), or the picture itself as long as there is
+     * no medium one.
+     *
+     * @param  Request  $request  The visitor's request.
+     * @param  string  $id  The picture's id (article id and hash).
+     * @return Response The picture, or an empty 404.
+     */
+    public function mediumArticlePicture(Request $request, string $id): Response
+    {
+        return $this->articlePicture($request, $id, PictureSize::Medium);
     }
 
     /**
@@ -73,10 +87,10 @@ final class ShopFileController
      *
      * @param  Request  $request  The visitor's request.
      * @param  string  $id  The picture's id (article id and hash).
-     * @param  bool  $small  The small picture, when there is one.
+     * @param  PictureSize|null  $size  A smaller version, when there is one.
      * @return Response The picture, or an empty 404.
      */
-    public function articlePicture(Request $request, string $id, bool $small = false): Response
+    public function articlePicture(Request $request, string $id, ?PictureSize $size = null): Response
     {
         $refused = ShopGate::refused($request, 'artikelfoto', ShopGate::PICTURE_MAX_PER_MINUTE);
         if ($refused !== null) {
@@ -85,14 +99,14 @@ final class ShopFileController
         if (preg_match(self::IMAGE_ID, $id, $match) !== 1 || preg_match(self::UUID, $match[1]) !== 1 || ! app(ShopVisibility::class)->visible($match[1])) {
             return ShopGate::notFound();
         }
-        $image = app(ArticleMedia::class)->imageOfArticle($match[1], $small);
+        $image = app(ArticleMedia::class)->imageOfArticle($match[1], $size);
         $mime = $image === null ? '' : self::mimeOf((string) $image['mime']);
         // The hash in the address must belong to the picture: an old link never gets a new picture under a year's cache.
         if ($image === null || ! in_array($mime, self::IMAGE_TYPES, true) || ! str_starts_with((string) $image['hash'], $match[2])) {
             return ShopGate::notFound();
         }
 
-        return self::picture($image['bytes'], $mime, $small && ! str_ends_with((string) $image['hash'], ArticleMedia::SMALL) ? self::ONE_DAY : self::FOREVER);
+        return self::picture($image['bytes'], $mime, $size !== null && ! str_ends_with((string) $image['hash'], $size->hashSuffix()) ? self::ONE_DAY : self::FOREVER);
     }
 
     /**

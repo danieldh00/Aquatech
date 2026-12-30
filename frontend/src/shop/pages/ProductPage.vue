@@ -38,7 +38,7 @@ const hrefOf = (href: string): string => `${props.rootPrefix ?? ''}${href}`
   <ShopLayout>
     <ShopCrumbs :group="page.group" :category="{ slug: product.categorySlug, name: product.categoryName }" :current="page.shownName" />
     <article class="product-detail">
-      <div class="product-image large"><img v-if="page.image" :src="productImageSrc(root, page.image)" :alt="product.name"><span v-else class="no-image" aria-hidden="true"></span></div>
+      <div class="product-image large"><img v-if="page.image" :src="productImageSrc(root, page.image, 'middel')" :alt="product.name" width="1100" height="1100" fetchpriority="high"><span v-else class="no-image" aria-hidden="true"></span></div>
       <div class="product-info">
         <h1>{{ page.shownName }}</h1>
         <form v-if="chosen" class="sub-item-pick" method="get" action="">

@@ -50,6 +50,14 @@ export function normalizeDocument(html: string): string {
   parsed.querySelectorAll('.cart-table td[data-label]').forEach((cell) => {
     cell.removeAttribute('data-label')
   })
+  // New for speed (Melding: TAK-0594): fonts asked for early, the medium picture on the product page, and the place and priority of pictures.
+  parsed.querySelectorAll('link[rel="preload"]').forEach((link) => {
+    link.remove()
+  })
+  parsed.querySelectorAll('.product-image img').forEach((image) => {
+    image.setAttribute('src', (image.getAttribute('src') ?? '').replace(/\/middel$/, ''))
+    for (const name of ['width', 'height', 'fetchpriority']) image.removeAttribute(name)
+  })
   // The address of the small picture of an article was /klein (Melding: TAK-0533).
   parsed.querySelectorAll('img[src$="/miniatuur"]').forEach((image) => {
     image.setAttribute('src', (image.getAttribute('src') ?? '').replace(/miniatuur$/, 'klein'))

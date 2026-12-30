@@ -25,15 +25,15 @@ final class BulkImageController
         if ($picture === null) {
             throw ValidationException::withMessages(['image' => [ArticleText::get('upload_missing')]]);
         }
-        $thumb = $request->thumbBytes();
+        $sizes = $request->sizedBytes();
 
         $done = 0;
         $found = Article::query()->select(['id', 'code'])->whereIn('id', $request->ids())->get();
         $unknown = count($request->ids()) - $found->count();
         // All or nothing: a refused picture leaves no article half done.
-        DB::transaction(function () use ($found, $media, $picture, $thumb, &$done): void {
+        DB::transaction(function () use ($found, $media, $picture, $sizes, &$done): void {
             foreach ($found as $article) {
-                $problem = $media->setImage($article, $picture['bytes'], $picture['name'], $thumb);
+                $problem = $media->setImage($article, $picture['bytes'], $picture['name'], $sizes);
                 if ($problem !== null) {
                     throw ValidationException::withMessages(['image' => [ArticleText::get($problem)]]);
                 }

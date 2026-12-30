@@ -152,6 +152,22 @@ final class ShopFileRoutesTest extends TestCase
         $this->shop('GET', '/artikelfoto/'.$article->id.'.0000000000000000/miniatuur')->assertNotFound();
     }
 
+    public function test_the_medium_address_gives_the_medium_picture_and_only_that_one_for_a_year(): void
+    {
+        [$article, $picture] = $this->articleWithMedia();
+        $full = base64_decode(self::PNG, true);
+
+        $this->assertSame($full, $this->shop('GET', '/artikelfoto/'.$picture.'/middel')->assertOk()->assertHeader('Cache-Control', 'max-age=86400, public')->getContent());
+
+        $webp = (string) base64_decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', true);
+        DB::table('article_images')->where('article_id', $article->id)->update(['medium' => Crypt::encryptString($webp)]);
+        $medium = $this->shop('GET', '/artikelfoto/'.$picture.'/middel')->assertOk()->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+        $this->assertSame($webp, $medium->getContent());
+        $this->assertSame($full, $this->shop('GET', '/artikelfoto/'.$picture.'/miniatuur')->assertOk()->getContent());
+        $this->shop('GET', '/artikelfoto/'.$article->id.'.0000000000000000/middel')->assertNotFound();
+        $this->shop('GET', '/artikelfoto/'.$this->shopArticle('SPR-2', 1000)->id.'.0000000000000000/middel')->assertNotFound();
+    }
+
     public function test_article_picture_refuses_another_hash_a_bad_id_and_an_article_outside_the_shop(): void
     {
         [$article, $picture] = $this->articleWithMedia();

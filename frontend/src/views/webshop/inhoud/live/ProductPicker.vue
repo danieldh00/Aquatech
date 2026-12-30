@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
       >
         <img
           v-if="product.image"
-          :src="productImageSrc('/', product.image, true)"
+          :src="productImageSrc('/', product.image, 'miniatuur')"
           alt=""
         >
         <span
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
           >
           <img
             v-if="product.image"
-            :src="productImageSrc('/', product.image, true)"
+            :src="productImageSrc('/', product.image, 'miniatuur')"
             alt=""
             loading="lazy"
           >
