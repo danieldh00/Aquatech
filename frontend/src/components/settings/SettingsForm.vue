@@ -351,7 +351,7 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
 .toggle {
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
   min-height: var(--target-min);
   padding: 6px 0;
   cursor: pointer;
