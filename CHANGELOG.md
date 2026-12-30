@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.124.4
+
+- WordPress-shop: `/health` en `/health/logs` voor de statusmonitor, met een geheim token en buiten WordPress om. Controleert database, homepagina, achtergrondtaken, back-up en schijf. (Melding: TAK-0604)
+- WordPress-shop: de monitor meldt ook een geweigerde inlog bij de maildienst, mails die niet verstuurd konden worden en mails die terugkwamen. (Melding: TAK-0604)
+- Servertaak 0024 maakt het token bij de eerste keer `--installeren`; een nieuw token komt met `--status-token`. (Melding: TAK-0604)
+
+## 1.124.3
+
+- WordPress-shop: het zijmenu van wp-admin toont alleen wat vaak nodig is. Onderaan staat een knop voor het volledige menu; er is niets uitgezet. (Melding: TAK-0605)
+
+## 1.124.2
+
+- Servertaak 0028: als `--terug` halverwege stopt, blijft de shop dicht en maakt een tweede `--terug` het af. `--status` meldt een afgebroken ronde ook als WordPress zelf niet meer start.
+
+## 1.124.1
+
+De uitleg achter het vraagteken en de status onder een veld zijn met `aria-describedby` gekoppeld op de 22 plekken waar dat nog ontbrak (Melding: TAK-0602). `UiHelp` geeft daarvoor `describedBy` aan zijn slot. Een test bewaakt de velden binnen `UiHelp` en `UiField`; staat een veld ernaast, dan verwijst het zelf naar het `id` van de uitleg.
+
+## 1.124.0
+
+- WordPress-shop: Google wacht ook met Elementor 4.4 op de cookiekeuze, en de lichtere foto's werken daar weer. (Melding: TAK-0601)
+- WordPress-shop: de cookiemelding staat meteen in beeld en de lettertypen komen van de eigen server in plaats van Google. Stijlbestanden die het eerste scherm niet nodig heeft, laden later. (Melding: TAK-0601)
+- WordPress-shop: de paginacache vult zichzelf nadat hij geleegd is, en één pagina geldt voor alle landen. (Melding: TAK-0601)
+- Servertaak 0024 vervangt de tunnel alleen nog als er iets aan gewijzigd is. (Melding: TAK-0601)
+
 ## 1.123.9
 
 Uitleg achter een vraagteken op de laatste schermen van Beheer (Melding: TAK-0592): KPI's op het dashboard, Modules, Zoekmachines en de rechten van een rol of gebruiker gebruiken nu ook `UiHelp`.
