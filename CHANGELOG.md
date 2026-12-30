@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.123.0
+
+- Uitlopende artikelen (`articles.phase_out`, `phase_out_archived`, migratie 0682): uitgesloten van bestelvoorstel, automatische inkooporders en levering door de leverancier; grens op de vrije voorraad bij webshop, handmatige bestelling, orderwijziging en offerte (`PhaseOutLimit`); automatisch archiveren en terughalen na elke boeking of reservering en elk kwartier (`PhaseOut`); label in de webshop, geen levertijd en geen voorraadmelding; 301 naar hoofdproduct of categorie; filter, bulk en waarschuwingen in de app; dashboardtaak voor een uitlopend onderdeel van een samengesteld product dat op is (ADR 0187, Melding: TAK-0589).
+
 ## 1.122.0
 
 - Tijdelijk meetscript voor wp-admin van de WordPress-shop (`ops/wpshop/wordpress/meting.php`): een beheerder die `?wpshop_meting=1` achter het adres van een beheerpagina zet, ziet onderaan waar de tijd blijft (per fase, per plugin, database, andere diensten, processor). Bewaart niets, toont geen gegevens van klanten en doet zonder die toevoeging niets. Gaat in met servertaak 0024 (Melding: TAK-0588).
