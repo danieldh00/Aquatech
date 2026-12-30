@@ -6,6 +6,7 @@ import { completeTwoFactorChallenge, login } from '@/api/auth'
 import { microsoftEnabled, startMicrosoftSignIn } from '@/api/microsoft'
 import { fetchSetupOpen } from '@/api/setup'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { openAfterSignIn } from '@/utils/after-sign-in'
 
@@ -141,20 +142,19 @@ function toggleRecovery(): void {
       >
         {{ fieldError('password') }}
       </p>
-      <label class="remember">
-        <input
-          v-model="remember"
-          type="checkbox"
-          aria-describedby="remember-hint"
-        >
-        Ingelogd blijven
-      </label>
-      <p
+      <UiHelp
         id="remember-hint"
-        class="hint"
+        text="Dit apparaat blijft 30 dagen ingelogd, ook na sluiten van de browser. Alleen op je eigen apparaat."
       >
-        Dit apparaat blijft 30 dagen ingelogd, ook na sluiten van de browser. Alleen op je eigen apparaat.
-      </p>
+        <label class="remember">
+          <input
+            v-model="remember"
+            type="checkbox"
+            aria-describedby="remember-hint"
+          >
+          Ingelogd blijven
+        </label>
+      </UiHelp>
       <p
         v-if="error && !fieldError('email') && !fieldError('password')"
         class="form-error"

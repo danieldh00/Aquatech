@@ -8,6 +8,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -381,12 +382,12 @@ function clearPromo(): void {
         </UiField>
       </UiFormGrid>
 
-      <h3 class="subtitle">
-        Staffelkorting
-      </h3>
-      <p class="muted">
-        Vanaf dit aantal krijgt een groothandelsklant deze korting. De hoogste van staffel, klantkorting en categoriekorting telt.
-      </p>
+      <UiHelp
+        class="subtitle"
+        text="Vanaf dit aantal krijgt een groothandelsklant deze korting. De hoogste van staffel, klantkorting en categoriekorting telt."
+      >
+        <h3>Staffelkorting</h3>
+      </UiHelp>
       <UiAlert
         v-if="tierError ?? saving.fieldError('price_tiers')"
         tone="error"
@@ -456,6 +457,7 @@ function clearPromo(): void {
     <UiCard
       v-if="!isGroup"
       title="Tijdelijke prijsaanpassing"
+      help="De verkoopprijs blijft de basis. De aanpassing geldt alleen voor particulieren en gaat vanzelf in en uit. Zakelijke klanten krijgen hun korting over de gewone prijs en betalen nooit meer dan de actieprijs."
     >
       <p
         v-if="status"
@@ -536,10 +538,6 @@ function clearPromo(): void {
           />
         </UiField>
       </UiFormGrid>
-      <p class="muted">
-        De verkoopprijs blijft de basis. De aanpassing geldt alleen voor particulieren en gaat vanzelf in en uit. Zakelijke
-        klanten krijgen hun korting over de gewone prijs en betalen nooit meer dan de actieprijs.
-      </p>
 
       <div class="actions">
         <UiButton

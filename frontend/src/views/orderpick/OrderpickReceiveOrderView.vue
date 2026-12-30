@@ -415,7 +415,7 @@ onBeforeUnmount(() => { camera.stop() })
                 v-slot="{ id, describedBy, invalid }"
                 :error="quantityError"
                 label="Ontvangen aantal"
-                :hint="`van ${quantityText(current, current.open)} open`"
+                :status="`van ${quantityText(current, current.open)} open`"
               >
                 <UiInput
                   :id="id"

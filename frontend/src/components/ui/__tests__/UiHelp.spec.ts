@@ -1,0 +1,93 @@
+import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import UiHelp from '../UiHelp.vue'
+
+const show = vi.fn()
+const hide = vi.fn()
+
+// jsdom has no popovers.
+beforeEach(() => {
+  vi.useFakeTimers()
+  HTMLElement.prototype.showPopover = show
+  HTMLElement.prototype.hidePopover = hide
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  document.body.innerHTML = ''
+})
+
+function build(text: string | undefined = 'Te koop zolang de voorraad strekt.') {
+  return mount(UiHelp, {
+    attachTo: document.body,
+    props: { text, id: 'phase-out-hint' },
+    slots: { default: '<label><input type="checkbox"> Uitlopend</label>' },
+  })
+}
+const mouse = (type: string): Event => Object.assign(new Event(type), { pointerType: 'mouse' })
+const isOpen = (wrapper: ReturnType<typeof build>): boolean => wrapper.get('[role=button]').attributes('aria-expanded') === 'true'
+
+describe('UiHelp', () => {
+  it('shows the text on a click without changing the checkbox, and closes on a click elsewhere', async () => {
+    const wrapper = build()
+    expect(isOpen(wrapper)).toBe(false)
+    await wrapper.get('[role=button]').trigger('click')
+    expect(isOpen(wrapper)).toBe(true)
+    expect(show).toHaveBeenCalledOnce()
+    expect(wrapper.get('input').element.checked).toBe(false)
+    expect(wrapper.get('#phase-out-hint').text()).toBe('Te koop zolang de voorraad strekt.')
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(isOpen(wrapper)).toBe(false)
+  })
+
+  it('opens with the keyboard and closes with Escape, without closing the dialog around it', async () => {
+    const wrapper = build()
+    await wrapper.get('[role=button]').trigger('keydown', { key: 'Enter' })
+    expect(isOpen(wrapper)).toBe(true)
+    const outer = vi.fn()
+    document.addEventListener('keydown', outer)
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    document.body.dispatchEvent(escape)
+    document.removeEventListener('keydown', outer)
+    await wrapper.vm.$nextTick()
+    expect(isOpen(wrapper)).toBe(false)
+    expect(outer).not.toHaveBeenCalled()
+    expect(escape.defaultPrevented).toBe(true)
+  })
+
+  it('follows the mouse, but stays open after a click', async () => {
+    const wrapper = build()
+    const icon = wrapper.get('[role=button]')
+    icon.element.dispatchEvent(mouse('pointerenter'))
+    await wrapper.vm.$nextTick()
+    expect(isOpen(wrapper)).toBe(true)
+    icon.element.dispatchEvent(mouse('pointerleave'))
+    vi.runAllTimers()
+    await wrapper.vm.$nextTick()
+    expect(isOpen(wrapper)).toBe(false)
+
+    icon.element.dispatchEvent(mouse('pointerenter'))
+    await icon.trigger('click')
+    icon.element.dispatchEvent(mouse('pointerleave'))
+    vi.runAllTimers()
+    await wrapper.vm.$nextTick()
+    expect(isOpen(wrapper)).toBe(true)
+  })
+
+  it('has one explanation open at a time', async () => {
+    const first = build()
+    const second = build()
+    await first.get('[role=button]').trigger('click')
+    await second.get('[role=button]').trigger('click')
+    expect([isOpen(first), isOpen(second)]).toEqual([false, true])
+  })
+
+  it('shows only the label without a text', () => {
+    const wrapper = mount(UiHelp, { slots: { default: '<label>Naam</label>' } })
+    expect(wrapper.text()).toBe('Naam')
+    expect(wrapper.find('[role=button]').exists()).toBe(false)
+  })
+})

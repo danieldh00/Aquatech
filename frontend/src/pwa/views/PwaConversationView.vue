@@ -488,7 +488,7 @@ onBeforeUnmount(() => {
           <UiField
             v-slot="{ id: fieldId }"
             :label="`${date.match} → ${formatDate(date.date)}`"
-            :hint="currentText(fields[index] ?? SKIP)"
+            :status="currentText(fields[index] ?? SKIP)"
           >
             <UiSelect
               :id="fieldId"

@@ -7,6 +7,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -112,18 +113,17 @@ async function submit(): Promise<void> {
       @submit.prevent="submit"
     >
       <UiCard title="Betalen">
-        <label class="toggle">
-          <input
-            type="checkbox"
-            name="online"
-            :checked="online"
-            @change="setOnline"
-          >
-          <span class="toggle-label">Online betalen aanbieden bij het afrekenen</span>
-        </label>
-        <p class="hint">
-          Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten betalen vooraf; staat online betalen uit, dan kunnen zij in de webshop niet bestellen.
-        </p>
+        <UiHelp text="Op rekening zet een beheerder per klant aan op de klantkaart, bij Op rekening. Alle andere klanten betalen vooraf; staat online betalen uit, dan kunnen zij in de webshop niet bestellen.">
+          <label class="toggle">
+            <input
+              type="checkbox"
+              name="online"
+              :checked="online"
+              @change="setOnline"
+            >
+            <span class="toggle-label">Online betalen aanbieden bij het afrekenen</span>
+          </label>
+        </UiHelp>
         <div class="grid">
           <UiField
             v-slot="{ id, describedBy }"
@@ -153,18 +153,17 @@ async function submit(): Promise<void> {
             />
           </UiField>
         </div>
-        <label class="toggle reminder">
-          <input
-            type="checkbox"
-            name="payment_reminder"
-            :checked="paymentReminder"
-            @change="setReminder"
-          >
-          <span class="toggle-label">Eén herinnering sturen bij een niet afgeronde betaling</span>
-        </label>
-        <p class="hint">
-          Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens.
-        </p>
+        <UiHelp text="Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt. Een verkooporder met vooruitbetaling krijgt na een week één herinnering met de bankgegevens.">
+          <label class="toggle reminder">
+            <input
+              type="checkbox"
+              name="payment_reminder"
+              :checked="paymentReminder"
+              @change="setReminder"
+            >
+            <span class="toggle-label">Eén herinnering sturen bij een niet afgeronde betaling</span>
+          </label>
+        </UiHelp>
         <div class="actions">
           <UiButton
             type="submit"

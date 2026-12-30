@@ -475,7 +475,7 @@ function onErrorsChange(): void {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Client secret"
-            :hint="state.app.secret_set ? 'Ingevuld. Laat leeg om hem te houden.' : 'Nog niet ingevuld.'"
+            :status="state.app.secret_set ? 'Ingevuld. Laat leeg om hem te houden.' : 'Nog niet ingevuld.'"
             :error="submit.fieldError('client_secret')"
           >
             <UiInput
@@ -491,7 +491,7 @@ function onErrorsChange(): void {
             v-slot="{ id, describedBy, invalid }"
             class="vm-wrap"
             label="Redirect URI"
-            :hint="state.app.default_redirect ? `Leeg = ${state.app.default_redirect}` : 'Leeg = het openbare adres van de app (Beheer > Instellingen) + /app/beheer/koppelingen/visma/terug.'"
+            :status="state.app.default_redirect ? `Leeg = ${state.app.default_redirect}` : 'Leeg = het openbare adres van de app (Beheer > Instellingen) + /app/beheer/koppelingen/visma/terug.'"
             :error="submit.fieldError('redirect_uri')"
           >
             <UiInput

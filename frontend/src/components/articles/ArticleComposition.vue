@@ -53,11 +53,9 @@ function remove(row: PartFormRow): void {
   >
     <UiCard
       title="Samenstelling"
+      help="Alleen zichtbaar in beheer. Klanten zien dit niet in de webshop of op documenten."
       start-open
     >
-      <p class="muted">
-        Alleen zichtbaar in beheer. Klanten zien dit niet in de webshop of op documenten.
-      </p>
       <UiAlert
         v-if="error ?? amountsError"
         tone="error"

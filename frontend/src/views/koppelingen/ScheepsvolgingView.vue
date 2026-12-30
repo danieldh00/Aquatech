@@ -120,7 +120,7 @@ async function check(): Promise<void> {
         <UiField
           v-slot="{ id, describedBy }"
           label="API-sleutel"
-          :hint="status.api_key_set ? 'Een sleutel is opgeslagen; laat leeg om hem te houden.' : 'Nog geen sleutel opgeslagen.'"
+          :status="status.api_key_set ? 'Een sleutel is opgeslagen; laat leeg om hem te houden.' : 'Nog geen sleutel opgeslagen.'"
         >
           <UiInput
             :id="id"

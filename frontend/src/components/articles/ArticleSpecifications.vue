@@ -152,7 +152,10 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
 </script>
 
 <template>
-  <UiCard title="Specificaties">
+  <UiCard
+    title="Specificaties"
+    help="Meerdere keuzes scheiden met ;. Een blok uit Excel plakken vult de cellen vanaf de cursor."
+  >
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -294,9 +297,6 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
           </template>
         </dl>
 
-        <p class="muted spec-grid__hint">
-          Meerdere keuzes scheiden met ;. Een blok uit Excel plakken vult de cellen vanaf de cursor.
-        </p>
         <div class="card-actions">
           <UiButton
             type="submit"

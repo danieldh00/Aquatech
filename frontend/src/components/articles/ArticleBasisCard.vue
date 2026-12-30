@@ -12,6 +12,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
@@ -83,8 +84,8 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
               :key="option.name"
               v-slot="{ id, describedBy }"
               :label="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_LABEL : option.name"
-              :info="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
-              :hint="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
+              :hint="(parentGroup.options ?? []).length === 1 ? OPTION_VALUE_INFO : undefined"
+              :status="option.values.length > 0 ? `Bestaand: ${option.values.join(', ')}. Een nieuwe waarde mag ook.` : undefined"
               :error="fieldError(`values.${option.name}`)"
             >
               <UiInput
@@ -317,7 +318,8 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Installatietijd per eenheid (min)"
-          :hint="inheritedMinutes === '' ? 'Voor de uren op een installatie-offerte.' : `Leeg = ${inheritedMinutes} min uit groep.`"
+          hint="Voor de uren op een installatie-offerte."
+          :status="inheritedMinutes === '' ? undefined : `Leeg = ${inheritedMinutes} min uit groep.`"
           :error="priceErrors.installMinutes ?? fieldError('install_minutes_hundredths')"
         >
           <UiInput
@@ -333,22 +335,21 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
           v-if="!isGroup"
           class="full checkbox"
         >
-          <label>
-            <input
-              :checked="form.composed"
-              type="checkbox"
-              aria-describedby="composed-hint"
-              :disabled="!can('artikelen.prijzen')"
-              @change="toggleComposed"
-            >
-            Samengesteld product
-          </label>
-          <p
+          <UiHelp
             id="composed-hint"
-            class="hint"
+            text="Opgebouwd uit andere artikelen. Kies de onderdelen hieronder in het blok Samenstelling."
           >
-            Opgebouwd uit andere artikelen. Kies de onderdelen hieronder in het blok Samenstelling.
-          </p>
+            <label>
+              <input
+                :checked="form.composed"
+                type="checkbox"
+                aria-describedby="composed-hint"
+                :disabled="!can('artikelen.prijzen')"
+                @change="toggleComposed"
+              >
+              Samengesteld product
+            </label>
+          </UiHelp>
         </div>
         <div class="full checkbox">
           <label>
@@ -363,39 +364,37 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
           v-if="!isGroup"
           class="full checkbox"
         >
-          <label>
-            <input
-              v-model="form.supplierDelivers"
-              type="checkbox"
-              aria-describedby="supplier-delivers-hint"
-            >
-            Laten leveren door leverancier
-          </label>
-          <p
+          <UiHelp
             id="supplier-delivers-hint"
-            class="hint"
+            text="Een webshopbestelling met dit artikel zet een inkooporder klaar bij de voorkeursleverancier, met het adres van de klant."
           >
-            Een webshopbestelling met dit artikel zet een inkooporder klaar bij de voorkeursleverancier, met het adres van de klant.
-          </p>
+            <label>
+              <input
+                v-model="form.supplierDelivers"
+                type="checkbox"
+                aria-describedby="supplier-delivers-hint"
+              >
+              Laten leveren door leverancier
+            </label>
+          </UiHelp>
         </div>
         <div
           v-if="!isNew && !isGroup && (!form.composed || form.phaseOut)"
           class="full checkbox"
         >
-          <label>
-            <input
-              v-model="form.phaseOut"
-              type="checkbox"
-              aria-describedby="phase-out-hint"
-            >
-            Uitlopend
-          </label>
-          <p
+          <UiHelp
             id="phase-out-hint"
-            class="hint"
+            text="Wordt niet meer bijbesteld en is te koop zolang de voorraad strekt. Is alles verkocht en geleverd, dan gaat het vanzelf naar het archief."
           >
-            Wordt niet meer bijbesteld en is te koop zolang de voorraad strekt. Is alles verkocht en geleverd, dan gaat het vanzelf naar het archief.
-          </p>
+            <label>
+              <input
+                v-model="form.phaseOut"
+                type="checkbox"
+                aria-describedby="phase-out-hint"
+              >
+              Uitlopend
+            </label>
+          </UiHelp>
           <UiAlert
             v-if="fieldError('phase_out')"
             tone="error"
@@ -445,7 +444,7 @@ const inheritedMinutes = computed(() => numberToInput(props.article.install_minu
   min-height: var(--target-min);
 }
 
-.checkbox .hint + :deep(.ui-alert) {
+.checkbox :deep(.ui-help + .ui-alert) {
   margin-top: 8px;
 }
 

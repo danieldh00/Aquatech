@@ -50,7 +50,7 @@
   margin: 12px 0 0;
 }
 
-/* A long address in a hint (the redirect URI) wraps instead of widening the page on a phone. */
-.vm-wrap .ui-field__hint {
+/* A long address in a status (the redirect URI) wraps instead of widening the page on a phone. */
+.vm-wrap .ui-field__status {
   overflow-wrap: anywhere;
 }

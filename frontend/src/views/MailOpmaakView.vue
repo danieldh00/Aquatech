@@ -279,7 +279,7 @@ function reset(): void {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Kopkleur"
-            :hint="`Als #rrggbb; leeg = ${effective?.headerColor ?? 'de kleur van Documentopmaak of het thema'}. Witte tekst moet goed leesbaar blijven.`"
+            :status="`Als #rrggbb; leeg = ${effective?.headerColor ?? 'de kleur van Documentopmaak of het thema'}. Witte tekst moet goed leesbaar blijven.`"
             :error="saving.fieldError('headerColor')"
           >
             <UiInput
@@ -295,7 +295,7 @@ function reset(): void {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Knopkleur"
-            :hint="`Als #rrggbb; leeg = ${effective?.buttonColor ?? 'de actiekleur van het thema'}.`"
+            :status="`Als #rrggbb; leeg = ${effective?.buttonColor ?? 'de actiekleur van het thema'}.`"
             :error="saving.fieldError('buttonColor')"
           >
             <UiInput
@@ -311,7 +311,7 @@ function reset(): void {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Accentkleur"
-            :hint="`Als #rrggbb; leeg = ${effective?.accentColor ?? 'de accentkleur van Documentopmaak of het thema'}.`"
+            :status="`Als #rrggbb; leeg = ${effective?.accentColor ?? 'de accentkleur van Documentopmaak of het thema'}.`"
             :error="saving.fieldError('accentColor')"
           >
             <UiInput

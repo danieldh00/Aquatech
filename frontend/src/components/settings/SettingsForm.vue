@@ -15,6 +15,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -112,9 +113,14 @@ function limits(item: Setting): string | undefined {
 
 function hintOf(field: Field, item: Setting): string | undefined {
   const parts = [field.hint, item.type === 'int' ? limits(item) : undefined]
-  if (item.type === 'secret') parts.push(item.set ? `Ingesteld${item.hint === null ? '' : ` (${item.hint})`}. Laat leeg om te houden.` : 'Nog niet ingesteld.')
   const joined = parts.filter((part) => part !== undefined).join(' ')
   return joined === '' ? undefined : joined
+}
+
+/** Whether a secret is set; stays visible under the field. */
+function statusOf(item: Setting): string | undefined {
+  if (item.type !== 'secret') return undefined
+  return item.set ? `Ingesteld${item.hint === null ? '' : ` (${item.hint})`}. Laat leeg om te houden.` : 'Nog niet ingesteld.'
 }
 
 /** Only what differs from the loaded state; an empty secret field means "keep". */
@@ -223,30 +229,28 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
             v-for="{ field, item } in section.entries"
             :key="field.key"
           >
-            <label
+            <UiHelp
               v-if="item.type === 'bool'"
-              class="toggle full"
+              :text="field.hint"
+              class="full"
             >
-              <input
-                type="checkbox"
-                :name="field.key"
-                :checked="form[field.key] === true"
-                @change="setChecked(field.key, $event)"
-              >
-              <span>
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  :name="field.key"
+                  :checked="form[field.key] === true"
+                  @change="setChecked(field.key, $event)"
+                >
                 <span class="toggle-label">{{ field.label }}</span>
-                <span
-                  v-if="field.hint"
-                  class="hint"
-                >{{ field.hint }}</span>
-              </span>
-            </label>
+              </label>
+            </UiHelp>
             <UiField
               v-else
               v-slot="{ id, describedBy, invalid }"
               :class="{ full: item.type === 'url' || item.type === 'secret' || item.type === 'text' }"
               :label="field.label"
               :hint="hintOf(field, item)"
+              :status="statusOf(item)"
               :error="saving.fieldError(field.key)"
             >
               <UiSelect
@@ -365,11 +369,5 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
 .toggle-label {
   display: block;
   font-weight: 500;
-}
-
-.toggle .hint {
-  display: block;
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
 }
 </style>

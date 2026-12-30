@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { updatePassword } from '@/api/auth'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /** Change the password. The backend enforces at least 12 characters and a data-breach check (ADR 0013). */
@@ -34,13 +35,6 @@ async function submit(): Promise<void> {
       novalidate
       @submit.prevent="submit"
     >
-      <p
-        id="new-password-hint"
-        class="hint"
-      >
-        Minimaal 12 tekens. Wachtwoorden uit bekende datalekken worden geweigerd. Na het wijzigen word je op je andere
-        toestellen uitgelogd.
-      </p>
       <label for="current-password">Huidig wachtwoord</label>
       <input
         id="current-password"
@@ -56,7 +50,12 @@ async function submit(): Promise<void> {
       >
         {{ fieldError('current_password') }}
       </p>
-      <label for="new-password">Nieuw wachtwoord</label>
+      <UiHelp
+        id="new-password-hint"
+        text="Minimaal 12 tekens. Wachtwoorden uit bekende datalekken worden geweigerd. Na het wijzigen word je op je andere toestellen uitgelogd."
+      >
+        <label for="new-password">Nieuw wachtwoord</label>
+      </UiHelp>
       <input
         id="new-password"
         v-model="next"

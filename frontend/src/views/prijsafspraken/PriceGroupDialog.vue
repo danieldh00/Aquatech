@@ -82,7 +82,7 @@ function submit(): void {
           v-else
           v-slot="field"
           label="Klanten verplaatsen naar"
-          :hint="`${String(group?.customer_count ?? 0)} klanten zitten in deze groep.`"
+          :status="`${String(group?.customer_count ?? 0)} klanten zitten in deze groep.`"
           :error="error ?? undefined"
         >
           <UiSelect

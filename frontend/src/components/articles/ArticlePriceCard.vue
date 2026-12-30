@@ -7,6 +7,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiHelp from '@/components/ui/UiHelp.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents, formatFactor } from '@/utils/money'
@@ -18,7 +19,8 @@ import { can } from '@/session'
 defineProps<{
   article: Article
   isGroup: boolean
-  transportHint: string
+  transportHint?: string
+  transportStatus?: string
   priceErrors: Record<string, string>
   fieldError: (field: string) => string | undefined
   /** The amounts of the parts of a composed product (Melding: TAK-0373); null while unknown. */
@@ -176,6 +178,7 @@ v-if="!form.composed && can('gegevens.inkoopprijzen')"
             v-slot="{ id, describedBy, invalid }"
             label="Transportkosten inkoop"
             :hint="transportHint"
+            :status="transportStatus"
             :error="priceErrors.transport ?? fieldError('transport_cost_cents')"
           >
             <UiInput
@@ -244,20 +247,19 @@ v-if="!byParts && can('gegevens.inkoopprijzen')"
             />
           </UiField>
           <div class="full checkbox">
-            <label>
-              <input
-                v-model="form.noCustomerDiscount"
-                type="checkbox"
-                aria-describedby="no-customer-discount-hint"
-              >
-              Geen klantkorting
-            </label>
-            <p
+            <UiHelp
               id="no-customer-discount-hint"
-              class="hint"
+              text="Nettoartikel: geen korting uit een prijsgroep of categorieafspraak. Een opslag en een afspraak op dit artikel gelden wel."
             >
-              Nettoartikel: geen korting uit een prijsgroep of categorieafspraak. Een opslag en een afspraak op dit artikel gelden wel.
-            </p>
+              <label>
+                <input
+                  v-model="form.noCustomerDiscount"
+                  type="checkbox"
+                  aria-describedby="no-customer-discount-hint"
+                >
+                Geen klantkorting
+              </label>
+            </UiHelp>
           </div>
         </UiFormGrid>
         <dl class="facts">
