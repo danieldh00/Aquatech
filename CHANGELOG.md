@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.123.2
+
+- De homepagina, productpagina's, categorieën en gewone pagina's zoals Over ons van de WordPress-shop laden minder: foto's als WebP, geen slider die nergens staat, geen muiszoom op telefoons en geen Stripe bij een uitverkocht product. De winkelmelding verschuift de pagina niet meer, en browsers bewaren plaatjes en scripts 7 tot 30 dagen. Gaat in met servertaak 0024 (Melding: TAK-0595).
+
+## 1.123.1
+
+- wp-admin van de WordPress-shop slaat twee trage onderdelen over: het meldingencijfer van Google for WooCommerce (0,9 tot 1,1 seconde per pagina) en het volgscript van WooCommerce Tax (0,3 seconde). De plugins zelf blijven aan (`ops/wpshop/wordpress/beheer.php`). Het tijdelijke meetscript is weg. Gaat in met servertaak 0024 (Melding: TAK-0593).
+
 ## 1.123.0
 
 - Uitlopende artikelen (`articles.phase_out`, `phase_out_archived`, migratie 0682): uitgesloten van bestelvoorstel, automatische inkooporders en levering door de leverancier; grens op de vrije voorraad bij webshop, handmatige bestelling, orderwijziging en offerte (`PhaseOutLimit`); automatisch archiveren en terughalen na elke boeking of reservering en elk kwartier (`PhaseOut`); label in de webshop, geen levertijd en geen voorraadmelding; 301 naar hoofdproduct of categorie; filter, bulk en waarschuwingen in de app; dashboardtaak voor een uitlopend onderdeel van een samengesteld product dat op is (ADR 0187, Melding: TAK-0589).
