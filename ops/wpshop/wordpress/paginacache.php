@@ -222,7 +222,7 @@ final class Wpshop_Page_Cache {
 	private function remove( $pages ) {
 		foreach ( (array) glob( $this->dir . '/paginas/?/??/*' ) as $file ) {
 			if ( null !== $pages ) {
-				// nginx writes the key near the start of the file: "KEY: <host><path> <device> <country>".
+				// nginx writes the key near the start of the file: "KEY: <host><path> <device>".
 				$head = (string) @file_get_contents( $file, false, null, 0, 2048 ); // phpcs:ignore
 				if ( ! preg_match( '#\nKEY: [^/ \n]*(/[^ \n]*) #', $head, $match ) || ! isset( $pages[ self::clean( $match[1] ) ] ) ) {
 					continue;

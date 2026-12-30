@@ -63,6 +63,19 @@ function wpshop_hold_google( $html ) {
 	return null === $result ? $html : $result;
 }
 
+/**
+ * Elementor 4.4 switches off that WordPress collects the finished page, which all changes of this shop to that page need (also those in
+ * snelheid.php and eerstebeeld.php). So the last word is here, only when somebody listens. Asked earlier in a request nobody does yet,
+ * and then the answer of Elementor stands.
+ */
+add_filter(
+	'wp_should_output_buffer_template_for_enhancement',
+	function ( $on ) {
+		return $on || has_filter( 'wp_template_enhancement_output_buffer' );
+	},
+	PHP_INT_MAX
+);
+
 add_action(
 	'template_redirect',
 	function () {
