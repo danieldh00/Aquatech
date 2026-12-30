@@ -72,6 +72,21 @@ foreach ( array( 'cart', 'checkout', 'account', 'blog' ) as $other ) { same( $ot
 same( 'a feed', $page, visit( $product + array( 'feed' => true ), $page ) );
 same( 'the copy', IMAGETYPE_WEBP, getimagesize( "$dir/a.png.webp" )[2] );
 same( 'nothing left behind', array(), glob( "$dir/*.nieuw" ) );
+
+// Background photos in the stylesheets of Elementor.
+mkdir( "$dir/elementor/css", 0777, true );
+$link = function ( $post, $media = 'all' ) use ( $url ) { return "<link rel='stylesheet' id='elementor-post-$post-css' href='{$url}elementor/css/post-$post.css?ver=1' media='$media' />"; };
+$rule = function ( $photo, $quote = '"' ) use ( $url ) { return ".x{color:red;background-image:url($quote$url$photo$quote);}"; };
+file_put_contents( "$dir/elementor/css/post-1.css", $rule( 'a.png' ) . $rule( 'photo.jpg', '' ) . $rule( 'gone.png' ) );
+file_put_contents( "$dir/elementor/css/post-2.css", $rule( 'a.png' ) );
+file_put_contents( "$dir/elementor/css/post-3.css", '.x{color:red}' );
+file_put_contents( "$dir/elementor/css/post-4.css", $rule( 'a.png' ) . '/*</style>*/' );
+same( 'the background of the page itself', '<style>' . $rule( 'a.png.webp' ) . $rule( 'photo.jpg.webp', '' ) . $rule( 'gone.png' ) . '</style>', visit( $product, $link( 1 ) ) );
+$late = visit( $product, $link( 2 ) );
+same( 'the background of the footer', 0, strpos( $late, '<style>.x{color:red;background-image:none;}</style><style media="not all">' . $rule( 'a.png.webp' ) . '</style><script>addEventListener("load"' ) );
+foreach ( array( $link( 3 ), $link( 4 ), $link( 5 ), $link( 1, 'print' ) ) as $keep ) { same( "the stylesheet $keep", $keep, visit( $product, $keep ) ); }
+same( 'the cart keeps its stylesheets', $link( 1 ), visit( array( 'page' => 'cart' ), $link( 1 ) ) );
+echo "ok - background photos of Elementor become WebP, those of the footer wait\n";
 echo "ok - pictures in a page of the shop become WebP; links, previews and product data keep the original\n";
 
 // Which pictures keep their original.
@@ -148,5 +163,12 @@ late="$(page '?late=1')"
 grep -qi '^cache-control: private' <<<"$late" && grep -q 'late.png">' <<<"$late" || { echo "FAIL: an unfinished page can end up in the page cache: $late" >&2; exit 1; }
 done="$(page '')"
 if grep -qi '^cache-control: private' <<<"$done" || ! grep -q 'late.png.webp">' <<<"$done"; then echo "FAIL: a finished page belongs in the page cache: $done" >&2; exit 1; fi
+# An empty copy of just now can be a photo that another visitor is still making; an old one says for good: keep the original.
+: >"$WORK/uploads/late.png.webp"
+busy="$(page '')"
+grep -qi '^cache-control: private' <<<"$busy" && grep -q 'late.png">' <<<"$busy" || { echo "FAIL: a page made while a photo is being copied can end up in the page cache: $busy" >&2; exit 1; }
+touch -d '2 minutes ago' "$WORK/uploads/late.png"; touch -d '90 seconds ago' "$WORK/uploads/late.png.webp"
+kept="$(page '')"
+if grep -qi '^cache-control: private' <<<"$kept" || ! grep -q 'late.png">' <<<"$kept"; then echo "FAIL: a page with a photo without a copy belongs in the page cache: $kept" >&2; exit 1; fi
 echo "ok - a page that ran out of time stays out of the page cache until its copies are there"
 echo "all speed tests passed"
