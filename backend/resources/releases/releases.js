@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.121.4',
+      date: '2026-12-30',
+      title: 'Back-up zichtbaar in de statusmonitor',
+      items: [],
+    },
+    {
       version: '1.121.3',
       date: '2026-12-30',
       title: 'Duidelijke melding als inrichten met Microsoft niet lukt',
