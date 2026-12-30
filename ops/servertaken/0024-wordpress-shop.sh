@@ -13,6 +13,8 @@
 #              --back-up          database + files to back-ups/<stamp> (nightly 02:50, newest 3 stay)
 #              --back-up-terugzetten <stamp>   puts such a backup back
 #              --tunnel-token     (re)place the token of the tunnel
+#              --status-token     makes a new token for the status monitor (https://<shop>/health); the old one stops at once.
+#                                 The first --installeren of a live shop makes one by itself
 #              --diagnose         containers, address, memory, backups, plugins that need attention; changes nothing
 #              --stoppen          stops the containers; the data stays
 # Vereist:   root, Docker with compose (0015), 1.8 GB free memory, disk: 8 GB + 4x the archive. The archive (.zip or .daf) and
@@ -42,9 +44,9 @@ MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
-  '--installeren ' | '--terugzetten ' | '--terugzetten --live' | '--back-up ' | '--tunnel-token ' | '--diagnose ' | '--stoppen ') ;;
+  '--installeren ' | '--terugzetten ' | '--terugzetten --live' | '--back-up ' | '--tunnel-token ' | '--status-token ' | '--diagnose ' | '--stoppen ') ;;
   '--back-up-terugzetten '[0-9]*) [[ "$EXTRA" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "ongeldige back-upnaam (zie --diagnose)" ;;
-  *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --diagnose of --stoppen" ;;
+  *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --status-token, --diagnose of --stoppen" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker openssl flock tar gzip setpriv
@@ -372,6 +374,23 @@ new_database() { # sets NEW_DB
   db_sql -e "CREATE DATABASE \`$name\` CHARACTER SET utf8mb4; GRANT ALL PRIVILEGES ON \`$name\`.* TO 'wpshop'@'%';"
 }
 
+# ---------- status monitor ----------
+# What WordPress may know of the server for https://<shop>/health (ops/wpshop/wordpress/status/status.php): the hash of the token and
+# the moment of the last backup. Mounted read-only; the backups themselves stay closed.
+write_status() { # <file> <text>
+  install -d -m 0755 "$SHOP_DIR/stand"
+  printf '%s\n' "$2" >"$SHOP_DIR/stand/$1.nieuw"; chmod 0444 "$SHOP_DIR/stand/$1.nieuw"; mv -f "$SHOP_DIR/stand/$1.nieuw" "$SHOP_DIR/stand/$1"
+}
+note_backup() {
+  write_status back-up "$(find "$SHOP_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -printf '%f\n' | sort | tail -n 1)"
+}
+status_token() {
+  local token; token="$(openssl rand -hex 32)"
+  write_status token.sha256 "$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
+  log "token voor de statusmonitor, wordt één keer getoond: $token"
+  log "zet het in het dashboard: Status > Nieuwe monitor, soort health API, adres $(env_get SITE_URL "$ENV_FILE")/health"
+}
+
 # ---------- actions ----------
 make_backup() {
   local name out used free
@@ -389,6 +408,7 @@ make_backup() {
   tar -czf "$out/site.tar.gz" -C "$SHOP_DIR" site || [ $? = 1 ] || die "het inpakken van de bestanden is mislukt"
   grep -E '^(DB_NAME|WP_IMAGE|MODE|SITE_URL)=' "$ENV_FILE" >"$out/instellingen"
   mv "$out" "$SHOP_DIR/back-ups/$STAMP"
+  note_backup
   log "back-up gemaakt: $STAMP ($(du -sh "$SHOP_DIR/back-ups/$STAMP" | cut -f1))"
 }
 prune_backups() {
@@ -583,6 +603,7 @@ attention() {
 install_all() {
   if [ -d "$SHOP_DIR/site" ]; then require_memory; fi
   install -d -m 0755 "$SHOP_DIR"; install -d -m 0700 "$SHOP_DIR/secrets" "$SHOP_DIR/back-ups" "$SHOP_DIR/archief"
+  note_backup
   sync_files
   local secret
   for secret in db_root_password db_password toegang; do
@@ -622,6 +643,8 @@ UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
   [ -d "$SHOP_DIR/site" ] || accept_files
   if [ -d "$SHOP_DIR/site" ]; then apply_settings; check_closed; tunnel_connected
+    # Last, so it is not lost above other lines, and only for a shop that works.
+    if [ "$(env_get MODE "$ENV_FILE")" = live ] && [ ! -s "$SHOP_DIR/stand/token.sha256" ]; then status_token; fi
   elif [ -n "$(find_archive)" ]; then log "ingericht. Er staat een back-up klaar; zet hem terug met: aquatech-servertaken taak 0024 --terugzetten"
   else log "ingericht. Zet het archief en installer.php in de map wpshop in je thuismap en draai: aquatech-servertaken taak 0024 --terugzetten"; fi
 }
@@ -651,5 +674,6 @@ case "$MODE_ARG" in
   --back-up) make_backup; prune_backups ;;
   --back-up-terugzetten) sync_files; restore_backup "$EXTRA" ;;
   --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; tunnel_connected; fi ;;
+  --status-token) status_token ;;
   --stoppen) dc --profile tunnel down --remove-orphans; log "gestopt; de gegevens blijven staan. Weer starten: --installeren" ;;
 esac
