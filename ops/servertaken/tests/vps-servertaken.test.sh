@@ -75,6 +75,27 @@ if run onzin; then fail "unknown action"; fi
 [ ! -e "$HUB_ROOT" ] || fail "nothing may be created"
 pass "refuses apps01, a normal user, an unknown action and an unreachable repository"
 
+# An installed copy from before a new action (Melding: TAK-0585): the newest version decides, and takes its place.
+export INSTALLED="$WORK/sbin/aquatech-servertaken"; mkdir -p "$WORK/sbin"
+installed() { : >"$FAKE_STATE/calls"; : >"$FAKE_STATE/urls"; env -u STACK -u YES "${VARS[@]}" bash "$INSTALLED" "$@" </dev/null >"$WORK/out" 2>&1; }
+older() { sed 's/^# Fixed server tasks/# Older copy: &/' "$REPO_SRC/deploy/vps/servertaken.sh" >"$INSTALLED"; }
+sed -i 's/ | taak) ;;/ | taak | nieuwe-actie) ;;/' "$FAKE_REPO/deploy/vps/servertaken.sh"
+grep -q nieuwe-actie "$FAKE_REPO/deploy/vps/servertaken.sh" || fail "the newest version has a new action"
+older; installed nieuwe-actie || fail "an older copy refuses an action of the newest version"
+cmp -s "$INSTALLED" "$FAKE_REPO/deploy/vps/servertaken.sh" && [ "$(stat -c %a "$INSTALLED")" = 755 ] || fail "the installed copy is replaced"
+older; before="$(sha256sum "$INSTALLED")"
+installed status || fail "status from the installed copy"
+[ "$(sha256sum "$INSTALLED")" = "$before" ] || fail "status leaves the installed copy alone"
+# A copy from before this change only fetches and starts the newest version; that one renews it.
+printf '#!/usr/bin/env bash\nexport TASKS_REF=%s SERVERTAKEN_FETCHED=%s\nexec bash "$FAKE_REPO/deploy/vps/servertaken.sh" "$@"\n' "$SHA" "$SHA" >"$INSTALLED"
+installed nieuwe-actie || fail "started by an old copy"
+cmp -s "$INSTALLED" "$FAKE_REPO/deploy/vps/servertaken.sh" || fail "an old copy is renewed too"
+if installed onzin; then fail "an unknown action is still refused"; fi
+grep -q 'onbekende actie: onzin' "$WORK/out" || fail "says which action"
+[ ! -s "$FAKE_STATE/calls" ] && [ -z "$(find "$WORK/sbin" -name '*.nieuw')" ] || fail "nothing ran and nothing left behind"
+cp "$REPO_SRC/deploy/vps/servertaken.sh" "$FAKE_REPO/deploy/vps/"
+pass "an older installed copy runs actions of the newest version and is replaced by it"
+
 run status || fail "status"
 [ "$(grep -c '\[ \]' "$WORK/out")" = "$(wc -l <"$LIST")" ] && [ ! -s "$FAKE_STATE/calls" ] || fail "status lists everything open and runs nothing"
 grep '^https://raw' "$FAKE_STATE/urls" | grep -qv "/$SHA/" && fail "raw files only at a fixed commit"

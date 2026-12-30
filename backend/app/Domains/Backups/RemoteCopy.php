@@ -10,7 +10,7 @@ use Carbon\CarbonImmutable;
  * pull API within the hour, keeps it and reports each round. The app keeps the last report and the moment of the last
  * good one; the time is that of the app, so a wrong clock at home hides nothing.
  *
- * @phpstan-type Copy array{state: string, message: string, reported_at: string, first_at: string, last_ok_at: string, newest_dump: string, newest_base: string, dumps: int, bases: int, wal: int, used_mb: int, free_mb: int}
+ * @phpstan-type Copy array{state: string, message: string, reported_at: string, first_at: string, last_ok_at: string, newest_dump: string, newest_base: string, dumps: int, bases: int, wal: int, used_mb: int, free_mb: int, master_key: string, app_key: string}
  */
 final class RemoteCopy
 {
@@ -20,6 +20,13 @@ final class RemoteCopy
     public const int MAX_AGE_HOURS = 24;
 
     private const string SETTING = 'backupRemoteCopy';
+
+    /** Whether a recovery key at home is the one this server uses, by fingerprint (Melding: TAK-0581). */
+    public const string KEY_SAME = 'gelijk';
+
+    public const string KEY_DIFFERENT = 'anders';
+
+    public const string KEY_UNKNOWN = 'onbekend';
 
     private const array COUNTS = ['dumps', 'bases', 'wal', 'used_mb', 'free_mb'];
 
@@ -59,7 +66,33 @@ final class RemoteCopy
             'first_at' => $text('first_at'), 'last_ok_at' => $text('last_ok_at'),
             'newest_dump' => $text('newest_dump'), 'newest_base' => $text('newest_base'),
             'dumps' => $counts['dumps'], 'bases' => $counts['bases'], 'wal' => $counts['wal'], 'used_mb' => $counts['used_mb'], 'free_mb' => $counts['free_mb'],
+            'master_key' => $text('master_key'), 'app_key' => $text('app_key'),
         ];
+    }
+
+    /**
+     * How the keys at home compare with those of this server. Unknown while one of the two sides does not report it: an
+     * older script at home, no app key there yet, or no copies at all.
+     *
+     * @return array{master: string, app: string}
+     */
+    public function keys(BackupHost $host): array
+    {
+        $last = $this->last();
+
+        return [
+            'master' => self::compare($last['master_key'] ?? '', $host->masterKeyFingerprint()),
+            'app' => self::compare($last['app_key'] ?? '', KeyProof::fingerprint()),
+        ];
+    }
+
+    private static function compare(string $home, string $server): string
+    {
+        return match (true) {
+            $home === '' || $server === '' => self::KEY_UNKNOWN,
+            $home === $server => self::KEY_SAME,
+            default => self::KEY_DIFFERENT,
+        };
     }
 
     /** Whether the last good round is too long ago, counted from the first report until one succeeded; false when no copy was ever set up. */

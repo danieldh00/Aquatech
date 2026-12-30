@@ -65,8 +65,8 @@ done
 if [ -z "$broken" ]; then green "onderdelen: draaien allemaal gezond ($expected)"; else red "onderdelen: niet gezond:$broken"; fi
 case "$(json_value "$STATUS_DIR/status.json" opsBehind)" in
   false) green "serverbestanden: horen bij de app" ;;
-  true) red "serverbestanden: ouder dan de app; draai aquatech-servertaken bijwerken" ;;
-  *) red "serverbestanden: niet te bepalen of ze bij de app horen; draai aquatech-servertaken bijwerken" ;;
+  true) red "serverbestanden: ouder dan de app; draai sudo aquatech-servertaken bijwerken" ;;
+  *) red "serverbestanden: niet te bepalen of ze bij de app horen; draai sudo aquatech-servertaken bijwerken" ;;
 esac
 
 # ---------- backups ----------

@@ -13,7 +13,7 @@
 #
 # The command to install it is in the app (Beheer > Systeem > Updates) and in docs/vps-develop.md. Once installed as
 # /usr/local/sbin/aquatech-servertaken it first fetches the newest version of itself from master at a fixed commit
-# (TASKS_REF), so it never has to be installed again.
+# (TASKS_REF) and replaces the installed copy with it, so it never has to be installed again (Melding: TAK-0585).
 #
 # Tasks: `id|title` per line in backend/resources/servertaken/vps.txt (the app shows the same list) and a function
 # vpstask_<id with underscores> here. A new task = one line there and one function here; never change the id of a task
@@ -29,6 +29,7 @@ set -euo pipefail
 REPO="danieldh00/Aquatech"
 HUB_ROOT="${HUB_ROOT:-/opt/aquatech-hub}"
 APPS01_DIR="${APPS01_DIR:-/opt/apps/aquatech}"
+INSTALLED="${INSTALLED:-/usr/local/sbin/aquatech-servertaken}"
 LEDGER="host-tasks.json"
 # Server tasks `taak` may start: those that make sense on a stand-alone server.
 TAAK_WITH_STACK=" 0002 0006 0008 0009 0010 0017 0020 0021 0025 0027 "
@@ -43,11 +44,7 @@ for argument in "$@"; do
   case "$argument" in --yes) YES=1 ;; *) ARGS+=("$argument") ;; esac
 done
 ACTION="${ARGS[0]:-openstaand}"
-case "$ACTION" in
-  openstaand | status | controle | bijwerken | taak) ;;
-  help | --help | -h) usage; exit 0 ;;
-  *) die "onbekende actie: $ACTION (openstaand, status, controle, bijwerken, taak of help)" ;;
-esac
+case "$ACTION" in help | --help | -h) usage; exit 0 ;; esac
 [ "$(id -u)" = 0 ] || die "draai als root"
 if [ -d "$APPS01_DIR/pgdata" ] || [ -f "$APPS01_DIR/compose.yml" ]; then
   die "dit is apps01: daar draai je het vaste commando op de Proxmox-host, niet dit script"
@@ -73,6 +70,20 @@ if [ "${SERVERTAKEN_FETCHED:-}" != "$TASKS_REF" ]; then
   status=0
   SERVERTAKEN_FETCHED="$TASKS_REF" YES="${YES:-}" bash "$WORK/servertaken.sh" ${ARGS[@]+"${ARGS[@]}"} || status=$?
   exit "$status"
+fi
+
+# Only here, in the newest version: an older installed copy does not know every action.
+case "$ACTION" in
+  openstaand | status | controle | bijwerken | taak) ;;
+  *) die "onbekende actie: $ACTION (openstaand, status, controle, bijwerken, taak of help)" ;;
+esac
+
+# The fetched version takes the place of the installed copy, so an old one is renewed too. A commit that was given may be a
+# little older than the copy: harmless, because this version always fetches before it judges the action. mv, because bash is
+# still reading the old file.
+if [ "$ACTION" != status ] && [ "$ACTION" != controle ] && [ -f "$INSTALLED" ] && [ ! -L "$INSTALLED" ] && ! cmp -s "$0" "$INSTALLED"; then
+  { install -m 755 "$0" "$INSTALLED.nieuw" && mv -f "$INSTALLED.nieuw" "$INSTALLED"; } \
+    || log "LET OP: $INSTALLED is niet bijgewerkt; dit commando werkt wel gewoon verder"
 fi
 
 # ---------- which stack ----------

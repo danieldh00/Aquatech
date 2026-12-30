@@ -59,6 +59,8 @@ export const hostSchema = z.object({
   wal: z.optional(z.nullable(z.object({ not_on_drive: z.int(), not_on_drive_oldest_minutes: z.int(), checked_at: z.string() }))),
   /** Fingerprints of the master key and the app key, to compare with the vault; empty when the server does not report it. */
   keys: z.optional(z.object({ master: z.string(), app: z.string() })),
+  /** Whether the machine at home holds the same keys: `gelijk`, `anders` or `onbekend`; null without copies at home. */
+  keys_home: z.nullish(z.object({ master: z.string(), app: z.string() })),
   pending: pendingSchema,
   restore: z.nullable(fullRestoreSchema),
 })

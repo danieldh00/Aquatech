@@ -80,7 +80,7 @@ COPY_DIR="$COPIES" run --installeren || fail "install without an app key"
 grep -q 'app-sleutel overgeslagen' "$WORK/out" || fail "says that the app key is still missing"
 grep -q 'OnCalendar=\*-\*-\* \*:20:00' "$SYSTEMD_DIR/hub-kopie-bewaren.timer" || fail "hourly timer"
 grep -q 'start --no-block hub-kopie-bewaren.service' "$FAKE_STATE/calls" || fail "first round in the background"
-APP_KEY="base64:$(printf 'k%.0s' $(seq 1 44))"; echo "$APP_KEY" >"$WORK/stdin"
+APP_KEY="base64:$(printf 'k%.0s' $(seq 1 43))="; echo "$APP_KEY" >"$WORK/stdin"
 STDIN_FILE="$WORK/stdin" run --installeren || fail "install again"
 [ "$(cat "$CONFIG_DIR/app-key")" = "$APP_KEY" ] || fail "app key stored"
 grep -q "app-sleutel:  $(printf %s "$APP_KEY" | sha256sum | cut -c1-12)" "$WORK/out" || fail "fingerprint shown"
@@ -94,6 +94,8 @@ latest dump hub-20261201-013000.dump.enc; latest base "$B1" "$(wal 3)" "$(wal 4)
 run --nu || fail "first round"
 for name in hub-20261201-013000.dump.enc "$B1" "$(wal 3)" "$(wal 4)"; do cmp -s "$FAKE_SERVER/$name" "$COPIES/$name" && [ -f "$COPIES/$name.hmac" ] || fail "$name kept"; done
 report '"state":"ok".*"newest_dump":"hub-20261201-013000.dump.enc".*"dumps":1,"bases":1,"wal":2' || fail "report"
+report "\"master_key\":\"$(sha256sum "$CONFIG_DIR/master-key" | cut -c1-12)\",\"app_key\":\"$(printf %s "$APP_KEY" | sha256sum | cut -c1-12)\"}" || fail "fingerprints of both keys"
+if grep -qF -e "$APP_KEY" -e "$(cat "$CONFIG_DIR/master-key")" "$FAKE_STATE/report"; then fail "a key in the report"; fi
 [ -z "$(ls -A "$COPIES/.bezig")" ] || fail "nothing left of the round, the token header included"
 if grep -q "$TOKEN" "$WORK/out" "$FAKE_STATE/calls"; then fail "token shown"; fi
 run --nu || fail "second round"
