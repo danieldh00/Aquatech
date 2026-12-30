@@ -6,6 +6,9 @@
  * takes the approved oldest part of develop (Melding: TAK-0375). It never merges by itself: the
  * required checks and both Claude reviews decide that. Run by the hourly run; runbook: docs/release-develop-master.md.
  *
+ * An approval counts when the test saw the last change: Claude's report names a commit of develop that has it, and for a
+ * person the melding was set to testing after it (Melding: TAK-0599). There is no fixed waiting time.
+ *
  * Usage: node scripts/release/release-gate.js --approvals <file.json> [--approvals <file.json>] [--open]
  *   --approvals  raw JSON answer of the dashboard tools list-open-requests or get-request (repeatable)
  *   --open       act: open the release PR, or close an open one that lost its approval. Without it nothing is written.
@@ -24,8 +27,6 @@ const WORKFLOWS = '.github/workflows/';
 const REVIEW_WORKFLOW = '.github/workflows/claude-review.yml';
 const MIGRATIONS = 'backend/database/migrations/';
 const NO_NOTES_LABEL = 'geen-releasenotes';
-/** Minutes until the development environment runs a merge (image build plus update timer); earlier approvals saw the old build. */
-const ROLLOUT_MINUTES = 25;
 const FRAGMENT = /^changes\/(?!README\.md$)[^/]+\.md$/i;
 /** Labels the dashboard shows for a status, mapped to the status keys its tools accept. */
 const STATUS_KEYS = {
@@ -54,9 +55,27 @@ function meldingCodes(title, body) {
 }
 
 /**
+ * What was tested, read from the conversation of a melding. Only get-request has it; the list gives a number of comments.
+ * @param {object} request A melding from an answer.
+ * @returns {?{testedCommit: ?string, offeredAt: ?string}} The commit in the report of the approval and the last time the
+ *   melding was set to testing; null when the answer has no conversation.
+ */
+function readTest(request) {
+  if (!Array.isArray(request.comments)) return null;
+  const report = request.comments.find((comment) => comment.id && comment.id === (request.approval || {}).test_report_comment_id);
+  // The dashboard puts the commit at the end, below the text of the report.
+  const commits = [...String((report || {}).body || '').matchAll(/^Geteste commit: `([0-9a-f]{7,40})`/gim)];
+  const offers = request.comments.filter((comment) => comment.kind === 'status' && /→ te testen\.$/i.test(comment.body)).map((comment) => comment.created_at);
+  return {
+    testedCommit: commits.length ? commits.at(-1)[1] : null,
+    offeredAt: offers.sort((a, b) => new Date(a) - new Date(b)).at(-1) || null,
+  };
+}
+
+/**
  * Reads the answers of the dashboard tools into one record per melding.
  * @param {object[]} answers Parsed answers of list-open-requests ({requests: []}) and get-request ({request: {}}).
- * @returns {Map<string, {code: string, title: string, status: string, updatedAt: string, state: ?string, approvedBy: ?string, approvedAt: ?string}>} Per code.
+ * @returns {Map<string, {code: string, title: string, status: string, updatedAt: string, state: ?string, approvedBy: ?string, approvedAt: ?string, approvedVia: ?string, test: ?object}>} Per code.
  */
 function readApprovals(answers) {
   const records = new Map();
@@ -67,6 +86,9 @@ function readApprovals(answers) {
     for (const request of requests) {
       const label = String(request.status || '').toLowerCase();
       const approval = request.approval || {};
+      const earlier = records.get(request.code);
+      // The list may come after the answer with the conversation; that conversation still belongs to the same approval.
+      const known = earlier && earlier.approvedAt === (approval.approved_at || null) ? earlier.test : null;
       records.set(request.code, {
         code: request.code,
         title: request.title || '',
@@ -75,6 +97,8 @@ function readApprovals(answers) {
         state: approval.state || null,
         approvedBy: approval.approved_by || null,
         approvedAt: approval.approved_at || null,
+        approvedVia: approval.approved_via || null,
+        test: readTest(request) || known,
       });
     }
   }
@@ -102,28 +126,53 @@ function coveredBy(record) {
 }
 
 /**
+ * Why an approval does not count for the last change of a melding.
+ * @param {object} record An approved melding or test round.
+ * @param {{sha: string, date: Date}} change The last change on develop.
+ * @param {function(string, string): boolean} contains Whether a tested commit (first) has a commit of develop (second).
+ * @returns {?{reason: string, unknown?: boolean}} The reason, null when the approval counts.
+ */
+function testProblem(record, change, contains) {
+  if (!(new Date(record.approvedAt || NaN) > change.date)) {
+    return { reason: `approved at ${record.approvedAt}, but changed on develop at ${change.date.toISOString()}: set testing again` };
+  }
+  // Starts like the other missing answer: the release run then adds the get-request answer.
+  if (!record.test) return { unknown: true, reason: `status unknown: the list does not say what was tested; add the get-request answer of ${record.code} as an extra --approvals file` };
+  if (record.approvedVia === 'dashboard') {
+    // A person tests on the development environment; the builder sets testing once that runs the change.
+    return new Date(record.test.offeredAt || NaN) > change.date ? null : { reason: `approved by a person, but not set to testing after the change on develop at ${change.date.toISOString()}: set testing again` };
+  }
+  const { testedCommit } = record.test;
+  if (!testedCommit) return { reason: 'the test report names no tested commit: set testing again and approve with tested_commit' };
+  return contains(testedCommit, change.sha) ? null : { reason: `tested on ${testedCommit}, which does not have ${change.sha.slice(0, 9)} of develop: test a commit of develop that has it and set testing again` };
+}
+
+/**
  * Judges one melding.
  * @param {string} code The melding.
- * @param {Date} changedAt When its last change reached develop.
+ * @param {{sha: string, date: Date}} change Its last change on develop.
  * @param {Map<string, object>} approvals Result of readApprovals.
  * @param {Date} now The current moment.
+ * @param {function(string, string): boolean} contains Whether a tested commit (first) has a commit of develop (second).
  * @returns {{approved: boolean, by?: string, via?: string, reason?: string, unknown?: boolean, revert?: boolean}} The verdict.
  */
-function judge(code, changedAt, approvals, now) {
+function judge(code, change, approvals, now, contains) {
   const own = approvals.get(code);
-  const testableFrom = new Date(changedAt.getTime() + ROLLOUT_MINUTES * 60_000);
-  // The status too: an approval left on a melding that is rejected or being rebuilt does not count.
-  const isApproved = (record) => record && record.state === 'approved' && ['testing', 'done'].includes(record.status) && new Date(record.approvedAt) > testableFrom;
   // Before the rounds: the list of open requests leaves rejected meldingen out, so unknown can mean rejected.
   if (!own) return { approved: false, unknown: true, reason: 'status unknown: add its get-request answer as an extra --approvals file' };
-  if (isApproved(own)) return { approved: true, by: own.approvedBy };
+  // The status too: an approval left on a melding that is rejected or being rebuilt does not count.
+  const isApproved = (record) => record.state === 'approved' && ['testing', 'done'].includes(record.status);
+  const problem = isApproved(own) ? testProblem(own, change, contains) : null;
+  if (isApproved(own) && !problem) return { approved: true, by: own.approvedBy };
   // A round says nothing about a melding that is rejected, being rebuilt or has an open question (Melding: TAK-0396).
+  let undecided = null;
   for (const round of ['testing', 'done'].includes(own.status) ? approvals.values() : []) {
-    if (coveredBy(round).includes(code) && isApproved(round)) return { approved: true, by: round.approvedBy, via: round.code };
+    if (!coveredBy(round).includes(code) || !isApproved(round)) continue;
+    const doubt = testProblem(round, change, contains);
+    if (!doubt) return { approved: true, by: round.approvedBy, via: round.code };
+    if (doubt.unknown) undecided = doubt;
   }
-  if (own.state === 'approved' && ['testing', 'done'].includes(own.status)) {
-    return { approved: false, reason: `approved at ${own.approvedAt}, but changed on develop at ${changedAt.toISOString()} (testable about ${ROLLOUT_MINUTES} minutes later): set testing again` };
-  }
+  if (undecided || problem) return { approved: false, ...(undecided || problem) };
   if (own.status === 'testing') return { approved: false, reason: 'waits for the tester' };
   if (own.status === 'done') return { approved: false, reason: 'done without an approval: test it through a test-round melding' };
   if (own.status === 'rejected') return { approved: false, revert: true, reason: 'rejected: revert it from develop' };
@@ -143,6 +192,13 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master', develo
   const pullsOf = (sha) => { if (!pulls.has(sha)) pulls.set(sha, api(`repos/${REPOSITORY}/commits/${sha}/pulls`)); return pulls.get(sha); };
   const lines = (...args) => git(args).split('\n').filter(Boolean);
   const isAncestor = (older, newer) => { try { git(['merge-base', '--is-ancestor', older, newer]); return true; } catch (error) { if (error.status === 1) return false; throw error; } };
+
+  /** Whether the commit of a test report has a commit of develop. A commit git does not know, such as one of a removed branch, has not. */
+  const contains = (tested, sha) => {
+    let commit;
+    try { commit = git(['rev-parse', '--verify', '--quiet', `${tested}^{commit}`]).trim(); } catch (error) { if (error.status !== 1 && error.status !== 128) throw error; return false; }
+    return isAncestor(sha, commit);
+  };
 
   /**
    * Whether a changes/ fragment is finished: master released and removed it, and develop dropped it too when master came back.
@@ -248,8 +304,10 @@ function createGate({ cwd, api, now = new Date(), base = 'origin/master', develo
     // Which meldingen are released follows from the live changes; when they last changed from every commit, also one that only put a file back.
     const released = new Set(changes.flatMap((change) => change.codes));
     const lastChange = new Map();
-    for (const change of all) for (const code of change.codes.filter((entry) => released.has(entry))) lastChange.set(code, new Date(Math.max(change.date, lastChange.get(code) || 0)));
-    const verdicts = [...lastChange].map(([code, changedAt]) => ({ code, ...judge(code, changedAt, approvals, now) }));
+    for (const change of all) for (const code of change.codes.filter((entry) => released.has(entry))) {
+      if (!lastChange.has(code) || change.date >= lastChange.get(code).date) lastChange.set(code, change);
+    }
+    const verdicts = [...lastChange].map(([code, change]) => ({ code, ...judge(code, change, approvals, now, contains) }));
     const blockers = verdicts.filter((verdict) => !verdict.approved).map((verdict) => `${verdict.code}: ${verdict.reason}`);
     const merge = mergeTree(base, head);
     const tree = merge && merge.tree;
