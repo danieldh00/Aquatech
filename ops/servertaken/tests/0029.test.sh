@@ -64,7 +64,9 @@ pass "the VPS derives the key of the copy and keeps only the hash of the token w
 
 head -c 300000 /dev/urandom >"$SHOP/site/wp-content/uploads/foto.jpg"; echo oud >"$SHOP/site/wp-content/uploads/weg.jpg"; echo groot >"$SHOP/site/wp-content/duplicator-backups/x.daf"
 one="$(stamp '-20 days')" two="$(stamp '-19 days')" three="$(stamp '-1 hour')"
-backup "$one"; vps --kopie || fail "full copy"; said '(vol'
+# The shop counts as 1 GB. A copy only gets room that the next backup (1 + 8 GB) does not need.
+backup "$one"; echo 9 >"$STATE/free-gb"; if vps --kopie; then fail "a full copy in the room of the next backup"; fi; said 'nodig 10 GB'; [ -z "$(ls -A "$SERVED")" ] || fail "nothing is made without room"
+echo 10 >"$STATE/free-gb"; vps --kopie || fail "full copy"; said '(vol'; echo 60 >"$STATE/free-gb"
 if grep -aqE 'data van|foto.jpg|Dump completed' "$SERVED"/shop-*; then fail "readable text in the copy"; fi
 if home --installeren http://shop.example; then fail "an address without https"; fi
 if MASTER_KEY_FILE="$WORK/none" home --installeren https://shop.example; then fail "without a master key"; fi
@@ -118,7 +120,8 @@ cp "$WORK/vol" "$COPIES/shop-$one-vol.enc"
 pass "every night comes back with its own files and database, and a damaged copy is refused"
 
 # After 14 days a new full copy. Without room for it the changes go on.
-backup "$three"; echo 7 >"$STATE/free-gb"; vps --kopie || fail "no room for a full copy"; said 'alleen de wijzigingen'
+backup "$three"; echo 8 >"$STATE/free-gb"; if vps --kopie; then fail "changes in the room of the next backup"; fi; said 'nodig 9 GB'
+echo 9 >"$STATE/free-gb"; vps --kopie || fail "no room for a full copy"; said 'alleen de wijzigingen'
 echo 60 >"$STATE/free-gb"; four="$(stamp now)"; backup "$four"; vps --kopie || fail "new full copy"; said '(vol'
 [ "$(find "$SERVED" -name 'shop-*' | wc -l)" = 2 ] || fail "the VPS only keeps what belongs to the newest full copy"
 echo 8 >"$STATE/free-gb"; if home --nu; then fail "a full disk"; fi; report 'schijf van de VM is te klein'; [ ! -e "$COPIES/lijst-$four" ] || fail "nothing fetched"
@@ -137,6 +140,10 @@ pass "a new full copy every 14 days; files go after 14 days and dumps after 30, 
 
 # Another folder in place of the shop (a restore) is a new full copy, and another key starts again.
 mv "$SHOP/site" "$SHOP/oud"; cp -R "$SHOP/oud" "$SHOP/site"; sleep 1; night="$(stamp now)"; backup "$night"; vps --kopie || fail "after a restore"; said '(vol'
+# A full disk: the backup on the server goes before the copy, which comes back by itself as a full one.
+echo 8 >"$STATE/free-gb"; if vps --back-up; then fail "a backup without room"; fi; said 'kopie voor thuis is van deze server verwijderd'; [ -z "$(ls -A "$SERVED")" ] || fail "the copy makes room"
+echo 60 >"$STATE/free-gb"; vps --kopie || fail "a copy again"; said '(vol'
+for restore in restore_backup restore_archive; do sed -n "/^$restore() {/,/^}/p" "$HERE/../0024-wordpress-shop.sh" | grep -A9 '^  activate ' | grep -qx '  set_up_copy' || fail "$restore on a new server sets up the copy"; done
 rm "${COPIES:?}/.wpshop-kopie"; if home --nu; then fail "a share that is not mounted"; fi; said 'gekoppeld'
 pass "a restored shop starts with a full copy, and nothing is written when the disk of the copies is missing"
 echo "all 0029 tests passed"

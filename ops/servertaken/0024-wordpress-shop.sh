@@ -405,6 +405,11 @@ make_backup() {
   name="$(env_get DB_NAME "$ENV_FILE")"
   if [ -z "$name" ] || [ ! -d "$SHOP_DIR/site" ]; then log "nog geen shop: geen back-up nodig"; return 0; fi
   used="$(du -s --block-size=1G "$SHOP_DIR/site" | cut -f1)"; free="$(disk_free_gb "$SHOP_DIR")"
+  # The backup on this server goes before the copy for home, which also takes room here. What is at home already stays there.
+  if [ "${free:-0}" -lt $((used + 8)) ] && [ -s "$SHOP_DIR/uitgifte/lijst" ]; then
+    rm -f "${SHOP_DIR:?}"/uitgifte/*; free="$(disk_free_gb "$SHOP_DIR")"
+    log "LET OP: te weinig schijfruimte; de kopie voor thuis is van deze server verwijderd om de back-up door te laten gaan"
+  fi
   [ "${free:-0}" -ge $((used + 8)) ] || die "te weinig schijfruimte voor een back-up (${free:-?} GB vrij)"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"; out="$SHOP_DIR/back-ups/.bezig"
   rm -rf "$out"; install -d -m 0700 "$out"
@@ -462,12 +467,13 @@ make_copy() {
   full="$(sed -n 's/^.* shop-\(.*\)-vol\.enc$/\1/p' "$out/lijst" 2>/dev/null || true)"; inode="$(stat -c %i "$SHOP_DIR/site")"
   if [ -z "$full" ] || [ ! -s "$work/stand" ] || [ "$(cat "$work/map" 2>/dev/null)" != "$inode" ]; then kind=vol full=""
   elif [[ "$full" < "$oldest" ]]; then kind=vol; fi
+  # What stays after the copy has to be enough for the next backup (make_backup), otherwise the copy would stop that one.
   used="$(du -s --block-size=1G "$SHOP_DIR/site" | cut -f1)"; free="$(disk_free_gb "$SHOP_DIR")"
-  if [ "$kind" = vol ] && [ "${free:-0}" -lt $((used + 8)) ]; then
-    [ -n "$full" ] || die "te weinig schijfruimte voor de kopie naar huis (${free:-?} GB vrij, nodig $((used + 8)) GB)"
-    log "LET OP: geen ruimte voor een nieuwe volledige kopie; alleen de wijzigingen"; kind=deel
+  if [ "$kind" = vol ] && [ "${free:-0}" -lt $((2 * used + 8)) ]; then
+    [ -n "$full" ] || die "te weinig schijfruimte voor de kopie naar huis (${free:-?} GB vrij, nodig $((2 * used + 8)) GB)"
+    log "LET OP: geen ruimte voor een nieuwe volledige kopie (${free:-?} GB vrij, nodig $((2 * used + 8)) GB); alleen de wijzigingen"; kind=deel
   fi
-  [ "${free:-0}" -ge 4 ] || die "te weinig schijfruimte voor de kopie naar huis (${free:-?} GB vrij)"
+  [ "${free:-0}" -ge $((used + 8)) ] || die "te weinig schijfruimte voor de kopie naar huis (${free:-?} GB vrij, nodig $((used + 8)) GB)"
 
   tar -cf - -C "$SHOP_DIR/back-ups/$stamp" database.sql.gz instellingen | kopie_encrypt >"$busy/shop-$stamp-gegevens.enc" || die "de kopie van de database is mislukt"
   if [ "$kind" = deel ]; then cp "$work/stand" "$busy/stand"; fi
@@ -512,6 +518,7 @@ restore_backup() { # <stamp>
   # A backup that comes from another server (the copy at home) has the password of the database there.
   sed -i -E "s/^([[:space:]]*define\([[:space:]]*['\"]DB_PASSWORD['\"][[:space:]]*,[[:space:]]*).*(\)[[:space:]]*;.*)$/\1'$(cat "$SHOP_DIR/secrets/db_password")' \2/" "$config"
   activate "$NEW_DB" "$(env_get WP_IMAGE "$dir/instellingen")" "$(env_get MODE "$dir/instellingen")" "$(env_get SITE_URL "$dir/instellingen")"
+  set_up_copy
   tunnel_connected
   log "back-up $1 staat terug"
 }
@@ -618,6 +625,7 @@ JSON
   rm -rf "$work"/dup-installer* "$work"/installer.php "$work"/installer-backup.php "$work/wp-content/duplicator-backups/installer"
   chmod 0640 "$work/wp-config.php"
   activate "$NEW_DB" "$image" "$mode" "$url"
+  set_up_copy
 
   if [ "$dir" != "$SHOP_DIR/archief" ]; then
     # Customer data does not stay in a home directory. The newest one is kept, to restore again without uploading.

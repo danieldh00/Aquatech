@@ -197,7 +197,7 @@ After the nightly backup the server puts an encrypted copy ready in `/opt/aquate
 **Restore from home**, on the same server or a new one:
 1. On the VM: `--diagnose` names the nights, `--uitpakken <name> <folder>` makes a backup of one. Was the server taken over? Take a night from before that moment.
 2. A new server first gets `taak 0024 --installeren`, with the token of the tunnel.
-3. Put the folder there as `/opt/aquatech-wpshop/back-ups/<name>`, owned by root, and run `taak 0024 --back-up-terugzetten <name>`. It sets the database password of that server by itself.
+3. Put the folder there as `/opt/aquatech-wpshop/back-ups/<name>`, owned by root, and run `taak 0024 --back-up-terugzetten <name>`. It sets the database password of that server and the copy for home by itself. Then run `taak 0024 --installeren` once more: it makes a new token for the status monitor.
 4. The page cache of plugins and the archives of Duplicator are not in the copy; the shop makes the first again.
 
 A dump older than 14 days has no files with it: `--uitpakken` then gives only the database. Unpack the oldest night with files too and put its `site.tar.gz` in the folder of the dump.

@@ -31,7 +31,8 @@ hardly change, and the VM at home has little room.
 
 ## Consequences
 - A restore needs the full copy and all parts after it up to the chosen night. `0029 --uitpakken` does that and gives a normal backup of 0024.
-- The VPS needs room for one full copy and its parts, next to the three backups. Without that room only the changes are added.
+- The VPS needs room for one full copy and its parts, next to the three backups. The copy never takes the room that the next
+  backup needs: without room for a full copy only the changes are added, and when the backup itself gets short the copy on the VPS goes first.
 - A new master key on the VPS starts a new full copy at the next `0024 --installeren`; then run `0029 --installeren` too. Older copies
   need the older key.
 - The restore was tried in a sandbox. There is no weekly test as the Hub has.
