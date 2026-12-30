@@ -10,7 +10,6 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 import KeywordListsCard from './KeywordListsCard.vue'
-import MeasurementCard from './MeasurementCard.vue'
 import { can } from '@/session'
 import UiEditArea from '@/components/ui/UiEditArea.vue'
 
@@ -116,9 +115,12 @@ async function submit(): Promise<void> {
       </div>
     </form>
     </UiEditArea>
-    <UiEditArea v-if="can('instellingen.inzien')" right="instellingen.bewerken">
-    <MeasurementCard />
-    </UiEditArea>
+    <p
+      v-if="can('instellingen.inzien')"
+      class="muted"
+    >
+      De ID’s van Google Analytics, Clarity, Google Ads en Tag Manager staan bij <RouterLink :to="{ name: 'measurement' }">Beheer > Koppelingen > Google en meten</RouterLink>.
+    </p>
     <UiEditArea v-if="can('artikelen.inzien')" right="artikelen.bewerken">
     <KeywordListsCard />
     </UiEditArea>

@@ -26,7 +26,7 @@ use Symfony\Component\HttpFoundation\Response;
  * choice, and whether search engines may index the shop. The settings are the ones of Beheer in this app (the old
  * storefront read its own copy of them).
  *
- * @phpstan-type Flags array{indexing: bool, baseUrl: string, analytics: string, clarity: string, captcha: string, footerMethods: list<string>|null, ordering: bool, cartCount: int, business: bool, exclVat: bool, staff: bool, canStock: bool, wholesale: bool, businessForm: bool, businessSent: string, coolingOffDays?: int}
+ * @phpstan-type Flags array{indexing: bool, baseUrl: string, analytics: string, clarity: string, ads?: string, tagManager?: string, captcha: string, footerMethods: list<string>|null, ordering: bool, cartCount: int, business: bool, exclVat: bool, staff: bool, canStock: bool, wholesale: bool, businessForm: bool, businessSent: string, coolingOffDays?: int}
  */
 final class ShopPageState
 {
@@ -81,6 +81,8 @@ final class ShopPageState
             'baseUrl' => $baseUrl,
             'analytics' => $unmeasured ? '' : ($measurement['analytics_id'] ?? ''),
             'clarity' => $unmeasured ? '' : ($measurement['clarity_id'] ?? ''),
+            'ads' => $unmeasured || $measurement['ads_id'] === null ? '' : $measurement['ads_id'].'/'.$measurement['ads_label'],
+            'tagManager' => $unmeasured ? '' : ($measurement['tag_manager_id'] ?? ''),
             'captcha' => app(ShopCaptcha::class)->siteKey(),
             'footerMethods' => self::footerMethods(app(ParkedSettings::class)->value('shopPayment')),
             'ordering' => $ordering,
@@ -127,7 +129,7 @@ final class ShopPageState
         $headers = $response->headers;
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('Referrer-Policy', 'same-origin');
-        $headers->set('Content-Security-Policy', self::csp($flags['analytics'], $flags['clarity']));
+        $headers->set('Content-Security-Policy', self::csp($flags['analytics'], $flags['clarity'], self::advertises($flags)));
         $headers->set('X-Frame-Options', 'DENY');
         $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
         $headers->set('Cross-Origin-Resource-Policy', 'same-origin');
@@ -151,18 +153,44 @@ final class ShopPageState
     }
 
     /**
-     * The shop's Content-Security-Policy with Google Analytics and/or Microsoft Clarity once they are on (cspWith in
-     * shop-analytics.js); the captcha widens it afterwards (ShopCaptcha::allowScript).
+     * Whether the shop has a service for advertising: Google Ads itself or Tag Manager.
+     *
+     * @param  Flags  $flags  The flags of this visitor.
      */
-    public static function csp(string $analyticsId, string $clarityId): string
+    public static function advertises(array $flags): bool
     {
-        if ($analyticsId === '' && $clarityId === '') {
+        return ($flags['ads'] ?? '') !== '' || ($flags['tagManager'] ?? '') !== '';
+    }
+
+    /**
+     * Whether the page carries events for Google (view, cart, purchase).
+     *
+     * @param  Flags  $flags  The flags of this visitor.
+     */
+    public static function sendsEvents(array $flags): bool
+    {
+        return $flags['analytics'] !== '' || self::advertises($flags);
+    }
+
+    /**
+     * The shop's Content-Security-Policy with the measuring services once they are on (cspWith in shop-analytics.js); the
+     * captcha widens it afterwards (ShopCaptcha::allowScript). For advertising the hosts are those Google lists for Google
+     * Ads. A container can hold Google Analytics too, but no inline script or custom JavaScript: the policy refuses those.
+     */
+    public static function csp(string $analyticsId, string $clarityId, bool $advertising = false): string
+    {
+        if ($analyticsId === '' && $clarityId === '' && ! $advertising) {
             return self::CSP;
         }
         $additions = ['script-src' => [], 'connect-src' => []];
-        if ($analyticsId !== '') {
+        if ($analyticsId !== '' || $advertising) {
             $additions['script-src'][] = 'https://www.googletagmanager.com';
             array_push($additions['connect-src'], 'https://www.googletagmanager.com', 'https://*.google-analytics.com', 'https://*.analytics.google.com');
+        }
+        if ($advertising) {
+            array_push($additions['script-src'], 'https://www.googleadservices.com', 'https://googleads.g.doubleclick.net', 'https://www.google.com');
+            array_push($additions['connect-src'], 'https://www.googleadservices.com', 'https://googleads.g.doubleclick.net', 'https://ad.doubleclick.net',
+                'https://pagead2.googlesyndication.com', 'https://www.google.com', 'https://www.google.nl');
         }
         if ($clarityId !== '') {
             array_push($additions['script-src'], 'https://www.clarity.ms', 'https://scripts.clarity.ms');
@@ -175,6 +203,9 @@ final class ShopPageState
         }, explode('; ', self::CSP));
         if ($clarityId !== '') {
             $directives[] = 'worker-src blob:';
+        }
+        if ($advertising) {
+            $directives[] = 'frame-src https://www.googletagmanager.com';
         }
 
         return implode('; ', $directives);

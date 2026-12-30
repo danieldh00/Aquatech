@@ -178,7 +178,7 @@ final class CheckoutFormTest extends TestCase
     {
         // With a measurement ID the page carries analytics events: after an error only the kind of error.
         app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true, 'webshop-analytics' => true]);
-        app(MeasurementSettings::class)->save('G-ABC123DEF4', '');
+        app(MeasurementSettings::class)->save(['analytics_id' => 'G-ABC123DEF4']);
         // An update of the totals shows the page again with the amount for this input.
         $page = $this->send(self::guestForm(['action' => 'update', 'expectedTotal' => '']))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $drawn = self::drawn($page);

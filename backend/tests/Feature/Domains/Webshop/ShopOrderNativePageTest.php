@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Articles\Article;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
@@ -220,6 +221,23 @@ final class ShopOrderNativePageTest extends TestCase
         $wrong = $this->send('GET', "/bestelling/{$id}/?k=gst_".str_repeat('x', 40))->assertNotFound();
         $wrong->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertSame('guest-link-invalid', self::drawn($wrong)['page']['kind']);
+    }
+
+    /** Melding: TAK-0596. Google Ads and Tag Manager get the purchase too when Google Analytics is off. */
+    public function test_the_purchase_is_in_the_page_for_advertising_alone(): void
+    {
+        [$id, $token] = $this->guestOrder(true);
+        $open = fn (): mixed => data_get(self::drawn($this->send('GET', "/bestelling/{$id}/?bedankt=1", ["aquatech_shopgast={$id}.{$token}"])->assertOk()), 'events');
+        $this->assertStringNotContainsString('purchase', (string) json_encode($open()));
+
+        app(MeasurementSettings::class)->save(['ads_id' => 'AW-123456789', 'ads_label' => 'AbC-dEf', 'tag_manager_id' => 'GTM-ABC1234']);
+        foreach (['webshop-ads', 'webshop-tagmanager'] as $module) {
+            app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => true, $module => true]);
+            $events = $open();
+            $this->assertIsString($events, $module);
+            $this->assertSame(1, substr_count($events, '"name":"purchase"'), $module);
+            $this->assertStringNotContainsString('jan@example.nl', $events);
+        }
     }
 
     public function test_a_guest_sees_the_order_and_a_stranger_the_neutral_page(): void

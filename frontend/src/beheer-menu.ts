@@ -72,7 +72,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'levermethode bezorgen pallet dpd levertijd aantal categorie regels' },
       { label: 'Verzenden', to: { name: 'webshop-shipping' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'verzendkosten tarieven afhalen carrier' },
       { label: 'Retouren', to: { name: 'webshop-returns-settings' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'retour bedenktijd herroeping terugsturen dagen' },
-      { label: 'Zoekmachines', to: { name: 'webshop-seo' }, right: 'webshop.inzien', words: 'seo indexeren noindex robots sitemap vrijgeven live google analytics cookies' },
+      { label: 'Zoekmachines', to: { name: 'webshop-seo' }, right: 'webshop.inzien', words: 'seo indexeren noindex robots sitemap vrijgeven live google' },
     ],
   },
   {
@@ -105,6 +105,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
       { label: 'GO! Express', to: { name: 'go-express' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'go express general overnight koerier label vrachtbrief aanmelden ophalen gordelmaat transporteur' },
       { label: 'Scheepsvolging', to: { name: 'ais-stream' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'ais aisstream schip volgen zending container eta aankomst imo tracking sleutel' },
+      { label: 'Google en meten', to: { name: 'measurement' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'google analytics ads adwords advertenties tag manager gtm clarity conversie statistieken cookies meten' },
       { label: 'Reistijd en afstand', to: { name: 'route-service' }, right: 'instellingen.inzien', edit: 'instellingen.bewerken', words: 'openrouteservice kaart route km kilometers reiskosten offerte sleutel' },
       { label: 'AI-koppeling (MCP)', to: { name: 'ai-connector' }, right: 'instellingen.inzien', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ],

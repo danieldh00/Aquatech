@@ -72,7 +72,7 @@ final class SearchPageModel
             $items[] = ShopCards::analyticsItem($product, ShopCards::analyticsPrice($shop, $subItems[0] ?? $product), ['listName' => 'Zoekresultaten', 'index' => ($page - 1) * self::PAGE_SIZE + $index + 1]);
         }
         $pageHref = static fn (int $number): string => self::link($encoded, $onlyInStock, $params, []).($number > 1 ? '&pagina='.$number : '');
-        $events = JsValue::truthy($shop['analytics']) && $text !== '' ? self::events($items, $text, count($products)) : '';
+        $events = ShopPageState::sendsEvents($shop) && $text !== '' ? self::events($items, $text, count($products)) : '';
 
         $model = [
             'layout' => ShopLayout::layout($input['content'], $shop, $input['groups'], $input['plannerOn'], $input['version'], $input['today']),

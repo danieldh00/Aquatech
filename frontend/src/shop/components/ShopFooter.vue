@@ -2,12 +2,13 @@
 // The shop footer: company data, knowledge base, customer service, account, about us, legal links and payment methods.
 import { shopPolicy, useShop } from '../context'
 import { assetUrl, phoneLink } from '../format'
+import { asksConsent } from '../measuring'
 
 const { layout, root } = useShop()
 const { contact } = layout.site
 const columns = layout.footerColumns
 const policy = shopPolicy(layout)
-const measuring = Boolean(layout.shop.analytics || layout.shop.clarity)
+const measuring = asksConsent(layout.shop)
 const vatWord = layout.shop.exclVat ? 'exclusief' : 'inclusief'
 </script>
 

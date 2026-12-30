@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { signIn, stubFetch } from '@/__tests__/fake-api'
+import { stubFetch } from '@/__tests__/fake-api'
 import { eurosToCents, parseTiersText, tiersText } from '@/api/webshop-settings'
 import { provideUnsavedGuard } from '@/composables/useUnsavedChanges'
 
@@ -124,7 +124,6 @@ describe('ZoekmachinesView', () => {
   it('stays closed until the switch is saved', async () => {
     stubFetch({
       'GET /api/webshop/seo': [200, { seo: { indexing: false } }], 'PUT /api/webshop/seo': [200, { seo: { indexing: true } }],
-      'GET /api/webshop/measurement': [200, { measurement: { analytics_id: '', clarity_id: '', analytics_on: false, clarity_on: false } }],
     })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const wrapper = mount(ZoekmachinesView, { attachTo: document.body })
@@ -139,25 +138,5 @@ describe('ZoekmachinesView', () => {
     expect(putBody(fetchSpy)).toEqual({ indexing: true })
     expect(wrapper.text()).toContain('De webshop is vrijgegeven voor zoekmachines.')
     expect((wrapper.get('input[name="indexing"]').element as HTMLInputElement).checked).toBe(true)
-  })
-
-  it('saves the measurement IDs and shows a refused one', async () => {
-    await signIn()
-    stubFetch({
-      'GET /api/webshop/seo': [200, { seo: { indexing: false } }],
-      'GET /api/webshop/measurement': [200, { measurement: { analytics_id: '', clarity_id: '', analytics_on: false, clarity_on: true } }],
-      'PUT /api/webshop/measurement': [200, { measurement: { analytics_id: 'G-ABC123DEF4', clarity_id: '', analytics_on: false, clarity_on: true } }],
-    })
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const wrapper = mount(ZoekmachinesView, { attachTo: document.body })
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Google Analytics staat uit, Clarity staat aan')
-    await wrapper.get('input[name="analytics_id"]').setValue(' G-ABC123DEF4 ')
-    await wrapper.findAll('form')[1]?.trigger('submit')
-    await flushPromises()
-
-    expect(putBody(fetchSpy)).toEqual({ analytics_id: 'G-ABC123DEF4', clarity_id: '' })
-    expect(wrapper.text()).toContain('De meet-ID’s zijn opgeslagen.')
   })
 })

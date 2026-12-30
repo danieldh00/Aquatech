@@ -75,7 +75,7 @@ final class CartPageModel
         $fromPlan = array_key_exists('plan', $query) ? ['added' => self::count($query['plan']), 'notOrderable' => self::codes($query['niet'] ?? null), 'otherUnit' => self::codes($query['eenheid'] ?? null)] : null;
         $total = $cart['totals']['incl_cents'] / 100;
         $events = '';
-        if ($shop['analytics'] !== '') {
+        if (ShopPageState::sendsEvents($shop)) {
             $items = $empty ? [] : array_map(static fn (array $line): array => ShopCards::analyticsItem(['code' => $line['code'], 'name' => $line['name']], $business ? $line['unitExcl'] : $line['unitIncl'], ['quantity' => $line['qty']]), $lines);
             $list = [];
             if ($fromPlan !== null && ($fromPlan['added'] ?? 0) > 0) {
