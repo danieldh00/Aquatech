@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Toegankelijkheid
- * Description: Maakt de shop bruikbaar voor wie inzoomt, een schermlezer gebruikt of met het toetsenbord werkt. Aan het uiterlijk verandert niets.
+ * Description: Maakt de shop bruikbaar voor wie inzoomt, een schermlezer gebruikt of met het toetsenbord werkt, en kleine teksten net donker genoeg om te lezen.
  *
  * Works on the finished page, so theme and plugins stay as they are. Mounted as a must-use plugin by ops/wpshop/compose.yaml.
  */
@@ -14,15 +14,36 @@ final class Wpshop_Accessible {
 	/** An iPhone zooms in by itself at a tap on a field with smaller letters. The theme prevented that by forbidding all zooming. */
 	const FIELDS = '<style id="wpshop-invulvelden">@supports (-webkit-touch-callout:none){input:not([type="submit"]):not([type="button"]),select,textarea{font-size:16px!important}}</style>';
 
+	/**
+	 * Small text needs a contrast of 4.5 with what is behind it. The greens and greys here are the nearest to those of the theme that
+	 * reach it: on white, and the lighter green on the dark blue. The logo, large headings and all other green keep their colour.
+	 * The last line makes the eye in a password field large enough for a finger.
+	 */
+	const COLOURS = <<<'CSS'
+#page [class*="stock_color"],#page .availability-text{color:#00884b!important}
+:is(.current-menu-item,.current-menu-parent)>a>.menu-label,:is(#left-sidebar,#right-sidebar) h3.widget-title{color:#00884b}
+label,p>label,.wpcf7 p,.woocommerce table.shop_table th,#page .wc-block-grid__product-title,.woocommerce div.product .woocommerce-tabs ul.tabs li.active a,.woocommerce div.product .woocommerce-tabs ul.tabs li:hover a{color:#00884b}
+.filter-widget-area-button>a,.attribute-search-heading,.search-table .search-button:not(:hover){background-color:#00884b}
+.search-table .search-button input{color:#fff}
+#page .sku-wrapper .sku,#page .woocommerce-form-row>label,#page .woocommerce-form__label>span,#page .woocommerce-widget-layered-nav-list__item .count{color:#767676}
+#page .product-label .out-of-stock{background:#767676}
+#page .elementor-image-box-title{color:#00ba66}
+#page .show-password-input{min-width:24px;min-height:24px}
+CSS;
+
 	/** Parts of a page that hold code or text for later; what looks like a tag in there is none. */
 	const CODE = '<(?:script|style|template|textarea|noscript)\b.*?</(?:script|style|template|textarea|noscript)>(*SKIP)(*FAIL)|<!--.*?-->(*SKIP)(*FAIL)|';
 
 	public function page( $html ) {
-		foreach ( array( 'zoom', 'main', 'double_links', 'quantity', 'headings' ) as $step ) {
+		foreach ( array( 'zoom', 'main', 'double_links', 'quantity', 'headings', 'script_links', 'dutch' ) as $step ) {
 			$result = $this->$step( $html );
 			$html   = null === $result ? $html : $result;
 		}
 		return $html;
+	}
+
+	public function colours() {
+		echo '<style id="wpshop-leesbaar">' . self::COLOURS . "</style>\n"; // phpcs:ignore
 	}
 
 	/** Two fingers make the page larger again. */
@@ -73,6 +94,27 @@ final class Wpshop_Accessible {
 			$html
 		);
 	}
+
+	/**
+	 * Google cannot follow a link to "javascript:". These two get a place in the page; the script of the theme still does the work at a
+	 * click: it scrolls up, or opens and closes a filter.
+	 */
+	private function script_links( $html ) {
+		return preg_replace(
+			array( '~(<a class="scroll-button" href=")javascript:void\(0\)(?=")~', '~(<a class="block-control" href=")javascript:void\(0\)"~' ),
+			array( '$1#page', '$1#main" role="button" aria-label="Filter openen of sluiten"' ),
+			$html
+		);
+	}
+
+	/** Texts that the theme has only in English. */
+	private function dutch( $html ) {
+		return preg_replace(
+			array( '~(<a class="scroll-button"[^>]*) title="Back to Top">Back to Top<~', '~(<span class="out-of-stock"><span>)Sold out<~' ),
+			array( '$1 title="Naar boven">Naar boven<', '$1Uitverkocht<' ),
+			$html
+		);
+	}
 }
 
 add_action(
@@ -83,3 +125,5 @@ add_action(
 		}
 	}
 );
+
+add_action( 'wp_head', array( new Wpshop_Accessible(), 'colours' ), 1000 ); // After the stylesheets of the theme.

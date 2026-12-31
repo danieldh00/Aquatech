@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests ops/wpshop/wordpress/toegankelijk.php with stand-ins for WordPress: zooming, the main part, links, quantity and headings.
+# Tests ops/wpshop/wordpress/toegankelijk.php with stand-ins for WordPress: zooming, the main part, links, quantity, headings and colours.
 # Run: bash ops/servertaken/tests/0024-toegankelijk.test.sh
 set -euo pipefail
 SHOP="$(cd "$(dirname "$0")/../../wpshop" && pwd)"
@@ -80,6 +80,30 @@ foreach ( array(
 $code = '<h1>a</h1><script>var t="<h4>x</h4>";</script><!-- <h5>x</h5> --><template><h6>x</h6></template><header>x</header><h2>b</h2>';
 same( 'code and comments', $code, visit( $code ) );
 echo "ok - headings have levels without gaps\n";
+
+// Links that Google can follow, and texts in Dutch.
+$top = '<a class="scroll-button" href="%s" title="%s">%s</a>';
+same( 'the link to the top', sprintf( $top, '#page', 'Naar boven', 'Naar boven' ), visit( sprintf( $top, 'javascript:void(0)', 'Back to Top', 'Back to Top' ) ) );
+same( 'the filter toggle', '<a class="block-control" href="#main" role="button" aria-label="Filter openen of sluiten"></a>', visit( '<a class="block-control" href="javascript:void(0)"></a>' ) );
+$script = '<a class="popup" href="javascript:void(0)">Sold out</a>';
+same( 'another link with a script', $script, visit( $script ) );
+same( 'sold out', '<span class="out-of-stock"><span>Uitverkocht</span></span>', visit( '<span class="out-of-stock"><span>Sold out</span></span>' ) );
+echo "ok - no links to a script, and Dutch texts\n";
+
+// Colours: contrast of at least 4.5 with white, or with the dark blue behind the titles of the picture boxes.
+$light = function ( $hex ) {
+	list( $r, $g, $b ) = array_map( function ( $part ) { $c = hexdec( $part ) / 255; return $c <= 0.04045 ? $c / 12.92 : ( ( $c + 0.055 ) / 1.055 ) ** 2.4; }, str_split( $hex, 2 ) );
+	return 0.2126 * $r + 0.7152 * $g + 0.0722 * $b;
+};
+ob_start();
+foreach ( $hooks['wp_head'] as $call ) { $call(); }
+$style = ob_get_clean();
+same( 'the number of colours', 7, preg_match_all( '~([^{}\n]+)\{(?:background(?:-color)?|color):#(\w{6})\b~', $style, $rules, PREG_SET_ORDER ) );
+foreach ( $rules as list( , $where, $colour ) ) {
+	$both = array( $light( $colour ), $light( false !== strpos( $where, 'image-box' ) ? '1c366e' : 'ffffff' ) );
+	same( "contrast of #$colour for $where", true, ( max( $both ) + 0.05 ) / ( min( $both ) + 0.05 ) >= 4.5 );
+}
+echo "ok - small text has enough contrast\n";
 
 $feed = true;
 same( 'a feed', $name . '<h5>x</h5>', visit( $name . '<h5>x</h5>' ) );
