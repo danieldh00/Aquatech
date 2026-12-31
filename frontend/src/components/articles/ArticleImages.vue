@@ -252,7 +252,7 @@ async function drop(target: number): Promise<void> {
   aspect-ratio: 1;
   border: 1px solid var(--color-border);
   border-radius: 4px;
-  background: var(--at-white);
+  background: var(--color-surface);
   overflow: hidden;
 }
 
