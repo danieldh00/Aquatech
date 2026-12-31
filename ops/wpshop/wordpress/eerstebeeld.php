@@ -17,9 +17,10 @@ final class Wpshop_First_View {
 	const EXTRA = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF';
 	/**
 	 * Stylesheets of what is below the first screen or only appears after a click: photo viewer, payment buttons, compare table,
-	 * forms, brands, footer. They keep their place in the page, so the same rule wins in the end.
+	 * forms, brands, footer, blocks of the editor, WhatsApp button. And icons, whose font comes later anyway. They keep their place
+	 * in the page, so the same rule wins in the end. Not the stylesheet of the photo carousel (swiper): the home page jumps without it.
 	 */
-	const LATER = array( 'photoswipe', 'photoswipe-default-skin', 'dpdconnect_checkout_css', 'contact-form-7', 'hint', 'perfect-scrollbar', 'perfect-scrollbar-wpc', 'brands-styles', 'wc_stripe_express_checkout_style', 'wc-stripe-blocks-checkout-style', 'wc-stripe-upe-classic', 'stripelink_styles', 'widget-form', 'wc-blocks-style' );
+	const LATER = array( 'wp-block-library', 'font-awesome-5', 'font-linearicons-icon', 'woosc-icons', 'woosc-frontend', 'widgetopts-styles', 'ht_ctc_main_css', 'photoswipe', 'photoswipe-default-skin', 'dpdconnect_checkout_css', 'contact-form-7', 'hint', 'perfect-scrollbar', 'perfect-scrollbar-wpc', 'brands-styles', 'wc_stripe_express_checkout_style', 'wc-stripe-blocks-checkout-style', 'wc-stripe-upe-classic', 'stripelink_styles', 'widget-form', 'wc-blocks-style' );
 
 	/**
 	 * The photos of a product. WooCommerce hides them until all scripts are done and then stacks them for a moment, so the page jumps.
