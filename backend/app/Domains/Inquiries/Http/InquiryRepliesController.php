@@ -31,6 +31,8 @@ final class InquiryRepliesController
     public function retry(Request $request, Inquiry $inquiry, string $message): JsonResponse
     {
         $stuck = $inquiry->messages()->whereKey($message)->firstOrFail();
+        $blocked = InquiryConversation::blocked($inquiry);
+        abort_if($blocked !== null, 409, (string) $blocked);
         abort_unless(InquiryConversation::canRetry($stuck), 409, 'Dit antwoord is al verstuurd of wordt nu verstuurd.');
         $this->conversation->retry($stuck);
 

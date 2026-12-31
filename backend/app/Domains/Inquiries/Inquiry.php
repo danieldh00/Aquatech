@@ -71,6 +71,9 @@ final class Inquiry extends Model
     /** @var array<string, string> Also the kinds of the forms of other sites. */
     public const array KINDS = self::SUBJECTS + ['aanvraag' => 'Aanvraag of vraag', 'zakelijk' => 'Zakelijk account', self::MAIL => 'E-mail'];
 
+    /** The name of an aanvraag by mail without a sender's name; never the address, which not every role may see. */
+    public const string UNKNOWN_SENDER = 'Onbekende afzender';
+
     public const string NEW = 'nieuw';
 
     public const string CLOSED = 'afgehandeld';

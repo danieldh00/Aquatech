@@ -6,6 +6,7 @@ use App\Domains\Inquiries\Inquiries;
 use App\Domains\Inquiries\Inquiry;
 use App\Domains\Inquiries\InquiryFile;
 use App\Domains\Inquiries\InquiryMessage;
+use App\Domains\Inquiries\InquiryPersonData;
 use App\Domains\Inquiries\Mail\InquiryConversation;
 use App\Domains\Inquiries\Mail\Jobs\SendInquiryReplyJob;
 use App\Domains\Settings\Settings;
@@ -76,6 +77,7 @@ final class InquiryMailTest extends TestCase
             return Http::response(['value' => [
                 ['@odata.type' => '#microsoft.graph.fileAttachment', 'id' => 'f1', 'name' => 'tuin.html', 'size' => 30, 'isInline' => false],
                 ['@odata.type' => '#microsoft.graph.fileAttachment', 'id' => 'f2', 'name' => 'logo.png', 'size' => 900, 'isInline' => true],
+                ['@odata.type' => '#microsoft.graph.itemAttachment', 'id' => 'f4', 'name' => 'Doorgestuurde mail', 'size' => 40, 'isInline' => false],
                 ['@odata.type' => '#microsoft.graph.fileAttachment', 'id' => 'f3', 'name' => 'film.mp4', 'size' => 99_000_000, 'isInline' => false],
             ]]);
         }
@@ -152,6 +154,49 @@ final class InquiryMailTest extends TestCase
         $this->assertSame([], $this->inbox[Inquiry::SITES[Inquiry::SERVICE]['mailbox']]);
     }
 
+    public function test_a_long_name_or_none_never_keeps_a_mail_out_of_the_hub(): void
+    {
+        $sender = static fn (string $name): array => ['from' => ['emailAddress' => ['name' => $name, 'address' => 'jan@example.nl']]];
+        $this->mail('m1', 'Lang', extra: $sender(str_repeat('é', 400)));
+        $this->mail('m2', 'Leeg', extra: $sender(''));
+        $this->mail('m3', 'Adres', extra: $sender("'Jan@Example.nl'"));
+        $this->read();
+
+        $names = Inquiry::query()->orderBy('sequence')->pluck('name')->all();
+        // The address is not the name: a role that may not see contact details would read it there.
+        $this->assertSame([str_repeat('é', 120), 'Onbekende afzender', 'Onbekende afzender'], $names);
+        $this->assertSame(['', ''], InquiryMessage::query()->whereIn('subject', ['Leeg', 'Adres'])->pluck('name')->all());
+        $this->assertSame([], $this->inbox[Inquiry::SITES[Inquiry::SERVICE]['mailbox']]);
+    }
+
+    public function test_a_reply_fits_also_with_a_very_long_subject(): void
+    {
+        $inquiry = $this->inquiry();
+        $this->mail('m1', 'Antw: [AS-1001] '.str_repeat('a', 300));
+        $this->mail('m2', 'Antw: '.str_repeat('b', 242).'AS-1001', 'jan@example.nl', ['receivedDateTime' => '2026-12-31T10:00:00Z', 'conversationId' => 'gesprek-m1']);
+        $this->read();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->reply($inquiry)->assertCreated();
+        $subject = $inquiry->messages()->where('direction', InquiryMessage::OUT)->sole()->subject;
+        $this->assertLessThanOrEqual(255, mb_strlen($subject));
+        $this->assertStringEndsWith(' [AS-1001]', $subject);
+    }
+
+    public function test_the_mails_of_somebody_in_the_aanvraag_of_another_are_found_and_deleted(): void
+    {
+        $inquiry = $this->inquiry();
+        $this->mail('m1', 'Vraag [AS-1001]');
+        $this->mail('m2', 'RE: Vraag', 'buur@example.nl', ['conversationId' => 'gesprek-m1']);
+        $this->read();
+        $source = app(InquiryPersonData::class);
+
+        $mails = $source->sheets('Buur@example.nl')[1]->rows;
+        $this->assertCount(1, $mails);
+        $this->assertContains('buur@example.nl', $mails[0]);
+        $this->assertSame(['inquiry_messages' => 1, 'inquiries' => 0], $source->anonymize('buur@example.nl'));
+        $this->assertSame(['jan@example.nl'], $inquiry->messages()->pluck('email')->all());
+    }
+
     public function test_an_answer_lands_with_its_aanvraag_and_opens_it_again(): void
     {
         $inquiry = $this->inquiry();
@@ -202,7 +247,7 @@ final class InquiryMailTest extends TestCase
         $file = InquiryFile::query()->sole();
         $this->assertSame('tuin.html', $file->name);
         $this->assertStringNotContainsString('script', $file->content);
-        $this->assertStringContainsString('film.mp4', $inquiry->messages()->sole()->body);
+        $this->assertStringContainsString('[Niet in de Hub, staat nog in het postvak in de map Geïmporteerd: Doorgestuurde mail, film.mp4]', $inquiry->messages()->sole()->body);
 
         $url = "/api/inquiries/{$inquiry->id}/files/{$file->id}";
         $this->getJson($url)->assertUnauthorized();
@@ -297,7 +342,19 @@ final class InquiryMailTest extends TestCase
         $this->mail('m1', 'Offerte');
         $this->read();
         $this->actingAs(User::factory()->admin()->create());
-        $this->reply($this->inquiry())->assertUnprocessable();
+        $inquiry = $this->inquiry();
+        $this->reply($inquiry)->assertUnprocessable();
+        // A copy of production that brought a reply along that did not go out there.
+        $message = new InquiryMessage;
+        $message->forceFill(['inquiry_id' => $inquiry->id, 'direction' => InquiryMessage::OUT, 'status' => InquiryMessage::FAILED, 'name' => 'Hub', 'email' => 'hub@example.nl', 'subject' => 'Antwoord', 'body' => 'Tekst', 'sent_at' => now()])->save();
+        $this->getJson("/api/inquiries/{$inquiry->id}")->assertOk()->assertJsonPath('inquiry.messages.0.can_retry', false);
+        $this->postJson("/api/inquiries/{$inquiry->id}/replies/{$message->id}/retry")->assertConflict();
+        try {
+            app(InquiryConversation::class)->send($message);
+            $this->fail('A job that came along must not send either.');
+        } catch (\RuntimeException $error) {
+            $this->assertStringContainsString('testomgeving', $error->getMessage());
+        }
         $this->postJson('/api/admin/inquiry-mail/setup')->assertConflict();
         Http::assertNothingSent();
     }

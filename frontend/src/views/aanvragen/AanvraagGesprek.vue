@@ -39,8 +39,8 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let closed = false
 
 function prefill(): void {
-  // A mail without a name has the address there.
-  const name = props.inquiry.name.includes('@') ? 'klant' : props.inquiry.name
+  // The server gives this name to a mail without one.
+  const name = props.inquiry.name === 'Onbekende afzender' ? 'klant' : props.inquiry.name
   reply.value = `Beste ${name},\n\n\n\nMet vriendelijke groet,\n${session.user?.name ?? ''}`
   replyBlock.markClean()
 }

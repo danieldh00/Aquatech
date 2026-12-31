@@ -87,7 +87,8 @@ final class InquiryMailbox
     }
 
     /**
-     * The files of a mail, one at a time. One that is too large comes without its bytes; it stays in the mailbox.
+     * The files of a mail, one at a time. One that is too large, an attached mail and a link to a file in
+     * the cloud come without bytes; those stay in the mailbox.
      *
      * @return Generator<int, array{name: string, bytes: ?string}>
      */
@@ -97,7 +98,7 @@ final class InquiryMailbox
         $count = 0;
         $total = 0;
         foreach (is_array($rows) ? $rows : [] as $row) {
-            if (! is_array($row) || ($row['@odata.type'] ?? '') !== '#microsoft.graph.fileAttachment' || ! is_string($row['id'] ?? null)) {
+            if (! is_array($row) || ! is_string($row['id'] ?? null)) {
                 continue;
             }
             $size = is_int($row['size'] ?? null) ? $row['size'] : 0;
@@ -105,7 +106,7 @@ final class InquiryMailbox
                 continue;
             }
             $name = self::fileName($row['name'] ?? null);
-            if (++$count > self::MAX_FILES || $size > self::FILE_BYTES || $total + $size > self::MAX_BYTES) {
+            if (++$count > self::MAX_FILES || ($row['@odata.type'] ?? '') !== '#microsoft.graph.fileAttachment' || $size > self::FILE_BYTES || $total + $size > self::MAX_BYTES) {
                 yield ['name' => $name, 'bytes' => null];
 
                 continue;
@@ -189,6 +190,8 @@ final class InquiryMailbox
         $from = data_get($row, 'from.emailAddress');
         $from = is_array($from) ? $from : [];
         $email = is_string($from['address'] ?? null) ? mb_strtolower(trim($from['address'])) : '';
+        // Some mail programs send the address as the name.
+        $name = self::line($from['name'] ?? null, 320);
         $text = data_get($row, 'uniqueBody.content');
         $at = $row['receivedDateTime'] ?? null;
 
@@ -197,7 +200,7 @@ final class InquiryMailbox
             'key' => self::key($row['internetMessageId'] ?? null) ?? hash('sha256', $id),
             'conversation' => self::short($row['conversationId'] ?? null) ?? '',
             'subject' => self::line($row['subject'] ?? null, 255),
-            'name' => self::line($from['name'] ?? null, 150),
+            'name' => mb_strtolower(trim($name, ' \'"<>')) === $email ? '' : mb_substr($name, 0, 120),
             'email' => mb_substr($email, 0, 254),
             'text' => is_string($text) ? trim(str_replace(["\r\n", "\0"], ["\n", ''], mb_scrub($text))) : '',
             'at' => is_string($at) ? CarbonImmutable::parse($at) : CarbonImmutable::now(),
@@ -250,6 +253,11 @@ final class InquiryMailbox
     /** Ids stay the same when a mail moves to another folder. */
     private function request(): PendingRequest
     {
+        // Every call passes here, so a copy of production on a test server cannot mail anybody either.
+        if (! self::allowed()) {
+            throw new RuntimeException('Dit is een testomgeving: die gebruikt de postvakken niet.');
+        }
+
         return Http::withToken($this->tokens->token(self::credentials()))->withHeaders(['Prefer' => 'IdType="ImmutableId"'])->acceptJson()->timeout(30)->withoutRedirecting();
     }
 

@@ -102,13 +102,13 @@ final class InquiryConversation
         }
         $text = mb_substr($mail['text'], 0, self::MAX_TEXT);
         if ($left !== []) {
-            $text .= "\n\n[Te groot voor de Hub, staat nog in het postvak in de map ".InquiryMailbox::DONE_FOLDER.': '.implode(', ', $left).']';
+            $text .= "\n\n[Niet in de Hub, staat nog in het postvak in de map ".InquiryMailbox::DONE_FOLDER.': '.implode(', ', $left).']';
         }
 
         $inquiry = DB::transaction(function () use ($site, $mail, $files, $text): Inquiry {
             $known = $this->belongsTo($site, $mail);
             $inquiry = $known ?? $this->inquiries->receive($site, [
-                'kind' => Inquiry::MAIL, 'name' => $mail['name'] === '' ? $mail['email'] : $mail['name'], 'email' => $mail['email'], 'phone' => null, 'reference' => null,
+                'kind' => Inquiry::MAIL, 'name' => $mail['name'] === '' ? Inquiry::UNKNOWN_SENDER : $mail['name'], 'email' => $mail['email'], 'phone' => null, 'reference' => null,
                 'message' => mb_substr(trim($mail['subject']."\n".$text), 0, self::MAX_TEXT),
             ], sentAt: $mail['at']);
             $message = new InquiryMessage;
@@ -204,7 +204,7 @@ final class InquiryConversation
     /** Whether a reply is stuck: it failed, or its job got lost (after a restore of a backup, for example). */
     public static function canRetry(InquiryMessage $message): bool
     {
-        return $message->status === InquiryMessage::FAILED || ($message->status === InquiryMessage::WAITING && $message->updated_at?->lessThan(CarbonImmutable::now()->subMinutes(30)) === true);
+        return InquiryMailbox::allowed() && ($message->status === InquiryMessage::FAILED || ($message->status === InquiryMessage::WAITING && $message->updated_at?->lessThan(CarbonImmutable::now()->subMinutes(30)) === true));
     }
 
     /** Queues a reply that is stuck again. */
@@ -241,7 +241,8 @@ final class InquiryConversation
         if ($last === null || $last === '') {
             return 'Je aanvraag bij '.Inquiry::SITES[$inquiry->site]['label']." [{$number}]";
         }
-        $subject = preg_match('/^re:/i', $last) === 1 ? $last : 'Re: '.$last;
+        // Cut first: a number that falls off at the end is added again.
+        $subject = mb_substr(preg_match('/^re:/i', $last) === 1 ? $last : 'Re: '.$last, 0, 255);
 
         return stripos($subject, $number) === false ? mb_substr($subject, 0, 235)." [{$number}]" : $subject;
     }

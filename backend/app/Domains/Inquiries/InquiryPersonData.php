@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 /**
  * Aanvragen under the AVG (ADR 0191): in the access export, and deleted when the person is erased (free text can hold
  * anything; the photo and the mails go with it). Of a customer: the linked ones and those sent from the customer's address. Of a guest (GuestInquiryData): by
- * e-mail address. Whoever wrote it counts, also when staff linked the aanvraag to another customer. An aanvraag that still runs blocks erasing.
+ * e-mail address. Whoever wrote it counts, also when staff linked the aanvraag to another customer; a mail
+ * that the person wrote in the aanvraag of somebody else is found and deleted on its own. An aanvraag that still runs blocks erasing.
  */
 final class InquiryPersonData implements PersonDataSource
 {
@@ -34,11 +35,11 @@ final class InquiryPersonData implements PersonDataSource
                 $inquiry->address, $inquiry->reference, $inquiry->message, $inquiry->photo_exists ? 'Ja' : 'Nee', $inquiry->note,
             ];
             foreach ($inquiry->messages as $message) {
-                $mails[] = [
-                    $message->sent_at->setTimezone('Europe/Amsterdam')->toDateTimeString(), $inquiry->number(), $message->direction === InquiryMessage::IN ? 'Ontvangen' : 'Verstuurd', $message->name, $message->email,
-                    $message->subject, $message->body, $message->files->pluck('name')->implode(', '),
-                ];
+                $mails[] = self::mailRow($message, $inquiry);
             }
+        }
+        foreach ($this->mailsElsewhere($person)->with(['inquiry', 'files:id,tenant_id,inquiry_message_id,name'])->orderBy('sent_at')->limit(self::EXPORT_LIMIT)->get() as $message) {
+            $mails[] = self::mailRow($message, $message->inquiry);
         }
 
         return [new PersonSheet('Aanvragen', ['Datum', 'Nummer', 'Site', 'Soort', 'Status', 'Naam', 'E-mailadres', 'Telefoon', 'Adres', 'Bestelnummer', 'Bericht', 'Foto', 'Interne notitie'], $rows),
@@ -62,7 +63,7 @@ final class InquiryPersonData implements PersonDataSource
 
     public function anonymize(Customer|string $person): array
     {
-        return ['inquiries' => PersonScrub::count($this->query($person)->delete())];
+        return ['inquiry_messages' => PersonScrub::count($this->mailsElsewhere($person)->delete()), 'inquiries' => PersonScrub::count($this->query($person)->delete())];
     }
 
     /**
@@ -70,14 +71,41 @@ final class InquiryPersonData implements PersonDataSource
      */
     private function query(Customer|string $person): Builder
     {
-        $emails = $person instanceof Customer ? PersonScrub::emailsOf($person) : [$person];
-        $query = Inquiry::query()->where(static function (Builder $match) use ($emails, $person): void {
-            $match->where(static fn (Builder $sent) => $sent->whereRaw('lower(email) = any(?)', ['{'.implode(',', array_map(static fn (string $email): string => '"'.addcslashes($email, '"\\').'"', $emails)).'}']));
+        $query = Inquiry::query()->where(static function (Builder $match) use ($person): void {
+            $match->where(static fn (Builder $sent) => $sent->whereRaw('lower(email) = any(?)', [self::addresses($person)]));
             if ($person instanceof Customer) {
                 $match->orWhere('customer_id', $person->id);
             }
         });
 
         return $query;
+    }
+
+    /**
+     * Mails the person wrote in an aanvraag that is not theirs.
+     *
+     * @return Builder<InquiryMessage>
+     */
+    private function mailsElsewhere(Customer|string $person): Builder
+    {
+        return InquiryMessage::query()->where('direction', InquiryMessage::IN)->whereRaw('lower(email) = any(?)', [self::addresses($person)])
+            ->whereNotIn('inquiry_id', $this->query($person)->select('id'));
+    }
+
+    /** The addresses of the person as an array of PostgreSQL. */
+    private static function addresses(Customer|string $person): string
+    {
+        $emails = $person instanceof Customer ? PersonScrub::emailsOf($person) : [$person];
+
+        return '{'.implode(',', array_map(static fn (string $email): string => '"'.addcslashes(mb_strtolower($email), '"\\').'"', $emails)).'}';
+    }
+
+    /** @return list<string> */
+    private static function mailRow(InquiryMessage $message, Inquiry $inquiry): array
+    {
+        return [
+            $message->sent_at->setTimezone('Europe/Amsterdam')->toDateTimeString(), $inquiry->number(), $message->direction === InquiryMessage::IN ? 'Ontvangen' : 'Verstuurd', $message->name, $message->email,
+            $message->subject, $message->body, $message->files->pluck('name')->implode(', '),
+        ];
     }
 }
