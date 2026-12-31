@@ -165,7 +165,8 @@ final class SpecProposals
         if (isset($parsed['error']) || ($parsed['values'] ?? []) === []) {
             return null;
         }
-        if ($attribute['type'] === SpecAttribute::TEXT && ! self::contains($base['text'], $value) && ! self::contains($base['quote'], $value)) {
+        if ($attribute['type'] === SpecAttribute::TEXT
+            && (! SpecValidator::numbersIn($value, $base['quote']) || (! self::contains($base['text'], $value) && ! self::contains($base['quote'], $value)))) {
             $base['doubt'] = $base['doubt'] ?: 'Controleer de waarde: in de bron staat "'.$base['text'].'".';
         }
 
@@ -201,13 +202,16 @@ final class SpecProposals
     }
 
     /**
-     * Whether one of the numbers in the text is surely this amount. "1.500" can be fifteen hundred or one and a half: in Dutch
-     * it is the first, so the second is not sure.
+     * Whether one of the numbers in the text is surely this amount. "1.500" is fifteen hundred in Dutch, so one and a half is
+     * not sure. "1,250" is one and a quarter in Dutch and twelve hundred fifty in English data sheets: neither is sure.
      */
     private static function reads(string $text, float $amount): bool
     {
         preg_match_all('/\d{1,3}(?:([., ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)?/u', $text, $numbers);
         foreach ($numbers[0] as $number) {
+            if (preg_match('/^[1-9]\d{0,2},\d{3}$/', $number) === 1) {
+                continue;
+            }
             $grouped = preg_match('/^([1-9]\d{0,2}(?:([., ])\d{3})(?:\2\d{3})*)(?:[.,](\d+))?$/', $number, $match) === 1;
             $read = $grouped ? preg_replace('/\D/', '', $match[1]).'.'.($match[3] ?? '0') : str_replace(',', '.', $number);
             if (abs((float) $read - $amount) < 0.0000001) {

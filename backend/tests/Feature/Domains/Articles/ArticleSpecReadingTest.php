@@ -236,6 +236,7 @@ final class ArticleSpecReadingTest extends TestCase
             // text, unit, amount of the AI, sure
             ['50 m', 'm', '5', false], ['50 m', 'm', '50', true], ['1.500 m', 'm', '1.5', false], ['1.500 m', 'm', '1500', true], ['1 500 m', 'm', '1500', true],
             ['1,5 m', 'm', '15', false], ['1.50 m', 'm', '1.5', true], ['0.125 m', 'm', '0.125', true], ['1.500,25 m', 'm', '1500.25', true], ['2 x 15 m', 'm', '15', true],
+            ['1,250 m', 'm', '1250', false], ['1,250 m', 'm', '1.25', false], ['0,125 m', 'm', '0.125', true], ['1,500,000 m', 'm', '1500000', true],
         ] as [$text, $unit, $amount, $sure]) {
             $this->answer = [self::value('k3', $text, $amount, ['amount' => $amount, 'unit' => $unit])];
             $this->assertSame($sure ? '' : 'Controleer het getal: in de bron staat "'.$text.'".', $this->read($article, [$article])['P.1.k3']['doubt'], $text.' > '.$amount);
@@ -252,6 +253,8 @@ final class ArticleSpecReadingTest extends TestCase
 
         $this->answer = [self::value('k5', 'RVS', 'Messing')];
         $this->assertSame('Controleer de waarde: in de bron staat "RVS".', $this->read($article, [$article])['P.1.k5']['doubt']);
+        $this->answer = [self::value('k5', 'DN 150', 'DN 15')];
+        $this->assertSame('Controleer de waarde: in de bron staat "DN 150".', $this->read($article, [$article])['P.1.k5']['doubt']);
         $this->answer = [self::value('k5', 'rvs', 'RVS', ['quote' => 'Materiaal: RVS/brons'])];
         $this->assertSame('', $this->read($article, [$article])['P.1.k5']['doubt']);
     }
