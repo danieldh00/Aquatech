@@ -21,6 +21,26 @@ final class Wpshop_First_View {
 	 */
 	const LATER = array( 'photoswipe', 'photoswipe-default-skin', 'dpdconnect_checkout_css', 'contact-form-7', 'hint', 'perfect-scrollbar', 'perfect-scrollbar-wpc', 'brands-styles', 'wc_stripe_express_checkout_style', 'wc-stripe-blocks-checkout-style', 'wc-stripe-upe-classic', 'stripelink_styles', 'widget-form', 'wc-blocks-style' );
 
+	/**
+	 * The photos of a product. WooCommerce hides them until all scripts are done and then stacks them for a moment, so the page jumps.
+	 * This shows the first photo right away and keeps room for the row of small ones. The slider gives every photo its own width when
+	 * it is ready; from then on only the last rule still counts. The photo viewer stays closed until its own stylesheet is there.
+	 */
+	const PHOTOS = <<<'CSS'
+.pswp{display:none}
+#primary .woocommerce-product-gallery{opacity:1!important}
+#primary .woocommerce-product-gallery__image~.woocommerce-product-gallery__image:not([style*="width"]){display:none!important}
+#primary .flex-viewport>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image:not([style*="width"])){width:100%!important}
+#primary .gallery-layout-horizontal .woocommerce-product-gallery>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image~.woocommerce-product-gallery__image){padding-bottom:calc(25% + 5px)!important}
+#primary .flex-control-thumbs img{width:100%;aspect-ratio:auto 1}
+CSS;
+
+	public function photos() {
+		if ( function_exists( 'is_product' ) && is_product() ) {
+			echo '<style id="wpshop-productfoto">' . self::PHOTOS . "</style>\n"; // phpcs:ignore
+		}
+	}
+
 	/** On every page: the cookie banner and the fonts. */
 	public function page( $html ) {
 		return $this->fonts( $this->banner( $html ) );
@@ -89,6 +109,7 @@ final class Wpshop_First_View {
 }
 
 $wpshop_first_view = new Wpshop_First_View();
+add_action( 'wp_head', array( $wpshop_first_view, 'photos' ), 1 ); // Before the stylesheet of the photo viewer, which opens it.
 add_action(
 	'template_redirect',
 	function () use ( $wpshop_first_view ) {
