@@ -226,7 +226,8 @@ final class InquiryConversation
             $draft = $this->mailbox->draft($inquiry->site, is_string($answers) ? $answers : null);
             $message->forceFill(['graph_id' => $draft['id'], 'conversation_id' => $draft['conversation'], 'message_key' => $draft['key']])->save();
         }
-        if (! $this->mailbox->send($inquiry->site, (string) $message->graph_id, $inquiry->email, $inquiry->name, $message->subject, $this->html($message, $inquiry->site))) {
+        $name = $inquiry->name === Inquiry::UNKNOWN_SENDER ? $inquiry->email : $inquiry->name;
+        if (! $this->mailbox->send($inquiry->site, (string) $message->graph_id, $inquiry->email, $name, $message->subject, $this->html($message, $inquiry->site))) {
             $message->forceFill(['graph_id' => null])->save();
 
             throw new RuntimeException('Het klaargezette antwoord was weg uit het postvak.');

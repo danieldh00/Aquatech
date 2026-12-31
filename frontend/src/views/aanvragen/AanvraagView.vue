@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -18,8 +18,10 @@ import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChan
 import { useRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { can, refreshSession } from '@/session'
 
+import AanvraagEerder from './AanvraagEerder.vue'
 import AanvraagGesprek from './AanvraagGesprek.vue'
 import AanvraagKlant from './AanvraagKlant.vue'
+import AanvraagLes from './AanvraagLes.vue'
 
 /**
  * One aanvraag (Melding: TAK-0620): what the visitor wrote, the customer it belongs to, and what staff do with it. Status,
@@ -34,6 +36,7 @@ const note = ref('')
 /** The note as this screen loaded it: the server refuses to write over a colleague's newer text. */
 let loadedNote = ''
 const changing = useSubmit()
+const conversation = useTemplateRef('conversation')
 const savingNote = useSubmit()
 const noteSaved = ref(false)
 
@@ -141,8 +144,14 @@ async function saveNote(): Promise<void> {
     <div class="layout">
       <div class="stack">
         <AanvraagGesprek
+          ref="conversation"
           :inquiry="inquiry"
           :blocked="detail?.reply_blocked ?? null"
+          @changed="replied"
+        />
+        <AanvraagLes
+          v-if="can('klanten.bewerken') && (inquiry.status === 'afgehandeld' || inquiry.lesson)"
+          :inquiry="inquiry"
           @changed="replied"
         />
 
@@ -228,6 +237,13 @@ async function saveNote(): Promise<void> {
             </UiField>
           </UiCard>
         </UiEditArea>
+        <AanvraagEerder
+          :key="inquiry.customer_id ?? ''"
+          :inquiry="inquiry"
+          :can-reply="detail?.reply_blocked === null"
+          @changed="replied"
+          @use="conversation?.insert($event)"
+        />
         <UiCard title="Contact">
           <p><strong>{{ inquiry.name }}</strong></p>
           <p v-if="inquiry.email">

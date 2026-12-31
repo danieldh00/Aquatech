@@ -2,6 +2,7 @@
 
 use App\Domains\Backups\Http\RequireSingleOrganisation;
 use App\Domains\Inquiries\Http\InquiriesController;
+use App\Domains\Inquiries\Http\InquiryLessonsController;
 use App\Domains\Inquiries\Http\InquiryMailSetupController;
 use App\Domains\Inquiries\Http\InquiryRepliesController;
 use App\Domains\Inquiries\Http\ReceiveInquiryController;
@@ -22,11 +23,21 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,aanvragen', 'right:klanten'])
     Route::put('/{inquiry}', [InquiriesController::class, 'update'])->whereUuid('inquiry')->name('inquiries.update');
     Route::get('/{inquiry}/photo', [InquiriesController::class, 'photo'])->whereUuid('inquiry')->name('inquiries.photo');
     Route::get('/{inquiry}/files/{file}', [InquiryRepliesController::class, 'file'])->whereUuid(['inquiry', 'file'])->name('inquiries.file');
+    Route::get('/{inquiry}/earlier', [InquiryLessonsController::class, 'earlier'])->whereUuid('inquiry')->name('inquiries.earlier');
+    Route::put('/{inquiry}/lesson', [InquiryLessonsController::class, 'learn'])->whereUuid('inquiry')->name('inquiries.lesson.learn');
+    Route::put('/{inquiry}/lesson/{lesson}', [InquiryLessonsController::class, 'link'])->whereUuid(['inquiry', 'lesson'])->name('inquiries.lesson.link');
+    Route::delete('/{inquiry}/lesson', [InquiryLessonsController::class, 'unlink'])->whereUuid('inquiry')->name('inquiries.lesson.unlink');
     // Every reply is a mail to a customer: a limit of its own.
     Route::middleware('throttle:20,1,aanvragen-antwoord')->group(function (): void {
         Route::post('/{inquiry}/replies', [InquiryRepliesController::class, 'store'])->whereUuid('inquiry')->name('inquiries.replies.store');
         Route::post('/{inquiry}/replies/{message}/retry', [InquiryRepliesController::class, 'retry'])->whereUuid(['inquiry', 'message'])->name('inquiries.replies.retry');
     });
+});
+
+Route::middleware(['auth:sanctum', 'throttle:120,1,aanvragen', 'right:klanten'])->prefix('inquiry-lessons')->group(function (): void {
+    Route::get('/', [InquiryLessonsController::class, 'index'])->name('inquiry-lessons.index');
+    Route::put('/{lesson}', [InquiryLessonsController::class, 'update'])->whereUuid('lesson')->name('inquiry-lessons.update');
+    Route::delete('/{lesson}', [InquiryLessonsController::class, 'destroy'])->whereUuid('lesson')->name('inquiry-lessons.destroy');
 });
 
 Route::post('site-inquiries/'.Inquiry::SHOP, ReceiveInquiryController::class)->defaults('site', Inquiry::SHOP)

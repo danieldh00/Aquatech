@@ -2,6 +2,7 @@
 
 namespace App\Domains\Inquiries;
 
+use App\Domains\Inquiries\Lessons\InquiryLesson;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use App\Support\Tenancy\BelongsToTenant;
@@ -40,6 +41,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read User|null $assignee
  * @property-read InquiryPhoto|null $photo
  * @property-read Collection<int, InquiryMessage> $messages
+ * @property string|null $lesson_id
+ * @property-read InquiryLesson|null $lesson
  * @property-read bool|null $photo_exists Only after withExists('photo')
  */
 final class Inquiry extends Model
@@ -112,6 +115,12 @@ final class Inquiry extends Model
     public function photo(): HasOne
     {
         return $this->hasOne(InquiryPhoto::class);
+    }
+
+    /** @return BelongsTo<InquiryLesson, $this> */
+    public function lesson(): BelongsTo
+    {
+        return $this->belongsTo(InquiryLesson::class, 'lesson_id');
     }
 
     /** @return HasMany<InquiryMessage, $this> */

@@ -259,7 +259,7 @@ final class Inquiries
      */
     public static function describe(Inquiry $inquiry): array
     {
-        $inquiry->load(['customer:id,name,company_name', 'assignee:id,name', 'photo:id,tenant_id,inquiry_id,mime']);
+        $inquiry->load(['lesson', 'customer:id,name,company_name', 'assignee:id,name', 'photo:id,tenant_id,inquiry_id,mime']);
 
         return [
             ...self::summary($inquiry),
@@ -272,6 +272,7 @@ final class Inquiries
             'message' => $inquiry->message,
             'note' => $inquiry->note,
             'closed_at' => $inquiry->closed_at?->toIso8601String(),
+            'lesson' => $inquiry->lesson?->describe(),
             'messages' => self::conversation($inquiry),
         ];
     }

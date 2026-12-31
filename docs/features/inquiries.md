@@ -1,7 +1,7 @@
 # Aanvragen
 What visitors ask through the contact form of a site, kept in the Hub and handled by staff: status, handler, linked customer and an internal note. Melding: TAK-0620.
 Where: backend/app/Domains/Inquiries/, frontend/src/views/aanvragen/, frontend/src/api/inquiries.ts
-ADR: 0191, 0193 (form protection: 0121)
+ADR: 0191, 0193, 0194 (form protection: 0121)
 
 - Menu: Aanvragen > Aquatechshop and Aanvragen > Aquatechservice. The badge counts what waits for us: Nieuw and In behandeling (`inquiries_shop` and `inquiries_service` in `GET /api/me`).
 - Source now: the contact form of the webshop (`ContactController`, `ShopContactFormController`). The aanvraag is stored first, the mail follows and may fail. Not sent by mail from here: what another site passes on.
@@ -16,4 +16,6 @@ ADR: 0191, 0193 (form protection: 0121)
 - The first status change of a new aanvraag makes that person the handler, unless somebody is chosen.
 - The note is sent together with the note as it was loaded; when a colleague changed it meanwhile the answer is 409 `note_changed`.
 - A closed aanvraag is deleted after 12 months (daily command). Export and erasing: `InquiryPersonData` for a customer, `GuestInquiryData` for a guest.
+- Eerder gehad (Melding: TAK-0627, ADR 0194, `Lessons/`): `GET /api/inquiries/{id}/earlier` gives at most five aanvragen of the same customer, about the same article code or with the same words, with the reason, and at most three lessons that fit. PostgreSQL compares the words (`inquiries.words`); no AI.
+- Lessons: `inquiry_lessons` (question, one sentence, `uses`), asked for once an aanvraag is closed. `PUT /api/inquiries/{id}/lesson` makes one, `PUT .../lesson/{lesson}` says that a known one fits, `DELETE .../lesson` takes it off. Screen Aanvragen > Geleerd: `GET /api/inquiry-lessons`, `PUT` and `DELETE /api/inquiry-lessons/{id}`. `LessonText` refuses the customer's name, an e-mail address, phone number and postcode, because a lesson stays when the aanvraag is deleted.
 - Not to be confused with Beheer > Aanvragen (`plan-requests`), the submitted drawings of the planner.
