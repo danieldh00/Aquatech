@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Servertaak 0002 — stack bijwerken naar de nieuwste images van zijn kanaal, met migratie en terugval.
 # Doel:      kanaal-tag (master of stable) oplossen naar een digest; bij een nieuwe digest: pull,
-#            migraties (service migrate, in het eigen schema van Laravel), herstart en healthcheck.
-#            Faalt de start, dan terug naar de vorige digests. De oude app wordt niet aangeraakt.
+#            migraties (service migrate, in het eigen schema van Laravel), en dan de nieuwe versie naast de huidige
+#            starten. Werkt die (healthcheck en pagina's), dan gaan bezoekers in één keer over en maakt de oude versie
+#            haar verzoeken af; werkt die niet, dan heeft geen bezoeker haar gezien (ADR 0190, switch-lib.sh).
+#            Draait er nog niets, dan start de stack gewoon.
 # Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod> [--force|--controleren]
 #              --controleren  alleen kijken: lost het kanaal op, zet de uitkomst in update/status/status.json (voor
 #                             Beheer > Systeem > Updates, servertaak 0006) en installeert niets
@@ -14,12 +16,15 @@
 #            de VPS) maakt bij een nieuw app-image eerst een back-up (of neemt de dump van het afgelopen uur) en draait de
 #            migraties op proef op een wegwerpkopie daarvan; mislukt dat, dan stopt de update vóór er iets verandert.
 #            MIGRATION_DRYRUN=off in .env slaat alleen de proefdraai over.
+# Geheugen:  twee versies tegelijk vragen tijdelijk ongeveer 400 MB extra; onder 700 MB vrij wacht de update op de volgende
+#            ronde (UPDATE_MIN_MEMORY_MB; --force slaat dit over).
 # Let op:    migraties gaan alleen vooruit. Een teruggerolde image draait op het nieuwe schema;
 #            migraties zijn daarom altijd achterwaarts compatibel (eerst toevoegen, later verwijderen).
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
+source "$(dirname "$0")/switch-lib.sh"
 FORCE="${2:-}"
 [[ -z "$FORCE" || "$FORCE" == --force || "$FORCE" == --controleren ]] || die "onbekende optie: $FORCE (--force of --controleren)"
 [ "$(id -u)" = 0 ] || die "draai als root"
@@ -143,10 +148,14 @@ fi
 if [ "$FORCE" != --force ] && [ "$new_env" = "$(cat "$STACK_DIR/images.failed.env" 2>/dev/null)" ]; then
   if [ "$interrupted" = true ]; then
     # Cut off while rolling back: finish that, with the images that should run.
-    if [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ] && [ -s "$STACK_DIR/images.prev.env" ]; then
-      cp "$STACK_DIR/images.prev.env" "$STACK_DIR/images.env"
+    if site_runs; then
+      keep_running_version || log "LET OP: de wachtrij en planner starten niet na een afgebroken update"
+    else
+      if [ "$new_env" = "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ] && [ -s "$STACK_DIR/images.prev.env" ]; then
+        cp "$STACK_DIR/images.prev.env" "$STACK_DIR/images.env"
+      fi
+      compose up -d --remove-orphans --wait --wait-timeout 240 || log "LET OP: terugrollen na een afgebroken update mislukt"
     fi
-    compose up -d --remove-orphans --wait --wait-timeout 240 || log "LET OP: terugrollen na een afgebroken update mislukt"
     rm -f "$BUSY_MARK"
   fi
   die "deze images zijn eerder mislukt; overgeslagen (gebruik --force om opnieuw te proberen)"
@@ -156,6 +165,8 @@ if [ "$FORCE" != --force ] && [ "$interrupted" = false ] && [ "$new_env" = "$(ca
   log "geen nieuwe images ($IMAGE_CHANNEL)"
   exit 0
 fi
+
+if [ "$FORCE" != --force ] && site_runs; then require_memory; fi
 
 # Stacks with backups (Melding: TAK-0187, TAK-0329): a fresh backup first, then the new image migrates a throw-away
 # copy of it. A failure stops here, before anything changes: the running version keeps running and the images are
@@ -207,35 +218,19 @@ fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
 log "nieuw: ${new_app##*@} / ${new_web##*@}"
 
-# The background work stops first, while the site stays up: a running job may take two minutes to finish, and `up` would
-# keep the shop closed for that time (Melding: TAK-0539). Everything after this line starts them again with `up`.
-compose stop queue scheduler >/dev/null 2>&1 || log "LET OP: wachtrij en planner stopten niet vooraf"
-
-# How long visitors saw nothing: Docker's own events, from the first stop of the app or the web server until the last of
-# them is healthy again. Written for Beheer > Systeem > Updates; never fatal.
-events="$(mktemp)"
-timeout 1800 docker events --filter "label=com.docker.compose.project=$STACK" --filter event=die --filter event=health_status \
-  --format '{{.Time}} {{index .Actor.Attributes "com.docker.compose.service"}} {{.Action}}' >"$events" 2>/dev/null 9>&- &
-events_pid=$!
-write_downtime() {
-  local seconds tmp dir="$STACK_DIR/update/status"
-  kill "$events_pid" 2>/dev/null || true
-  seconds="$(awk '$2 != "app" && $2 != "web" { next }
-    $3 == "die" && !from { from = $1 }
-    from && /health_status: healthy$/ { to = $1 }
-    END { if (from && to >= from) print to - from }' "$events" 2>/dev/null)"
-  rm -f "$events"
-  [[ "$seconds" =~ ^[0-9]+$ ]] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
-  log "de site was $seconds seconden niet bereikbaar"
-  tmp="$(mktemp "$dir/.stilstand.XXXXXX")"
-  printf '{"seconds":%s,"at":"%s"}\n' "$seconds" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$tmp"
-  chmod 644 "$tmp"; mv -f "$tmp" "$dir/stilstand.json"
+# A running site gets the new version next to the old one (switch-lib.sh). Without one there are no visitors to keep: `up`
+# runs the one-off `migrate` service first, and the other services only start when it succeeded.
+switching=false
+if site_runs; then switching=true; fi
+start_version() {
+  if [ "$switching" = true ]; then switch_version; return; fi
+  remove_leftovers
+  compose up -d --remove-orphans --wait --wait-timeout 240 || return 1
+  record_slot "$(env_get HUB_SLOT "$STACK_DIR/slot.env")"
 }
-
-# `up` runs the one-off `migrate` service first; the other services only start when it succeeded.
-if compose up -d --remove-orphans --wait --wait-timeout 240; then
+if start_version; then
   log "bijgewerkt en gezond"
-  write_downtime || true
+  if [ "$switching" = true ]; then write_downtime || true; fi
   rm -f "$STACK_DIR/images.failed.env" "$BUSY_MARK"
   if [ -d "$STACK_DIR/update/status" ]; then
     write_update_status "$(image_build "$new_app")" "$(image_build "$new_app")" "$IMAGE_CHANNEL" || true
@@ -260,7 +255,6 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   exit 0
 fi
 
-kill "$events_pid" 2>/dev/null || true; rm -f "$events"
 log "start mislukt; terug naar vorige images"
 printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
 # The cause of a failed start, kept in a file before anything is stopped (0003 shows it in the old app, so nobody
@@ -271,6 +265,16 @@ printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
   compose logs --no-color --tail=60 || true
 } >"$STACK_DIR/laatste-fout.log" 2>&1
 cat "$STACK_DIR/laatste-fout.log"
+if [ "$switching" = true ]; then
+  background=true
+  keep_running_version || background=false
+  write_downtime || true
+  # The same images with other settings (--force) are not a failed version, and a busy table passes by itself.
+  if [ "$TRY_AGAIN" = true ] || [ "$new_env" = "$(cat "$STACK_DIR/images.env")" ]; then rm -f "$STACK_DIR/images.failed.env"; fi
+  rm -f "$BUSY_MARK"
+  [ "$background" = true ] || die "update mislukt; de site draait door op de vorige versie, maar de wachtrij en planner starten niet"
+  die "update mislukt; de vorige versie draait door en bezoekers hebben de nieuwe niet gezien"
+fi
 if [ -s "$STACK_DIR/images.prev.env" ]; then
   cp "$STACK_DIR/images.prev.env" "$STACK_DIR/images.env"
   rolled_back=true

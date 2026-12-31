@@ -30,7 +30,8 @@ ENV
 cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 case "$1" in
-  events) [ ! -e "$FAKE_STATE/events" ] || cat "$FAKE_STATE/events"; exec sleep 30 ;;
+  ps) if [ -e "$FAKE_STATE/running" ]; then echo c1; fi; exit 0 ;;
+  logs) cat "$FAKE_STATE/probe" 2>/dev/null; exit 0 ;;
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1
     [[ "${@: -1}" != *aquatech:* ]] || exit 9; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
@@ -315,23 +316,22 @@ if run; then fail "the newer version fails"; fi
 grep -q "$NEW1" "$STACK_DIR/images.env" || fail "rolled back to the version that ran, not to the cut-off one"
 rm "$FAKE_STATE/fail" "$STACK_DIR/images.failed.env"
 pass "after a cut-off update the last good version is kept"
-# The queue stops before the site and the downtime is measured from Docker's events (Melding: TAK-0539).
-cat >"$FAKE_STATE/events" <<'EVENTS'
-100 queue die
-140 app die
-141 web die
-150 app health_status: healthy
-152 ssr die
-163 web health_status: healthy
-190 queue health_status: healthy
-EVENTS
-: >"$FAKE_STATE/compose"; printf '%064d' 8 >"$FAKE_STATE/digest"
-run || fail "update with events"
-[ "$(grep -nE ' stop queue scheduler$' "$FAKE_STATE/compose" | cut -d: -f1)" -lt "$(grep -nE ' up ' "$FAKE_STATE/compose" | head -n1 | cut -d: -f1)" ] || fail "queue and scheduler stop before up"
-grep -qE '^\{"seconds":23,"at":"[0-9TZ:-]+"\}$' "$STACK_DIR/update/status/stilstand.json" || fail "from the first stop of app or web until both are healthy"
-rm "$FAKE_STATE/events" "$STACK_DIR/update/status/stilstand.json"
-run --force || fail "update without events"
-[ ! -e "$STACK_DIR/update/status/stilstand.json" ] || fail "no figure when the site did not stop"
-if pgrep -f "docker events.*project=hub-test" >/dev/null; then fail "the listener is stopped"; fi
-pass "the queue stops first and the downtime of the site is measured"
+# A site that runs gets the new version next to it (ADR 0190; the switch itself is tested with real containers in
+# ops/switch-test.sh). Without enough memory for two versions the update waits, and the images are not marked as failed.
+touch "$FAKE_STATE/running"; printf 'MemAvailable: 300000 kB\n' >"$WORK/meminfo"
+printf '%064d' 8 >"$FAKE_STATE/digest"; n=$(ups); before="$(cat "$STACK_DIR/images.env")"
+if MEMINFO="$WORK/meminfo" run; then fail "too little memory must postpone the update"; fi
+grep -q 'uitgesteld: 292 MB geheugen vrij' "$WORK/out" || fail "too little memory reported"
+[ "$(ups)" = "$n" ] && [ "$(cat "$STACK_DIR/images.env")" = "$before" ] || fail "a postponed update changes nothing"
+[ ! -e "$STACK_DIR/images.failed.env" ] && [ ! -e "$STACK_DIR/.update-bezig" ] || fail "a postponed update is tried again"
+rm "$FAKE_STATE/running"; MEMINFO="$WORK/meminfo" run || fail "without a running site the memory does not matter"
+pass "too little memory for two versions postpones the update"
+# The measured downtime (switch-lib.sh): from the first failed answer to the next good one, and no figure without answers.
+measure() { printf '%s\n' "$1" >"$FAKE_STATE/probe"; rm -f "$STACK_DIR/update/status/stilstand.json"
+  STACK=hub-test STACK_DIR="$STACK_DIR" bash -c 'source "$0/lib.sh"; source "$0/switch-lib.sh"; write_downtime' "$HERE/.." >"$WORK/out" 2>&1; }
+measure $'100 ok\n101 fout\n103 fout\n105 ok\n106 fout\n106 ok'
+grep -qE '^\{"seconds":5,"at":"[0-9TZ:-]+"\}$' "$STACK_DIR/update/status/stilstand.json" || fail "downtime added up"
+measure $'100 ok\n101 ok'; grep -q '"seconds":0,' "$STACK_DIR/update/status/stilstand.json" || fail "no downtime is 0"
+measure ''; [ ! -e "$STACK_DIR/update/status/stilstand.json" ] || fail "no figure without answers"
+pass "the downtime of the site is measured from the answers a visitor gets"
 echo "all 0002 tests passed"

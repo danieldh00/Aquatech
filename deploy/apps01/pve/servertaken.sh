@@ -325,6 +325,7 @@ HOST_TASK_IDS=(
   043-back-ups-en-bewaking-herstellen
   044-updates-zonder-wachttijd
   045-servertaken-livegang
+  046-updates-zonder-onderbreking
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Function name of a task (dashes become underscores).
@@ -699,6 +700,12 @@ hosttask_044_updates_zonder_wachttijd() {
 hosttask_045_servertaken_livegang() {
   hosttask_039_servertaken_audit_herstel || return 1
   OLD_APP_DIR="$APP_DIR" bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-prod/repo/ops/servertaken/0009-back-ups-beheren.sh" hub-prod --timer
+}
+
+# Task 046 (Melding: TAK-0624, ADR 0190): an update starts the new version next to the running one, so visitors do not notice
+# it. Puts hub-prod on the fixed commit and makes that switch once: the same steps as task 036.
+hosttask_046_updates_zonder_onderbreking() {
+  hosttask_036_queue_meer_geheugen
 }
 
 # Shows who made the commit, when, its title and whether GitHub verifies the signature, so the confirmation after it is

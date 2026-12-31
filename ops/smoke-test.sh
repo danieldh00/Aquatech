@@ -6,6 +6,7 @@
 #   - security headers and noindex on SPA answers, cache headers per kind of file
 #   - the edge in front of web (ADR 0155): forwards unchanged, and gives a 503 maintenance page (HTML or JSON) while web is gone
 #   - the database roles and Laravel's own schema
+#   - an update while visitors keep coming (ADR 0190): switch-test.sh, which runs next to this test with a stack of its own
 #   - the way out (ADR 0059): allowlist in egress.conf = aliases of `uitgang` = every host the backend calls,
 #     allowed hosts work through `uitgang`, other names and other SNI names do not
 # Usage: ops/smoke-test.sh <app-image> <web-image>
@@ -19,7 +20,7 @@ export STACK_NAME="hub-smoke-$$" APP_IMAGE WEB_IMAGE SECRETS_DIR="$WORK/secrets"
 export APP_URL=http://localhost APP_DOMAIN=localhost DB_DATABASE=aquatech DB_SCHEMA=hub
 
 mkdir -m 700 "$SECRETS_DIR"
-mkdir -p "$WORK/update/status" "$WORK/update/request" "$WORK/backups" "$WORK/wal-spool"   # compose.db.yaml mounts them; Docker would create them root-owned
+mkdir -p "$WORK/update/status" "$WORK/update/request" "$WORK/backups" "$WORK/wal-spool" "$WORK/edge"   # compose.db.yaml mounts them; Docker would create them root-owned
 printf 'base64:%s' "$(head -c 32 /dev/urandom | base64)" >"$SECRETS_DIR/app_key"
 for s in db_superuser_password db_migrate_password db_app_password graph_client_secret; do
   head -c 24 /dev/urandom | base64 | tr -d '/+=' >"$SECRETS_DIR/$s"
@@ -30,6 +31,7 @@ compose() { docker compose -f "$OPS/compose.yaml" -f "$OPS/compose.db.yaml" "$@"
 cleanup() {
   status=$?
   if [ $status -ne 0 ]; then compose logs --no-color --tail=80 || true; fi
+  if [ -n "${SWITCH_PID:-}" ]; then kill "$SWITCH_PID" 2>/dev/null || true; wait "$SWITCH_PID" 2>/dev/null || true; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
   exit $status
@@ -56,6 +58,10 @@ for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app"
   grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
 done
 ok "allowlist: egress.conf and the aliases of uitgang match, and cover every host the backend calls"
+
+# Next to the checks below, because both take minutes and hardly any CPU.
+( env -u STACK_NAME -u SECRETS_DIR -u APP_URL -u APP_DOMAIN -u DB_DATABASE -u DB_SCHEMA -u APP_IMAGE -u WEB_IMAGE \
+    bash "$OPS/switch-test.sh" "$1" "$2" >"$WORK/switch.log" 2>&1 ) & SWITCH_PID=$!
 
 compose up -d --wait --wait-timeout 180
 ok "stack is up and healthy (migrate done, app, queue, scheduler, ssr, web, hub-edge)"
@@ -255,12 +261,12 @@ ok "old MCP/OAuth addresses reach Laravel, old module addresses redirect, old se
 # Shop pages in Vue (ADR 0154): the SSR renderer answers on `app` only. The old storefront's view model address is gone.
 out="$(get /__shop-vm/product/x/ --header 'X-Shop-View-Model: 1')" || true
 has "$out" 'HTTP/1.[01] 404' || fail "/__shop-vm/ must be Laravel's 404: $out"
-out="$(compose exec -T app php -r 'echo @file_get_contents("http://hub-ssr:13714/health");' 2>&1)" || fail "SSR server not reachable from app: $out"
+out="$(compose exec -T app php -r 'echo @file_get_contents("http://hub-ssr-a:13714/health");' 2>&1)" || fail "SSR server not reachable from app: $out"
 has "$out" 'OK' || fail "SSR server health from app: $out"
-if compose exec -T web wget -qO- -T 3 http://hub-ssr:13714/health >/dev/null 2>&1; then fail "web must not reach the SSR server"; fi
+if compose exec -T web wget -qO- -T 3 http://hub-ssr-a:13714/health >/dev/null 2>&1; then fail "web must not reach the SSR server"; fi
 out="$(compose exec -T ssr node -e 'process.stdout.write((1234.5).toLocaleString("nl-NL", { minimumFractionDigits: 2 }))' 2>&1)" || fail "SSR node failed: $out"
 [ "$out" = "1.234,50" ] || fail "SSR node lacks Dutch ICU data (got '$out', want '1.234,50')"
-ok "no view model address, SSR server reachable from app only (hub-ssr)"
+ok "no view model address, SSR server reachable from app only (hub-ssr-a)"
 # Every shop page and its /test/ preview reaches Laravel (any status: the test database has no articles or orders).
 for path in / /test/ /product/x/ /groep/x/ /categorie/x/ '/zoeken/?q=slang' /winkelwagen/ /winkelwagen/offerte/ /contact/ /groothandel/ \
   /over-ons/ /pagina/verzenden/ /kennisbank/ /advies/ /beregening/ '/inloggen/?volgende=%2Faccount%2F' /registreren/ /account/ /bestellingen/ \
@@ -357,5 +363,9 @@ out="$(php_in app '$c = stream_context_create(["ssl" => ["peer_name" => "example
 out="$(php_in queue '$s = @stream_socket_client("tls://example.com:443", $e, $m, 5); echo $s ? "open" : "closed";')" || true
 [ "$out" = closed ] || fail "queue reaches a host that is not on the allowlist"
 ok "way out: allowed host works end to end, other hosts and other SNI names are refused (app and queue)"
+
+rc=0; wait "$SWITCH_PID" || rc=$?; SWITCH_PID=""
+grep -E '^(ok|SWITCH|   [0-9])' "$WORK/switch.log" || true
+[ "$rc" = 0 ] || { tail -n 120 "$WORK/switch.log"; fail "an update while visitors keep coming (switch-test.sh)"; }
 
 echo "SMOKE OK"
