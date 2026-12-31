@@ -11,6 +11,7 @@ use App\Domains\Team\Http\HideSensitiveFields;
 use App\Domains\Team\Http\RejectCustomerAccount;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
+use App\Domains\Webshop\Storefront\Routes\CloseShopPages;
 use App\Support\Http\OwnThrottle;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -34,10 +35,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         // Shop pages rendered with Inertia SSR (ADR 0154): no session or API middleware.
         then: function (): void {
-            Route::group([], __DIR__.'/../routes/shop.php');
+            Route::middleware(CloseShopPages::class)->group(__DIR__.'/../routes/shop.php');
         },
     )
-    ->withCommands([__DIR__.'/../app/Domains/AiConnector/Console', __DIR__.'/../app/Domains/Articles/Console', __DIR__.'/../app/Domains/Auth/Console', __DIR__.'/../app/Domains/Backups/Console', __DIR__.'/../app/Domains/Invoices/Console', __DIR__.'/../app/Domains/Klanten/Console', __DIR__.'/../app/Domains/Mail/Console', __DIR__.'/../app/Domains/News/Console', __DIR__.'/../app/Domains/Planner/Console', __DIR__.'/../app/Domains/Purchasing/Console', __DIR__.'/../app/Domains/Quotes/Console', __DIR__.'/../app/Domains/ServiceRequests/Console', __DIR__.'/../app/Domains/Settings/Console', __DIR__.'/../app/Domains/Stock/Console', __DIR__.'/../app/Domains/TestData/Console', __DIR__.'/../app/Domains/Webshop/Console', __DIR__.'/../app/Domains/WorkOrders/Console'])
+    ->withCommands([__DIR__.'/../app/Domains/AiConnector/Console', __DIR__.'/../app/Domains/Articles/Console', __DIR__.'/../app/Domains/Auth/Console', __DIR__.'/../app/Domains/Backups/Console', __DIR__.'/../app/Domains/Invoices/Console', __DIR__.'/../app/Domains/Klanten/Console', __DIR__.'/../app/Domains/Mail/Console', __DIR__.'/../app/Domains/News/Console', __DIR__.'/../app/Domains/Planner/Console', __DIR__.'/../app/Domains/Purchasing/Console', __DIR__.'/../app/Domains/Quotes/Console', __DIR__.'/../app/Domains/ServiceRequests/Console', __DIR__.'/../app/Domains/Settings/Console', __DIR__.'/../app/Domains/StartData/Console', __DIR__.'/../app/Domains/Stock/Console', __DIR__.'/../app/Domains/TestData/Console', __DIR__.'/../app/Domains/Webshop/Console', __DIR__.'/../app/Domains/WorkOrders/Console'])
     // Listeners live in their domain (app/Domains/<Onderwerp>/Listeners) and are found by event discovery.
     ->withEvents(discover: [__DIR__.'/../app/Domains/*/Listeners'])
     ->withMiddleware(function (Middleware $middleware): void {

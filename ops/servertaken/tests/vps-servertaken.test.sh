@@ -16,7 +16,7 @@ cp "$LIST" "$FAKE_REPO/backend/resources/servertaken/"
 cp "$REPO_SRC"/ops/servertaken/{lib,back-up-lib}.sh "$FAKE_REPO/ops/servertaken/"
 
 # Every server task records its call; it fails when $FAKE_STATE/fail names it. 0001 makes the stack like the real one.
-for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle; do
+for script in 0002-stack-bijwerken 0006-updaten-vanuit-de-app 0015-vps-voorbereiden 0021-wal-archief-vps 0011-github-toegang 0001-stack-aanmaken 0023-ontwikkelomgeving 0024-wordpress-shop 0009-back-ups-beheren 0025-livegang-controle 0030-productie-vullen; do
   cat >"$FAKE_REPO/ops/servertaken/$script.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
@@ -151,10 +151,40 @@ run bijwerken --yes || fail "bijwerken"
 [ "$(cat "$FAKE_STATE/calls")" = "$(printf '0001 hub-test %s\n0002 hub-test --force' "$SHA")" ] || fail "bijwerken moves the checkout and restarts once"
 pass "controle only looks; bijwerken moves the server files to the commit and restarts the stack once, after a yes"
 
-mkdir -p "$HUB_ROOT/hub-prod"
-if run status; then fail "two stacks"; fi
-VARS=(STACK=hub-prod); run status || fail "STACK chooses"
-sed -i 's/^DB_MODE=.*/DB_MODE=bestaand/' "$STACK_DIR/.env"; VARS=(STACK=hub-test)
+# The production Hub next to the test stand (Melding: TAK-0625, ADR 0192).
+PROD="$HUB_ROOT/hub-prod"; PROD_LEDGER="$PROD/update/status/host-tasks.json"; test_before="$(cat "$LEDGER" "$STACK_DIR/.env" | sha256sum)"
+export MEMINFO="$WORK/meminfo"; echo 'MemAvailable:     900000 kB' >"$MEMINFO"; VARS=(APP_URL=https://echt.example.test)
+if run productie --yes; then fail "too little memory"; fi
+grep -q 'te weinig vrij geheugen' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] && [ ! -e "$PROD" ] || fail "nothing happens without memory"
+echo 'MemAvailable:    4000000 kB' >"$MEMINFO"
+if run productie; then fail "productie needs a confirmation"; fi
+[ ! -s "$FAKE_STATE/calls" ] && [ ! -e "$PROD" ] || fail "nothing ran without a confirmation"
+rm "$FAKE_STATE/units-active"; echo 0030 >"$FAKE_STATE/fail"
+if run productie --yes; then fail "a failed fill must fail the run"; fi
+[ "$(calls)" = "0015 0001 0002 0006 0021 0021 0009 0030 " ] || fail "starts once and leaves the shop alone: $(calls)"
+grep -vE '^(0015|0001 hub-prod|0002 hub-prod|0006 hub-prod|0021 hub-prod|0009 hub-prod|0030 hub-prod)' "$FAKE_STATE/calls" | grep -q . && fail "another stack was touched"
+grep -q '^APP_DOMAIN=echt.example.test$' "$PROD/.env" || fail "the address of production"
+[ "$(cat "$LEDGER" "$STACK_DIR/.env" | sha256sum)" = "$test_before" ] || fail "the test stand is unchanged"
+rm "$FAKE_STATE/fail"; echo 'MemAvailable:     900000 kB' >"$MEMINFO"
+run productie --yes || fail "the second run finishes it, also with the memory in use"
+[ "$(calls)" = "0001 0030 " ] || fail "only what was left: $(calls)"
+pass "productie makes the second Hub with one start, fills it, and can be run again; the test stand and the shop stay as they are"
+
+VARS=(); run status || fail "status with two stacks"
+[ "$(grep -c '^Servertaken voor hub-' "$WORK/out")" = 2 ] || fail "status shows both"
+sed -i 's/"013-[a-z-]*":"[^"]*"/"x":"x"/' "$LEDGER" "$PROD_LEDGER"
+run --yes || fail "open tasks with two stacks"
+[ "$(grep '^0002' "$FAKE_STATE/calls")" = "$(printf '0002 hub-test --force\n0002 hub-prod --force')" ] || fail "both, the test stand first"
+echo 0025 >"$FAKE_STATE/fail"; if run controle; then fail "a red line in one of the two"; fi
+[ "$(cat "$FAKE_STATE/calls")" = "$(printf '0025 hub-test\n0025 hub-prod')" ] || fail "controle looks at both"; rm "$FAKE_STATE/fail"
+if run taak 0021 --diagnose; then fail "a task of a stack needs STACK"; fi
+grep -q 'STACK=hub-test of STACK=hub-prod' "$WORK/out" && [ ! -s "$FAKE_STATE/calls" ] || fail "says how"
+run taak 0024 --installeren || fail "the shop task"
+[ "$(cat "$FAKE_STATE/calls")" = "$(printf '0001 hub-test %s\n0024 --installeren' "$SHA")" ] || fail "the shop task runs from the test stand, as before"
+VARS=(STACK=hub-prod); run taak 0021 --diagnose || fail "STACK chooses"
+grep -qx '0021 hub-prod --diagnose' "$FAKE_STATE/calls" || fail "the chosen stack"
+VARS=(STACK=hub-test); if run productie --yes; then fail "productie is never hub-test"; fi
+sed -i 's/^DB_MODE=.*/DB_MODE=bestaand/' "$STACK_DIR/.env"
 if run status; then fail "a stack on an existing database"; fi
-pass "two stacks need STACK; only a stack with its own database"
+pass "with two stacks the command does both, a task needs STACK; only a stack with its own database"
 echo "all vps-servertaken tests passed"

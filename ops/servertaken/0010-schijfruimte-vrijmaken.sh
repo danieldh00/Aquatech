@@ -33,6 +33,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
 
 use_stack "${1:-}"
+UNIT_PREFIX="$(unit_prefix)"
 MODE="${2:-}"
 require_backup_stack
 [[ -z "$MODE" || "$MODE" == --uitvoeren || "$MODE" == --installeren ]] || die "onbekende optie: $MODE (alleen --uitvoeren of --installeren)"
@@ -58,7 +59,7 @@ done
 
 if [ "$MODE" = --installeren ]; then
   units="${SYSTEMD_DIR:-/etc/systemd/system}"
-  cat >"$units/hub-schijfruimte.service" <<UNIT
+  cat >"$units/$UNIT_PREFIX-schijfruimte.service" <<UNIT
 [Unit]
 Description=AquaTech schijfruimte vrijmaken (servertaak 0010)
 [Service]
@@ -66,19 +67,19 @@ Type=oneshot
 Environment=OLD_APP_DIR=$OLD_APP_DIR
 ExecStart=/usr/bin/env bash $REPO_DIR/ops/servertaken/0010-schijfruimte-vrijmaken.sh $STACK --uitvoeren
 UNIT
-  cat >"$units/hub-schijfruimte.timer" <<UNIT
+  cat >"$units/$UNIT_PREFIX-schijfruimte.timer" <<UNIT
 [Unit]
 Description=Dagelijks oude back-upkopieen opruimen
 [Timer]
 OnCalendar=*-*-* 05:45:00
 Persistent=true
-Unit=hub-schijfruimte.service
+Unit=$UNIT_PREFIX-schijfruimte.service
 [Install]
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now hub-schijfruimte.timer
-  log "unit hub-schijfruimte.timer staat aan (dagelijks 05:45)"
+  systemctl enable --now "$UNIT_PREFIX-schijfruimte.timer"
+  log "unit $UNIT_PREFIX-schijfruimte.timer staat aan (dagelijks 05:45)"
   MODE=--uitvoeren
 fi
 

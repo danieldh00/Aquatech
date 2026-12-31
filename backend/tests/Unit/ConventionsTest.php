@@ -16,7 +16,7 @@ use SplFileInfo;
 final class ConventionsTest extends TestCase
 {
     /** Tables of the framework, without tenant_id. */
-    private const string WITHOUT_TENANT = "/^DB::table\\('(sessions|jobs|failed_jobs)'\\)/";
+    private const string WITHOUT_TENANT = "/^DB::table\\('(sessions|jobs|failed_jobs|migrations)'\\)/";
 
     public function test_controllers_validate_through_a_form_request(): void
     {

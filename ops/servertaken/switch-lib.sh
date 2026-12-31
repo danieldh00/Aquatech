@@ -129,7 +129,9 @@ pages_work() { # <new web container> <running web container>
   while read -r path; do paths+=("$path"); done < <(docker exec "$2" curl -s -m 30 -A aquatech-update -H "Host: $APP_DOMAIN" -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/sitemap.xml 2>/dev/null \
     | grep -oE '<loc>https?://[^/<]+/(product|categorie|groep)/[A-Za-z0-9/_.%-]+' | sed -E 's#<loc>https?://[^/]+##' | awk -F/ '!seen[$2]++')
   for path in "${paths[@]}"; do
-    now="$(page "$2" "$path")"; [ "${now%% *}" = 200 ] || continue
+    now="$(page "$2" "$path")"
+    # 302: with the module Webshop off / goes to the app.
+    case "${now%% *}" in 200 | 302) ;; *) continue ;; esac
     new="$(page "$1" "$path")"
     [ "$new" = "$now" ] || { log "nieuwe versie: $path geeft '${new:-geen antwoord}', nu is dat '$now'"; return 1; }
   done

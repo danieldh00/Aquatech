@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 final class ShopContactPageTest extends TestCase
 {
-    use AnswersWithoutOldShop, RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopOn;
 
     /** GET that keeps the trailing slash: the test client trims it from the URI, nginx never does. */
     /** @return TestResponse<Response> */
