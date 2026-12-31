@@ -76,6 +76,8 @@ services:
       - ./wordpress/toestemming.php:/var/www/html/wp-content/mu-plugins/wpshop-toestemming.php:ro
       # The first screen sooner: cookie banner, own fonts, and stylesheets that can wait.
       - ./wordpress/eerstebeeld.php:/var/www/html/wp-content/mu-plugins/wpshop-eerstebeeld.php:ro
+      # Zooming, and what a screen reader and the keyboard need. Nothing changes in the look.
+      - ./wordpress/toegankelijk.php:/var/www/html/wp-content/mu-plugins/wpshop-toegankelijk.php:ro
       # The bot check of the forms loads only when somebody uses a form.
       - ./wordpress/formulieren.php:/var/www/html/wp-content/mu-plugins/wpshop-formulieren.php:ro
       # Prices with and without VAT, the Netherlands for a new visitor, iDEAL first, and nothing in the way of ordering.

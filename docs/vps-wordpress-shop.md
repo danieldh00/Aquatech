@@ -160,6 +160,13 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
   WooCommerce or the theme: open a product with two photos on a phone, tap the second small photo, then the large one.
 - Way back: `--installeren` with the commit that ran before.
 
+**Accessible:** `ops/wpshop/wordpress/toegankelijk.php` (must-use plugin) changes the finished page for who zooms in, uses a screen reader or the keyboard (Melding: TAK-0610). Nobody sees a difference.
+- Zooming with two fingers works again. Fields get letters of 16 px on an iPhone only, because it would otherwise zoom in by itself at every tap on a field.
+- The content is marked as such (`role="main"`), the quantity field has a name, and headings have levels without gaps (`aria-level`); the size of a heading stays what it is in Elementor.
+- The photo of a product or category and the surface of a banner are links without a name, next to a named link to the same page. Screen reader and Tab key skip them, mouse and finger do not.
+- **Not solved on purpose:** the contrast of small green text. The green belongs to the logo and stays as it is (owner, 2026-12-31), so PageSpeed stops at about 97.
+- Measure with PageSpeed (`https://pagespeed.web.dev`), after an update of the theme too. Way back: `--installeren` with the commit that ran before.
+
 **Forms without bots:** Contact Form 7 (contact page and the form for business accounts in the footer) checks visitors with Cloudflare Turnstile, which it has built in. `ops/wpshop/wordpress/formulieren.php`
 (must-use plugin) makes it load only when somebody touches a form; otherwise it would load on every page. Without keys nothing changes.
 - **Switch on:** first `--installeren` with this version, then Contact > Integration > Turnstile with the site key and secret key of the widget in the Cloudflare dashboard (Turnstile). The hostname of the shop has to be in that widget.
