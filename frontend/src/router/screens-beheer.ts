@@ -21,6 +21,7 @@ export const beheerScreens = {
   'quote-follow-up': { load: () => import('../views/OfferteOpvolgingView.vue'), warm: () => undefined },
   'installation-templates': { load: () => import('../views/offertes/InstallatiesjablonenView.vue'), data: ['/api/quotes/installation-templates'], warm: () => void import('@/api/quote-installation').then((quotes) => { quotes.installationTemplatesPreload.warm() }) },
   'payment-schedules': { load: () => import('../views/BetaalschemasView.vue'), warm: () => undefined },
+  'site-tokens': { load: () => import('../views/koppelingen/WebsitesView.vue') },
   measurement: { load: () => import('../views/koppelingen/GoogleMetenView.vue') },
   'route-service': { load: () => import('../views/koppelingen/ReistijdView.vue'), warm: () => void import('@/api/routeService').then((route) => { route.routeServicePreload.warm() }) },
   captcha: { load: () => import('../views/CaptchaView.vue'), warm: () => void import('@/api/captcha').then((captcha) => { captcha.captchaPreload.warm() }) },

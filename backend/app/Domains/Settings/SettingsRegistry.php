@@ -195,6 +195,9 @@ final class SettingsRegistry
             // Health API for the owner's dashboard (Melding: TAK-0314): only the SHA-256 hash of the bearer token and
             // when it was made; the token itself is shown once and never stored.
             'healthApi' => SettingDefinition::internal(),
+            // Sites that pass on aanvragen (Melding: TAK-0622): only the hash of the bearer token of each site.
+            'inquiriesShopApi' => SettingDefinition::internal(),
+            'inquiriesServiceApi' => SettingDefinition::internal(),
             'backupDrive' => SettingDefinition::internal(),
             'backupDriveSecrets' => SettingDefinition::internal(),
             'backupDriveState' => SettingDefinition::internal(),

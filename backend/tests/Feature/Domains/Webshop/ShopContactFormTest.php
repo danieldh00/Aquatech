@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Contact\ContactMail;
+use App\Domains\Webshop\Contact\ContactSubjects;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
@@ -70,6 +71,13 @@ final class ShopContactFormTest extends TestCase
             'message' => "Hebben jullie\r\ndruppelslang?", 'website' => '', 'opened' => (string) ((int) floor(microtime(true) * 1000) - 10000),
             ...$extra,
         ];
+    }
+
+    public function test_the_page_offers_exactly_the_subjects_that_the_form_takes(): void
+    {
+        // The kind of another site is no subject here (Melding: TAK-0622).
+        $this->send(self::message(['subject' => 'aanvraag']))->assertStatus(422)->assertSee('"key":"anders"', false)->assertDontSee('"key":"aanvraag"', false);
+        $this->assertSame(['bestelling', 'product', 'advies', 'retour', 'anders'], array_keys(ContactSubjects::ALL));
     }
 
     public function test_a_message_is_sent_and_goes_back_with_verstuurd(): void

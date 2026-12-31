@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { fetchInquiry, inquiryTone, updateInquiry, type InquiryChange, type InquiryDetail } from '@/api/inquiries'
+import { fetchInquiry, inquiryPhotoUrl, inquiryTone, updateInquiry, type InquiryChange, type InquiryDetail } from '@/api/inquiries'
 import { momentLabel } from '@/api/klanten'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -146,6 +146,24 @@ async function saveNote(): Promise<void> {
           >
             Bestelnummer volgens de klant: {{ inquiry.reference }}
           </p>
+          <p v-if="inquiry.photo === 'image/heic'">
+            <a
+              :href="inquiryPhotoUrl(inquiry.id)"
+              download
+            >Foto downloaden</a> (van een iPhone, een browser kan die niet tonen)
+          </p>
+          <a
+            v-else-if="inquiry.photo"
+            class="photo"
+            :href="inquiryPhotoUrl(inquiry.id)"
+            target="_blank"
+            rel="noopener"
+          >
+            <img
+              :src="inquiryPhotoUrl(inquiry.id)"
+              :alt="`Foto bij ${inquiry.number}, openen in een nieuw tabblad`"
+            >
+          </a>
         </UiCard>
 
         <UiEditArea right="klanten.bewerken">
@@ -238,6 +256,9 @@ async function saveNote(): Promise<void> {
           <p v-if="inquiry.phone">
             <a :href="`tel:${inquiry.phone.replace(/[^\d+]/g, '')}`">{{ inquiry.phone }}</a>
           </p>
+          <p v-if="inquiry.address">
+            {{ inquiry.address }}
+          </p>
           <p
             v-if="!can('gegevens.klantcontact')"
             class="muted"
@@ -309,6 +330,18 @@ async function saveNote(): Promise<void> {
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+.photo {
+  display: inline-block;
+  margin-top: 12px;
+}
+
+.photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: var(--radius-md);
 }
 
 .muted {

@@ -40,6 +40,7 @@ const beheerScreens: ([string, BeheerScreenName, string] | [string, string, Behe
   ['/beheer/koppelingen/microsoft-inloggen', 'microsoft-login', 'instellingen.inzien'],
   ['/beheer/koppelingen/ai-sleutel', 'ai-key', 'aiKey', 'instellingen.inzien'],
   ['/beheer/koppelingen/mollie', 'mollie', 'instellingen.inzien'],
+  ['/beheer/koppelingen/websites', 'site-tokens', 'beheer'],
   ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn', 'systeem.inzien'],
   ['/beheer/systeem/back-ups', 'backups', 'systeem.inzien'],
   ['/beheer/systeem/updates', 'system-update', 'systeem.inzien'],
