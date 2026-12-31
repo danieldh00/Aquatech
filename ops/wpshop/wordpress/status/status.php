@@ -4,7 +4,7 @@
  * aquatechservice.nl (docs/features/health-api.md; Melding: TAK-0604). Apache leads both addresses here (apache.conf).
  *
  * Outside WordPress on purpose: a plugin that breaks the shop must not break the message about it. The mail part comes from
- * wordpress/mailcontrole.php, the backup and the token (only its hash) from servertaak 0024.
+ * wordpress/mailcontrole.php, ordering from wordpress/bestelcontrole.php, the backup and the token (only its hash) from servertaak 0024.
  */
 
 const KEPT      = '/var/lib/wpshop';
@@ -71,7 +71,7 @@ function health( $mail ) {
 	$free     = @disk_free_space( SITE );
 	// The nightly backup needs about 8 GB more than the shop itself.
 	$checks[] = false === $free || $free >= 10e9 ? check( 'schijf' ) : check( 'schijf', $free < 2e9 ? 'down' : 'degraded', 'De schijf van de server is bijna vol: nog ' . round( $free / 1e9, 1 ) . ' GB vrij.' );
-	$checks   = array_merge( $checks, mails( $mail ) );
+	$checks   = array_merge( $checks, orders( $mail ), mails( $mail ) );
 	$states   = array_column( $checks, 'status' );
 	$worst    = in_array( 'down', $states, true ) ? 'down' : ( in_array( 'degraded', $states, true ) ? 'degraded' : 'ok' );
 	return array( 'contract' => 1, 'status' => $worst, 'checks' => $checks );
@@ -152,7 +152,41 @@ function backup() {
 		return check( 'back-up', 'degraded', 'Er is nog geen back-up gemaakt.' );
 	}
 	$when = 'Laatste back-up: ' . $last->setTimezone( new DateTimeZone( 'Europe/Amsterdam' ) )->format( 'd-m-Y H:i' ) . '.';
-	return check( 'back-up', $last->getTimestamp() < time() - 28 * HOUR ? 'degraded' : 'ok', $when );
+	$age  = time() - $last->getTimestamp();
+	// Two nights missed counts as an outage: the dashboard sends no warning for less.
+	return check( 'back-up', $age > 52 * HOUR ? 'down' : ( $age > 28 * HOUR ? 'degraded' : 'ok' ), $when );
+}
+
+/** Whether a customer can order. The warning itself is a line of /health/logs, so this is amber. */
+function orders( $mail ) {
+	$order = isset( $mail['order'] ) ? $mail['order'] : array();
+	if ( isset( $order['at'] ) && $order['at'] < time() - HOUR ) {
+		// Like the background tasks: after 3 hours an outage, because the dashboard sends no warning for less.
+		$page = check( 'afrekenen', $order['at'] < time() - 3 * HOUR ? 'down' : 'degraded', 'De controle van het afrekenen loopt niet meer, dus een fout daar valt niet op.' );
+	} elseif ( isset( $order['ok'], $order['detail'] ) ) {
+		$page = check( 'afrekenen', $order['ok'] ? 'ok' : 'degraded', (string) $order['detail'] );
+	} else {
+		$page = check( 'afrekenen', 'ok', 'Nog niet gecontroleerd.' );
+	}
+	return array(
+		$page,
+		counted( 'php-fouten', $mail, 'crashed', 'Bezoekers die een foutpagina kregen' ),
+	);
+}
+
+/** Times of the last 24 hours. */
+function counted( $name, $mail, $part, $what ) {
+	$times = array_filter(
+		isset( $mail[ $part ] ) ? $mail[ $part ] : array(),
+		function ( $time ) {
+			return $time > time() - 24 * HOUR;
+		}
+	);
+	if ( ! $times ) {
+		return check( $name );
+	}
+	$last = ( new DateTimeImmutable( '@' . max( $times ) ) )->setTimezone( new DateTimeZone( 'Europe/Amsterdam' ) )->format( 'd-m-Y H:i' );
+	return check( $name, 'degraded', $what . ' in de afgelopen 24 uur: ' . count( $times ) . '. De laatste: ' . $last . '.' );
 }
 
 /** Whether the shop can mail, what it could not send, and what came back: the last two over 24 hours. */
@@ -161,26 +195,11 @@ function mails( $mail ) {
 	if ( ! isset( $login['ok'], $login['detail'] ) ) {
 		return array( check( 'mail', 'ok', 'Nog niet gecontroleerd.' ) );
 	}
-	$recent = function ( $name ) use ( $mail ) {
-		return array_filter(
-			isset( $mail[ $name ] ) ? $mail[ $name ] : array(),
-			function ( $time ) {
-				return $time > time() - 24 * HOUR;
-			}
-		);
-	};
-	$count  = function ( $name, $times, $what ) {
-		if ( ! $times ) {
-			return check( $name );
-		}
-		$last = ( new DateTimeImmutable( '@' . max( $times ) ) )->setTimezone( new DateTimeZone( 'Europe/Amsterdam' ) )->format( 'd-m-Y H:i' );
-		return check( $name, 'degraded', $what . ' in de afgelopen 24 uur: ' . count( $times ) . '. De laatste: ' . $last . '.' );
-	};
 	return array(
 		check( 'mail', $login['ok'] ? 'ok' : 'degraded', (string) $login['detail'] ),
-		$count( 'mail-verzenden', $recent( 'failed' ), 'Niet verstuurd' ),
+		counted( 'mail-verzenden', $mail, 'failed', 'Niet verstuurd' ),
 		empty( $mail['bounces_read'] )
 			? check( 'mail-teruggekomen', 'ok', 'Niet gecontroleerd: de shop kan dit niet lezen bij de maildienst.' )
-			: $count( 'mail-teruggekomen', $recent( 'bounced' ), 'Niet aangekomen' ),
+			: counted( 'mail-teruggekomen', $mail, 'bounced', 'Niet aangekomen' ),
 	);
 }
