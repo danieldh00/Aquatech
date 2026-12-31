@@ -105,9 +105,35 @@ final class WinkelmodellenTest extends TestCase
                 }
                 // The discounts are a map from code to percentage (a Map in the old shop): empty is an empty map.
                 $actual = $key === 'discountByCode' ? (object) $catalogue[$key] : $catalogue[$key] ?? null;
+                if ($key === 'subItemProducts') {
+                    // A variant without its own picture shows that of its main product, on its own page too (Melding: TAK-0634, ArticleImagesShopTest).
+                    foreach ((array) $expected as $subItem) {
+                        if ($subItem instanceof \stdClass && $subItem->image === '') {
+                            $subItem->image = $this->imageInGroup($catalogue['products'], $subItem->code);
+                        }
+                    }
+                }
                 $this->assertSame(self::canonical($expected), self::canonical($actual), "case {$index} {$key}");
             }
         }
+    }
+
+    /**
+     * The picture a variant has in the choice list of its main product, which the old shop filled in already.
+     *
+     * @param  list<array<string, mixed>>  $products
+     */
+    private function imageInGroup(array $products, mixed $code): string
+    {
+        foreach ($products as $product) {
+            foreach (is_array($product['subItems'] ?? null) ? $product['subItems'] : [] as $choice) {
+                if (is_array($choice) && ($choice['code'] ?? null) === $code) {
+                    return is_string($choice['image'] ?? null) ? $choice['image'] : '';
+                }
+            }
+        }
+
+        return '';
     }
 
     public function test_the_published_content_matches_the_old_shop(): void

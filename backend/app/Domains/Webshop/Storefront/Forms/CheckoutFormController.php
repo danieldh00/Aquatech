@@ -355,7 +355,7 @@ final class CheckoutFormController
      * @param  Who  $who
      * @param  array<string, string>  $placed
      * @param  array{name: string, company: string, email: string, phone: string, street: string, postcode: string, city: string, delivery_same: bool, note: string, vat_number: string, delivery_street: string, delivery_postcode: string, delivery_city: string}  $values
-     * @param  array{method: string, lead: array{min: int, max: int, day_type: string}|null, lead_text: string}  $option
+     * @param  array{method: string, lead: array{min: int, max: int}|null, lead_text: string}  $option
      * @param  array{shipping: array{price: float, price_excl: float}, shifted: bool}  $totals
      * @param  list<array{code: string, qty: int}>  $lines
      * @return NewOrder
@@ -381,7 +381,7 @@ final class CheckoutFormController
             'payment_method' => $payment === 'online' ? WebOrder::ONLINE : WebOrder::ON_ACCOUNT,
             'note' => $values['note'] === '' ? null : $values['note'],
             'lines' => $lines,
-            'eta' => ['text' => mb_substr($option['lead_text'], 0, 40), 'min' => $option['lead']['min'] ?? null, 'max' => $option['lead']['max'] ?? null, 'day_type' => $option['lead']['day_type'] ?? null],
+            'eta' => ['text' => mb_substr($option['lead_text'], 0, 40), 'min' => $option['lead']['min'] ?? null, 'max' => $option['lead']['max'] ?? null, 'day_type' => $option['lead'] === null ? null : ShippingSettings::DAY_TYPE],
         ];
         if ($proofEmail !== null) {
             $input['dropship_proof_email'] = $proofEmail;

@@ -168,12 +168,13 @@ final class BulkArticlesTest extends TestCase
         $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
 
         $this->postJson('/api/articles/bulk', [
-            'action' => 'set', 'ids' => [$first, $second], 'stock_display' => 'nalevering', 'stock_display_days' => 5,
+            'action' => 'set', 'ids' => [$first, $second], 'stock_display' => 'nalevering', 'stock_display_days' => 5, 'stock_display_days_min' => 3,
             'supplier_delivers' => true, 'brand' => 'Rain Bird', 'promo' => ['percent' => -15, 'from' => '2026-12-20', 'until' => '2026-12-31'],
         ])->assertOk()->assertJsonPath('done', 2);
 
         $article = Article::query()->findOrFail($first);
         $this->assertSame('nalevering', $article->stock_display);
+        $this->assertSame(3, $article->stock_display_days_min);
         $this->assertSame(5, $article->stock_display_days);
         $this->assertTrue($article->supplier_delivers);
         $terms = ShopArticleTerms::query()->where('article_id', $second)->firstOrFail();

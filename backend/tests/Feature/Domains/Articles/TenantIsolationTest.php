@@ -90,7 +90,8 @@ final class TenantIsolationTest extends TestCase
         $this->putJson("/api/articles/{$id}/packagings", ['packagings' => []])->assertNotFound();
         $this->getJson("/api/articles/{$id}/media")->assertNotFound();
         $this->getJson("/api/articles/{$id}/image")->assertNotFound();
-        $this->deleteJson("/api/articles/{$id}/image")->assertNotFound();
+        $this->deleteJson("/api/articles/{$id}/images/{$id}")->assertNotFound();
+        $this->putJson("/api/articles/{$id}/images/order", ['ids' => [$id]])->assertNotFound();
         $this->getJson("/api/articles/{$id}/documents/{$document->id}")->assertNotFound();
         $this->patchJson("/api/articles/{$id}/documents/{$document->id}", ['public' => true])->assertNotFound();
         $this->deleteJson("/api/articles/{$id}/documents/{$document->id}")->assertNotFound();

@@ -120,7 +120,10 @@ final class ShopShippingSettingsTest extends TestCase
         $this->assertSame(1000, $clean['default_weight_grams']);
         $this->assertSame('Afhalen', $clean['pickup']['label']);
         $this->assertSame(['min' => 365, 'max' => 365], $clean['pickup']['lead_days']);
-        $this->assertSame('calendar', $clean['pickup']['day_type']);
+        // Every lead time is in working days, whatever an older page or setting says (Melding: TAK-0633).
+        $this->assertSame('working', $clean['pickup']['day_type']);
+        $this->assertSame(ShippingSettings::LEAD_HELP, $clean['lead_help']);
+        $this->assertSame('Eigen uitleg', ShippingSettings::clean(['lead_help' => " Eigen uitleg\n"])['lead_help']);
         $this->assertFalse($clean['carriers']['dpd']['enabled']);
         $this->assertSame([['country' => 'DE', 'name' => 'Duitsland', 'free_from_cents' => 0, 'tiers' => [['up_to_grams' => 10, 'price_cents' => 5]], 'qty_tiers' => []]], $clean['carriers']['dpd']['zones']);
         $this->assertFalse($clean['carriers']['eigen']['enabled']);

@@ -5,11 +5,12 @@ import { api, type ApiClient } from './http'
 import type { ShopImages } from '@/utils/resize-image'
 
 /**
- * Client for the picture and the PDFs of an article (domain Articles), under /api/articles/{id}. Files go up as
+ * Client for the pictures and the PDFs of an article (domain Articles), under /api/articles/{id}. Files go up as
  * multipart; the server checks the content and strips what does not belong (ADR 0041).
  */
 
 const imageSchema = z.object({
+  id: z.guid(),
   name: z.string(),
   mime: z.string(),
   width: z.int(),
@@ -21,6 +22,8 @@ const imageSchema = z.object({
   has_thumb: z.optional(z.boolean()),
 })
 
+export type ArticleImage = z.infer<typeof imageSchema>
+
 const documentSchema = z.object({
   id: z.guid(),
   name: z.string(),
@@ -30,7 +33,13 @@ const documentSchema = z.object({
 })
 export type ArticleDocument = z.infer<typeof documentSchema>
 
-const mediaSchema = z.object({ image: z.nullable(imageSchema), documents: z.array(documentSchema) })
+const mediaSchema = z.object({
+  /** The main picture first. */
+  images: z.array(imageSchema),
+  /** The pictures of the main product, which the shop shows for a variant without its own (Melding: TAK-0634). */
+  inherited: z.nullable(z.object({ article_id: z.guid(), images: z.array(imageSchema) })),
+  documents: z.array(documentSchema),
+})
 export type ArticleMediaState = z.infer<typeof mediaSchema>
 
 function mediaPath(articleId: string): string {
@@ -44,44 +53,48 @@ function upload(files: Partial<Record<'image' | 'document' | keyof ShopImages, F
   return body
 }
 
-/** The address of the picture of an article; `hash` makes the browser fetch a replaced picture again. */
-export function imageUrl(articleId: string, hash: string): string {
-  return `${mediaPath(articleId)}/image?v=${encodeURIComponent(hash)}`
+/** The address of a picture of an article; with `thumb` its small version, or the picture itself while there is none. */
+export function imageUrl(articleId: string, hash: string, size?: 'thumb'): string {
+  return `${mediaPath(articleId)}/image?v=${encodeURIComponent(hash)}${size === undefined ? '' : `&size=${size}`}`
 }
 
 export function fetchMedia(articleId: string, client: ApiClient = api): Promise<ArticleMediaState> {
   return client.request(`${mediaPath(articleId)}/media`, { schema: mediaSchema })
 }
 
-/** Sets the picture; the smaller versions for the webshop go along when the browser could make them. */
+/** Adds a picture behind the ones that are there; the smaller versions for the webshop go along when the browser could make them. */
 export function uploadImage(articleId: string, file: File, sizes: ShopImages | null = null, client: ApiClient = api): Promise<ArticleMediaState> {
   return client.request(`${mediaPath(articleId)}/image`, { method: 'POST', body: upload({ image: file, ...sizes }), schema: mediaSchema })
 }
 
-const thumbsSchema = z.object({ pending: z.int(), ids: z.array(z.guid()), next: z.nullable(z.string()) })
+/** Puts the named pictures in front, the first one as the main picture; the others follow as they were. */
+export function orderImages(articleId: string, ids: string[], client: ApiClient = api): Promise<ArticleMediaState> {
+  return client.request(`${mediaPath(articleId)}/images/order`, { method: 'PUT', body: { ids }, schema: mediaSchema })
+}
+
+const thumbsSchema = z.object({ pending: z.int(), images: z.array(z.object({ article_id: z.guid(), hash: z.string() })), next: z.nullable(z.string()) })
 export type PendingThumbs = z.infer<typeof thumbsSchema>
 
-/** Which pictures miss a smaller version for the webshop: how many in all and the next portion of article ids. */
+/** Which pictures miss a smaller version for the webshop: how many in all and the next portion. */
 export function fetchPendingThumbs(after = '', client: ApiClient = api): Promise<PendingThumbs> {
   const query = after === '' ? '' : `?after=${encodeURIComponent(after)}`
   return client.request(`/api/articles/image-thumbs${query}`, { schema: thumbsSchema })
 }
 
-/** Stores the smaller versions of an existing picture; with `hash` the server refuses them when that picture was replaced meanwhile. */
-export function uploadSizes(articleId: string, sizes: ShopImages, hash: string | null = null, client: ApiClient = api): Promise<ArticleMediaState> {
+/** Stores the smaller versions of the picture with this hash; the server refuses them when it was removed meanwhile. */
+export function uploadSizes(articleId: string, sizes: ShopImages, hash: string, client: ApiClient = api): Promise<ArticleMediaState> {
   const body = upload(sizes)
-  if (hash !== null) body.set('hash', hash)
+  body.set('hash', hash)
   return client.request(`${mediaPath(articleId)}/image/thumb`, { method: 'PUT', body, schema: mediaSchema })
 }
 
-/** The picture itself with its hash (the ETag), to make its smaller versions from. */
-export async function downloadImage(articleId: string, client: ApiClient = api): Promise<{ blob: Blob; hash: string | null }> {
-  const { blob, headers } = await client.download(`${mediaPath(articleId)}/image`)
-  return { blob, hash: /[0-9a-f]{64}/.exec(headers.get('ETag') ?? '')?.[0] ?? null }
+/** The picture itself, to make its smaller versions from. */
+export async function downloadImage(articleId: string, hash: string, client: ApiClient = api): Promise<Blob> {
+  return (await client.download(imageUrl(articleId, hash))).blob
 }
 
-export function deleteImage(articleId: string, client: ApiClient = api): Promise<void> {
-  return client.request(`${mediaPath(articleId)}/image`, { method: 'DELETE' })
+export function deleteImage(articleId: string, imageId: string, client: ApiClient = api): Promise<void> {
+  return client.request(`${mediaPath(articleId)}/images/${encodeURIComponent(imageId)}`, { method: 'DELETE' })
 }
 
 export function uploadDocument(articleId: string, file: File, client: ApiClient = api): Promise<ArticleMediaState> {

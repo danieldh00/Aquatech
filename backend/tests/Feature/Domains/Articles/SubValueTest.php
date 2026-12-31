@@ -85,7 +85,7 @@ final class SubValueTest extends TestCase
         $this->assertSame(['Maat' => '50 meter'], Article::query()->where('code', 'LOS-2')->firstOrFail()->sub_values);
     }
 
-    public function test_a_new_sub_article_takes_over_picture_and_text_as_independent_copies(): void
+    public function test_a_new_sub_article_takes_over_the_text_as_an_independent_copy_and_no_picture(): void
     {
         $this->actingAs(User::factory()->staff()->create());
         ['group' => $group] = $this->groupWithTwo();
@@ -100,18 +100,15 @@ final class SubValueTest extends TestCase
 
         $new = Article::query()->where('code', 'WC-6600')->firstOrFail();
         $this->assertSame('<p>Tekst</p>', $new->description);
-        $copy = ArticleImage::query()->where('article_id', $new->id)->firstOrFail();
-        $this->assertSame('abc', $copy->content_hash);
-        $this->assertSame('geheim', $copy->data);
+        // It shows the pictures of the group live, so it has no copy (Melding: TAK-0634).
+        $this->assertFalse(ArticleImage::query()->where('article_id', $new->id)->exists());
         $newTerms = ShopArticleTerms::query()->where('article_id', $new->id)->firstOrFail();
         $this->assertSame(['Franklin', '', 'Beschrijving', 'kabel, stroom'], [$newTerms->brand, (string) $newTerms->seo_title, $newTerms->seo_description, $newTerms->keywords]);
         $this->assertFalse($newTerms->published);
 
         // Independent: changing the copy leaves the group alone.
         $new->forceFill(['description' => 'Eigen'])->save();
-        $copy->forceFill(['name' => 'eigen'])->save();
         $this->assertSame('<p>Tekst</p>', Article::query()->findOrFail($group)->description);
-        $this->assertSame('kabel', ArticleImage::query()->where('article_id', $group)->firstOrFail()->name);
     }
 
     public function test_linking_fills_only_what_the_article_lacks(): void

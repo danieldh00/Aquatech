@@ -4,12 +4,14 @@
 // storefront 1-op-1; everything that is decided (prices, stock, packaging) comes resolved in the model.
 import OrderForm from '../components/OrderForm.vue'
 import ProductDetails from '../components/ProductDetails.vue'
+import ProductPhotos from '../components/ProductPhotos.vue'
 import PromoNote from '../components/PromoNote.vue'
 import ReadMore from '../components/ReadMore.vue'
 import RelatedSections from '../components/RelatedSections.vue'
 import ShopCrumbs from '../components/ShopCrumbs.vue'
 import ShopLayout from '../components/ShopLayout.vue'
 import StockAlertForm from '../components/StockAlertForm.vue'
+import LeadTime from '../components/LeadTime.vue'
 import TrustStrip from '../components/TrustStrip.vue'
 import type { ProductPageModel } from '../model'
 import { provideShop } from '../context'
@@ -38,7 +40,8 @@ const hrefOf = (href: string): string => `${props.rootPrefix ?? ''}${href}`
   <ShopLayout>
     <ShopCrumbs :group="page.group" :category="{ slug: product.categorySlug, name: product.categoryName }" :current="page.shownName" />
     <article class="product-detail">
-      <div class="product-image large"><img v-if="page.image" :src="productImageSrc(root, page.image, 'middel')" :alt="product.name" width="1100" height="1100" fetchpriority="high"><span v-else class="no-image" aria-hidden="true"></span></div>
+      <ProductPhotos v-if="page.images" :images="page.images" :name="product.name" :root="root" />
+      <div v-else class="product-image large"><img v-if="page.image" :src="productImageSrc(root, page.image, 'middel')" :alt="product.name" width="1100" height="1100" fetchpriority="high"><span v-else class="no-image" aria-hidden="true"></span></div>
       <div class="product-info">
         <h1>{{ page.shownName }}</h1>
         <form v-if="chosen" class="sub-item-pick" method="get" action="">
@@ -52,10 +55,10 @@ const hrefOf = (href: string): string => `${props.rootPrefix ?? ''}${href}`
           <label>Verpakking<select name="p" data-autosubmit><option value="" :data-href="hrefOf(page.unitHref)">Per {{ product.unit }} – {{ formatPrice(shownPrice(shop, shown)) }}</option><option v-for="packaging in page.packagings" :key="packaging.packCode" :value="packaging.packCode" :data-href="hrefOf(packaging.href)" :selected="pack !== null && packaging.packCode === pack.packCode" :disabled="packaging.staffOnly">{{ packaging.name }} ({{ packaging.factor }} {{ product.unit }}) – {{ formatPrice(packaging.price) }}</option></select></label>
           <button class="button secondary sub-item-go" type="submit">Kies</button>
         </form>
-        <p :class="`stock ${available ? 'in' : 'out'}`">{{ stockLine }}</p>
+        <p :class="`stock ${available ? 'in' : 'out'}`"><LeadTime :text="stockLine" /></p>
         <p class="price">{{ formatPrice(pack ? pack.price : shownPrice(shop, shown)) }}<PromoNote v-if="!pack" :promo="shown.promo" /> <small>{{ vatWord }} {{ shown.vatRate }}% btw · per {{ unitText }}<template v-if="shop.business && shop.exclVat"><br><span class="price-incl">incl. btw {{ formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl) }}</span></template></small></p>
         <p v-if="page.packNote" class="pack-note">{{ page.packNote.per }}<template v-if="page.packNote.benefit"> <span class="pack-benefit">{{ page.packNote.benefit }}</span></template></p>
-        <p v-if="page.leadText" class="lead-time">{{ page.leadText }}</p>
+        <p v-if="page.leadText" class="lead-time"><LeadTime :text="page.leadText" /></p>
         <p v-if="page.deliveryNote" class="delivery-note note">Bezorging: {{ page.deliveryNote }}</p>
         <OrderForm v-if="shop.ordering" :code="pack ? pack.cartCode : shown.code" :in-stock="inStock" form-class="product-order" :item="page.viewedItem" />
         <template v-else><button class="button" type="button" disabled>In winkelwagen</button>

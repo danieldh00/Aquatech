@@ -53,7 +53,7 @@ final class ShopMediaAndUpkeepTest extends TestCase
     private function withMedia(Article $article): string
     {
         $media = app(ArticleMedia::class);
-        $this->assertNull($media->setImage($article, (string) base64_decode(self::PNG, true), 'foto.png'));
+        $this->assertNull($media->addImage($article, (string) base64_decode(self::PNG, true), 'foto.png'));
         $this->assertNull($media->addDocument($article, $this->pdf('/N 1'), 'blad.pdf'));
         $this->assertNull($media->addDocument($article, $this->pdf('/N 2'), 'intern.pdf'));
         $public = ArticleDocument::query()->where('article_id', $article->id)->where('name', 'blad.pdf')->value('id');
@@ -130,7 +130,7 @@ final class ShopMediaAndUpkeepTest extends TestCase
         $group = new Article;
         $group->forceFill(['code' => 'GRP', 'name' => 'Groep', 'unit' => 'st', 'vat_rate' => 21, 'is_group' => true])->save();
         $media = app(ArticleMedia::class);
-        $this->assertNull($media->setImage($group, (string) base64_decode(self::PNG, true), 'foto.png'));
+        $this->assertNull($media->addImage($group, (string) base64_decode(self::PNG, true), 'foto.png'));
         $headers = $this->shopHeaders();
         $this->get("/api/shop/articles/{$group->id}/image", $headers)->assertNotFound();
 

@@ -152,7 +152,8 @@ final class ProductPageModel
         $subItems = ShopKnowledge::listOf($product['subItems'] ?? null);
         $chosen = $subItems !== [] ? self::chosen($subItems, $chosenCode) : null;
         $shown = $chosen ?? $product;
-        $imageUrl = $chosen !== null && JsValue::truthy($chosen['image'] ?? null) ? $chosen['image'] : (JsValue::truthy($product['image'] ?? null) ? $product['image'] : '');
+        $pictured = $chosen !== null && JsValue::truthy($chosen['image'] ?? null) ? $chosen : $product;
+        $imageUrl = JsValue::truthy($pictured['image'] ?? null) ? $pictured['image'] : '';
         $group = self::find($groups, 'slug', JsValue::string($product['groupSlug'] ?? null));
         $shownCode = JsValue::string($shown['code'] ?? null);
         $packagings = ($options['packagingsFor'])($shownCode);
@@ -170,7 +171,7 @@ final class ProductPageModel
         $inStock = JsValue::truthy($pack !== null ? ($pack['inStock'] ?? null) : ($shown['inStock'] ?? null));
         $ending = ($shown['stockDisplay'] ?? null) === ArticleDirectory::PHASE_OUT;
         $ownStock = match (true) {
-            $pack === null => ShopCards::display($shown['stockDisplay'] ?? null, $shown['stockDisplayDays'] ?? null, $stockQty),
+            $pack === null => ShopCards::display($shown['stockDisplay'] ?? null, $shown['stockDisplayDays'] ?? null, $stockQty, $shown['stockDisplayDaysMin'] ?? null),
             // A packaging has no quantity of its own, but it is phased out with its article (Melding: TAK-0589).
             $ending => ['text' => ShopCards::stockText($inStock).ShopCards::ENDING, 'available' => $inStock, 'ownLead' => true],
             default => null,
@@ -244,6 +245,8 @@ final class ProductPageModel
             ],
             'group' => $group !== null ? ['slug' => $group['slug'] ?? null, 'name' => $group['name'] ?? null] : null,
             'image' => $imageUrl,
+            // Only with more than one: the row of small pictures below the main one (Melding: TAK-0634).
+            ...(is_array($pictured['images'] ?? null) ? ['images' => $pictured['images']] : []),
             'shownName' => $shownName,
             'subItems' => array_map(static fn (array $item): array => ['code' => $item['code'] ?? null, 'label' => $item['label'] ?? null], $subItems),
             'chosen' => $chosen !== null ? ['code' => $chosen['code'] ?? null, 'meta' => JsValue::text($chosen['meta'] ?? null)] : null,
@@ -443,7 +446,6 @@ final class ProductPageModel
         if ($method === null) {
             return '';
         }
-        $dayType = $method['dayType'];
         $lead = null;
         if ($info !== null && $info['override'] !== null) {
             $lead = $info['override'];
@@ -455,26 +457,17 @@ final class ProductPageModel
                 $supplier = $info['supplierLeadDays'] ?? null;
                 $days = $expected ?? ($supplier !== null && is_finite((float) $supplier) ? max(0, (int) JsValue::round((float) $supplier)) : null);
                 if ($days !== null) {
-                    $added = $dayType === 'working' ? (int) ceil($days * 5 / 7) : $days;
+                    // The supplier and the calendar count calendar days, the shop working days.
+                    $added = (int) ceil($days * 5 / 7);
                     $lead = ['min' => $method['lead']['min'] + $added, 'max' => $method['lead']['max'] + $added];
                 }
             }
         }
-        if ($lead === null) {
-            return 'Levertijd op aanvraag';
-        }
-        if ($lead['max'] == 0) {
+        if ($lead !== null && $lead['max'] == 0) {
             return 'Direct beschikbaar';
         }
-        $min = $lead['min'];
-        $max = $lead['max'];
-        if (is_float($min) || is_float($max)) {
-            $unit = $dayType === 'working' ? ($max == 1 ? 'werkdag' : 'werkdagen') : ($max == 1 ? 'dag' : 'dagen');
 
-            return 'Levertijd ca. '.($min == $max ? JsValue::numberString($max) : JsValue::numberString($min).'-'.JsValue::numberString($max)).' '.$unit;
-        }
-
-        return 'Levertijd ca. '.ShippingQuote::leadText(['min' => $min, 'max' => $max, 'day_type' => $dayType]);
+        return ShippingQuote::leadSentence($lead === null ? null : ['min' => (int) $lead['min'], 'max' => (int) $lead['max']]);
     }
 
     /** The calendar days from today (UTC) to a date (YYYY-MM-DD at the start), at least 0; null for no date. */
@@ -543,7 +536,7 @@ final class ProductPageModel
         $url = ShopLayout::absoluteUrl($baseUrl, $canonicalPath);
         $seller = ['@type' => 'Organization', 'name' => ShopLayout::SHOP_NAME];
         $subItems = ShopKnowledge::listOf($product['subItems'] ?? null);
-        $image = self::imageUrl($baseUrl, $product['image'] ?? null);
+        $images = array_values(array_filter(array_map(static fn (mixed $image): string => self::imageUrl($baseUrl, $image), is_array($product['images'] ?? null) ? $product['images'] : [$product['image'] ?? null])));
         if ($subItems !== []) {
             $prices = array_map(static fn (array $subItem): float => ShopProductFeed::number($subItem['priceIncl'] ?? null), $subItems);
             $inStock = in_array(true, array_map(static fn (array $subItem): bool => JsValue::truthy($subItem['inStock'] ?? null), $subItems), true);
@@ -566,7 +559,7 @@ final class ProductPageModel
             '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product['name'] ?? null, 'sku' => $product['code'] ?? null, 'description' => $description,
             ...($brand !== '' ? ['brand' => ['@type' => 'Brand', 'name' => $brand]] : []),
             ...($gtin !== '' ? [strlen($gtin) === 13 ? 'gtin13' : 'gtin8' => $gtin] : []),
-            ...($image !== '' ? ['image' => [$image]] : []),
+            ...($images !== [] ? ['image' => $images] : []),
             ...(JsValue::truthy($categoryName) ? ['category' => $categoryName] : []),
             ...($properties !== [] ? ['additionalProperty' => $properties] : []),
             'url' => $url, 'offers' => $offers,

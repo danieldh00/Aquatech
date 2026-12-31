@@ -76,6 +76,7 @@ use App\Domains\Articles\Media\Http\BulkImageController;
 use App\Domains\Articles\Media\Http\DeleteDocumentController;
 use App\Domains\Articles\Media\Http\DeleteImageController;
 use App\Domains\Articles\Media\Http\ListThumbsPendingController;
+use App\Domains\Articles\Media\Http\OrderImagesController;
 use App\Domains\Articles\Media\Http\ReadDocumentSpecsController;
 use App\Domains\Articles\Media\Http\ShowDocumentController;
 use App\Domains\Articles\Media\Http\ShowImageController;
@@ -155,7 +156,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:artikelen'])->prefix
     Route::get('/{article}/media', ShowMediaController::class)->whereUuid('article')->name('articles.media.show');
     Route::get('/{article}/image', ShowImageController::class)->whereUuid('article')->name('articles.image.show');
     Route::get('/{article}/documents/{document}', ShowDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.show');
-    Route::delete('/{article}/image', DeleteImageController::class)->whereUuid('article')->name('articles.image.destroy');
+    Route::put('/{article}/images/order', OrderImagesController::class)->whereUuid('article')->name('articles.images.order');
+    Route::delete('/{article}/images/{image}', DeleteImageController::class)->whereUuid(['article', 'image'])->name('articles.images.destroy');
     Route::delete('/{article}/documents/{document}', DeleteDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.destroy');
     Route::patch('/{article}/documents/{document}', UpdateDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.update');
 

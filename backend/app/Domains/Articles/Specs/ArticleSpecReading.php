@@ -14,6 +14,7 @@ use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
+use Illuminate\Support\Collection;
 
 /**
  * Finds values for the fields of the block "Specificaties" with the organisation's own AI, in the PDFs and photos of the
@@ -31,6 +32,9 @@ final class ArticleSpecReading
 {
     /** All files together stay under the request limit of the AI service. */
     private const int MAX_BYTES = 20_000_000;
+
+    /** At most this many pictures of the article itself: more cost tokens and seldom show another value. */
+    private const int MAX_PICTURES = 5;
 
     public function __construct(
         private readonly Settings $settings,
@@ -200,7 +204,8 @@ final class ArticleSpecReading
     }
 
     /**
-     * The PDFs and pictures of the article and of the asked variants. The size is checked before anything is decrypted. The
+     * The PDFs and pictures of the article and of the asked variants: of the article its first pictures, of a variant only
+     * the main one, and extra pictures only as long as they fit (Melding: TAK-0634). The size is checked before anything is decrypted. The
      * shared files come first and so get the same keys in every request for a large group: the AI then reads them from its cache.
      *
      * @param  array<string, string>  $articleOf  key => article id
@@ -211,13 +216,21 @@ final class ArticleSpecReading
         $keyOf = array_flip($articleOf);
         $ids = array_values(array_unique([$article->id, ...array_values($articleOf)]));
         $documents = ArticleDocument::query()->whereIn('article_id', $ids)->orderBy('created_at')->orderBy('id')->get(ArticleDocument::DESCRIPTION);
-        $images = ArticleImage::query()->whereIn('article_id', $ids)->orderBy('article_id')->get(ArticleImage::DESCRIPTION);
+        $byArticle = ArticleImage::inOrder()->whereIn('article_id', $ids)->get(ArticleImage::DESCRIPTION)->groupBy('article_id')->sortKeys();
+        $images = $byArticle->map(static fn (Collection $pictures): ?ArticleImage => $pictures->first())->filter()->values();
         if ($documents->isEmpty() && $images->isEmpty()) {
             throw new OrderDocumentFailed('no_documents', 'Dit artikel heeft geen PDF en geen foto. Voeg er eerst een toe bij "Afbeelding en PDF\'s".', 422);
         }
         $sizes = [...$documents->map(static fn (ArticleDocument $document): int => $document->size_bytes)->all(), ...$images->map(static fn (ArticleImage $image): int => $image->size_bytes)->all()];
         if (array_sum($sizes) > self::MAX_BYTES) {
             throw new OrderDocumentFailed('too_large', 'De PDF\'s en foto\'s van dit artikel zijn samen te groot om te lezen (hoogstens 20 MB). Verwijder een PDF.', 422);
+        }
+        $room = self::MAX_BYTES - array_sum($sizes);
+        foreach ($byArticle->get($article->id)?->slice(1, self::MAX_PICTURES - 1) ?? [] as $extra) {
+            if ($extra->size_bytes <= $room) {
+                $room -= $extra->size_bytes;
+                $images->push($extra);
+            }
         }
         $files = [];
         $owner = static fn (string $articleId): string => $articleId === $article->id ? '' : $keyOf[$articleId] ?? '';
@@ -229,7 +242,7 @@ final class ArticleSpecReading
                 }
             }
             foreach ($images as $image) {
-                $picture = ($image->article_id === $article->id) === $shared ? $this->media->imageOfArticle($image->article_id) : null;
+                $picture = ($image->article_id === $article->id) === $shared ? $this->media->imageOfArticle($image->article_id, hash: $image->content_hash) : null;
                 if ($picture !== null) {
                     $files[] = ['key' => 'b'.(count($files) + 1), 'kind' => SpecProposals::PHOTO, 'name' => $image->name, 'article' => $owner($image->article_id),
                         'media_type' => $picture['mime'], 'base64' => base64_encode($picture['bytes'])];

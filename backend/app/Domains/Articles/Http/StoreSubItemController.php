@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Adds a sub-article to an article group. It takes over unit, VAT, revenue group, category, kind and price mode of the
  * group and is an ordinary orderable article with its own code, prices and (later) stock. It also gets a copy of the
- * picture and the webshop text of the group (TAK-0159).
+ * webshop text of the group (TAK-0159).
  */
 final class StoreSubItemController
 {
@@ -48,7 +48,7 @@ final class StoreSubItemController
             $locked->options = $request->grownOptions($locked);
             $locked->save();
             $sub->save();
-            // Picture and webshop text of the group are copied (TAK-0159).
+            // The webshop text of the group is copied (TAK-0159).
             $inheritance->apply($article, $sub);
             $prices->reprice($actor->id, 'artikel', [$sub->id], direct: true);
         });

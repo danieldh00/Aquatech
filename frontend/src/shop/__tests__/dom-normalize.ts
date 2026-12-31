@@ -62,6 +62,10 @@ export function normalizeDocument(html: string): string {
   parsed.querySelectorAll('img[src$="/miniatuur"]').forEach((image) => {
     image.setAttribute('src', (image.getAttribute('src') ?? '').replace(/miniatuur$/, 'klein'))
   })
+  // Also new (Melding: TAK-0633): the "?" behind a lead time and its script.
+  parsed.querySelectorAll('[popovertarget^="uitleg-levertijd"], [id^="uitleg-levertijd"], script[src*="uitleg.js"]').forEach((part) => {
+    part.remove()
+  })
   // Also new (Melding: TAK-0546): the link to the contact form on an order, and the address of an article in the app.
   parsed.querySelectorAll('.order-question').forEach((link) => {
     const space = link.previousSibling

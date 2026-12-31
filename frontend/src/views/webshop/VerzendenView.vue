@@ -22,7 +22,6 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { useDirtyBlock } from '@/composables/useUnsavedChanges'
 import { inputToInt } from '@/utils/number-input'
@@ -37,7 +36,6 @@ import { inputToInt } from '@/utils/number-input'
 interface LeadForm {
   leadMin: string
   leadMax: string
-  dayType: string
 }
 interface ZoneForm {
   key: number
@@ -55,14 +53,11 @@ interface CarrierForm extends LeadForm {
 interface ShippingForm {
   pickup: LeadForm & { enabled: boolean; label: string; note: string }
   defaultWeight: string
+  leadHelp: string
   carriers: Record<Carrier, CarrierForm>
 }
 
 const TITLES: Record<Carrier, string> = { dpd: 'Bezorging door DPD', pallet: 'Bezorging per pallet', eigen: 'Eigen transport' }
-const DAY_TYPES = [
-  { value: 'calendar', label: 'Kalenderdagen' },
-  { value: 'working', label: 'Werkdagen' },
-]
 
 const form = ref<ShippingForm | null>(null)
 const loadError = ref<string | null>(null)
@@ -72,15 +67,15 @@ const saving = useSubmit()
 let nextKey = 1
 const { markClean } = useDirtyBlock('Verzending', () => form.value)
 
-function leadForm(lead: { min: number; max: number } | null, dayType: string): LeadForm {
-  return { leadMin: lead === null ? '' : String(lead.min), leadMax: lead === null ? '' : String(lead.max), dayType }
+function leadForm(lead: { min: number; max: number } | null): LeadForm {
+  return { leadMin: lead === null ? '' : String(lead.min), leadMax: lead === null ? '' : String(lead.max) }
 }
 
 function carrierForm(carrier: ShippingCarrier): CarrierForm {
   return {
     enabled: carrier.enabled,
     label: carrier.label,
-    ...leadForm(carrier.lead_days, carrier.day_type),
+    ...leadForm(carrier.lead_days),
     zones: carrier.zones.map((zone) => ({
       key: nextKey++,
       country: zone.country,
@@ -94,8 +89,9 @@ function carrierForm(carrier: ShippingCarrier): CarrierForm {
 
 function fill(shipping: ShippingSettings): void {
   form.value = {
-    pickup: { enabled: shipping.pickup.enabled, label: shipping.pickup.label, note: shipping.pickup.note, ...leadForm(shipping.pickup.lead_days, shipping.pickup.day_type) },
+    pickup: { enabled: shipping.pickup.enabled, label: shipping.pickup.label, note: shipping.pickup.note, ...leadForm(shipping.pickup.lead_days) },
     defaultWeight: String(shipping.default_weight_grams),
+    leadHelp: shipping.lead_help,
     carriers: { dpd: carrierForm(shipping.carriers.dpd), pallet: carrierForm(shipping.carriers.pallet), eigen: carrierForm(shipping.carriers.eigen) },
   }
   markClean()
@@ -115,7 +111,7 @@ function leadOf(lead: LeadForm, title: string): { min: number; max: number } | n
   const min = inputToInt(lead.leadMin)
   const max = lead.leadMax.trim() === '' ? min : inputToInt(lead.leadMax)
   if (min === null || min === undefined || max === null || max === undefined || max < min || max > 365) {
-    throw new Error(`${title}: vul de levertijd in hele dagen in (van 0 tot 365, tot niet kleiner dan van).`)
+    throw new Error(`${title}: vul de levertijd in hele werkdagen in (van 0 tot 365, tot niet kleiner dan van).`)
   }
   return { min, max }
 }
@@ -126,7 +122,6 @@ function carrierPayload(key: Carrier, carrier: CarrierForm): ShippingCarrier {
     enabled: carrier.enabled,
     label: carrier.label.trim(),
     lead_days: leadOf(carrier, title),
-    day_type: carrier.dayType,
     zones: carrier.zones.map((zone) => {
       const country = zone.country.trim().toUpperCase()
       if (!/^[A-Z]{2}$/.test(country)) throw new Error(`${title}: vul bij elk land een landcode van twee letters in (bijv. NL).`)
@@ -165,8 +160,9 @@ async function submit(): Promise<void> {
     const weight = inputToInt(current.defaultWeight)
     if (weight === null || weight === undefined || weight > 100000) throw new Error('Vul het standaardgewicht in hele grammen in (0 tot 100.000).')
     payload = {
-      pickup: { enabled: current.pickup.enabled, label: current.pickup.label.trim(), note: current.pickup.note.trim(), lead_days: leadOf(current.pickup, 'Afhalen'), day_type: current.pickup.dayType },
+      pickup: { enabled: current.pickup.enabled, label: current.pickup.label.trim(), note: current.pickup.note.trim(), lead_days: leadOf(current.pickup, 'Afhalen') },
       default_weight_grams: weight,
+      lead_help: current.leadHelp.trim(),
       carriers: { dpd: carrierPayload('dpd', current.carriers.dpd), pallet: carrierPayload('pallet', current.carriers.pallet), eigen: carrierPayload('eigen', current.carriers.eigen) },
     }
   } catch (error) {
@@ -222,9 +218,21 @@ async function submit(): Promise<void> {
         <p class="muted">
           Per bezorgmethode een regel per land: landcode, naam, gratis vanaf (leeg = nooit) en de weegklassen als <code>tot gram=prijs</code>, gescheiden door een puntkomma (bijvoorbeeld <code>2000=6,95; 5000=8,95</code>). Zwaarder dan de hoogste klasse = niet te bezorgen met die methode. Het gewicht per artikel vul je in bij Artikelen.
         </p>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Uitleg bij de levertijd"
+          hint="Staat in de webshop achter het vraagteken bij elke levertijd. Leeg = de standaardtekst."
+        >
+          <UiInput
+            :id="id"
+            v-model="form.leadHelp"
+            :described-by="describedBy"
+            maxlength="300"
+          />
+        </UiField>
         <fieldset class="carrier">
           <legend>Afhalen</legend>
-        <UiFormGrid :columns="4">
+        <UiFormGrid :columns="3">
           <label class="toggle full">
             <input
               v-model="form.pickup.enabled"
@@ -245,7 +253,7 @@ async function submit(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Levertijd van (dagen)"
+            label="Levertijd van (werkdagen)"
             hint="Leeg = op aanvraag."
           >
             <UiInput
@@ -257,24 +265,13 @@ async function submit(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Levertijd tot (dagen)"
+            label="Levertijd tot (werkdagen)"
           >
             <UiInput
               :id="id"
               v-model="form.pickup.leadMax"
               :described-by="describedBy"
               inputmode="numeric"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Soort dagen"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.pickup.dayType"
-              :described-by="describedBy"
-              :options="DAY_TYPES"
             />
           </UiField>
           <UiField
@@ -308,7 +305,7 @@ async function submit(): Promise<void> {
         class="carrier"
       >
         <legend>{{ TITLES[key] }}</legend>
-        <UiFormGrid :columns="4">
+        <UiFormGrid :columns="3">
           <label class="toggle full">
             <input
               v-model="form.carriers[key].enabled"
@@ -329,7 +326,7 @@ async function submit(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Levertijd van (dagen)"
+            label="Levertijd van (werkdagen)"
             hint="Leeg = levertijd op aanvraag."
           >
             <UiInput
@@ -341,24 +338,13 @@ async function submit(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Levertijd tot (dagen)"
+            label="Levertijd tot (werkdagen)"
           >
             <UiInput
               :id="id"
               v-model="form.carriers[key].leadMax"
               :described-by="describedBy"
               inputmode="numeric"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Soort dagen"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.carriers[key].dayType"
-              :described-by="describedBy"
-              :options="DAY_TYPES"
             />
           </UiField>
         </UiFormGrid>

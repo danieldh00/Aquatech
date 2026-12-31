@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { inputToInt } from '@/utils/number-input'
 
-import { allMessages, inputToLeadRange, leadRangeToInput } from '../submit-errors'
+import { allMessages, inputToLeadRange, inputToWorkingDays, leadRangeToInput } from '../submit-errors'
 
 describe('allMessages', () => {
   it('lists unique field messages first', () => {
@@ -32,6 +32,10 @@ describe('lead time range', () => {
   it('reads a number or a range and refuses the rest', () => {
     expect(inputToLeadRange('50-60')).toEqual({ min: 50, max: 60 })
     expect(inputToLeadRange(' 50 – 60 ')).toEqual({ min: 50, max: 60 })
+    expect(inputToLeadRange('50 tot 60')).toEqual({ min: 50, max: 60 })
+    expect(inputToWorkingDays('5–10')).toEqual({ min: 5, max: 10 })
+    expect(inputToWorkingDays('')).toBeNull()
+    for (const bad of ['0', '0-5', '10-5', 'abc']) expect(inputToWorkingDays(bad)).toBeUndefined()
     expect(inputToLeadRange('21')).toEqual({ min: 21, max: 21 })
     expect(inputToLeadRange('')).toBeNull()
     for (const bad of ['60-50', 'abc', '5-', '1-2-3', '400', '10-366']) expect(inputToLeadRange(bad)).toBeUndefined()

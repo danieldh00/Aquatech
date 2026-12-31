@@ -52,7 +52,7 @@ const STOCK_DISPLAYS = [
         <UiField
           v-if="form.stockDisplay === 'nalevering'"
           v-slot="{ id, describedBy, invalid }"
-          label="Levertijd bij nalevering (dagen)"
+          label="Levertijd bij nalevering (werkdagen)"
           :error="priceErrors.displayDays ?? fieldError('stock_display_days')"
         >
           <UiInput

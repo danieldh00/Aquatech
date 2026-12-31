@@ -18,7 +18,8 @@ use Normalizer;
  *
  * @phpstan-type Product array<string, mixed>
  * @phpstan-type GroupRow array{id: mixed, code: mixed, name: mixed, unit: mixed, is_group: true, categories: list<string>|null, aliases: string}
- * @phpstan-type ItemRow array{id: mixed, code: mixed, name: mixed, unit: mixed, is_group: false, group_id: mixed, sub_values: array<mixed>, sub_sort: int|float, stock_managed: bool, on_hand: int|float, sale_price: int|float, vat_rate: mixed, order_pack_size: mixed, order_min_qty: mixed, tiers: list<array<mixed>>, stock_display: mixed, stock_display_days: mixed, categories: list<string>|null, aliases: string}
+ * @phpstan-type ItemRow array{id: mixed, code: mixed, name: mixed, unit: mixed, is_group: false, group_id: mixed, sub_values: array<mixed>, sub_sort: int|float, stock_managed: bool, on_hand: int|float, sale_price: int|float, vat_rate: mixed, order_pack_size: mixed, order_min_qty: mixed, tiers: list<array<mixed>>, stock_display: mixed, stock_display_days: mixed, stock_display_days_min: mixed, categories: list<string>|null, aliases: string}
+ * @phpstan-type PictureFields array{image: string, images?: list<string>}
  * @phpstan-type Catalogue array{products: list<Product>, subItemProducts: list<Product>, categories: list<array<string, mixed>>, groups: list<array<string, mixed>>, featured: list<Product>, bestsellers: list<Product>, discountByCode: array<string, float|int>}
  */
 final class ShopCatalogue
@@ -108,18 +109,24 @@ final class ShopCatalogue
         foreach (self::listOf($feed['articles'] ?? null) as $article) {
             $byCode[self::text($article['code'] ?? '')] = $article;
         }
-        $groupImage = [];
+        $groupImages = [];
+        $groupCode = [];
+        foreach ($catalogue['products'] as $product) {
+            if (isset($product['subItems'])) {
+                $groupCode[self::text($product['slug'])] = self::text($product['code']);
+            }
+        }
         foreach (self::listOf($feed['groups'] ?? null) as $group) {
-            $groupImage[self::text($group['code'] ?? '')] = self::imageValueOf($group['id'] ?? '', $group['image'] ?? null);
+            $groupImages[self::text($group['code'] ?? '')] = self::imagesOf($group);
         }
         foreach ($catalogue['subItemProducts'] as $key => $product) {
             $article = $byCode[self::text($product['code'])] ?? null;
             if ($article !== null) {
-                $catalogue['subItemProducts'][$key] = self::applyPrices($product, $article);
+                $catalogue['subItemProducts'][$key] = self::withGroupImages(self::applyPrices($product, $article), $groupImages[$groupCode[self::text($product['articleGroupSlug'] ?? '')] ?? ''] ?? []);
             }
         }
         foreach ($catalogue['products'] as $key => $product) {
-            $catalogue['products'][$key] = self::withFeedPrices($product, $byCode, $groupImage);
+            $catalogue['products'][$key] = self::withFeedPrices($product, $byCode, $groupImages);
         }
 
         // Only now: the featured products need a picture, and the pictures come from the feed.
@@ -140,14 +147,15 @@ final class ShopCatalogue
 
     /**
      * A product with the prices and pictures of the feed (catalogFromFeed): an artikelgroep shows the lowest price of its
-     * subartikelen and its own picture, else the first picture of a subartikel.
+     * subartikelen and its own pictures, else those of the first subartikel that has them. A subartikel without its own
+     * pictures shows those of the artikelgroep (Melding: TAK-0634).
      *
      * @param  Product  $product  The product of buildCatalog.
      * @param  array<string, array<mixed>>  $byCode  The feed's articles by code.
-     * @param  array<string, string>  $groupImage  The picture value of each artikelgroep by code.
+     * @param  array<string, PictureFields>  $groupImages  The pictures of each artikelgroep by code.
      * @return Product The product.
      */
-    private static function withFeedPrices(array $product, array $byCode, array $groupImage): array
+    private static function withFeedPrices(array $product, array $byCode, array $groupImages): array
     {
         $code = self::text($product['code']);
         if (! isset($product['subItems']) || ! is_array($product['subItems']) || $product['subItems'] === []) {
@@ -162,9 +170,7 @@ final class ShopCatalogue
             if ($article === null) {
                 continue;
             }
-            $choice = self::applyPrices($choice, $article);
-            $choice['image'] = self::truthy($choice['image'] ?? null) ? $choice['image'] : ($groupImage[$code] ?? '');
-            $choices[$key] = $choice;
+            $choices[$key] = self::withGroupImages(self::applyPrices($choice, $article), $groupImages[$code] ?? []);
         }
         $cheapest = $choices[0];
         $cheapestBusiness = $choices[0];
@@ -182,18 +188,24 @@ final class ShopCatalogue
         $product['promo'] = $cheapest['promo'] ?? null;
         $product['priceBusiness'] = $cheapestBusiness['priceBusiness'] ?? null;
         $product['priceBusinessIncl'] = $cheapestBusiness['priceBusinessIncl'] ?? null;
-        $image = $groupImage[$code] ?? '';
-        if ($image === '') {
-            foreach ($choices as $choice) {
-                if (self::truthy($choice['image'] ?? null)) {
-                    $image = $choice['image'];
-                    break;
-                }
-            }
+        $product = [...$product, 'image' => '', ...($groupImages[$code] ?? [])];
+        foreach ($choices as $choice) {
+            $product = self::withGroupImages($product, array_intersect_key($choice, ['image' => true, 'images' => true]));
         }
-        $product['image'] = $image;
 
         return $product;
+    }
+
+    /**
+     * The product with these pictures when it has none of its own.
+     *
+     * @param  Product  $product
+     * @param  array<string, mixed>  $images  PictureFields.
+     * @return Product
+     */
+    private static function withGroupImages(array $product, array $images): array
+    {
+        return self::truthy($product['image'] ?? null) ? $product : [...$product, ...$images];
     }
 
     /** Whether a < b as JavaScript compares two numbers (anything not a number never is). */
@@ -243,6 +255,7 @@ final class ShopCatalogue
                 'tiers' => $wholesale !== null ? self::listOf($wholesale['tiers'] ?? null) : [],
                 'stock_display' => $stock !== null && self::truthy($stock['display'] ?? null) ? $stock['display'] : 'auto',
                 'stock_display_days' => $stock !== null && ($stock['display_days'] ?? null) !== null ? $stock['display_days'] : null,
+                'stock_display_days_min' => $stock !== null ? ($stock['display_days_min'] ?? null) : null,
                 'categories' => self::categoryNames($categories, $article['category_id'] ?? null, $article['legacy_category_names'] ?? null),
                 'aliases' => self::join($article['aliases'] ?? null),
             ];
@@ -387,7 +400,7 @@ final class ShopCatalogue
                         'meta' => $subItem['values'] !== [] ? 'Variant: '.$label : '',
                         'priceIncl' => $subItem['priceIncl'], 'priceExcl' => $subItem['priceExcl'], 'promo' => $subItem['promo'], 'priceBusiness' => $subItem['priceBusiness'],
                         'priceBusinessIncl' => $subItem['priceBusinessIncl'], 'vatRate' => $subItem['vatRate'], 'inStock' => $subItem['inStock'], 'stockQty' => $subItem['stockQty'],
-                        'stockDisplay' => $subItem['stockDisplay'], 'stockDisplayDays' => $subItem['stockDisplayDays'], 'image' => $subItem['image'],
+                        'stockDisplay' => $subItem['stockDisplay'], 'stockDisplayDays' => $subItem['stockDisplayDays'], ...(isset($subItem['stockDisplayDaysMin']) ? ['stockDisplayDaysMin' => $subItem['stockDisplayDaysMin']] : []), 'image' => $subItem['image'],
                     ];
                 }, $subItems),
             ];
@@ -446,6 +459,7 @@ final class ShopCatalogue
             'stockQty' => $managed ? max(0, (int) floor($balance)) : null,
             'stockDisplay' => self::STOCK_DISPLAY_NAMES[self::text($row['stock_display'])] ?? self::text($row['stock_display']),
             'stockDisplayDays' => $row['stock_display_days'] === null ? null : self::number($row['stock_display_days']),
+            ...($row['stock_display_days_min'] === null ? [] : ['stockDisplayDaysMin' => self::number($row['stock_display_days_min'])]),
             'image' => '', 'updatedAt' => '',
             'packSize' => self::number($row['order_pack_size']) ?: 1,
             'minimum' => self::minimumOf($row['order_pack_size'], $row['order_min_qty']),
@@ -565,9 +579,8 @@ final class ShopCatalogue
             ...(is_string($price['promo_until'] ?? null) ? ['until' => $price['promo_until']] : []),
         ];
         $product = self::applyBusiness($product, $business);
-        $product['image'] = self::imageValueOf($article['id'] ?? '', $article['image'] ?? null);
 
-        return $product;
+        return [...$product, ...self::imagesOf($article)];
     }
 
     /**
@@ -967,6 +980,20 @@ final class ShopCatalogue
         usort($checked, static fn (array $left, array $right): int => $left['minQty'] <=> $right['minQty']);
 
         return $checked;
+    }
+
+    /**
+     * The main picture of an article or group of the feed, and all its pictures when there are more (Melding: TAK-0634).
+     *
+     * @param  array<mixed>  $row
+     * @return PictureFields
+     */
+    private static function imagesOf(array $row): array
+    {
+        $id = $row['id'] ?? '';
+        $images = array_values(array_filter(array_map(static fn (mixed $hash): string => self::imageValueOf($id, $hash), is_array($row['images'] ?? null) ? $row['images'] : [])));
+
+        return ['image' => self::imageValueOf($id, $row['image'] ?? null), ...(count($images) > 1 ? ['images' => $images] : [])];
     }
 
     /**

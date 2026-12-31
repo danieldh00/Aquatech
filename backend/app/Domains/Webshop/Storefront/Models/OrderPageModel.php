@@ -435,7 +435,7 @@ final class OrderPageModel
         return [
             'lines' => array_map(static fn (array $line): array => [
                 'name' => $line['name'], 'code' => $line['code'], 'ordered' => $line['ordered'], 'delivered' => $line['delivered'], 'backorder' => $line['backorder'], 'label' => $label($line),
-                'expected' => $line['backorder'] > 0 ? (JsValue::truthy($line['expectedOn']) ? 'Verwacht '.self::formatDate($line['expectedOn']) : 'Levertijd volgt') : '',
+                'expected' => $line['backorder'] > 0 ? (JsValue::truthy($line['expectedOn']) ? 'Verwacht '.self::formatDate($line['expectedOn']) : (($line['leadText'] ?? '') ?: 'Levertijd volgt')) : '',
             ], $fulfilment['lines']),
             'shipments' => implode(" \u{00b7} ", array_map(static fn (array $shipment): string => JsValue::string($shipment['number'])
                 .(JsValue::truthy($shipment['shippedAt']) ? ' ('.self::formatDate($shipment['shippedAt']).')' : '')
@@ -584,11 +584,12 @@ final class OrderPageModel
         if ($eta === null) {
             return '';
         }
-        if ($eta['min'] === null || $eta['max'] === null) {
-            return 'op aanvraag';
+        if ($eta['min'] === null || $eta['max'] === null || JsValue::trim($eta['text']) === '') {
+            return 'Levertijd op aanvraag';
         }
 
-        return $eta['max'] === 0 ? 'direct' : JsValue::trim('ca. '.JsValue::trim($eta['text']));
+        // The text of the moment of ordering: an older order may still say "1-2 dagen".
+        return $eta['max'] === 0 ? 'Direct' : 'Leverbaar in '.JsValue::trim($eta['text']);
     }
 
     /**

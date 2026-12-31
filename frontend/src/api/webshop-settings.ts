@@ -70,11 +70,13 @@ const zoneSchema = z.object({
   qty_tiers: z.array(z.object({ up_to_qty: z.int(), price_cents: z.int() })),
 })
 export type ShippingZone = z.infer<typeof zoneSchema>
-const carrierSchema = z.object({ enabled: z.boolean(), label: z.string(), lead_days: leadSchema, day_type: z.string(), zones: z.array(zoneSchema) })
+const carrierSchema = z.object({ enabled: z.boolean(), label: z.string(), lead_days: leadSchema, zones: z.array(zoneSchema) })
 export type ShippingCarrier = z.infer<typeof carrierSchema>
 const shippingSchema = z.object({
-  pickup: z.object({ enabled: z.boolean(), label: z.string(), note: z.string(), lead_days: leadSchema, day_type: z.string() }),
+  pickup: z.object({ enabled: z.boolean(), label: z.string(), note: z.string(), lead_days: leadSchema }),
   default_weight_grams: z.int(),
+  /** The explanation behind the "?" at every lead time in the shop (Melding: TAK-0633). */
+  lead_help: z.string(),
   carriers: z.object({ dpd: carrierSchema, pallet: carrierSchema, eigen: carrierSchema }),
 })
 export type ShippingSettings = z.infer<typeof shippingSchema>

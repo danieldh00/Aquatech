@@ -213,7 +213,7 @@ async function save(): Promise<void> {
       <UiFormGrid :columns="3">
         <UiField
           v-slot="{ id, describedBy, invalid }"
-          label="Levertijd vanaf (dagen)"
+          label="Levertijd vanaf (werkdagen)"
           hint="Telt voor als het artikel niet op voorraad is, vóór de levertijd van de leverancier."
           :error="saving.fieldError('lead_days_min')"
         >
@@ -228,7 +228,7 @@ async function save(): Promise<void> {
         </UiField>
         <UiField
           v-slot="{ id, describedBy, invalid }"
-          label="Levertijd tot (dagen)"
+          label="Levertijd tot (werkdagen)"
           :error="saving.fieldError('lead_days_max')"
         >
           <UiInput

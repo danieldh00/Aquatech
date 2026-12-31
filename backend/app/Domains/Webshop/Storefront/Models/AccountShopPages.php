@@ -265,7 +265,7 @@ trait AccountShopPages
     /**
      * The customer's open backorder lines (backordersForUser in api-web-orders.js).
      *
-     * @return list<array{orderId: mixed, orderNumber: mixed, name: mixed, code: mixed, unit: string, backorder: int|float, expectedOn: string|null}>
+     * @return list<array{orderId: mixed, orderNumber: mixed, name: mixed, code: mixed, unit: string, backorder: int|float, expectedOn: string|null, leadText: string}>
      */
     private static function backorders(?string $customerId): array
     {
@@ -279,6 +279,7 @@ trait AccountShopPages
             'orderId' => $row['order_id'] ?? null, 'orderNumber' => $row['order_number'] ?? null, 'name' => JsValue::truthy($row['name'] ?? null) ? JsValue::string($row['name']) : '',
             'code' => JsValue::truthy($row['code'] ?? null) ? JsValue::string($row['code']) : '', 'unit' => JsValue::truthy($row['unit'] ?? null) ? JsValue::string($row['unit']) : '',
             'backorder' => is_int($row['backorder'] ?? null) || is_float($row['backorder'] ?? null) ? $row['backorder'] : 0, 'expectedOn' => is_string($row['expected_on'] ?? null) && $row['expected_on'] !== '' ? $row['expected_on'] : null,
+            'leadText' => is_string($row['lead_text'] ?? null) ? $row['lead_text'] : '',
         ], $rows);
     }
 

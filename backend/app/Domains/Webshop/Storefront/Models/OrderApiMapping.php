@@ -187,6 +187,7 @@ trait OrderApiMapping
             $lines[] = [
                 'code' => self::text($line['code'] ?? null), 'name' => self::text($line['name'] ?? null), 'unit' => self::text($line['unit'] ?? null), 'ordered' => self::numberOr($line['ordered'] ?? null),
                 'delivered' => self::numberOr($line['delivered'] ?? null), 'backorder' => self::numberOr($line['backorder'] ?? null), 'status' => self::text($line['status'] ?? null), 'expectedOn' => JsValue::truthy($line['expected_on'] ?? null) ? $line['expected_on'] : null,
+                'leadText' => self::text($line['lead_text'] ?? null),
             ];
         }
         $shipments = [];

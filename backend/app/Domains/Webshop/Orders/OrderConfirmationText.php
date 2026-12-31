@@ -128,10 +128,10 @@ final class OrderConfirmationText
         if ($eta === null || $order['shipping'] === null || $order['shipping']['method'] === 'ophalen') {
             return '';
         }
-        if ($eta['min'] === null || $eta['max'] === null) {
+        if ($eta['min'] === null || $eta['max'] === null || trim($eta['text']) === '') {
             return 'Levertijd op aanvraag: we laten je weten wanneer je bestelling geleverd kan worden.';
         }
-        $start = $eta['max'] === 0 ? 'Je bestelling kan direct worden verzonden' : 'Verwachte levertijd: '.trim('ca. '.trim($eta['text']));
+        $start = $eta['max'] === 0 ? 'Je bestelling kan direct worden verzonden' : 'Leverbaar in '.trim($eta['text']);
 
         return $start.'. Dit is een indicatie en geen toezegging: we zijn afhankelijk van externe partijen.';
     }

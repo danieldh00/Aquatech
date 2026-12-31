@@ -5,6 +5,7 @@ namespace App\Domains\Webshop;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Articles\DeliveryRules;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Checkout\ShippingQuote;
 
 /**
  * Delivery methods and lead times per article for the shop (ADR 0093), as in the old app (delivery-rules.js,
@@ -99,6 +100,26 @@ final class DeliveryTerms
         }
 
         return $out;
+    }
+
+    /**
+     * The own lead time of these articles as the customer reads it ("Leverbaar in 5-10 werkdagen"), for goods still to
+     * deliver without an expected date (Melding: TAK-0633). Articles without an own lead time are left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, string>
+     */
+    public function leadSentences(array $articleIds): array
+    {
+        $sentences = [];
+        foreach ($this->articles->deliveryTerms($articleIds) as $id => $term) {
+            // Zero days says nothing about goods that are not there.
+            if ($term['lead_days'] !== null && $term['lead_days']['max'] > 0) {
+                $sentences[$id] = ShippingQuote::leadSentence($term['lead_days']);
+            }
+        }
+
+        return $sentences;
     }
 
     /**

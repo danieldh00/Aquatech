@@ -86,6 +86,8 @@ final class ArticleData
             'install_minutes_inherited' => app(InstallationTimes::class)->inherited($article),
             'stock_display' => $article->stock_display,
             'stock_display_days' => $article->stock_display_days,
+            // Lower bound of a range such as 5-10; the same as the days for one number (Melding: TAK-0633).
+            'stock_display_days_min' => $article->stock_display_days_min ?? $article->stock_display_days,
             'specifications' => $article->specifications,
             'specification_drafts' => $article->specifications_draft,
             'price' => [

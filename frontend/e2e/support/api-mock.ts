@@ -678,7 +678,7 @@ async function mockArticles(page: Page): Promise<void> {
     }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/media`), (route) =>
-    route.fulfill({ json: { image: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
+    route.fulfill({ json: { images: [], inherited: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/related`), (route) =>
     route.fulfill({ json: { related: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0098', code: 'KBI.25.12', name: 'Koppeling 25 mm', archived: false }], max: 8 } }),
@@ -950,9 +950,9 @@ async function mockMonitoring(page: Page): Promise<void> {
 
 /** Beheer > Webshop (levermethodes, verzenden, zoekmachines) and Beheer > Captcha en spam. */
 async function mockWebshopSettings(page: Page): Promise<void> {
-  const carrier = (enabled: boolean, label: string) => ({ enabled, label, lead_days: { min: 1, max: 2 }, day_type: 'calendar', zones: [{ country: 'NL', name: 'Nederland', free_from_cents: 15000, tiers: [{ up_to_grams: 2000, price_cents: 695 }], qty_tiers: [] }] })
+  const carrier = (enabled: boolean, label: string) => ({ enabled, label, lead_days: { min: 1, max: 2 }, zones: [{ country: 'NL', name: 'Nederland', free_from_cents: 15000, tiers: [{ up_to_grams: 2000, price_cents: 695 }], qty_tiers: [] }] })
   await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
-    route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' }, default_weight_grams: 1000, carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
+    route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 } }, default_weight_grams: 1000, lead_help: 'Dit is de verwachte levertijd in werkdagen onder normale omstandigheden.', carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
   )
   await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, hold_hours: 24, payment_reminder: true, account_hold_days: 14 } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/return-settings'), (route) => route.fulfill({ json: { returns: { cooling_off_days: 14, receipt_days: 5 } } }))
