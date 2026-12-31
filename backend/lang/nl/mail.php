@@ -20,6 +20,7 @@ return [
         'no_mail_send' => 'De machtiging Mail.Send is niet gevonden in deze Microsoft-omgeving.',
         'no_secret' => 'Microsoft gaf het clientgeheim niet terug.',
         'foreign_app' => 'In deze Microsoft-omgeving bestaat al een app met de naam ":name" die niet door AquaTech is aangemaakt (of er zijn er meerdere). Hernoem of verwijder die in Entra en probeer opnieuw, of gebruik de handmatige gegevens hieronder.',
+        'no_inquiries_app' => 'De app ":name" staat nog niet in deze Microsoft-omgeving. Die komt van het script dat de twee postvakken maakt (AquaTech-Aanvraag-postvakken.ps1). Draai dat eerst en probeer opnieuw.',
         'forbidden' => 'Microsoft weigerde :step:code. Log in met een account met de rol Globale beheerder (of Toepassingsbeheerder met Bevoorrechte-rolbeheerder) en probeer opnieuw, of gebruik de handmatige gegevens hieronder.',
         'step_failed' => 'Microsoft gaf een fout bij :step (:status):code.',
         'steps' => [

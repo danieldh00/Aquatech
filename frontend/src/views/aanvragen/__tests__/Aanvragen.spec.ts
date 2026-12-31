@@ -28,10 +28,15 @@ const summary = {
   customer_name: null as string | null,
   created_at: '2026-12-30T10:12:00Z',
 }
-const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null }
+const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null, messages: [] as object[] }
 const statuses = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', afgehandeld: 'Afgehandeld' }
 const kinds = { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }
-const detail = { inquiry, people: [{ id: colleague, name: 'Daan' }], statuses }
+const detail = { inquiry, people: [{ id: colleague, name: 'Daan' }], statuses, reply_blocked: 'Antwoorden kan zodra de postvakken zijn gekoppeld.' as string | null }
+const mail = {
+  id: '0193a1c2-7d4e-7f00-8a00-0000000f0010', direction: 'in', name: 'Petra Visser', email: 'petra@example.com', subject: 'Re: aanvraag', body: '<b>Dank</b>', status: 'ontvangen',
+  error: null as string | null, automatic: false, can_retry: false, sent_at: '2026-12-31T09:00:00Z', files: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0011', name: 'tuin.pdf', size_bytes: 120_000 }],
+}
+const own = { ...mail, id: '0193a1c2-7d4e-7f00-8a00-0000000f0012', direction: 'uit', name: 'Daan', status: 'wacht', body: 'Ja, die past.', files: [] }
 const list = (site: string, rest = 'status=open&page=1&per_page=25') => `GET /api/inquiries?site=${site}&${rest}`
 
 async function makeRouter(path: string): Promise<Router> {
@@ -197,6 +202,61 @@ describe('aanvragen', () => {
     expect(wrapper.text()).toContain('Je rol mag geen contactgegevens zien.')
     expect(wrapper.find('a[href^="mailto:"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Klant zoeken')
+  })
+
+  it('shows the mails of the customer as text, with their files as a download', async () => {
+    stubFetch({ [`GET /api/inquiries/${id}`]: [200, { ...detail, inquiry: { ...inquiry, messages: [mail] } }] })
+    const wrapper = await open()
+    expect(wrapper.findAll('.message')).toHaveLength(2)
+    expect(wrapper.text()).toContain('<b>Dank</b>')
+    expect(wrapper.get('.files a[download]').attributes('href')).toBe(`/api/inquiries/${id}/files/${mail.files[0]?.id ?? ''}`)
+    expect(wrapper.text()).toContain('Antwoorden kan zodra de postvakken zijn gekoppeld.')
+
+    // What came in by mail is not shown twice.
+    stubFetch({ [`GET /api/inquiries/${id}`]: [200, { ...detail, inquiry: { ...inquiry, kind: 'mail', messages: [mail] } }] })
+    expect((await open()).findAll('.message')).toHaveLength(1)
+  })
+
+  it('sends a reply and follows it until it went out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const waiting = { ...inquiry, status: 'wacht_op_klant', status_label: 'Wacht op klant', messages: [own] }
+    const calls = stubFetch({
+      [`GET /api/inquiries/${id}`]: [200, { ...detail, reply_blocked: null }],
+      [`POST /api/inquiries/${id}/replies`]: [201, { inquiry: waiting }],
+      'GET /api/me': [200, owner],
+    })
+    const wrapper = await open()
+    const box = field(wrapper, 'Antwoord aan de klant')
+    expect((box.element as HTMLTextAreaElement).value).toContain('Beste Petra Visser,')
+    const send = wrapper.findAll('button').find((button) => button.text() === 'Versturen')
+    // Only the greeting is no answer.
+    expect(send?.attributes('disabled')).toBeDefined()
+    await box.setValue('Ja, die past.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls.sent(`POST /api/inquiries/${id}/replies`)).toEqual({ message: 'Ja, die past.', status: 'wacht_op_klant' })
+    expect(wrapper.text()).toContain('Wordt verstuurd')
+    expect((field(wrapper, 'Status').element as HTMLSelectElement).value).toBe('wacht_op_klant')
+
+    stubFetch({ [`GET /api/inquiries/${id}`]: [200, { ...detail, reply_blocked: null, inquiry: { ...waiting, messages: [{ ...own, status: 'verzonden' }] } }] })
+    vi.advanceTimersByTime(3000)
+    vi.useRealTimers()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Wordt verstuurd')
+  })
+
+  it('says why a reply did not go out and tries again', async () => {
+    const failed = { ...own, status: 'mislukt', error: 'Microsoft was niet bereikbaar.', can_retry: true }
+    const calls = stubFetch({
+      [`GET /api/inquiries/${id}`]: [200, { ...detail, inquiry: { ...inquiry, messages: [failed] } }],
+      [`POST /api/inquiries/${id}/replies/${own.id}/retry`]: [200, { inquiry: { ...inquiry, messages: [{ ...own, status: 'verzonden' }] } }],
+    })
+    const wrapper = await open()
+    expect(wrapper.text()).toContain('Microsoft was niet bereikbaar.')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opnieuw proberen')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/inquiries/${id}/replies/${own.id}/retry`)
+    expect(wrapper.text()).not.toContain('Niet verstuurd')
   })
 
   it('says so when the aanvraag is gone', async () => {

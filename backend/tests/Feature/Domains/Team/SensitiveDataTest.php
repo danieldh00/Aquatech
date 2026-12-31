@@ -63,7 +63,7 @@ final class SensitiveDataTest extends TestCase
         // Asks an outside service.
         'api/address-lookup', 'api/customers/vat-lookup', 'api/visma/options',
         // A picture, a stylesheet or an uploaded file.
-        'api/articles/{article}/image', 'api/articles/{article}/documents/{document}', 'api/mail-logo/{hash}.png', 'api/notes/{note}/photo', 'api/inquiries/{inquiry}/photo', 'api/purchasing/orders/{order}/photos/{photo}', 'api/orderpick/receipts/{order}/photos/{photo}', 'api/purchasing/shipment-documents/{document}', 'api/quotes/terms-files/{file}', 'api/service-requests/{id}/photos/{photo}', 'api/theme.css', 'api/webshop/content/images/{image}', 'api/workorders/{workOrder}/photos/{photo}',
+        'api/articles/{article}/image', 'api/articles/{article}/documents/{document}', 'api/mail-logo/{hash}.png', 'api/notes/{note}/photo', 'api/inquiries/{inquiry}/photo', 'api/inquiries/{inquiry}/files/{file}', 'api/purchasing/orders/{order}/photos/{photo}', 'api/orderpick/receipts/{order}/photos/{photo}', 'api/purchasing/shipment-documents/{document}', 'api/quotes/terms-files/{file}', 'api/service-requests/{id}/photos/{photo}', 'api/theme.css', 'api/webshop/content/images/{image}', 'api/workorders/{workOrder}/photos/{photo}',
         // Only after a step the test data does not take: a restore test, a packing slip of a sent parcel, a changed plan, a
         // plan behind the quote, terms agreed to at the checkout, a free article code, a guest named by address. Someone
         // else's plan answers 404 without the right to see it; the person with every right does read it.

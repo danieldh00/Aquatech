@@ -12,6 +12,8 @@ enum PushTopic: string
     case Attention = 'aandacht';
     case ServiceRequests = 'meldingen';
     case CustomerNotes = 'klantnotities';
+    /** Melding: TAK-0626. */
+    case Inquiries = 'aanvragen';
     /** The test notification a user sends to their own phones; not a choice in the list. */
     case Test = 'test';
 
@@ -22,7 +24,7 @@ enum PushTopic: string
      */
     public static function choices(): array
     {
-        return [self::WorkOrders, self::Attention, self::ServiceRequests, self::CustomerNotes];
+        return [self::WorkOrders, self::Attention, self::ServiceRequests, self::CustomerNotes, self::Inquiries];
     }
 
     public function label(): string
@@ -32,6 +34,7 @@ enum PushTopic: string
             self::Attention => 'Nieuw bij Aandacht nodig (inkoop)',
             self::ServiceRequests => 'Nieuwe melding van een klant',
             self::CustomerNotes => 'Klantnotitie voor mij',
+            self::Inquiries => 'Klant antwoordt op mijn aanvraag',
             self::Test => 'Proefmelding',
         };
     }
@@ -48,7 +51,7 @@ enum PushTopic: string
             self::Attention => ['voorraad'],
             self::ServiceRequests => ['meldingen'],
             self::CustomerNotes => ['pwa-klantnotities'],
-            self::Test => [],
+            self::Inquiries, self::Test => [],
         };
     }
 
@@ -60,6 +63,7 @@ enum PushTopic: string
             self::Attention => 'mobiel.inkoop',
             self::ServiceRequests => 'werkorders.inzien',
             self::CustomerNotes => 'mobiel.klanten',
+            self::Inquiries => 'klanten.inzien',
             self::Test => 'mobiel.app',
         };
     }

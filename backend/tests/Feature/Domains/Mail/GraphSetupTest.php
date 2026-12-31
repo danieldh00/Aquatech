@@ -265,4 +265,33 @@ final class GraphSetupTest extends TestCase
 
         return $id;
     }
+
+    public function test_the_app_of_the_aanvragen_only_gets_a_new_secret(): void
+    {
+        $this->fakeMicrosoft(existingApps: [['id' => self::APP_OBJECT, 'appId' => self::APP_ID, 'tags' => [GraphSetup::INQUIRIES_APP_TAG]]]);
+        $this->actingAs(User::factory()->withRole('installateur')->create())->postJson('/api/admin/inquiry-mail/setup')->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/admin/inquiry-mail/setup')->assertOk()->json('id');
+        $this->assertIsString($id);
+        // The session of one setup does not work for another.
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'expired');
+        $answer = $this->postJson("/api/admin/inquiry-mail/setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'done');
+        $this->assertStringNotContainsString('nieuw-geheim-123', (string) $answer->getContent());
+
+        $settings = new Settings;
+        $this->assertSame([self::ORG, self::APP_ID, 'nieuw-geheim-123', ''], [$settings->string('inquiryMailTenantId'), $settings->string('inquiryMailClientId'), $settings->string('inquiryMailSecret'), $settings->string('mailGraphSecret')]);
+        // A permission given here would open every mailbox, and a new app would not be limited by Exchange.
+        Http::assertNotSent(static fn (Request $request): bool => $request->method() === 'POST' && preg_match('#/(applications|servicePrincipals|appRoleAssignedTo|oauth2PermissionGrants)$#', $request->url()) === 1);
+    }
+
+    public function test_without_the_app_of_the_aanvragen_the_script_is_named(): void
+    {
+        $this->fakeMicrosoft();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/admin/inquiry-mail/setup')->assertOk()->json('id');
+        $this->assertIsString($id);
+        $message = $this->postJson("/api/admin/inquiry-mail/setup/{$id}/poll")->assertConflict()->json('message');
+        $this->assertIsString($message);
+        $this->assertStringContainsString('AquaTech-Aanvraag-postvakken.ps1', $message);
+    }
 }
