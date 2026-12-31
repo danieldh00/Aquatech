@@ -9,6 +9,8 @@ const first = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
 const second = '0193a1c2-7d4e-7f00-8a00-0000000000c2'
 const attributeId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
 const newId = '0193a1c2-7d4e-7f00-8a00-0000000000b2'
+const thirdId = '0193a1c2-7d4e-7f00-8a00-0000000000b3'
+const fourthId = '0193a1c2-7d4e-7f00-8a00-0000000000b4'
 
 const category = (id: string, name: string) => ({ id, parent_id: null, level: 2, name, sort: 1, price_factor: null, archived: false, article_count: 0 })
 const catalogue = {
@@ -91,5 +93,54 @@ describe('SpecificatiesView', () => {
     await flushPromises()
     expect(made).toBe(true)
     expect((required().element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('adds several kenmerken at once, without the ones the category has already (TAK-0630)', async () => {
+    const usage = { categories: 0, articles: 0 }
+    const sent: { rows: Record<string, unknown>[] }[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
+      if (url.endsWith('/spec-attributes')) {
+        return Promise.resolve(json({ attributes: [
+          { ...attribute(attributeId, 'Vermogen'), ...usage }, { ...attribute(newId, 'Druk'), ...usage },
+          { ...attribute(thirdId, 'Diameter'), unit: 'mm', ...usage }, { ...attribute(fourthId, 'Type pomp'), type: 'tekst', ...usage },
+        ] }))
+      }
+      if (init?.method === 'PUT') sent.push(JSON.parse(init.body as string) as { rows: Record<string, unknown>[] })
+      // Inherited from another category: may not be offered again.
+      return Promise.resolve(json({ category_id: first, attributes: [{ ...specRow(second, 'Vermogen'), own: false }] }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await choose(wrapper, first)
+    await flushPromises()
+    await press(wrapper, 'Kenmerken toevoegen')
+    const picker = wrapper.get('dialog[aria-label="Kenmerken toevoegen"]')
+    const options = () => picker.findAll('.spec-picker__list label').map((label) => label.text())
+    expect(options()).toEqual(['Druk Getal', 'Diameter (mm) Getal', 'Type pomp Tekst'])
+
+    const all = () => picker.get('.spec-picker__option--all input')
+    await all().trigger('change')
+    expect(picker.text()).toContain('3 kenmerken toevoegen')
+    await all().trigger('change')
+    expect(picker.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+
+    // Ticked stays ticked while the search hides it.
+    await picker.get('.spec-picker__list input').setValue(true)
+    expect(picker.text()).toContain('1 kenmerk toevoegen')
+    await picker.get('input[type="search"]').setValue('diam')
+    expect(options()).toEqual(['Diameter (mm) Getal'])
+    await all().trigger('change')
+    expect(picker.text()).toContain('2 kenmerken toevoegen')
+    await picker.get('input[type="search"]').setValue('bestaat niet')
+    expect(picker.text()).toContain('Geen kenmerk gevonden.')
+    await picker.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.findAll('.specs__row').map((row) => row.get('strong').text())).toEqual(['Vermogen', 'Druk', 'Diameter (mm)'])
+    await wrapper.get('.specs__save button').trigger('click')
+    await flushPromises()
+    const added = { position: 1, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null }
+    expect(sent).toEqual([{ rows: [{ ...added, spec_attribute_id: newId }, { ...added, spec_attribute_id: thirdId, position: 2 }] }])
   })
 })

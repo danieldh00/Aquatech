@@ -164,6 +164,11 @@ export function applySpecImport(file: File, client: ApiClient = api): Promise<{ 
   return client.request('/api/articles/specs/import', { method: 'POST', body: form, schema: specImportDoneSchema })
 }
 
+/** "Vermogen (kW)" for lists. */
+export function attributeLabel(attribute: Pick<SpecAttribute, 'name' | 'unit'>): string {
+  return attribute.unit === '' ? attribute.name : `${attribute.name} (${attribute.unit})`
+}
+
 /** Text for one stored value list: "0,37" style numbers, "Ja"/"Nee", choices joined with "; ". */
 export function cellText(attribute: Pick<SpecAttribute, 'type'>, values: readonly string[] | undefined): string {
   if (values === undefined || values.length === 0) return ''
