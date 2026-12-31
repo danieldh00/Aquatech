@@ -90,7 +90,7 @@ same( 'another link with a script', $script, visit( $script ) );
 same( 'sold out', '<span class="out-of-stock"><span>Uitverkocht</span></span>', visit( '<span class="out-of-stock"><span>Sold out</span></span>' ) );
 echo "ok - no links to a script, and Dutch texts\n";
 
-// Colours: contrast of at least 4.5 with white, or with the dark blue behind the titles of the picture boxes.
+// Colours: contrast of at least 4.5 with white, or with the grey or dark blue that is behind it.
 $light = function ( $hex ) {
 	list( $r, $g, $b ) = array_map( function ( $part ) { $c = hexdec( $part ) / 255; return $c <= 0.04045 ? $c / 12.92 : ( ( $c + 0.055 ) / 1.055 ) ** 2.4; }, str_split( $hex, 2 ) );
 	return 0.2126 * $r + 0.7152 * $g + 0.0722 * $b;
@@ -98,10 +98,13 @@ $light = function ( $hex ) {
 ob_start();
 foreach ( $hooks['wp_head'] as $call ) { $call(); }
 $style = ob_get_clean();
-same( 'the number of colours', 7, preg_match_all( '~([^{}\n]+)\{(?:background(?:-color)?|color):#(\w{6})\b~', $style, $rules, PREG_SET_ORDER ) );
+same( 'the number of colours', 11, preg_match_all( '~([^{}\n]+)\{(?:background(?:-color)?|color):#(\w{6})\b~', $style, $rules, PREG_SET_ORDER ) );
 foreach ( $rules as list( , $where, $colour ) ) {
-	$both = array( $light( $colour ), $light( false !== strpos( $where, 'image-box' ) ? '1c366e' : 'ffffff' ) );
+	$both = array( $light( $colour ), $light( false !== strpos( $where, 'image-box' ) ? '1c366e' : ( false !== strpos( $where, 'blockquote' ) ? 'f3f3f3' : ( false !== strpos( $where, 'attributes' ) ? 'ebebeb' : 'ffffff' ) ) ) );
 	same( "contrast of #$colour for $where", true, ( max( $both ) + 0.05 ) / ( min( $both ) + 0.05 ) >= 4.5 );
+}
+foreach ( array( '.home #page .elementor-image-box-title{', 'body:not(.home) #page .product-category .category-name a,' ) as $rule ) {
+	same( "only where the background is that colour: $rule", true, false !== strpos( $style, "\n$rule" ) );
 }
 echo "ok - small text has enough contrast\n";
 
