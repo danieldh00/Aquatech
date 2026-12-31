@@ -24,7 +24,8 @@ add_filter(
 
 /**
  * The price with VAT on a line of its own, below the price without. The plugin has hidden the amount and the label incl. VAT inside
- * its own code; the second line is a copy of it that shows those. Without a difference (no VAT known) there is no second line.
+ * its own code; the second line is a copy with only those, so a tax switch of that plugin has nothing to turn there. Without a
+ * difference (no VAT known) there is no second line.
  */
 add_filter(
 	'woocommerce_get_price_html',
@@ -35,7 +36,7 @@ add_filter(
 		}
 		foreach ( $found as $both ) {
 			if ( false !== strpos( $both[1], 'amount' ) && wp_strip_all_tags( $both[1] ) !== wp_strip_all_tags( $both[2] ) ) {
-				$incl = strtr( $html, array( 'wts-active' => 'wts-inactive', 'wts-inactive' => 'wts-active' ) );
+				$incl = preg_replace( $pair, '$2</span>', $html );
 				return '<span class="wpshop-prijs">' . $html . '<span class="wpshop-incl">' . $incl . '</span></span>'; // One piece: the theme puts loose parts side by side.
 			}
 		}
@@ -63,7 +64,7 @@ add_action(
 
 /*
  * The style, in this order:
- * - The line with the price incl. VAT, and the stock of a product card below it instead of against it.
+ * - The line with the price incl. VAT, not when a tax switch already shows it above, and the stock of a product card below it instead of against it.
  * - No form for a business account below the cart and the checkout. It stays on all other pages.
  * - Home page (Elementor page 1023): no stars on products without a review. "Speciale producten" / "Ontdek ze!" and "Uitverkoop" /
  *   "OP=OP" show only when there are products below them, so they come back by themselves; without both, the first list uses the
@@ -73,6 +74,7 @@ add_action(
  */
 const WPSHOP_SALES_STYLE = <<<'CSS'
 .wpshop-incl{display:block;font-size:max(.8em,13px);line-height:1.4}
+.wpshop-prijs:has(.wts-price-incl.wts-active)>.wpshop-incl{display:none}
 .product .price>.wpshop-prijs{flex-basis:100%}
 body:is(.woocommerce-cart,.woocommerce-checkout,:has(.wp-block-woocommerce-cart)) #colophon .elementor-top-section:has(form.wpcf7-form){display:none}
 .home .star-rating:has(>span[style="width:0%"]){display:none}

@@ -30,6 +30,8 @@ $show = $hooks['woocommerce_get_price_html'];
 $one  = price( both( amount( '83,50' ), amount( '101,04' ) ) );
 same( 'one price', '83,50 Excl. BTW / 101,04 Incl. BTW', seen( $show( $one ) ) );
 same( 'the first line stays as it was', true, false !== strpos( $show( $one ), $one ) );
+same( 'a tax switch has nothing to turn in the second line', 0, preg_match( '~wts-price-(?:excl|incl)|wts-(?:in)?active~', strstr( $show( $one ), '<span class="wpshop-incl">' ) ) );
+foreach ( array( $one, price( both( amount( '1' ), amount( '2' ) ) . ' - ' . both( amount( '3' ), amount( '4' ) ) ) ) as $html ) { same( 'every span is closed', substr_count( $show( $html ), '<span' ), substr_count( $show( $html ), '</span>' ) ); }
 same( 'from and to', '18,39 - 80,36 Excl. BTW / 22,25 - 97,24 Incl. BTW', seen( $show( price( both( amount( '18,39' ), amount( '22,25' ) ) . ' - ' . both( amount( '80,36' ), amount( '97,24' ) ) ) ) ) );
 same( 'not twice', $show( $one ), $show( $show( $one ) ) );
 $equal = price( both( amount( '83,50' ), amount( '83,50' ) ) );
