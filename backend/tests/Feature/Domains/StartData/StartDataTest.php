@@ -70,6 +70,18 @@ final class StartDataTest extends TestCase
         $this->assertSame(1, DB::table('audit_log')->where('event', 'start_data.imported')->count());
     }
 
+    public function test_what_a_new_hub_made_itself_goes_also_when_the_other_hub_has_none(): void
+    {
+        app(TestDataSet::class)->fill();
+        DB::table('item_units')->delete();
+        $lines = $this->export();
+        $this->emptyHub();
+        $this->insert('item_units', ['name' => 'emmer']);
+
+        app(StartDataImport::class)->read($lines);
+        $this->assertSame(0, DB::table('item_units')->count());
+    }
+
     public function test_a_hub_in_use_is_never_overwritten(): void
     {
         app(TestDataSet::class)->fill();

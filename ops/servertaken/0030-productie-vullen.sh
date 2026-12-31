@@ -11,7 +11,8 @@
 # Vereist:   root; docker; both stacks made (0001) and running the same version (0002).
 # Duur:      a few minutes, depending on the pictures.
 # Idempotent: yes; a Hub that already has articles is left alone, and so is one that has an account.
-# Terugdraaien: as long as nobody works in it: `docker compose -p hub-prod down -v` and run `aquatech-servertaken productie` again.
+# Terugdraaien: as long as nobody works in it: `docker compose -p hub-prod down -v`, remove hub-prod/update/status/host-tasks.json (what is
+#            done there) and everything in hub-prod/wal-spool (of the old database), and run `aquatech-servertaken productie` again.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 

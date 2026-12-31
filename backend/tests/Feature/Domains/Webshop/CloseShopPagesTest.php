@@ -20,7 +20,8 @@ final class CloseShopPagesTest extends TestCase
 
     public function test_the_front_door_goes_to_the_app(): void
     {
-        $this->get('/')->assertRedirect('/app/');
+        // Relative and with the slash: an absolute address loses it, and behind the proxy it names the wrong host.
+        $this->assertSame('/app/', $this->get('/')->assertStatus(302)->headers->get('Location'));
     }
 
     /** @return iterable<string, array{string}> */

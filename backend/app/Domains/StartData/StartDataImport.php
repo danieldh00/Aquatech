@@ -69,6 +69,10 @@ final class StartDataImport
             }
             if ($head === null) {
                 $head = $this->checkedHead($entry);
+                // What a new Hub made itself (the default price settings): also gone when the other Hub has none. Children first.
+                foreach (array_reverse(array_keys(StartDataTables::COPY)) as $made) {
+                    DB::table($made)->where('tenant_id', $this->tenancy->id())->delete();
+                }
 
                 continue;
             }
@@ -86,10 +90,6 @@ final class StartDataImport
                 $this->insert($current, $waiting);
                 $waiting = [];
                 $current = $table;
-                if (isset(StartDataTables::COPY[$table])) {
-                    // What a new Hub made itself (the default price settings), replaced by the choices that come along.
-                    DB::table($table)->where('tenant_id', $this->tenancy->id())->delete();
-                }
             }
             $counts[$table] = ($counts[$table] ?? 0) + 1;
             if ($table === 'roles') {

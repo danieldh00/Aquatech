@@ -30,6 +30,6 @@ final class CloseShopPages
             return $next($request);
         }
 
-        return $first === null ? ShopGate::withHeaders(redirect('/app/')) : $off;
+        return $first === null ? ShopGate::withHeaders(response('', 302, ['Location' => '/app/'])) : $off;
     }
 }

@@ -119,20 +119,24 @@ page() { # <web container> <path>
     if grep -q "data-server-rendered=\"true\"" /tmp/update-page 2>/dev/null; then printf " ssr"; fi; rm -f /tmp/update-page' sh "$APP_DOMAIN" "$2" 2>/dev/null || true
 }
 # The new version must answer, and every page that works in the running version must work in the new one. The first product
-# and category of the sitemap are asked too; it also fills the code cache before the first visitor comes.
+# and category of the sitemap are asked too; it also fills the code cache before the first visitor comes. Only the shop may close:
+# with the module Webshop off / goes to the app and its pages are gone (ADR 0192), which an older version did not do yet.
 pages_work() { # <new web container> <running web container>
-  local path now new paths=(/ /winkelwagen/ /inloggen/ /app/beregening/)
+  local path now new closed=false paths=(/ /winkelwagen/ /inloggen/ /app/beregening/)
   for path in /up /api/status /app/; do
     new="$(page "$1" "$path")"
     [ "${new%% *}" = 200 ] || { log "nieuwe versie: $path geeft ${new:-geen antwoord}"; return 1; }
   done
   while read -r path; do paths+=("$path"); done < <(docker exec "$2" curl -s -m 30 -A aquatech-update -H "Host: $APP_DOMAIN" -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/sitemap.xml 2>/dev/null \
     | grep -oE '<loc>https?://[^/<]+/(product|categorie|groep)/[A-Za-z0-9/_.%-]+' | sed -E 's#<loc>https?://[^/]+##' | awk -F/ '!seen[$2]++')
+  [ "$(page "$1" /)" = 302 ] && [ "$(page "$1" /winkelwagen/)" = 404 ] && closed=true
   for path in "${paths[@]}"; do
     now="$(page "$2" "$path")"
-    # 302: with the module Webshop off / goes to the app.
     case "${now%% *}" in 200 | 302) ;; *) continue ;; esac
     new="$(page "$1" "$path")"
+    if [ "$closed" = true ]; then
+      case "$path $new" in "/ 302" | "/winkelwagen/ 404" | /product/*" 404" | /categorie/*" 404" | /groep/*" 404") continue ;; esac
+    fi
     [ "$new" = "$now" ] || { log "nieuwe versie: $path geeft '${new:-geen antwoord}', nu is dat '$now'"; return 1; }
   done
 }
