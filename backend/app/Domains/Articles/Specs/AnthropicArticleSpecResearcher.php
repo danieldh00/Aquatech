@@ -34,10 +34,16 @@ class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
         .'Maximaal 12 kenmerken, de belangrijkste eerst. Vind je geen betrouwbare bron voor dit exacte artikel, geef dan een lege lijst. '
         .'Antwoord alleen met één JSON-object: {"specifications": [{"name": "", "value": "", "source": "", "quote": ""}]}.';
 
-    /** The instructions of the search; the "Past bij" researcher overrides them. */
+    /** The instructions of the search; the other researchers override them. */
     protected function system(): string
     {
         return self::SYSTEM;
+    }
+
+    /** Room for thinking and the answer. */
+    protected function maxTokens(): int
+    {
+        return 8000;
     }
 
     public function research(string $apiKey, string $model, array $fields): array
@@ -48,7 +54,7 @@ class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
         }
         $body = [
             'model' => $model,
-            'max_tokens' => 8000,
+            'max_tokens' => $this->maxTokens(),
             'output_config' => ['effort' => 'medium'],
             'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => self::MAX_SEARCHES]],
             'system' => $this->system(),

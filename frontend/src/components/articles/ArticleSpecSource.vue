@@ -5,7 +5,7 @@ import type { SpecProposal } from '@/api/specifications'
 import UiPill from '@/components/ui/UiPill.vue'
 
 /**
- * Line under a field of the block "Specificaties" (Melding: TAK-0631): from which PDF or photo the value comes, how it
+ * Line under a field of the block "Specificaties" (Melding: TAK-0631): from which PDF, photo or web page the value comes, how it
  * was converted, and "Controleer" with the reason when it needs a look. The quoted line of the source is the tooltip.
  */
 
@@ -14,7 +14,15 @@ const props = defineProps<{ proposal: SpecProposal | undefined; compact?: boolea
 const source = computed(() => {
   if (props.proposal === undefined) return ''
   const { kind, source: name, row } = props.proposal
+  if (kind === 'web') return row === '' ? '' : `(${row})`
   return `Uit ${kind === 'foto' ? 'foto' : 'PDF'} ${name}${row === '' ? '' : ` (${row})`}.`
+})
+
+/** The page of a value from the internet: its address, and the site as the text of the link. */
+const page = computed(() => {
+  const proposal = props.proposal
+  if (proposal?.kind !== 'web' || !proposal.source.startsWith('https://') || !URL.canParse(proposal.source)) return null
+  return { address: proposal.source, site: new URL(proposal.source).hostname.replace(/^www\./, '') }
 })
 
 const remark = computed(() => {
@@ -43,7 +51,12 @@ const title = computed(() => (props.proposal === undefined || props.proposal.quo
     >
       Controleer
     </UiPill>
-    <span>{{ source }}</span>
+    <span v-if="page !== null">Van <a
+      :href="page.address"
+      target="_blank"
+      rel="noopener noreferrer"
+    >{{ page.site }}</a></span>
+    <span v-if="source !== ''">{{ source }}</span>
     <span v-if="remark !== ''">{{ remark }}</span>
   </small>
 </template>

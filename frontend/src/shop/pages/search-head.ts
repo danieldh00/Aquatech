@@ -12,6 +12,7 @@ export function searchPageHead(model: SearchPageModel, rootPrefix = ''): { head:
   return renderHead(model.head, model.layout, `${rootPrefix}${model.root}`, {
     subItemScript: model.scripts.subItems,
     productCards: model.scripts.productCards,
+    specHelp: model.specFilters?.groups.some((group) => group.help),
     canonical: false,
   })
 }

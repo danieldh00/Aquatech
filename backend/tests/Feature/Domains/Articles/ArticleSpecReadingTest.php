@@ -9,7 +9,9 @@ use App\Domains\Articles\Specifications\ArticleSpecValue;
 use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Articles\Specs\AnthropicArticleSpecReader;
+use App\Domains\Articles\Specs\AnthropicArticleSpecSearcher;
 use App\Domains\Articles\Specs\ArticleSpecReader;
+use App\Domains\Articles\Specs\ArticleSpecSearcher;
 use App\Domains\Articles\Specs\SpecUnit;
 use App\Domains\Articles\Specs\SpecValidator;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
@@ -33,13 +35,16 @@ final class ArticleSpecReadingTest extends TestCase
 {
     use ArticleTestHelpers, RefreshDatabase;
 
-    /** @var list<array<string, string>> */
+    /** @var list<array<string, mixed>> */
     public array $answer = [];
 
     public ?OrderDocumentFailed $failure = null;
 
     /** @var array{files: list<array<string, string>>, attributes: list<array<string, mixed>>, articles: list<array<string, string>>}|null */
     public ?array $asked = null;
+
+    /** @var list<string> pages of the internet search */
+    public array $pages = ['https://www.voorbeeld.nl/pomp'];
 
     private Category $pumps;
 
@@ -62,6 +67,20 @@ final class ArticleSpecReadingTest extends TestCase
                 }
 
                 return ['answer' => ['values' => $this->test->answer], 'model' => $model];
+            }
+        });
+        $this->app->instance(ArticleSpecSearcher::class, new class($test) implements ArticleSpecSearcher
+        {
+            public function __construct(private readonly ArticleSpecReadingTest $test) {}
+
+            public function search(string $apiKey, string $model, array $attributes, array $articles): array
+            {
+                $this->test->asked = ['files' => [], 'attributes' => $attributes, 'articles' => $articles];
+                if ($this->test->failure !== null) {
+                    throw $this->test->failure;
+                }
+
+                return ['answer' => ['values' => $this->test->answer], 'urls' => $this->test->pages, 'model' => $model];
             }
         });
         $settings = app(Settings::class);
@@ -131,12 +150,12 @@ final class ArticleSpecReadingTest extends TestCase
      * @param  list<Article>  $articles
      * @return array<string, array<string, mixed>>
      */
-    private function read(Article $article, array $articles): array
+    private function read(Article $article, array $articles, string $path = 'documents/specs'): array
     {
         $codes = array_column(array_map(static fn (Article $row): array => ['id' => $row->id, 'code' => $row->code], $articles), 'code', 'id');
         $keys = array_flip(array_map(static fn (SpecAttribute $attribute): string => $attribute->id, $this->attributes));
         $result = [];
-        foreach ((array) $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question($articles))->assertOk()->json('proposals') as $proposal) {
+        foreach ((array) $this->postJson("/api/articles/{$article->id}/{$path}", $this->question($articles))->assertOk()->json('proposals') as $proposal) {
             $this->assertIsArray($proposal);
             /** @var array{article: string, attribute: string}&array<string, mixed> $proposal */
             $result[$codes[$proposal['article']].'.'.$keys[$proposal['attribute']]] = $proposal;
@@ -386,6 +405,102 @@ final class ArticleSpecReadingTest extends TestCase
             $this->assertIsString($question);
             $this->assertStringContainsString('- k1: {"naam":"Spanning","soort":"keuzelijst","keuzes":["230 V"]}', $question);
             $this->assertStringContainsString('- a1: Pomp 4/9', $question);
+
+            return true;
+        });
+    }
+
+    public function test_the_internet_gives_only_asked_attributes_from_a_returned_page_and_stores_nothing(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = $this->article('G', ['is_group' => true, 'options' => [['name' => 'Type', 'values' => ['4/9', '4/14']]], 'specifications' => [['name' => 'Kleur', 'value' => 'rood']]]);
+        $first = $this->article('G.1', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/9'], 'sub_sort' => 1]);
+        $second = $this->article('G.2', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/14'], 'sub_sort' => 2]);
+        $page = $this->pages[0];
+        $this->pages[] = 'http://www.voorbeeld.nl/onveilig';
+        $this->answer = [
+            self::value('k1', '5,4 m³/h', '5400', ['source' => $page, 'amount' => '5.4', 'unit' => 'm³/h', 'row' => 'S4 4/9']),
+            self::value('k5', 'RVS', 'RVS', ['source' => $page, 'article' => 'a2']),
+            self::value('k2', '2"', '2"', ['source' => $page]),
+            // A page the search did not return, one without https, and an attribute that was not asked.
+            self::value('k3', '15 m', '15', ['source' => 'https://verzonnen.example/p', 'amount' => '15', 'unit' => 'm']),
+            self::value('k4', 'ja', 'ja', ['source' => 'http://www.voorbeeld.nl/onveilig']),
+            self::value('k9', '80 mm', '80', ['source' => $page]),
+        ];
+
+        $found = $this->read($group, [$first, $second], 'specs/lookup');
+
+        $this->assertSame(['G.1.k1', 'G.2.k5', 'G.1.k2'], array_keys($found));
+        $this->assertSame([['5400'], true, $page, 'web'], [$found['G.1.k1']['values'], $found['G.1.k1']['converted'], $found['G.1.k1']['source'], $found['G.1.k1']['kind']]);
+        $this->assertSame('no_choice', $found['G.1.k2']['status']);
+        $saved = $group->fresh();
+        $this->assertSame([[['name' => 'Kleur', 'value' => 'rood']], [], null], [$saved?->specifications, $saved?->specifications_draft, $saved?->specs_looked_up_at]);
+        $this->assertSame(0, ArticleSpecValue::query()->count());
+        $this->assertDatabaseHas('ai_usage', ['feature' => 'kenmerken_zoeken']);
+    }
+
+    public function test_the_internet_search_may_answer_with_json_numbers_and_booleans(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $page = ['source' => $this->pages[0]];
+        $this->answer = [
+            ['amount' => 5.4, 'value' => 5400] + self::value('k1', '5,4 m³/h', '', [...$page, 'unit' => 'm³/h']),
+            ['amount' => 15] + self::value('k3', '15 m', '15', [...$page, 'unit' => 'm']),
+            ['value' => true] + self::value('k4', 'met droogloopbeveiliging', '', $page),
+        ];
+
+        $found = $this->read($article, [$article], 'specs/lookup');
+
+        $this->assertSame([['5400'], ['15'], ['ja'], ''], [$found['P.1.k1']['values'] ?? null, $found['P.1.k3']['values'] ?? null, $found['P.1.k4']['values'] ?? null, $found['P.1.k1']['doubt'] ?? null]);
+    }
+
+    public function test_the_internet_search_is_guarded_like_reading(): void
+    {
+        $id = (string) Str::uuid7();
+        $this->postJson("/api/articles/{$id}/specs/lookup")->assertUnauthorized();
+        $this->actingAs(User::factory()->withRights('nieuws.inzien')->create());
+        $this->postJson("/api/articles/{$id}/specs/lookup")->assertForbidden();
+        $this->actingAs(User::factory()->staff()->create());
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
+        $foreign->save();
+        $this->postJson("/api/articles/{$foreign->id}/specs/lookup", $this->question([$foreign]))->assertNotFound();
+
+        $article = $this->article('P.1');
+        $path = "/api/articles/{$article->id}/specs/lookup";
+        $this->postJson($path)->assertUnprocessable()->assertJsonValidationErrors(['articles', 'attributes']);
+        $group = $this->article('G', ['is_group' => true]);
+        $sub = $this->article('G.1', ['group_id' => $group->id]);
+        $this->postJson("/api/articles/{$sub->id}/specs/lookup", $this->question([$sub]))->assertUnprocessable()->assertJsonPath('code', 'sub_article');
+        app(Settings::class)->set('aiEnabled', false);
+        $this->postJson($path, $this->question([$article]))->assertStatus(409)->assertJsonPath('code', 'disabled');
+        app(Settings::class)->set('aiEnabled', true);
+        $this->assertNull($this->asked);
+        $this->failure = new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.');
+        $this->postJson($path, $this->question([$article]))->assertStatus(502)->assertJsonPath('code', 'auth');
+        app(Settings::class)->set('aiDailyLimit', 0);
+        $this->postJson($path, $this->question([$article]))->assertStatus(429)->assertJsonPath('code', 'daily_limit');
+    }
+
+    public function test_the_search_request_names_the_attributes_and_returns_the_pages(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'model' => 'x', 'content' => [
+            ['type' => 'web_search_tool_result', 'content' => [['type' => 'web_search_result', 'url' => 'https://www.voorbeeld.nl/pomp']]],
+            ['type' => 'text', 'text' => 'Gevonden: {"values":[]}'],
+        ]])]);
+
+        $found = app(AnthropicArticleSpecSearcher::class)->search('sk-test', AiModels::LIGHT,
+            [['key' => 'k1', 'name' => 'Spanning', 'type' => 'keuzelijst', 'unit' => '', 'choices' => ['230 V'], 'multiple' => false]], [['key' => 'a1', 'text' => 'Pomp 4/9']]);
+
+        $this->assertSame([['values' => []], ['https://www.voorbeeld.nl/pomp']], [$found['answer'], $found['urls']]);
+        Http::assertSent(function (Request $request): bool {
+            $text = data_get($request->data(), 'messages.0.content');
+            $this->assertIsString($text);
+            $this->assertStringContainsString('- k1: {"naam":"Spanning","soort":"keuzelijst","keuzes":["230 V"]}', $text);
+            $this->assertStringContainsString('- a1: Pomp 4/9', $text);
+            $this->assertSame(['web_search', 16000], [data_get($request->data(), 'tools.0.name'), data_get($request->data(), 'max_tokens')]);
 
             return true;
         });

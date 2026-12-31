@@ -16,7 +16,7 @@ const voltId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
 /** A category row as the server sends it. */
 function attribute(id: string, name: string, unit: string, extra: Record<string, unknown> = {}) {
   return {
-    id, name, type: 'getal', unit, choices: [], multiple: false, position: 0, required: false, filter: false, filter_position: 0,
+    id, name, type: 'getal', unit, choices: [], multiple: false, customer_help: '', position: 0, required: false, filter: false, filter_position: 0,
     filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId, ...extra,
   }
 }
@@ -143,6 +143,30 @@ describe('ArticleSpecifications', () => {
     expect(second.wrapper.text()).toContain('Niet duidelijk welke rij of kolom bij dit artikel hoort.')
     expect(second.wrapper.text()).toContain('Geen waarden gevonden om in te vullen.')
     expect(second.wrapper.text()).toContain('Niet gevonden: Vermogen (kW), Vermogen (pk).')
+  })
+
+  it('looks up on the internet only for what is still empty, and keeps what the PDF gave', async () => {
+    const page = 'https://www.voorbeeld.nl/pomp?id=1'
+    const { wrapper } = await readWith(grid({}, {}), [
+      proposal(kwId, { values: ['0.37'], text: '0,37 kW' }),
+      proposal(voltId, { status: 'row_unknown' }),
+    ])
+    const calls = stubFetch({
+      [`POST /api/articles/${groupId}/specs/lookup`]: [200, { proposals: [
+        proposal(kwId, { values: ['9'], text: '9 kW', kind: 'web', source: page }),
+        proposal(voltId, { values: ['230'], text: '230 V', kind: 'web', source: page }),
+      ], model: 'x' }],
+    })
+    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toEqual([`POST /api/articles/${groupId}/specs/lookup`])
+    expect(valueOf(wrapper, kwId)).toBe('0,37')
+    expect(valueOf(wrapper, voltId)).toBe('230')
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf.')
+    expect(wrapper.text()).not.toContain('Niet duidelijk welke rij')
+    const link = wrapper.get('.spec-source a')
+    expect([link.text(), link.attributes('href'), link.attributes('rel')]).toEqual(['voorbeeld.nl', page, 'noopener noreferrer'])
+    expect(wrapper.text()).toContain('1 veld ingevuld.')
   })
 
   it('asks nothing when every field is filled in and shows why reading failed', async () => {

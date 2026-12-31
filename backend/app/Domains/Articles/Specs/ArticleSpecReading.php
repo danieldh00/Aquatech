@@ -16,12 +16,13 @@ use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
 
 /**
- * Reads values for the fields of the block "Specificaties" from the PDFs and photos of an article with the
- * organisation's own AI (Melding: TAK-0631): only the attributes of its category, per variant for an article group.
+ * Finds values for the fields of the block "Specificaties" with the organisation's own AI, in the PDFs and photos of the
+ * article (`read`) or on the internet (`lookUp`) (Melding: TAK-0631): only the attributes of its category, per variant for an article group.
  * Checks that AI is on and set up and takes one request from the daily AI ceiling (given back when the service itself
  * failed). Nothing is stored: the screen shows the proposals and the user saves.
  *
  * @phpstan-import-type SpecFile from ArticleSpecReader
+ * @phpstan-import-type SpecQuestion from ArticleSpecReader
  * @phpstan-import-type SpecTarget from ArticleSpecReader
  * @phpstan-import-type Proposal from SpecProposals
  * @phpstan-import-type GridRow from SpecValues
@@ -35,12 +36,15 @@ final class ArticleSpecReading
         private readonly Settings $settings,
         private readonly AiDailyQuota $quota,
         private readonly ArticleSpecReader $reader,
+        private readonly ArticleSpecSearcher $searcher,
         private readonly AiUsageRecorder $usage,
         private readonly ArticleMedia $media,
         private readonly SpecValues $values,
     ) {}
 
     /**
+     * Reads the PDFs and photos.
+     *
      * @param  list<string>  $articleIds  the article itself, or variants of the article group
      * @param  list<string>  $attributeIds  attributes of its category
      * @return array{proposals: list<Proposal>, model: string} `article` and `attribute` of a proposal are ids
@@ -48,6 +52,55 @@ final class ArticleSpecReading
      * @throws OrderDocumentFailed when there is nothing to read, AI is off or not set up, the ceiling is reached or reading failed
      */
     public function read(Article $article, array $articleIds, array $attributeIds): array
+    {
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds);
+        $apiKey = $this->apiKey('Lezen');
+        $model = $this->settings->string('aiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
+        $files = $this->files($article, $articleOf);
+        $read = $this->ask(fn (): array => $this->reader->read($apiKey, $model, $files, $questions, $targets));
+        $this->usage->record('kenmerken_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+
+        return ['proposals' => self::withIds(SpecProposals::from($read['answer'], $files, $questions, array_keys($articleOf)), $articleOf, $attributeOf), 'model' => $read['model']];
+    }
+
+    /**
+     * Searches the internet. Only a page that the search really returned, over https, counts as a source.
+     *
+     * @param  list<string>  $articleIds  the article itself, or variants of the article group
+     * @param  list<string>  $attributeIds  attributes of its category
+     * @return array{proposals: list<Proposal>, model: string} `source` of a proposal is the address of the page
+     *
+     * @throws OrderDocumentFailed when AI is off or not set up, the ceiling is reached or the search failed
+     */
+    public function lookUp(Article $article, array $articleIds, array $attributeIds): array
+    {
+        [$articleOf, $targets, $attributeOf, $questions] = $this->question($article, $articleIds, $attributeIds);
+        $apiKey = $this->apiKey('Opzoeken');
+        $model = $this->settings->string('relatedAiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::LIGHT;
+        $found = $this->ask(fn (): array => $this->searcher->search($apiKey, $model, $questions, $targets));
+        $this->usage->record('kenmerken_zoeken', $found['model'], $found['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+        $pages = [];
+        foreach ($found['urls'] as $url) {
+            if (str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) !== false) {
+                $pages[] = ['key' => $url, 'kind' => SpecProposals::WEB, 'name' => $url, 'article' => ''];
+            }
+        }
+
+        return ['proposals' => self::withIds(SpecProposals::from($found['answer'], $pages, $questions, array_keys($articleOf)), $articleOf, $attributeOf), 'model' => $found['model']];
+    }
+
+    /**
+     * What to ask, with short keys instead of ids: fewer tokens, and the AI cannot mix them up.
+     *
+     * @param  list<string>  $articleIds
+     * @param  list<string>  $attributeIds
+     * @return array{array<string, string>, list<SpecTarget>, array<string, string>, list<SpecQuestion>} article ids by key, the articles, attribute ids by key, the attributes
+     *
+     * @throws OrderDocumentFailed
+     */
+    private function question(Article $article, array $articleIds, array $attributeIds): array
     {
         if ($article->group_id !== null) {
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: haal de informatie op bij de artikelgroep.', 422);
@@ -58,7 +111,6 @@ final class ArticleSpecReading
         if ($rows === [] || $attributes === []) {
             throw new OrderDocumentFailed('nothing_asked', 'Er zijn geen kenmerken om op te zoeken. Vernieuw de pagina.', 422);
         }
-        // Short keys instead of ids: fewer tokens, and the AI cannot mix them up.
         $articleOf = [];
         $targets = [];
         foreach ($this->targets($article, $rows) as $index => $text) {
@@ -72,38 +124,54 @@ final class ArticleSpecReading
             $attributeOf[$key] = $attribute['id'];
             $questions[] = ['key' => $key, 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], 'multiple' => $attribute['multiple']];
         }
-        $apiKey = $this->apiKey();
-        $model = $this->settings->string('aiModel');
-        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
-        $files = $this->files($article, $articleOf);
+
+        return [$articleOf, $targets, $attributeOf, $questions];
+    }
+
+    /**
+     * Runs one request within the daily AI ceiling; given back when the service itself failed.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $request
+     * @return T
+     *
+     * @throws OrderDocumentFailed
+     */
+    private function ask(callable $request): mixed
+    {
         if (! $this->quota->take()) {
             throw new OrderDocumentFailed('daily_limit', 'Het dagelijkse maximum voor AI-verzoeken is bereikt. Probeer het morgen opnieuw.', 429);
         }
         try {
-            $read = $this->reader->read($apiKey, $model, $files, $questions, $targets);
+            return $request();
         } catch (OrderDocumentFailed $error) {
             if (in_array($error->errorCode, ['auth', 'no_credit', 'rate_limited', 'api_error', 'unreachable'], true)) {
                 $this->quota->release();
             }
             throw $error;
         }
-        $this->usage->record('kenmerken_pdf', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
-        $proposals = SpecProposals::from($read['answer'], $files, $questions, array_keys($articleOf));
-
-        return [
-            'proposals' => array_map(static fn (array $proposal): array => [...$proposal, 'article' => $articleOf[$proposal['article']], 'attribute' => $attributeOf[$proposal['attribute']]], $proposals),
-            'model' => $read['model'],
-        ];
     }
 
-    private function apiKey(): string
+    /**
+     * @param  list<Proposal>  $proposals
+     * @param  array<string, string>  $articleOf
+     * @param  array<string, string>  $attributeOf
+     * @return list<Proposal>
+     */
+    private static function withIds(array $proposals, array $articleOf, array $attributeOf): array
+    {
+        return array_map(static fn (array $proposal): array => [...$proposal, 'article' => $articleOf[$proposal['article']], 'attribute' => $attributeOf[$proposal['attribute']]], $proposals);
+    }
+
+    private function apiKey(string $what): string
     {
         if (! $this->settings->bool('aiEnabled')) {
-            throw new OrderDocumentFailed('disabled', 'Lezen met AI staat uit (Beheer > Koppelingen > AI-sleutel).', 409);
+            throw new OrderDocumentFailed('disabled', $what.' met AI staat uit (Beheer > Koppelingen > AI-sleutel).', 409);
         }
         $apiKey = $this->settings->string('anthropicApiKey');
         if ($apiKey === '') {
-            throw new OrderDocumentFailed('not_configured', 'Lezen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Koppelingen > AI-sleutel.', 409);
+            throw new OrderDocumentFailed('not_configured', $what.' is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Koppelingen > AI-sleutel.', 409);
         }
 
         return $apiKey;

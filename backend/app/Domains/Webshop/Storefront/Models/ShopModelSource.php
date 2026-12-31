@@ -236,7 +236,7 @@ final class ShopModelSource
         /** @var array<string, mixed> $plain */
         $product = ShopProductFeed::of($plain);
 
-        $parts = [self::PART_LIST => ['articles' => $articles, 'specs' => $specs], self::PART_TERMS => ['shipping' => $product['shipping'], 'online' => $product['online']]];
+        $parts = [self::PART_LIST => ['articles' => $articles, 'specs' => $specs], self::PART_TERMS => ['shipping' => $product['shipping'], 'online' => $product['online'], 'specHelp' => ShopProductFeed::specHelp($specs)]];
         for ($number = 0; $number < self::DETAIL_PARTS; $number++) {
             $parts['details-'.$number] = [];
         }

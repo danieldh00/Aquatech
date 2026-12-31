@@ -28,6 +28,8 @@ const attributeSchema = z.object({
   unit: z.string(),
   choices: z.array(z.string()),
   multiple: z.boolean(),
+  /** Explanation behind the "?" in the webshop; empty = no "?" (Melding: TAK-0632). */
+  customer_help: z.string(),
 })
 export type SpecAttribute = z.infer<typeof attributeSchema>
 
@@ -70,6 +72,7 @@ export interface SpecAttributeInput {
   unit: string
   choices: string[]
   multiple: boolean
+  customer_help: string
 }
 
 export interface CategorySpecInput {
@@ -128,9 +131,9 @@ const proposalSchema = z.object({
   values: z.array(z.string()),
   /** The value as the source has it. */
   text: z.string(),
-  /** Name of the PDF or photo. */
+  /** Name of the PDF or photo, or the address of the web page. */
   source: z.string(),
-  kind: z.enum(['pdf', 'foto']),
+  kind: z.enum(['pdf', 'foto', 'web']),
   row: z.string(),
   quote: z.string(),
   converted: z.boolean(),
@@ -138,6 +141,7 @@ const proposalSchema = z.object({
   doubt: z.string(),
 })
 export type SpecProposal = z.infer<typeof proposalSchema>
+const proposalsSchema = z.object({ proposals: z.array(proposalSchema) })
 
 /**
  * Lets the AI of the organisation read values for these attributes from the PDFs and photos of the article (Melding:
@@ -145,7 +149,13 @@ export type SpecProposal = z.infer<typeof proposalSchema>
  */
 export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
   const path = `/api/articles/${encodeURIComponent(articleId)}/documents/specs`
-  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: z.object({ proposals: z.array(proposalSchema) }) })).proposals
+  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
+}
+
+/** The same, from pages that the AI finds on the internet. */
+export async function lookUpArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+  const path = `/api/articles/${encodeURIComponent(articleId)}/specs/lookup`
+  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: proposalsSchema })).proposals
 }
 
 export interface SpecExportQuery {

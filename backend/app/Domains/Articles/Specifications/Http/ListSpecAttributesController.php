@@ -18,7 +18,7 @@ final class ListSpecAttributesController
         $categories = CategorySpecAttribute::query()->selectRaw('spec_attribute_id, count(*) as total')->groupBy('spec_attribute_id')->pluck('total', 'spec_attribute_id')->all();
         $values = ArticleSpecValue::query()->selectRaw('spec_attribute_id, count(*) as total')->groupBy('spec_attribute_id')->pluck('total', 'spec_attribute_id')->all();
         $attributes = [];
-        foreach (SpecAttribute::query()->select(['id', 'name', 'type', 'unit', 'choices', 'multiple'])->orderBy('name')->orderBy('unit')->get() as $attribute) {
+        foreach (SpecAttribute::query()->select(['id', 'name', 'type', 'unit', 'choices', 'multiple', 'customer_help'])->orderBy('name')->orderBy('unit')->get() as $attribute) {
             $attributes[] = [...SpecAttributeResponse::of($attribute), 'categories' => self::count($categories[$attribute->id] ?? 0), 'articles' => self::count($values[$attribute->id] ?? 0)];
         }
 

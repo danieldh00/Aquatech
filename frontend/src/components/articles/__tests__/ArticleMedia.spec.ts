@@ -107,31 +107,12 @@ describe('ArticleMedia specifications', () => {
     document.body.innerHTML = ''
   })
 
-  it('looks the specifications up on the internet; reading a PDF is in the block Specificaties', async () => {
-    const calls = stubFetch({
-      [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [pdf] }],
-      [`POST /api/articles/${articleId}/specs/lookup`]: [200, { added: [{ name: 'Werkdruk', value: '6 bar', source: 'data.pdf', quote: 'Werkdruk 6 bar' }], skipped: 2, specifications: [{ name: 'Werkdruk', value: '6 bar' }], drafts: [] }],
-    })
-    const wrapper = mount(ArticleMedia, { props: { articleId }, attachTo: document.body })
-    await flushPromises()
-    expect(wrapper.text()).not.toContain('Specificaties uit PDF lezen')
-    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
-    await flushPromises()
-    expect(calls).toContain(`POST /api/articles/${articleId}/specs/lookup`)
-    expect(wrapper.emitted('specifications')?.[0]).toEqual([[{ name: 'Werkdruk', value: '6 bar' }]])
-    expect(wrapper.text()).toContain('1 kenmerk(en) gevonden: controleer ze eerst, 2 overgeslagen.')
-  })
-
-  it('says so when nothing new is proven', async () => {
-    stubFetch({
-      [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [] }],
-      [`POST /api/articles/${articleId}/specs/lookup`]: [200, { added: [], skipped: 0, specifications: [], drafts: [] }],
-    })
+  it('shows the free specifications; finding values is in the block Specificaties', async () => {
+    stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [pdf] }] })
     const wrapper = mount(ArticleMedia, { props: { articleId, specifications: [{ name: 'Materiaal', value: 'Messing' }] }, attachTo: document.body })
     await flushPromises()
     expect(wrapper.text()).toContain('Materiaal:')
-    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Geen nieuwe specificaties')
+    expect(wrapper.text()).not.toContain('Kenmerken opzoeken')
+    expect(wrapper.text()).not.toContain('Specificaties uit PDF lezen')
   })
 })

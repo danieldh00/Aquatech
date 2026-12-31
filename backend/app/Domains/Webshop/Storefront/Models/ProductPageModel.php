@@ -14,6 +14,7 @@ use App\Domains\Webshop\Checkout\ShippingQuote;
  * @phpstan-import-type Input from CmsPageModel
  * @phpstan-import-type ProductFeed from ShopProductFeed
  * @phpstan-import-type Details from ShopProductFeed
+ * @phpstan-import-type SpecHelp from ShopProductFeed
  * @phpstan-import-type Method from ShopProductFeed
  * @phpstan-import-type Flags from ShopPageState
  *
@@ -107,6 +108,7 @@ final class ProductPageModel
             'trust' => ['freeFrom' => $firstZone !== null ? $firstZone['freeFrom'] : 0, 'online' => $productFeed['online']],
             'stockAlert' => $features['alerts'] && $shop['ordering'] ? ['status' => $melding === 'ja' || $melding === 'fout' ? $melding : ''] : null,
             'related' => $related,
+            'specHelp' => $productFeed['specHelp'] ?? null,
         ];
 
         /** @var array<string, mixed> $model */
@@ -137,7 +139,7 @@ final class ProductPageModel
      *
      * @param  array<string, mixed>  $product
      * @param  array<string, Details>  $details
-     * @param  array{packagingsFor: \Closure(string): list<array<string, mixed>>, packCode: string, packPage: bool, leadText: \Closure(string, bool): string, deliveryNote: \Closure(string): string, trust: array{freeFrom: float|int, online: bool}, stockAlert: array{status: mixed}|null, related: array{fits: list<string>, together: list<string>, mainCode: string}|null}  $options
+     * @param  array{packagingsFor: \Closure(string): list<array<string, mixed>>, packCode: string, packPage: bool, leadText: \Closure(string, bool): string, deliveryNote: \Closure(string): string, trust: array{freeFrom: float|int, online: bool}, stockAlert: array{status: mixed}|null, related: array{fits: list<string>, together: list<string>, mainCode: string}|null, specHelp: SpecHelp|null}  $options
      * @param  Input  $input
      * @return array<string, mixed>
      */
@@ -257,7 +259,7 @@ final class ProductPageModel
             'viewedItem' => $analytics ? JsValue::stringify((object) $viewed) : '',
             'trust' => ['freeFrom' => $options['trust']['freeFrom'], 'online' => $options['trust']['online']],
             'stockAlert' => $options['stockAlert'] !== null && ! $ending && ! self::blockedAndEnding($shown, $shownCode) ? ['status' => JsValue::string($options['stockAlert']['status'])] : null,
-            'details' => ['description' => $description, 'specifications' => $shownDetails['specifications'], 'documents' => array_map(static fn (array $document): array => ['id' => $document['id'], 'name' => $document['name'], 'size' => $document['size']], $shownDetails['documents'])],
+            'details' => ['description' => $description, 'specifications' => ShopProductFeed::explained($shownDetails['specifications'], $options['specHelp']), 'documents' => array_map(static fn (array $document): array => ['id' => $document['id'], 'name' => $document['name'], 'size' => $document['size']], $shownDetails['documents'])],
             'related' => $options['related'] !== null ? self::related($options['related'], $input['catalogue'], $product, $shown, $shop) : null,
             'readMore' => $readMore,
         ];

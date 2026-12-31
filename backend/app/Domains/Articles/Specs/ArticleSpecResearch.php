@@ -4,7 +4,6 @@ namespace App\Domains\Articles\Specs;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Brand;
-use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\AiModels;
 use App\Domains\Settings\AiUsageRecorder;
@@ -12,23 +11,23 @@ use App\Domains\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Looks up the specifications of an article on the internet with the organisation's own AI: checks that AI is on and
- * set up, takes one request from the daily AI ceiling (given back when the service itself failed), validates the
+ * Looks up free specifications of an article on the internet with the organisation's own AI, for the bulk round
+ * (LookupArticleSpecsJob; one article on its screen goes through ArticleSpecReading): checks that AI is on and
+ * set up, takes one request from the bulk ceiling (given back when the service itself failed), validates the
  * answer with SpecValidator against the pages the search really returned, and adds only new names, as drafts (SpecDrafts).
  */
 final class ArticleSpecResearch
 {
-    public function __construct(private readonly Settings $settings, private readonly AiDailyQuota $quota, private readonly ArticleSpecResearcher $researcher, private readonly AiUsageRecorder $usage, private readonly BulkDailyQuota $bulkQuota) {}
+    public function __construct(private readonly Settings $settings, private readonly ArticleSpecResearcher $researcher, private readonly AiUsageRecorder $usage, private readonly BulkDailyQuota $quota) {}
 
     /**
-     * A bulk lookup (`$bulk`) counts against the bulk ceiling (`descriptionBulkDailyItems`) instead of the general AI
-     * ceiling. The model is the setting `relatedAiModel`.
+     * Counts against the bulk ceiling (`descriptionBulkDailyItems`), not the general AI ceiling. The model is the setting `relatedAiModel`.
      *
      * @return array{added: list<array{name: string, value: string, source: string, quote: string}>, skipped: int, model: string}
      *
      * @throws OrderDocumentFailed when the article is a sub-article, AI is off or not set up, the ceiling is reached or the lookup failed
      */
-    public function lookup(Article $article, bool $bulk = false): array
+    public function lookup(Article $article): array
     {
         if ($article->group_id !== null) {
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: zoek de kenmerken bij de artikelgroep.', 422);
@@ -42,14 +41,14 @@ final class ArticleSpecResearch
         }
         $model = $this->settings->string('relatedAiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::LIGHT;
-        if (! ($bulk ? $this->bulkQuota : $this->quota)->take()) {
+        if (! $this->quota->take()) {
             throw new OrderDocumentFailed('daily_limit', 'Het dagelijkse maximum voor AI-verzoeken is bereikt. Probeer het morgen opnieuw.', 429);
         }
         try {
             $found = $this->researcher->research($apiKey, $model, $this->fields($article));
         } catch (OrderDocumentFailed $error) {
             if (in_array($error->errorCode, ['auth', 'no_credit', 'rate_limited', 'api_error', 'unreachable'], true)) {
-                ($bulk ? $this->bulkQuota : $this->quota)->release();
+                $this->quota->release();
             }
             throw $error;
         }

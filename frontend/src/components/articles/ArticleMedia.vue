@@ -7,13 +7,11 @@ import {
   downloadDocument,
   fetchMedia,
   imageUrl,
-  lookupSpecs,
   setDocumentPublic,
   uploadDocument,
   uploadImage,
   type ArticleMediaState,
 } from '@/api/articleMedia'
-import type { SpecDraft } from '@/api/articles'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -30,8 +28,7 @@ import { allMessages } from './submit-errors'
  */
 
 const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
-const emit = defineEmits<{ specifications: [rows: Array<{ name: string; value: string }>]; drafts: [rows: SpecDraft[]]; image: [has: boolean] }>()
-const specsNote = ref('')
+const emit = defineEmits<{ image: [has: boolean] }>()
 
 const media = ref<ArticleMediaState | null>(null)
 const submit = useSubmit()
@@ -72,19 +69,6 @@ async function pickDocument(event: Event): Promise<void> {
   if (file === null) return
   await submit.run(async () => {
     media.value = await uploadDocument(props.articleId, file)
-  })
-}
-
-/** Looks the specifications up on the internet; what a page of the search results proves is added. */
-async function lookUp(): Promise<void> {
-  specsNote.value = ''
-  await submit.run(async () => {
-    const result = await lookupSpecs(props.articleId)
-    emit('specifications', result.specifications)
-    emit('drafts', result.drafts)
-    specsNote.value = result.added.length === 0
-      ? 'Geen nieuwe specificaties gevonden die een bron bewijst.'
-      : `${String(result.added.length)} kenmerk(en) gevonden: controleer ze eerst${result.skipped > 0 ? `, ${String(result.skipped)} overgeslagen` : ''}.`
   })
 }
 
@@ -228,21 +212,6 @@ function size(bytes: number): string {
             @change="pickDocument"
           >
         </UiField>
-        <div class="media__actions">
-          <UiButton
-            :busy="submit.busy.value"
-            @click="lookUp"
-          >
-            Kenmerken opzoeken
-          </UiButton>
-        </div>
-        <p
-          v-if="specsNote"
-          class="media__empty"
-          role="status"
-        >
-          {{ specsNote }}
-        </p>
         <ul
           v-if="specifications && specifications.length > 0"
           class="media__specs"
@@ -264,12 +233,6 @@ function size(bytes: number): string {
 .media {
   display: grid;
   gap: 24px;
-}
-
-.media__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .media__block {

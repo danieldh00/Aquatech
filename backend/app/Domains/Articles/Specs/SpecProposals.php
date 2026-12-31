@@ -10,9 +10,9 @@ use App\Domains\Articles\Specifications\SpecValueFormat;
  * only what was asked and what the quoted line proves; a number is converted here, a choice must be one of the list.
  * A PDF goes before a photo. What needs a look gets a reason in `doubt`; nothing is stored.
  *
- * @phpstan-import-type SpecFile from ArticleSpecReader
  * @phpstan-import-type SpecQuestion from ArticleSpecReader
  *
+ * @phpstan-type SpecSource array{key: string, kind: string, name: string, article: string, ...}
  * @phpstan-type Proposal array{article: string, attribute: string, status: string, values: list<string>, text: string, source: string, kind: string, row: string, quote: string, converted: bool, doubt: string}
  */
 final class SpecProposals
@@ -20,6 +20,9 @@ final class SpecProposals
     public const string PDF = 'pdf';
 
     public const string PHOTO = 'foto';
+
+    /** A page from the search results; its address is the name of the source. */
+    public const string WEB = 'web';
 
     /** A value for the field. */
     public const string FOUND = 'found';
@@ -32,7 +35,7 @@ final class SpecProposals
 
     /**
      * @param  array<mixed>  $answer  ['values' => [...]] as in AnthropicArticleSpecReader::schema()
-     * @param  list<SpecFile>  $files
+     * @param  list<SpecSource>  $files  files or web pages
      * @param  list<SpecQuestion>  $attributes
      * @param  list<string>  $articles  the keys that were asked
      * @return list<Proposal> at most one per article and attribute, with the keys of the question
@@ -47,7 +50,7 @@ final class SpecProposals
             if (! is_array($row)) {
                 continue;
             }
-            $field = static fn (string $name): string => is_string($row[$name] ?? null) ? trim((string) preg_replace('/\s+/u', ' ', $row[$name])) : '';
+            $field = static fn (string $name): string => self::text($row[$name] ?? null);
             $file = $files[$field('source')] ?? null;
             $attribute = $attributes[$field('attribute')] ?? null;
             $article = $field('article');
@@ -67,7 +70,7 @@ final class SpecProposals
     /**
      * @param  callable(string): string  $field
      * @param  SpecQuestion  $attribute
-     * @param  SpecFile  $file
+     * @param  SpecSource  $file
      * @return Proposal|null null when the source does not prove it
      */
     private static function proposal(callable $field, array $attribute, string $article, array $file): ?array
@@ -193,6 +196,17 @@ final class SpecProposals
         }
 
         return $best;
+    }
+
+    /** A field as text. The internet search has no enforced schema: there a number or yes/no can come as JSON number or boolean. */
+    private static function text(mixed $value): string
+    {
+        return match (true) {
+            is_string($value) => trim((string) preg_replace('/\s+/u', ' ', $value)),
+            is_int($value), is_float($value) => (string) $value,
+            is_bool($value) => $value ? 'ja' : 'nee',
+            default => '',
+        };
     }
 
     /** Whether the words stand in the line, whatever the capitals; not as a part of a longer word. */
