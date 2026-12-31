@@ -31,7 +31,7 @@ final class WinkelmodellenWinkelwagenTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $file = (string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen-winkelwagen.json');
+        $file = LeadTimes::inWorkingDays((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen-winkelwagen.json'));
         /** @var Golden $decoded */
         $decoded = json_decode($file, true, 512, JSON_THROW_ON_ERROR);
         $this->golden = $decoded;

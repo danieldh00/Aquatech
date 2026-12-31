@@ -4,7 +4,6 @@ namespace App\Domains\Webshop\Http;
 
 use App\Domains\Webshop\ShippingSettings;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
  * The full shipping settings of the shop (ADR 0123): pickup, the default weight and the three delivery methods with
@@ -24,6 +23,7 @@ final class UpdateShippingRequest extends FormRequest
             'pickup.note' => ['present', 'nullable', 'string', 'max:300'],
             ...self::leadRules('pickup'),
             'default_weight_grams' => ['required', 'integer', 'min:0', 'max:100000'],
+            'lead_help' => ['sometimes', 'nullable', 'string', 'max:'.ShippingSettings::MAX_LEAD_HELP],
             'carriers' => ['required', 'array:'.implode(',', ShippingSettings::CARRIERS)],
         ];
         foreach (ShippingSettings::CARRIERS as $carrier) {
@@ -59,6 +59,7 @@ final class UpdateShippingRequest extends FormRequest
     {
         return [
             'default_weight_grams' => 'standaardgewicht',
+            'lead_help' => 'uitleg bij de levertijd',
             'carriers.*.zones.*.country' => 'land',
             'carriers.*.zones.*.free_from_cents' => 'gratis vanaf',
             'carriers.*.zones.*.tiers.*.up_to_grams' => 'tot gewicht',
@@ -77,7 +78,7 @@ final class UpdateShippingRequest extends FormRequest
      */
     public function config(): array
     {
-        return $this->safe()->only(['pickup', 'default_weight_grams', 'carriers']);
+        return $this->safe()->only(['pickup', 'default_weight_grams', 'lead_help', 'carriers']);
     }
 
     /**
@@ -89,7 +90,8 @@ final class UpdateShippingRequest extends FormRequest
             "{$base}.lead_days" => ['present', 'nullable', 'array:min,max'],
             "{$base}.lead_days.min" => ['required_with:'.$base.'.lead_days', 'integer', 'min:0', 'max:'.ShippingSettings::MAX_LEAD_DAYS],
             "{$base}.lead_days.max" => ['required_with:'.$base.'.lead_days', 'integer', 'gte:'.$base.'.lead_days.min', 'max:'.ShippingSettings::MAX_LEAD_DAYS],
-            "{$base}.day_type" => ['required', Rule::in(ShippingSettings::DAY_TYPES)],
+            // Only a page that was open before the update still sends it (Melding: TAK-0633).
+            "{$base}.day_type" => ['sometimes', 'string', 'max:20'],
         ];
     }
 }

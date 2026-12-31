@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Orders;
 use App\Domains\Orderpick\BackorderEntry;
 use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\Shipments;
+use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\IncomingDeliveries;
 
 /**
@@ -25,7 +26,7 @@ final class OrderBackorders
     /** Nothing shipped yet and no backorder: the order is simply waiting to be picked. */
     public const string OPEN = 'open';
 
-    public function __construct(private readonly IncomingDeliveries $incoming) {}
+    public function __construct(private readonly IncomingDeliveries $incoming, private readonly DeliveryTerms $terms) {}
 
     /**
      * The orders of the given ids (a new order only) that have an open backorder, as a set of order ids.
@@ -76,7 +77,7 @@ final class OrderBackorders
         $lines = $order->lines->all();
         $shipped = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $lines)));
         $started = $order->status === WebOrder::NEW && $this->started($order->id);
-        $expected = $this->expectedDates($lines, $shipped, $started);
+        $expected = $this->expected($lines, $shipped, $started);
         $rows = [];
         $open = false;
         foreach ($lines as $line) {
@@ -113,7 +114,7 @@ final class OrderBackorders
             array_push($allLines, ...$order->lines->all());
         }
         $shipped = Shipments::shippedPerLine(array_map(static fn (WebOrderLine $line): string => $line->id, $allLines));
-        $expected = $this->expectedDates($allLines, $shipped, true);
+        $expected = $this->expected($allLines, $shipped, true);
         $data = [];
         foreach ($orders as $order) {
             foreach ($order->lines as $line) {
@@ -128,7 +129,7 @@ final class OrderBackorders
     }
 
     /**
-     * @param  array<string, string>  $expected
+     * @param  array{dates: array<string, string>, leads: array<string, string>}  $expected
      * @return array<string, mixed>
      */
     private function lineRow(WebOrderLine $line, int $shipped, bool $started, array $expected): array
@@ -152,20 +153,23 @@ final class OrderBackorders
             // Only a started order has a backorder; before that the open pieces are just not picked yet.
             'backorder' => $started ? $remaining : 0,
             'status' => $status,
-            // null = "Levertijd volgt": no purchase order with a date for this article.
-            'expected_on' => $started && $remaining > 0 && $line->article_id !== null ? ($expected[$line->article_id] ?? null) : null,
+            // Without a purchase order with a date the own lead time of the article; both null = "Levertijd volgt".
+            'expected_on' => $started && $remaining > 0 && $line->article_id !== null ? ($expected['dates'][$line->article_id] ?? null) : null,
+            'lead_text' => $started && $remaining > 0 && $line->article_id !== null ? ($expected['leads'][$line->article_id] ?? null) : null,
         ];
     }
 
     /**
+     * The expected dates of the open lines and, for articles without one, the own lead time as a sentence.
+     *
      * @param  iterable<WebOrderLine>  $lines
      * @param  array<string, int>  $shipped
-     * @return array<string, string>
+     * @return array{dates: array<string, string>, leads: array<string, string>}
      */
-    private function expectedDates(iterable $lines, array $shipped, bool $started): array
+    private function expected(iterable $lines, array $shipped, bool $started): array
     {
         if (! $started) {
-            return [];
+            return ['dates' => [], 'leads' => []];
         }
         $articles = [];
         foreach ($lines as $line) {
@@ -174,7 +178,9 @@ final class OrderBackorders
             }
         }
 
-        return $this->incoming->expectedOn(array_keys($articles));
+        $dates = $this->incoming->expectedOn(array_keys($articles));
+
+        return ['dates' => $dates, 'leads' => $this->terms->leadSentences(array_keys(array_diff_key($articles, $dates)))];
     }
 
     private function started(string $orderId): bool

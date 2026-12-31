@@ -170,7 +170,7 @@ final class ProductPageModel
         $inStock = JsValue::truthy($pack !== null ? ($pack['inStock'] ?? null) : ($shown['inStock'] ?? null));
         $ending = ($shown['stockDisplay'] ?? null) === ArticleDirectory::PHASE_OUT;
         $ownStock = match (true) {
-            $pack === null => ShopCards::display($shown['stockDisplay'] ?? null, $shown['stockDisplayDays'] ?? null, $stockQty),
+            $pack === null => ShopCards::display($shown['stockDisplay'] ?? null, $shown['stockDisplayDays'] ?? null, $stockQty, $shown['stockDisplayDaysMin'] ?? null),
             // A packaging has no quantity of its own, but it is phased out with its article (Melding: TAK-0589).
             $ending => ['text' => ShopCards::stockText($inStock).ShopCards::ENDING, 'available' => $inStock, 'ownLead' => true],
             default => null,
@@ -443,7 +443,6 @@ final class ProductPageModel
         if ($method === null) {
             return '';
         }
-        $dayType = $method['dayType'];
         $lead = null;
         if ($info !== null && $info['override'] !== null) {
             $lead = $info['override'];
@@ -455,26 +454,17 @@ final class ProductPageModel
                 $supplier = $info['supplierLeadDays'] ?? null;
                 $days = $expected ?? ($supplier !== null && is_finite((float) $supplier) ? max(0, (int) JsValue::round((float) $supplier)) : null);
                 if ($days !== null) {
-                    $added = $dayType === 'working' ? (int) ceil($days * 5 / 7) : $days;
+                    // The supplier and the calendar count calendar days, the shop working days.
+                    $added = (int) ceil($days * 5 / 7);
                     $lead = ['min' => $method['lead']['min'] + $added, 'max' => $method['lead']['max'] + $added];
                 }
             }
         }
-        if ($lead === null) {
-            return 'Levertijd op aanvraag';
-        }
-        if ($lead['max'] == 0) {
+        if ($lead !== null && $lead['max'] == 0) {
             return 'Direct beschikbaar';
         }
-        $min = $lead['min'];
-        $max = $lead['max'];
-        if (is_float($min) || is_float($max)) {
-            $unit = $dayType === 'working' ? ($max == 1 ? 'werkdag' : 'werkdagen') : ($max == 1 ? 'dag' : 'dagen');
 
-            return 'Levertijd ca. '.($min == $max ? JsValue::numberString($max) : JsValue::numberString($min).'-'.JsValue::numberString($max)).' '.$unit;
-        }
-
-        return 'Levertijd ca. '.ShippingQuote::leadText(['min' => $min, 'max' => $max, 'day_type' => $dayType]);
+        return ShippingQuote::leadSentence($lead === null ? null : ['min' => (int) $lead['min'], 'max' => (int) $lead['max']]);
     }
 
     /** The calendar days from today (UTC) to a date (YYYY-MM-DD at the start), at least 0; null for no date. */

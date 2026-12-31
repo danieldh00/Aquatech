@@ -41,7 +41,7 @@ final class PackingSlipController
             throw new ShipmentRefused(404, 'shipment_not_found');
         }
         $number = is_int($current['number']) ? $current['number'] : 1;
-        $title = ($number > 1 ? 'Nalevering ' : 'Pakbon ').$found->number;
+        $title = ($number > 1 ? 'Vervolglevering ' : 'Pakbon ').$found->number;
         $customerSlip = $customerSlips->forParcel($found->id);
         $pdf = $customerSlip ?? PackingSlip::make($frames->make($title), $found, $current, $before);
         /** @var User $actor */

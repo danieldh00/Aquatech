@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Storefront\Models;
 
 use App\Domains\Webshop\Content\ContentSanitizer;
+use App\Domains\Webshop\ShippingSettings;
 
 /**
  * The parts every shop page model has (Melding: TAK-0183): the layout (header, menu, footer) and the head (title,
@@ -91,6 +92,8 @@ final class ShopLayout
             'legalLinks' => $legal,
             // Only when it differs from the page Herroepingsrecht with 14 days, which the pages use without it.
             ...(ShopPolicyPage::isDefault($policy) ? [] : ['policy' => $policy]),
+            // Only when it differs from the standard text, which the pages use without it (Melding: TAK-0633).
+            ...(($shop['leadHelp'] ?? ShippingSettings::LEAD_HELP) === ShippingSettings::LEAD_HELP ? [] : ['leadHelp' => $shop['leadHelp']]),
             'groups' => array_map(static fn (array $group): array => ['slug' => $group['slug'], 'name' => $group['name'], 'categories' => self::menuTree(self::maps($group['categories'] ?? null))], $groups),
         ];
     }

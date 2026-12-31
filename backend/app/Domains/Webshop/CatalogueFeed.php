@@ -154,7 +154,7 @@ final class CatalogueFeed
                 'business' => ShopPricer::businessPrice($article, $promo, $today),
                 'wholesale' => ['pack_size' => $wholesale->packSize, 'minimum' => $wholesale->minimum(), 'tiers' => $wholesale->tiers],
                 'packagings' => $packagings[$article['id']] ?? [],
-                'stock' => ['managed' => $article['stock_managed'], 'available' => $available, 'display' => $displays[$article['id']]['display'] ?? 'auto', 'display_days' => $displays[$article['id']]['days'] ?? null],
+                'stock' => ['managed' => $article['stock_managed'], 'available' => $available, 'display' => $displays[$article['id']]['display'] ?? 'auto', 'display_days' => $displays[$article['id']]['days'] ?? null, 'display_days_min' => $displays[$article['id']]['days_min'] ?? null],
                 'delivery' => $delivery[$article['id']] ?? ['rules' => [], 'lead_days' => null, 'supplier_lead_days' => null, 'expected_on' => null],
             ];
         }

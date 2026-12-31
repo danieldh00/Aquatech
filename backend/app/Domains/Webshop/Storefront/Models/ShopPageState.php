@@ -11,6 +11,7 @@ use App\Domains\Webshop\MeasurementSettings;
 use App\Domains\Webshop\Orders\ShopAddress;
 use App\Domains\Webshop\Returns\ReturnOptions;
 use App\Domains\Webshop\SeoSettings;
+use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\Storefront\Forms\ShopCaptcha;
 use App\Domains\Webshop\Storefront\Forms\ShopCart;
 use App\Domains\Webshop\Storefront\Forms\ShopVisitor;
@@ -26,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
  * choice, and whether search engines may index the shop. The settings are the ones of Beheer in this app (the old
  * storefront read its own copy of them).
  *
- * @phpstan-type Flags array{indexing: bool, baseUrl: string, analytics: string, clarity: string, ads?: string, tagManager?: string, captcha: string, footerMethods: list<string>|null, ordering: bool, cartCount: int, business: bool, exclVat: bool, staff: bool, canStock: bool, wholesale: bool, businessForm: bool, businessSent: string, coolingOffDays?: int}
+ * @phpstan-type Flags array{indexing: bool, baseUrl: string, analytics: string, clarity: string, ads?: string, tagManager?: string, captcha: string, footerMethods: list<string>|null, ordering: bool, cartCount: int, business: bool, exclVat: bool, staff: bool, canStock: bool, wholesale: bool, businessForm: bool, businessSent: string, coolingOffDays?: int, leadHelp?: string}
  */
 final class ShopPageState
 {
@@ -98,6 +99,8 @@ final class ShopPageState
             'businessSent' => is_string($answer) && in_array($answer, ['ja', 'fout'], true) ? $answer : '',
             // The cooling-off days of Beheer > Webshop > Retouren (Melding: TAK-0370).
             'coolingOffDays' => app(ReturnOptions::class)->coolingOffDays(),
+            // The explanation behind the "?" at every lead time, from Beheer > Webshop > Verzenden (Melding: TAK-0633).
+            'leadHelp' => app(ShippingSettings::class)->config()['lead_help'],
         ];
     }
 

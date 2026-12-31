@@ -1,6 +1,7 @@
 // The head of the search page: what the old searchPage() passes to layout() besides the body (no canonical: noindex).
 import type { SearchPageModel } from '../model'
 import { renderHead } from '../head'
+import { mayShowLeadTime } from '../lead-time'
 
 /**
  * The head HTML and body tag of the search page.
@@ -12,7 +13,7 @@ export function searchPageHead(model: SearchPageModel, rootPrefix = ''): { head:
   return renderHead(model.head, model.layout, `${rootPrefix}${model.root}`, {
     subItemScript: model.scripts.subItems,
     productCards: model.scripts.productCards,
-    specHelp: model.specFilters?.groups.some((group) => group.help),
+    specHelp: mayShowLeadTime(model) || model.specFilters?.groups.some((group) => group.help),
     canonical: false,
   })
 }

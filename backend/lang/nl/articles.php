@@ -19,7 +19,7 @@ return [
     'phase_out_composed' => 'Een samengesteld product kan niet uitlopend zijn. Zet het aan op de onderdelen, of archiveer het product.',
     'bulk_group_no_supplier_delivers' => 'Een artikelgroep wordt niet zelf door de leverancier geleverd: zet dit aan op de subartikelen.',
     'bulk_nothing_to_set' => 'Kies minstens één veld om te wijzigen.',
-    'stock_display_days' => 'Vul de levertijd in dagen in.',
+    'stock_display_days' => 'Vul een aantal werkdagen in, of een bereik zoals 5-10.',
     'unit_unknown' => 'Kies een eenheid uit de lijst.',
     'category_required' => 'Kies een categorie (tweede of derde niveau); de hoofdcategorie volgt daaruit.',
     'category_invalid' => 'Kies een tweede of derde categorie die aan staat.',

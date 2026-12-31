@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Orders;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Shipments;
 use App\Domains\Settings\CompanyProfile;
+use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\IncomingDeliveries;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -26,6 +27,7 @@ final class ShipmentMails
         private readonly CompanyProfile $company,
         private readonly OrderConfirmations $confirmations,
         private readonly IncomingDeliveries $incoming,
+        private readonly DeliveryTerms $terms,
     ) {}
 
     /** Public track & trace page of DPD for a parcel number (as in the old shop). */
@@ -100,6 +102,7 @@ final class ShipmentMails
             }
         }
         $expected = $backorder === [] ? [] : $this->incoming->expectedOn(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')));
+        $leads = $backorder === [] ? [] : $this->terms->leadSentences(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')));
         $pickup = $shipment['carrier'] === 'ophalen';
         $tracking = $pickup ? null : $shipment['tracking_code'];
         $profile = $this->company->get();
@@ -119,6 +122,7 @@ final class ShipmentMails
             'shipped' => $shipped,
             'backorder' => array_map(static fn (array $line): array => [
                 'qty' => $line['qty'], 'name' => $line['name'], 'code' => $line['code'], 'expected' => is_string($line['article_id']) ? ($expected[$line['article_id']] ?? null) : null,
+                'lead' => is_string($line['article_id']) ? ($leads[$line['article_id']] ?? null) : null,
             ], $backorder),
             'pickup_address' => $profile['address'],
             // As in the old shop: the personal link only for a guest; an account logs in.

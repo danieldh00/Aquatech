@@ -94,7 +94,7 @@ final class CheckoutCarts
     /**
      * The cart in this shape from what the price API answered (CartPrices), as the old storefront mapped the API answer
      * (api-web-orders.js priceCart and lineFromApi): the same lines and totals, the delivery rules per line and the
-     * shipping class; the API answer has no own lead time of an article, so no line overrides the method's lead time.
+     * shipping class and, since TAK-0633, the own lead time of an article: the cart and the checkout name the same time.
      * Used by the cart page (Melding: TAK-0183) for the shipping hint.
      *
      * @param  Priced  $priced  The priced cart.
@@ -122,7 +122,7 @@ final class CheckoutCarts
                 'line_excl' => $business ? $line['line_excl_cents'] / 100 : null,
                 'enough' => $line['enough'],
                 'pack_problem' => $line['wholesale']['problem'] ?? null,
-                'lead_override' => null,
+                'lead_override' => $priced['leads'][$line['article_id']] ?? null,
             ];
             $ruled[] = ['name' => $line['name'], 'qty' => $line['qty'] * $stockPer, 'rules' => $priced['rules'][$line['article_id']] ?? []];
         }

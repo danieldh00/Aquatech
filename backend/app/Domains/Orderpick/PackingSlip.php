@@ -8,7 +8,7 @@ use App\Support\LocalDay;
 /**
  * The packing slip of one shipment (Dutch, goes in the parcel): delivery address, order number, and per line ordered,
  * shipped earlier, in this parcel and still to come. Never prices. The second and later shipments are called
- * "Nalevering". Header and footer come from the layout of the organisation.
+ * "Vervolglevering": the customer reads no "nalevering" (Melding: TAK-0633). Header and footer come from the layout of the organisation.
  */
 final class PackingSlip
 {
@@ -25,7 +25,7 @@ final class PackingSlip
         $top = $document->newPage();
         $number = is_int($shipment['number']) ? $shipment['number'] : 1;
 
-        $pdf->text($number > 1 ? 'Nalevering bij bestelling '.$order->number : 'Pakbon '.$order->number, $left, $top, 18, true, $palette['navy']);
+        $pdf->text($number > 1 ? 'Vervolglevering bij bestelling '.$order->number : 'Pakbon '.$order->number, $left, $top, 18, true, $palette['navy']);
         $top += 30;
         $address = $order->address;
         $addressLines = array_values(array_filter([

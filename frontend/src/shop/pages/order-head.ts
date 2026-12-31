@@ -3,6 +3,7 @@
 // dropship order and the automatic redirect to the payment page right after ordering).
 import type { OrderPageModel } from '../model'
 import { renderHead } from '../head'
+import { mayShowLeadTime } from '../lead-time'
 
 /**
  * The head HTML and body tag of a checkout or order page.
@@ -14,6 +15,7 @@ export function orderPageHead(model: OrderPageModel, rootPrefix = ''): { head: s
   return renderHead(model.head, model.layout, `${rootPrefix}${model.root}`, {
     subItemScript: false,
     productCards: false,
+    specHelp: mayShowLeadTime(model),
     canonical: model.canonical,
     extraScript: model.scripts,
     // The /test/ preview sends the visitor to the payment address of the real order page.

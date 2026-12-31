@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $sub_sort order of a sub-article in its group, set by dragging (0 = not set)
  * @property string $stock_display
  * @property int|null $stock_display_days
+ * @property int|null $stock_display_days_min
  * @property int|null $sale_price_cents
  * @property int|null $business_price_cents
  * @property bool $no_customer_discount
@@ -95,7 +96,7 @@ final class Article extends Model
     public const array EDITABLE = [
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
-        'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'supplier_delivers', 'phase_out',
+        'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days', 'stock_display_days_min', 'supplier_delivers', 'phase_out',
         'no_customer_discount', 'install_minutes_hundredths', 'composition_fixed_cents',
     ];
 
@@ -116,6 +117,7 @@ final class Article extends Model
             'transport_cost_cents' => 'integer',
             'price_proposal_dismissed_cents' => 'integer',
             'stock_display_days' => 'integer',
+            'stock_display_days_min' => 'integer',
             'sub_sort' => 'integer',
             'sale_price_cents' => 'integer',
             'business_price_cents' => 'integer',

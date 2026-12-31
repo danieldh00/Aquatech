@@ -3,6 +3,7 @@
 // addresses, dropshipping, payment and terms, and the summary beside it. Every value and decision comes resolved in
 // the view model; afrekenen.js and adres.js enhance the form in the browser exactly as on the old page.
 import CaptchaFields from '../CaptchaFields.vue'
+import LeadTime from '../LeadTime.vue'
 import TrustStrip from '../TrustStrip.vue'
 import CheckoutField from './CheckoutField.vue'
 import CheckoutAddressBlock from './CheckoutAddressBlock.vue'
@@ -45,7 +46,7 @@ const texts: Record<string, string> = { online: 'Online betalen met iDEAL of een
 <h2>Verzending</h2>
 <label v-if="page.shipping.countries" class="form-field"><span>Land</span><select name="country"><option v-for="entry in page.shipping.countries" :key="entry.code" :value="entry.code" :selected="entry.code === page.shipping.country">{{ entry.name }}</option></select></label>
 <input v-else type="hidden" name="country" :value="page.shipping.country">
-<div data-shipping-options><template v-if="page.shipping.options.length"><fieldset class="ship-cards"><legend>Verzendmethode</legend><label v-for="option in page.shipping.options" :key="option.method" :class="option.available ? 'ship-card' : 'ship-card unavailable'"><input type="radio" name="shippingMethod" :value="option.method" :checked="option.checked" :disabled="!option.available" required :data-method-note="option.note" v-bind="option.data"><span class="ship-card-name">{{ option.label }}</span><span class="ship-card-price">{{ option.price }}</span><small v-if="option.lead">{{ option.lead }}</small><small v-if="option.reason">{{ option.reason }}</small></label></fieldset>
+<div data-shipping-options><template v-if="page.shipping.options.length"><fieldset class="ship-cards"><legend>Verzendmethode</legend><label v-for="option in page.shipping.options" :key="option.method" :class="option.available ? 'ship-card' : 'ship-card unavailable'"><input type="radio" name="shippingMethod" :value="option.method" :checked="option.checked" :disabled="!option.available" required :data-method-note="option.note" v-bind="option.data"><span class="ship-card-name">{{ option.label }}</span><span class="ship-card-price">{{ option.price }}</span><small v-if="option.lead"><LeadTime :text="option.lead" /></small><small v-if="option.reason">{{ option.reason }}</small></label></fieldset>
 <p class="note" data-ship-note :hidden="!page.shipping.chosenNote">{{ page.shipping.chosenNote }}</p><p class="note"><small>Levertijden zijn indicatief; we zijn afhankelijk van externe partijen.</small></p></template><p v-else class="note">Er is op dit moment geen verzendmethode beschikbaar.</p></div>
 <button class="button secondary update-totals" type="submit" name="action" value="update" formnovalidate data-captcha-skip>Totaal bijwerken</button>
 <h2 data-address-heading data-heading-same="Bezorg- en factuuradres" data-heading-other="Factuuradres">{{ page.deliverySame ? 'Bezorg- en factuuradres' : 'Factuuradres' }}</h2>

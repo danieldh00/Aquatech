@@ -17,7 +17,7 @@ use App\Domains\Webshop\ShippingClasses\ClassShipping;
  * @phpstan-import-type DeliveryRule from DeliveryRules
  * @phpstan-import-type Quote from ClassShipping
  *
- * @phpstan-type Priced array{cart: PricedCart, rules: array<string, list<DeliveryRule>>, quote_request: bool, shipping_class: Quote}
+ * @phpstan-type Priced array{cart: PricedCart, rules: array<string, list<DeliveryRule>>, leads?: array<string, array{min: int, max: int}|null>, quote_request: bool, shipping_class: Quote}
  */
 final class CartPrices
 {
@@ -45,6 +45,7 @@ final class CartPrices
         return [
             'cart' => $cart,
             'rules' => array_map(static fn (array $term): array => $term['rules'], $terms),
+            'leads' => array_map(static fn (array $term): ?array => $term['lead_days'], $terms),
             // Whether the cart may become a quote request (ADR 0094): business, orderable, from the minimum amount.
             'quote_request' => $this->quoteRequests->offered($cart, $buyer),
             // The shipping-class quote (Melding: TAK-0080, ADR 0152); inactive = the shop keeps its own shipping cost.

@@ -147,6 +147,8 @@ export interface LayoutModel {
   legalLinks: { slug: string; title: string }[]
   /** Where delivery and returns are explained; absent while the old withdrawal page is still in use (Melding: TAK-0372). */
   policy?: ShopPolicy
+  /** The explanation behind the "?" at every lead time; absent with the standard text (Melding: TAK-0633). */
+  leadHelp?: string
   groups: { slug: string; name: string; categories: MenuCategory[] }[]
 }
 

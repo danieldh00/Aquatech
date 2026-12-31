@@ -1,6 +1,7 @@
 // The head of the product page: what the old productPage() passes to layout() besides the body.
 import type { ProductPageModel } from '../model'
 import { renderHead } from '../head'
+import { mayShowLeadTime } from '../lead-time'
 
 /**
  * The head HTML and body tag of the product page.
@@ -14,7 +15,7 @@ export function productPageHead(model: ProductPageModel, rootPrefix = ''): { hea
     subItemScript: Boolean(model.chosen) || model.packagings.length > 0,
     productCards: cards > 0,
     cartForm: true,
-    specHelp: model.details.specifications.some((entry) => entry.help),
+    specHelp: mayShowLeadTime(model) || model.details.specifications.some((entry) => entry.help),
     canonical: true,
   })
 }

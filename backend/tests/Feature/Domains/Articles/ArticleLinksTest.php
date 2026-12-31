@@ -193,7 +193,12 @@ final class ArticleLinksTest extends TestCase
         $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering']))->assertUnprocessable()->assertJsonValidationErrors('stock_display_days');
         $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'bestaat niet']))->assertUnprocessable()->assertJsonValidationErrors('stock_display');
         $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering', 'stock_display_days' => 10]))
-            ->assertOk()->assertJsonPath('stock_display', 'nalevering')->assertJsonPath('stock_display_days', 10);
+            ->assertOk()->assertJsonPath('stock_display', 'nalevering')->assertJsonPath('stock_display_days', 10)->assertJsonPath('stock_display_days_min', 10);
+        // A range (Melding: TAK-0633), and one number again.
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering', 'stock_display_days' => 5, 'stock_display_days_min' => 10]))->assertUnprocessable()->assertJsonValidationErrors('stock_display_days_min');
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering', 'stock_display_days' => 10, 'stock_display_days_min' => 5]))
+            ->assertOk()->assertJsonPath('stock_display_days', 10)->assertJsonPath('stock_display_days_min', 5);
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering', 'stock_display_days' => 10]))->assertOk()->assertJsonPath('stock_display_days_min', 10);
         // Left out: unchanged. Another status clears the days.
         $this->putJson("/api/articles/{$article}", $this->articleInput(['name' => 'Nieuwe naam']))->assertOk()->assertJsonPath('stock_display', 'nalevering');
         $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'op_voorraad', 'stock_display_days' => 10]))

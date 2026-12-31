@@ -109,7 +109,7 @@ final class CheckoutView
             'totalCaption' => self::totalCaption($business, $summary !== null && $summary['shifted']),
             'total' => ShippingQuote::formatPrice($total),
             'vatNote' => self::vatNote($business, $summary !== null && $summary['shifted'], $summary !== null && $summary['other_number']),
-            'trust' => [...$trust, 'leadText' => $chosen !== null ? self::leadOf($chosen) : '', 'freeFrom' => 0, 'business' => $business, 'online' => $online],
+            'trust' => [...$trust, 'leadText' => $chosen !== null ? ShippingQuote::leadSentence($chosen['lead']) : '', 'freeFrom' => 0, 'business' => $business, 'online' => $online],
         ];
         $page['payment'] = ['options' => $paymentOptions, 'selected' => $paymentOptions[0] ?? ''];
         if ($paymentNote !== '') {
@@ -188,7 +188,7 @@ final class CheckoutView
             'available' => $option['available'],
             'checked' => $option['method'] === $choice['method'],
             'price' => $option['available'] ? $price : 'Niet beschikbaar',
-            'lead' => $option['available'] ? self::leadOf($option) : '',
+            'lead' => $option['available'] ? ShippingQuote::leadSentence($option['lead']) : '',
             'reason' => ! $option['available'] ? $option['reason'] : '',
             'note' => $option['available'] ? $option['note'] : '',
             'data' => $summary === null ? (object) [] : [
@@ -200,18 +200,6 @@ final class CheckoutView
                 'data-note' => self::vatNote($business, $summary['shifted'], $summary['other_number']),
             ],
         ];
-    }
-
-    /**
-     * The lead time of an option with a capital: "Levertijd ca. 1-2 dagen", "Direct" or "Levertijd op aanvraag".
-     *
-     * @param  Option  $option
-     */
-    private static function leadOf(array $option): string
-    {
-        $phrase = $option['lead'] === null ? 'levertijd op aanvraag' : ($option['lead']['max'] === 0 ? 'direct' : 'levertijd ca. '.$option['lead_text']);
-
-        return mb_strtoupper(mb_substr($phrase, 0, 1)).mb_substr($phrase, 1);
     }
 
     /** The caption of a shipping cost: the label, with "(excl./incl. btw)" when something is charged. */

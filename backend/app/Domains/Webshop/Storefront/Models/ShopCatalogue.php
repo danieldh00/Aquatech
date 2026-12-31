@@ -18,7 +18,7 @@ use Normalizer;
  *
  * @phpstan-type Product array<string, mixed>
  * @phpstan-type GroupRow array{id: mixed, code: mixed, name: mixed, unit: mixed, is_group: true, categories: list<string>|null, aliases: string}
- * @phpstan-type ItemRow array{id: mixed, code: mixed, name: mixed, unit: mixed, is_group: false, group_id: mixed, sub_values: array<mixed>, sub_sort: int|float, stock_managed: bool, on_hand: int|float, sale_price: int|float, vat_rate: mixed, order_pack_size: mixed, order_min_qty: mixed, tiers: list<array<mixed>>, stock_display: mixed, stock_display_days: mixed, categories: list<string>|null, aliases: string}
+ * @phpstan-type ItemRow array{id: mixed, code: mixed, name: mixed, unit: mixed, is_group: false, group_id: mixed, sub_values: array<mixed>, sub_sort: int|float, stock_managed: bool, on_hand: int|float, sale_price: int|float, vat_rate: mixed, order_pack_size: mixed, order_min_qty: mixed, tiers: list<array<mixed>>, stock_display: mixed, stock_display_days: mixed, stock_display_days_min: mixed, categories: list<string>|null, aliases: string}
  * @phpstan-type Catalogue array{products: list<Product>, subItemProducts: list<Product>, categories: list<array<string, mixed>>, groups: list<array<string, mixed>>, featured: list<Product>, bestsellers: list<Product>, discountByCode: array<string, float|int>}
  */
 final class ShopCatalogue
@@ -243,6 +243,7 @@ final class ShopCatalogue
                 'tiers' => $wholesale !== null ? self::listOf($wholesale['tiers'] ?? null) : [],
                 'stock_display' => $stock !== null && self::truthy($stock['display'] ?? null) ? $stock['display'] : 'auto',
                 'stock_display_days' => $stock !== null && ($stock['display_days'] ?? null) !== null ? $stock['display_days'] : null,
+                'stock_display_days_min' => $stock !== null ? ($stock['display_days_min'] ?? null) : null,
                 'categories' => self::categoryNames($categories, $article['category_id'] ?? null, $article['legacy_category_names'] ?? null),
                 'aliases' => self::join($article['aliases'] ?? null),
             ];
@@ -387,7 +388,7 @@ final class ShopCatalogue
                         'meta' => $subItem['values'] !== [] ? 'Variant: '.$label : '',
                         'priceIncl' => $subItem['priceIncl'], 'priceExcl' => $subItem['priceExcl'], 'promo' => $subItem['promo'], 'priceBusiness' => $subItem['priceBusiness'],
                         'priceBusinessIncl' => $subItem['priceBusinessIncl'], 'vatRate' => $subItem['vatRate'], 'inStock' => $subItem['inStock'], 'stockQty' => $subItem['stockQty'],
-                        'stockDisplay' => $subItem['stockDisplay'], 'stockDisplayDays' => $subItem['stockDisplayDays'], 'image' => $subItem['image'],
+                        'stockDisplay' => $subItem['stockDisplay'], 'stockDisplayDays' => $subItem['stockDisplayDays'], ...(isset($subItem['stockDisplayDaysMin']) ? ['stockDisplayDaysMin' => $subItem['stockDisplayDaysMin']] : []), 'image' => $subItem['image'],
                     ];
                 }, $subItems),
             ];
@@ -446,6 +447,7 @@ final class ShopCatalogue
             'stockQty' => $managed ? max(0, (int) floor($balance)) : null,
             'stockDisplay' => self::STOCK_DISPLAY_NAMES[self::text($row['stock_display'])] ?? self::text($row['stock_display']),
             'stockDisplayDays' => $row['stock_display_days'] === null ? null : self::number($row['stock_display_days']),
+            ...($row['stock_display_days_min'] === null ? [] : ['stockDisplayDaysMin' => self::number($row['stock_display_days_min'])]),
             'image' => '', 'updatedAt' => '',
             'packSize' => self::number($row['order_pack_size']) ?: 1,
             'minimum' => self::minimumOf($row['order_pack_size'], $row['order_min_qty']),

@@ -190,7 +190,7 @@ final class AccountPageModel
      *
      * @param  Input  $input  The page inputs.
      * @param  array{items: list<array{id: string, number: string, createdAt: string|null, status: string, total: int|float}>, total: int}  $list  The orders of this page (summaries of the API).
-     * @param  list<array{orderId: mixed, orderNumber: mixed, name: mixed, code: mixed, unit: string, backorder: int|float, expectedOn: string|null}>  $backorders  The open backorder lines.
+     * @param  list<array{orderId: mixed, orderNumber: mixed, name: mixed, code: mixed, unit: string, backorder: int|float, expectedOn: string|null, leadText?: string}>  $backorders  The open backorder lines.
      * @return array<string, mixed>
      */
     public static function orders(array $input, array $list, int $page, int $pageSize, array $backorders): array
@@ -204,7 +204,7 @@ final class AccountPageModel
                 'backorders' => $page === 1 ? array_map(static fn (array $row): array => [
                     'orderId' => JsValue::string($row['orderId']), 'orderNumber' => JsValue::string($row['orderNumber']), 'name' => JsValue::string($row['name']), 'code' => JsValue::string($row['code']),
                     'qty' => JsValue::string($row['backorder']).($row['unit'] !== '' ? ' '.$row['unit'] : ''),
-                    'expected' => $row['expectedOn'] !== null && $row['expectedOn'] !== '' ? 'Verwacht '.self::date($row['expectedOn']) : 'Levertijd volgt',
+                    'expected' => $row['expectedOn'] !== null && $row['expectedOn'] !== '' ? 'Verwacht '.self::date($row['expectedOn']) : (($row['leadText'] ?? '') ?: 'Levertijd volgt'),
                 ], $backorders) : [],
                 'rows' => array_map(static fn (array $order): array => [
                     'id' => $order['id'], 'number' => $order['number'], 'date' => self::date($order['createdAt']),

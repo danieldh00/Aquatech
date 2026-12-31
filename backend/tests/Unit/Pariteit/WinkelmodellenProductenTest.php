@@ -32,7 +32,7 @@ final class WinkelmodellenProductenTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $file = (string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen-producten.json');
+        $file = LeadTimes::inWorkingDays((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/winkelmodellen-producten.json'));
         /** @var Golden $decoded */
         $decoded = json_decode($file, true, 512, JSON_THROW_ON_ERROR);
         $this->golden = $decoded;
@@ -70,6 +70,11 @@ final class WinkelmodellenProductenTest extends TestCase
         return (string) json_encode($sort($value), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
     }
 
+    private static function withoutDays(mixed $text): string
+    {
+        return (string) preg_replace('/\d+(-\d+)? werkdag(en)?/', 'N werkdagen', is_string($text) ? $text : '');
+    }
+
     public function test_the_product_page_models_match_the_old_shop(): void
     {
         $this->assertCount(260, $this->golden['cases']);
@@ -104,6 +109,12 @@ final class WinkelmodellenProductenTest extends TestCase
             $this->assertInstanceOf(\stdClass::class, $cases[$index]);
             $expected = $cases[$index]->model;
             foreach ((array) $expected as $key => $value) {
+                if ($key === 'leadText') {
+                    // The old shop counted some methods in calendar days, so the number can differ (Melding: TAK-0633; the numbers: LeadTimeShopTest).
+                    $this->assertSame(self::withoutDays($value), self::withoutDays($model[$key] ?? null), "{$label} {$key}");
+
+                    continue;
+                }
                 $this->assertSame(self::canonical($value), self::canonical($model[$key] ?? null), "{$label} {$key}");
             }
             $this->assertSame(array_keys($case['model']), array_keys($model), "{$label} keys");

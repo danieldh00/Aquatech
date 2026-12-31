@@ -28,7 +28,7 @@ final class AfrekenenTest extends TestCase
     {
         parent::setUp();
         /** @var array{cases: list<GoldenCase>} $decoded */
-        $decoded = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/afrekenen.json'), true, 512, JSON_THROW_ON_ERROR);
+        $decoded = json_decode(LeadTimes::inWorkingDays((string) file_get_contents(__DIR__.'/../../Fixtures/Pariteit/afrekenen.json')), true, 512, JSON_THROW_ON_ERROR);
         $this->cases = $decoded['cases'];
     }
 

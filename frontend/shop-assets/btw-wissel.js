@@ -161,6 +161,8 @@
         if (!next.body) throw new Error('no page');
         morph(document.body, next.body);
         refreshChoices();
+        // uitleg.js binds the new "?" buttons.
+        document.dispatchEvent(new Event('shop:updated'));
       });
   }
 

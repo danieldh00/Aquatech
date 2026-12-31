@@ -71,6 +71,7 @@ final class ArticleFields
             'install_minutes_hundredths' => ['nullable', 'integer', 'min:0', 'max:'.InstallationTimes::MAX],
             'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
             'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'stock_display_days_min' => ['nullable', 'integer', 'min:1', 'max:365', 'lte:stock_display_days'],
             'specifications' => ['nullable', 'array', 'max:50'],
             'specifications.*' => ['array:name,value'],
             'specifications.*.name' => ['required', 'string', 'max:60'],
@@ -275,6 +276,7 @@ final class ArticleFields
             $display = $request->string('stock_display')->toString();
             $values['stock_display'] = $display === '' ? 'auto' : $display;
             $values['stock_display_days'] = $display === 'nalevering' ? $request->integer('stock_display_days') : null;
+            $values['stock_display_days_min'] = $display === 'nalevering' ? self::lowerBound($request) : null;
         }
         // Internal transport cost per unit (Melding: TAK-0007): only changed when the caller sends the field.
         if ($request->exists('transport_cost_cents')) {
@@ -303,5 +305,16 @@ final class ArticleFields
         }
 
         return CompositionInput::apply($request, $values, CompositionInput::composed($request, $articleId));
+    }
+
+    /**
+     * The lower bound of the lead time at "In nalevering" (Melding: TAK-0633): null for one number, also from an older page
+     * that does not send it.
+     */
+    public static function lowerBound(FormRequest $request): ?int
+    {
+        $min = $request->integer('stock_display_days_min');
+
+        return $min > 0 && $min < $request->integer('stock_display_days') ? $min : null;
     }
 }

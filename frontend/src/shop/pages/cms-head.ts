@@ -1,6 +1,7 @@
 // The head of a CMS page: what the old contentPage(), aboutPage() and the knowledge base renderers pass to layout() besides the body.
 import type { CmsPageModel } from '../model'
 import { renderHead } from '../head'
+import { mayShowLeadTime } from '../lead-time'
 
 /**
  * The head HTML and body tag of a CMS page.
@@ -12,6 +13,7 @@ export function cmsPageHead(model: CmsPageModel, rootPrefix = ''): { head: strin
   return renderHead(model.head, model.layout, `${rootPrefix}${model.root}`, {
     subItemScript: model.scripts.subItems,
     productCards: model.scripts.productCards,
+    specHelp: mayShowLeadTime(model),
     canonical: model.canonical,
   })
 }

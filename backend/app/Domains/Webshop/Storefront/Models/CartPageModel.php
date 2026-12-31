@@ -127,7 +127,7 @@ final class CartPageModel
                 'quote' => $extras['quoteRequest'] ? ($extras['projectList'] ? 'link' : 'form') : '',
                 'canCheckout' => $cart['ok'],
                 'trust' => [
-                    'leadText' => $hint === null ? '' : mb_strtoupper(mb_substr($hint['leadText'], 0, 1)).mb_substr($hint['leadText'], 1),
+                    'leadText' => $hint === null ? '' : mb_ucfirst($hint['leadText']),
                     'freeFrom' => $hint === null ? 0 : $hint['freeFrom'],
                     'business' => $business,
                     'online' => $online,
@@ -285,21 +285,7 @@ final class CartPageModel
         $price = $excl ? JsValue::round(($option['price'] / (1 + ShippingQuote::VAT_RATE / 100)) * 100) / 100 : $option['price'];
         $remaining = $option['free_from'] > 0 && ! $option['free'] ? max(0, JsValue::round(($option['free_from'] - $cart['total']) * 100) / 100) : 0;
 
-        return ['label' => $option['label'], 'price' => $price, 'free' => $option['free'], 'freeFrom' => $option['free_from'], 'remaining' => (float) $remaining, 'leadText' => self::leadPhrase($option), 'excl' => $excl, 'countryName' => $first['name']];
-    }
-
-    /**
-     * The lead time as a phrase (leadPhrase in storefront-order-pages.js).
-     *
-     * @param  Option  $option
-     */
-    private static function leadPhrase(array $option): string
-    {
-        if ($option['lead'] === null) {
-            return 'levertijd op aanvraag';
-        }
-
-        return $option['lead']['max'] === 0 ? 'direct' : 'levertijd ca. '.$option['lead_text'];
+        return ['label' => $option['label'], 'price' => $price, 'free' => $option['free'], 'freeFrom' => $option['free_from'], 'remaining' => (float) $remaining, 'leadText' => mb_lcfirst(ShippingQuote::leadSentence($option['lead'])), 'excl' => $excl, 'countryName' => $first['name']];
     }
 
     /**

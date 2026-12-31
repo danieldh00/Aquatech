@@ -81,6 +81,8 @@ async function refreshTotals(form) {
     const chosenValue = chosenNow ? chosenNow.value : '';
     form.querySelector('[data-shipping-options]').innerHTML = newOptions.innerHTML;
     document.querySelector('.checkout-summary').innerHTML = newSummary.innerHTML;
+    // uitleg.js binds the new "?" buttons.
+    document.dispatchEvent(new Event('shop:updated'));
     form.querySelector('[data-expected-total]').value = newTotal.value;
     const sameChoice = chosenValue ? [...form.querySelectorAll('input[name="shippingMethod"]')].find((radio) => radio.value === chosenValue && !radio.disabled) : null;
     if (sameChoice) {

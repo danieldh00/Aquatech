@@ -287,7 +287,7 @@ final class ShopAccountsTest extends TestCase
         // The delivery time the shop showed is kept with the order (old data.shipping.eta) and goes into both mails.
         $this->postJson('/api/shop/orders', [...$order, 'eta' => ['text' => '1-2 dagen', 'min' => 2, 'max' => 1, 'day_type' => 'calendar']], $this->sessionHeaders($session))
             ->assertUnprocessable()->assertJsonValidationErrors('eta.max');
-        $eta = ['text' => '1-2 dagen', 'min' => 1, 'max' => 2, 'day_type' => 'calendar'];
+        $eta = ['text' => '1-2 werkdagen', 'min' => 1, 'max' => 2, 'day_type' => 'working'];
         $placed = $this->postJson('/api/shop/orders', [...$order, 'eta' => $eta], $this->sessionHeaders($session))->assertCreated();
         $this->assertEquals($eta, $placed->json('order.eta'));
         // The text of the old shop: on account, the legal withdrawal text at the bottom, no personal link for an
@@ -296,12 +296,12 @@ final class ShopAccountsTest extends TestCase
             && $mail->url === null && $mail->hasReplyTo('info@aquatech.test')
             && str_starts_with($mail->mailSubject, 'Bevestiging van je bestelling ')
             && str_contains(implode("\n", $mail->paragraphs), 'Je bestelling gaat op rekening')
-            && in_array('Verwachte levertijd: ca. 1-2 dagen. Dit is een indicatie en geen toezegging: we zijn afhankelijk van externe partijen.', $mail->paragraphs, true)
+            && in_array('Leverbaar in 1-2 werkdagen. Dit is een indicatie en geen toezegging: we zijn afhankelijk van externe partijen.', $mail->paragraphs, true)
             && str_starts_with((string) array_last($mail->paragraphs), 'Als consument kun je binnen 14 dagen na ontvangst herroepen: log in'));
         Mail::assertQueued(OrderNoticeMail::class, fn (OrderNoticeMail $mail): bool => $mail->hasTo('info@aquatech.test')
             && str_starts_with($mail->mailSubject, 'Nieuwe webshopbestelling ')
             && str_contains($mail->paragraphs[0], '(jan@example.nl).')
-            && str_starts_with((string) array_last($mail->paragraphs), 'Aan de klant doorgegeven: Verwachte levertijd: ca. 1-2 dagen.'));
+            && str_starts_with((string) array_last($mail->paragraphs), 'Aan de klant doorgegeven: Leverbaar in 1-2 werkdagen.'));
     }
 
     public function test_a_customer_changes_an_open_order_only_while_staff_allows_it_and_never_another_one(): void
