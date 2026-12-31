@@ -5,7 +5,10 @@ namespace App\Domains\SiteFigures\Http;
 use App\Domains\SiteFigures\SiteFigure;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** The figures a site sends (ADR 0195). Only the fields named here are kept. */
+/**
+ * The figures a site sends (ADR 0195). Only the fields named here are kept. As strict as the schema of the screen: a report it cannot
+ * read is refused, so the last good one stays.
+ */
 final class ReceiveFiguresRequest extends FormRequest
 {
     /** Days of a period, as the site counts them. */
@@ -16,7 +19,9 @@ final class ReceiveFiguresRequest extends FormRequest
      */
     public function rules(): array
     {
-        $count = ['required', 'integer', 'between:0,1000000000'];
+        $count = ['required', 'integer:strict', 'between:0,1000000000'];
+        // Null is "not counted"; leaving it out is a mistake.
+        $maybe = ['present', 'nullable', 'integer:strict', 'between:0,1000000000'];
         $day = ['required', 'string', 'max:10'];
         $rules = ['visits' => ['required', 'array:'.implode(',', self::PERIODS)], 'search' => ['nullable', 'array:from,until,now,before,queries,pages']];
         foreach (self::PERIODS as $days) {
@@ -25,13 +30,13 @@ final class ReceiveFiguresRequest extends FormRequest
                 $period => ['required', 'array:from,until,since,now,before,bars,pages,sources,contact'],
                 $period.'.from' => $day,
                 $period.'.until' => $day,
-                $period.'.since' => ['nullable', 'string', 'max:10'],
+                $period.'.since' => ['present', 'nullable', 'string', 'max:10'],
                 $period.'.bars' => ['present', 'list', 'max:60'],
                 $period.'.bars.*' => ['array:from,until,requests,visits'],
                 $period.'.bars.*.from' => $day,
                 $period.'.bars.*.until' => $day,
-                $period.'.bars.*.requests' => ['nullable', 'integer', 'between:0,1000000000'],
-                $period.'.bars.*.visits' => ['nullable', 'integer', 'between:0,1000000000'],
+                $period.'.bars.*.requests' => $maybe,
+                $period.'.bars.*.visits' => $maybe,
                 $period.'.pages' => ['present', 'list', 'max:20'],
                 $period.'.pages.*' => ['array:path,views,visits'],
                 // One slash: with two it would be the address of another site.
@@ -47,12 +52,13 @@ final class ReceiveFiguresRequest extends FormRequest
                 $period.'.contact.phone' => $count,
                 $period.'.contact.whatsapp' => $count,
             ];
-            foreach (['now' => 'required', 'before' => 'nullable'] as $part => $needed) {
+            $rules[$period.'.before'] = ['present', 'nullable', 'array:requests,visits,views'];
+            foreach ($this->input($period.'.before') === null ? ['now'] : ['now', 'before'] as $part) {
                 $rules += [
-                    "{$period}.{$part}" => [$needed, 'array:requests,visits,views'],
-                    "{$period}.{$part}.requests" => ['nullable', 'integer', 'between:0,1000000000'],
-                    "{$period}.{$part}.visits" => ['nullable', 'integer', 'between:0,1000000000'],
-                    "{$period}.{$part}.views" => ['nullable', 'integer', 'between:0,1000000000'],
+                    "{$period}.{$part}" => ['required', 'array:requests,visits,views'],
+                    "{$period}.{$part}.requests" => $maybe,
+                    "{$period}.{$part}.visits" => $maybe,
+                    "{$period}.{$part}.views" => $maybe,
                 ];
             }
         }
@@ -79,8 +85,8 @@ final class ReceiveFiguresRequest extends FormRequest
     private static function found(string $row): array
     {
         return [
-            $row.'.clicks' => ['required', 'integer', 'between:0,1000000000'], $row.'.impressions' => ['required', 'integer', 'between:0,1000000000'],
-            $row.'.position' => ['required', 'numeric', 'between:0,1000'],
+            $row.'.clicks' => ['required', 'integer:strict', 'between:0,1000000000'], $row.'.impressions' => ['required', 'integer:strict', 'between:0,1000000000'],
+            $row.'.position' => ['required', 'numeric:strict', 'between:0,1000'],
         ];
     }
 

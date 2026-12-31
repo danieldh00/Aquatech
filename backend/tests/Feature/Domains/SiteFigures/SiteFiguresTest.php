@@ -98,6 +98,11 @@ final class SiteFiguresTest extends TestCase
             'a missing period' => ['visits.364', null],
             'too many searches' => ['search.queries', array_fill(0, 51, ['name' => 'a', 'clicks' => 1, 'impressions' => 1, 'position' => 1])],
             'a field that is not known' => ['visits.7.extra', 'x'],
+            'a number that is left out' => ['visits.7.now', ['requests' => 3, 'visits' => 1]],
+            'a comparison that is left out' => ['visits.7.before', ['requests' => 3]],
+            'a bar without its visits' => ['visits.7.bars', [['from' => '04-12', 'until' => '04-12', 'requests' => 0]]],
+            'a number as text' => ['visits.7.now.visits', '12'],
+            'a position as text' => ['search.now.position', '8.4'],
             'a position in words' => ['search.now.position', 'hoog'],
         ];
     }
@@ -109,6 +114,14 @@ final class SiteFiguresTest extends TestCase
         Arr::set($figures, $field, $value);
         $this->withToken(app(ServiceToken::class)->generate())->putJson(self::SEND, $figures)->assertUnprocessable();
         $this->assertSame(0, SiteFigure::query()->count());
+    }
+
+    public function test_a_period_without_a_comparison_is_kept(): void
+    {
+        $figures = self::figures();
+        Arr::set($figures, 'visits.7.before', null);
+        $this->withToken(app(ServiceToken::class)->generate())->putJson(self::SEND, $figures)->assertOk();
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/site-figures')->assertOk()->assertJsonPath('visits.figures.7.before', null);
     }
 
     public function test_another_company_sees_none_of_it(): void
