@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.128.1
+
+Several specification attributes per category in one go (Melding: TAK-0630): the dropdown "Kenmerk toevoegen" on Beheer > Artikelen: specificaties is now a dialog with checkboxes, search and "Alles selecteren".
+
+## 1.128.0
+
+Parts of the company (Melding: TAK-0621): `src/part.ts` holds the choice per user, `forPart` and `zonesOf` in `navigation.ts` group the menu of the app and the planner, and `usePartKind` sets the filter Soort of the four lists. No change in rights or API.
+
+## 1.127.0
+
+- Servertaak 0002 start `app`, `ssr`, `web` en `uitgang` naast de draaiende versie en zet bezoekers in één stap over als de nieuwe werkt (ADR 0190, `ops/servertaken/switch-lib.sh`, `ops/switch-test.sh`).
+- Lopende verzoeken worden afgemaakt (`process_control_timeout`, `stop_grace_period`), migraties wachten hooguit 5 seconden op een bezette tabel, en de stilstand wordt gemeten met echte verzoeken.
+- Servertaken 046 (apps01) en 013 (VPS) zetten de serverbestanden één keer over. Melding: TAK-0624.
+
+## 1.126.0
+
+Aanvragen (Melding: TAK-0620, ADR 0191): new domain `Inquiries` with table `inquiries` (migration 0684), `GET /api/inquiries`, `GET|PUT /api/inquiries/{id}` and counts per site in `/api/me`. The contact form of the webshop keeps the message before the mail goes out, so it is no longer refused when mail is not set up. Export, erasing and the archive cover aanvragen.
+
 ## 1.125.7
 
 WordPress-shop: kleine lichte teksten op categorieën, blog, over ons en zoekresultaten zijn beter leesbaar. Een categorie, product, bericht
