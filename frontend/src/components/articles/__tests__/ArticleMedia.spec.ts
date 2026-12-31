@@ -99,6 +99,18 @@ describe('ArticleMedia', () => {
     expect(wrapper.find('.images__remove').exists()).toBe(false)
   })
 
+  it('shows the pictures of the main product again after the last own one of a variant is removed', async () => {
+    const own = { images: [image], inherited: null, documents: [] }
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}/media`]: [200, own] })
+    stubFetch({
+      [`DELETE /api/articles/${articleId}/images/${imageId}`]: [204],
+      [`GET /api/articles/${articleId}/media`]: [200, { images: [], inherited: { article_id: documentId, images: [second] }, documents: [] }],
+    })
+    await wrapper.get('[aria-label="Foto 1 verwijderen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Dit artikel toont de afbeeldingen van het hoofdproduct.')
+  })
+
   it('adds several files one by one and names the one that is refused', async () => {
     const { wrapper } = await mountWith({})
     const real = globalThis.fetch

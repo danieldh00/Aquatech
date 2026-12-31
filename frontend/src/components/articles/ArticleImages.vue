@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 
-import { deleteImage, imageUrl, orderImages, uploadImage, type ArticleImage, type ArticleMediaState } from '@/api/articleMedia'
+import { deleteImage, fetchMedia, imageUrl, orderImages, uploadImage, type ArticleImage, type ArticleMediaState } from '@/api/articleMedia'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -61,7 +61,9 @@ async function add(event: Event): Promise<void> {
 async function remove(image: ArticleImage): Promise<void> {
   await submit.run(async () => {
     await deleteImage(props.articleId, image.id)
-    media.value = { ...media.value, images: media.value.images.filter((entry) => entry.id !== image.id) }
+    const images = media.value.images.filter((entry) => entry.id !== image.id)
+    // Without own pictures a variant shows those of its main product; only the server knows which.
+    media.value = images.length > 0 ? { ...media.value, images } : await fetchMedia(props.articleId)
   })
 }
 
