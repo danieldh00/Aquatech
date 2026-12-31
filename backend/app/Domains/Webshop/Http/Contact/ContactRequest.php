@@ -8,7 +8,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The fields of the contact form (ADR 0124). Name, e-mail, subject and message are required; phone and order number
- * are optional. Single-line fields may not contain line breaks (they go into the mail header area).
+ * are optional. Single-line fields may not contain line breaks or other control
+ * characters (they go into the mail header area); the message may contain only line breaks and tabs.
  */
 final class ContactRequest extends FormRequest
 {
@@ -17,7 +18,7 @@ final class ContactRequest extends FormRequest
      */
     public function rules(): array
     {
-        $oneLine = 'regex:/^[^\r\n]*$/';
+        $oneLine = 'regex:/^[^\x00-\x1F\x7F]*$/D';
 
         return [
             'name' => ['required', 'string', 'max:120', $oneLine],
@@ -25,7 +26,7 @@ final class ContactRequest extends FormRequest
             'phone' => ['sometimes', 'nullable', 'string', 'max:40', $oneLine],
             'order_number' => ['sometimes', 'nullable', 'string', 'max:40', $oneLine],
             'subject' => ['required', 'string', Rule::in(array_keys(ContactSubjects::ALL))],
-            'message' => ['required', 'string', 'min:10', 'max:4000'],
+            'message' => ['required', 'string', 'min:10', 'max:4000', 'not_regex:/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/'],
         ];
     }
 

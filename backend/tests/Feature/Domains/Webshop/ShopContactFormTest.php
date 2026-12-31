@@ -106,10 +106,11 @@ final class ShopContactFormTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_without_mail_the_page_says_so_with_503(): void
+    public function test_without_mail_the_message_is_still_kept(): void
     {
         app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => '']);
-        $this->send(self::message())->assertStatus(503)->assertSee('"kind":"contact"', false);
+        $this->send(self::message())->assertStatus(303)->assertHeader('Location', './?verstuurd=1');
         Mail::assertNothingQueued();
+        $this->assertDatabaseCount('inquiries', 1);
     }
 }

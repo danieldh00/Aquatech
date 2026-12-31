@@ -11,7 +11,7 @@ use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
- * The contact page of the shop (ADR 0124): a message goes to the company address with the visitor as reply-to,
+ * The contact page of the shop (ADR 0124, 0191): a message is kept as an aanvraag and goes to the company address with the visitor as reply-to,
  * SpamGuard refuses bots and floods, and nothing the visitor typed ends up in the audit log.
  */
 final class ContactTest extends TestCase
@@ -53,6 +53,8 @@ final class ContactTest extends TestCase
                 && str_contains($html, 'Advies voor een project') && str_contains($html, 'Hoeveel sproeiers heb ik nodig<br>')
                 && ! str_contains($html, 'Bestelnummer');
         });
+        $this->assertDatabaseHas('inquiries', ['site' => 'aquatechshop', 'sequence' => 1001, 'kind' => 'advies', 'status' => 'nieuw', 'name' => 'Jan Tuin',
+            'email' => 'jan@example.nl', 'phone' => '0612345678', 'reference' => '', 'message' => "Hoeveel sproeiers heb ik nodig\nvoor 200 m2 gazon?"]);
         $context = DB::table('audit_log')->where('event', 'webshop.contact_sent')->value('context');
         $this->assertIsString($context);
         $this->assertStringNotContainsString('Jan', $context);
@@ -75,6 +77,7 @@ final class ContactTest extends TestCase
         $this->postJson('/api/shop/contact', $this->message(['website' => 'https://spam.example']), $this->shopHeaders())->assertStatus(202);
 
         Mail::assertNothingQueued();
+        $this->assertDatabaseCount('inquiries', 0);
         $this->assertTrue(DB::table('audit_log')->where('event', 'spam_geweigerd')->exists());
     }
 
@@ -103,11 +106,18 @@ final class ContactTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_without_a_company_address_the_shop_hears_it_cannot_mail(): void
+    public function test_control_characters_are_refused(): void
+    {
+        $this->postJson('/api/shop/contact', $this->message(['name' => "Jan\0Tuin", 'message' => "Hebben jullie\0 druppelslang?"]), $this->shopHeaders())
+            ->assertStatus(422)->assertJsonValidationErrors(['name', 'message']);
+    }
+
+    public function test_without_a_company_address_the_message_is_still_kept(): void
     {
         app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => '']);
 
-        $this->postJson('/api/shop/contact', $this->message(), $this->shopHeaders())->assertStatus(503)->assertJsonPath('code', 'mail_unavailable');
+        $this->postJson('/api/shop/contact', $this->message(), $this->shopHeaders())->assertStatus(202);
         Mail::assertNothingQueued();
+        $this->assertDatabaseCount('inquiries', 1);
     }
 }

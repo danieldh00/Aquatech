@@ -1,6 +1,6 @@
 # ADR 0124: Contactpagina in de webshop
 
-- Status: aangenomen
+- Status: grotendeels geldig; "Niets bewaren" en de 503 zonder mail zijn vervangen door ADR 0191
 - Datum: 2026-12-12
 - Melding: TAK-0032
 

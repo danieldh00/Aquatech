@@ -3,6 +3,8 @@
 namespace Tests\Feature\Domains\Team;
 
 use App\Domains\Articles\Category;
+use App\Domains\Inquiries\Inquiries;
+use App\Domains\Inquiries\Inquiry;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\Shipments\Transport\TransportOrder;
@@ -332,12 +334,13 @@ final class SensitiveDataTest extends TestCase
         $transport = TransportOrder::query()->create(['number' => 'TO-WALK', 'sales_shipment_id' => $shipment, 'supplier_id' => $supplier, 'kind' => TransportOrder::KIND_QUOTE, 'status' => TransportOrder::QUOTE_RECEIVED, 'amount_cents' => 12345]);
         $request = new ServiceRequest;
         $request->forceFill(['number' => 'M-1', 'customer_id' => self::first('customers'), 'kind' => 'storing', 'subject' => 'Lek', 'description' => 'De pomp lekt.', 'phone' => '0612345678'])->save();
+        $inquiry = app(Inquiries::class)->receive(Inquiry::SHOP, ['kind' => 'advies', 'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'phone' => '0612345678', 'reference' => null, 'message' => 'Hoeveel sproeiers?']);
         $purchaseOrder = $this->made('/api/purchasing/orders', ['supplier_id' => $supplier, 'lines' => [['article_id' => $article, 'quantity' => '5', 'unit_cost_cents' => 500]]]);
         DB::table('purchase_orders')->where('id', $purchaseOrder)->update(['status' => PurchaseOrder::ORDERED]);
 
         return [
             'article' => $article, 'order' => $order, 'supplier' => $supplier, 'openOrder' => $openOrder, 'key' => $location, 'category' => $category->id, 'debtor' => $debtor->id,
-            'transportOrder' => $transport->id, 'request' => $request->id,
+            'transportOrder' => $transport->id, 'request' => $request->id, 'inquiry' => $inquiry->id,
             'draft' => $this->made('/api/webshop/order-drafts', ['source' => 'telefoon', 'customer_id' => self::first('customers'), 'title' => 'Concept', 'data' => ['lines' => [['code' => 'A', 'qty' => 1]]]]),
             'plan' => $this->made('/api/plans', ['data' => ['meta' => ['name' => 'Tuin', 'customer' => 'Jan', 'address' => 'Dorpsstraat 1'], 'areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]]),
             'customer' => self::first('customers'), 'quote' => self::first('quotes'), 'workOrder' => self::first('work_orders'), 'return' => self::first('web_returns'),

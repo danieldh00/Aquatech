@@ -38,6 +38,8 @@ final class MeTest extends TestCase
                 'modules' => app(Modules::class)->flags(),
                 'news_unread' => 0,
                 'customer_notes_mine' => 0,
+                'inquiries_shop' => 0,
+                'inquiries_service' => 0,
                 'guides' => [],
             ]);
     }
@@ -115,8 +117,8 @@ final class MeTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/me')->assertOk();
 
-        // The role, the settings row with the module switches, the last visit of Nieuws, the unread messages, the new versions and the open customer notes.
-        $this->assertSame(6, $queries);
+        // The role, the settings row with the module switches, the last visit of Nieuws, the unread messages, the new versions, the open customer notes and the aanvragen.
+        $this->assertSame(7, $queries);
     }
 
     public function test_two_factor_enabled_is_true_after_confirmation(): void
