@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.137.0
+
+Default specification value per category (Melding: TAK-0629): `category_spec_attributes.default_values` (migration 0691), worked out while reading in `SpecSchema`; used by the article grid, the shop catalogue and the Excel download, where it is marked "(standaard categorie)". It never switches on a filter.
+
+## 1.136.0
+
+- Melding: TAK-0632. Nieuw veld `customer_help` bij een kenmerk (migratie 0690), één keer in de catalogus van de webshop en getoond met `SpecHelp.vue` en `uitleg.js`.
+
+## 1.135.0
+
+- Melding: TAK-0631. `POST /api/articles/{article}/specs/lookup` vraagt nu `articles` en `attributes` en geeft voorstellen terug, net als het lezen van een PDF (`ArticleSpecReading::lookUp`, `AnthropicArticleSpecSearcher`). Er komen geen concepten meer uit het opzoeken bij één artikel; opzoeken in bulk is niet veranderd.
+
+## 1.134.0
+
+"Websitecijfers" (Melding: TAK-0628, ADR 0195): migration 0689 (`site_figures`), `PUT /api/site-figures/aquatechservice` (token of the website), `GET /api/site-figures`.
+
+## 1.133.0
+
+- Melding: TAK-0631. `POST /api/articles/{article}/documents/specs` leest alleen de gevraagde kenmerken van de categorie uit PDF's en foto's en geeft voorstellen terug (`SpecProposals`, `SpecUnit`); er wordt niets opgeslagen en er komen geen concepten meer uit een PDF.
+- De knop "Specificaties uit PDF lezen" bij de PDF's is weg.
+- `SpecShopFeed`: vrije specificaties en de afmetingen staan niet meer onder ingevulde kenmerken.
+
 ## 1.132.0
 
 "Eerder gehad" and "Geleerd" (Melding: TAK-0627, ADR 0194): migration 0688 (`inquiry_lessons`, `inquiries.lesson_id`, generated column `inquiries.words`), `GET /api/inquiries/{id}/earlier`, `PUT`/`DELETE /api/inquiries/{id}/lesson`, `PUT /api/inquiries/{id}/lesson/{lesson}`, `GET`/`PUT`/`DELETE /api/inquiry-lessons`.
