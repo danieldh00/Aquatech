@@ -12,14 +12,16 @@ use Illuminate\Support\Str;
  *   kW and pk joined on one line, empty ones left out (Melding: TAK-0631). An article without any filled attribute keeps
  *   its free specifications (and the measures), so its table does not become empty;
  * - per article the stored values by attribute key, for the filters;
- * - the attributes (key, name, type, unit) and per category the attributes shown as filter, in filter order.
+ * - the attributes (key, name, type, unit, and the explanation for customers when there is one, Melding: TAK-0632; a
+ *   table row then carries the key of its attribute, so the text goes over once) and per category the attributes shown as filter, in filter order.
  * A fixed number of queries.
  *
  * @phpstan-import-type SchemaRow from SpecSchema
  *
- * @phpstan-type ShopAttribute array{key: string, name: string, type: string, unit: string, choices: list<string>}
+ * @phpstan-type ShopAttribute array{key: string, name: string, type: string, unit: string, choices: list<string>, help?: string}
+ * @phpstan-type ShopRow array{name: string, value: string, key?: string}
  * @phpstan-type ShopFilter array{key: string, position: int, mode: string, step: float|null}
- * @phpstan-type Feed array{rows: array<string, list<array{name: string, value: string}>>, values: array<string, array<string, list<string>>>, attributes: list<ShopAttribute>, filters: array<string, list<ShopFilter>>}
+ * @phpstan-type Feed array{rows: array<string, list<ShopRow>>, values: array<string, array<string, list<string>>>, attributes: list<ShopAttribute>, filters: array<string, list<ShopFilter>>}
  */
 final class SpecShopFeed
 {
@@ -49,7 +51,7 @@ final class SpecShopFeed
             $categoryId = $article['category_id'] ?? ($article['group_id'] === null ? null : $groupCategories[$article['group_id']] ?? null);
             $own = $effective[$id] ?? [];
             $schema = $schemas[$categoryId ?? ''] ?? [];
-            $structured = self::tableRows($schema, $own);
+            $structured = self::tableRows($schema, $own, $keys);
             $rows[$id] = $structured !== [] ? $structured : self::freeRows($article, $groupFree, $schema === [] ? null : $dimensions[$id] ?? null);
             foreach ($own as $attributeId => $list) {
                 if (isset($keys[$attributeId]) && $list !== []) {
@@ -61,7 +63,7 @@ final class SpecShopFeed
         $attributes = [];
         foreach ($this->schema->attributes() as $id => $attribute) {
             if (isset($keys[$id])) {
-                $attributes[] = ['key' => $keys[$id], 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices']];
+                $attributes[] = ['key' => $keys[$id], 'name' => $attribute['name'], 'type' => $attribute['type'], 'unit' => $attribute['unit'], 'choices' => $attribute['choices'], ...($attribute['customer_help'] === '' ? [] : ['help' => $attribute['customer_help']])];
             }
         }
         $filters = [];
@@ -82,13 +84,14 @@ final class SpecShopFeed
 
     /**
      * The table rows of the structured values: name and shown value, empty ones left out; a kW value takes the pk
-     * value along ("0,55 kW / 0,75 pk") and the pk row then goes.
+     * value along ("0,55 kW / 0,75 pk") and the pk row then goes. An attribute with an explanation gives its key along.
      *
      * @param  list<SchemaRow>  $schema
      * @param  array<string, list<string>>  $values
-     * @return list<array{name: string, value: string}>
+     * @param  array<string, string>  $keys  attribute id => key
+     * @return list<ShopRow>
      */
-    public static function tableRows(array $schema, array $values): array
+    public static function tableRows(array $schema, array $values, array $keys = []): array
     {
         $horsepower = null;
         foreach ($schema as $attribute) {
@@ -111,10 +114,13 @@ final class SpecShopFeed
                 continue;
             }
             $shown = SpecValueFormat::display($attribute, $list);
+            $explained = $attribute;
             if ($kilowatt !== null && $horsepower !== null && $attribute['id'] === $kilowatt['id']) {
                 $shown .= ' / '.SpecValueFormat::display($horsepower, $values[$horsepower['id']]);
+                $explained = $attribute['customer_help'] === '' ? $horsepower : $attribute;
             }
-            $rows[] = ['name' => $attribute['name'], 'value' => $shown];
+            $key = $explained['customer_help'] === '' ? null : $keys[$explained['id']] ?? null;
+            $rows[] = ['name' => $attribute['name'], 'value' => $shown, ...($key === null ? [] : ['key' => $key])];
         }
 
         return $rows;

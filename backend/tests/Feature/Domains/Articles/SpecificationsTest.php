@@ -162,6 +162,18 @@ final class SpecificationsTest extends TestCase
         $this->assertSame(0, ArticleSpecValue::query()->count());
     }
 
+    public function test_an_explanation_for_customers_is_optional_and_stays_when_it_is_not_sent(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/articles/spec-attributes', ['name' => 'Opvoerhoogte', 'type' => 'getal', 'unit' => 'm'])->assertCreated()->assertJsonPath('customer_help', '')->json('id');
+        $url = '/api/articles/spec-attributes/'.(is_string($id) ? $id : '');
+        $fields = ['name' => 'Opvoerhoogte', 'type' => 'getal', 'unit' => 'm'];
+        $this->putJson($url, [...$fields, 'customer_help' => str_repeat('a', 1001)])->assertUnprocessable()->assertJsonValidationErrors('customer_help');
+        $this->putJson($url, [...$fields, 'customer_help' => " Hoe hoog de pomp perst.\n10 meter is 1 bar. "])->assertOk()->assertJsonPath('customer_help', "Hoe hoog de pomp perst.\n10 meter is 1 bar.");
+        $this->putJson($url, $fields)->assertOk()->assertJsonPath('customer_help', "Hoe hoog de pomp perst.\n10 meter is 1 bar.");
+        $this->putJson($url, [...$fields, 'customer_help' => ''])->assertOk()->assertJsonPath('customer_help', '');
+    }
+
     public function test_subcategories_inherit_attributes_and_can_override_the_settings(): void
     {
         $this->actingAs(User::factory()->admin()->create());

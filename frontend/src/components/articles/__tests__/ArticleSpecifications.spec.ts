@@ -16,7 +16,7 @@ const voltId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
 /** A category row as the server sends it. */
 function attribute(id: string, name: string, unit: string, extra: Record<string, unknown> = {}) {
   return {
-    id, name, type: 'getal', unit, choices: [], multiple: false, position: 0, required: false, filter: false, filter_position: 0,
+    id, name, type: 'getal', unit, choices: [], multiple: false, customer_help: '', position: 0, required: false, filter: false, filter_position: 0,
     filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId, ...extra,
   }
 }

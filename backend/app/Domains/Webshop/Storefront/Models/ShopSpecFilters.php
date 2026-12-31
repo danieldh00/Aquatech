@@ -246,7 +246,7 @@ final class ShopSpecFilters
             }
 
             return [
-                'key' => $key, 'name' => $attribute['name'] ?? null, 'unit' => JsValue::truthy($attribute['unit'] ?? null) ? $attribute['unit'] : '', 'kind' => 'range',
+                'key' => $key, 'name' => $attribute['name'] ?? null, 'unit' => JsValue::truthy($attribute['unit'] ?? null) ? $attribute['unit'] : '', ...self::help($attribute), 'kind' => 'range',
                 'fromName' => self::PREFIX.$key.'-van', 'toName' => self::PREFIX.$key.'-tot',
                 'from' => ($choice['from'] ?? null) === null ? '' : self::paramNumber($choice['from']), 'to' => ($choice['to'] ?? null) === null ? '' : self::paramNumber($choice['to']),
                 'min' => $numbers !== [] ? self::dutch(min($numbers)) : '', 'max' => $numbers !== [] ? self::dutch(max($numbers)) : '',
@@ -292,7 +292,7 @@ final class ShopSpecFilters
         }
 
         return [
-            'key' => $key, 'name' => $attribute['name'] ?? null, 'unit' => JsValue::truthy($attribute['unit'] ?? null) ? $attribute['unit'] : '', 'kind' => 'list', 'fieldName' => self::PREFIX.$key,
+            'key' => $key, 'name' => $attribute['name'] ?? null, 'unit' => JsValue::truthy($attribute['unit'] ?? null) ? $attribute['unit'] : '', ...self::help($attribute), 'kind' => 'list', 'fieldName' => self::PREFIX.$key,
             'options' => array_map(static fn (string $value): array => [
                 'value' => $value,
                 'label' => $filter['mode'] === 'steps' ? self::stepLabel($attribute, $value, $filter['step']) : self::valueLabel($attribute, $value),
@@ -300,6 +300,19 @@ final class ShopSpecFilters
                 'checked' => in_array($value, $wanted, true),
             ], $values),
         ];
+    }
+
+    /**
+     * The explanation for customers of a filter, only when there is one (Melding: TAK-0632).
+     *
+     * @param  array<string, mixed>  $attribute
+     * @return array{help?: string}
+     */
+    private static function help(array $attribute): array
+    {
+        $text = JsValue::trim(JsValue::text($attribute['help'] ?? null));
+
+        return $text === '' ? [] : ['help' => $text];
     }
 
     /**

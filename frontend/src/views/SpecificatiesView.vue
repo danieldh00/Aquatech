@@ -64,7 +64,7 @@ const attributeSaving = useSubmit()
 
 const dialogOpen = ref(false)
 const editingId = ref<string | null>(null)
-const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false })
+const form = ref<{ name: string; type: SpecType; unit: string; choices: string; multiple: boolean; customerHelp: string }>({ name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' })
 
 const labels = computed(() => categoryLabels(categories.value))
 const categoryOptions = computed(() => [
@@ -217,7 +217,7 @@ async function save(): Promise<void> {
 
 function openNew(): void {
   editingId.value = null
-  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false }
+  form.value = { name: '', type: 'getal', unit: '', choices: '', multiple: false, customerHelp: '' }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -225,7 +225,7 @@ function openNew(): void {
 
 function openEdit(attribute: SpecAttributeUsage): void {
   editingId.value = attribute.id
-  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple }
+  form.value = { name: attribute.name, type: attribute.type, unit: attribute.unit, choices: attribute.choices.join('\n'), multiple: attribute.multiple, customerHelp: attribute.customer_help }
   attributeSaving.error.value = null
   attributeSaving.fieldErrors.value = {}
   dialogOpen.value = true
@@ -238,7 +238,7 @@ function openEdit(attribute: SpecAttributeUsage): void {
 function refreshRowAttributes(): void {
   rows.value = rows.value.flatMap((row) => {
     const found = attributes.value.find((attribute) => attribute.id === row.id)
-    return found === undefined ? [] : [{ ...row, name: found.name, type: found.type, unit: found.unit, choices: found.choices, multiple: found.multiple }]
+    return found === undefined ? [] : [{ ...row, name: found.name, type: found.type, unit: found.unit, choices: found.choices, multiple: found.multiple, customer_help: found.customer_help }]
   })
 }
 
@@ -249,6 +249,7 @@ async function saveAttribute(): Promise<void> {
     unit: form.value.type === 'getal' ? form.value.unit.trim() : '',
     choices: form.value.type === 'keuzelijst' ? form.value.choices.split('\n').map((choice) => choice.trim()).filter((choice) => choice !== '') : [],
     multiple: form.value.type === 'keuzelijst' && form.value.multiple,
+    customer_help: form.value.customerHelp.trim(),
   }
   const id = editingId.value
   const ok = await attributeSaving.run(async () => {
@@ -579,6 +580,21 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
           Meerdere keuzes per artikel
         </label>
       </template>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Uitleg voor de klant"
+        hint="Staat in de webshop achter een ? bij dit kenmerk, op elk product en bij het filter. Leeg = geen ?."
+        :error="attributeSaving.fieldError('customer_help')"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="form.customerHelp"
+          :rows="4"
+          :maxlength="1000"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
     </form>
     <template #actions>
       <UiButton @click="dialogOpen = false">

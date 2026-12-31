@@ -7,6 +7,8 @@ use App\Domains\Articles\Specifications\CategorySpecAttribute;
 use App\Domains\Articles\Specifications\SpecAttribute;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\StockAvailability;
+use App\Domains\Webshop\Storefront\Models\ShopProductFeed;
+use App\Domains\Webshop\Storefront\Models\ShopSpecFilters;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\Concerns\WebshopOn;
@@ -99,5 +101,52 @@ final class ShopSpecificationsTest extends TestCase
         $this->assertEquals(1000, $filters[0]['step']);
         $this->assertContains(['key' => 'spanning', 'name' => 'Spanning', 'type' => 'keuzelijst', 'unit' => '', 'choices' => ['230 V', '400 V']], (array) $feed->json('specs.attributes'));
         $this->assertSame('OTHER', $plain->code);
+    }
+
+    public function test_an_explanation_for_customers_goes_along_once_and_reaches_rows_and_filter(): void
+    {
+        $category = $this->category('Bronpompen');
+        $kw = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'kW');
+        $pk = $this->attribute('Vermogen', SpecAttribute::NUMBER, 'pk');
+        $head = $this->attribute('Opvoerhoogte', SpecAttribute::NUMBER, 'm');
+        $flow = $this->attribute('Capaciteit', SpecAttribute::NUMBER, 'l/u');
+        $pk->update(['customer_help' => 'Hoe sterk de motor is.']);
+        $head->update(['customer_help' => "Hoe hoog de pomp perst.\n10 meter is <1 bar>."]);
+        foreach ([$kw, $pk, $head, $flow] as $position => $attribute) {
+            CategorySpecAttribute::query()->create(['category_id' => $category->id, 'spec_attribute_id' => $attribute->id, 'position' => $position, 'filter' => true, 'filter_position' => $position, 'filter_mode' => 'range']);
+        }
+        $filled = $this->shopArticle('PUMP', 1000, ['category_id' => $category->id]);
+        // Without filled attributes the free specifications show; the same name gets the same explanation.
+        $this->shopArticle('FREE', 1000, ['category_id' => $category->id, 'specifications' => [['name' => 'opvoerhoogte', 'value' => '40 m'], ['name' => 'Vermogen', 'value' => '1 kW']]]);
+        foreach ([[$kw, '0.75'], [$pk, '1'], [$head, '57'], [$flow, '4000']] as [$attribute, $value]) {
+            ArticleSpecValue::query()->create(['article_id' => $filled->id, 'spec_attribute_id' => $attribute->id, 'values' => [$value]]);
+        }
+
+        /** @var array<string, mixed> $feed */
+        $feed = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->json();
+        $specs = is_array($feed['specs'] ?? null) ? $feed['specs'] : [];
+        $details = ShopProductFeed::of($feed)['details'];
+        $help = ShopProductFeed::specHelp($specs);
+        $text = "Hoe hoog de pomp perst.\n10 meter is <1 bar>.";
+
+        $this->assertSame([
+            ['name' => 'Vermogen', 'value' => '0,75 kW / 1 pk', 'help' => 'Hoe sterk de motor is.'],
+            ['name' => 'Opvoerhoogte', 'value' => '57 m', 'help' => $text],
+            ['name' => 'Capaciteit', 'value' => '4.000 l/u'],
+        ], ShopProductFeed::explained($details['PUMP']['specifications'], $help));
+        // Two attributes are called Vermogen: a free row with that name gets no explanation, it could be the wrong one.
+        $this->assertSame([['name' => 'opvoerhoogte', 'value' => '40 m', 'help' => $text], ['name' => 'Vermogen', 'value' => '1 kW']], ShopProductFeed::explained($details['FREE']['specifications'], $help));
+        $this->assertSame(1, substr_count((string) json_encode($feed), 'Hoe hoog de pomp perst.'));
+    }
+
+    public function test_a_filter_gets_the_explanation_of_its_attribute_only_when_there_is_one(): void
+    {
+        $specs = [
+            'attributes' => [['key' => 'hoogte', 'name' => 'Hoogte', 'type' => 'getal', 'unit' => 'm', 'choices' => [], 'help' => 'Hoe hoog.'], ['key' => 'kleur', 'name' => 'Kleur', 'type' => 'keuzelijst', 'unit' => '', 'choices' => ['rood'], 'help' => 'Welke kleur.'], ['key' => 'druk', 'name' => 'Druk', 'type' => 'getal', 'unit' => 'bar', 'choices' => []]],
+            'filters' => ['cat' => [['key' => 'hoogte', 'position' => 0, 'mode' => 'range', 'step' => null], ['key' => 'kleur', 'position' => 1, 'mode' => 'list', 'step' => null], ['key' => 'druk', 'position' => 2, 'mode' => 'range', 'step' => null]]],
+        ];
+        $articleOf = static fn (string $code): array => ['code' => $code, 'spec_category_id' => 'cat', 'spec_values' => ['hoogte' => ['57'], 'kleur' => ['rood'], 'druk' => ['5']]];
+        $groups = ShopSpecFilters::apply([['code' => 'PUMP']], $specs, $articleOf, [])['model']['groups'] ?? [];
+        $this->assertSame(['Hoe hoog.', 'Welke kleur.', null], array_map(static fn (array $group): mixed => $group['help'] ?? null, $groups));
     }
 }

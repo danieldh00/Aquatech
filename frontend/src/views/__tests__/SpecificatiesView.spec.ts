@@ -19,7 +19,7 @@ const catalogue = {
   kpis: { articles: 0, article_groups: 0, without_category: 0, following_factor: 0, archived: 0 },
   price_settings: { default_factor: null, rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
 }
-const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false })
+const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '' })
 const specRow = (categoryId: string, name: string) => ({
   ...attribute(attributeId, name), position: 0, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId,
 })
@@ -93,6 +93,28 @@ describe('SpecificatiesView', () => {
     await flushPromises()
     expect(made).toBe(true)
     expect((required().element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('shows and saves the explanation for customers of a kenmerk (TAK-0632)', async () => {
+    const sent: Record<string, unknown>[] = []
+    const stored = { ...attribute(attributeId, 'Opvoerhoogte'), customer_help: 'Oude uitleg' }
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
+      if (init?.method === 'PUT') {
+        sent.push(JSON.parse(init.body as string) as Record<string, unknown>)
+        return Promise.resolve(json(stored))
+      }
+      return Promise.resolve(json({ attributes: [{ ...stored, categories: 1, articles: 2 }] }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await press(wrapper, 'Wijzigen')
+    const field = wrapper.get('#spec-attribute-form textarea')
+    expect((field.element as HTMLTextAreaElement).value).toBe('Oude uitleg')
+    await field.setValue(' Hoe hoog de pomp perst. ')
+    await wrapper.get('#spec-attribute-form').trigger('submit')
+    await flushPromises()
+    expect(sent).toEqual([{ name: 'Opvoerhoogte', type: 'getal', unit: '', choices: [], multiple: false, customer_help: 'Hoe hoog de pomp perst.' }])
   })
 
   it('adds several kenmerken at once, without the ones the category has already (TAK-0630)', async () => {

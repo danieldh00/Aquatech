@@ -28,6 +28,7 @@ final class SpecAttributeRequest extends FormRequest
             'choices' => ['nullable', 'array', 'max:200'],
             'choices.*' => ['nullable', 'string', 'max:80'],
             'multiple' => ['nullable', 'boolean'],
+            'customer_help' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -131,10 +132,14 @@ final class SpecAttributeRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, type: string, unit: string, choices: list<string>, multiple: bool}
+     * The explanation for customers only when it was sent: a screen from before this field must not empty it.
+     *
+     * @return array{name: string, type: string, unit: string, choices: list<string>, multiple: bool, customer_help?: string}
      */
     public function fields(): array
     {
-        return ['name' => $this->name(), 'type' => $this->type(), 'unit' => $this->unit(), 'choices' => $this->choices(), 'multiple' => $this->multiple()];
+        $fields = ['name' => $this->name(), 'type' => $this->type(), 'unit' => $this->unit(), 'choices' => $this->choices(), 'multiple' => $this->multiple()];
+
+        return $this->has('customer_help') ? [...$fields, 'customer_help' => $this->string('customer_help')->trim()->toString()] : $fields;
     }
 }

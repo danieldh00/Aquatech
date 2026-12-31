@@ -9,8 +9,8 @@ use App\Domains\Articles\Category;
  * deeper row for the same attribute replaces the settings of a higher one, so a subcategory can change order, required
  * and the filter settings (TAK-0162). Two queries for the whole tree.
  *
- * @phpstan-type AttributeRow array{id: string, name: string, type: string, unit: string, choices: list<string>, multiple: bool}
- * @phpstan-type SchemaRow array{id: string, name: string, type: string, unit: string, choices: list<string>, multiple: bool, position: int, required: bool, filter: bool, filter_position: int, filter_mode: string, filter_step: float|null, own: bool, source_category_id: string}
+ * @phpstan-type AttributeRow array{id: string, name: string, type: string, unit: string, choices: list<string>, multiple: bool, customer_help: string}
+ * @phpstan-type SchemaRow array{id: string, name: string, type: string, unit: string, choices: list<string>, multiple: bool, customer_help: string, position: int, required: bool, filter: bool, filter_position: int, filter_mode: string, filter_step: float|null, own: bool, source_category_id: string}
  */
 final class SpecSchema
 {
@@ -32,7 +32,7 @@ final class SpecSchema
     {
         if ($this->attributes === null) {
             $this->attributes = [];
-            foreach (SpecAttribute::query()->select(['id', 'name', 'type', 'unit', 'choices', 'multiple'])->orderBy('name')->orderBy('unit')->get() as $attribute) {
+            foreach (SpecAttribute::query()->select(['id', 'name', 'type', 'unit', 'choices', 'multiple', 'customer_help'])->orderBy('name')->orderBy('unit')->get() as $attribute) {
                 $this->attributes[$attribute->id] = self::attributeRow($attribute);
             }
         }
@@ -47,7 +47,7 @@ final class SpecSchema
     {
         return [
             'id' => $attribute->id, 'name' => $attribute->name, 'type' => $attribute->type, 'unit' => $attribute->unit,
-            'choices' => array_map('strval', $attribute->choices), 'multiple' => $attribute->multiple,
+            'choices' => array_map('strval', $attribute->choices), 'multiple' => $attribute->multiple, 'customer_help' => $attribute->customer_help,
         ];
     }
 

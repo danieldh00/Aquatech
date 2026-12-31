@@ -28,6 +28,8 @@ const attributeSchema = z.object({
   unit: z.string(),
   choices: z.array(z.string()),
   multiple: z.boolean(),
+  /** Explanation behind the "?" in the webshop; empty = no "?" (Melding: TAK-0632). */
+  customer_help: z.string(),
 })
 export type SpecAttribute = z.infer<typeof attributeSchema>
 
@@ -70,6 +72,7 @@ export interface SpecAttributeInput {
   unit: string
   choices: string[]
   multiple: boolean
+  customer_help: string
 }
 
 export interface CategorySpecInput {

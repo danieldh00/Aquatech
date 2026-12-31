@@ -14,6 +14,7 @@ export function productPageHead(model: ProductPageModel, rootPrefix = ''): { hea
     subItemScript: Boolean(model.chosen) || model.packagings.length > 0,
     productCards: cards > 0,
     cartForm: true,
+    specHelp: model.details.specifications.some((entry) => entry.help),
     canonical: true,
   })
 }

@@ -11,7 +11,8 @@ use App\Domains\Webshop\KeywordLists;
  * onlinePayment in hub/backend/src/webshop/api-storefront-data.js, with the parts of sanitizeShipping
  * (hub/backend/src/webshop/shipping.js) the product page uses.
  *
- * @phpstan-type Spec array{name: string, value: string}
+ * @phpstan-type Spec array{name: string, value: string, key?: string}
+ * @phpstan-type SpecHelp array{keys: array<string, string>, names: array<string, string>}
  * @phpstan-type Document array{id: string, name: string, size: int|float}
  * @phpstan-type Details array{description: string, specifications: list<Spec>, ean: string, documents: list<Document>, brand?: string, seoTitle?: string, seoDescription?: string}
  * @phpstan-type Rule array{method: string, minQty: int|float, maxQty: int|float|null}
@@ -20,7 +21,7 @@ use App\Domains\Webshop\KeywordLists;
  * @phpstan-type Method array{enabled: bool, label: string, lead: Lead|null, dayType: string, zones: list<array{freeFrom: float, rates: bool}>}
  * @phpstan-type Shipping array{carriers: array<string, Method>, pickup: Method}
  * @phpstan-type Related array{fits: list<string>, together: list<string>}
- * @phpstan-type ProductFeed array{details: array<string, Details>, lead: array<string, LeadInfo>, related: array<string, Related>, shipping: Shipping, online: bool}
+ * @phpstan-type ProductFeed array{details: array<string, Details>, lead: array<string, LeadInfo>, related: array<string, Related>, shipping: Shipping, online: bool, specHelp?: SpecHelp}
  */
 final class ShopProductFeed
 {
@@ -130,7 +131,7 @@ final class ShopProductFeed
         $entries = [];
         if (is_array($raw) && array_is_list($raw)) {
             foreach ($raw as $entry) {
-                $entries[] = is_array($entry) && ! array_is_list($entry) ? ['name' => $entry['name'] ?? null, 'value' => $entry['value'] ?? null] : ['name' => null, 'value' => null];
+                $entries[] = is_array($entry) && ! array_is_list($entry) ? ['name' => $entry['name'] ?? null, 'value' => $entry['value'] ?? null, 'key' => $entry['key'] ?? null] : ['name' => null, 'value' => null];
             }
         } elseif (is_string($raw)) {
             foreach (preg_split('/\r?\n/', $raw) ?: [] as $line) {
@@ -143,11 +144,55 @@ final class ShopProductFeed
         foreach ($entries as $entry) {
             $spec = ['name' => $clean($entry['name'], 60), 'value' => $clean($entry['value'], 200)];
             if ($spec['name'] !== '' && $spec['value'] !== '') {
-                $specs[] = $spec;
+                $key = $entry['key'] ?? null;
+                $specs[] = is_string($key) && $key !== '' ? [...$spec, 'key' => $key] : $spec;
             }
         }
 
         return array_slice($specs, 0, self::MAX_SPECIFICATIONS);
+    }
+
+    /**
+     * The explanations for customers from the feed specs (Melding: TAK-0632): by attribute key, and by name for the free
+     * specifications, which have no key. A name that two attributes share is left out there: the text could be the wrong one.
+     *
+     * @param  array<mixed>  $specs
+     * @return SpecHelp
+     */
+    public static function specHelp(array $specs): array
+    {
+        $attributes = ShopKnowledge::listOf($specs['attributes'] ?? null);
+        $name = static fn (array $attribute): string => mb_strtolower(JsValue::trim(JsValue::string($attribute['name'] ?? null)));
+        $used = array_count_values(array_map($name, $attributes));
+        $help = ['keys' => [], 'names' => []];
+        foreach ($attributes as $attribute) {
+            $text = self::description(JsValue::text($attribute['help'] ?? null));
+            if ($text === '') {
+                continue;
+            }
+            $help['keys'][JsValue::string($attribute['key'] ?? null)] = $text;
+            if ($used[$name($attribute)] === 1) {
+                $help['names'][$name($attribute)] = $text;
+            }
+        }
+
+        return $help;
+    }
+
+    /**
+     * The rows of the table "Specificaties" with their explanation, for the page.
+     *
+     * @param  list<Spec>  $specs
+     * @param  SpecHelp|null  $help
+     * @return list<array{name: string, value: string, help?: string}>
+     */
+    public static function explained(array $specs, ?array $help): array
+    {
+        return array_map(static function (array $spec) use ($help): array {
+            $text = $help['keys'][$spec['key'] ?? ''] ?? $help['names'][mb_strtolower($spec['name'])] ?? '';
+
+            return ['name' => $spec['name'], 'value' => $spec['value'], ...($text === '' ? [] : ['help' => $text])];
+        }, $specs);
     }
 
     /**
