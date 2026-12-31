@@ -16,18 +16,23 @@ final class Wpshop_Accessible {
 
 	/**
 	 * Small text needs a contrast of 4.5 with what is behind it. The greens and greys here are the nearest to those of the theme that
-	 * reach it: on white, and the lighter green on the dark blue. The logo, large headings and all other green keep their colour.
+	 * reach it: on white or the grey behind the text, and the lighter green on the dark blue of the home page. The logo, large headings
+	 * and all other green keep their colour.
 	 * The last line makes the eye in a password field large enough for a finger.
 	 */
 	const COLOURS = <<<'CSS'
-#page [class*="stock_color"],#page .availability-text{color:#00884b!important}
+#page [class*="stock_color"],#page [class*="backorder_color"],#page .availability-text{color:#00884b!important}
 :is(.current-menu-item,.current-menu-parent)>a>.menu-label,:is(#left-sidebar,#right-sidebar) h3.widget-title{color:#00884b}
 label,p>label,.wpcf7 p,.woocommerce table.shop_table th,#page .wc-block-grid__product-title,.woocommerce div.product .woocommerce-tabs ul.tabs li.active a,.woocommerce div.product .woocommerce-tabs ul.tabs li:hover a{color:#00884b}
+body:not(.home) #page .product-category .category-name a,#page .cat-item.current-cat>a,#page .team-info .name a,#page .ts-testimonial-wrapper .author a{color:#00884b}
 .filter-widget-area-button>a,.attribute-search-heading,.search-table .search-button:not(:hover){background-color:#00884b}
 .search-table .search-button input{color:#fff}
 #page .sku-wrapper .sku,#page .woocommerce-form-row>label,#page .woocommerce-form__label>span,#page .woocommerce-widget-layered-nav-list__item .count{color:#767676}
+#page :is(.vcard,.cats-link,.cats-portfolio,.show-author .author)>span,#page .date-time,#page .short-content p,#page .member-role,#page .ts-testimonial-wrapper .content,#page .track_order label,#page .not-found p{color:#767676}
+#page .elementor-widget-text-editor blockquote p{color:#886767}
+#page .woocommerce-product-attributes-item__label{color:#007a43}
 #page .product-label .out-of-stock{background:#767676}
-#page .elementor-image-box-title{color:#00ba66}
+.home #page .elementor-image-box-title{color:#00ba66}
 #page .show-password-input{min-width:24px;min-height:24px}
 CSS;
 

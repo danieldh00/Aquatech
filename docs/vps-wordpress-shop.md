@@ -168,11 +168,16 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
   WooCommerce or the theme: open a product with two photos on a phone, tap the second small photo, then the large one.
 - Way back: `--installeren` with the commit that ran before.
 
+**Description for Google:** `ops/wpshop/wordpress/omschrijving.php` (must-use plugin) fills the meta description where Yoast SEO has none (Melding: TAK-0619). A text in the Yoast field always wins; nothing is saved in WordPress.
+- Category or tag: its own description in WooCommerce, else its name with three subcategories or the category above it. Product or message: the short text, else the long one, else a sentence with the name. Page: a sentence with its title.
+- Not on page 2 and further of a category, on search results, on a page with a password, and on the demo parts of the theme.
+
 **Accessible:** `ops/wpshop/wordpress/toegankelijk.php` (must-use plugin) changes the finished page for who zooms in, uses a screen reader or the keyboard, and gives small text enough contrast (Melding: TAK-0610, TAK-0615).
 - Zooming with two fingers works again. Fields get letters of 16 px on an iPhone only, because it would otherwise zoom in by itself at every tap on a field.
 - The content is marked as such (`role="main"`), the quantity field has a name, and headings have levels without gaps (`aria-level`); the size of a heading stays what it is in Elementor.
 - The photo of a product or category and the surface of a banner are links without a name, next to a named link to the same page. Screen reader and Tab key skip them, mouse and finger do not.
 - **Colours:** small green and grey texts, the search and filter buttons and the label "Uitverkocht" are just dark enough for the contrast rule (4.5). The logo, large headings and all other green stay as they are (owner, 2026-12-31).
+  On the home page the picture boxes and category tiles are on dark blue, elsewhere on white: rules for those two name `.home` (Melding: TAK-0619).
   The style is in the head after the stylesheets of the theme; it has to stay behind them. Only the current menu item is green, so do not colour `.menu-label` in general.
 - The link to the top and the filter toggle pointed to `javascript:void(0)`, which Google cannot follow. They now point to a place in the page; the script of the theme still does the work.
 - Cart, account and search pages get 83 for SEO because they are not meant for Google (noindex). That is right.
