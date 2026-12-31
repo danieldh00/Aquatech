@@ -24,17 +24,21 @@ final class Wpshop_First_View {
 	/**
 	 * The photos of a product. WooCommerce hides them until all scripts are done and then stacks them for a moment, so the page jumps.
 	 * This shows the first photo right away and keeps room for the row of small ones. The slider gives every photo its own width when
-	 * it is ready; from then on only the last rule still counts. The photo viewer stays closed until its own stylesheet is there.
+	 * it is ready; from then on only the last rule still counts. Without scripts all photos stay below each other. The photo viewer
+	 * stays closed until its own stylesheet is there.
 	 */
 	const PHOTOS = <<<'CSS'
 .pswp{display:none}
 #primary .woocommerce-product-gallery{opacity:1!important}
+@media (scripting:enabled){
 #primary .woocommerce-product-gallery__image~.woocommerce-product-gallery__image:not([style*="width"]){display:none!important}
-#primary .flex-viewport>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image:not([style*="width"])){width:100%!important}
 #primary .gallery-layout-horizontal .woocommerce-product-gallery>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image~.woocommerce-product-gallery__image){padding-bottom:calc(25% + 5px)!important}
+}
+#primary .flex-viewport>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image:not([style*="width"])){width:100%!important}
 #primary .flex-control-thumbs img{width:100%;aspect-ratio:auto 1}
 CSS;
 
+	/** Only on a product page: the style rules for its photos, in the head. */
 	public function photos() {
 		if ( function_exists( 'is_product' ) && is_product() ) {
 			echo '<style id="wpshop-productfoto">' . self::PHOTOS . "</style>\n"; // phpcs:ignore
