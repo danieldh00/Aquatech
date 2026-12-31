@@ -85,4 +85,119 @@ describe('ArticleSpecifications', () => {
     await flushPromises()
     expect(wrapper.get(`#spec-${subId}-${voltId}`).classes()).toContain('spec-grid__input--missing')
   })
+
+  /** One proposal as the server sends it. */
+  function proposal(attributeId: string, extra: Record<string, unknown> = {}) {
+    return {
+      article: subId, attribute: attributeId, status: 'found', values: [], text: '', source: 'dab.pdf', kind: 'pdf', row: '', quote: '', converted: false, doubt: '', ...extra,
+    }
+  }
+
+  async function readWith(data: unknown, proposals: unknown[]) {
+    const calls = stubFetch({
+      [`GET /api/articles/${groupId}/specs`]: [200, data],
+      [`POST /api/articles/${groupId}/documents/specs`]: [200, { proposals, model: 'x' }],
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await flushPromises()
+    return { wrapper, calls }
+  }
+  const valueOf = (wrapper: Awaited<ReturnType<typeof readWith>>['wrapper'], attributeId: string) =>
+    (wrapper.get(`#spec-${subId}-${attributeId}`).element as HTMLInputElement).value
+
+  it('puts what the PDF gives in the empty cells with its source, without saving', async () => {
+    const { wrapper, calls } = await readWith(grid(), [
+      proposal(kwId, { values: ['0.37'], text: '370 W', converted: true, row: 'DW 0,37', quote: 'P2 370 W' }),
+      // Has a value already ("Gelijk voor alle varianten"): stays.
+      proposal(voltId, { values: ['400'], text: '400 V' }),
+    ])
+    expect(valueOf(wrapper, kwId)).toBe('0,37')
+    expect(valueOf(wrapper, pkId)).toBe('0,5')
+    expect(valueOf(wrapper, voltId)).toBe('')
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf (DW 0,37).')
+    expect(wrapper.text()).toContain('Omgerekend uit 370 W.')
+    expect(wrapper.find('.ui-pill').exists()).toBe(false)
+    expect(wrapper.text()).toContain('1 veld ingevuld. Controleer ze en klik op "Opslaan"; er is nog niets opgeslagen.')
+    expect(wrapper.text()).not.toContain('Niet gevonden')
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
+    // A changed value is no longer the one of the PDF.
+    await wrapper.get(`#spec-${subId}-${kwId}`).setValue('0,4')
+    expect(wrapper.text()).not.toContain('Uit PDF dab.pdf')
+  })
+
+  it('marks a doubt, a missing choice and an unclear row, and names what was not found', async () => {
+    const { wrapper } = await readWith(grid({}, {}), [
+      proposal(kwId, { values: ['0.37'], text: '0,37 kW', kind: 'foto', source: 'typeplaatje', doubt: 'De foto is onscherp.' }),
+      proposal(voltId, { status: 'no_choice', text: '3x400 V' }),
+    ])
+    expect(wrapper.text()).toContain('Uit foto typeplaatje.')
+    expect(wrapper.text()).toContain('De foto is onscherp.')
+    expect(wrapper.findAll('.ui-pill')).toHaveLength(2)
+    expect(wrapper.text()).toContain('"3x400 V" staat niet in de keuzelijst. Leeg gelaten.')
+    expect(valueOf(wrapper, voltId)).toBe('')
+    wrapper.unmount()
+
+    const second = await readWith(grid({}, {}), [proposal(voltId, { status: 'row_unknown' })])
+    expect(second.wrapper.text()).toContain('Niet duidelijk welke rij of kolom bij dit artikel hoort.')
+    expect(second.wrapper.text()).toContain('Geen waarden gevonden om in te vullen.')
+    expect(second.wrapper.text()).toContain('Niet gevonden: Vermogen (kW), Vermogen (pk).')
+  })
+
+  it('asks nothing when every field is filled in and shows why reading failed', async () => {
+    const { wrapper, calls } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [])
+    expect(wrapper.text()).toContain('Alle velden zijn al ingevuld.')
+    expect(calls.filter((call) => call.startsWith('POST'))).toEqual([])
+    wrapper.unmount()
+
+    stubFetch({
+      [`GET /api/articles/${groupId}/specs`]: [200, grid()],
+      [`POST /api/articles/${groupId}/documents/specs`]: [422, { code: 'no_documents', message: 'Dit artikel heeft geen PDF en geen foto.' }],
+    })
+    const failing = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await failing.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await flushPromises()
+    expect(failing.text()).toContain('Dit artikel heeft geen PDF en geen foto.')
+    expect(failing.text()).not.toContain('Geen waarden gevonden')
+  })
+
+  it('reads a large group a few variants at a time', async () => {
+    const data = grid({}, {})
+    const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
+    const { calls } = await readWith({ ...data, rows }, [])
+    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(3)
+  })
+
+  it('splits the attributes when a category has very many', async () => {
+    const data = grid({}, {})
+    const attributes = Array.from({ length: 70 }, (_, index) => ({ ...data.attributes[0], id: `0193a1c2-7d4e-7f00-8a00-0000000c${String(index).padStart(4, '0')}`, name: `Kenmerk ${String(index)}` }))
+    const { calls } = await readWith({ ...data, attributes }, [])
+    expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(2)
+  })
+
+  it('cannot save during a reading, and stops reading when the user leaves', async () => {
+    const data = grid({}, {})
+    const rows = Array.from({ length: 45 }, (_, index) => ({ ...data.rows[0], id: `0193a1c2-7d4e-7f00-8a00-0000000b${String(index).padStart(4, '0')}` }))
+    const calls: string[] = []
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      calls.push(init?.method ?? 'GET')
+      if (init?.method === 'POST') return new Promise<Response>((resolve) => { answer = resolve })
+      return Promise.resolve(new Response(JSON.stringify({ ...data, rows }), { status: 200 }))
+    })
+    const wrapper = mount(ArticleSpecifications, { props: { articleId: groupId }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Informatie ophalen uit PDF of foto')?.trigger('click')
+    await wrapper.get(`#spec-${rows[0]?.id ?? ''}-${kwId}`).setValue('0,37')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toEqual(['GET', 'POST'])
+    wrapper.unmount()
+    answer(new Response(JSON.stringify({ proposals: [], model: 'x' }), { status: 200 }))
+    await flushPromises()
+    expect(calls).toEqual(['GET', 'POST'])
+  })
 })

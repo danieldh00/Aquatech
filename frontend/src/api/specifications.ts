@@ -120,6 +120,34 @@ export function saveArticleSpecs(articleId: string, cells: Record<string, Record
   return client.request(`/api/articles/${encodeURIComponent(articleId)}/specs`, { method: 'PUT', body: { cells }, schema: gridSchema })
 }
 
+const proposalSchema = z.object({
+  article: z.guid(),
+  attribute: z.guid(),
+  /** `found` fills the field; `no_choice` is not in the list of the attribute; `row_unknown` is not clear for which article. */
+  status: z.enum(['found', 'no_choice', 'row_unknown']),
+  values: z.array(z.string()),
+  /** The value as the source has it. */
+  text: z.string(),
+  /** Name of the PDF or photo. */
+  source: z.string(),
+  kind: z.enum(['pdf', 'foto']),
+  row: z.string(),
+  quote: z.string(),
+  converted: z.boolean(),
+  /** Why the value needs a look; empty when it is sure. */
+  doubt: z.string(),
+})
+export type SpecProposal = z.infer<typeof proposalSchema>
+
+/**
+ * Lets the AI of the organisation read values for these attributes from the PDFs and photos of the article (Melding:
+ * TAK-0631). Nothing is stored: the answer holds proposals for the fields.
+ */
+export async function readArticleSpecs(articleId: string, articles: string[], attributes: string[], client: ApiClient = api): Promise<SpecProposal[]> {
+  const path = `/api/articles/${encodeURIComponent(articleId)}/documents/specs`
+  return (await client.request(path, { method: 'POST', body: { articles, attributes }, schema: z.object({ proposals: z.array(proposalSchema) }) })).proposals
+}
+
 export interface SpecExportQuery {
   categoryId: string
   brandId?: string

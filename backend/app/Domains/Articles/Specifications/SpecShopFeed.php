@@ -8,8 +8,9 @@ use Illuminate\Support\Str;
 
 /**
  * The specifications as the webshop gets them in its catalogue (Melding: TAK-0160, TAK-0162):
- * - per article the rows of the table "Specificaties" (structured attributes first, in the order of the category, then
- *   the free specifications that are not already there), kW and pk joined on one line, empty ones left out;
+ * - per article the rows of the table "Specificaties": only the attributes of the category, in the order of the category,
+ *   kW and pk joined on one line, empty ones left out (Melding: TAK-0631). An article without any filled attribute keeps
+ *   its free specifications (and the measures), so its table does not become empty;
  * - per article the stored values by attribute key, for the filters;
  * - the attributes (key, name, type, unit) and per category the attributes shown as filter, in filter order.
  * A fixed number of queries.
@@ -49,13 +50,7 @@ final class SpecShopFeed
             $own = $effective[$id] ?? [];
             $schema = $schemas[$categoryId ?? ''] ?? [];
             $structured = self::tableRows($schema, $own);
-            // Only in categories with specifications: elsewhere the product page stays as it was.
-            if ($schema !== [] && isset($dimensions[$id])) {
-                $structured[] = ['name' => 'Afmetingen (l x b x h)', 'value' => $dimensions[$id]];
-            }
-            // Like the shop: without own free specifications those of the group.
-            $free = $article['specifications'] !== [] ? $article['specifications'] : ($article['group_id'] === null ? [] : $groupFree[$article['group_id']] ?? []);
-            $rows[$id] = $structured === [] ? $article['specifications'] : self::merge($structured, $free);
+            $rows[$id] = $structured !== [] ? $structured : self::freeRows($article, $groupFree, $schema === [] ? null : $dimensions[$id] ?? null);
             foreach ($own as $attributeId => $list) {
                 if (isset($keys[$attributeId]) && $list !== []) {
                     $values[$id][$keys[$attributeId]] = $list;
@@ -126,25 +121,23 @@ final class SpecShopFeed
     }
 
     /**
-     * The structured rows followed by the free specifications whose name is not already there.
+     * The rows of an article without a filled attribute: the measures (only in a category with specifications) and its
+     * free specifications.
      *
-     * @param  list<array{name: string, value: string}>  $structured
-     * @param  list<array{name: string, value: string}>  $free
+     * @param  array{id: string, group_id: string|null, category_id: string|null, specifications: list<array{name: string, value: string}>}  $article
+     * @param  array<string, list<array{name: string, value: string}>>  $groupFree
      * @return list<array{name: string, value: string}>
      */
-    private static function merge(array $structured, array $free): array
+    private static function freeRows(array $article, array $groupFree, ?string $dimensions): array
     {
-        if ($structured === []) {
-            return $free;
+        if ($dimensions === null) {
+            return $article['specifications'];
         }
-        $names = array_map(static fn (array $row): string => mb_strtolower(trim($row['name'])), $structured);
-        foreach ($free as $row) {
-            if (! in_array(mb_strtolower(trim($row['name'])), $names, true)) {
-                $structured[] = $row;
-            }
-        }
+        // Like the shop: without own free specifications those of the group.
+        $free = $article['specifications'] !== [] ? $article['specifications'] : $groupFree[$article['group_id'] ?? ''] ?? [];
+        $name = 'Afmetingen (l x b x h)';
 
-        return $structured;
+        return [['name' => $name, 'value' => $dimensions], ...array_values(array_filter($free, static fn (array $row): bool => mb_strtolower(trim($row['name'])) !== mb_strtolower($name)))];
     }
 
     /**

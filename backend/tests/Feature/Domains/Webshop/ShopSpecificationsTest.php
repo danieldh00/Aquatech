@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 /**
  * Structured specifications in the shop catalogue (Melding: TAK-0160, TAK-0162): the table rows per article (group value
- * as default, kW and pk on one line, free specifications after them), the values per attribute key and the filters
+ * as default, kW and pk on one line, free specifications only without filled attributes, Melding: TAK-0631), the values per attribute key and the filters
  * per category.
  */
 final class ShopSpecificationsTest extends TestCase
@@ -65,6 +65,7 @@ final class ShopSpecificationsTest extends TestCase
         $group = $this->shopArticle('FR', 0, ['is_group' => true, 'sale_price_cents' => null, 'category_id' => $motors->id, 'options' => [['name' => 'Variant', 'values' => ['a', 'b']]]]);
         $first = $this->shopArticle('835', 29900, ['group_id' => $group->id, 'category_id' => $motors->id, 'sub_values' => ['Variant' => 'a'], 'specifications' => [['name' => 'Kabel', 'value' => '1,5 m'], ['name' => 'Spanning', 'value' => 'oud']]]);
         $plain = $this->shopArticle('OTHER', 1000, ['specifications' => [['name' => 'Kleur', 'value' => 'rood']]]);
+        $this->shopArticle('FREE', 1000, ['category_id' => $motors->id, 'specifications' => [['name' => 'Kabel', 'value' => '2 m']]]);
         foreach ([[$group, $voltage, ['230 V']], [$first, $kw, ['0.55']], [$first, $pk, ['0.75']], [$first, $type, ['Beregeningspomp', 'Centrifugaalpomp']], [$first, $flow, ['7200']]] as [$article, $attribute, $values]) {
             ArticleSpecValue::query()->create(['article_id' => $article->id, 'spec_attribute_id' => $attribute->id, 'values' => $values]);
         }
@@ -82,9 +83,10 @@ final class ShopSpecificationsTest extends TestCase
             ['name' => 'Vermogen', 'value' => '0,55 kW / 0,75 pk'],
             ['name' => 'Pomptype', 'value' => 'Beregeningspomp, Centrifugaalpomp'],
             ['name' => 'Max. pompcapaciteit', 'value' => '7.200 l/u'],
-            ['name' => 'Kabel', 'value' => '1,5 m'],
         ], self::field($byCode, '835', 'specifications'));
         $this->assertSame([['name' => 'Kleur', 'value' => 'rood']], self::field($byCode, 'OTHER', 'specifications'));
+        // In a category with attributes, but none filled: the free specifications stay, so the table does not become empty.
+        $this->assertSame([['name' => 'Kabel', 'value' => '2 m']], self::field($byCode, 'FREE', 'specifications'));
         $this->assertSame(['spanning' => ['230 V'], 'vermogen-kw' => ['0.55'], 'vermogen-pk' => ['0.75'], 'pomptype' => ['Beregeningspomp', 'Centrifugaalpomp'], 'max-pompcapaciteit' => ['7200']], self::field($byCode, '835', 'spec_values'));
         $this->assertSame([], self::field($byCode, 'OTHER', 'spec_values'));
         // The filter settings of a sub-article come from its artikelgroep's category.

@@ -9,25 +9,24 @@ use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
- * POST /api/articles/{article}/documents/specs: reads the specifications from the PDFs of the article with the AI of
- * the organisation and keeps the proven ones that are new as drafts that an admin accepts first (own specifications are never overwritten).
+ * POST /api/articles/{article}/documents/specs: reads values for the fields of the block "Specificaties" from the PDFs
+ * and photos of the article with the AI of the organisation. Answers proposals; the article itself does not change.
  */
 final class ReadDocumentSpecsController
 {
-    public function __invoke(Request $request, Article $article, ArticleSpecReading $reading, AuditLog $audit): JsonResponse
+    public function __invoke(ReadDocumentSpecsRequest $request, Article $article, ArticleSpecReading $reading, AuditLog $audit): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
         try {
-            $result = $reading->read($article);
+            $result = $reading->read($article, $request->ids('articles'), $request->ids('attributes'));
         } catch (OrderDocumentFailed $error) {
             return ReadOrderDocumentController::failed($error, $audit, $user, 'articles.specs_read_failed');
         }
-        $audit->record('articles.specs_read', $user->id, ['article' => $article->code, 'added' => count($result['added'])]);
+        $audit->record('articles.specs_read', $user->id, ['article' => $article->code, 'found' => count($result['proposals'])]);
 
-        return new JsonResponse([...$result, 'specifications' => $article->specifications, 'drafts' => $article->specifications_draft], 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse($result, 200, ['Cache-Control' => 'no-store']);
     }
 }

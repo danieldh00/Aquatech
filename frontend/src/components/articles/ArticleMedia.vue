@@ -8,7 +8,6 @@ import {
   fetchMedia,
   imageUrl,
   lookupSpecs,
-  readSpecs,
   setDocumentPublic,
   uploadDocument,
   uploadImage,
@@ -76,23 +75,15 @@ async function pickDocument(event: Event): Promise<void> {
   })
 }
 
-async function readFromPdfs(): Promise<void> {
-  await fetchSpecs(readSpecs, 'Geen nieuwe specificaties gevonden die het document bewijst.')
-}
-
 /** Looks the specifications up on the internet; what a page of the search results proves is added. */
 async function lookUp(): Promise<void> {
-  await fetchSpecs(lookupSpecs, 'Geen nieuwe specificaties gevonden die een bron bewijst.')
-}
-
-async function fetchSpecs(action: typeof readSpecs, nothing: string): Promise<void> {
   specsNote.value = ''
   await submit.run(async () => {
-    const result = await action(props.articleId)
+    const result = await lookupSpecs(props.articleId)
     emit('specifications', result.specifications)
     emit('drafts', result.drafts)
     specsNote.value = result.added.length === 0
-      ? nothing
+      ? 'Geen nieuwe specificaties gevonden die een bron bewijst.'
       : `${String(result.added.length)} kenmerk(en) gevonden: controleer ze eerst${result.skipped > 0 ? `, ${String(result.skipped)} overgeslagen` : ''}.`
   })
 }
@@ -238,13 +229,6 @@ function size(bytes: number): string {
           >
         </UiField>
         <div class="media__actions">
-          <UiButton
-            v-if="media && media.documents.length > 0"
-            :busy="submit.busy.value"
-            @click="readFromPdfs"
-          >
-            Specificaties uit PDF lezen
-          </UiButton>
           <UiButton
             :busy="submit.busy.value"
             @click="lookUp"
