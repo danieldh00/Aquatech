@@ -62,8 +62,8 @@ final class Inquiry extends Model
         'anders' => 'Iets anders',
     ];
 
-    /** @var array<string, string> Also the kind of a site whose form has no subjects. */
-    public const array KINDS = self::SUBJECTS + ['aanvraag' => 'Aanvraag of vraag'];
+    /** @var array<string, string> Also the kinds of the forms of other sites. */
+    public const array KINDS = self::SUBJECTS + ['aanvraag' => 'Aanvraag of vraag', 'zakelijk' => 'Zakelijk account'];
 
     public const string NEW = 'nieuw';
 
