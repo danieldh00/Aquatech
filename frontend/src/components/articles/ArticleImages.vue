@@ -73,13 +73,16 @@ async function order(ids: string[]): Promise<void> {
   })
 }
 
-/** Dragging is an extra for the mouse; with the keyboard "Maak hoofdfoto" puts a picture in front. */
+/**
+ * Dragging is an extra for the mouse; with the keyboard "Maak hoofdfoto" puts a picture in front. Bound as props: `v-on` with
+ * an object adds a helper of Vue to the main bundle.
+ */
 function dragEvents(index: number): Record<string, (event: DragEvent) => void> {
   return {
-    dragstart: () => { dragged.value = index },
-    dragend: () => { dragged.value = null },
-    dragover: (event) => { event.preventDefault() },
-    drop: (event) => {
+    onDragstart: () => { dragged.value = index },
+    onDragend: () => { dragged.value = null },
+    onDragover: (event) => { event.preventDefault() },
+    onDrop: (event) => {
       event.preventDefault()
       void drop(index)
     },
@@ -118,7 +121,7 @@ async function drop(target: number): Promise<void> {
         class="images__item"
         :class="{ 'images__item--dragged': dragged === index }"
         draggable="true"
-        v-on="dragEvents(index)"
+        v-bind="dragEvents(index)"
       >
         <span class="images__frame">
           <img
