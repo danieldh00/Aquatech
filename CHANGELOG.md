@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.132.0
+
+"Eerder gehad" and "Geleerd" (Melding: TAK-0627, ADR 0194): migration 0688 (`inquiry_lessons`, `inquiries.lesson_id`, generated column `inquiries.words`), `GET /api/inquiries/{id}/earlier`, `PUT`/`DELETE /api/inquiries/{id}/lesson`, `PUT /api/inquiries/{id}/lesson/{lesson}`, `GET`/`PUT`/`DELETE /api/inquiry-lessons`.
+
+## 1.131.0
+
+Conversations of an aanvraag by mail (Melding: TAK-0626, ADR 0193): migration 0687 (`inquiry_messages`, `inquiry_files`), `POST /api/inquiries/{id}/replies`, `.../retry`, `GET .../files/{file}`, `GET /api/admin/inquiry-mail` with automatic setup, a round every two minutes over two shared mailboxes with an app registration that Exchange limits to them, check `aanvraag-postvakken` in Bewaking and the push topic `aanvragen`.
+
 ## 1.130.1
 
 - `aquatech-servertaken productie` makes the stack `hub-prod` next to `hub-test` on the VPS, and servertaak 0030 fills it once (`startgegevens:exporteren` | `startgegevens:inlezen`) and makes the first account (ADR 0192).
