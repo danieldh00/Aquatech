@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.124.7
+
+- WordPress-shop: de statusmonitor controleert elk kwartier of een artikel in het mandje kan, of de afrekenpagina opent en of er een betaalmethode staat, zonder bestelling of betaling. Een betaalmethode die verdwijnt, wordt ook gemeld. (Melding: TAK-0607)
+- WordPress-shop: PHP-fouten waar bezoekers op stuiten, staan in de statusmonitor. Een fout bij het bestellen geeft meteen een waarschuwing. (Melding: TAK-0607)
+- WordPress-shop: twee gemiste back-ups tellen in de statusmonitor als storing, zodat er een waarschuwing komt. (Melding: TAK-0607)
+
+## 1.124.6
+
+- WordPress-shop: registreren en reviews van bezoekers zonder account krijgen dezelfde controle van Cloudflare Turnstile als het contactformulier. Inloggen en afrekenen blijven zonder controle. (Melding: TAK-0606)
+
+## 1.124.5
+
+- WordPress-shop: het contactformulier en het formulier voor een zakelijk account kunnen bezoekers controleren met Cloudflare Turnstile. De controle laadt pas als iemand een formulier gebruikt en staat uit tot de sleutels in WordPress zijn ingevuld. (Melding: TAK-0606)
+
 ## 1.124.4
 
 - WordPress-shop: `/health` en `/health/logs` voor de statusmonitor, met een geheim token en buiten WordPress om. Controleert database, homepagina, achtergrondtaken, back-up en schijf. (Melding: TAK-0604)
