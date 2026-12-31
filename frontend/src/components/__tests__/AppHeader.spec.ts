@@ -33,6 +33,7 @@ function makeRouter() {
       { path: '/klanten/notities', name: 'customer-notes', component: { template: '<div />' } },
       { path: '/installatie', name: 'installation', component: { template: '<div />' } },
       { path: '/aanvragen/aquatechshop', name: 'inquiries-shop', component: { template: '<div />' } },
+      { path: '/aanvragen/geleerd', name: 'lessons', component: { template: '<div />' } },
       { path: '/aanvragen/aquatechservice', name: 'inquiries-service', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },

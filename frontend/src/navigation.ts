@@ -84,6 +84,7 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Aquatechshop', to: { name: 'inquiries-shop' }, icon: 'cart', right: 'klanten.inzien', count: 'inquiries_shop', under: ['/aanvragen/aquatechshop'], part: 'aquatechshop' },
       { label: 'Aquatechservice', to: { name: 'inquiries-service' }, icon: 'sprinkler', right: 'klanten.inzien', count: 'inquiries_service', under: ['/aanvragen/aquatechservice'], part: 'aquatechservice' },
+      { label: 'Geleerd', to: { name: 'lessons' }, icon: 'news', right: 'klanten.inzien' },
     ],
   },
   {

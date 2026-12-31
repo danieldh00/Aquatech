@@ -63,6 +63,15 @@ function follow(rounds = ROUNDS): void {
   }, ROUND_MS)
 }
 
+/** Puts a lesson in the reply, above the greeting at the end or below what is typed already. */
+function insert(text: string): void {
+  const end = reply.value.lastIndexOf('\n\nMet vriendelijke groet,')
+  const before = (end === -1 ? reply.value : reply.value.slice(0, end)).trimEnd()
+  reply.value = `${before}\n\n${text}${end === -1 ? '' : reply.value.slice(end)}`
+}
+
+defineExpose({ insert })
+
 async function send(status: 'wacht_op_klant' | 'afgehandeld'): Promise<void> {
   const done = await sending.run(async () => {
     emit('changed', await replyInquiry(props.inquiry.id, reply.value, status))
@@ -139,7 +148,7 @@ onBeforeUnmount(() => {
         :class="{ own: message.direction === 'uit' }"
       >
         <p class="message-head">
-          <strong>{{ message.name || message.email }}</strong>
+          <strong>{{ message.name || message.email || 'Onbekende afzender' }}</strong>
           <span>{{ momentLabel(message.sent_at) }}</span>
         </p>
         <p

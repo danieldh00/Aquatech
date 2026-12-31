@@ -280,6 +280,15 @@ final class InquiryMailTest extends TestCase
         Http::assertSent(static fn (Request $request): bool => str_contains($request->url(), 'aanvraag%40aquatechservice.nl/messages/uit-1/send'));
     }
 
+    public function test_a_customer_without_a_name_is_not_called_unknown_in_the_reply(): void
+    {
+        $this->mail('m1', 'Vraag', extra: ['from' => ['emailAddress' => ['name' => '', 'address' => 'jan@example.nl']]]);
+        $this->read();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->reply(Inquiry::query()->sole())->assertCreated();
+        $this->assertSame('jan@example.nl', data_get($this->outgoing['uit-1'], 'content.toRecipients.0.emailAddress.name'));
+    }
+
     public function test_a_reply_to_a_form_is_a_new_mail_and_closing_works(): void
     {
         $this->actingAs(User::factory()->admin()->create());

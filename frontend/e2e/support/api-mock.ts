@@ -345,13 +345,23 @@ async function mockInquiries(page: Page): Promise<void> {
       return route.fulfill({ json: { items: found, total: found.length, kinds: { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }, statuses } })
     },
   )
+  const lesson = { id: '0193a1c2-7d4e-7f00-8a00-0000000f0201', site: 'aquatechshop', question: 'Sproeier op een leiding van 25 mm', lesson: 'Daar hoort het verloopstuk van 25 naar 20 mm bij.', uses: 3 }
+  await page.route((url) => url.pathname.endsWith('/api/inquiry-lessons'), (route) => route.fulfill({ json: { items: [lesson] } }))
+  await page.route(
+    (url) => /\/api\/inquiries\/[0-9a-f-]{36}\/earlier$/.test(url.pathname),
+    (route) =>
+      route.fulfill({ json: { lessons: [lesson], inquiries: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', number: 'SH-1001', site: 'aquatechshop', reason: 'Zelfde klant', status_label: 'Afgehandeld', excerpt: 'Wanneer komt mijn bestelling?', created_at: '2026-12-20T10:00:00Z', lesson: null }] } }),
+  )
   await page.route(
     (url) => /\/api\/inquiries\/[0-9a-f-]{36}$/.test(url.pathname),
     (route) =>
       route.fulfill({
         json: {
-          inquiry: { ...first, email: 'klant3@example.com', phone: '0612345678', address: 'Dorpsstraat 1, 8071 AA Nunspeet', reference: 'WS-1234', photo: 'image/gif', message: `${first.excerpt}\n\nAlvast bedankt.`, note: 'Teruggebeld, geen gehoor.', closed_at: null },
+          inquiry: { ...first, email: 'klant3@example.com', phone: '0612345678', address: 'Dorpsstraat 1, 8071 AA Nunspeet', reference: 'WS-1234', photo: 'image/gif', message: `${first.excerpt}\n\nAlvast bedankt.`, note: 'Teruggebeld, geen gehoor.', closed_at: null, lesson: null,
+            messages: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0101', direction: 'uit', status: 'mislukt', error: 'Het postvak gaf geen antwoord.', can_retry: true, automatic: false, name: colleague.name, email: '', subject: 'Re: Sproeier', body: 'Dat past met een verloopstuk.', sent_at: '2026-12-30T11:00:00Z', files: [] }],
+          },
           people: [colleague],
+          reply_blocked: null,
           statuses,
         },
       }),

@@ -5,9 +5,10 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { owner, signIn, stubFetch } from '@/__tests__/fake-api'
 import { customer } from '@/__tests__/klanten-fixtures'
 
-import AanvraagView from '../AanvraagView.vue'
+import AanvraagRouteView from '../AanvraagRouteView.vue'
 import AanvragenServiceView from '../AanvragenServiceView.vue'
 import AanvragenShopView from '../AanvragenShopView.vue'
+import GeleerdView from '../GeleerdView.vue'
 
 const id = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
 const colleague = '0193a1c2-7d4e-7f00-8a00-0000000f0002'
@@ -28,7 +29,7 @@ const summary = {
   customer_name: null as string | null,
   created_at: '2026-12-30T10:12:00Z',
 }
-const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null, messages: [] as object[] }
+const inquiry = { ...summary, email: 'petra@example.com', phone: '06 1234 5678', address: '', reference: '', photo: null, message: 'Past deze sproeier\nop mijn leiding?', note: 'Bel na 17 uur', closed_at: null, lesson: null as object | null, messages: [] as object[] }
 const statuses = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', afgehandeld: 'Afgehandeld' }
 const kinds = { bestelling: 'Vraag over een bestelling', product: 'Vraag over een product' }
 const detail = { inquiry, people: [{ id: colleague, name: 'Daan' }], statuses, reply_blocked: 'Antwoorden kan zodra de postvakken zijn gekoppeld.' as string | null }
@@ -38,6 +39,10 @@ const mail = {
 }
 const own = { ...mail, id: '0193a1c2-7d4e-7f00-8a00-0000000f0012', direction: 'uit', name: 'Daan', status: 'wacht', body: 'Ja, die past.', files: [] }
 const list = (site: string, rest = 'status=open&page=1&per_page=25') => `GET /api/inquiries?site=${site}&${rest}`
+
+const lesson = { id: '0193a1c2-7d4e-7f00-8a00-0000000f0020', site: 'aquatechshop', question: 'Te weinig druk', lesson: 'Maak meer groepen.', uses: 12 }
+const earlierUrl = `GET /api/inquiries/${id}/earlier`
+const nothing = { lessons: [] as object[], inquiries: [] as object[] }
 
 async function makeRouter(path: string): Promise<Router> {
   const empty = { render: () => null }
@@ -55,7 +60,7 @@ async function makeRouter(path: string): Promise<Router> {
 }
 
 async function open(): Promise<VueWrapper> {
-  const wrapper = mount(AanvraagView, { attachTo: document.body, global: { plugins: [await makeRouter(`/aanvragen/aquatechshop/${id}`)] } })
+  const wrapper = mount(AanvraagRouteView, { attachTo: document.body, global: { plugins: [await makeRouter(`/aanvragen/aquatechshop/${id}`)] } })
   await flushPromises()
   return wrapper
 }
@@ -257,6 +262,91 @@ describe('aanvragen', () => {
     await flushPromises()
     expect(calls).toContain(`POST /api/inquiries/${id}/replies/${own.id}/retry`)
     expect(wrapper.text()).not.toContain('Niet verstuurd')
+  })
+
+  it('shows what came up before and puts its lesson in the reply', async () => {
+    const before = { id: colleague, number: 'AS-1007', site: 'aquatechservice', reason: 'Lijkt erop', status_label: 'Afgehandeld', excerpt: 'De druk valt weg', created_at: '2026-09-01T10:00:00Z', lesson: 'Maak meer groepen.' }
+    const calls = stubFetch({
+      [`GET /api/inquiries/${id}`]: [200, { ...detail, reply_blocked: null }],
+      [earlierUrl]: [200, { lessons: [lesson], inquiries: [before] }],
+      [`PUT /api/inquiries/${id}/lesson/${lesson.id}`]: [200, { inquiry: { ...inquiry, lesson: { ...lesson, uses: 13 } } }],
+    })
+    const wrapper = await open()
+    expect(wrapper.text()).toContain('12 keer')
+    expect(wrapper.get('a[href="/aanvragen/aquatechservice/' + colleague + '"]').text()).toBe('AS-1007')
+    await wrapper.findAll('button').find((button) => button.text() === 'Gebruik in antwoord')?.trigger('click')
+    await flushPromises()
+    expect((field(wrapper, 'Antwoord aan de klant').element as HTMLTextAreaElement).value).toMatch(/^Beste Petra Visser,\n\nMaak meer groepen\.\n\nMet vriendelijke groet,/)
+    expect(calls).toContain(`PUT /api/inquiries/${id}/lesson/${lesson.id}`)
+    expect(wrapper.text()).toContain('13 keer')
+    wrapper.unmount()
+  })
+
+  it('opens another aanvraag from the list with its own content', async () => {
+    const before = { id: colleague, number: 'AS-1007', site: 'aquatechservice', reason: 'Zelfde klant', status_label: 'Afgehandeld', excerpt: 'Eerder', created_at: '2026-12-01T10:00:00Z', lesson: null }
+    const calls = stubFetch({
+      [`GET /api/inquiries/${id}`]: [200, detail],
+      [earlierUrl]: [200, { lessons: [], inquiries: [before] }],
+      [`GET /api/inquiries/${colleague}`]: [200, { ...detail, inquiry: { ...inquiry, id: colleague, number: 'AS-1007', message: 'De eerdere vraag' } }],
+      [`GET /api/inquiries/${colleague}/earlier`]: [200, nothing],
+      [`PUT /api/inquiries/${colleague}`]: [200, { inquiry: { ...inquiry, id: colleague, number: 'AS-1007', status: 'afgehandeld' } }],
+      'GET /api/me': [200, owner],
+    })
+    const wrapper = await open()
+    await wrapper.get(`a[href="/aanvragen/aquatechservice/${colleague}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De eerdere vraag')
+    await field(wrapper, 'Status').setValue('afgehandeld')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/inquiries/${colleague}`)
+    wrapper.unmount()
+  })
+
+  it('asks for a lesson once the aanvraag is closed, and it can be skipped', async () => {
+    const closed = { ...inquiry, status: 'afgehandeld' }
+    stubFetch({
+      [`GET /api/inquiries/${id}`]: [200, { ...detail, inquiry: closed }],
+      [earlierUrl]: [200, nothing],
+      [`PUT /api/inquiries/${id}/lesson`]: [422, { message: 'Ongeldig', errors: { lesson: ['Zet er geen naam in (Petra): een les blijft bewaard.'] } }],
+    })
+    const wrapper = await open()
+    expect(wrapper.text()).toContain('Wat leren we hiervan?')
+    await field(wrapper, 'Waar ging het over?').setValue('Te weinig druk')
+    await field(wrapper, 'Wat leerden we?').setValue('Petra wil meer druk')
+    await wrapper.findAll('form').find((form) => form.text().includes('Bewaren'))?.trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Zet er geen naam in (Petra)')
+    await wrapper.findAll('button').find((button) => button.text() === 'Overslaan')?.trigger('click')
+    expect(wrapper.text()).not.toContain('Wat leren we hiervan?')
+    wrapper.unmount()
+  })
+
+  it('lists, finds, changes and deletes the lessons', async () => {
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', '') }
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open') }
+    const other = { ...lesson, id: colleague, question: 'Retour van een pomp', lesson: 'Vraag eerst een foto.', uses: 1 }
+    stubFetch({
+      'GET /api/inquiry-lessons': [200, { items: [lesson, other] }],
+      [`PUT /api/inquiry-lessons/${lesson.id}`]: [200, { lesson: { ...lesson, lesson: 'Maak vier groepen.' } }],
+      [`DELETE /api/inquiry-lessons/${lesson.id}`]: [200, { ok: true }],
+    })
+    const wrapper = mount(GeleerdView, { attachTo: document.body })
+    await flushPromises()
+    const action = (text: string) => wrapper.findAll('tbody button').find((button) => button.text() === text)?.trigger('click')
+    await wrapper.get('#geleerd-zoek').setValue('druk')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    await action('Wijzigen')
+    await wrapper.get('#les-wijzigen').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Maak vier groepen.')
+    await action('Verwijderen')
+    document.querySelector('dialog[open]')?.querySelector<HTMLButtonElement>('button:last-of-type')?.click()
+    await flushPromises()
+    await wrapper.get('#geleerd-zoek').setValue('')
+    expect(wrapper.text()).not.toContain('Te weinig druk')
+    expect(wrapper.text()).toContain('Retour van een pomp')
+    wrapper.unmount()
   })
 
   it('says so when the aanvraag is gone', async () => {

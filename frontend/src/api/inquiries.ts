@@ -52,6 +52,17 @@ const messageSchema = z.object({
 })
 export type InquiryMessage = z.infer<typeof messageSchema>
 
+/** What was learned from aanvragen (Melding: TAK-0627): one sentence without customer data. */
+const lessonSchema = z.object({
+  id: z.guid(),
+  site: z.enum(['aquatechshop', 'aquatechservice']),
+  question: z.string(),
+  lesson: z.string(),
+  /** How many aanvragen it was for. */
+  uses: z.int(),
+})
+export type InquiryLesson = z.infer<typeof lessonSchema>
+
 const inquirySchema = z.object({
   ...summaryFields,
   email: sensitiveText(),
@@ -63,6 +74,7 @@ const inquirySchema = z.object({
   message: z.string(),
   note: z.string(),
   closed_at: z.nullable(z.string()),
+  lesson: z.nullable(lessonSchema),
   messages: z.array(messageSchema),
 })
 export type Inquiry = z.infer<typeof inquirySchema>
@@ -132,6 +144,49 @@ export function inquiryFileUrl(id: string, fileId: string): string {
 /** The photo of an aanvraag; `photo` in the aanvraag says whether there is one. */
 export function inquiryPhotoUrl(id: string): string {
   return `/api/inquiries/${encodeURIComponent(id)}/photo`
+}
+
+const earlierSchema = z.object({
+  lessons: z.array(lessonSchema),
+  inquiries: z.array(z.object({
+    id: z.guid(),
+    number: z.string(),
+    site: z.enum(['aquatechshop', 'aquatechservice']),
+    /** Why it is shown: same customer, same article or alike. */
+    reason: z.string(),
+    status_label: z.string(),
+    excerpt: z.string(),
+    created_at: z.nullable(z.string()),
+    lesson: z.nullable(z.string()),
+  })),
+})
+export type EarlierInquiries = z.infer<typeof earlierSchema>
+
+/** Aanvragen that look like this one, and the lessons that fit. */
+export function fetchEarlier(id: string, client: ApiClient = api): Promise<EarlierInquiries> {
+  return client.request(`/api/inquiries/${encodeURIComponent(id)}/earlier`, { schema: earlierSchema })
+}
+
+export async function learnFromInquiry(id: string, input: { question: string; lesson: string }, client: ApiClient = api): Promise<Inquiry> {
+  return (await client.request(`/api/inquiries/${encodeURIComponent(id)}/lesson`, { method: 'PUT', body: input, schema: savedSchema })).inquiry
+}
+
+/** Says that a lesson that is there already was for this aanvraag; null takes it away. */
+export async function linkLesson(id: string, lessonId: string | null, client: ApiClient = api): Promise<Inquiry> {
+  const url = `/api/inquiries/${encodeURIComponent(id)}/lesson${lessonId === null ? '' : `/${encodeURIComponent(lessonId)}`}`
+  return (await client.request(url, { method: lessonId === null ? 'DELETE' : 'PUT', schema: savedSchema })).inquiry
+}
+
+export async function fetchLessons(client: ApiClient = api): Promise<InquiryLesson[]> {
+  return (await client.request('/api/inquiry-lessons', { schema: z.object({ items: z.array(lessonSchema) }) })).items
+}
+
+export async function updateLesson(id: string, input: { question: string; lesson: string }, client: ApiClient = api): Promise<InquiryLesson> {
+  return (await client.request(`/api/inquiry-lessons/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: z.object({ lesson: lessonSchema }) })).lesson
+}
+
+export async function deleteLesson(id: string, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/inquiry-lessons/${encodeURIComponent(id)}`, { method: 'DELETE', schema: z.object({ ok: z.boolean() }) })
 }
 
 /** The token with which a site passes on its aanvragen (Melding: TAK-0622): shown once, when it is made. */
