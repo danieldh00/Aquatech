@@ -40,10 +40,14 @@ final class GraphSetup
 
     public const string SIGN_IN = 'sign-in';
 
-    /** The rights the administrator's own sign-in asks for, per purpose; the last one of each gives the consent. */
+    /** Reading and answering the aanvragen (ADR 0193). */
+    public const string INQUIRIES = 'inquiries';
+
+    /** The rights the administrator's own sign-in asks for, per purpose; the third one gives the consent, which INQUIRIES does not need. */
     private const array SCOPES = [
         self::MAIL => ['Application.ReadWrite.All', 'Organization.Read.All', 'AppRoleAssignment.ReadWrite.All'],
         self::SIGN_IN => ['Application.ReadWrite.All', 'Organization.Read.All', 'DelegatedPermissionGrant.ReadWrite.All'],
+        self::INQUIRIES => ['Application.ReadWrite.All', 'Organization.Read.All'],
     ];
 
     private const string GRAPH_APP_ID = '00000003-0000-0000-c000-000000000000';
@@ -56,6 +60,10 @@ final class GraphSetup
     public const string SIGN_IN_APP_NAME = 'AquaTech Hub inloggen';
 
     public const string SIGN_IN_APP_TAG = 'aquatech-hub-sign-in';
+
+    public const string INQUIRIES_APP_NAME = 'AquaTech Hub Aanvragen';
+
+    public const string INQUIRIES_APP_TAG = 'aquatech-hub-inquiries';
 
     /** The delegated permissions `openid` and `profile` of Microsoft Graph: fixed ids, the same in every tenant. */
     private const array SIGN_IN_PERMISSIONS = ['37f7f235-527c-4136-accd-4a02d197296e', '14dad69e-099b-42c9-810b-d002981feec1'];
@@ -165,7 +173,13 @@ final class GraphSetup
                 $this->save($id, $session);
             }
 
-            return ['status' => 'done', 'result' => ($purpose === self::SIGN_IN ? $this->provisionSignIn($session['token']) : $this->provision($session['token'])) + ['sender' => $session['sender']]];
+            $result = match ($purpose) {
+                self::SIGN_IN => $this->provisionSignIn($session['token']),
+                self::INQUIRIES => $this->provisionInquiries($session['token']),
+                default => $this->provision($session['token']),
+            };
+
+            return ['status' => 'done', 'result' => $result + ['sender' => $session['sender']]];
         } finally {
             $lock->release();
         }
@@ -268,6 +282,24 @@ final class GraphSetup
         if (! $alreadyGranted) {
             $this->expectOk($grant, 'sign_in_consent');
         }
+
+        return $this->newSecret($token, $applicationId) + ['tenantId' => $organisation['id'], 'clientId' => $appId, 'organization' => $organisation['name']];
+    }
+
+    /**
+     * Only makes a client secret for the app that reads and answers the aanvragen (ADR 0193). The app itself comes from the
+     * script that makes the mailboxes: Exchange limits it to those two, and a permission given here would open every mailbox.
+     *
+     * @return array{tenantId: string, clientId: string, secret: string, expiresAt: string, organization: string}
+     *
+     * @throws GraphSetupError When the app is not there or a step is refused.
+     */
+    public function provisionInquiries(#[\SensitiveParameter] string $token): array
+    {
+        $organisation = $this->organisation($token);
+        $application = $this->existingApplication($token, self::INQUIRIES_APP_NAME, self::INQUIRIES_APP_TAG)
+            ?? throw new GraphSetupError(__('mail.graph_setup.no_inquiries_app', ['name' => self::INQUIRIES_APP_NAME]), 409);
+        [$applicationId, $appId] = self::applicationIds($application);
 
         return $this->newSecret($token, $applicationId) + ['tenantId' => $organisation['id'], 'clientId' => $appId, 'organization' => $organisation['name']];
     }

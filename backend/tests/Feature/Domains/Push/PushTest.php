@@ -155,7 +155,7 @@ final class PushTest extends TestCase
         $topics = $this->getJson('/api/push')->assertOk()->json('topics');
         $this->assertIsArray($topics);
         $this->assertSame(
-            array_map(static fn (string $kind): bool => $kind !== $topic, ['werkorders' => 'werkorders', 'aandacht' => 'aandacht', 'meldingen' => 'meldingen', 'klantnotities' => 'klantnotities']),
+            array_map(static fn (string $kind): bool => $kind !== $topic, ['werkorders' => 'werkorders', 'aandacht' => 'aandacht', 'meldingen' => 'meldingen', 'klantnotities' => 'klantnotities', 'aanvragen' => 'aanvragen']),
             array_column($topics, 'available', 'key'),
         );
     }

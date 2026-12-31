@@ -197,8 +197,8 @@ const graphPollSchema = z.object({
 })
 export type GraphPoll = z.infer<typeof graphPollSchema>
 
-/** The two links with Microsoft that can be set up automatically, by their address in the API. */
-export type MicrosoftSetupPath = '/api/admin/mail/graph-setup' | '/api/admin/microsoft-login/setup'
+/** The links with Microsoft that can be set up automatically, by their address in the API. */
+export type MicrosoftSetupPath = '/api/admin/mail/graph-setup' | '/api/admin/microsoft-login/setup' | '/api/admin/inquiry-mail/setup'
 
 /**
  * Starts the automatic setup of a link with Microsoft: Microsoft gives a code and a link; the administrator signs in there.

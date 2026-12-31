@@ -8,6 +8,8 @@ use App\Domains\Backups\BackupStatus;
 use App\Domains\Backups\RemoteCopy;
 use App\Domains\Backups\RestoreTest;
 use App\Domains\Backups\ServerBackups;
+use App\Domains\Inquiries\Mail\InquiryConversation;
+use App\Domains\Inquiries\Mail\InquiryMailbox;
 use App\Domains\Invoices\Visma\VismaSettings;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\MailAccount;
@@ -140,6 +142,7 @@ final class MonitoringChecks
             ['key' => 'serverfouten', 'title' => 'Mislukte achtergrondtaken', 'interval' => 5, 'run' => $this->failedJobs(...)],
             ['key' => 'mail', 'title' => 'Mail (Microsoft Graph)', 'interval' => 15, 'run' => $this->mailCheck(...)],
             ['key' => 'microsoft-inloggen', 'title' => 'Inloggen met Microsoft', 'interval' => 720, 'run' => $this->microsoftLogin(...)],
+            ['key' => 'aanvraag-postvakken', 'title' => 'Postvakken van de aanvragen', 'interval' => 15, 'run' => $this->inquiryMail(...)],
             ['key' => 'mollie', 'title' => 'Online betalen (Mollie)', 'interval' => 15, 'run' => $this->mollie(...)],
             ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
             ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
@@ -678,6 +681,30 @@ final class MonitoringChecks
         }
 
         return self::problem('waarschuwing', 'Het clientgeheim voor Inloggen met Microsoft verloopt op '.LocalDay::label($until->toIso8601String()).': daarna kan iedereen alleen nog met wachtwoord en code inloggen. Richt de koppeling opnieuw in (Beheer > Koppelingen > Microsoft (inloggen)).');
+    }
+
+    /**
+     * The mailboxes of the aanvragen (ADR 0193), once they are linked: they can be read, and the client secret does not end soon.
+     *
+     * @return Result
+     */
+    private function inquiryMail(): array
+    {
+        if (! InquiryMailbox::configured()) {
+            return self::skip();
+        }
+        foreach (InquiryConversation::state() as $box) {
+            // One round that fails is no problem: the next one is two minutes later.
+            if ($box['failing_since'] !== null && CarbonImmutable::parse($box['failing_since'])->lessThan(CarbonImmutable::now()->subMinutes(30))) {
+                return self::problem('fout', "Het postvak {$box['mailbox']} kan niet goed worden gelezen: {$box['error']} Mail van klanten staat daar nog in de inbox. Kijk bij Beheer > Koppelingen > Websites.");
+            }
+        }
+        $until = InquiryMailbox::secretUntil();
+        if ($until === null || $until->greaterThan(CarbonImmutable::now()->addDays(self::SECRET_WARNING_DAYS))) {
+            return self::ok();
+        }
+
+        return self::problem('waarschuwing', 'Het clientgeheim voor de postvakken van de aanvragen verloopt op '.LocalDay::label($until->toIso8601String()).': daarna komt er geen mail van klanten meer binnen in de Hub. Richt de koppeling opnieuw in (Beheer > Koppelingen > Websites).');
     }
 
     /**
