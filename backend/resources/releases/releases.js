@@ -13,6 +13,27 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.132.0',
+      date: '2026-12-31',
+      title: 'Zien wat eerder speelde bij een aanvraag',
+      items: [
+        { text: 'Bij een aanvraag staat "Eerder gehad": eerdere aanvragen van dezelfde klant, over hetzelfde artikel of met dezelfde vraag, en wat jullie ervan leerden.', for: ['klanten.inzien'] },
+        { text: 'Handel je een aanvraag af, dan kun je in één zin bewaren wat jullie ervan leerden. Bij een volgende vraag zet je die zin met één klik in het antwoord.', for: ['klanten.bewerken'] },
+        { text: 'Alle lessen staan bij Aanvragen > Geleerd. Er staan geen klantgegevens in en ze blijven bewaard.', for: ['klanten.inzien'] },
+      ],
+    },
+    {
+      version: '1.131.0',
+      date: '2026-12-31',
+      title: 'Aanvragen beantwoorden vanuit de Hub',
+      items: [
+        { text: 'Beantwoord een aanvraag in de Hub zelf. De klant krijgt een gewone mail van aanvraag@aquatechshop.nl of aanvraag@aquatechservice.nl.', for: ['klanten.bewerken'] },
+        { text: 'Het hele gesprek staat bij de aanvraag: het formulier, jullie antwoorden en wat de klant terugmailt, met bijlagen. Een nieuwe mail aan een van die adressen wordt vanzelf een aanvraag.', for: ['klanten.inzien'] },
+        { text: 'Antwoordt de klant, dan gaat de aanvraag weer open en krijgt de behandelaar een pushmelding.', for: ['klanten.inzien'] },
+        { text: 'Koppel de twee postvakken bij Beheer > Koppelingen > Websites. Op een testomgeving staat dit uit.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.130.1',
       date: '2026-12-31',
       title: 'Voorbereid: een echte Hub naast de testomgeving',
