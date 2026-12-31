@@ -13,6 +13,43 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.128.1',
+      date: '2026-12-31',
+      title: 'Meerdere kenmerken tegelijk bij een categorie',
+      items: [
+        { text: 'Bij Beheer > Artikelen: specificaties vink je nu meerdere kenmerken aan en voeg je ze in één keer toe aan een categorie. Je kunt zoeken en alles tegelijk selecteren.', for: ['artikelen.volledig'] },
+      ],
+    },
+    {
+      version: '1.128.0',
+      date: '2026-12-31',
+      title: 'Zien en kiezen wat bij Aquatechshop en Aquatechservice hoort',
+      items: [
+        { text: 'Het menu laat zien wat bij Aquatechshop hoort (blauw), wat bij Aquatechservice (oranje) en wat voor allebei is. Bovenin kies je Beide, Aquatechshop of Aquatechservice; op een smal scherm staat die keuze in het menu.' },
+        { text: 'Kies je een onderdeel, dan verdwijnt het andere uit je menu en staan offertes, bestellingen, werkorders en facturen meteen op de juiste soort. De Hub onthoudt je keuze.' },
+        { text: 'Klantdossiers staat nu onder Installatie, en linksboven staat voortaan de naam AquaTech Hub.' },
+        { text: 'Typ je door in de notitie van een aanvraag terwijl die wordt opgeslagen, dan blijft staan wat je typt.', for: ['klanten.bewerken'] },
+      ],
+    },
+    {
+      version: '1.127.0',
+      date: '2026-12-31',
+      title: 'Updates zonder onderbreking',
+      items: [
+        { text: 'Een update van AquaTech Hub is niet meer te merken: de app en de webshop blijven gewoon bereikbaar terwijl de nieuwe versie wordt klaargezet.' },
+        { text: 'Werkt een nieuwe versie niet goed, dan krijgt niemand haar te zien en draait de huidige versie door. Beheer > Systeem > Updates laat zien hoe lang de site bij de laatste update niet bereikbaar was; dat hoort 0 seconden te zijn.', for: ['systeem.inzien'] },
+      ],
+    },
+    {
+      version: '1.126.0',
+      date: '2026-12-31',
+      title: 'Aanvragen van klanten in de Hub',
+      items: [
+        { text: 'Nieuw kopje Aanvragen in het menu, met een lijst per website: Aquatechshop en Aquatechservice. Vragen via het contactformulier van de webshop komen nu ook hier binnen, met nummer, status en behandelaar.', for: ['klanten.inzien'] },
+        { text: 'Een vraag van een bekende klant staat meteen bij die klant. Een afgehandelde aanvraag wordt na 12 maanden verwijderd.', for: ['klanten.inzien'] },
+      ],
+    },
+    {
       version: '1.125.7',
       date: '2026-12-31',
       title: 'Oude webshop beter leesbaar en beter vindbaar op alle pagina\'s',
