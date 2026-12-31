@@ -195,6 +195,7 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - Home page: no empty stars. "Speciale producten" and "Uitverkoop" ("Ontdek ze!" and "OP=OP" on a phone) come back by themselves when the lists below them hold products. This follows the numbers of the columns in Elementor; when those
   columns are made anew, adjust the numbers in the file.
 - Phone: the cookie button is at the bottom of the page, and WhatsApp stays above the checkout button in the cart.
+- The arrow to the top stands above the WhatsApp button (Melding: TAK-0617), on a phone and a computer. Without that button it goes back to its own place.
 - Way back: `--installeren` with the commit that ran before.
 
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
