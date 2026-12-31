@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.125.7',
+      date: '2026-12-31',
+      title: 'Oude webshop beter leesbaar en beter vindbaar op alle pagina\'s',
+      items: [],
+    },
+    {
       version: '1.125.6',
       date: '2026-12-31',
       title: 'Pijltje naar boven staat los van de WhatsApp-knop',

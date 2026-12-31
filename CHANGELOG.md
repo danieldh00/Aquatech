@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.125.7
+
+WordPress-shop: kleine lichte teksten op categorieën, blog, over ons en zoekresultaten zijn beter leesbaar. Een categorie, product, bericht
+of pagina zonder omschrijving voor Google krijgt er vanzelf een; een ingevulde omschrijving gaat altijd voor. Gaat live met servertaak 0024.
+
 ## 1.125.6
 
 WordPress-shop: het pijltje naar boven staat nu boven de WhatsApp-knop. Eerst zat het er grotendeels achter en opende een tik erop
