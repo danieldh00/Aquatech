@@ -24,7 +24,7 @@ import {
   type StatusFilter,
   type WorkOrderItem,
 } from '@/api/workorders'
-import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
+import { KIND_FILTERS, QUOTE_KIND_LABELS } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -38,6 +38,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import './workorders.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { choiceField, flagField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
+import { partKindField, usePartKind } from '@/composables/usePartKind'
 
 /**
  * Werkorders (ADR 0080): the work orders, open ones first by planned date, with search, status and "only mine".
@@ -51,7 +52,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<StatusFilter>('open_all')
-const salesKind = ref<QuoteKind | ''>('')
+const salesKind = usePartKind()
 const mine = ref(false)
 const includeFinished = ref(false)
 const unlinkedOnly = ref(false)
@@ -169,7 +170,7 @@ async function load(): Promise<void> {
 const { filtered } = useListAddress({
   zoek: textField(search),
   status: choiceField(status, STATUS_OPTIONS),
-  soort: choiceField(salesKind, KIND_FILTERS),
+  soort: partKindField(salesKind),
   mijn: flagField(mine),
   ook_gereed: flagField(includeFinished),
   zonder_klant: flagField(unlinkedOnly),

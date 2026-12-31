@@ -7,6 +7,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { ofBothParts } from '@/part'
 
 import './dashboard.css'
 
@@ -47,7 +48,7 @@ async function sendAgain(): Promise<void> {
       >
         <RouterLink
           class="task-head"
-          :to="task.route"
+          :to="ofBothParts(task.route)"
         >
           <span class="task-title">{{ task.title }}</span><span class="task-badge">{{ task.count }}</span>
         </RouterLink>
@@ -76,7 +77,7 @@ async function sendAgain(): Promise<void> {
           v-if="task.count > task.items.length && task.items.length > 0"
           class="task-more"
         >
-          <RouterLink :to="task.route">
+          <RouterLink :to="ofBothParts(task.route)">
             Alle {{ task.count }} bekijken →
           </RouterLink>
         </p>

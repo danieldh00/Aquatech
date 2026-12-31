@@ -10,3 +10,4 @@
 010-updates-zonder-wachttijd|Updates zonder wachttijd en veilig herstel na een afgebroken update
 011-wordpress-shop|WordPress-shop in eigen containers klaarzetten
 012-controle-voor-livegang|Servertaken bijwerken: controle voor livegang en kortere updates
+013-updates-zonder-onderbreking|Updates zonder dat bezoekers er iets van merken

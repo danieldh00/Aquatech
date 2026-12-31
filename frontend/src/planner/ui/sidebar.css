@@ -22,8 +22,9 @@ body.nav-open .at-nav { transform: none; visibility: visible; transition: transf
   box-sizing: border-box; height: var(--at-topbar-h, 48px); margin: -10px -8px 6px; padding: 0 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
-.at-nav-brand { display: flex; align-items: center; min-width: 0; }
-.at-nav-logo { display: block; height: 28px; width: auto; max-width: 100%; }
+.at-nav-brand { display: flex; align-items: center; min-width: 0; text-decoration: none; }
+.hub-logo { display: flex; align-items: center; gap: 6px; height: 28px; color: #fff; font: 800 15px/1 var(--font-sans); letter-spacing: -0.2px; white-space: nowrap; }
+.hub-logo::before { content: ''; flex: none; width: 24px; height: 28px; background: url('/app/logo-white.png') 0 0 / 136px 28px no-repeat; }
 .at-nav-close {
   display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px;
   font: inherit; font-size: 16px; color: #fff; background: none; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 6px; cursor: pointer;
@@ -64,6 +65,15 @@ a.at-nav-item:focus-visible, .at-nav-close:focus-visible, .at-nav-toggle:focus-v
 .at-nav-sec-body .at-nav-ico { width: 18px; }
 .at-nav-sec-count { flex: none; min-width: 16px; padding: 1px 5px; border-radius: 999px; background: var(--at-green); color: #fff; font-size: 10px; font-weight: 700; text-align: center; }
 .at-nav-sec.open .at-nav-sec-count { display: none; }
+/* A block per part of the company, as in the app (Melding: TAK-0621). */
+.at-nav-zone { display: flex; flex-direction: column; gap: 1px; }
+.at-nav-zone-title { display: flex; align-items: center; gap: 7px; margin: 8px 0 4px; padding: 0 10px; font-size: 12px; font-weight: 700; color: var(--color-nav-text); }
+.at-nav-zone-title .ico { width: 15px; height: 15px; }
+.at-nav-zone[data-part="aquatechshop"], .at-nav-zone[data-part="aquatechservice"] { margin-top: 6px; padding-bottom: 4px; border-left: 4px solid; border-radius: 8px; }
+.at-nav-zone[data-part="aquatechshop"] { border-left-color: var(--color-part-shop-mark); background: var(--color-part-shop-block); }
+.at-nav-zone[data-part="aquatechservice"] { border-left-color: var(--color-part-service-mark); background: var(--color-part-service-block); }
+.at-nav-zone[data-part="aquatechshop"] .at-nav-zone-title { color: var(--color-part-shop-text); }
+.at-nav-zone[data-part="aquatechservice"] .at-nav-zone-title { color: var(--color-part-service-text); }
 .at-nav-backdrop { display: none; position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.35); }
 body.nav-open .at-nav-backdrop { display: block; }
 .at-nav-toggle {

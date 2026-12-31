@@ -66,7 +66,18 @@ describe('planner menu', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true')
     const group = [...document.querySelectorAll('.at-nav-sec')].find((section) => section.querySelector('.at-nav-sec-head')?.textContent.trim() === 'Installatie')
     expect(group?.querySelector('.at-nav-sec-head')?.getAttribute('href')).toMatch(/\/installatie$/)
-    expect([...(group?.querySelectorAll('.at-nav-item') ?? [])].map((item) => item.textContent.trim())).toEqual(['Werkorders', 'Planning', 'Beregeningsplanner', 'Plannen', 'Urenstaat', 'Meldingen'])
+    expect([...(group?.querySelectorAll('.at-nav-item') ?? [])].map((item) => item.textContent.trim())).toEqual(['Werkorders', 'Planning', 'Beregeningsplanner', 'Plannen', 'Urenstaat', 'Klantdossiers', 'Meldingen'])
+  })
+
+  it('shows the part of the company that was chosen in the app', () => {
+    localStorage.setItem('aquatech_part_u1', 'aquatechservice')
+    const rights = ['plannen.inzien', 'klanten.inzien', 'verkooporders.inzien']
+    mountPlannerNav({ id: 'u1', rights })
+    const titles = () => [...document.querySelectorAll('.at-nav-zone-title')].map((title) => title.textContent.trim())
+    expect(titles()).toEqual(['Aquatechservice', 'Voor allebei'])
+    document.querySelector('.at-nav')?.remove()
+    mountPlannerNav({ id: 'u2', rights })
+    expect(titles()).toEqual(['Aquatechshop', 'Aquatechservice', 'Voor allebei'])
   })
 
   it('knows a demand of several rights, so Beheer and Vracht are there as in the rest of the app', () => {

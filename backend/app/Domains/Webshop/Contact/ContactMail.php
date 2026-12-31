@@ -62,6 +62,6 @@ final class ContactMail extends Mailable implements ShouldBeEncrypted, ShouldQue
         }
         $message = nl2br(e($this->messageText), false);
 
-        return new Content(htmlString: "<p>Nieuw bericht via het contactformulier van de webshop.</p><p>{$rows}</p><p>{$message}</p><p>Beantwoord deze mail om de afzender te antwoorden.</p>");
+        return new Content(htmlString: "<p>Nieuw bericht via het contactformulier van de webshop.</p><p>{$rows}</p><p>{$message}</p><p>Beantwoord deze mail om de afzender te antwoorden. Het bericht staat ook in de Hub, onder Aanvragen.</p>");
     }
 }

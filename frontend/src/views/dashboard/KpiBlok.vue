@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { fetchKpis, kpiValue, type KpiTile } from '@/api/kpis'
+import { ofBothParts } from '@/part'
 
 import './dashboard.css'
 
@@ -35,7 +36,7 @@ onMounted(async () => {
         :key="tile.key"
       >
         <RouterLink
-          :to="tile.route"
+          :to="ofBothParts(tile.route)"
           class="kpi"
           :data-kpi="tile.key"
         >

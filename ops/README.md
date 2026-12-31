@@ -18,10 +18,10 @@ app, queue, scheduler ── uitgang (nginx, TLS pass-through) ── internet: 
 
 | Service | Image | Job |
 |---|---|---|
-| `hub-edge` | `ghcr.io/danieldh00/aquatech-web` | small nginx in front of `web` that an update never restarts (ADR 0155) |
+| `hub-edge` | `ghcr.io/danieldh00/aquatech-web` | small nginx in front of `web` that an update never restarts (ADR 0155) and that chooses between the two sets (ADR 0190) |
 | `web` | `ghcr.io/danieldh00/aquatech-web` | nginx: serves the SPA and shop assets, hands everything else to Laravel |
 | `app` | `ghcr.io/danieldh00/aquatech-app` | Laravel on PHP-FPM 8.5 |
-| `ssr` | same image as `app` | Node SSR server for the Vue shop pages (`hub-ssr:13714`) |
+| `ssr` | same image as `app` | Node SSR server for the Vue shop pages (`hub-ssr-<set>:13714`) |
 | `queue` | same image | two `php artisan queue:work` workers: `database` (mail, short jobs) and `database_long` (Drive, AI, Visma; TAK-0190); the only one that sends mail |
 | `scheduler` | same image | `php artisan schedule:work` |
 | `uitgang` | image of `web` | the only way to the internet: passes TLS to the hosts in `docker/web/egress.conf` (ADR 0059) |
@@ -49,8 +49,17 @@ One address for everything; `docker/web/nginx.conf` decides per path:
 
 The tunnel points to `hub-edge` (alias `hub-web`, :8080), not straight to `web`. When `web` is briefly away the visitor
 gets a maintenance page with status 503 (`Retry-After`, `noindex`, not cached) and API calls the same 503 as JSON,
-instead of Cloudflare's 502. Config: `docker/edge/` (compose `configs`). A change there restarts the edge on the next
-update: keep those files stable.
+instead of Cloudflare's 502. Config: `docker/edge/switch.conf` (compose `configs`; `nginx.conf` there is only for an edge from before ADR 0190).
+
+### An update without interruption (ADR 0190)
+
+`app`, `ssr` and `web` exist in two sets, `a` and `b` (`HUB_SLOT`). An update (0002 with `servertaken/switch-lib.sh`) runs the
+migrations, starts the new set next to the running one, asks it for pages, and only then sends the visitors there: `hub-edge`
+looks for the file `<stack>/edge/b` at every request, so the switch is one file and needs no restart. The old set finishes
+its requests and goes. `uitgang`, `hub-edge` and `tunnel` are also replaced start-first, when they change. A version that does
+not work is removed and nobody saw it. Test with real containers and constant visitors: `ops/switch-test.sh <app-image>
+<web-image>` (part of the smoke test). Both versions share the database for about a minute, so a migration must work with the
+previous version. PostgreSQL itself is the one part that cannot be replaced without a short interruption.
 
 ### Database
 
@@ -106,7 +115,7 @@ fixed commit SHA through a numbered task of the fixed command on the Proxmox hos
 | Script | Goal |
 |---|---|
 | `0001-stack-aanmaken.sh <stack> <sha>` | folders, repo at the commit, secrets and `.env`. Asks nothing; refuses without the required environment variables. Run again with a new SHA it only moves the repo (compose, servertaken) to that commit. |
-| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | pull the newest images of the channel (app and web must come from the same commit, otherwise nothing changes; TAK-0336), migrate, restart, check health; on failure back to the previous images. Every stack with backups (`DB_MODE=bestaand`, `hub-prod`, or `BACKUP_HOME` in `.env` as servertaak 0021 sets on the VPS; TAK-0187, TAK-0329): with a new app image first a backup (or the dump of the last hour) and a migration dry run on a throwaway copy (internal network, max 600 s); if that fails the update stops before anything changes and Beheer > Systeem > Updates shows why. `MIGRATION_DRYRUN=off` in `.env` skips only the dry run. A run that is cut off (power, reboot) leaves `.update-bezig` in the stack directory; the next run then starts the stack after all (TAK-0386). Only `queue` and `scheduler` stop beforehand; the time `app` is away goes to `update/status/stilstand.json` (TAK-0539). |
+| `0002-stack-bijwerken.sh <stack> [--force\|--controleren]` | pull the newest images of the channel (app and web must come from the same commit, otherwise nothing changes; TAK-0336), migrate, start the new version next to the running one and switch the visitors when it works (ADR 0190); on failure the running version simply stays. Below 500 MB free memory it waits for the next round. Every stack with backups (`DB_MODE=bestaand`, `hub-prod`, or `BACKUP_HOME` in `.env` as servertaak 0021 sets on the VPS; TAK-0187, TAK-0329): with a new app image first a backup (or the dump of the last hour) and a migration dry run on a throwaway copy (internal network, max 600 s); if that fails the update stops before anything changes and Beheer > Systeem > Updates shows why. `MIGRATION_DRYRUN=off` in `.env` skips only the dry run. A run that is cut off (power, reboot) leaves `.update-bezig` in the stack directory; the next run then starts the stack after all (TAK-0386). Only `queue` and `scheduler` are away for a moment; how long the site did not answer is measured through the edge and goes to `update/status/stilstand.json` (TAK-0539, TAK-0624). |
 | `0004-overstap.sh hub-prod [--terugval]` | the cutover of 2026-12-14 (ADR 0095, `docs/omzetting/cutover.md`). Refuses to run once 0013 removed the old app. |
 | `0005-back-ups-zichtbaar.sh hub-prod\|<stack with DB_MODE=eigen> [--installeren]` | server backups visible in the app (ADR 0114): mirrors (hard links) the encrypted dumps of `pg-backup.sh` to `/opt/aquatech-hub/hub-prod/backups`, mounted read-only as `/backups`. |
 | `0006-updaten-vanuit-de-app.sh hub-prod\|hub-test [--installeren\|--aanvraag\|--timer]` | updating from the app (ADR 0147): `update/status/` (host writes) and `update/request/` (app writes); path unit for Nu controleren / Nu updaten and the quarter-hour timer that respects the switch and the rollout window. Check: Beheer > Systeem > Updates. |

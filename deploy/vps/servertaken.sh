@@ -199,6 +199,13 @@ vpstask_012_controle_voor_livegang() {
   task 0009-back-ups-beheren.sh "$STACK" --timer
 }
 
+# Melding: TAK-0624 (ADR 0190): an update starts the new version next to the running one, so visitors do not notice it. The run
+# itself moved the checkout; this makes that switch once.
+vpstask_013_updates_zonder_onderbreking() {
+  grep -q 'switch-lib.sh' "$STACK_DIR/repo/ops/servertaken/lib.sh" || die "de servertaken van $STACK zijn niet bijgewerkt"
+  vpstask_004_stack_starten
+}
+
 # ---------- list and ledger ----------
 fetch backend/resources/servertaken/vps.txt "$WORK/vps.txt"
 mapfile -t TASK_LINES < <(grep -E '^[0-9]{3}-[a-z0-9-]+\|.+$' "$WORK/vps.txt")

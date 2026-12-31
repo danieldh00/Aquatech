@@ -6,6 +6,7 @@ use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
 use App\Domains\Backups\Jobs\SyncDriveJob;
+use App\Domains\Inquiries\Inquiries;
 use App\Domains\Invoices\GuestRetention;
 use App\Domains\Invoices\Payments\Jobs\ReconcileInvoicePaymentsJob;
 use App\Domains\Invoices\Reminders\PaymentReminders;
@@ -132,6 +133,10 @@ Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
 // Handled drawings of visitors without a customer card are anonymised after guestOrderRetentionDays, like their orders. Melding: TAK-0531.
 Schedule::call(fn () => app(GuestDrawingData::class)->applyRetention(app(Settings::class)->int('guestOrderRetentionDays')))
     ->dailyAt('03:55')->timezone('Europe/Amsterdam')->name('bewaartermijn-gasttekeningen')->withoutOverlapping(30);
+
+// Aanvragen that were closed twelve months ago (ADR 0191).
+Schedule::call(fn () => app(Inquiries::class)->prune())
+    ->dailyAt('03:50')->timezone('Europe/Amsterdam')->name('bewaartermijn-aanvragen')->withoutOverlapping(30);
 
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())

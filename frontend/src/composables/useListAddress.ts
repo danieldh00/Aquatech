@@ -21,6 +21,8 @@ export interface ListField {
   accepts: (text: string) => boolean
   /** Typed text: the list waits for a pause in typing. */
   typed?: boolean
+  /** The start value when it can change while the list is open; a value other than '' is then always in the address, so a shared link shows the same list. */
+  start?: () => string
   /** Changes only how the loaded rows are shown: the list is not loaded again and stays on its page. */
   local?: boolean
 }
@@ -104,11 +106,13 @@ export function useListAddress(
   const snapshot = (): Record<string, string> => Object.fromEntries(entries.map(([name, field]) => [name, field.read()]))
   const start = snapshot()
 
+  const startOf = (name: string): string => all[name]?.start?.() ?? start[name] ?? ''
+
   /** The value of every field as this address asks for it. */
   function asked(query: LocationQuery): Record<string, string> {
     return Object.fromEntries(entries.map(([name, field]) => {
       const text = query[name]
-      return [name, typeof text === 'string' && field.accepts(text) ? text : start[name] ?? '']
+      return [name, typeof text === 'string' && field.accepts(text) ? text : startOf(name)]
     }))
   }
 
@@ -139,7 +143,7 @@ export function useListAddress(
     if (!router || leaving) return
     const route = router.currentRoute.value
     const query: LocationQuery = Object.fromEntries(Object.entries(route.query).filter(([name]) => !(name in all)))
-    for (const [name] of entries) if (handled[name] !== start[name]) query[name] = handled[name] ?? ''
+    for (const [name, field] of entries) if (handled[name] !== startOf(name) || (field.start && handled[name] !== '')) query[name] = handled[name] ?? ''
     const key = JSON.stringify(handled)
     writing.add(key)
     void router.replace({ path: route.path, query, hash: route.hash }).finally(() => writing.delete(key))

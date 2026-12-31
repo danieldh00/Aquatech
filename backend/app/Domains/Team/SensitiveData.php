@@ -88,7 +88,7 @@ final class SensitiveData
                     'customers.*', 'webshop.orders.*', 'webshop.order-drafts.*', 'webshop.order-entry.*', 'webshop.returns.*', 'webshop.refunds.*', 'webshop.sales-shipments.*',
                     'webshop.transport-orders.*', 'purchasing.transport-orders.*', 'price-agreements.sign-ups', 'price-agreements.sign-ups.*',
                     'workorders', 'workorders.*', 'workorders-*', 'planning.*', 'quotes.*', 'locations', 'locations.*', 'service-requests', 'service-requests.*',
-                    'orderpick.orders.*', 'orderpick.backorders', 'plans.*', 'plan-requests.*',
+                    'orderpick.orders.*', 'orderpick.backorders', 'plans.*', 'plan-requests.*', 'inquiries.*',
                 ],
                 'fields' => ['email', 'phone', 'contact_phone', 'contact_email', 'customer_email', 'customer_phone', 'proof_email'],
             ],

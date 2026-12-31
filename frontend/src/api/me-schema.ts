@@ -22,6 +22,9 @@ export const meSchema = z.object({
   news_unread: z.optional(z.int().check(z.nonnegative())),
   /** Open customer notes for this user (Melding: TAK-0343), for the badge next to Klantnotities; 0 without the right or while the part is off. */
   customer_notes_mine: z.optional(z.int().check(z.nonnegative())),
+  /** Per site the aanvragen that wait for us (Melding: TAK-0620), for the badges in the menu; 0 without the right. */
+  inquiries_shop: z.optional(z.int().check(z.nonnegative())),
+  inquiries_service: z.optional(z.int().check(z.nonnegative())),
   /** Test environment only (Melding: TAK-0401): per guide the paths of its screens, for the button in the top bar; empty elsewhere. */
   guides: z.optional(z.array(z.array(z.string()))),
 })

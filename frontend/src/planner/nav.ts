@@ -9,7 +9,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { search } from '@/api/search'
 import { NAV_ICONS } from '@/components/nav-icons'
-import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
+import { blocksOf, forPart, navigation, partsIn, visibleNavigation, zonesOf, type NavGroup, type NavItem, type NavZone } from '@/navigation'
+import { partOf, PARTS } from '@/part'
 import { routes } from '@/router/routes'
 import { meets } from '@/session'
 
@@ -19,12 +20,12 @@ const resolver = createRouter({ history: createMemoryHistory(), routes })
 const SEARCH_HTML = `<div class="at-nav-search" role="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" class="at-search-input" placeholder="Zoeken (Ctrl+K)" aria-label="Zoeken in klanten, offertes, bestellingen, werkorders, facturen, artikelen en inkoop" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="at-search-results">
     <div class="at-search-results" id="at-search-results" role="listbox" hidden></div></div>`
-const LOGO = '/app/logo-white.png'
 /** Address of the planner itself: its entry is the current page. */
 const PLANNER = '/app/beregening/'
 
 /** What the planner page knows about the user (a part of /api/me). */
 export interface NavUser {
+  id?: string
   rights: string[]
   modules?: Record<string, boolean>
   news_unread?: number
@@ -130,28 +131,38 @@ function sectionOf(group: NavGroup, user: NavUser): string {
     <div class="at-nav-list at-nav-sec-body">${body}</div></div></div>`
 }
 
+/** The groups of one part of the company with its title, as in the app (Melding: TAK-0621). */
+function zoneOf(zone: NavZone, user: NavUser, bothParts: boolean): string {
+  const part = PARTS.find((item) => item.key === zone.part)
+  const label = part?.label ?? (zone.part === 'both' && bothParts ? 'Voor allebei' : '')
+  const title = label === '' ? '' : `<div class="at-nav-zone-title">${part ? iconOf(part.icon) : ''}<span class="at-nav-label">${label}</span></div>`
+  const groups = zone.groups.map((group) => (group.place === 'single'
+    ? `<div class="at-nav-list at-nav-single">${group.items.map((item) => linkOf(item, user)).join('')}</div>`
+    : sectionOf(group, user)))
+  return `<div class="at-nav-zone" data-part="${zone.part ?? ''}">${title}${groups.join('')}</div>`
+}
+
 /**
  * Builds the menu panel and its button in the top bar. Does nothing for a customer (no sidebar in the old app either).
  * @param user rights, modules and news counter of the signed-in user
  */
 export function mountPlannerNav(user: NavUser): void {
-  const groups = visibleNavigation(navigation, (right) => meets(user.rights, right), (module) => user.modules?.[module] !== false)
+  const all = visibleNavigation(navigation, (right) => meets(user.rights, right), (module) => user.modules?.[module] !== false)
+  const bothParts = partsIn(all).size === PARTS.length
+  const groups = bothParts && user.id !== undefined ? forPart(all, partOf(user.id)) : all
   const top = groups.filter((group) => group.place === 'top')
-  const single = groups.filter((group) => group.place === 'single')
   const footer = groups.filter((group) => group.place === 'footer')
-  const sections = groups.filter((group) => group.place === undefined)
   const body = document.body
   const nav = document.createElement('nav')
   nav.className = 'at-nav'
   nav.id = 'at-nav'
   nav.setAttribute('aria-label', 'Hoofdmenu')
   nav.innerHTML = `<div class="at-nav-head">
-    <a class="at-nav-brand" href="/app/" title="Overzicht"><img class="at-nav-logo" src="${LOGO}" alt="AquaTech Service"></a>
+    <a class="at-nav-brand" href="/app/" title="Overzicht"><span class="hub-logo at-nav-logo">AquaTech Hub</span></a>
     <button type="button" class="at-nav-close" aria-label="Menu sluiten" title="Menu sluiten">✕</button></div>
     ${SEARCH_HTML}
     ${top.map((group) => `<div class="at-nav-list at-nav-top">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
-    ${sections.map((group) => sectionOf(group, user)).join('')}
-    ${single.map((group) => `<div class="at-nav-list at-nav-single">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
+    ${zonesOf(groups).map((zone) => zoneOf(zone, user, bothParts)).join('')}
     <div class="at-nav-list at-nav-foot">${footer.map((group) => group.items.map((item) => linkOf(item, user)).join('')).join('')}</div>`
   const backdrop = document.createElement('div')
   backdrop.className = 'at-nav-backdrop'

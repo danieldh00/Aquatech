@@ -63,6 +63,17 @@
   --color-nav-subhead: rgba(255, 255, 255, 0.55);
   --color-nav-outline: rgba(255, 255, 255, 0.35);
   --color-nav-search: rgba(255, 255, 255, 0.1);
+  /* The two parts of the company (Melding: TAK-0621): the button and line in the top bar, and the block in the sidebar. */
+  --color-part-both: #5b7089;
+  --color-part-shop: #2a6fc4;
+  --color-part-service: #bd5507;
+  --color-part-shop-mark: #4f97ec;
+  --color-part-service-mark: #ee8330;
+  --color-part-shop-block: rgba(79, 151, 236, 0.13);
+  --color-part-service-block: rgba(238, 131, 48, 0.13);
+  --color-part-shop-text: #a9cffb;
+  --color-part-service-text: #ffc297;
+  --color-part-switch: rgba(0, 0, 0, 0.28);
   --color-shadow: rgba(0, 0, 0, 0.18);
   --color-popup-shadow: rgba(23, 47, 94, 0.22);
   --color-popup-hover: #eef3f8;

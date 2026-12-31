@@ -143,8 +143,11 @@ compose() {
     '' | open) ;;
     *) die "EGRESS in $STACK_DIR/.env moet open, dicht of test zijn" ;;
   esac
+  # Which of the two sets of app, ssr and web containers is meant (HUB_SLOT, ADR 0190); absent until the first update with it.
+  local slot=()
+  [ ! -f "$STACK_DIR/slot.env" ] || slot=(--env-file "$STACK_DIR/slot.env")
   # Shared with the app (read-only status, writable requests) for Beheer > Systeem > Updates (0006).
-  UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
+  UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" ${slot[@]+"${slot[@]}"} "$@"
 }
 
 # The build name of an app image: the commit it was built from (APP_VERSION=0.0.0-<sha>, images.yml), 7 characters.
@@ -184,7 +187,7 @@ container_health_json() {
 # moves with `aquatech-servertaken bijwerken`. Only for a stack that follows master or stable: a `develop` stack runs newer
 # work than the fixed command can fetch. The checkout itself is not touched, only its known commits.
 OPS_RUN_PATHS=(ops/compose.yaml ops/compose.db.yaml ops/compose.tunnel.yaml ops/compose.naast-oud.yaml ops/compose.uitgang-dicht.yaml
-  ops/compose.uitgang-test.yaml ops/docker/web/egress.test.conf ops/docker/db ops/servertaken/lib.sh ops/servertaken/back-up-lib.sh ops/servertaken/0002-stack-bijwerken.sh
+  ops/compose.uitgang-test.yaml ops/docker/web/egress.test.conf ops/docker/db ops/docker/edge ops/servertaken/lib.sh ops/servertaken/switch-lib.sh ops/servertaken/back-up-lib.sh ops/servertaken/0002-stack-bijwerken.sh
   ops/servertaken/0005-back-ups-zichtbaar.sh ops/servertaken/0006-updaten-vanuit-de-app.sh ops/servertaken/0008-schijfgebruik.sh
   ops/servertaken/0009-back-ups-beheren.sh ops/servertaken/0010-schijfruimte-vrijmaken.sh ops/servertaken/0021-wal-archief-vps.sh
   deploy/apps01/localdb/pg-backup.sh)

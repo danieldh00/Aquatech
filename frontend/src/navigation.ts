@@ -1,5 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
 
+import type { Part } from './part'
 import { moduleOn } from './session'
 
 /** One entry in the sidebar. */
@@ -27,12 +28,14 @@ export interface NavItem {
    */
   readonly section?: string
   /** Field of /api/me with a number shown as a badge next to the label (for example unread news); 0 shows nothing. */
-  readonly count?: 'news_unread' | 'customer_notes_mine'
+  readonly count?: 'news_unread' | 'customer_notes_mine' | 'inquiries_shop' | 'inquiries_service'
   /**
    * `phone`: a screen meant for the phone (scanning in the warehouse). The pc menu leaves it out, while its address keeps
    * working; the mobile app (/pwa) has it in its own menu (Melding: TAK-0132).
    */
   readonly device?: 'phone'
+  /** The part of the company this entry belongs to, in a group that holds both (Melding: TAK-0621). */
+  readonly part?: Part
 }
 
 /** A run of items in a group: without `section` they stand loose, with one they sit under a collapsible sub-heading. */
@@ -48,8 +51,10 @@ export interface NavGroup {
   readonly to?: RouteLocationRaw
   /** Icon of the collapsible group head (old app: NAV_GROUPS). */
   readonly icon?: string
-  /** Where the group sits: loose links at the top, collapsible groups, or the compact links at the bottom. */
+  /** Where the group sits: loose links at the top, loose links between the groups, collapsible groups, or the compact links at the bottom. */
   readonly place?: 'top' | 'single' | 'footer'
+  /** The part of the company the group belongs to; the sidebar shows it in the block of that part. `both` is used by the two parts. */
+  readonly part?: Part | 'both'
   readonly items: readonly NavItem[]
 }
 
@@ -73,16 +78,49 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Verkoop',
-    icon: 'tag',
+    // What visitors ask, per site (Melding: TAK-0620); not part of Verkoop, because the service site has its own.
+    title: 'Aanvragen',
+    icon: 'mail',
     items: [
-      { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes.inzien', module: 'offertes' },
+      { label: 'Aquatechshop', to: { name: 'inquiries-shop' }, icon: 'cart', right: 'klanten.inzien', count: 'inquiries_shop', under: ['/aanvragen/aquatechshop'], part: 'aquatechshop' },
+      { label: 'Aquatechservice', to: { name: 'inquiries-service' }, icon: 'sprinkler', right: 'klanten.inzien', count: 'inquiries_service', under: ['/aanvragen/aquatechservice'], part: 'aquatechservice' },
+    ],
+  },
+  {
+    title: 'Aquatechshop',
+    place: 'single',
+    part: 'aquatechshop',
+    items: [
       { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'verkooporders.inzien', module: 'webshop' },
       // The reports sit as tabs under Bestellingen; whoever may not see the orders reaches them here.
       { label: 'Verkooprapport', to: { name: 'webshop-report' }, icon: 'table', right: 'rapportages.inzien+gegevens.projectbedragen', unless: 'verkooporders.inzien', module: 'webshop' },
+    ],
+  },
+  {
+    // Everything about the installation work stays in this group (TAK-0351); the head opens the start page.
+    title: 'Installatie',
+    to: { name: 'installation' },
+    icon: 'wrench',
+    part: 'aquatechservice',
+    items: [
+      { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders.inzien', module: 'werkorders' },
+      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning.inzien', module: 'planning' },
+      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
+      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
+      { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders.inzien', module: 'werkorders' },
+      { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders.inzien', module: 'klantdossier' },
+      { label: 'Resultaat per project', to: { name: 'project-results' }, icon: 'chart', right: 'gegevens.nacalculatie', module: 'nacalculatie' },
+      { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders.inzien', module: 'meldingen' },
+    ],
+  },
+  {
+    title: 'Verkoop',
+    icon: 'tag',
+    part: 'both',
+    items: [
+      { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes.inzien', module: 'offertes' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten.inzien' },
       { label: 'Klantnotities', to: { name: 'customer-notes' }, icon: 'news', right: 'klanten.inzien', module: 'pwa-klantnotities', count: 'customer_notes_mine' },
-      { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders.inzien', module: 'klantdossier' },
       { label: 'Facturen', to: { name: 'invoices' }, under: ['/facturen'], icon: 'invoice', right: 'facturen.inzien', module: 'facturen' },
       { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen.inzien', module: 'facturen' },
     ],
@@ -90,11 +128,13 @@ export const navigation: readonly NavGroup[] = [
   {
     title: 'Magazijn',
     icon: 'box',
+    part: 'both',
     items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'magazijn.inzien', module: 'orderpick', device: 'phone' }],
   },
   {
     title: 'Artikelen',
     icon: 'box',
+    part: 'both',
     items: [
       { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'artikelen.inzien', module: 'voorraad' },
       { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad.inzien', section: 'Voorraad', module: 'voorraad' },
@@ -114,6 +154,7 @@ export const navigation: readonly NavGroup[] = [
   {
     title: 'Inkoop',
     icon: 'truck',
+    part: 'both',
     items: [
       { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'inkoop.inzien', module: 'voorraad' },
       { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'inkoop.inzien', module: 'voorraad' },
@@ -123,24 +164,10 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
-    // Everything about the installation work stays in this group (TAK-0351); the head opens the start page.
-    title: 'Installatie',
-    to: { name: 'installation' },
-    icon: 'wrench',
-    items: [
-      { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders.inzien', module: 'werkorders' },
-      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning.inzien', module: 'planning' },
-      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen.inzien', module: 'beregening' },
-      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen.inzien', module: 'plannen' },
-      { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders.inzien', module: 'werkorders' },
-      { label: 'Resultaat per project', to: { name: 'project-results' }, icon: 'chart', right: 'gegevens.nacalculatie', module: 'nacalculatie' },
-      { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders.inzien', module: 'meldingen' },
-    ],
-  },
-  {
     // One entry like in the old app; the groups and screens of Beheer sit in the menu column of the page (beheer-menu.ts).
     title: null,
     place: 'single',
+    part: 'both',
     items: [{ label: 'Beheer', to: { name: 'beheer' }, under: ['/beheer'], icon: 'shield', right: BEHEER_RIGHTS }],
   },
   {
@@ -172,6 +199,43 @@ export function visibleNavigation(
         && item.device !== 'phone'),
     }))
     .filter((group) => group.items.length > 0)
+}
+
+/** The parts of the company this menu has entries of. */
+export function partsIn(groups: readonly NavGroup[]): Set<Part> {
+  const parts = new Set<Part>()
+  for (const { part, items } of groups) {
+    if (part !== undefined && part !== 'both') parts.add(part)
+    for (const item of items) if (item.part !== undefined) parts.add(item.part)
+  }
+  return parts
+}
+
+/** The menu for somebody who works in one part: without the entries of the other part. Empty is both parts. */
+export function forPart(groups: readonly NavGroup[], part: Part | ''): NavGroup[] {
+  const fits = (own: Part | 'both' | undefined): boolean => part === '' || own === undefined || own === 'both' || own === part
+  return groups
+    .filter((group) => fits(group.part))
+    .map((group) => ({ ...group, items: group.items.filter((item) => fits(item.part)) }))
+    .filter((group) => group.items.length > 0)
+}
+
+/** Groups that follow each other and belong to the same part: one block of the sidebar. */
+export interface NavZone {
+  readonly part: Part | 'both' | null
+  readonly groups: readonly NavGroup[]
+}
+
+/** The blocks between the links at the top and those at the bottom. */
+export function zonesOf(groups: readonly NavGroup[]): NavZone[] {
+  const zones: { part: Part | 'both' | null; groups: NavGroup[] }[] = []
+  for (const group of groups) {
+    if (group.place === 'top' || group.place === 'footer') continue
+    const last = zones[zones.length - 1]
+    if (last !== undefined && last.part === (group.part ?? null)) last.groups.push(group)
+    else zones.push({ part: group.part ?? null, groups: [group] })
+  }
+  return zones
 }
 
 /**

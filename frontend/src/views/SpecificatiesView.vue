@@ -5,6 +5,7 @@ import { categoryLabels, fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import { moveItem } from '@/api/warehouseLocations'
 import {
+  attributeLabel,
   createSpecAttribute,
   deleteSpecAttribute,
   fetchCategorySpecs,
@@ -17,6 +18,7 @@ import {
   type SpecAttributeUsage,
   type SpecType,
 } from '@/api/specifications'
+import SpecAttributePicker from '@/components/articles/SpecAttributePicker.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -55,7 +57,7 @@ const notice = ref<string | null>(null)
 const categoryId = ref('')
 const rows = ref<EditRow[]>([])
 const rowsLoading = ref(false)
-const addId = ref('')
+const pickerOpen = ref(false)
 const dragIndex = ref<number | null>(null)
 const saving = useSubmit()
 const attributeSaving = useSubmit()
@@ -74,12 +76,10 @@ const modeOptions = [
   { value: 'range', label: 'Van–tot' },
   { value: 'steps', label: 'Vaste stappen' },
 ]
-const addOptions = computed(() => {
+/** What can still be added: not what the category has already, inherited rows included. */
+const addable = computed(() => {
   const used = new Set(rows.value.map((row) => row.id))
-  return [
-    { value: '', label: 'Kenmerk toevoegen…' },
-    ...attributes.value.filter((attribute) => !used.has(attribute.id)).map((attribute) => ({ value: attribute.id, label: attributeLabel(attribute) })),
-  ]
+  return attributes.value.filter((attribute) => !used.has(attribute.id))
 })
 
 onMounted(async () => {
@@ -110,11 +110,6 @@ watch(categoryId, async (id) => {
   }
 })
 
-/** "Vermogen (kW)" for lists. */
-function attributeLabel(attribute: { name: string; unit: string }): string {
-  return attribute.unit === '' ? attribute.name : `${attribute.name} (${attribute.unit})`
-}
-
 function toEditRows(list: CategorySpecRow[]): EditRow[] {
   return list.map((row) => ({ ...row, keep: row.own, stepText: row.filter_step === null ? '' : String(row.filter_step).replace('.', ','), orderText: String(row.filter_position) }))
 }
@@ -129,24 +124,25 @@ function touch(row: EditRow): void {
   row.keep = true
 }
 
-function addAttribute(): void {
-  const attribute = attributes.value.find((candidate) => candidate.id === addId.value)
-  addId.value = ''
-  if (attribute === undefined) return
-  rows.value.push({
-    ...attribute,
-    position: rows.value.length,
-    required: false,
-    filter: false,
-    filter_position: 0,
-    filter_mode: 'range',
-    filter_step: null,
-    own: true,
-    source_category_id: categoryId.value,
-    keep: true,
-    stepText: '',
-    orderText: '0',
-  })
+/** Adds the ticked attributes at the bottom, not required and not a filter (Melding: TAK-0630). */
+function addAttributes(ids: string[]): void {
+  notice.value = null
+  for (const attribute of addable.value.filter((candidate) => ids.includes(candidate.id))) {
+    rows.value.push({
+      ...attribute,
+      position: rows.value.length,
+      required: false,
+      filter: false,
+      filter_position: 0,
+      filter_mode: 'range',
+      filter_step: null,
+      own: true,
+      source_category_id: categoryId.value,
+      keep: true,
+      stepText: '',
+      orderText: '0',
+    })
+  }
 }
 
 /** Own row that only exists here: remove it. Overriding row: follow the parent again (after saving). */
@@ -315,20 +311,14 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
               :options="categoryOptions"
             />
           </UiField>
-          <UiField
-            v-if="categoryId !== ''"
-            v-slot="{ id, describedBy }"
-            label="Kenmerk toevoegen"
-            hint="Nog niet in de lijst? Maak het hieronder aan."
-          >
-            <UiSelect
-              :id="id"
-              v-model="addId"
-              :described-by="describedBy"
-              :options="addOptions"
-              @change="addAttribute"
-            />
-          </UiField>
+          <div v-if="categoryId !== ''">
+            <UiButton
+              :disabled="rowsLoading"
+              @click="pickerOpen = true"
+            >
+              Kenmerken toevoegen
+            </UiButton>
+          </div>
         </div>
 
         <UiAlert
@@ -501,6 +491,12 @@ async function removeAttribute(attribute: SpecAttributeUsage): Promise<void> {
       </UiCard>
     </template>
   </div>
+
+  <SpecAttributePicker
+    v-model:open="pickerOpen"
+    :attributes="addable"
+    @add="addAttributes"
+  />
 
   <UiDialog
     v-model:open="dialogOpen"
