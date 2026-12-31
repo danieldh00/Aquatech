@@ -34,7 +34,7 @@ const attributeSchema = z.object({
 export type SpecAttribute = z.infer<typeof attributeSchema>
 
 const attributeListSchema = z.object({
-  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), articles: z.int() })),
+  attributes: z.array(z.extend(attributeSchema, { categories: z.int(), defaults: z.int(), articles: z.int() })),
 })
 export type SpecAttributeUsage = z.infer<typeof attributeListSchema>['attributes'][number]
 
@@ -48,6 +48,10 @@ const categoryRowSchema = z.extend(attributeSchema, {
   /** False when the row comes from a parent category. */
   own: z.boolean(),
   source_category_id: z.guid(),
+  /** The default value set on this category itself; empty = none here (Melding: TAK-0629). */
+  own_default: z.array(z.string()),
+  /** The default that applies: of this category or of the nearest parent that has one. */
+  default_values: z.array(z.string()),
 })
 export type CategorySpecRow = z.infer<typeof categoryRowSchema>
 
@@ -83,9 +87,11 @@ export interface CategorySpecInput {
   filter_position: number
   filter_mode: 'range' | 'steps'
   filter_step: number | null
+  /** The default value as typed; empty = none on this category. */
+  default: string
 }
 
-/** Every attribute with in how many categories it is used and how many articles have a value. */
+/** Every attribute with in how many categories it is used, how many of those have a default value and how many articles have a value. */
 export async function fetchSpecAttributes(client: ApiClient = api): Promise<SpecAttributeUsage[]> {
   return (await client.request('/api/articles/spec-attributes', { schema: attributeListSchema })).attributes
 }

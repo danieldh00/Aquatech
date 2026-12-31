@@ -22,6 +22,7 @@ const catalogue = {
 const attribute = (id: string, name: string) => ({ id, name, type: 'getal', unit: '', choices: [], multiple: false, customer_help: '' })
 const specRow = (categoryId: string, name: string) => ({
   ...attribute(attributeId, name), position: 0, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, own: true, source_category_id: categoryId,
+  own_default: [] as string[], default_values: [] as string[],
 })
 const json = (data: unknown): Response => new Response(JSON.stringify(data), { status: 200 })
 
@@ -76,7 +77,7 @@ describe('SpecificatiesView', () => {
           made = true
           return Promise.resolve(json(attribute(newId, 'Druk')))
         }
-        const usage = { categories: 0, articles: 0 }
+        const usage = { categories: 0, defaults: 0, articles: 0 }
         return Promise.resolve(json({ attributes: [{ ...attribute(attributeId, 'Vermogen'), ...usage }, ...(made ? [{ ...attribute(newId, 'Druk'), ...usage }] : [])] }))
       }
       return Promise.resolve(json({ category_id: first, attributes: [specRow(first, 'Vermogen')] }))
@@ -104,7 +105,7 @@ describe('SpecificatiesView', () => {
         sent.push(JSON.parse(init.body as string) as Record<string, unknown>)
         return Promise.resolve(json(stored))
       }
-      return Promise.resolve(json({ attributes: [{ ...stored, categories: 1, articles: 2 }] }))
+      return Promise.resolve(json({ attributes: [{ ...stored, categories: 1, defaults: 0, articles: 2 }] }))
     })
     const wrapper = mount(SpecificatiesView, { attachTo: document.body })
     await flushPromises()
@@ -118,7 +119,7 @@ describe('SpecificatiesView', () => {
   })
 
   it('adds several kenmerken at once, without the ones the category has already (TAK-0630)', async () => {
-    const usage = { categories: 0, articles: 0 }
+    const usage = { categories: 0, defaults: 0, articles: 0 }
     const sent: { rows: Record<string, unknown>[] }[] = []
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url.endsWith('/catalogue')) return Promise.resolve(json(catalogue))
@@ -162,7 +163,52 @@ describe('SpecificatiesView', () => {
     expect(wrapper.findAll('.specs__row').map((row) => row.get('strong').text())).toEqual(['Vermogen', 'Druk', 'Diameter (mm)'])
     await wrapper.get('.specs__save button').trigger('click')
     await flushPromises()
-    const added = { position: 1, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null }
+    const added = { position: 1, required: false, filter: false, filter_position: 0, filter_mode: 'range', filter_step: null, default: '' }
     expect(sent).toEqual([{ rows: [{ ...added, spec_attribute_id: newId }, { ...added, spec_attribute_id: thirdId, position: 2 }] }])
+  })
+
+  it('sets a default value per category, with the one of the parent in grey (TAK-0629)', async () => {
+    const sent: { rows: Record<string, unknown>[] }[] = []
+    let refuse = true
+    const parentRow = { ...specRow(second, 'Vermogen'), default_values: ['0.75'] }
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url.endsWith('/catalogue')) return Promise.resolve(json({ ...catalogue, categories: [{ ...category(first, 'Pompen'), parent_id: second }, category(second, 'Techniek')] }))
+      if (url.endsWith('/spec-attributes')) return Promise.resolve(json({ attributes: [{ ...attribute(attributeId, 'Vermogen'), categories: 1, defaults: 1, articles: 0 }] }))
+      if (init?.method === 'PUT') {
+        sent.push(JSON.parse(init.body as string) as { rows: Record<string, unknown>[] })
+        if (refuse) return Promise.resolve(new Response(JSON.stringify({ message: 'Fout', errors: { 'rows.0.default': ['Vermogen: Vul een getal in.'] } }), { status: 422 }))
+        return Promise.resolve(json({ category_id: first, attributes: [{ ...specRow(first, 'Vermogen'), own_default: ['1.5'], default_values: ['1.5'] }] }))
+      }
+      return Promise.resolve(json({ category_id: url.includes(first) ? first : second, attributes: [{ ...parentRow, own: !url.includes(first) }] }))
+    })
+    const wrapper = mount(SpecificatiesView, { attachTo: document.body })
+    await flushPromises()
+    await choose(wrapper, first)
+    await flushPromises()
+    const field = () => wrapper.get(`#spec-default-${attributeId}`)
+    const value = () => (field().element as HTMLInputElement).value
+    const save = async () => {
+      await wrapper.get('.specs__save button').trigger('click')
+      await flushPromises()
+    }
+    expect(value()).toBe('')
+    expect(field().attributes('placeholder')).toBe('0,75')
+
+    await field().setValue('veel')
+    await save()
+    expect(wrapper.get('.specs__error').text()).toBe('Vermogen: Vul een getal in.')
+    refuse = false
+    await field().setValue(' 1,5 ')
+    await save()
+    expect(sent[sent.length - 1]?.rows).toMatchObject([{ spec_attribute_id: attributeId, default: '1,5', filter: false }])
+    expect(value()).toBe('1,5')
+    expect(wrapper.find('.specs__error').exists()).toBe(false)
+
+    // Following the parent again drops the own default.
+    await press(wrapper, 'Volg bovenliggende')
+    await save()
+    expect(sent[sent.length - 1]?.rows).toEqual([])
+    // An attribute with a default cannot be deleted by accident.
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Verwijderen')?.attributes('disabled')).toBeDefined()
   })
 })

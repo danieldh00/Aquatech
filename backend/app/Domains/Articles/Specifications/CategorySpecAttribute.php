@@ -20,19 +20,20 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $filter_position
  * @property string $filter_mode
  * @property string|null $filter_step
+ * @property list<string>|null $default_values The value of articles without an own one (TAK-0629), stored like ArticleSpecValue; null = none here.
  */
 final class CategorySpecAttribute extends Model
 {
     use BelongsToTenant, HasUuids;
 
     /** @var list<string> */
-    protected $fillable = ['category_id', 'spec_attribute_id', 'position', 'required', 'filter', 'filter_position', 'filter_mode', 'filter_step'];
+    protected $fillable = ['category_id', 'spec_attribute_id', 'position', 'required', 'filter', 'filter_position', 'filter_mode', 'filter_step', 'default_values'];
 
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
-        return ['position' => 'integer', 'required' => 'boolean', 'filter' => 'boolean', 'filter_position' => 'integer', 'filter_step' => 'decimal:4'];
+        return ['position' => 'integer', 'required' => 'boolean', 'filter' => 'boolean', 'filter_position' => 'integer', 'filter_step' => 'decimal:4', 'default_values' => 'array'];
     }
 }

@@ -15,7 +15,8 @@ import ArticleSpecSource from './ArticleSpecSource.vue'
 /**
  * Card "Specificaties" of an article (Melding: TAK-0160): the technical attributes of its category. A loose article is
  * a two-column list; an artikelgroep is a grid with a row per sub-article and on top "Gelijk voor alle varianten" (a
- * value there counts for every sub-article without an own value, shown grey and italic). Tab/Enter move through the
+ * value there counts for every sub-article without an own value, shown grey and italic). Without either, the default of the
+ * category counts, shown the same way (Melding: TAK-0629). Tab/Enter move through the
  * grid, a block pasted from Excel fills the cells from the cursor on, an empty required cell is marked and an empty
  * horsepower cell is filled from kW × 1,36. "Informatie ophalen uit PDF of foto" and "Kenmerken opzoeken" (on the internet)
  * put what the AI finds in the empty cells, with the source and a doubt mark (Melding: TAK-0631); nothing is stored until "Opslaan".
@@ -84,10 +85,23 @@ function heading(attribute: CategorySpecRow): string {
   return attribute.unit === '' ? attribute.name : `${attribute.name} (${attribute.unit})`
 }
 
-/** The group value a sub-article cell inherits while it is empty. */
-function inherited(row: SpecGridRow, attribute: CategorySpecRow): string {
+/** The value of "Gelijk voor alle varianten" that counts for a sub-article. */
+function fromGroup(row: SpecGridRow, attribute: CategorySpecRow): string {
   if (groupRow.value === null || row.id === groupRow.value.id) return ''
-  return texts.value[key(groupRow.value.id, attribute.id)] ?? ''
+  return (texts.value[key(groupRow.value.id, attribute.id)] ?? '').trim()
+}
+
+/** What an empty cell takes over: the group value for a sub-article, otherwise the default of the category. */
+function inherited(row: SpecGridRow, attribute: CategorySpecRow): string {
+  return fromGroup(row, attribute) || cellText(attribute, attribute.default_values)
+}
+
+/** Says where the grey value of an empty cell comes from. */
+function cellTitle(row: SpecGridRow, attribute: CategorySpecRow): string | undefined {
+  const error = cellError(row, attribute)
+  if (error !== undefined) return error
+  if ((texts.value[key(row.id, attribute.id)] ?? '').trim() !== '' || inherited(row, attribute) === '') return undefined
+  return fromGroup(row, attribute) === '' ? 'Standaardwaarde van de categorie' : 'Gelijk voor alle varianten'
 }
 
 /** A required cell that is empty and inherits nothing. */
@@ -150,9 +164,9 @@ function onPaste(event: ClipboardEvent, rowIndex: number, columnIndex: number): 
 /** About this many cells per request: more takes too long to wait for. */
 const CELLS_PER_READ = 60
 
-/** Attributes the row has no value for, own or from "Gelijk voor alle varianten". */
+/** Attributes the row has no value for, own or from "Gelijk voor alle varianten". A default of the category is not a value of the article: there the AI may still find one. */
 function emptyAttributes(row: SpecGridRow): CategorySpecRow[] {
-  return attributes.value.filter((attribute) => (texts.value[key(row.id, attribute.id)] ?? '').trim() === '' && inherited(row, attribute).trim() === '')
+  return attributes.value.filter((attribute) => (texts.value[key(row.id, attribute.id)] ?? '').trim() === '' && fromGroup(row, attribute) === '')
 }
 
 /** Which source the running reading uses: its button shows that it is busy. */
@@ -389,7 +403,7 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                     :class="{ 'spec-grid__input--missing': missing(row, attribute), 'spec-grid__input--error': cellError(row, attribute) !== undefined }"
                     :list="choicesId(attribute)"
                     :placeholder="inherited(row, attribute)"
-                    :title="cellError(row, attribute)"
+                    :title="cellTitle(row, attribute)"
                     :aria-label="`${heading(attribute)} ${rowIndex === 0 ? 'alle varianten' : row.code}`"
                     :aria-invalid="cellError(row, attribute) !== undefined"
                     autocomplete="off"
@@ -429,6 +443,8 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
                 class="spec-grid__input"
                 :class="{ 'spec-grid__input--missing': missing(gridRows[0], attribute), 'spec-grid__input--error': cellError(gridRows[0], attribute) !== undefined }"
                 :list="choicesId(attribute)"
+                :placeholder="inherited(gridRows[0], attribute)"
+                :title="cellTitle(gridRows[0], attribute)"
                 :aria-invalid="cellError(gridRows[0], attribute) !== undefined"
                 autocomplete="off"
                 @change="afterChange(gridRows[0], attribute)"
