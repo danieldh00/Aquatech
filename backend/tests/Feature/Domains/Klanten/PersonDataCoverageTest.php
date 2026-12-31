@@ -417,6 +417,9 @@ final class PersonDataCoverageTest extends TestCase
             'address' => self::STREET.' 7', 'reference' => 'WEB-PRIVE-1', 'message' => 'AANV-PRIVE-1: kom langs op '.self::STREET, 'note' => 'Bel '.self::PHONE, 'status' => $open ? 'nieuw' : 'afgehandeld', 'created_at' => $now, 'updated_at' => $now]);
         DB::table('inquiries')->insert($inquiry);
         DB::table('inquiry_photos')->insert($row(['inquiry_id' => $inquiry['id'], 'mime' => 'image/jpeg', 'size_bytes' => 1, 'image' => 'x', 'created_at' => $now, 'updated_at' => $now]));
+        $message = $row(['inquiry_id' => $inquiry['id'], 'direction' => 'in', 'name' => self::NAME, 'email' => self::EMAIL, 'subject' => 'Vraag', 'body' => self::PHONE, 'status' => 'ontvangen', 'sent_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('inquiry_messages')->insert($message);
+        DB::table('inquiry_files')->insert($row(['inquiry_message_id' => $message['id'], 'name' => 'a.pdf', 'size_bytes' => 1, 'content' => 'x', 'created_at' => $now, 'updated_at' => $now]));
         DB::table('service_request_photos')->insert($row(['request_id' => $request['id'], 'mime' => 'image/jpeg', 'width' => 1, 'height' => 1, 'size_bytes' => 1, 'image' => 'x', 'thumb' => 'x']));
 
         $plan = $row(['title' => 'Tuin '.self::NAME, 'customer_id' => null, 'owner_id' => $account->id, 'customer_name' => self::NAME, 'address' => self::STREET.' 7',

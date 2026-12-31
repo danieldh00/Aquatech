@@ -165,7 +165,7 @@ final class MonitoringTest extends TestCase
         $first = $monitor->runRound();
         CarbonImmutable::setTestNow('2026-12-12 10:05:00');
         $second = $monitor->runRound();
-        $this->assertSame(24, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
+        $this->assertSame(25, $first['ran'], 'every check once on the first round (wal-archief included, ADR 0165)');
         $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
     }
 
@@ -227,7 +227,7 @@ final class MonitoringTest extends TestCase
     public function test_run_now_and_the_test_notice(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 24);
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 25);
 
         $this->postJson('/api/admin/monitoring/test')->assertOk()
             ->assertJsonPath('mail.ok', true)
@@ -370,6 +370,21 @@ final class MonitoringTest extends TestCase
         $this->assertStringContainsString('5 jan 2027', $this->incident('microsoft-inloggen')->message ?? '');
         $settings->set('microsoftLoginSecretUntil', '2027-02-01');
         $this->assertNull($this->incident('microsoft-inloggen'));
+    }
+
+    public function test_a_mailbox_of_the_aanvragen_that_stays_unread_is_announced(): void
+    {
+        $settings = new Settings;
+        $settings->set('inquiryMailTenantId', '0193a1c2-7d4e-7f00-8a00-00000000c001');
+        $settings->set('inquiryMailClientId', '0193a1c2-7d4e-7f00-8a00-00000000c002');
+        $settings->set('inquiryMailSecret', 'geheim-geheim');
+        $settings->set('inquiryMailState', ['aquatechshop' => ['read_at' => null, 'error' => 'Microsoft weigerde het.', 'failing_since' => now()->subMinutes(10)->toIso8601String()]]);
+        $this->assertNull($this->incident('aanvraag-postvakken'));
+        $settings->set('inquiryMailState', ['aquatechshop' => ['read_at' => null, 'error' => 'Microsoft weigerde het.', 'failing_since' => now()->subHour()->toIso8601String()]]);
+        $this->assertStringContainsString('aanvraag@aquatechshop.nl', $this->incident('aanvraag-postvakken')->message ?? '');
+        $settings->set('inquiryMailState', []);
+        $settings->set('inquiryMailSecretUntil', '2027-01-05');
+        $this->assertStringContainsString('5 jan 2027', $this->incident('aanvraag-postvakken')->message ?? '');
     }
 
     /**

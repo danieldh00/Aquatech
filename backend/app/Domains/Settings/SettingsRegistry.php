@@ -16,7 +16,7 @@ final class SettingsRegistry
      * read the links with which a new administrator sets a password (ADR 0168), and whoever controls the sign-in with
      * Microsoft decides who gets in (ADR 0186).
      */
-    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa'];
+    public const array ADMIN_ONLY = ['mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil', 'inquiryMailSecret', 'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa'];
 
     /** A day as yyyy-mm-dd. */
     private const string DAY = '/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/';
@@ -198,6 +198,13 @@ final class SettingsRegistry
             // Sites that pass on aanvragen (Melding: TAK-0622): only the hash of the bearer token of each site.
             'inquiriesShopApi' => SettingDefinition::internal(),
             'inquiriesServiceApi' => SettingDefinition::internal(),
+            // The two mailboxes of the aanvragen (ADR 0193): an app registration of its own, set by the automatic setup only.
+            // The state says per site when it was read and what failed.
+            'inquiryMailTenantId' => SettingDefinition::internal(),
+            'inquiryMailClientId' => SettingDefinition::internal(),
+            'inquiryMailSecret' => SettingDefinition::secret(8, 300),
+            'inquiryMailSecretUntil' => SettingDefinition::internal(),
+            'inquiryMailState' => SettingDefinition::internal(),
             'backupDrive' => SettingDefinition::internal(),
             'backupDriveSecrets' => SettingDefinition::internal(),
             'backupDriveState' => SettingDefinition::internal(),

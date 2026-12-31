@@ -74,7 +74,7 @@ final class StartDataTables
         // People, sign-in and keys.
         'users', 'news_reads', 'notes', 'oauth_grants', 'push_subscriptions', 'shop_sessions',
         // Customers and what they asked, bought or got.
-        'customers', 'customer_notes', 'customer_price_agreements', 'debtors', 'inquiries', 'inquiry_numbers', 'inquiry_photos', 'order_drafts',
+        'customers', 'customer_notes', 'customer_price_agreements', 'debtors', 'inquiries', 'inquiry_numbers', 'inquiry_photos', 'inquiry_messages', 'inquiry_files', 'inquiry_lessons', 'order_drafts',
         'season_reminders_sent', 'service_requests', 'service_request_photos', 'shop_project_lists', 'shop_project_list_lines', 'shop_stock_alerts',
         'web_orders', 'web_order_lines', 'web_order_changes', 'web_order_backorder_log', 'web_order_payments', 'web_order_refunds',
         'web_order_shipments', 'web_order_shipment_lines', 'web_order_slips', 'web_returns', 'web_return_lines', 'sales_shipments', 'sales_shipment_mails',
@@ -109,7 +109,7 @@ final class StartDataTables
         'mailGraphTenantId', 'mailGraphClientId', 'mailSender', 'mailGraphSecret', 'mailGraphSecretUntil',
         'microsoftLoginTenantId', 'microsoftLoginClientId', 'microsoftLoginSecret', 'microsoftLoginSecretUntil', 'microsoftLoginTrustMfa',
         'visma', 'vismaApp', 'vismaSecrets', 'healthApi', 'pushVapid', 'pushAttentionSeen',
-        'backupDrive', 'backupDriveSecrets', 'backupDriveState', 'backupDriveCheck', 'backupPullApi', 'inquiriesShopApi', 'inquiriesServiceApi', 'backupRestoreTestRemote', 'backupRemoteCopy', 'backupKeyProof',
+        'backupDrive', 'backupDriveSecrets', 'backupDriveState', 'backupDriveCheck', 'backupPullApi', 'inquiriesShopApi', 'inquiriesServiceApi', 'inquiryMailTenantId', 'inquiryMailClientId', 'inquiryMailSecret', 'inquiryMailSecretUntil', 'inquiryMailState', 'backupRestoreTestRemote', 'backupRemoteCopy', 'backupKeyProof',
         // Names of accounts that stay behind.
         'customerNoteDefaultUser', 'projectResults',
         // Of the stack itself, or of the content of the new shop.

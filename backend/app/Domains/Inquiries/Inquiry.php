@@ -2,13 +2,16 @@
 
 namespace App\Domains\Inquiries;
 
+use App\Domains\Inquiries\Lessons\InquiryLesson;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
@@ -37,6 +40,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read Customer|null $customer
  * @property-read User|null $assignee
  * @property-read InquiryPhoto|null $photo
+ * @property-read Collection<int, InquiryMessage> $messages
+ * @property string|null $lesson_id
+ * @property-read InquiryLesson|null $lesson
  * @property-read bool|null $photo_exists Only after withExists('photo')
  */
 final class Inquiry extends Model
@@ -47,10 +53,10 @@ final class Inquiry extends Model
 
     public const string SERVICE = 'aquatechservice';
 
-    /** @var array<string, array{label: string, prefix: string}> The sites an aanvraag comes from; the prefix starts its number. */
+    /** @var array<string, array{label: string, prefix: string, mailbox: string}> The sites an aanvraag comes from; the prefix starts its number. */
     public const array SITES = [
-        self::SHOP => ['label' => 'Aquatechshop', 'prefix' => 'SH-'],
-        self::SERVICE => ['label' => 'Aquatechservice', 'prefix' => 'AS-'],
+        self::SHOP => ['label' => 'Aquatechshop', 'prefix' => 'SH-', 'mailbox' => 'aanvraag@aquatechshop.nl'],
+        self::SERVICE => ['label' => 'Aquatechservice', 'prefix' => 'AS-', 'mailbox' => 'aanvraag@aquatechservice.nl'],
     ];
 
     /** @var array<string, string> What it is about; a visitor of the shop picks one. */
@@ -62,8 +68,14 @@ final class Inquiry extends Model
         'anders' => 'Iets anders',
     ];
 
+    /** What came in as a mail instead of a form (ADR 0193): the whole conversation then is in `messages`. */
+    public const string MAIL = 'mail';
+
     /** @var array<string, string> Also the kinds of the forms of other sites. */
-    public const array KINDS = self::SUBJECTS + ['aanvraag' => 'Aanvraag of vraag', 'zakelijk' => 'Zakelijk account'];
+    public const array KINDS = self::SUBJECTS + ['aanvraag' => 'Aanvraag of vraag', 'zakelijk' => 'Zakelijk account', self::MAIL => 'E-mail'];
+
+    /** The name of an aanvraag by mail without a sender's name; never the address, which not every role may see. */
+    public const string UNKNOWN_SENDER = 'Onbekende afzender';
 
     public const string NEW = 'nieuw';
 
@@ -103,6 +115,18 @@ final class Inquiry extends Model
     public function photo(): HasOne
     {
         return $this->hasOne(InquiryPhoto::class);
+    }
+
+    /** @return BelongsTo<InquiryLesson, $this> */
+    public function lesson(): BelongsTo
+    {
+        return $this->belongsTo(InquiryLesson::class, 'lesson_id');
+    }
+
+    /** @return HasMany<InquiryMessage, $this> */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(InquiryMessage::class);
     }
 
     /** @return BelongsTo<User, $this> */

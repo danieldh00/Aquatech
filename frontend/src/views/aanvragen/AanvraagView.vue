@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { fetchInquiry, inquiryPhotoUrl, inquiryTone, updateInquiry, type InquiryChange, type InquiryDetail } from '@/api/inquiries'
-import { momentLabel } from '@/api/klanten'
+import { fetchInquiry, inquiryTone, updateInquiry, type Inquiry, type InquiryChange, type InquiryDetail } from '@/api/inquiries'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -19,7 +18,10 @@ import { provideUnsavedGuard, useDirtyBlock } from '@/composables/useUnsavedChan
 import { useRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { can, refreshSession } from '@/session'
 
+import AanvraagEerder from './AanvraagEerder.vue'
+import AanvraagGesprek from './AanvraagGesprek.vue'
 import AanvraagKlant from './AanvraagKlant.vue'
+import AanvraagLes from './AanvraagLes.vue'
 
 /**
  * One aanvraag (Melding: TAK-0620): what the visitor wrote, the customer it belongs to, and what staff do with it. Status,
@@ -34,6 +36,7 @@ const note = ref('')
 /** The note as this screen loaded it: the server refuses to write over a colleague's newer text. */
 let loadedNote = ''
 const changing = useSubmit()
+const conversation = useTemplateRef('conversation')
 const savingNote = useSubmit()
 const noteSaved = ref(false)
 
@@ -85,6 +88,16 @@ async function change(input: InquiryChange): Promise<void> {
   if (done && input.status !== undefined) void refreshSession()
 }
 
+/** A reply went out or its state changed: the status, the handler and the number in the menu follow. */
+function replied(changed: Inquiry): void {
+  const current = detail.value
+  if (current === null) return
+  const moved = current.inquiry.status !== changed.status
+  current.inquiry = changed
+  if (!noteBlock.dirty.value) takeNote(changed.note)
+  if (moved) void refreshSession()
+}
+
 async function saveNote(): Promise<void> {
   const current = detail.value
   if (current === null) return
@@ -130,41 +143,17 @@ async function saveNote(): Promise<void> {
 
     <div class="layout">
       <div class="stack">
-        <UiCard title="Bericht">
-          <div class="message">
-            <p class="message-head">
-              <strong>{{ inquiry.name }}</strong>
-              <span>{{ momentLabel(inquiry.created_at) }}</span>
-            </p>
-            <p class="message-text">
-              {{ inquiry.message }}
-            </p>
-          </div>
-          <p
-            v-if="inquiry.reference"
-            class="muted"
-          >
-            Bestelnummer volgens de klant: {{ inquiry.reference }}
-          </p>
-          <p v-if="inquiry.photo === 'image/heic'">
-            <a
-              :href="inquiryPhotoUrl(inquiry.id)"
-              download
-            >Foto downloaden</a> (van een iPhone, een browser kan die niet tonen)
-          </p>
-          <a
-            v-else-if="inquiry.photo"
-            class="photo"
-            :href="inquiryPhotoUrl(inquiry.id)"
-            target="_blank"
-            rel="noopener"
-          >
-            <img
-              :src="inquiryPhotoUrl(inquiry.id)"
-              :alt="`Foto bij ${inquiry.number}, openen in een nieuw tabblad`"
-            >
-          </a>
-        </UiCard>
+        <AanvraagGesprek
+          ref="conversation"
+          :inquiry="inquiry"
+          :blocked="detail?.reply_blocked ?? null"
+          @changed="replied"
+        />
+        <AanvraagLes
+          v-if="can('klanten.bewerken') && (inquiry.status === 'afgehandeld' || inquiry.lesson)"
+          :inquiry="inquiry"
+          @changed="replied"
+        />
 
         <UiEditArea right="klanten.bewerken">
           <UiCard
@@ -248,6 +237,13 @@ async function saveNote(): Promise<void> {
             </UiField>
           </UiCard>
         </UiEditArea>
+        <AanvraagEerder
+          :key="inquiry.customer_id ?? ''"
+          :inquiry="inquiry"
+          :can-reply="detail?.reply_blocked === null"
+          @changed="replied"
+          @use="conversation?.insert($event)"
+        />
         <UiCard title="Contact">
           <p><strong>{{ inquiry.name }}</strong></p>
           <p v-if="inquiry.email">
@@ -310,38 +306,6 @@ async function saveNote(): Promise<void> {
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: 16px;
   align-items: start;
-}
-
-.message {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-soft);
-}
-
-.message-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  justify-content: space-between;
-  margin: 0 0 6px;
-}
-
-.message-text {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
-.photo {
-  display: inline-block;
-  margin-top: 12px;
-}
-
-.photo img {
-  display: block;
-  max-width: 100%;
-  max-height: 360px;
-  border-radius: var(--radius-md);
 }
 
 .muted {

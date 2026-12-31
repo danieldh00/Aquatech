@@ -7,6 +7,8 @@ use App\Domains\Backups\DriveCheck;
 use App\Domains\Backups\Jobs\CheckDriveJob;
 use App\Domains\Backups\Jobs\SyncDriveJob;
 use App\Domains\Inquiries\Inquiries;
+use App\Domains\Inquiries\Mail\InquiryMailbox;
+use App\Domains\Inquiries\Mail\Jobs\ReadInquiryMailJob;
 use App\Domains\Invoices\GuestRetention;
 use App\Domains\Invoices\Payments\Jobs\ReconcileInvoicePaymentsJob;
 use App\Domains\Invoices\Reminders\PaymentReminders;
@@ -137,6 +139,10 @@ Schedule::call(fn () => app(GuestDrawingData::class)->applyRetention(app(Setting
 // Aanvragen that were closed twelve months ago (ADR 0191).
 Schedule::call(fn () => app(Inquiries::class)->prune())
     ->dailyAt('03:50')->timezone('Europe/Amsterdam')->name('bewaartermijn-aanvragen')->withoutOverlapping(30);
+
+// The mailboxes of the aanvragen (ADR 0193). Does nothing until they are linked, and never on a test server.
+Schedule::job(new ReadInquiryMailJob)
+    ->everyTwoMinutes()->name('aanvragen-postvakken')->when(fn (): bool => InquiryMailbox::configured());
 
 // Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
 Schedule::call(fn () => app(PaymentReminders::class)->run())

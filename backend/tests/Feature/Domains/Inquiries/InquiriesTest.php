@@ -201,7 +201,7 @@ final class InquiriesTest extends TestCase
 
         $inquiry->forceFill(['status' => 'afgehandeld'])->save();
         $this->assertSame([], $source->blockers('jan@example.nl'));
-        $this->assertSame(['inquiries' => 1], $source->anonymize('jan@example.nl'));
+        $this->assertSame(['inquiry_messages' => 0, 'inquiries' => 1], $source->anonymize('jan@example.nl'));
         $this->assertSame([$other->id], Inquiry::query()->pluck('id')->all());
     }
 
@@ -210,7 +210,7 @@ final class InquiriesTest extends TestCase
         $customer = new Customer;
         $customer->forceFill(['name' => 'Tuin BV', 'email' => 'kantoor@example.nl'])->save();
         $this->receive()->forceFill(['customer_id' => $customer->id, 'status' => 'afgehandeld'])->save();
-        $this->assertSame(['inquiries' => 1], app(GuestInquiryData::class)->anonymize('jan@example.nl'));
+        $this->assertSame(['inquiry_messages' => 0, 'inquiries' => 1], app(GuestInquiryData::class)->anonymize('jan@example.nl'));
     }
 
     public function test_only_what_was_closed_a_year_ago_is_removed(): void

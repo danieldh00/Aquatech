@@ -34,6 +34,35 @@ const summaryFields = {
 const summarySchema = z.object(summaryFields)
 export type InquirySummary = z.infer<typeof summarySchema>
 
+/** One mail in the conversation: from the customer (`in`) or a reply from us (`uit`). */
+const messageSchema = z.object({
+  id: z.guid(),
+  direction: z.enum(['in', 'uit']),
+  name: z.string(),
+  email: sensitiveText(),
+  subject: z.string(),
+  body: z.string(),
+  status: z.enum(['ontvangen', 'wacht', 'verzonden', 'mislukt']),
+  error: z.nullable(z.string()),
+  /** An out-of-office answer, or a mail that could not be delivered. */
+  automatic: z.boolean(),
+  can_retry: z.boolean(),
+  sent_at: z.string(),
+  files: z.array(z.object({ id: z.guid(), name: z.string(), size_bytes: z.int() })),
+})
+export type InquiryMessage = z.infer<typeof messageSchema>
+
+/** What was learned from aanvragen (Melding: TAK-0627): one sentence without customer data. */
+const lessonSchema = z.object({
+  id: z.guid(),
+  site: z.enum(['aquatechshop', 'aquatechservice']),
+  question: z.string(),
+  lesson: z.string(),
+  /** How many aanvragen it was for. */
+  uses: z.int(),
+})
+export type InquiryLesson = z.infer<typeof lessonSchema>
+
 const inquirySchema = z.object({
   ...summaryFields,
   email: sensitiveText(),
@@ -45,6 +74,8 @@ const inquirySchema = z.object({
   message: z.string(),
   note: z.string(),
   closed_at: z.nullable(z.string()),
+  lesson: z.nullable(lessonSchema),
+  messages: z.array(messageSchema),
 })
 export type Inquiry = z.infer<typeof inquirySchema>
 
@@ -56,6 +87,8 @@ const detailSchema = z.object({
   /** Colleagues who may handle an aanvraag. */
   people: z.array(z.object({ id: z.guid(), name: z.string() })),
   statuses: record(z.string()),
+  /** Why nobody can reply from here; null when it is possible. */
+  reply_blocked: z.nullable(z.string()),
 })
 export type InquiryDetail = z.infer<typeof detailSchema>
 
@@ -95,9 +128,65 @@ export async function updateInquiry(id: string, change: InquiryChange, client: A
   return (await client.request(`/api/inquiries/${encodeURIComponent(id)}`, { method: 'PUT', body: change, schema: savedSchema })).inquiry
 }
 
+/** Mails a reply to the customer; afterwards the aanvraag waits for the customer or is closed. */
+export async function replyInquiry(id: string, message: string, status: 'wacht_op_klant' | 'afgehandeld', client: ApiClient = api): Promise<Inquiry> {
+  return (await client.request(`/api/inquiries/${encodeURIComponent(id)}/replies`, { method: 'POST', body: { message, status }, schema: savedSchema })).inquiry
+}
+
+export async function retryReply(id: string, messageId: string, client: ApiClient = api): Promise<Inquiry> {
+  return (await client.request(`/api/inquiries/${encodeURIComponent(id)}/replies/${encodeURIComponent(messageId)}/retry`, { method: 'POST', schema: savedSchema })).inquiry
+}
+
+export function inquiryFileUrl(id: string, fileId: string): string {
+  return `/api/inquiries/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`
+}
+
 /** The photo of an aanvraag; `photo` in the aanvraag says whether there is one. */
 export function inquiryPhotoUrl(id: string): string {
   return `/api/inquiries/${encodeURIComponent(id)}/photo`
+}
+
+const earlierSchema = z.object({
+  lessons: z.array(lessonSchema),
+  inquiries: z.array(z.object({
+    id: z.guid(),
+    number: z.string(),
+    site: z.enum(['aquatechshop', 'aquatechservice']),
+    /** Why it is shown: same customer, same article or alike. */
+    reason: z.string(),
+    status_label: z.string(),
+    excerpt: z.string(),
+    created_at: z.nullable(z.string()),
+    lesson: z.nullable(z.string()),
+  })),
+})
+export type EarlierInquiries = z.infer<typeof earlierSchema>
+
+/** Aanvragen that look like this one, and the lessons that fit. */
+export function fetchEarlier(id: string, client: ApiClient = api): Promise<EarlierInquiries> {
+  return client.request(`/api/inquiries/${encodeURIComponent(id)}/earlier`, { schema: earlierSchema })
+}
+
+export async function learnFromInquiry(id: string, input: { question: string; lesson: string }, client: ApiClient = api): Promise<Inquiry> {
+  return (await client.request(`/api/inquiries/${encodeURIComponent(id)}/lesson`, { method: 'PUT', body: input, schema: savedSchema })).inquiry
+}
+
+/** Says that a lesson that is there already was for this aanvraag; null takes it away. */
+export async function linkLesson(id: string, lessonId: string | null, client: ApiClient = api): Promise<Inquiry> {
+  const url = `/api/inquiries/${encodeURIComponent(id)}/lesson${lessonId === null ? '' : `/${encodeURIComponent(lessonId)}`}`
+  return (await client.request(url, { method: lessonId === null ? 'DELETE' : 'PUT', schema: savedSchema })).inquiry
+}
+
+export async function fetchLessons(client: ApiClient = api): Promise<InquiryLesson[]> {
+  return (await client.request('/api/inquiry-lessons', { schema: z.object({ items: z.array(lessonSchema) }) })).items
+}
+
+export async function updateLesson(id: string, input: { question: string; lesson: string }, client: ApiClient = api): Promise<InquiryLesson> {
+  return (await client.request(`/api/inquiry-lessons/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: z.object({ lesson: lessonSchema }) })).lesson
+}
+
+export async function deleteLesson(id: string, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/inquiry-lessons/${encodeURIComponent(id)}`, { method: 'DELETE', schema: z.object({ ok: z.boolean() }) })
 }
 
 /** The token with which a site passes on its aanvragen (Melding: TAK-0622): shown once, when it is made. */
@@ -110,6 +199,21 @@ export function fetchSiteToken(site: InquirySite, client: ApiClient = api): Prom
 
 export function createSiteToken(site: InquirySite, client: ApiClient = api): Promise<z.infer<typeof newSiteTokenSchema>> {
   return client.request(`/api/admin/inquiry-tokens/${site}`, { method: 'POST', schema: newSiteTokenSchema })
+}
+
+/** The two mailboxes of the aanvragen (Melding: TAK-0626): linked or not, and how reading them goes. */
+const inquiryMailSchema = z.object({
+  /** False on a test server: only the real Hub may use the mailboxes. */
+  allowed: z.boolean(),
+  configured: z.boolean(),
+  /** The day the client secret ends (yyyy-mm-dd). */
+  secret_until: z.nullable(z.string()),
+  boxes: z.array(z.object({ site: z.string(), label: z.string(), mailbox: z.string(), read_at: z.nullable(z.string()), error: z.nullable(z.string()) })),
+})
+export type InquiryMail = z.infer<typeof inquiryMailSchema>
+
+export function fetchInquiryMail(client: ApiClient = api): Promise<InquiryMail> {
+  return client.request('/api/admin/inquiry-mail', { schema: inquiryMailSchema })
 }
 
 /** Colour of a status; the text says it too. */

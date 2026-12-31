@@ -171,7 +171,7 @@ final class SiteInquiriesTest extends TestCase
     {
         $this->withToken($this->serviceToken())->postJson(self::SERVICE, $this->input())->assertCreated();
         $this->expectException(UniqueConstraintViolationException::class);
-        Inquiry::query()->sole()->replicate()->forceFill(['sequence' => 2000])->save();
+        Inquiry::query()->sole()->replicate(['words'])->forceFill(['sequence' => 2000])->save();
     }
 
     public function test_a_heic_photo_of_a_phone_is_a_download(): void

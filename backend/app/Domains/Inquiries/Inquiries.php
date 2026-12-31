@@ -2,6 +2,7 @@
 
 namespace App\Domains\Inquiries;
 
+use App\Domains\Inquiries\Mail\InquiryConversation;
 use App\Domains\Klanten\CustomerFinder;
 use App\Domains\Team\SensitiveData;
 use App\Models\User;
@@ -258,7 +259,7 @@ final class Inquiries
      */
     public static function describe(Inquiry $inquiry): array
     {
-        $inquiry->load(['customer:id,name,company_name', 'assignee:id,name', 'photo:id,tenant_id,inquiry_id,mime']);
+        $inquiry->load(['lesson', 'customer:id,name,company_name', 'assignee:id,name', 'photo:id,tenant_id,inquiry_id,mime']);
 
         return [
             ...self::summary($inquiry),
@@ -271,6 +272,31 @@ final class Inquiries
             'message' => $inquiry->message,
             'note' => $inquiry->note,
             'closed_at' => $inquiry->closed_at?->toIso8601String(),
+            'lesson' => $inquiry->lesson?->describe(),
+            'messages' => self::conversation($inquiry),
         ];
+    }
+
+    /**
+     * The mails of an aanvraag, oldest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function conversation(Inquiry $inquiry): array
+    {
+        $messages = [];
+        foreach ($inquiry->messages()->with('files:id,tenant_id,inquiry_message_id,name,size_bytes')->orderBy('sent_at')->orderBy('id')->get() as $message) {
+            $files = [];
+            foreach ($message->files as $file) {
+                $files[] = ['id' => $file->id, 'name' => $file->name, 'size_bytes' => $file->size_bytes];
+            }
+            $messages[] = [
+                'id' => $message->id, 'direction' => $message->direction, 'name' => $message->name, 'email' => $message->email, 'subject' => $message->subject, 'body' => $message->body,
+                'status' => $message->status, 'error' => $message->error, 'automatic' => $message->automatic, 'can_retry' => InquiryConversation::canRetry($message),
+                'sent_at' => $message->sent_at->toIso8601String(), 'files' => $files,
+            ];
+        }
+
+        return $messages;
     }
 }

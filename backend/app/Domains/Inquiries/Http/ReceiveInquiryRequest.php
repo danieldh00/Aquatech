@@ -24,7 +24,7 @@ final class ReceiveInquiryRequest extends FormRequest
     {
         return [
             'key' => ['required', 'string', 'regex:/^[A-Za-z0-9._:-]{1,64}$/'],
-            'kind' => ['required', 'string', Rule::in(array_keys(Inquiry::KINDS))],
+            'kind' => ['required', 'string', Rule::in(array_diff(array_keys(Inquiry::KINDS), [Inquiry::MAIL]))],
             'name' => ['required', 'string', 'max:1000'],
             'email' => ['required', 'string', 'email:rfc,filter', 'max:254'],
             'phone' => ['nullable', 'string', 'max:255'],
