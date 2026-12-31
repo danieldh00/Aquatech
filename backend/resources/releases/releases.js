@@ -13,6 +13,32 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.130.1',
+      date: '2026-12-31',
+      title: 'Voorbereid: een echte Hub naast de testomgeving',
+      items: [
+        { text: 'Er kan nu een echte Hub naast de testomgeving op dezelfde server draaien. Die begint met de artikelen, leveranciers, prijzen en instellingen van de testomgeving, zonder testklanten en testbestellingen.', for: ['beheer'] },
+        { text: 'Staat de module Webshop uit, dan opent het hoofdadres meteen de Hub en zijn de winkelpagina\'s niet te vinden.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.130.0',
+      date: '2026-12-31',
+      title: 'Aanvragen van de oude webshop in de Hub',
+      items: [
+        { text: 'De Hub kan ook ontvangen wat bezoekers van de oude webshop vragen met het contactformulier en het formulier voor een zakelijk account. Die staan bij Aanvragen > Aquatechshop, met de soort "Zakelijk account" voor het tweede formulier.', for: ['klanten.inzien'] },
+      ],
+    },
+    {
+      version: '1.129.0',
+      date: '2026-12-31',
+      title: 'Aanvragen van aquatechservice.nl in de Hub',
+      items: [
+        { text: 'De Hub kan aanvragen van een andere website ontvangen, met adres en foto. Die staan dan bij Aanvragen > Aquatechservice, met de datum waarop de klant ze verstuurde.', for: ['klanten.inzien'] },
+        { text: 'Nieuw scherm Beheer > Koppelingen > Websites: maak hier per website het token waarmee die aanvragen doorstuurt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.128.1',
       date: '2026-12-31',
       title: 'Meerdere kenmerken tegelijk bij een categorie',

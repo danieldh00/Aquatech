@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.130.1
+
+- `aquatech-servertaken productie` makes the stack `hub-prod` next to `hub-test` on the VPS, and servertaak 0030 fills it once (`startgegevens:exporteren` | `startgegevens:inlezen`) and makes the first account (ADR 0192).
+- With two stacks the fixed command of the VPS handles both; backup and disk units of a production stack with its own database get the prefix `hub-prod`.
+- Shop pages follow the module Webshop (`CloseShopPages`): off means `/` redirects to `/app/` and a shop page is a 404.
+
+Melding: TAK-0625
+
+## 1.130.0
+
+The old WordPress shop passes on its two forms to the Hub with a must-use plugin (Melding: TAK-0623): kept first, sent in the background and tried again until the Hub has it. New kind `zakelijk` for aanvragen.
+
+## 1.129.0
+
+Aanvragen of other sites (Melding: TAK-0622): `POST /api/site-inquiries/{site}` with a bearer token per site, once per key, with address and photo (migration 0686, table `inquiry_photos`, encrypted). `GET|POST /api/admin/inquiry-tokens/{site}` and `GET /api/inquiries/{id}/photo`.
+
 ## 1.128.1
 
 Several specification attributes per category in one go (Melding: TAK-0630): the dropdown "Kenmerk toevoegen" on Beheer > Artikelen: specificaties is now a dialog with checkboxes, search and "Alles selecteren".
