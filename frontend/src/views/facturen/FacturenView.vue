@@ -22,7 +22,7 @@ import {
   type InvoiceStats,
   type StatusFilter,
 } from '@/api/invoices'
-import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
+import { KIND_FILTERS, QUOTE_KIND_LABELS } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -45,6 +45,7 @@ import SalesTabs from '../sales/SalesTabs.vue'
 import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from './invoice-tabs'
 import { can } from '@/session'
 import { choiceField, dayField, sortField, textField, useListAddress } from '@/composables/useListAddress'
+import { usePartKind } from '@/composables/usePartKind'
 
 import '../sales/sales.css'
 import './invoices.css'
@@ -65,7 +66,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<StatusFilter>('')
-const salesKind = ref<QuoteKind | ''>('')
+const salesKind = usePartKind()
 const from = ref('')
 const to = ref('')
 const page = ref(1)

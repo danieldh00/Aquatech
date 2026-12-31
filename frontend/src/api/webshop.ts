@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 
+import { partKind } from '@/part'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
@@ -344,7 +345,7 @@ export async function setAllowPartial(id: string, allow: boolean, client: ApiCli
 }
 
 /** First data of the Bestellingen screen: the first page without filters. */
-export const ordersPreload = preloaded(() => fetchOrders())
+export const ordersPreload = preloaded(() => fetchOrders({ salesKind: partKind() }))
 
 export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', werkorder: 'Via werkorder', verzonden: 'Verzonden', geannuleerd: 'Geannuleerd' }
 

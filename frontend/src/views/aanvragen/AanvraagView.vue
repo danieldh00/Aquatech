@@ -67,6 +67,12 @@ function takeNote(text: string): void {
   noteBlock.markClean()
 }
 
+/** Puts the stored note on the screen, unless somebody typed on while it was being saved: then only the base moves on. */
+function noteStored(sent: string, stored: string): void {
+  if (note.value === sent) takeNote(stored)
+  else loadedNote = stored
+}
+
 /** Saves one choice at once. A note that somebody is typing here stays as it is. */
 async function change(input: InquiryChange): Promise<void> {
   const current = detail.value
@@ -83,9 +89,10 @@ async function saveNote(): Promise<void> {
   const current = detail.value
   if (current === null) return
   noteSaved.value = false
+  const sent = note.value
   noteSaved.value = await savingNote.run(async () => {
-    current.inquiry = await updateInquiry(id, { note: note.value, note_loaded: loadedNote })
-    takeNote(current.inquiry.note)
+    current.inquiry = await updateInquiry(id, { note: sent, note_loaded: loadedNote })
+    noteStored(sent, current.inquiry.note)
   })
 }
 </script>

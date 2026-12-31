@@ -23,7 +23,7 @@ import {
   type QuoteStatusFilter,
   type QuoteSummary,
 } from '@/api/quotes'
-import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
+import { KIND_FILTERS, QUOTE_KIND_LABELS } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -46,6 +46,7 @@ import '../sales/sales.css'
 import './quotes.css'
 import { useLeaveSignal } from '@/composables/useLeaveSignal'
 import { choiceField, flagField, sortField, textField, useListAddress } from '@/composables/useListAddress'
+import { usePartKind } from '@/composables/usePartKind'
 
 /**
  * Offertes (ADR 0070): the quotes, newest first, with the figures above them, search, status filter, archive, bulk
@@ -74,7 +75,7 @@ const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<QuoteStatusFilter>('')
 const source = ref<'webshop' | ''>('')
-const kind = ref<QuoteKind | ''>('')
+const kind = usePartKind()
 const archive = ref<ArchiveMode>('verberg')
 const allUsers = ref(false)
 const page = ref(1)

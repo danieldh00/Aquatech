@@ -19,7 +19,7 @@ import {
   type OrderStatus,
   type OrderSummary,
 } from '@/api/webshop'
-import { KIND_FILTERS, QUOTE_KIND_LABELS, type QuoteKind } from '@/api/quote-installation'
+import { KIND_FILTERS, QUOTE_KIND_LABELS } from '@/api/quote-installation'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -37,6 +37,7 @@ import { WEBSHOP_SUBTITLE, webshopTabs, WEBSHOP_TITLE } from './webshop-tabs'
 import { can } from '@/session'
 import type { SortState } from '@/components/ui/sort'
 import { choiceField, dayField, rowSortField, textField, useListAddress } from '@/composables/useListAddress'
+import { usePartKind } from '@/composables/usePartKind'
 
 import '../sales/sales.css'
 import './web-orders.css'
@@ -53,7 +54,7 @@ const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<OrderStatus | ''>('')
 const source = ref<OrderSource | ''>('')
-const salesKind = ref<QuoteKind | ''>('')
+const salesKind = usePartKind()
 const payment = ref<'wacht' | ''>('')
 const from = ref('')
 const to = ref('')

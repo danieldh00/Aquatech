@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 
+import { partKind } from '@/part'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
@@ -423,8 +424,8 @@ export function saveReminderSettings(
   return client.request(`${base}/reminders/settings`, { method: 'PUT', body: input, schema: reminderSettingsSchema })
 }
 
-/** First data of the Facturen screen: the first page without filters. */
-export const invoicesPreload = preloaded(() => fetchInvoices())
+/** First data of the Facturen screen: the first page in the part somebody works in. */
+export const invoicesPreload = preloaded(() => fetchInvoices({ salesKind: partKind() }))
 
 export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: '', label: 'Alle facturen' },

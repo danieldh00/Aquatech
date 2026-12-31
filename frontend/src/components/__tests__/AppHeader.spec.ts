@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { fakeApi, owner as everything, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { openTasks } from '@/api/tasks'
 import { pausePush } from '@/pwa/push'
+import { choosePart } from '@/part'
 import { forgetUser, refreshSession, resetSessionForTests } from '@/session'
 
 import { useBeheerTrail } from '@/composables/useSubmit'
@@ -242,8 +243,8 @@ describe('AppHeader rights', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Aanvragen', 'Verkoop', 'Installatie'])
-    expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Beheer'])
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Aanvragen', 'Installatie', 'Verkoop'])
+    expect(wrapper.findAll('.at-nav-single a').map((link) => link.text())).toEqual(['Bestellingen', 'Beheer'])
     expect(wrapper.text()).not.toContain('Gebruikers')
     expect(wrapper.text()).not.toContain('Rollen')
 
@@ -251,6 +252,48 @@ describe('AppHeader rights', () => {
     await flushPromises()
     expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Installatie'])
     expect(wrapper.findAll('.at-nav-single a')).toHaveLength(0)
+  })
+})
+
+describe('AppHeader parts of the company', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+    localStorage.clear()
+  })
+
+  const heads = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('.at-nav-sec-head').map((title) => title.text())
+
+  it('hides the other part after a choice, remembers it per user, and keeps the trail of a screen of the other part', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/bestellingen')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    expect(wrapper.findAll('.at-nav-zone-title').map((title) => title.text())).toEqual(['Aquatechshop', 'Aquatechservice', 'Voor allebei'])
+
+    await wrapper.get('.topbar .part-switch [data-part="aquatechservice"]').trigger('click')
+    expect(wrapper.get('.topbar').attributes('data-part')).toBe('aquatechservice')
+    expect(wrapper.findAll('.at-nav-zone-title').map((title) => title.text())).toEqual(['Aquatechservice', 'Voor allebei'])
+    expect(heads(wrapper)).toEqual(['Aanvragen', 'Installatie', 'Verkoop'])
+    expect(wrapper.text()).toContain('Webshopbestellingen')
+    expect(localStorage.getItem(`aquatech_part_${owner.id}`)).toBe('aquatechservice')
+
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, id: '0193a1c2-7d4e-7f00-8a00-00000000ffff' }] }))
+    await flushPromises()
+    expect(wrapper.get('.topbar').attributes('data-part')).toBe('both')
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    choosePart('')
+  })
+
+  it('has no switch, and no choice left, for somebody who sees one part', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    choosePart('aquatechshop')
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['werkorders.inzien'] }] }))
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('.part-switch').exists()).toBe(false)
+    expect(heads(wrapper)).toEqual(['Installatie'])
   })
 })
 
@@ -286,7 +329,7 @@ describe('AppHeader sub-headings and badges', () => {
     await router.push('/beheer/kleuren')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
-    expect(wrapper.find('.at-nav-single a').attributes('aria-current')).toBe('page')
+    expect(wrapper.findAll('.at-nav-single a').find((link) => link.text() === 'Beheer')?.attributes('aria-current')).toBe('page')
     const open = () => wrapper.findAll('.at-nav-sec').filter((group) => group.classes().includes('open')).map((group) => group.get('.at-nav-sec-head').text())
     expect(open()).toEqual([])
 

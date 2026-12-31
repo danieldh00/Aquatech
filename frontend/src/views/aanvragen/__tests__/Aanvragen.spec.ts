@@ -144,6 +144,17 @@ describe('aanvragen', () => {
     expect(calls.sent(`PUT /api/inquiries/${id}`)).toEqual({ note: 'Teruggebeld', note_loaded: 'Bel na 17 uur' })
   })
 
+  it('keeps what is typed while the note is being saved', async () => {
+    stubFetch({ [`GET /api/inquiries/${id}`]: [200, detail], [`PUT /api/inquiries/${id}`]: [200, { inquiry: { ...inquiry, note: 'Teruggebeld' } }] })
+    const wrapper = await open()
+    await field(wrapper, 'Notitie').setValue('Teruggebeld')
+    const saving = wrapper.get('form').trigger('submit')
+    await field(wrapper, 'Notitie').setValue('Teruggebeld, belt morgen')
+    await saving
+    await flushPromises()
+    expect((field(wrapper, 'Notitie').element as HTMLTextAreaElement).value).toBe('Teruggebeld, belt morgen')
+  })
+
   it('links a customer that was searched', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const found = customer(3, 'Petra Visser')

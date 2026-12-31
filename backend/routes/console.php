@@ -122,7 +122,7 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
     ->hourly()->name('orderpick-labels-opruimen')->withoutOverlapping(30);
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
-// In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0191).
+// In the background: a long Visma round must not hold up the other rounds of the scheduler (Melding: TAK-0190).
 // The lock ends after 30 minutes, so a round that was killed halfway does not stop the sending for a day.
 Schedule::command('visma:sync')->everyTenMinutes()->runInBackground()->withoutOverlapping(30);
 
@@ -163,7 +163,7 @@ Schedule::call(fn () => app(SeasonReminders::class)->run())
     ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);
 // Back-ups (ADR 0115): copy new server dumps to Google Drive (only when connected and switched on) and, on the chosen
 // day and time, check the newest copy on Drive against the dump on the server.
-// Both run as a job on the queue for long work (Melding: TAK-0191), so a long upload or download never holds up the
+// Both run as a job on the queue for long work (Melding: TAK-0190), so a long upload or download never holds up the
 // other rounds of the scheduler (Bewaking, heartbeat); the jobs are unique, so a slow round is never queued twice.
 Schedule::job(new SyncDriveJob('automatisch'))
     ->hourly()->name('backups-drive-kopie')->withoutOverlapping(10);

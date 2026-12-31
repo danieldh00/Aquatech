@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 
+import { partKind } from '@/part'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
@@ -550,7 +551,7 @@ export async function deleteQuoteTemplate(id: string, client: ApiClient = api): 
   return (await client.request(`${base}/templates/${encodeURIComponent(id)}`, { method: 'DELETE', schema: templatesSchema })).templates
 }
 
-export const quotesPreload = preloaded(() => fetchQuotes({ all: false }))
+export const quotesPreload = preloaded(() => fetchQuotes({ all: false, kind: partKind() }))
 
 /** The source filter of the overview. */
 export const SOURCE_FILTERS: { value: 'webshop' | ''; label: string }[] = [
