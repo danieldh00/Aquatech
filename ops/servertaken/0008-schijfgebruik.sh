@@ -15,6 +15,7 @@ set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
+UNIT_PREFIX="$(unit_prefix)"
 MODE="${2:-}"
 [[ -z "$MODE" || "$MODE" == --opruimen || "$MODE" == --installeren ]] || die "onbekende optie: $MODE (alleen --opruimen of --installeren)"
 [ "$(id -u)" = 0 ] || die "draai als root"
@@ -102,26 +103,26 @@ EOL
 if [ "$MODE" = --installeren ]; then
   units="${SYSTEMD_DIR:-/etc/systemd/system}"
   task="$REPO_DIR/ops/servertaken/0008-schijfgebruik.sh"
-  cat >"$units/hub-schijfgebruik.service" <<UNIT
+  cat >"$units/$UNIT_PREFIX-schijfgebruik.service" <<UNIT
 [Unit]
 Description=AquaTech schijfgebruik (servertaak 0008)
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/env bash $task $STACK
 UNIT
-  cat >"$units/hub-schijfgebruik.timer" <<UNIT
+  cat >"$units/$UNIT_PREFIX-schijfgebruik.timer" <<UNIT
 [Unit]
 Description=Dagelijks schijfgebruik rapporteren
 [Timer]
 OnCalendar=*-*-* 06:15:00
 Persistent=true
-Unit=hub-schijfgebruik.service
+Unit=$UNIT_PREFIX-schijfgebruik.service
 [Install]
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now hub-schijfgebruik.timer
-  log "unit hub-schijfgebruik.timer staat aan (dagelijks 06:15)"
+  systemctl enable --now "$UNIT_PREFIX-schijfgebruik.timer"
+  log "unit $UNIT_PREFIX-schijfgebruik.timer staat aan (dagelijks 06:15)"
 fi
 
 report

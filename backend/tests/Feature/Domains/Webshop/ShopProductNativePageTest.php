@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -23,7 +24,7 @@ use Tests\TestCase;
  */
 final class ShopProductNativePageTest extends TestCase
 {
-    use AnswersWithoutOldShop, RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopOn;
 
     /** The code and packaging of the product the tests visit (set by cacheFeed). */
     private string $code = '';

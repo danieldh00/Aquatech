@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -15,7 +16,7 @@ use Tests\TestCase;
  */
 final class ShopAccountPageTest extends TestCase
 {
-    use AnswersWithoutOldShop, RefreshDatabase;
+    use AnswersWithoutOldShop, RefreshDatabase, WebshopOn;
 
     /**
      * A request that keeps the trailing slash: the test client trims it from the URI, nginx never does.

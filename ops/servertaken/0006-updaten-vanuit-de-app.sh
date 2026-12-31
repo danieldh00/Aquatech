@@ -168,6 +168,8 @@ case "$MODE" in
     ensure_dirs
     units="${SYSTEMD_DIR:-/etc/systemd/system}"
     task="$TASK_DIR/0006-updaten-vanuit-de-app.sh"
+    # Two stacks on one server do not update at the same moment (TAK-0625).
+    minute=7; [ "$(unit_prefix)" = hub ] || minute=12
     cat >"$units/$STACK-aanvraag.service" <<UNIT
 [Unit]
 Description=AquaTech $STACK: aanvraag uit de app afhandelen (servertaak 0006)
@@ -197,7 +199,7 @@ UNIT
 [Unit]
 Description=AquaTech $STACK elk kwartier bijwerken
 [Timer]
-OnCalendar=*:7/15
+OnCalendar=*:$minute/15
 Persistent=true
 [Install]
 WantedBy=timers.target

@@ -22,6 +22,7 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
+UNIT_PREFIX="$(unit_prefix)"
 require_backup_stack
 MODE="${2:-}"
 [[ -z "$MODE" || "$MODE" == --installeren ]] || die "onbekende optie: $MODE (alleen --installeren)"
@@ -39,7 +40,7 @@ NAME_RE='^(aquatech|hub)-[0-9]{8}-[0-9]{6}\.dump\.enc(\.hmac)?$'
 if [ "$MODE" = --installeren ]; then
   units="${SYSTEMD_DIR:-/etc/systemd/system}"
   task="$REPO_DIR/ops/servertaken/0005-back-ups-zichtbaar.sh"
-  cat >"$units/hub-back-ups-zichtbaar.service" <<UNIT
+  cat >"$units/$UNIT_PREFIX-back-ups-zichtbaar.service" <<UNIT
 [Unit]
 Description=AquaTech back-ups zichtbaar maken in de nieuwe app (servertaak 0005)
 [Service]
@@ -47,28 +48,28 @@ Type=oneshot
 ExecStart=/usr/bin/env bash $task $STACK
 TimeoutStartSec=1800
 UNIT
-  cat >"$units/hub-back-ups-zichtbaar.path" <<UNIT
+  cat >"$units/$UNIT_PREFIX-back-ups-zichtbaar.path" <<UNIT
 [Unit]
 Description=Na elke geslaagde back-up de spiegel voor de nieuwe app bijwerken
 [Path]
 PathChanged=$SOURCE/laatste-geslaagd
-Unit=hub-back-ups-zichtbaar.service
+Unit=$UNIT_PREFIX-back-ups-zichtbaar.service
 [Install]
 WantedBy=multi-user.target
 UNIT
-  cat >"$units/hub-back-ups-zichtbaar.timer" <<UNIT
+  cat >"$units/$UNIT_PREFIX-back-ups-zichtbaar.timer" <<UNIT
 [Unit]
 Description=Spiegel van de back-ups elk uur bijwerken (vangnet)
 [Timer]
 OnCalendar=hourly
 Persistent=true
-Unit=hub-back-ups-zichtbaar.service
+Unit=$UNIT_PREFIX-back-ups-zichtbaar.service
 [Install]
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now hub-back-ups-zichtbaar.path hub-back-ups-zichtbaar.timer
-  log "units hub-back-ups-zichtbaar.path en hub-back-ups-zichtbaar.timer staan aan"
+  systemctl enable --now "$UNIT_PREFIX-back-ups-zichtbaar.path" "$UNIT_PREFIX-back-ups-zichtbaar.timer"
+  log "units $UNIT_PREFIX-back-ups-zichtbaar.path en $UNIT_PREFIX-back-ups-zichtbaar.timer staan aan"
 fi
 
 [ -d "$SOURCE" ] && [ ! -L "$SOURCE" ] || die "geen back-upmap $SOURCE (draai eerst pg-backup.sh, servertaak 0004)"
