@@ -35,7 +35,7 @@ final class ArticleSpecReadingTest extends TestCase
 {
     use ArticleTestHelpers, RefreshDatabase;
 
-    /** @var list<array<string, string>> */
+    /** @var list<array<string, mixed>> */
     public array $answer = [];
 
     public ?OrderDocumentFailed $failure = null;
@@ -437,6 +437,22 @@ final class ArticleSpecReadingTest extends TestCase
         $this->assertSame([[['name' => 'Kleur', 'value' => 'rood']], [], null], [$saved?->specifications, $saved?->specifications_draft, $saved?->specs_looked_up_at]);
         $this->assertSame(0, ArticleSpecValue::query()->count());
         $this->assertDatabaseHas('ai_usage', ['feature' => 'kenmerken_zoeken']);
+    }
+
+    public function test_the_internet_search_may_answer_with_json_numbers_and_booleans(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $page = ['source' => $this->pages[0]];
+        $this->answer = [
+            ['amount' => 5.4, 'value' => 5400] + self::value('k1', '5,4 m³/h', '', [...$page, 'unit' => 'm³/h']),
+            ['amount' => 15] + self::value('k3', '15 m', '15', [...$page, 'unit' => 'm']),
+            ['value' => true] + self::value('k4', 'met droogloopbeveiliging', '', $page),
+        ];
+
+        $found = $this->read($article, [$article], 'specs/lookup');
+
+        $this->assertSame([['5400'], ['15'], ['ja'], ''], [$found['P.1.k1']['values'] ?? null, $found['P.1.k3']['values'] ?? null, $found['P.1.k4']['values'] ?? null, $found['P.1.k1']['doubt'] ?? null]);
     }
 
     public function test_the_internet_search_is_guarded_like_reading(): void

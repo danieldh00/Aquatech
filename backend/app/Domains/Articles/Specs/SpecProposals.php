@@ -50,7 +50,7 @@ final class SpecProposals
             if (! is_array($row)) {
                 continue;
             }
-            $field = static fn (string $name): string => is_string($row[$name] ?? null) ? trim((string) preg_replace('/\s+/u', ' ', $row[$name])) : '';
+            $field = static fn (string $name): string => self::text($row[$name] ?? null);
             $file = $files[$field('source')] ?? null;
             $attribute = $attributes[$field('attribute')] ?? null;
             $article = $field('article');
@@ -196,6 +196,17 @@ final class SpecProposals
         }
 
         return $best;
+    }
+
+    /** A field as text. The internet search has no enforced schema: there a number or yes/no can come as JSON number or boolean. */
+    private static function text(mixed $value): string
+    {
+        return match (true) {
+            is_string($value) => trim((string) preg_replace('/\s+/u', ' ', $value)),
+            is_int($value), is_float($value) => (string) $value,
+            is_bool($value) => $value ? 'ja' : 'nee',
+            default => '',
+        };
     }
 
     /** Whether the words stand in the line, whatever the capitals; not as a part of a longer word. */
