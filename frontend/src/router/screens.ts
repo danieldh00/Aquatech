@@ -40,7 +40,7 @@ export const screens = {
   'inquiries-shop': { load: () => import('../views/aanvragen/AanvragenShopView.vue') },
   'inquiries-service': { load: () => import('../views/aanvragen/AanvragenServiceView.vue') },
   lessons: { load: () => import('../views/aanvragen/GeleerdView.vue') },
-  inquiry: { load: () => import('../views/aanvragen/AanvraagView.vue') },
+  inquiry: { load: () => import('../views/aanvragen/AanvraagRouteView.vue') },
   'customer-import': { load: () => import('../views/klanten/KlantenImportView.vue') },
   customer: { load: () => import('../views/klanten/KlantView.vue') },
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: warmWith(() => import('@/api/klanten'), (module) => module.debtorsPreload) },

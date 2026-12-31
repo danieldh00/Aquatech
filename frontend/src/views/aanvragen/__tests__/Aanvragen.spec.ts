@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { owner, signIn, stubFetch } from '@/__tests__/fake-api'
 import { customer } from '@/__tests__/klanten-fixtures'
 
-import AanvraagView from '../AanvraagView.vue'
+import AanvraagRouteView from '../AanvraagRouteView.vue'
 import AanvragenServiceView from '../AanvragenServiceView.vue'
 import AanvragenShopView from '../AanvragenShopView.vue'
 import GeleerdView from '../GeleerdView.vue'
@@ -60,7 +60,7 @@ async function makeRouter(path: string): Promise<Router> {
 }
 
 async function open(): Promise<VueWrapper> {
-  const wrapper = mount(AanvraagView, { attachTo: document.body, global: { plugins: [await makeRouter(`/aanvragen/aquatechshop/${id}`)] } })
+  const wrapper = mount(AanvraagRouteView, { attachTo: document.body, global: { plugins: [await makeRouter(`/aanvragen/aquatechshop/${id}`)] } })
   await flushPromises()
   return wrapper
 }
@@ -279,6 +279,26 @@ describe('aanvragen', () => {
     expect((field(wrapper, 'Antwoord aan de klant').element as HTMLTextAreaElement).value).toMatch(/^Beste Petra Visser,\n\nMaak meer groepen\.\n\nMet vriendelijke groet,/)
     expect(calls).toContain(`PUT /api/inquiries/${id}/lesson/${lesson.id}`)
     expect(wrapper.text()).toContain('13 keer')
+    wrapper.unmount()
+  })
+
+  it('opens another aanvraag from the list with its own content', async () => {
+    const before = { id: colleague, number: 'AS-1007', site: 'aquatechservice', reason: 'Zelfde klant', status_label: 'Afgehandeld', excerpt: 'Eerder', created_at: '2026-12-01T10:00:00Z', lesson: null }
+    const calls = stubFetch({
+      [`GET /api/inquiries/${id}`]: [200, detail],
+      [earlierUrl]: [200, { lessons: [], inquiries: [before] }],
+      [`GET /api/inquiries/${colleague}`]: [200, { ...detail, inquiry: { ...inquiry, id: colleague, number: 'AS-1007', message: 'De eerdere vraag' } }],
+      [`GET /api/inquiries/${colleague}/earlier`]: [200, nothing],
+      [`PUT /api/inquiries/${colleague}`]: [200, { inquiry: { ...inquiry, id: colleague, number: 'AS-1007', status: 'afgehandeld' } }],
+      'GET /api/me': [200, owner],
+    })
+    const wrapper = await open()
+    await wrapper.get(`a[href="/aanvragen/aquatechservice/${colleague}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De eerdere vraag')
+    await field(wrapper, 'Status').setValue('afgehandeld')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/inquiries/${colleague}`)
     wrapper.unmount()
   })
 

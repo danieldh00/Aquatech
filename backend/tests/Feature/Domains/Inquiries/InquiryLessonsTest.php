@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Inquiries\Inquiries;
 use App\Domains\Inquiries\Inquiry;
 use App\Domains\Inquiries\Lessons\InquiryLesson;
+use App\Domains\Inquiries\Lessons\LessonText;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -159,6 +160,44 @@ final class InquiryLessonsTest extends TestCase
 
         $kept ? $answer->assertOk() : $answer->assertJsonValidationErrors(['lesson']);
         $this->assertSame($kept ? 1 : 0, InquiryLesson::query()->count());
+    }
+
+    public function test_a_name_is_found_however_it_was_typed(): void
+    {
+        $inquiry = new Inquiry;
+        $inquiry->name = 'jan van tuin';
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'PIETER BOS', 'company_name' => 'Groenrijk Test B.V.']);
+        $inquiry->setRelation('customer', $customer);
+        foreach (['Jan wil meer druk.', 'Vraag het aan Pieter.', 'JAN belt terug.', 'Groenrijk wil een grotere pomp.'] as $text) {
+            $this->assertStringStartsWith('Zet er geen naam in', (string) LessonText::problem($text, $inquiry), $text);
+        }
+        foreach (['Meet de tuin op.', 'Van boven naar beneden sproeien.'] as $text) {
+            $this->assertNull(LessonText::problem($text, $inquiry), $text);
+        }
+        $inquiry->setRelation('customer', null);
+        $inquiry->name = Inquiry::UNKNOWN_SENDER;
+        $this->assertNull(LessonText::problem('Onbekende storing: kijk eerst de pomp na.', $inquiry));
+    }
+
+    public function test_mails_without_an_address_and_longer_codes_are_not_the_same(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        (new Article)->forceFill(['code' => 'PGP-04', 'name' => 'Sproeier', 'unit' => 'stuk', 'vat_rate' => 21])->save();
+        $this->receive('Een ander heeft PGP-040 besteld.', email: '');
+        $same = $this->receive('Is de pgp-04 er nog?', email: '');
+        $inquiry = $this->receive('Hoe stel ik de PGP-04 in?', email: '');
+        $this->getJson("/api/inquiries/{$inquiry->id}/earlier")->assertOk()->assertJsonCount(1, 'inquiries')
+            ->assertJsonPath('inquiries.0.id', $same->id)->assertJsonPath('inquiries.0.reason', 'Zelfde artikel');
+    }
+
+    public function test_a_long_mail_keeps_its_last_words(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $earlier = $this->receive('Vijver zuigslang wormwiel', email: 'a@example.nl');
+        $filler = implode(' ', array_map(static fn (int $n): string => 'abc'.strtr((string) $n, '0123456789', 'bcdfghklmn'), range(100, 220)));
+        $inquiry = $this->receive($filler.' vijver zuigslang wormwiel', email: 'b@example.nl');
+        $this->getJson("/api/inquiries/{$inquiry->id}/earlier")->assertOk()->assertJsonPath('inquiries.0.id', $earlier->id);
     }
 
     public function test_a_lesson_can_be_changed_and_deleted(): void

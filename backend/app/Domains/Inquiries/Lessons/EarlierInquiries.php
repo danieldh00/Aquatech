@@ -18,9 +18,6 @@ final class EarlierInquiries
 
     private const int MOST_LESSONS = 3;
 
-    /** The most words of one aanvraag that are compared. */
-    private const int MOST_WORDS = 80;
-
     /** Words (as PostgreSQL shortens them) that are in most mails and say nothing about the question. */
     private const string COMMON = '{aanvrag,alvast,bedankt,best,bericht,dag,dank,gedaan,goed,goedemiddag,goedemorg,goedenavond,grag,groet,hallo,hartelijk,heer,hoor,jull,kunt,laat,mail,mevrouw,mvg,offert,onderwerp,vriend,vrag,weet,wet,zou}';
 
@@ -57,8 +54,15 @@ final class EarlierInquiries
     /** @return list<string> */
     private function sameCustomer(Inquiry $inquiry): array
     {
+        // A mail without a sender has no address: that says nothing about who it was.
+        if ($inquiry->email === '' && $inquiry->customer_id === null) {
+            return [];
+        }
+
         return self::ids(Inquiry::query()->whereKeyNot($inquiry->id)->where(static function (Builder $match) use ($inquiry): void {
-            $match->whereRaw('lower(email) = lower(?)', [$inquiry->email]);
+            if ($inquiry->email !== '') {
+                $match->whereRaw('lower(email) = lower(?)', [$inquiry->email]);
+            }
             if ($inquiry->customer_id !== null) {
                 $match->orWhere('customer_id', $inquiry->customer_id);
             }
@@ -80,7 +84,8 @@ final class EarlierInquiries
 
         return self::ids(Inquiry::query()->whereKeyNot($inquiry->id)->where(static function (Builder $match) use ($codes): void {
             foreach ($codes as $code) {
-                $match->orWhereLike('message', '%'.addcslashes($code, '%_\\').'%');
+                // The whole code: 0123-4 is another article than 0123-45.
+                $match->orWhereRaw('message ~* ?', ['(?<![[:alnum:]_-])'.preg_quote($code).'(?![[:alnum:]_-])']);
             }
         }));
     }
@@ -102,7 +107,7 @@ final class EarlierInquiries
     private function words(Inquiry $inquiry): array
     {
         $rows = DB::select(
-            'select word from inquiries, unnest(tsvector_to_array(words)) as word where tenant_id = ? and id = ? and length(word) between 3 and 60 and word !~ ? and word <> all (?::text[]) limit '.self::MOST_WORDS,
+            'select word from inquiries, unnest(tsvector_to_array(words)) as word where tenant_id = ? and id = ? and length(word) between 3 and 60 and word !~ ? and word <> all (?::text[])',
             [$this->tenancy->id(), $inquiry->id, '^[0-9.,:/-]+$', self::COMMON],
         );
 
