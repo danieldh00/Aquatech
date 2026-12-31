@@ -26,7 +26,9 @@ final class AiCallersTest extends TestCase
     {
         return [
             'supplier document' => [static fn (): array => (new AnthropicOrderDocumentReader)->read('sk-test', AiModels::DEFAULT, 'JVBERi0=')],
-            'article PDF' => [static fn (): array => (new AnthropicArticleSpecReader)->read('sk-test', AiModels::DEFAULT, [['name' => 'a.pdf', 'base64' => 'JVBERi0=']])],
+            'article PDF' => [static fn (): array => (new AnthropicArticleSpecReader)->read('sk-test', AiModels::DEFAULT, [
+                ['key' => 'b1', 'kind' => 'pdf', 'name' => 'a.pdf', 'article' => '', 'media_type' => 'application/pdf', 'base64' => 'JVBERi0='],
+            ], [['key' => 'k1', 'name' => 'Spanning', 'type' => 'tekst', 'unit' => '', 'choices' => [], 'multiple' => false]], [['key' => 'a1', 'text' => 'Pomp']])],
             'search engine texts' => [static fn (): array => (new AnthropicSeoSuggester)->suggest('sk-test', AiModels::DEFAULT, [
                 'code' => 'A', 'name' => 'Sproeier', 'brand' => null, 'category' => '', 'description' => '', 'specifications' => [], 'keywords' => '', 'wants_text' => false,
             ])],

@@ -3,30 +3,48 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Category;
 use App\Domains\Articles\Media\ArticleDocument;
+use App\Domains\Articles\Specifications\ArticleSpecValue;
+use App\Domains\Articles\Specifications\CategorySpecAttribute;
+use App\Domains\Articles\Specifications\SpecAttribute;
+use App\Domains\Articles\Specs\AnthropicArticleSpecReader;
 use App\Domains\Articles\Specs\ArticleSpecReader;
+use App\Domains\Articles\Specs\SpecUnit;
 use App\Domains\Articles\Specs\SpecValidator;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
+use App\Domains\Settings\AiModels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Reading specifications from the PDFs of an article with the organisation's AI: only what the file proves is added,
- * own specifications are never overwritten, and the failures are readable.
+ * Reading values for the block "Specificaties" from the PDFs and photos of an article with the organisation's AI
+ * (Melding: TAK-0631): only the attributes of the category, in the unit and choices of the field, per variant, and
+ * nothing is stored.
  */
 final class ArticleSpecReadingTest extends TestCase
 {
     use ArticleTestHelpers, RefreshDatabase;
 
-    /** @var array<mixed> */
+    /** @var list<array<string, string>> */
     public array $answer = [];
 
     public ?OrderDocumentFailed $failure = null;
+
+    /** @var array{files: list<array<string, string>>, attributes: list<array<string, mixed>>, articles: list<array<string, string>>}|null */
+    public ?array $asked = null;
+
+    private Category $pumps;
+
+    /** @var array<string, SpecAttribute> */
+    private array $attributes = [];
 
     protected function setUp(): void
     {
@@ -36,28 +54,95 @@ final class ArticleSpecReadingTest extends TestCase
         {
             public function __construct(private readonly ArticleSpecReadingTest $test) {}
 
-            public function read(string $apiKey, string $model, array $files): array
+            public function read(string $apiKey, string $model, array $files, array $attributes, array $articles): array
             {
+                $this->test->asked = ['files' => $files, 'attributes' => $attributes, 'articles' => $articles];
                 if ($this->test->failure !== null) {
                     throw $this->test->failure;
                 }
 
-                return ['answer' => $this->test->answer, 'model' => $model];
+                return ['answer' => ['values' => $this->test->answer], 'model' => $model];
             }
         });
         $settings = app(Settings::class);
         $settings->set('anthropicApiKey', 'sk-ant-test-0000000000000000');
         $settings->set('aiEnabled', true);
+
+        // The attributes hang on the parent: the article gets them through inheritance.
+        $main = $this->category('Bronpompen');
+        $this->pumps = new Category;
+        $this->pumps->forceFill(['name' => 'Complete bronpompen', 'level' => 2, 'parent_id' => $main->id])->save();
+        foreach ([
+            'k1' => ['Maximale capaciteit', SpecAttribute::NUMBER, 'liter per uur', []],
+            'k2' => ['Persaansluiting', SpecAttribute::CHOICE, '', ['1"', '5/4"']],
+            'k3' => ['Lengte stroomkabel (meter)', SpecAttribute::NUMBER, '', []],
+            'k4' => ['Droogloopbeveiliging', SpecAttribute::YES_NO, '', []],
+            'k5' => ['Materiaal', SpecAttribute::TEXT, '', []],
+        ] as $key => [$name, $type, $unit, $choices]) {
+            $this->attributes[$key] = SpecAttribute::query()->create(['name' => $name, 'type' => $type, 'unit' => $unit, 'choices' => $choices, 'multiple' => false]);
+            CategorySpecAttribute::query()->create(['category_id' => $main->id, 'spec_attribute_id' => $this->attributes[$key]->id, 'position' => (int) $key[1], 'filter_position' => 0, 'filter_mode' => 'range']);
+        }
     }
 
     /** @param array<string, mixed> $extra */
-    private function articleWithPdf(array $extra = []): Article
+    private function article(string $code, array $extra = []): Article
     {
         $article = new Article;
-        $article->forceFill(['code' => 'SPEC.1', 'name' => 'Pomp', 'unit' => 'st', 'vat_rate' => 21] + $extra)->save();
-        $this->post("/api/articles/{$article->id}/documents", ['document' => UploadedFile::fake()->createWithContent('data.pdf', "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n")], ['Accept' => 'application/json'])->assertCreated();
+        $article->forceFill(['code' => $code, 'name' => 'Pomp '.$code, 'unit' => 'st', 'vat_rate' => 21, 'category_id' => $this->pumps->id] + $extra)->save();
 
         return $article;
+    }
+
+    private function addPdf(Article $article, string $name = 'data.pdf'): void
+    {
+        $content = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Name ({$name}) >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        $this->post("/api/articles/{$article->id}/documents", ['document' => UploadedFile::fake()->createWithContent($name, $content)], ['Accept' => 'application/json'])->assertCreated();
+    }
+
+    private function addPhoto(Article $article, string $name = 'typeplaatje.png'): void
+    {
+        $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true);
+        $this->post("/api/articles/{$article->id}/image", ['image' => UploadedFile::fake()->createWithContent($name, $png)], ['Accept' => 'application/json'])->assertSuccessful();
+    }
+
+    /**
+     * @param  list<Article>  $articles
+     * @return array{articles: list<string>, attributes: list<string>}
+     */
+    private function question(array $articles): array
+    {
+        return ['articles' => array_map(static fn (Article $article): string => $article->id, $articles), 'attributes' => array_values(array_map(static fn (SpecAttribute $attribute): string => $attribute->id, $this->attributes))];
+    }
+
+    /**
+     * One value of the AI.
+     *
+     * @param  array<string, string>  $extra
+     * @return array<string, string>
+     */
+    private static function value(string $attribute, string $text, string $value, array $extra = []): array
+    {
+        return ['attribute' => $attribute, 'article' => 'a1', 'source' => 'b1', 'text' => $text, 'amount' => '', 'unit' => '', 'value' => $value, 'row' => '', 'quote' => 'Regel: '.$text, 'certainty' => 'zeker', 'reason' => '', ...$extra];
+    }
+
+    /**
+     * The proposals of a read by "article code.attribute key".
+     *
+     * @param  list<Article>  $articles
+     * @return array<string, array<string, mixed>>
+     */
+    private function read(Article $article, array $articles): array
+    {
+        $codes = array_column(array_map(static fn (Article $row): array => ['id' => $row->id, 'code' => $row->code], $articles), 'code', 'id');
+        $keys = array_flip(array_map(static fn (SpecAttribute $attribute): string => $attribute->id, $this->attributes));
+        $result = [];
+        foreach ((array) $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question($articles))->assertOk()->json('proposals') as $proposal) {
+            $this->assertIsArray($proposal);
+            /** @var array{article: string, attribute: string}&array<string, mixed> $proposal */
+            $result[$codes[$proposal['article']].'.'.$keys[$proposal['attribute']]] = $proposal;
+        }
+
+        return $result;
     }
 
     public function test_rights_and_unknown_article(): void
@@ -68,67 +153,158 @@ final class ArticleSpecReadingTest extends TestCase
         $this->postJson("/api/articles/{$id}/documents/specs")->assertForbidden();
         $this->actingAs(User::factory()->staff()->create());
         $this->postJson("/api/articles/{$id}/documents/specs")->assertNotFound();
+        $this->postJson("/api/articles/{$this->article('P.1')->id}/documents/specs")->assertUnprocessable()->assertJsonValidationErrors(['articles', 'attributes']);
     }
 
-    public function test_only_proven_new_specifications_are_added(): void
+    public function test_values_come_in_the_unit_and_choices_of_the_field_and_nothing_is_stored(): void
     {
         $this->actingAs(User::factory()->staff()->create());
-        $article = $this->articleWithPdf(['specifications' => [['name' => 'Materiaal', 'value' => 'Messing']]]);
-        $this->answer = ['specifications' => [
-            ['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'data.pdf', 'quote' => 'Maximale werkdruk: 6 bar bij 20 graden'],
-            ['name' => 'Materiaal', 'value' => 'Kunststof', 'source' => 'data.pdf', 'quote' => 'Materiaal kunststof'],
-            ['name' => 'Debiet', 'value' => '12 m3/h', 'source' => 'data.pdf', 'quote' => 'Debiet 10 m3/h'],
-            ['name' => 'Gewicht', 'value' => '2 kg', 'source' => 'ander.pdf', 'quote' => 'Gewicht 2 kg'],
-            ['name' => 'Kleur', 'value' => 'Blauw', 'source' => 'data.pdf', 'quote' => ''],
-            ['name' => 'Kwaliteit', 'value' => 'RVS', 'source' => 'data.pdf', 'quote' => 'Kwaliteit'],
-        ]];
+        $article = $this->article('P.1', ['description' => 'Eigen tekst', 'specifications' => [['name' => 'Kleur', 'value' => 'rood']]]);
+        $this->addPdf($article);
+        $this->answer = [
+            self::value('k1', '5,4 m³/h', '5400', ['amount' => '5.4', 'unit' => 'm³/h', 'quote' => 'Q max m³/h 1,8 - 5,4 m³/h', 'row' => 'S4 4/9']),
+            self::value('k2', '1 1/4"', '5/4"'),
+            self::value('k3', '15 m', '15', ['amount' => '15', 'unit' => 'm']),
+            self::value('k4', 'dry run protection', 'ja', ['certainty' => 'twijfel', 'reason' => 'Alleen bij de kit.']),
+            self::value('k5', 'RVS', 'RVS'),
+            // Never asked: an attribute of its own.
+            self::value('k9', '80 mm', '80'),
+        ];
 
-        $this->postJson("/api/articles/{$article->id}/documents/specs")->assertOk()
-            ->assertJsonPath('added', [['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'data.pdf', 'quote' => 'Maximale werkdruk: 6 bar bij 20 graden']])
-            ->assertJsonPath('skipped', 5);
+        $found = $this->read($article, [$article]);
 
-        // S-04: a found specification is a draft with its source; the own list stays as it was (the shop reads only that).
-        $saved = Article::query()->findOrFail($article->id);
-        $this->assertSame([['name' => 'Materiaal', 'value' => 'Messing']], $saved->specifications);
-        $this->assertEquals([['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'data.pdf', 'quote' => 'Maximale werkdruk: 6 bar bij 20 graden']], $saved->specifications_draft);
+        $this->assertSame(['P.1.k1', 'P.1.k2', 'P.1.k3', 'P.1.k4', 'P.1.k5'], array_keys($found));
+        $this->assertSame([['5400'], true, '', 'data.pdf', 'pdf', 'S4 4/9'], [$found['P.1.k1']['values'], $found['P.1.k1']['converted'], $found['P.1.k1']['doubt'], $found['P.1.k1']['source'], $found['P.1.k1']['kind'], $found['P.1.k1']['row']]);
+        // Another spelling of the choice is a proposal to look at.
+        $this->assertSame([['5/4"'], 'Controleer de keuze: in de bron staat "1 1/4"".'], [$found['P.1.k2']['values'], $found['P.1.k2']['doubt']]);
+        $this->assertSame([['15'], false, ''], [$found['P.1.k3']['values'], $found['P.1.k3']['converted'], $found['P.1.k3']['doubt']]);
+        $this->assertSame([['ja'], 'Alleen bij de kit.'], [$found['P.1.k4']['values'], $found['P.1.k4']['doubt']]);
+        $this->assertSame(['RVS'], $found['P.1.k5']['values']);
+
+        $saved = $article->fresh();
+        $this->assertSame(['Eigen tekst', [['name' => 'Kleur', 'value' => 'rood']], []], [$saved?->description, $saved?->specifications, $saved?->specifications_draft]);
+        $this->assertSame(0, ArticleSpecValue::query()->count());
         $this->assertDatabaseHas('ai_usage', ['feature' => 'kenmerken_pdf']);
+        // Synonyms need the names; the codes tell which row of a series is this article.
+        $this->assertSame(['Maximale capaciteit', 'Persaansluiting', 'Lengte stroomkabel (meter)', 'Droogloopbeveiliging', 'Materiaal'], array_column($this->asked['attributes'] ?? [], 'name'));
+        $this->assertStringContainsString('"artikelcode":"P.1"', $this->asked['articles'][0]['text'] ?? '');
     }
 
-    public function test_refused_without_pdf_for_a_sub_article_and_when_ai_is_off(): void
+    public function test_what_is_not_proven_or_not_in_the_list_is_never_filled_in(): void
     {
         $this->actingAs(User::factory()->staff()->create());
-        $bare = new Article;
-        $bare->forceFill(['code' => 'BARE.1', 'name' => 'Kaal', 'unit' => 'st', 'vat_rate' => 21])->save();
-        $this->postJson("/api/articles/{$bare->id}/documents/specs")->assertUnprocessable()->assertJsonPath('code', 'no_documents');
+        $article = $this->article('P.1');
+        $this->addPdf($article);
+        $this->answer = [
+            // The number does not stand in the quoted line.
+            self::value('k1', '6,1 m3/h', '6100', ['amount' => '6.1', 'unit' => 'm3/h', 'quote' => 'Qmax 5,4 m3/h']),
+            self::value('k2', '2"', '2"'),
+            // Not clear which column is this pump.
+            self::value('k3', '', '', ['certainty' => 'rij_onbekend', 'quote' => '']),
+            self::value('k5', 'RVS', 'RVS', ['source' => 'b7']),
+        ];
 
-        $group = $this->articleWithPdf();
-        $sub = new Article;
-        $sub->forceFill(['code' => 'SUB.1', 'name' => 'Sub', 'unit' => 'st', 'vat_rate' => 21, 'group_id' => $group->id])->save();
-        $this->postJson("/api/articles/{$sub->id}/documents/specs")->assertUnprocessable()->assertJsonPath('code', 'sub_article');
+        $found = $this->read($article, [$article]);
 
+        $this->assertSame(['P.1.k2' => 'no_choice', 'P.1.k3' => 'row_unknown'], array_map(static fn (array $row): mixed => $row['status'], $found));
+        $this->assertSame([[], '2"'], [$found['P.1.k2']['values'], $found['P.1.k2']['text']]);
+        $this->assertSame(['1"', '5/4"'], $this->attributes['k2']->fresh()?->choices);
+    }
+
+    public function test_a_wrong_calculation_or_unknown_unit_is_a_doubt(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->addPdf($article);
+        $this->answer = [
+            self::value('k1', '90 l/min', '9000', ['amount' => '90', 'unit' => 'l/min']),
+            self::value('k3', '15 voet', '4.57', ['amount' => '15', 'unit' => 'voet']),
+        ];
+
+        $found = $this->read($article, [$article]);
+
+        $this->assertSame([['5400'], 'Controleer de omrekening van "90 l/min".'], [$found['P.1.k1']['values'], $found['P.1.k1']['doubt']]);
+        $this->assertSame([['4.57'], 'Controleer de eenheid: in de bron staat "15 voet".'], [$found['P.1.k3']['values'], $found['P.1.k3']['doubt']]);
+    }
+
+    public function test_a_photo_is_a_source_and_a_pdf_goes_first(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->addPhoto($article);
+        $this->answer = [self::value('k3', '20 m', '20', ['amount' => '20', 'unit' => 'm'])];
+        $found = $this->read($article, [$article]);
+        $this->assertSame([['20'], 'foto', 'typeplaatje'], [$found['P.1.k3']['values'], $found['P.1.k3']['kind'], $found['P.1.k3']['source']]);
+        $this->assertSame('image/png', $this->asked['files'][0]['media_type'] ?? '');
+
+        $this->addPdf($article);
+        $this->answer = [
+            self::value('k3', '20 m', '20', ['amount' => '20', 'unit' => 'm', 'source' => 'b2']),
+            self::value('k3', '15 m', '15', ['amount' => '15', 'unit' => 'm']),
+        ];
+        $found = $this->read($article, [$article]);
+        $this->assertSame([['15'], 'pdf', 'Er is ook een andere waarde gevonden: "20 m" in typeplaatje.'], [$found['P.1.k3']['values'], $found['P.1.k3']['kind'], $found['P.1.k3']['doubt']]);
+    }
+
+    public function test_an_article_group_gets_values_per_variant(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $group = $this->article('G', ['is_group' => true, 'options' => [['name' => 'Type', 'values' => ['4/9', '4/14']]]]);
+        $first = $this->article('G.1', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/9'], 'sub_sort' => 1]);
+        $second = $this->article('G.2', ['group_id' => $group->id, 'sub_values' => ['Type' => '4/14'], 'sub_sort' => 2]);
+        $this->addPdf($group);
+        $this->addPhoto($second, 'plaatje twee.png');
+        $this->answer = [
+            self::value('k3', '15 m', '15', ['amount' => '15', 'unit' => 'm', 'row' => '4/9']),
+            self::value('k3', '30 m', '30', ['amount' => '30', 'unit' => 'm', 'row' => '4/14', 'article' => 'a2']),
+            // The photo of the second variant says nothing about the first.
+            self::value('k1', '5400 l/h', '5400', ['amount' => '5400', 'unit' => 'l/h', 'source' => 'b2']),
+            self::value('k1', '7200 l/h', '7200', ['amount' => '7200', 'unit' => 'l/h', 'source' => 'b2', 'article' => 'a2']),
+        ];
+
+        $found = $this->read($group, [$first, $second]);
+
+        $this->assertSame(['G.1.k3' => ['15'], 'G.2.k3' => ['30'], 'G.2.k1' => ['7200']], array_map(static fn (array $row): mixed => $row['values'], $found));
+        $this->assertSame(['', 'a2'], array_column($this->asked['files'] ?? [], 'article'));
+        $this->assertStringContainsString('"variant":"4/14"', $this->asked['articles'][1]['text'] ?? '');
+
+        // Only what belongs to this article is asked.
+        $this->postJson("/api/articles/{$group->id}/documents/specs", $this->question([$this->article('ANDER')]))->assertUnprocessable()->assertJsonPath('code', 'nothing_asked');
+        $this->postJson("/api/articles/{$first->id}/documents/specs", $this->question([$first]))->assertUnprocessable()->assertJsonPath('code', 'sub_article');
+    }
+
+    public function test_refused_without_files_and_when_ai_is_off(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+        $article = $this->article('P.1');
+        $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question([$article]))->assertUnprocessable()->assertJsonPath('code', 'no_documents');
+
+        $this->addPdf($article);
         app(Settings::class)->set('aiEnabled', false);
-        $this->postJson("/api/articles/{$group->id}/documents/specs")->assertStatus(409)->assertJsonPath('code', 'disabled');
+        $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question([$article]))->assertStatus(409)->assertJsonPath('code', 'disabled');
         app(Settings::class)->set('aiEnabled', true);
         app(Settings::class)->set('anthropicApiKey', '');
-        $this->postJson("/api/articles/{$group->id}/documents/specs")->assertStatus(409)->assertJsonPath('code', 'not_configured');
+        $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question([$article]))->assertStatus(409)->assertJsonPath('code', 'not_configured');
+        $this->assertNull($this->asked);
     }
 
-    public function test_a_failing_service_gives_a_readable_error_and_nothing_is_written(): void
+    public function test_a_failing_service_gives_a_readable_error(): void
     {
         $this->actingAs(User::factory()->staff()->create());
-        $article = $this->articleWithPdf();
+        $article = $this->article('P.1');
+        $this->addPdf($article);
         $this->failure = new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.');
-        $this->postJson("/api/articles/{$article->id}/documents/specs")->assertStatus(502)->assertJsonPath('code', 'auth');
-        $this->assertSame([], Article::query()->findOrFail($article->id)->specifications);
+        $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question([$article]))->assertStatus(502)->assertJsonPath('code', 'auth');
     }
 
-    public function test_pdfs_that_are_together_too_large_are_not_sent_and_cost_no_quota(): void
+    public function test_files_that_are_together_too_large_are_not_sent(): void
     {
         $this->actingAs(User::factory()->staff()->create());
-        $article = $this->articleWithPdf();
+        $article = $this->article('P.1');
+        $this->addPdf($article);
         ArticleDocument::query()->where('article_id', $article->id)->update(['size_bytes' => 25_000_000]);
 
-        $this->postJson("/api/articles/{$article->id}/documents/specs")->assertUnprocessable()->assertJsonPath('code', 'too_large');
+        $this->postJson("/api/articles/{$article->id}/documents/specs", $this->question([$article]))->assertUnprocessable()->assertJsonPath('code', 'too_large');
         $this->assertDatabaseMissing('ai_usage', ['feature' => 'kenmerken_pdf']);
     }
 
@@ -139,7 +315,43 @@ final class ArticleSpecReadingTest extends TestCase
         $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
         $foreign->save();
 
-        $this->postJson("/api/articles/{$foreign->id}/documents/specs")->assertNotFound();
+        $this->postJson("/api/articles/{$foreign->id}/documents/specs", $this->question([$foreign]))->assertNotFound();
+    }
+
+    public function test_the_request_holds_the_files_the_attributes_and_a_cache_mark(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['api.anthropic.com/*' => Http::response(['stop_reason' => 'end_turn', 'model' => 'x', 'content' => [['type' => 'text', 'text' => '{"values":[]}']]])]);
+        $file = static fn (string $key, string $kind, string $type, string $article = ''): array => ['key' => $key, 'kind' => $kind, 'name' => $key.'-naam', 'article' => $article, 'media_type' => $type, 'base64' => 'AAAA'];
+
+        (new AnthropicArticleSpecReader)->read('sk-test', AiModels::DEFAULT, [$file('b1', 'pdf', 'application/pdf'), $file('b2', 'foto', 'image/png', 'a1'), $file('b3', 'foto', 'image/webp')],
+            [['key' => 'k1', 'name' => 'Spanning', 'type' => 'keuzelijst', 'unit' => '', 'choices' => ['230 V'], 'multiple' => false]], [['key' => 'a1', 'text' => 'Pomp 4/9']]);
+
+        Http::assertSent(function (Request $request): bool {
+            /** @var list<array<string, mixed>> $content */
+            $content = (array) data_get($request->data(), 'messages.0.content');
+            $this->assertSame(['text', 'document', 'text', 'image', 'text', 'image', 'text'], array_column($content, 'type'));
+            // The shared files first, the mark on the last of them.
+            $this->assertSame([3], array_keys(array_filter($content, static fn (array $block): bool => isset($block['cache_control']))));
+            $this->assertSame('Bestand b2 (productfoto, alleen van artikel a1): b2-naam', $content[4]['text'] ?? null);
+            $question = $content[6]['text'] ?? '';
+            $this->assertIsString($question);
+            $this->assertStringContainsString('- k1: {"naam":"Spanning","soort":"keuzelijst","keuzes":["230 V"]}', $question);
+            $this->assertStringContainsString('- a1: Pomp 4/9', $question);
+
+            return true;
+        });
+    }
+
+    public function test_units(): void
+    {
+        foreach ([
+            [5.4, 'm3/h', 'liter per uur', 5400.0], [5.4, 'm³ / uur', 'l/u', 5400.0], [1.5, 'l/s', 'm3/h', 5.4], [90.0, 'l/min', 'liter per uur', 5400.0],
+            [15.0, 'm', 'meter', 15.0], [1.25, '"', 'mm', 31.75], [0.75, 'kW', 'pk', 1.02], [6.0, 'bar', 'kPa', 600.0], [2850.0, 'min⁻¹', 'rpm', 2850.0],
+            [6.0, 'bar', 'meter', null], [3.0, 'voet', 'meter', null],
+        ] as [$amount, $from, $to, $expected]) {
+            $this->assertSame($expected, SpecUnit::convert($amount, $from, $to), "{$amount} {$from} > {$to}");
+        }
     }
 
     public function test_validator_limits_and_number_matching(): void

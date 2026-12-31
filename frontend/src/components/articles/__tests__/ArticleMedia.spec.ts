@@ -107,25 +107,10 @@ describe('ArticleMedia specifications', () => {
     document.body.innerHTML = ''
   })
 
-  it('reads specifications from the PDFs and reports them', async () => {
+  it('looks the specifications up on the internet; reading a PDF is in the block Specificaties', async () => {
     const calls = stubFetch({
       [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [pdf] }],
-      [`POST /api/articles/${articleId}/documents/specs`]: [200, { added: [{ name: 'Werkdruk', value: '6 bar', source: 'data.pdf', quote: 'Werkdruk 6 bar' }], skipped: 2, specifications: [{ name: 'Werkdruk', value: '6 bar' }], drafts: [] }],
-    })
-    const wrapper = mount(ArticleMedia, { props: { articleId, specifications: [{ name: 'Materiaal', value: 'Messing' }] }, attachTo: document.body })
-    await flushPromises()
-    expect(wrapper.text()).toContain('Materiaal:')
-    await wrapper.findAll('button').find((button) => button.text() === 'Specificaties uit PDF lezen')?.trigger('click')
-    await flushPromises()
-    expect(calls).toContain(`POST /api/articles/${articleId}/documents/specs`)
-    expect(wrapper.emitted('specifications')?.[0]).toEqual([[{ name: 'Werkdruk', value: '6 bar' }]])
-    expect(wrapper.text()).toContain('1 kenmerk(en) gevonden: controleer ze eerst, 2 overgeslagen.')
-  })
-
-  it('looks the specifications up on the internet, also without PDFs', async () => {
-    const calls = stubFetch({
-      [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [] }],
-      [`POST /api/articles/${articleId}/specs/lookup`]: [200, { added: [{ name: 'Werkdruk', value: '6 bar', source: 'data.pdf', quote: 'Werkdruk 6 bar' }], skipped: 0, specifications: [{ name: 'Werkdruk', value: '6 bar' }], drafts: [] }],
+      [`POST /api/articles/${articleId}/specs/lookup`]: [200, { added: [{ name: 'Werkdruk', value: '6 bar', source: 'data.pdf', quote: 'Werkdruk 6 bar' }], skipped: 2, specifications: [{ name: 'Werkdruk', value: '6 bar' }], drafts: [] }],
     })
     const wrapper = mount(ArticleMedia, { props: { articleId }, attachTo: document.body })
     await flushPromises()
@@ -134,24 +119,19 @@ describe('ArticleMedia specifications', () => {
     await flushPromises()
     expect(calls).toContain(`POST /api/articles/${articleId}/specs/lookup`)
     expect(wrapper.emitted('specifications')?.[0]).toEqual([[{ name: 'Werkdruk', value: '6 bar' }]])
-    expect(wrapper.text()).toContain('1 kenmerk(en) gevonden: controleer ze eerst.')
+    expect(wrapper.text()).toContain('1 kenmerk(en) gevonden: controleer ze eerst, 2 overgeslagen.')
   })
 
-  it('says so when nothing new is proven and hides the button without PDFs', async () => {
-    const calls = stubFetch({
-      [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [pdf] }],
-      [`POST /api/articles/${articleId}/documents/specs`]: [200, { added: [], skipped: 0, specifications: [], drafts: [] }],
+  it('says so when nothing new is proven', async () => {
+    stubFetch({
+      [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [] }],
+      [`POST /api/articles/${articleId}/specs/lookup`]: [200, { added: [], skipped: 0, specifications: [], drafts: [] }],
     })
-    const wrapper = mount(ArticleMedia, { props: { articleId }, attachTo: document.body })
+    const wrapper = mount(ArticleMedia, { props: { articleId, specifications: [{ name: 'Materiaal', value: 'Messing' }] }, attachTo: document.body })
     await flushPromises()
-    await wrapper.findAll('button').find((button) => button.text() === 'Specificaties uit PDF lezen')?.trigger('click')
+    expect(wrapper.text()).toContain('Materiaal:')
+    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Geen nieuwe specificaties')
-    expect(calls.length).toBeGreaterThan(1)
-    vi.unstubAllGlobals()
-    stubFetch({ [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [] }] })
-    const empty = mount(ArticleMedia, { props: { articleId }, attachTo: document.body })
-    await flushPromises()
-    expect(empty.text()).not.toContain('Specificaties uit PDF lezen')
   })
 })

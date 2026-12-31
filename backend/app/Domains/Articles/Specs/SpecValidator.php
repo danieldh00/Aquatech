@@ -63,17 +63,27 @@ final class SpecValidator
         if ($numbers[0] === [] && ! str_contains($quote, mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)))) {
             return false;
         }
-        foreach ($numbers[0] as $number) {
-            // A whole number only: 2 is not found in 2,5 or 12.
-            if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d]|[.,]\d)/', $quote)) {
-                return false;
-            }
+        if (! self::numbersIn($value, $quote)) {
+            return false;
         }
         // The letters of the value (units, names, also glued to a number as in 25mm) must be whole words of the sentence: m is not mm.
         preg_match_all('/\pL+/u', mb_strtolower($value), $runs);
         preg_match_all('/\pL+/u', $quote, $quoteRuns);
         foreach ($runs[0] as $run) {
             if (! in_array($run, $quoteRuns[0], true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Whether every number of the value stands in the quote as a whole number: 2 is not found in 2,5 or 12. */
+    public static function numbersIn(string $value, string $quote): bool
+    {
+        preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
+        foreach ($numbers[0] as $number) {
+            if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d]|[.,]\d)/', $quote)) {
                 return false;
             }
         }
