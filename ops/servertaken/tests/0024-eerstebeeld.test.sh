@@ -13,6 +13,7 @@ function fail( $text ) { fwrite( STDERR, "FAIL: $text\n" ); exit( 1 ); }
 function same( $what, $want, $got ) { if ( $want !== $got ) { fail( "$what: " . var_export( $got, true ) ); } }
 function add_action( $hook, $call, $priority = 10 ) { global $hooks; $hooks[ $hook ][] = $call; }
 function add_filter( $hook, $call, $priority = 10 ) { add_action( $hook, $call ); }
+function is_product() { global $now; return ! empty( $now['product'] ); }
 function is_feed() { global $now; return ! empty( $now['feed'] ); }
 function wpshop_is_light_page() { global $now; return ! empty( $now['light'] ); }
 require getenv( 'PLUGIN' );
@@ -77,6 +78,13 @@ $waited = "<link rel='stylesheet' id='photoswipe-css' href='https://shop.example
 same( 'a page of the shop', $keep . $waited . $keep, visit( $light, $keep . $wait . $keep ) );
 same( 'cart, checkout and account', $keep . $wait, visit( array(), $keep . $wait ) );
 echo "ok - only stylesheets on the list wait, in their own place, and not at the cart or checkout\n";
+
+// The photos of a product.
+$head = function ( $page ) { global $now, $hooks; $now = $page; ob_start(); foreach ( $hooks['wp_head'] as $call ) { $call(); } return ob_get_clean(); };
+same( 'another page', '', $head( $light ) );
+same( 'a product page', 1, preg_match( '~^<style id="wpshop-productfoto">[^<]+</style>\n$~', $head( array( 'product' => true ) ), $style ) );
+same( 'the photo viewer, whose stylesheet waits, stays closed', 1, substr_count( $style[0], ">.pswp{display:none}\n" ) );
+echo "ok - a product page shows its first photo right away\n";
 PHP
 WORK="$WORK" SHOP="$SHOP" PLUGIN="$SHOP/wordpress/eerstebeeld.php" php "$WORK/test.php"
 
