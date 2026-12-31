@@ -84,7 +84,7 @@ echo "ok - headings have levels without gaps\n";
 // Links that Google can follow, and texts in Dutch.
 $top = '<a class="scroll-button" href="%s" title="%s">%s</a>';
 same( 'the link to the top', sprintf( $top, '#page', 'Naar boven', 'Naar boven' ), visit( sprintf( $top, 'javascript:void(0)', 'Back to Top', 'Back to Top' ) ) );
-same( 'the filter toggle', '<a class="block-control" href="#main" role="button" aria-label="Filter openen of sluiten"></a>', visit( '<a class="block-control" href="javascript:void(0)"></a>' ) );
+same( 'the filter toggle', '<a class="block-control" href="#main" aria-label="Filter openen of sluiten"></a>', visit( '<a class="block-control" href="javascript:void(0)"></a>' ) );
 $script = '<a class="popup" href="javascript:void(0)">Sold out</a>';
 same( 'another link with a script', $script, visit( $script ) );
 same( 'sold out', '<span class="out-of-stock"><span>Uitverkocht</span></span>', visit( '<span class="out-of-stock"><span>Sold out</span></span>' ) );

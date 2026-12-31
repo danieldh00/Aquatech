@@ -102,7 +102,7 @@ CSS;
 	private function script_links( $html ) {
 		return preg_replace(
 			array( '~(<a class="scroll-button" href=")javascript:void\(0\)(?=")~', '~(<a class="block-control" href=")javascript:void\(0\)"~' ),
-			array( '$1#page', '$1#main" role="button" aria-label="Filter openen of sluiten"' ),
+			array( '$1#page', '$1#main" aria-label="Filter openen of sluiten"' ),
 			$html
 		);
 	}
