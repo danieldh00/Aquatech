@@ -176,6 +176,17 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - Turnstile does not wait for the cookie banner: it is there for security and only starts when somebody uses a form.
 - Registration on the account page and reviews of visitors who are not signed in get the same check with the same keys. Refused there: a message on the page, and nothing is kept. Login and checkout (also an account made during the checkout) are not checked.
 
+**Easier ordering:** `ops/wpshop/wordpress/verkoop.php` (must-use plugin, owner's choice of 2026-12-31).
+- A new visitor counts as somebody in the Netherlands, so the cart shows VAT and shipping. Before, it counted 0% VAT until the checkout. This wins from WooCommerce > Settings > General > "Default customer location". The totals of the
+  checkout and of orders do not change.
+- The price incl. VAT is on a line below the price excl. VAT. It uses what the plugin Tax Switch for WooCommerce puts in the page; without that plugin only the normal price shows.
+- iDEAL is first at the checkout and chosen when a customer has not chosen yet. **The order of payment methods in WooCommerce counts only for the rest.**
+- The form for a business account is not shown below the cart and the checkout, only on other pages.
+- Home page: no empty stars. "Speciale producten" and "Uitverkoop" ("Ontdek ze!" and "OP=OP" on a phone) come back by themselves when the lists below them hold products. This follows the numbers of the columns in Elementor; when those
+  columns are made anew, adjust the numbers in the file.
+- Phone: the cookie button is at the bottom of the page, and WhatsApp stays above the checkout button in the cart.
+- Way back: `--installeren` with the commit that ran before.
+
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
 name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;
 an answer that WordPress itself forbids to store gets no time either. A cache rule in Cloudflare keeps images, css and scripts for 7 days. A request with an `Authorization` header always shows
