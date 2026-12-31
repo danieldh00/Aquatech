@@ -17,9 +17,34 @@ final class Wpshop_First_View {
 	const EXTRA = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF';
 	/**
 	 * Stylesheets of what is below the first screen or only appears after a click: photo viewer, payment buttons, compare table,
-	 * forms, brands, footer. They keep their place in the page, so the same rule wins in the end.
+	 * forms, brands, footer, blocks of the editor, WhatsApp button. And icons, whose font comes later anyway. They keep their place
+	 * in the page, so the same rule wins in the end. Not the stylesheet of the photo carousel (swiper): the home page jumps without it.
 	 */
-	const LATER = array( 'photoswipe', 'photoswipe-default-skin', 'dpdconnect_checkout_css', 'contact-form-7', 'hint', 'perfect-scrollbar', 'perfect-scrollbar-wpc', 'brands-styles', 'wc_stripe_express_checkout_style', 'wc-stripe-blocks-checkout-style', 'wc-stripe-upe-classic', 'stripelink_styles', 'widget-form', 'wc-blocks-style' );
+	const LATER = array( 'wp-block-library', 'font-awesome-5', 'font-linearicons-icon', 'woosc-icons', 'woosc-frontend', 'widgetopts-styles', 'ht_ctc_main_css', 'photoswipe', 'photoswipe-default-skin', 'dpdconnect_checkout_css', 'contact-form-7', 'hint', 'perfect-scrollbar', 'perfect-scrollbar-wpc', 'brands-styles', 'wc_stripe_express_checkout_style', 'wc-stripe-blocks-checkout-style', 'wc-stripe-upe-classic', 'stripelink_styles', 'widget-form', 'wc-blocks-style' );
+
+	/**
+	 * The photos of a product. WooCommerce hides them until all scripts are done and then stacks them for a moment, so the page jumps.
+	 * This shows the first photo right away and keeps room for the row of small ones. The slider gives every photo its own width when
+	 * it is ready; from then on only the last rule still counts. Without scripts all photos stay below each other. The photo viewer
+	 * stays closed until its own stylesheet is there.
+	 */
+	const PHOTOS = <<<'CSS'
+.pswp{display:none}
+#primary .woocommerce-product-gallery{opacity:1!important}
+@media (scripting:enabled){
+#primary .woocommerce-product-gallery__image~.woocommerce-product-gallery__image:not([style*="width"]){display:none!important}
+#primary .gallery-layout-horizontal .woocommerce-product-gallery>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image~.woocommerce-product-gallery__image){padding-bottom:calc(25% + 5px)!important}
+}
+#primary .flex-viewport>.woocommerce-product-gallery__wrapper:has(>.woocommerce-product-gallery__image:not([style*="width"])){width:100%!important}
+#primary .flex-control-thumbs img{width:100%;aspect-ratio:auto 1}
+CSS;
+
+	/** Only on a product page: the style rules for its photos, in the head. */
+	public function photos() {
+		if ( function_exists( 'is_product' ) && is_product() ) {
+			echo '<style id="wpshop-productfoto">' . self::PHOTOS . "</style>\n"; // phpcs:ignore
+		}
+	}
 
 	/** On every page: the cookie banner and the fonts. */
 	public function page( $html ) {
@@ -89,6 +114,7 @@ final class Wpshop_First_View {
 }
 
 $wpshop_first_view = new Wpshop_First_View();
+add_action( 'wp_head', array( $wpshop_first_view, 'photos' ), 1 ); // Before the stylesheet of the photo viewer, which opens it.
 add_action(
 	'template_redirect',
 	function () use ( $wpshop_first_view ) {

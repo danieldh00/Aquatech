@@ -47,6 +47,7 @@ in that shop: take them over by hand. Mollie repeats a missed webhook for 26 hou
 ## Daily use
 - `aquatech-servertaken taak 0024 --diagnose`: containers, memory, backups, plugins that need attention.
 - Backups: every night 02:50 in `/opt/aquatech-wpshop/back-ups`, newest 3. By hand `--back-up`; back with `--back-up-terugzetten <name>`; a backup of the live shop comes back as the live shop, after typing `live`.
+- A copy of every night, encrypted, stands on the VM of the restore test at home; see *Copy at home* below.
 - `--stoppen` when the Hub needs the memory; `--installeren` starts again.
 - **New settings or a larger server:** `--installeren` from the new version. No restore, the data stays, and visitors notice nothing: WordPress is first
   tried in a container without visitors (`wpshop-proef`), then a new container starts next to the old one, which stops only after the new one answers and running requests are done (up to a minute). When the new one does not start, the old one stays.
@@ -94,6 +95,12 @@ the script of PR 1335 (`git show 06d96c0291dd:ops/wpshop/wordpress/meting.php`) 
 **Calm menu in the admin:** `ops/wpshop/wordpress/zijmenu.php` (must-use plugin) hides 30 of the 42 main items of the menu (2026-12-30) that are rarely needed. Nothing is switched off: a hidden page works through its
 address and shows in the menu while it is open. The button *Volledig menu* under the menu shows everything; WordPress remembers that per user. The list is `WPSHOP_HIDDEN_MENU`, with the id of the item in the page
 (`#adminmenu > li`), so the item of a new plugin always shows.
+
+**Site Health without false alarms:** `ops/wpshop/wordpress/sitediagnose.php` (must-use plugin) tells WordPress about the header `X-Shop-Cache`, so it recognizes the page cache of nginx, and leaves out
+"Connection Tokens" while there is no connection with WordPress.com, which was removed on purpose. Without a cache, or with a connection that breaks, the item is back. The number in the menu follows the first time somebody
+opens the page. It also refuses a new registration at WordPress.com (`jetpack_pre_register`, and the request itself for the
+ways that skip this filter), because the shop was registered again without a user on 2026-12-31; an existing registration has to be disconnected by hand. "Consent API" is left out while CookieYes and
+`toestemming.php` are both on: it only lists plugins that did not register with that API. Check a new plugin yourself, in a clean browser without accepting.
 
 **No error page of Cloudflare:** the Worker `wpshop-wachtpagina` (`ops/wpshop/cloudflare/wachtpagina.js`) stands in front of the shop. Everything passes unchanged. When the server or the tunnel does
 not answer (502, 504, 52x, 530), it tries a visit again for 4 seconds and then shows our own page "Even geduld", which reloads itself. An order or payment is never sent twice; that page asks the
@@ -146,6 +153,7 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
   and product feeds keep the original.
 - Background photos set in Elementor are in a small stylesheet per page (`uploads/elementor/css/post-<number>.css`). A stylesheet with a photo goes into the page itself, with the WebP copy; the photo in the footer loads when the rest is there.
 - Phones get no zoom that follows the mouse, because it fetched the original photo. A tap on the photo opens it large.
+- No product page loads Stripe while the button of Apple Pay and Google Pay is off there (WooCommerce > Settings > Payments > Stripe, express checkout; off since 2026-12-31). Cart and checkout keep it.
 - A sold-out product does not load Stripe (1.8 MB): there is no button for Apple Pay or Google Pay on it.
 - Slider Revolution is not loaded there, because no slider is in use. **To use a slider there again, first remove `wpshop_skip_slider` from this file.**
 - Way back: `--installeren` with the commit that ran before. The copies then stay unused; `find <uploads> -name '*.png.webp' -o -name '*.jp*g.webp'` lists them.
@@ -154,8 +162,21 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - The cookie banner is shown at the start of the page instead of after all scripts. What it does stays the same.
 - The fonts of the theme (Outfit, Playfair Display) come from `ops/wpshop/edge/lettertypen` through nginx, so nothing goes to Google Fonts. **Another font in the theme options loads from Google again** until its files are added
   here and in the plugin. Replace a file only under a new name: browsers keep it for 30 days.
-- Stylesheets of what is below the first screen (`LATER` in the file) load after the rest, only on the pages of "Lighter pages".
+- Stylesheets of what is below the first screen, and those of the icons, (`LATER` in the file) load after the rest, only on the pages of "Lighter pages". Add one only after measuring the jump of the page (layout
+  shift) on a slow phone, also on the home page.
+- The first photo of a product is there right away and the page no longer jumps when the photo slider starts (`PHOTOS` in the file). Slider, small photos and photo viewer work the same. After an update of
+  WooCommerce or the theme: open a product with two photos on a phone, tap the second small photo, then the large one.
 - Way back: `--installeren` with the commit that ran before.
+
+**Accessible:** `ops/wpshop/wordpress/toegankelijk.php` (must-use plugin) changes the finished page for who zooms in, uses a screen reader or the keyboard, and gives small text enough contrast (Melding: TAK-0610, TAK-0615).
+- Zooming with two fingers works again. Fields get letters of 16 px on an iPhone only, because it would otherwise zoom in by itself at every tap on a field.
+- The content is marked as such (`role="main"`), the quantity field has a name, and headings have levels without gaps (`aria-level`); the size of a heading stays what it is in Elementor.
+- The photo of a product or category and the surface of a banner are links without a name, next to a named link to the same page. Screen reader and Tab key skip them, mouse and finger do not.
+- **Colours:** small green and grey texts, the search and filter buttons and the label "Uitverkocht" are just dark enough for the contrast rule (4.5). The logo, large headings and all other green stay as they are (owner, 2026-12-31).
+  The style is in the head after the stylesheets of the theme; it has to stay behind them. Only the current menu item is green, so do not colour `.menu-label` in general.
+- The link to the top and the filter toggle pointed to `javascript:void(0)`, which Google cannot follow. They now point to a place in the page; the script of the theme still does the work.
+- Cart, account and search pages get 83 for SEO because they are not meant for Google (noindex). That is right.
+- Measure with PageSpeed (`https://pagespeed.web.dev`), after an update of the theme too. Way back: `--installeren` with the commit that ran before.
 
 **Forms without bots:** Contact Form 7 (contact page and the form for business accounts in the footer) checks visitors with Cloudflare Turnstile, which it has built in. `ops/wpshop/wordpress/formulieren.php`
 (must-use plugin) makes it load only when somebody touches a form; otherwise it would load on every page. Without keys nothing changes.
@@ -165,6 +186,18 @@ Nothing goes to them before the choice, and every page is 0.5 to 0.7 MB lighter 
 - When Cloudflare gives no answer or refuses our key, a form goes through without the check. The log of the WordPress container then says `Turnstile: Cloudflare gaf geen oordeel`.
 - Turnstile does not wait for the cookie banner: it is there for security and only starts when somebody uses a form.
 - Registration on the account page and reviews of visitors who are not signed in get the same check with the same keys. Refused there: a message on the page, and nothing is kept. Login and checkout (also an account made during the checkout) are not checked.
+
+**Easier ordering:** `ops/wpshop/wordpress/verkoop.php` (must-use plugin, owner's choice of 2026-12-31).
+- A new visitor counts as somebody in the Netherlands, so the cart shows VAT and shipping. Before, it counted 0% VAT until the checkout. This wins from WooCommerce > Settings > General > "Default customer location". The totals of the
+  checkout and of orders do not change.
+- The price incl. VAT is on a line below the price excl. VAT. It uses what the plugin Tax Switch for WooCommerce puts in the page; without that plugin only the normal price shows.
+- iDEAL is first at the checkout and chosen when a customer has not chosen yet. **The order of payment methods in WooCommerce counts only for the rest.**
+- The form for a business account is not shown below the cart and the checkout, only on other pages.
+- Home page: no empty stars. "Speciale producten" and "Uitverkoop" ("Ontdek ze!" and "OP=OP" on a phone) come back by themselves when the lists below them hold products. This follows the numbers of the columns in Elementor; when those
+  columns are made anew, adjust the numbers in the file.
+- Phone: the cookie button is at the bottom of the page, and WhatsApp stays above the checkout button in the cart.
+- The arrow to the top stands above the WhatsApp button (Melding: TAK-0617), on a phone and a computer. Without that button it goes back to its own place.
+- Way back: `--installeren` with the commit that ran before.
 
 **Static files:** the browser of a visitor keeps css and scripts with a version in the address for 30 days, pictures and fonts for 7 days (`$keep_file` in `ops/wpshop/edge/nginx.conf`). So give a replaced picture a new
 name, or it can take a week before everybody sees it. WordPress gets no cookies at an address that looks like a file (`$visitor_cookie`), so what Cloudflare stores is never made for one visitor;
@@ -185,3 +218,18 @@ Updating WooCommerce (2026-12-30): a shop with WordPress 7.2, PHP 8.5 and 34 of 
 (both undone), and a run that was killed halfway, also with the maintenance page already over. Not in that test: the theme, the paid plugins, a real payment.
 All free plugins (2026-12-30): trial, update and way back in the same sandbox, with a stand-in for Elementor Pro and Twenty Twenty-One as theme. Pages, prices, VAT, cart and a test order the same; without page cache
 1,326 ms became 1,438 ms for four pages. The new form measured against the live one in a browser at 1440 and 375 px: every field at the same place and size.
+
+## Copy at home (ADR 0189, TAK-0608)
+After the nightly backup the server puts an encrypted copy ready in `/opt/aquatech-wpshop/uitgifte`; servertaak 0029 on the VM of the restore test fetches it within the hour, to
+`/var/lib/aquatech-wpshop-kopie`. Dumps stay 30 days, files 14 days. The shop warns through `/health` (`back-up-thuis`) when the newest one is older than 30 hours.
+- State: `0029-wordpress-kopie-bewaren.sh --diagnose` on the VM, `taak 0024 --diagnose` on the VPS. The program is in `/usr/local/lib/aquatech-wpshop-kopie`.
+- **"te weinig ruimte":** the message says how much is needed. Enlarge the disk of the VM, or choose another folder with `COPY_DIR` at `--installeren`.
+- First time, or after a new master key: first `taak 0024 --installeren` on the VPS, then `0029 --installeren https://<shop>` on the VM.
+
+**Restore from home**, on the same server or a new one:
+1. On the VM: `--diagnose` names the nights, `--uitpakken <name> <folder>` makes a backup of one. Was the server taken over? Take a night from before that moment.
+2. A new server first gets `taak 0024 --installeren`, with the token of the tunnel.
+3. Put the folder there as `/opt/aquatech-wpshop/back-ups/<name>`, owned by root, and run `taak 0024 --back-up-terugzetten <name>`. It sets the database password of that server and the copy for home by itself. Then run `taak 0024 --installeren` once more: it makes a new token for the status monitor.
+4. The page cache of plugins and the archives of Duplicator are not in the copy; the shop makes the first again.
+
+A dump older than 14 days has no files with it: `--uitpakken` then gives only the database. Unpack the oldest night with files too and put its `site.tar.gz` in the folder of the dump.

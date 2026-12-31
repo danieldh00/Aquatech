@@ -29,4 +29,4 @@ lost or taken over, nothing older than a day is left.
   machine with customer data.
 - It is no off-site copy of apps01, which runs on the same Proxmox. apps01 is the test environment, with its own copy on Drive
   when that is connected.
-- Backups of the WordPress shop are not in it: the pull API only knows the files of the Hub.
+- Backups of the WordPress shop are not in it: the pull API only knows the files of the Hub. They have their own copy: ADR 0189.

@@ -12,6 +12,7 @@
 #              --terugzetten --live   the same as the real shop: own address, open to visitors, mail and payments on
 #              --back-up          database + files to back-ups/<stamp> (nightly 02:50, newest 3 stay)
 #              --back-up-terugzetten <stamp>   puts such a backup back
+#              --kopie            puts the newest backup ready, encrypted, for the VM at home (0029, ADR 0189); part of the nightly unit
 #              --tunnel-token     (re)place the token of the tunnel
 #              --status-token     makes a new token for the status monitor (https://<shop>/health); the old one stops at once.
 #                                 The first --installeren of a live shop makes one by itself
@@ -29,12 +30,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=ops/servertaken/lib.sh
 source "$HERE/lib.sh"
+# shellcheck source=ops/servertaken/wpshop-kopie-lib.sh
+source "$HERE/wpshop-kopie-lib.sh"
 
 SHOP_DIR="${SHOP_DIR:-/opt/aquatech-wpshop}"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 HOME_DIRS="${HOME_DIRS:-/home/*/wpshop /root/wpshop}"
 ENV_FILE="$SHOP_DIR/.env"
 KEEP=3
+# The copy for home: a new full copy of the files after this many days, only the changes in between.
+KOPIE_KEY="$SHOP_DIR/secrets/kopie_sleutel"
+KOPIE_FULL_DAYS=14
 # Size of the WordPress container, for ops/wpshop/compose.yaml. --installeren applies it; run that after an upgrade of the server.
 # Workers x memory_limit (256 MB) + OPcache (320 MB) has to fit, otherwise the kernel stops a worker and a visitor gets error 502.
 if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")" -ge 7000 ]; then WP_MEM_MB=2600 WP_WORKERS=8; else WP_MEM_MB=1400 WP_WORKERS=4; fi
@@ -44,9 +50,9 @@ MIN_MEM_MB="${MIN_MEM_MB:-$((WP_MEM_MB + 400))}"
 
 MODE_ARG="${1:-}"; EXTRA="${2:-}"
 case "$MODE_ARG $EXTRA" in
-  '--installeren ' | '--terugzetten ' | '--terugzetten --live' | '--back-up ' | '--tunnel-token ' | '--status-token ' | '--diagnose ' | '--stoppen ') ;;
+  '--installeren ' | '--terugzetten ' | '--terugzetten --live' | '--back-up ' | '--kopie ' | '--tunnel-token ' | '--status-token ' | '--diagnose ' | '--stoppen ') ;;
   '--back-up-terugzetten '[0-9]*) [[ "$EXTRA" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "ongeldige back-upnaam (zie --diagnose)" ;;
-  *) die "geef --installeren, --terugzetten [--live], --back-up, --back-up-terugzetten <naam>, --tunnel-token, --status-token, --diagnose of --stoppen" ;;
+  *) die "geef --installeren, --terugzetten [--live], --back-up, --kopie, --back-up-terugzetten <naam>, --tunnel-token, --status-token, --diagnose of --stoppen" ;;
 esac
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker openssl flock tar gzip setpriv
@@ -124,8 +130,10 @@ sync_files() {
     mv "$SHOP_DIR/stack.nieuw" "$SHOP_DIR/stack"
     rm -rf "$SHOP_DIR/stack.vorig" # left behind by the previous version of this task
     install -m 0755 "$HERE/$(basename "$0")" "$SHOP_DIR/bin/0024-wordpress-shop.sh"
-    install -m 0644 "$HERE/lib.sh" "$SHOP_DIR/bin/lib.sh"
+    install -m 0644 "$HERE/lib.sh" "$HERE/wpshop-kopie-lib.sh" "$SHOP_DIR/bin/"
   fi
+  # Mounted in nginx, so it has to exist before the containers start.
+  install -d -m 0755 "$SHOP_DIR/uitgifte"
   page_cache
   [ -f "$SHOP_DIR/stack/compose.yaml" ] || die "de bestanden van de shop ontbreken; draai eerst --installeren"
 }
@@ -382,7 +390,7 @@ write_status() { # <file> <text>
   printf '%s\n' "$2" >"$SHOP_DIR/stand/$1.nieuw"; chmod 0444 "$SHOP_DIR/stand/$1.nieuw"; mv -f "$SHOP_DIR/stand/$1.nieuw" "$SHOP_DIR/stand/$1"
 }
 note_backup() {
-  write_status back-up "$(find "$SHOP_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -printf '%f\n' | sort | tail -n 1)"
+  write_status back-up "$(newest_backup)"
 }
 status_token() {
   local token; token="$(openssl rand -hex 32)"
@@ -397,6 +405,11 @@ make_backup() {
   name="$(env_get DB_NAME "$ENV_FILE")"
   if [ -z "$name" ] || [ ! -d "$SHOP_DIR/site" ]; then log "nog geen shop: geen back-up nodig"; return 0; fi
   used="$(du -s --block-size=1G "$SHOP_DIR/site" | cut -f1)"; free="$(disk_free_gb "$SHOP_DIR")"
+  # The backup on this server goes before the copy for home, which also takes room here. What is at home already stays there.
+  if [ "${free:-0}" -lt $((used + 8)) ] && [ -s "$SHOP_DIR/uitgifte/lijst" ]; then
+    rm -f "${SHOP_DIR:?}"/uitgifte/*; free="$(disk_free_gb "$SHOP_DIR")"
+    log "LET OP: te weinig schijfruimte; de kopie voor thuis is van deze server verwijderd om de back-up door te laten gaan"
+  fi
   [ "${free:-0}" -ge $((used + 8)) ] || die "te weinig schijfruimte voor een back-up (${free:-?} GB vrij)"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"; out="$SHOP_DIR/back-ups/.bezig"
   rm -rf "$out"; install -d -m 0700 "$out"
@@ -415,6 +428,69 @@ prune_backups() {
   local old
   while read -r old; do rm -rf "${SHOP_DIR:?}/back-ups/$old"; log "oude back-up verwijderd: $old"; done \
     < <(find "$SHOP_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -printf '%f\n' | sort -r | tail -n +$((KEEP + 1)))
+}
+
+# ---------- the copy for home (ADR 0189) ----------
+newest_backup() { find "$SHOP_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -printf '%f\n' | sort | tail -n 1; }
+# Only a live shop. The key comes from the master key of the Hub on this server; the VM at home has the same one.
+COPY_IS_NEW=0
+set_up_copy() {
+  local file found="" key
+  [ "$(env_get MODE "$ENV_FILE")" = live ] || return 0
+  for file in "$HUB_ROOT"/hub-*/.env; do
+    [ -f "$file" ] || continue
+    found="$(STACK_DIR="${file%/.env}" backup_home)/secrets/master-key"
+    if [ -s "$found" ]; then break; fi
+    found=""
+  done
+  if [ -z "$found" ]; then log "LET OP: geen hoofdsleutel van de Hub op deze server, dus er komt geen kopie van de back-ups naar huis"; return 0; fi
+  key="$(kopie_derive kopie "$found")"
+  if [ "$(cat "$KOPIE_KEY" 2>/dev/null)" != "$key" ]; then
+    # Another key makes the files that are ready useless at home: start again with a full copy.
+    rm -f "${SHOP_DIR:?}"/uitgifte/* "${SHOP_DIR:?}/kopie/stand"
+    (umask 077; printf '%s\n' "$key" >"$KOPIE_KEY.nieuw"); chmod 0400 "$KOPIE_KEY.nieuw"; mv -f "$KOPIE_KEY.nieuw" "$KOPIE_KEY"
+    write_status kopie.sha256 "$(printf '%s' "$(kopie_token)" | sha256sum | cut -d' ' -f1)"
+  fi
+  [ -s "$SHOP_DIR/uitgifte/lijst" ] || COPY_IS_NEW=1
+}
+# Encrypted in uitgifte/, where nginx hands it out to who has the token (ops/wpshop/wordpress/status/status.php).
+make_copy() {
+  local out="$SHOP_DIR/uitgifte" work="$SHOP_DIR/kopie" busy="$SHOP_DIR/kopie/.bezig" stamp full kind=deel oldest used free inode file name
+  if [ "$(env_get MODE "$ENV_FILE")" != live ] || [ ! -s "$KOPIE_KEY" ]; then log "geen kopie naar huis: niet ingericht"; return 0; fi
+  stamp="$(newest_backup)"; [ -n "$stamp" ] || die "nog geen back-up om te kopiëren"
+  if grep -qs " shop-$stamp-gegevens.enc$" "$out/lijst"; then log "de kopie van $stamp staat al klaar"; return 0; fi
+  install -d -m 0700 "$work"; rm -rf "${busy:?}"; install -d -m 0700 "$busy"
+
+  # Half a day less, because a night never starts at exactly the same second.
+  oldest="$(date -u -d "@$(($(date -u -d "${stamp:0:8} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2} UTC" +%s) - KOPIE_FULL_DAYS * 86400 + 43200))" +%Y%m%dT%H%M%SZ)"
+  # A restored shop is another folder, so it starts again with a full copy.
+  full="$(sed -n 's/^.* shop-\(.*\)-vol\.enc$/\1/p' "$out/lijst" 2>/dev/null || true)"; inode="$(stat -c %i "$SHOP_DIR/site")"
+  if [ -z "$full" ] || [ ! -s "$work/stand" ] || [ "$(cat "$work/map" 2>/dev/null)" != "$inode" ]; then kind=vol full=""
+  elif [[ "$full" < "$oldest" ]]; then kind=vol; fi
+  # What stays after the copy has to be enough for the next backup (make_backup), otherwise the copy would stop that one.
+  used="$(du -s --block-size=1G "$SHOP_DIR/site" | cut -f1)"; free="$(disk_free_gb "$SHOP_DIR")"
+  if [ "$kind" = vol ] && [ "${free:-0}" -lt $((2 * used + 8)) ]; then
+    [ -n "$full" ] || die "te weinig schijfruimte voor de kopie naar huis (${free:-?} GB vrij, nodig $((2 * used + 8)) GB)"
+    log "LET OP: geen ruimte voor een nieuwe volledige kopie (${free:-?} GB vrij, nodig $((2 * used + 8)) GB); alleen de wijzigingen"; kind=deel
+  fi
+  [ "${free:-0}" -ge $((used + 8)) ] || die "te weinig schijfruimte voor de kopie naar huis (${free:-?} GB vrij, nodig $((used + 8)) GB)"
+
+  tar -cf - -C "$SHOP_DIR/back-ups/$stamp" database.sql.gz instellingen | kopie_encrypt >"$busy/shop-$stamp-gegevens.enc" || die "de kopie van de database is mislukt"
+  if [ "$kind" = deel ]; then cp "$work/stand" "$busy/stand"; fi
+  # Without the archives of Duplicator and the cache of plugins: large, and nothing a restored shop needs. 1 = a file changed meanwhile.
+  { tar --listed-incremental="$busy/stand" --no-check-device --exclude='site/wp-content/duplicator-backups' --exclude='site/wp-content/backups-dup-*' \
+      --exclude='site/wp-content/cache' -czf - -C "$SHOP_DIR" site || [ $? = 1 ]; } | kopie_encrypt >"$busy/shop-$stamp-$kind.enc" || die "de kopie van de bestanden is mislukt"
+
+  { printf 'shop-kopie 1 %s\n' "$stamp"
+    if [ "$kind" = deel ]; then kopie_list_files "$out/lijst"; fi
+    for file in "$busy"/shop-*; do printf '%s %s %s\n' "$(sha256sum <"$file" | cut -d' ' -f1)" "$(stat -c %s "$file")" "${file##*/}"; done; } >"$busy/lijst"
+  kopie_sign "$busy/lijst" || die "de lijst van de kopie is niet te ondertekenen"
+  # The list last, because it is what the other side looks at; then the state of tar: cut off in between, the next part only holds more.
+  chmod 0444 "$busy"/shop-* "$busy/lijst"
+  mv -f "$busy"/shop-* "$out/"; mv -f "$busy/lijst" "$out/lijst"; mv -f "$busy/stand" "$work/stand"; printf '%s\n' "$inode" >"$work/map"
+  rm -rf "${busy:?}"
+  for file in "$out"/shop-*; do name="${file##*/}"; grep -q " $name$" "$out/lijst" || rm -f "${file:?}"; done
+  log "kopie voor thuis klaar: $stamp ($kind, $(du -h "$out/shop-$stamp-$kind.enc" | cut -f1)); samen $(du -sh "$out" | cut -f1)"
 }
 
 restore_backup() { # <stamp>
@@ -439,7 +515,10 @@ restore_backup() { # <stamp>
   config="$SHOP_DIR/nieuw/wp-config.php"
   sed -i "s/$(env_get DB_NAME "$dir/instellingen")/$NEW_DB/" "$config"
   grep -q "$NEW_DB" "$config" || die "wp-config.php wijst niet naar de nieuwe database; de huidige shop is niet gewijzigd"
+  # A backup that comes from another server (the copy at home) has the password of the database there.
+  sed -i -E "s/^([[:space:]]*define\([[:space:]]*['\"]DB_PASSWORD['\"][[:space:]]*,[[:space:]]*).*(\)[[:space:]]*;.*)$/\1'$(cat "$SHOP_DIR/secrets/db_password")' \2/" "$config"
   activate "$NEW_DB" "$(env_get WP_IMAGE "$dir/instellingen")" "$(env_get MODE "$dir/instellingen")" "$(env_get SITE_URL "$dir/instellingen")"
+  set_up_copy
   tunnel_connected
   log "back-up $1 staat terug"
 }
@@ -546,6 +625,7 @@ JSON
   rm -rf "$work"/dup-installer* "$work"/installer.php "$work"/installer-backup.php "$work/wp-content/duplicator-backups/installer"
   chmod 0640 "$work/wp-config.php"
   activate "$NEW_DB" "$image" "$mode" "$url"
+  set_up_copy
 
   if [ "$dir" != "$SHOP_DIR/archief" ]; then
     # Customer data does not stay in a home directory. The newest one is kept, to restore again without uploading.
@@ -628,6 +708,7 @@ Type=oneshot
 Nice=10
 IOSchedulingClass=idle
 ExecStart=/usr/bin/env bash $SHOP_DIR/bin/0024-wordpress-shop.sh --back-up
+ExecStart=/usr/bin/env bash $SHOP_DIR/bin/0024-wordpress-shop.sh --kopie
 UNIT
   cat >"$SYSTEMD_DIR/wpshop-back-up.timer" <<'UNIT'
 [Unit]
@@ -641,6 +722,7 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload; systemctl enable --now wpshop-back-up.timer >/dev/null
+  set_up_copy
   [ -d "$SHOP_DIR/site" ] || accept_files
   if [ -d "$SHOP_DIR/site" ]; then apply_settings; check_closed; tunnel_connected
     # Last, so it is not lost above other lines, and only for a shop that works.
@@ -656,6 +738,7 @@ diagnose() {
   docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}  {{.CPUPerc}}' $(dc ps -q) 2>/dev/null || true
   free -m 2>/dev/null || true
   log "schijf: $(disk_free_gb "$SHOP_DIR") GB vrij; back-ups:"; du -sh "$SHOP_DIR"/back-ups/20* 2>/dev/null || echo "  geen"
+  if [ -s "$SHOP_DIR/uitgifte/lijst" ]; then log "kopie voor thuis: $(kopie_list_stamp "$SHOP_DIR/uitgifte/lijst"), samen $(du -sh "$SHOP_DIR/uitgifte" | cut -f1)"; else log "kopie voor thuis: nog niet gemaakt"; fi
   if [ -d "$SHOP_DIR/site" ]; then log "antwoord van de shop: HTTP $(request)"; log "plugins: $(find "$SHOP_DIR/site/wp-content/plugins" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | paste -sd' ')"; attention; fi
   dc logs --tail 15 wordpress 2>&1 || true
   if [ -s "$SHOP_DIR/secrets/tunnel_token" ]; then dc logs --tail 10 tunnel 2>&1 || true; fi
@@ -669,9 +752,15 @@ trap '[ "$TRYING" = 0 ] || docker rm -f wpshop-proef >/dev/null 2>&1 || true; re
 exec 9>"$SHOP_DIR/.lock"
 flock -n 9 || die "er loopt al een taak voor de shop; probeer het zo opnieuw"
 case "$MODE_ARG" in
-  --installeren) install_all ;;
+  --installeren)
+    install_all
+    # The first copy for home does not wait for the night. It needs the lock of this run.
+    if [ "$COPY_IS_NEW" = 1 ]; then
+      flock -u 9; systemctl start --no-block wpshop-back-up.service && log "een back-up met de eerste kopie voor thuis loopt nu op de achtergrond"
+    fi ;;
   --terugzetten) sync_files; restore_archive "$EXTRA" ;;
   --back-up) make_backup; prune_backups ;;
+  --kopie) make_copy ;;
   --back-up-terugzetten) sync_files; restore_backup "$EXTRA" ;;
   --tunnel-token) store_token; if [ -d "$SHOP_DIR/site" ]; then dc up -d --force-recreate tunnel; tunnel_connected; fi ;;
   --status-token) status_token ;;

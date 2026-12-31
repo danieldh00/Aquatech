@@ -100,6 +100,8 @@ The `app_key` must be the one of the lost server (step 2 of the list above), as 
 
 ## Copy at home (VPS, ADR 0184; Melding: TAK-0577)
 
+The WordPress shop is another copy with its own steps: `docs/vps-wordpress-shop.md`, *Copy at home*.
+
 The VM of the restore test keeps every backup of the VPS in `/var/lib/aquatech-kopie` (or the folder in
 `/etc/aquatech-hersteltest/kopie-map`), at most an hour behind. The files are the same as on Google Drive, still encrypted.
 

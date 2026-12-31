@@ -5,10 +5,13 @@
  *
  * Outside WordPress on purpose: a plugin that breaks the shop must not break the message about it. The mail part comes from
  * wordpress/mailcontrole.php, ordering from wordpress/bestelcontrole.php, the backup and the token (only its hash) from servertaak 0024.
+ *
+ * /health/kopie is the door for the copy of the backups at home (servertaak 0029, ADR 0189).
  */
 
 const KEPT      = '/var/lib/wpshop';
 const MAIL_FILE = '/var/cache/shop/mail.json';
+const COPY_FILE = '/var/cache/shop/kopie.json';
 const SITE      = '/var/www/html';
 const HOUR      = 3600;
 
@@ -17,7 +20,10 @@ header( 'Cache-Control: no-store' );
 header( 'X-Robots-Tag: noindex' );
 
 $headers = array_change_key_case( function_exists( 'apache_request_headers' ) ? apache_request_headers() : array() );
-$hash    = trim( (string) @file_get_contents( KEPT . '/token.sha256' ) );
+$path    = (string) parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
+$copy    = 0 === strpos( $path, '/health/kopie' );
+// The VM at home has a token of its own: it opens the encrypted backups and nothing else, and the token of the monitor does not open those.
+$hash    = trim( (string) @file_get_contents( KEPT . ( $copy ? '/kopie.sha256' : '/token.sha256' ) ) );
 $given   = preg_match( '/^Bearer (\S{32,200})$/D', isset( $headers['authorization'] ) ? $headers['authorization'] : '', $match ) ? $match[1] : '';
 if ( ! preg_match( '/^[0-9a-f]{64}$/D', $hash ) || ! hash_equals( $hash, hash( 'sha256', $given ) ) ) {
 	// The same answer whatever is wrong, before anything costs time.
@@ -26,9 +32,14 @@ if ( ! preg_match( '/^[0-9a-f]{64}$/D', $hash ) || ! hash_equals( $hash, hash( '
 	exit;
 }
 
+if ( $copy ) {
+	copy_home( $path );
+	exit;
+}
+
 $mail   = json_decode( (string) @file_get_contents( MAIL_FILE ), true );
 $mail   = is_array( $mail ) ? $mail : array();
-$answer = '/health/logs' === parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) ? logs( $mail ) : health( $mail );
+$answer = '/health/logs' === $path ? logs( $mail ) : health( $mail );
 header( 'Content-Type: application/json' );
 echo json_encode( $answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE );
 exit;
@@ -68,6 +79,9 @@ function health( $mail ) {
 		$checks[] = tasks( $database, $mail );
 	}
 	$checks[] = backup();
+	if ( is_file( KEPT . '/kopie.sha256' ) ) {
+		$checks[] = backup_home();
+	}
 	$free     = @disk_free_space( SITE );
 	// The nightly backup needs about 8 GB more than the shop itself.
 	$checks[] = false === $free || $free >= 10e9 ? check( 'schijf' ) : check( 'schijf', $free < 2e9 ? 'down' : 'degraded', 'De schijf van de server is bijna vol: nog ' . round( $free / 1e9, 1 ) . ' GB vrij.' );
@@ -155,6 +169,38 @@ function backup() {
 	$age  = time() - $last->getTimestamp();
 	// Two nights missed counts as an outage: the dashboard sends no warning for less.
 	return check( 'back-up', $age > 52 * HOUR ? 'down' : ( $age > 28 * HOUR ? 'degraded' : 'ok' ), $when );
+}
+
+/** GET /health/kopie/<file> hands out a file of the copy for home; POST /health/kopie keeps how a round of the VM went. */
+function copy_home( $path ) {
+	if ( 'GET' === $_SERVER['REQUEST_METHOD'] && preg_match( '#^/health/kopie/(lijst|shop-\d{8}T\d{6}Z-(?:gegevens|vol|deel)\.enc)$#D', $path, $match ) ) {
+		// nginx sends the file itself, so a download of gigabytes keeps no PHP worker busy.
+		header( 'Content-Type: application/octet-stream' );
+		header( 'X-Accel-Redirect: /wpshop-uitgifte/' . $match[1] );
+		return;
+	}
+	$report = 'POST' === $_SERVER['REQUEST_METHOD'] && '/health/kopie' === $path ? json_decode( (string) file_get_contents( 'php://input', false, null, 0, 2000 ), true ) : null;
+	if ( ! is_array( $report ) || ! isset( $report['state'], $report['newest'], $report['message'] ) || ! in_array( $report['state'], array( 'ok', 'fout' ), true )
+		|| ! is_string( $report['newest'] ) || ! preg_match( '/^(\d{8}T\d{6}Z)?$/D', $report['newest'] ) || ! is_string( $report['message'] ) ) {
+		http_response_code( is_array( $report ) ? 422 : 404 );
+		return;
+	}
+	$kept = array( 'at' => time(), 'state' => $report['state'], 'newest' => $report['newest'], 'message' => substr( preg_replace( '/[^\x20-\x7e]/', '', $report['message'] ), 0, 130 ) );
+	$new  = COPY_FILE . '.nieuw';
+	http_response_code( false !== @file_put_contents( $new, json_encode( $kept ) ) && @rename( $new, COPY_FILE ) ? 204 : 500 );
+}
+
+/** The copy of the backups at home, with the limits of the backup itself. */
+function backup_home() {
+	$copy = json_decode( (string) @file_get_contents( COPY_FILE ), true );
+	$last = DateTimeImmutable::createFromFormat( '!Ymd\THis\Z', isset( $copy['newest'] ) ? (string) $copy['newest'] : '', new DateTimeZone( 'UTC' ) );
+	// Without a copy the time counts from the day this was set up.
+	$age  = time() - ( $last ? $last->getTimestamp() : (int) @filemtime( KEPT . '/kopie.sha256' ) );
+	$text = $last ? 'Laatste back-up thuis: ' . $last->setTimezone( new DateTimeZone( 'Europe/Amsterdam' ) )->format( 'd-m-Y H:i' ) . '.' : 'Er staat nog geen back-up thuis.';
+	if ( isset( $copy['state'], $copy['message'] ) && 'ok' !== $copy['state'] ) {
+		$text .= ' ' . $copy['message'];
+	}
+	return check( 'back-up-thuis', $age > 52 * HOUR ? 'down' : ( $age > 30 * HOUR ? 'degraded' : 'ok' ), $text );
 }
 
 /** Whether a customer can order. The warning itself is a line of /health/logs, so this is amber. */

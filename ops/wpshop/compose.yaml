@@ -76,8 +76,14 @@ services:
       - ./wordpress/toestemming.php:/var/www/html/wp-content/mu-plugins/wpshop-toestemming.php:ro
       # The first screen sooner: cookie banner, own fonts, and stylesheets that can wait.
       - ./wordpress/eerstebeeld.php:/var/www/html/wp-content/mu-plugins/wpshop-eerstebeeld.php:ro
+      # Zooming, and what a screen reader and the keyboard need. Nothing changes in the look.
+      - ./wordpress/toegankelijk.php:/var/www/html/wp-content/mu-plugins/wpshop-toegankelijk.php:ro
       # The bot check of the forms loads only when somebody uses a form.
       - ./wordpress/formulieren.php:/var/www/html/wp-content/mu-plugins/wpshop-formulieren.php:ro
+      # Prices with and without VAT, the Netherlands for a new visitor, iDEAL first, and nothing in the way of ordering.
+      - ./wordpress/verkoop.php:/var/www/html/wp-content/mu-plugins/wpshop-verkoop.php:ro
+      # Two false alarms on the Site Health page of the admin.
+      - ./wordpress/sitediagnose.php:/var/www/html/wp-content/mu-plugins/wpshop-sitediagnose.php:ro
       # Watches whether the shop can mail, for the status monitor.
       - ./wordpress/mailcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-mailcontrole.php:ro
       # Watches whether a customer can order, for the status monitor.
@@ -106,6 +112,8 @@ services:
       - ./edge/nginx.conf:/etc/edge/nginx.conf:ro
       - ./edge/toegang-${MODE:?MODE ontbreekt}.conf:/etc/edge/toegang.conf:ro
       - ./edge/lettertypen:/etc/edge/lettertypen:ro
+      # Encrypted backups for the VM at home (ADR 0189).
+      - ${SHOP_DIR}/uitgifte:/srv/uitgifte:ro
       - ${SHOP_DIR}/cache:/var/cache/shop
     secrets: [htpasswd]
     networks: [front, ingang]

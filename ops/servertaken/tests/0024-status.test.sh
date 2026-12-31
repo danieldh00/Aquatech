@@ -12,7 +12,7 @@ for mount in 'bestelcontrole.php:/var/www/html/wp-content/mu-plugins/wpshop-best
   grep -qF "wordpress/$mount" "$SHOP/compose.yaml" || fail "not mounted: $mount"
 done
 grep -qF '${SHOP_DIR}/stand:/var/lib/wpshop:ro' "$SHOP/compose.yaml" || fail "the folder with the hash is not mounted read-only"
-grep -qF 'AliasMatch "^/health(/logs)?$" "/usr/local/share/wpshop/status.php"' "$SHOP/wordpress/apache.conf" || fail "Apache does not lead /health to the monitor"
+grep -qF 'AliasMatch "^/health(/logs|/kopie(/[A-Za-z0-9.-]+)?)?$" "/usr/local/share/wpshop/status.php"' "$SHOP/wordpress/apache.conf" || fail "Apache does not lead /health to the monitor"
 
 cat >"$WORK/mail.php" <<'PHP'
 <?php
@@ -135,7 +135,7 @@ SHOP="$SHOP" FILE="$WORK/order.json" php "$WORK/order.php" || fail "ordering"
 echo "ok - fills a cart until the button to pay and removes it, and tells once what stops a customer"
 
 mkdir -p "$WORK/kept" "$WORK/cache" "$WORK/site"
-sed "s#'/var/lib/wpshop'#'$WORK/kept'#; s#'/var/cache/shop/mail.json'#'$WORK/cache/mail.json'#; s#'/var/www/html'#'$WORK/site'#" "$SHOP/wordpress/status/status.php" >"$WORK/status.php"
+sed "s#'/var/lib/wpshop'#'$WORK/kept'#; s#'/var/cache/shop/mail.json'#'$WORK/cache/mail.json'#; s#'/var/cache/shop/kopie.json'#'$WORK/cache/kopie.json'#; s#'/var/www/html'#'$WORK/site'#" "$SHOP/wordpress/status/status.php" >"$WORK/status.php"
 PORT="${PORT:-18931}"
 php -S "127.0.0.1:$PORT" "$WORK/status.php" >"$WORK/log" 2>&1 & SERVER=$!
 for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.1; done
@@ -170,6 +170,29 @@ logs() { ask "Authorization: Bearer $TOKEN" "/logs$1" | value '[e["id"] for e in
 for wrong in 'limit=0' 'limit=101' 'cursor=a' 'min_level=debug' 'since_time=gisteren-of-zo' 'cursor[]=1'; do
   case "$(curl -g -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT/health/logs?$wrong")" in 422) ;; 200) [ "$wrong" = 'cursor[]=1' ] || fail "accepted: $wrong" ;; *) fail "error on: $wrong" ;; esac
 done
+COPY=fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+copy() { curl -s -o /dev/null -D - "${@:2}" -H "Authorization: Bearer $1" "http://127.0.0.1:$PORT/health/kopie${FILE:-}" | tr -d '\r' | sed -n '1s/^[^ ]* \([0-9]*\).*/\1/p; s/^X-Accel-Redirect: //p' | paste -sd' '; }
+home() { ask "Authorization: Bearer $TOKEN" | value '[(c["status"], c["detail"]) for c in d["checks"] if c["name"] == "back-up-thuis"]'; }
+FILE=/lijst; [ "$(copy "$COPY")" = 401 ] && [ "$(home)" = '[]' ] || fail "a shop without a copy for home"
+printf '%s' "$COPY" | sha256sum | cut -d' ' -f1 >"$WORK/kept/kopie.sha256"
+[ "$(copy "$TOKEN")" = 401 ] && [ "$(ask "Authorization: Bearer $COPY")" = ' 401' ] && [ "$(ask "Authorization: Bearer $COPY" /logs)" = ' 401' ] || fail "one token opens the door of the other"
+[ "$(copy "$COPY")" = '200 /wpshop-uitgifte/lijst' ] || fail "the list"
+FILE=/shop-20261230T015000Z-deel.enc; [ "$(copy "$COPY")" = "200 /wpshop-uitgifte$FILE" ] || fail "a file of the copy"
+for FILE in '' / /lijst/ /lijst%0a /stand /shop-1-vol.enc /shop-20261230T015000Z-vol.enc.oud /..%2f..%2fsecrets /shop-20261230T015000Z-vol.enc/x; do [ "$(copy "$COPY" --path-as-is)" = 404 ] || fail "hands out: $FILE"; done
+case "$(home)" in "[('ok', 'Er staat nog geen back-up thuis.')]") ;; *) fail "the first day without a copy: $(home)" ;; esac
+touch -d '-31 hours' "$WORK/kept/kopie.sha256"; case "$(home)" in "[('degraded',"*) ;; *) fail "no copy after a day" ;; esac
+FILE=''
+for report in '{}' '[]' '{"state":"goed","newest":"","message":""}' '{"state":"ok","newest":"gisteren","message":""}' '{"state":"ok","newest":["a"],"message":""}' '{"state":"ok","newest":"","message":{"a":1}}' "{\"state\":\"ok\",\"newest\":\"\",\"message\":\"$(printf 'x%.0s' $(seq 2100))\"}"; do
+  case "$(copy "$COPY" --data-raw "$report")" in 404 | 422) ;; *) fail "accepted the report $report" ;; esac
+done
+[ "$(copy "$TOKEN" --data-raw '{"state":"ok","newest":"","message":""}')" = 401 ] && [ ! -e "$WORK/cache/kopie.json" ] || fail "a report without the right token"
+for age in 1:ok:ok 31:ok:degraded 53:fout:down 2:fout:ok; do IFS=: read -r hours state want <<<"$age"
+  [ "$(copy "$COPY" --data-raw "{\"state\":\"$state\",\"newest\":\"$(date -u -d "-$hours hours" +%Y%m%dT%H%M%SZ)\",\"message\":\"te weinig ruimte <b>\"}")" = 204 ] || fail "report $age"
+  case "$(home)" in "[('$want', 'Laatste back-up thuis: "*) ;; *) fail "back-up-thuis $age: $(home)" ;; esac
+done
+case "$(home)" in *'. te weinig ruimte <b>'*) ;; *) fail "says why it went wrong" ;; esac
+echo '{kapot' >"$WORK/cache/kopie.json"; case "$(home)" in *'Er staat nog geen back-up thuis.'*) ;; *) fail "a damaged report" ;; esac
+echo "ok - the copy for home has a token of its own, hands out only its own files, and warns when it is late"
 echo '{kapot' >"$WORK/cache/mail.json"
 [ "$(ask "Authorization: Bearer $TOKEN" | value 'd["checks"][-1]')" = "{'name': 'mail', 'status': 'ok', 'detail': 'Nog niet gecontroleerd.'}" ] || fail "a damaged file"
 echo "ok - tells what is wrong without a database, and every line of the log once"

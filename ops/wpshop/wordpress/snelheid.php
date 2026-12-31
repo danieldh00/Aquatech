@@ -192,6 +192,10 @@ function wpshop_skip_slider() {
 add_action( 'wp_print_styles', 'wpshop_skip_slider', 1000 );
 add_action( 'wp_print_scripts', 'wpshop_skip_slider', 1000 );
 
+// No button of Apple Pay or Google Pay on product pages (owner, 2026-12-31): then nothing of Stripe either, which placed cookies there
+// before a visitor chose. Stripe only asks this while that button is off, so switching it on again needs no change here.
+add_filter( 'wc_stripe_load_scripts_on_product_page_when_prbs_disabled', '__return_false' );
+
 // Sold out: no cart button, so no button of Apple Pay or Google Pay either, and nothing for Stripe (1.8 MB) to do. At the end of the
 // page, where its scripts are printed: Stripe adds the second one only after the head.
 add_action(
