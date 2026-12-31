@@ -39,6 +39,7 @@ export const screens = {
   'customer-notes': { load: () => import('../views/klanten/KlantNotitiesView.vue') },
   'inquiries-shop': { load: () => import('../views/aanvragen/AanvragenShopView.vue') },
   'inquiries-service': { load: () => import('../views/aanvragen/AanvragenServiceView.vue') },
+  'site-figures': { load: () => import('../views/websitecijfers/WebsitecijfersView.vue'), data: ['/api/site-figures'] },
   lessons: { load: () => import('../views/aanvragen/GeleerdView.vue') },
   inquiry: { load: () => import('../views/aanvragen/AanvraagRouteView.vue') },
   'customer-import': { load: () => import('../views/klanten/KlantenImportView.vue') },

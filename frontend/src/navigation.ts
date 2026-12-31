@@ -98,6 +98,12 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
+    title: 'Aquatechservice',
+    place: 'single',
+    part: 'aquatechservice',
+    items: [{ label: 'Websitecijfers', to: { name: 'site-figures' }, icon: 'table', right: 'rapportages.inzien' }],
+  },
+  {
     // Everything about the installation work stays in this group (TAK-0351); the head opens the start page.
     title: 'Installatie',
     to: { name: 'installation' },

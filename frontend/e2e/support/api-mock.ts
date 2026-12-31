@@ -366,6 +366,22 @@ async function mockInquiries(page: Page): Promise<void> {
         },
       }),
   )
+  const total = { requests: 12, visits: 1240, views: 3120 }
+  const period = {
+    from: '04-12-2026', until: '31-12-2026', since: '29-12-2026', now: total, before: total, bars: [1, 2, 3].map((day) => ({ from: `0${String(day)}-12`, until: `0${String(day)}-12`, requests: day, visits: day * 20 })),
+    pages: [{ path: '/beregening/nunspeet', views: 80, visits: 60 }], sources: [{ label: 'Google', visits: 700, requests: 8 }], contact: { phone: 14, whatsapp: 6 },
+  }
+  const found = { clicks: 52, impressions: 2300, position: 11.4 }
+  await page.route(
+    (url) => url.pathname.endsWith('/api/site-figures'),
+    (route) =>
+      route.fulfill({
+        json: {
+          visits: { sent_at: new Date().toISOString(), figures: { 7: period, 28: period, 91: period, 364: period } },
+          search: { sent_at: new Date().toISOString(), figures: { from: '01-12-2026', until: '28-12-2026', now: found, before: found, queries: [{ name: 'beregening nunspeet', ...found }], pages: [{ name: '/beregening/nunspeet', ...found }] } },
+        },
+      }),
+  )
 }
 
 /** Klanten, the customer card and Debiteuren. */

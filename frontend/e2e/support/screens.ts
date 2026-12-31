@@ -27,6 +27,7 @@ export const screens: Screen[] = [
   { name: 'inquiries-service', path: './aanvragen/aquatechservice', view: 'src/views/aanvragen/AanvragenServiceView.vue' },
   { name: 'inquiry', path: './aanvragen/aquatechshop/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/aanvragen/AanvraagView.vue' },
   { name: 'lessons', path: './aanvragen/geleerd', view: 'src/views/aanvragen/GeleerdView.vue' },
+  { name: 'site-figures', path: './websitecijfers', view: 'src/views/websitecijfers/WebsitecijfersView.vue' },
   { name: 'customers', path: './klanten', view: 'src/views/klanten/KlantenView.vue' },
   { name: 'customer-import', path: './klanten/importeren', view: 'src/views/klanten/KlantenImportView.vue' },
   { name: 'customer-sign-ups', path: './klanten/aanmeldingen', view: 'src/views/klanten/NieuweAanmeldingenView.vue' },

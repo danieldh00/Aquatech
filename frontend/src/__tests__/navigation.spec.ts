@@ -43,7 +43,7 @@ describe('visibleNavigation', () => {
     expect(zones).toEqual([
       [null, ['Aanvragen']],
       ['aquatechshop', ['Aquatechshop']],
-      ['aquatechservice', ['Installatie']],
+      ['aquatechservice', ['Aquatechservice', 'Installatie']],
       ['both', ['Verkoop', 'Magazijn', 'Artikelen', 'Inkoop', null]],
     ])
   })
