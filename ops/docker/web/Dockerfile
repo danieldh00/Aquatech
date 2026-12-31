@@ -33,7 +33,7 @@ RUN mkdir -p /srv/shop-empty && : > /srv/shop-empty/leeg
 # The image's entrypoint renders templates/*.template into conf.d with these variables only, so
 # nginx's own $variables are never touched. Default: PHP-FPM by its alias.
 ENV NGINX_ENVSUBST_FILTER="^(APP_UPSTREAM)$" \
-    APP_UPSTREAM=hub-php:9000
+    APP_UPSTREAM=hub-php-a:9000
 # Unprivileged on a high port (TLS is done by the tunnel); writable paths are /tmp and conf.d only.
 USER nginx
 EXPOSE 8080
