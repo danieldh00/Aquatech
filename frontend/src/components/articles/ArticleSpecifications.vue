@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, readArticleSpecs, saveArticleSpecs, type CategorySpecRow, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
+import { cellText, fetchArticleSpecs, horsepowerFromKw, isHorsepower, lookUpArticleSpecs, readArticleSpecs, saveArticleSpecs, type CategorySpecRow, type SpecGrid, type SpecGridRow, type SpecProposal } from '@/api/specifications'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -17,8 +17,8 @@ import ArticleSpecSource from './ArticleSpecSource.vue'
  * a two-column list; an artikelgroep is a grid with a row per sub-article and on top "Gelijk voor alle varianten" (a
  * value there counts for every sub-article without an own value, shown grey and italic). Tab/Enter move through the
  * grid, a block pasted from Excel fills the cells from the cursor on, an empty required cell is marked and an empty
- * horsepower cell is filled from kW × 1,36. "Informatie ophalen uit PDF of foto" (Melding: TAK-0631) puts what the AI
- * finds in the empty cells, with the source and a doubt mark; nothing is stored until "Opslaan".
+ * horsepower cell is filled from kW × 1,36. "Informatie ophalen uit PDF of foto" and "Kenmerken opzoeken" (on the internet)
+ * put what the AI finds in the empty cells, with the source and a doubt mark (Melding: TAK-0631); nothing is stored until "Opslaan".
  */
 
 const props = defineProps<{ articleId: string }>()
@@ -31,10 +31,10 @@ const texts = ref<Record<string, string>>({})
 const original = ref<Record<string, string>>({})
 const saving = useSubmit()
 const reading = useSubmit()
-/** What the last reading found per "articleId.attributeId"; gone after saving. */
+/** What the readings found per "articleId.attributeId"; gone after saving. */
 const proposals = ref<Record<string, SpecProposal>>({})
 /** How the last reading went; null before the first one. */
-const readResult = ref<{ filled: number; asked: string[] } | null>(null)
+const readResult = ref<{ filled: number; asked: string[]; seen: string[] } | null>(null)
 const progress = ref('')
 /** The user left the article: a reading in parts stops, every part takes one AI request of the day. */
 let left = false
@@ -155,11 +155,16 @@ function emptyAttributes(row: SpecGridRow): CategorySpecRow[] {
   return attributes.value.filter((attribute) => (texts.value[key(row.id, attribute.id)] ?? '').trim() === '' && inherited(row, attribute).trim() === '')
 }
 
-/** Reads the PDFs and photos for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. */
-async function readSources(): Promise<void> {
+/** Which source the running reading uses: its button shows that it is busy. */
+const readingFrom = ref<'files' | 'web'>('files')
+
+/** Searches the PDFs and photos, or the internet, for the empty cells, a few variants (or attributes of one) at a time; what is filled in stays. */
+async function readSources(from: 'files' | 'web'): Promise<void> {
   notice.value = null
   readResult.value = null
-  proposals.value = {}
+  readingFrom.value = from
+  // A value of an earlier reading that is still in its field keeps its source; a remark at an empty field goes.
+  proposals.value = Object.fromEntries(Object.entries(proposals.value).filter(([cell, { status }]) => status === 'found' && (texts.value[cell] ?? '').trim() !== ''))
   const rows = (grid.value?.rows ?? []).filter((row) => emptyAttributes(row).length > 0)
   const wanted = attributes.value.filter((attribute) => rows.some((row) => emptyAttributes(row).includes(attribute)))
   if (rows.length === 0) {
@@ -173,12 +178,15 @@ async function readSources(): Promise<void> {
       parts.push({ articles: rows.slice(row, row + size).map(({ id }) => id), attributes: wanted.slice(column, column + CELLS_PER_READ).map(({ id }) => id) })
     }
   }
-  const result = { filled: 0, asked: [] as string[] }
+  const result = { filled: 0, asked: [] as string[], seen: [] as string[] }
+  const [ask, busy] = from === 'files' ? [readArticleSpecs, 'Bezig met lezen'] : [lookUpArticleSpecs, 'Bezig met zoeken op internet']
   await reading.run(async () => {
     for (const [index, part] of parts.entries()) {
       if (left) return
-      progress.value = parts.length > 1 ? `Bezig met lezen: deel ${String(index + 1)} van ${String(parts.length)}.` : 'Bezig met lezen. Dit kan een minuut duren.'
-      result.filled += propose(await readArticleSpecs(props.articleId, part.articles, part.attributes))
+      progress.value = parts.length > 1 ? `${busy}: deel ${String(index + 1)} van ${String(parts.length)}.` : `${busy}. Dit kan een minuut duren.`
+      const found = await ask(props.articleId, part.articles, part.attributes)
+      result.filled += propose(found)
+      result.seen.push(...found.map((proposal) => proposal.attribute))
       result.asked.push(...part.attributes)
     }
   })
@@ -216,8 +224,7 @@ function proposalOf(row: SpecGridRow | undefined, attribute: CategorySpecRow): S
 const notFound = computed(() => {
   const result = readResult.value
   if (result === null) return []
-  const seen = new Set(Object.values(proposals.value).map((proposal) => proposal.attribute))
-  return attributes.value.filter((attribute) => result.asked.includes(attribute.id) && !seen.has(attribute.id)
+  return attributes.value.filter((attribute) => result.asked.includes(attribute.id) && !result.seen.includes(attribute.id)
     && (grid.value?.rows ?? []).some((row) => emptyAttributes(row).includes(attribute))).map(heading)
 })
 
@@ -292,13 +299,22 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
           {{ reading.error.value }}
         </UiAlert>
         <div class="spec-read">
-          <UiButton
-            :busy="reading.busy.value"
-            :disabled="saving.busy.value"
-            @click="readSources"
-          >
-            Informatie ophalen uit PDF of foto
-          </UiButton>
+          <div class="spec-read__actions">
+            <UiButton
+              :busy="reading.busy.value && readingFrom === 'files'"
+              :disabled="saving.busy.value || reading.busy.value"
+              @click="readSources('files')"
+            >
+              Informatie ophalen uit PDF of foto
+            </UiButton>
+            <UiButton
+              :busy="reading.busy.value && readingFrom === 'web'"
+              :disabled="saving.busy.value || reading.busy.value"
+              @click="readSources('web')"
+            >
+              Kenmerken opzoeken
+            </UiButton>
+          </div>
           <p
             class="spec-read__status"
             role="status"
@@ -514,6 +530,12 @@ function cellError(row: SpecGridRow, attribute: CategorySpecRow): string | undef
   gap: 8px;
   justify-items: start;
   margin-bottom: 16px;
+}
+
+.spec-read__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .spec-read__status {

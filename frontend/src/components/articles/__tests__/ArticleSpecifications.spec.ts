@@ -145,6 +145,30 @@ describe('ArticleSpecifications', () => {
     expect(second.wrapper.text()).toContain('Niet gevonden: Vermogen (kW), Vermogen (pk).')
   })
 
+  it('looks up on the internet only for what is still empty, and keeps what the PDF gave', async () => {
+    const page = 'https://www.voorbeeld.nl/pomp?id=1'
+    const { wrapper } = await readWith(grid({}, {}), [
+      proposal(kwId, { values: ['0.37'], text: '0,37 kW' }),
+      proposal(voltId, { status: 'row_unknown' }),
+    ])
+    const calls = stubFetch({
+      [`POST /api/articles/${groupId}/specs/lookup`]: [200, { proposals: [
+        proposal(kwId, { values: ['9'], text: '9 kW', kind: 'web', source: page }),
+        proposal(voltId, { values: ['230'], text: '230 V', kind: 'web', source: page }),
+      ], model: 'x' }],
+    })
+    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toEqual([`POST /api/articles/${groupId}/specs/lookup`])
+    expect(valueOf(wrapper, kwId)).toBe('0,37')
+    expect(valueOf(wrapper, voltId)).toBe('230')
+    expect(wrapper.text()).toContain('Uit PDF dab.pdf.')
+    expect(wrapper.text()).not.toContain('Niet duidelijk welke rij')
+    const link = wrapper.get('.spec-source a')
+    expect([link.text(), link.attributes('href'), link.attributes('rel')]).toEqual(['voorbeeld.nl', page, 'noopener noreferrer'])
+    expect(wrapper.text()).toContain('1 veld ingevuld.')
+  })
+
   it('asks nothing when every field is filled in and shows why reading failed', async () => {
     const { wrapper, calls } = await readWith(grid({ [kwId]: ['0.37'], [pkId]: ['0.5'] }), [])
     expect(wrapper.text()).toContain('Alle velden zijn al ingevuld.')

@@ -68,7 +68,7 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader
             'max_tokens' => 16000,
             'output_config' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => self::schema()]],
             'system' => self::SYSTEM,
-            'messages' => [['role' => 'user', 'content' => [...self::fileBlocks($files), ['type' => 'text', 'text' => self::question($attributes, $articles)]]]],
+            'messages' => [['role' => 'user', 'content' => [...self::fileBlocks($files), ['type' => 'text', 'text' => self::lists($attributes, $articles)."\n\nGeef per artikel de waarden van deze kenmerken die in de bestanden staan."]]]],
         ];
         try {
             $response = Http::withHeaders(['x-api-key' => $apiKey, 'anthropic-version' => self::VERSION])->acceptJson()->asJson()
@@ -131,10 +131,12 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader
     }
 
     /**
+     * The attributes and the articles as two lists with their keys.
+     *
      * @param  list<SpecQuestion>  $attributes
      * @param  list<SpecTarget>  $articles
      */
-    private static function question(array $attributes, array $articles): string
+    public static function lists(array $attributes, array $articles): string
     {
         $lines = ['Kenmerken:'];
         foreach ($attributes as $attribute) {
@@ -148,8 +150,6 @@ final class AnthropicArticleSpecReader implements ArticleSpecReader
         foreach ($articles as $article) {
             $lines[] = "- {$article['key']}: {$article['text']}";
         }
-        $lines[] = '';
-        $lines[] = 'Geef per artikel de waarden van deze kenmerken die in de bestanden staan.';
 
         return implode("\n", $lines);
     }
